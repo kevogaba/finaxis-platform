@@ -31,7 +31,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: graalvm-community
+          distribution: graalvm
           java-version-file: '.sdkmanrc'
 
       - name: Set up Gradle
@@ -71,7 +71,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: graalvm-community
+          distribution: graalvm
           java-version-file: '.sdkmanrc'
 
       - name: Set up Gradle
@@ -79,6 +79,24 @@ jobs:
 
       - name: Run static analysis
         run: ./gradlew --no-daemon check bootJar -x test
+
+      # `bootBuildImage` runs Spring AOT on `main`, and a dependency AOT cannot process fails every
+      # image build there while the rest of this job stays green: Spring Cloud 2026.0's
+      # refresh-scoped Resilience4j registries did exactly that after the Spring Boot 4.2 upgrade.
+      # `check` and `bootJar` run no AOT, and `processAot` is disabled unless AOT is requested, so
+      # `-PenableAot=true` is what makes this step run it rather than skip it and read as a pass.
+      # `compileAotJava` compiles what `processAot` generated, as the image build does. The
+      # environment is the image build's (container-image.yml; keep the two in step), because AOT
+      # freezes the bean set it produces and some beans depend on these switches.
+      - name: Check Spring AOT processing
+        env:
+          FINAXIS_NATIVE_IMAGE: 'false'
+          FINAXIS_OTEL_ENABLED: ${{ vars.FINAXIS_OTEL_ENABLED || 'true' }}
+          FINAXIS_OTEL_TRACES_ENABLED: ${{ vars.FINAXIS_OTEL_TRACES_ENABLED || 'true' }}
+          FINAXIS_OTEL_METRICS_ENABLED: ${{ vars.FINAXIS_OTEL_METRICS_ENABLED || 'true' }}
+          FINAXIS_OTEL_LOGS_ENABLED: ${{ vars.FINAXIS_OTEL_LOGS_ENABLED || 'true' }}
+          FINAXIS_KEYCLOAK_ADMIN_ENABLED: ${{ vars.FINAXIS_KEYCLOAK_ADMIN_ENABLED || 'false' }}
+        run: ./gradlew --no-daemon -PenableAot=true compileAotJava
 
       - name: Upload reports on failure
         if: failure()
@@ -124,7 +142,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: graalvm-community
+          distribution: graalvm
           java-version-file: '.sdkmanrc'
 
       - name: Set up Gradle
@@ -188,7 +206,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: graalvm-community
+          distribution: graalvm
           java-version-file: '.sdkmanrc'
 
       - name: Set up Gradle

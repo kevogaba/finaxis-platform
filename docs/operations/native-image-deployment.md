@@ -28,9 +28,9 @@ how to run and verify either image locally.
 
 ## Prerequisites
 
-- A GraalVM JDK 25 toolchain. `.sdkmanrc` selects `25.0.2-graalce`; `sdk env` installs and
-  activates it. Gradle's toolchain resolution needs it on `JAVA_HOME` or in a directory it
-  auto-detects.
+- A GraalVM JDK 25 toolchain. `.sdkmanrc` selects `25.0.4-graal` (Oracle GraalVM); `sdk env`
+  installs and activates it, and CI reads the same file. Gradle's toolchain resolution needs it
+  on `JAVA_HOME` or in a directory it auto-detects.
 - Docker, for `bootBuildImage` and for running the image.
 - Roughly 10 GB of memory and 4 CPUs free for the `native-image` compiler. It sizes itself
   from the host and will use what is available.
@@ -76,8 +76,8 @@ static analysis - so neither is part of `qualityGate`.
 ### Memory, and why this is not in CI
 
 **A native build needs more memory than a GitHub-hosted standard runner has.** The `Container
-Image` workflow therefore builds only the JVM image on every push, and its `native image` job is
-`workflow_dispatch`-only.
+Image` workflow therefore builds only the JVM image on every push, and its `native image` job runs
+only on a manual dispatch with the `native` input ticked.
 
 That is measured rather than assumed. Two runs on `ubuntu-latest` both ended in `The Native Image
 build process ran out of memory`: the first after 28 minutes, the second after 37 even with `-Ob`

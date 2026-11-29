@@ -59,6 +59,19 @@ No `FINAXIS_*` variable is renamed or removed.
   Boot 4.2 moved its default to `paketobuildpacks/ubuntu-resolute-builder` (Ubuntu 26.04); the
   build pins the previous one, so the image's operating system does not change with this
   upgrade.
+- **Spring Cloud's refresh scope is off** (`spring.cloud.refresh.enabled: false`). Spring Cloud
+  2026.0 brought Resilience4j 2.4, whose `*RefreshScopedRegistryAutoConfiguration` classes make the
+  circuit breaker and time limiter registries `@RefreshScope` whenever that scope exists, and
+  Spring AOT cannot generate code for it, so `processAot` (and with it `bootBuildImage`) failed.
+  Every image build on `main` after #349 failed there, so **no image carrying Spring Boot 4.2 was
+  published until this change**: `latest` and the `main-jvm` tag still point at the last Spring
+  Boot 4.1 image, and the first deploy of this image is also the first of everything in this
+  document. The application loads no configuration at run time and exposes no refresh endpoint, so
+  nothing is lost; AOT reads the property at build time, so a run-time variable cannot turn the
+  scope back on in a built image. `SpringCloudRefreshScopeConfigurationTests` pins it.
+- **The JDK in `.sdkmanrc` (Oracle GraalVM 25.0.4) is the build toolchain only**, for Gradle,
+  the compiler and `processAot`, locally and in CI. The image's own JVM comes from the buildpack
+  (`BP_JVM_VERSION=25.*`).
 - **The native image has not been rebuilt** with the AMQP 1.0 client (its build needs more memory
   than CI has). The JVM image is what deploys, as before.
 

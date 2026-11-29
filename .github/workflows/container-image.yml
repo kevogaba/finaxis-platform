@@ -3,11 +3,22 @@ name: Container Image
 # Only what lands on main. An unfiltered `push:` rebuilt the image on every branch of every
 # stacked pull request, which spends runner minutes proving something the branch's own quality
 # gate already proves, and publishes nothing anyone consumes.
+#
+# Publishing and deploying are main-only as well: GHCR login, tags, push and the Coolify webhook
+# run only when `github.ref` is `refs/heads/main`. A manual run from any other branch therefore
+# builds the JVM image and reports it, which is how a build change is proven in CI before it
+# merges, without overwriting `latest` or redeploying production. The native image is built only
+# when the run asks for it (the `native` input), because a standard runner cannot finish it.
 on:
   push:
     branches:
       - "main"
   workflow_dispatch:
+    inputs:
+      native:
+        description: Also build the native image (needs far more memory than a standard runner)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,7 +46,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: graalvm-community
+          distribution: graalvm
           java-version-file: '.sdkmanrc'
 
       - name: Set up Gradle
@@ -63,6 +74,7 @@ jobs:
         run: ./gradlew --no-daemon bootBuildImage
 
       - name: Log in to GHCR
+        if: github.ref == 'refs/heads/main'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -70,6 +82,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compute image tags
+        if: github.ref == 'refs/heads/main'
         id: tags
         run: |
           BRANCH_TAG="${GITHUB_REF_NAME//\//-}"
@@ -79,6 +92,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Push the JVM image to GHCR
+        if: github.ref == 'refs/heads/main'
         env:
           SOURCE_IMAGE: ${{ env.IMAGE_REPO }}:ci-build-jvm
           SHA_TAG: ${{ steps.tags.outputs.sha_tag }}
@@ -96,14 +110,16 @@ jobs:
 
       - name: Deploy to Coolify
         # The application's own deploy webhook URL and a Coolify API token, both from its Coolify
-        # UI - see docs/operations/coolify-deployment.md.
-        if: env.COOLIFY_WEBHOOK != ''
+        # UI - see docs/operations/coolify-deployment.md. Main only, like the push above: nothing
+        # but a merged commit may redeploy production.
+        if: github.ref == 'refs/heads/main' && env.COOLIFY_WEBHOOK != ''
         run: |
           curl --fail --request POST "$COOLIFY_WEBHOOK" \
             --header "Authorization: Bearer $COOLIFY_TOKEN"
 
   native-image:
-    # Manual only, because a GitHub-hosted standard runner cannot build it.
+    # Manual only, and only when the run's `native` input is ticked, because a GitHub-hosted
+    # standard runner cannot build it.
     #
     # This is measured, not assumed. Two runs on `ubuntu-latest` both ended in
     # `The Native Image build process ran out of memory`: the first after 28 minutes, the second
@@ -119,7 +135,7 @@ jobs:
     # and `nativeCompile` for a bare binary. Triggering this job is worthwhile only on a runner with
     # more memory; on a standard one it will fail the same way, after roughly half an hour.
     name: native image
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.native
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -133,7 +149,7 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
-          distribution: graalvm-community
+          distribution: graalvm
           java-version-file: '.sdkmanrc'
 
       - name: Set up Gradle

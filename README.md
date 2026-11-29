@@ -44,7 +44,8 @@ source of truth.
 
 ## Prerequisites
 
-- JDK 25. The checked-in `.sdkmanrc` selects `25.0.2-graalce`.
+- JDK 25. The checked-in `.sdkmanrc` selects `25.0.4-graal` (Oracle GraalVM, the newest 25.x
+  that `actions/setup-java` can install); CI reads the same file.
 - Docker, including Docker Compose.
 
 ## Local infrastructure
