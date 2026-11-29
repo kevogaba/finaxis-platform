@@ -50,8 +50,28 @@ interface PostingRuleCatalogStore {
         ruleId: UUID,
     ): PostingRule?
 
-    /** Every rule of the tenant for [eventCode] - a handful of rows, the resolver's candidates. */
-    fun findRulesForEvent(
+    /**
+     * The rules of the tenant for [eventCode] that have an approved version whose window covers
+     * [postingDate] - a handful of rows, the resolver's candidates (#365).
+     *
+     * A rule with no version in force on the date is not a candidate: it resolves nothing, so it
+     * must not shadow a rule that does, nor make a tie that could never be served.
+     */
+    fun findRulesGoverning(
+        organisationId: UUID,
+        eventCode: String,
+        postingDate: LocalDate,
+    ): List<PostingRule>
+
+    /**
+     * Takes an exclusive row lock on **every** rule of the tenant for [eventCode], in id order, and
+     * returns them as read under the locks.
+     *
+     * What approval needs to compare a version with its rivals: two approvals of tied rules cannot
+     * then each read the other's rule as not yet in force. The fixed order is what keeps two
+     * approvals of one event from deadlocking.
+     */
+    fun lockRulesForEvent(
         organisationId: UUID,
         eventCode: String,
     ): List<PostingRule>

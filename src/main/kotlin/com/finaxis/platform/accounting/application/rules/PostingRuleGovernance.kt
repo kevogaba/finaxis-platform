@@ -4,6 +4,8 @@ import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.PostingRule
+import com.finaxis.platform.accounting.domain.PostingRulePolicy
 import com.finaxis.platform.accounting.domain.PostingRuleVersion
 import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
 import com.finaxis.platform.common.application.ConflictException
@@ -14,7 +16,8 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * The maker-checker and window guards [PostingRuleService] applies to a posting-rule version.
+ * The maker-checker, window and selection guards [PostingRuleService] applies to a posting-rule
+ * version.
  *
  * Every guard here is called by the service **under the rule's row lock**, which every version
  * transition of a rule takes, so the maker, submitter and approver it reads cannot change between
@@ -24,6 +27,7 @@ import java.util.UUID
  */
 @Component
 class PostingRuleGovernance(
+    private val rules: PostingRuleStore,
     private val makers: PostingRuleVersionMakerResolver,
     private val businessDates: AccountingBusinessDateLookup,
     private val permissions: AccountingPermissionGuard,
@@ -158,12 +162,7 @@ class PostingRuleGovernance(
         organisationId: UUID,
         closeOn: LocalDate,
     ) {
-        val businessDate =
-            businessDates.currentBusinessDateForPosting(organisationId)?.businessDate
-                ?: throw ConflictException(
-                    code = PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE,
-                    safeDetail = "The organisation has no initialised business date.",
-                )
+        val businessDate = lockedBusinessDate(organisationId)
         if (closeOn.isBefore(businessDate)) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
@@ -173,6 +172,191 @@ class PostingRuleGovernance(
             )
         }
     }
+
+    /**
+     * Refuses a successor that does not take effect strictly after the tenant's current business
+     * date (#365, RUL-01).
+     *
+     * Approving it closes the head's window the day before, so every date from there to today -
+     * dates already posted under the head, whose `posting_request` rows still name it - would be
+     * governed by the successor instead: the recorded version would no longer be the one in force
+     * on the date it posted on, and a re-post or a correction for those dates would answer with
+     * the new legs. This is retirement's guard, [requireNotBeforeTheBusinessDate], applied to the
+     * other way a window is closed, with the same boundary: a retirement on the business date
+     * keeps that day governed by the version it closes, so a successor may start the day after it
+     * and not on it, where the head would be closed the day before today. It reads the date under
+     * the same shared lock for the same reason. A posting date never exceeds the business date
+     * (`chk_posting_request_dates`), so a successor strictly after it can strand no posting, and
+     * nothing needs to look at the postings themselves.
+     */
+    fun requireSuccessionNotRetroactive(
+        organisationId: UUID,
+        head: PostingRuleVersion,
+        successor: PostingRuleVersion,
+    ) {
+        val businessDate = lockedBusinessDate(organisationId)
+        if (!successor.effectiveFrom.isAfter(businessDate)) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
+                safeDetail =
+                    "A successor must take effect after the current business date, " +
+                        "$businessDate: version ${head.versionNumber} still governs that day and " +
+                        "every day before it.",
+            )
+        }
+    }
+
+    /**
+     * Refuses a version that closes no head but would take over dates already governed by another
+     * rule of the event (#365, RUL-01).
+     *
+     * A first version, or one following a retired head, closes nothing - but starting back before
+     * the business date it can still change which version answers a date that has already
+     * happened: another rule of the event has been resolving those dates, and a rule that now
+     * governs them as well takes them over (or ties with them), so a re-post, a correction or a
+     * dry run answers with other legs than the ones posted. Neither the rival's window nor the
+     * recorded versions change, so the window proof cannot see it. Refused when an approved
+     * version of another rule of [rulesOfTheEvent] covers any date in
+     * `[effective_from, business date)`.
+     *
+     * Deliberately blunt: it does not ask whether the two selectors could match one intent, so a
+     * second product class's rule cannot start in the past under the first's either. A first
+     * version with nothing else governing may still start in the past, and the business date is
+     * not even read then, so a tenant still being configured is not blocked. The rules are held
+     * under the locks approval already takes, so a rival cannot be approved in between.
+     */
+    fun requireNoGovernedDateReassigned(
+        organisationId: UUID,
+        version: PostingRuleVersion,
+        rulesOfTheEvent: List<PostingRule>,
+    ) {
+        val rivals =
+            rulesOfTheEvent
+                .filter { it.id != version.ruleId }
+                .flatMap { rules.findVersions(organisationId, it.id) }
+                .filter { it.status.isApproved }
+        if (rivals.isEmpty()) return
+        val lastPastDate = lockedBusinessDate(organisationId).minusDays(1)
+        val reassigned =
+            rivals.firstOrNull {
+                !it.effectiveFrom.isAfter(lastPastDate) &&
+                    (it.effectiveTo == null || !it.effectiveTo.isBefore(version.effectiveFrom))
+            }
+        if (!version.effectiveFrom.isAfter(lastPastDate) && reassigned != null) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
+                safeDetail =
+                    "A version starting on ${version.effectiveFrom} would take over dates " +
+                        "before the current business date that ${describeWindows(
+                            listOf(reassigned),
+                        )} " +
+                        "of another rule has already governed.",
+            )
+        }
+    }
+
+    /**
+     * The single open-ended head among [overlapped], or null when [successor] overlaps nothing.
+     *
+     * Anything else is a conflict the caller may not resolve by closing a window: a head that did
+     * not start before the successor cannot be closed the day before it without ending before it
+     * began, and an already-closed window cannot be closed again at all.
+     */
+    fun headToClose(
+        overlapped: List<PostingRuleVersion>,
+        successor: PostingRuleVersion,
+    ): PostingRuleVersion? {
+        if (overlapped.isEmpty()) return null
+        // An open-ended approved window is necessarily the ACTIVE head:
+        // chk_posting_rule_version_closed_when_ended gives every SUPERSEDED or RETIRED row an
+        // effective_to. That is what lets the caller hand this straight to a SUPERSEDE transition,
+        // which the lifecycle graph admits from ACTIVE only.
+        val head = overlapped.singleOrNull()?.takeIf { it.effectiveTo == null }
+        if (head == null) {
+            throw ConflictException(
+                code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
+                safeDetail =
+                    "A successor taking effect on ${successor.effectiveFrom} would overlap " +
+                        "${describeWindows(overlapped)}, which the rule has already governed.",
+            )
+        }
+        if (!head.effectiveFrom.isBefore(successor.effectiveFrom)) {
+            throw ConflictException(
+                code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
+                safeDetail =
+                    "A successor version must take effect after ${head.effectiveFrom}, when the " +
+                        "current version began.",
+            )
+        }
+        return head
+    }
+
+    /**
+     * Locks every rule of the event the version belongs to, in id order, before anything else is
+     * decided, so two approvals of rules that could tie take turns (#365).
+     *
+     * Without it each would read the other's version as still pending and both would activate. The
+     * fixed order is what stops two approvals of one event from deadlocking; the version's own
+     * rule is among those locked, so the later lock of it is a no-op. A version that does not
+     * exist locks nothing, and the transition then refuses it as not found.
+     */
+    fun lockRulesOfTheEventOf(
+        organisationId: UUID,
+        versionId: UUID,
+    ): List<PostingRule> {
+        val version = rules.findVersion(organisationId, versionId)
+        val rule = version?.let { rules.findRule(organisationId, it.ruleId) }
+        return rule?.let { rules.lockRulesForEvent(organisationId, it.selector.eventCode) }
+            ?: emptyList()
+    }
+
+    /**
+     * Refuses a version whose rule would tie another rule of the event on a date both are in force
+     * (#365, RUL-03).
+     *
+     * Two rules of one event that match the same intent at the same specificity cannot be
+     * resolved - [PostingRulePolicy.select] fails every such posting as
+     * `accounting.posting_rule_ambiguous` - and a posting is a product transaction that fails with
+     * it. A version activates open-ended, so a rival conflicts when any approved version of it
+     * governs [version]'s first day or a later one. Creating a rule is not refused for the tie: a
+     * rule with no version in force is inert, and this is the moment it stops being.
+     */
+    fun requireNoSelectorOverlap(
+        organisationId: UUID,
+        version: PostingRuleVersion,
+        rulesOfTheEvent: List<PostingRule>,
+    ) {
+        val rule = rulesOfTheEvent.firstOrNull { it.id == version.ruleId } ?: return
+        PostingRulePolicy.sameSpecificityRivals(rule, rulesOfTheEvent).forEach { rival ->
+            val inForce =
+                rules
+                    .findVersions(organisationId, rival.id)
+                    .firstOrNull { it.governsAnyDateFrom(version.effectiveFrom) }
+            if (inForce != null) {
+                throw ConflictException(
+                    code = PostingErrorCodes.POSTING_RULE_SELECTOR_OVERLAP,
+                    safeDetail =
+                        "Rule '${rival.code}' matches the same intents as rule '${rule.code}' at " +
+                            "the same specificity and has ${describeWindows(listOf(inForce))} in " +
+                            "force; approving this version from ${version.effectiveFrom} would " +
+                            "make selection ambiguous.",
+                )
+            }
+        }
+    }
+
+    private fun describeWindows(versions: List<PostingRuleVersion>) =
+        versions.sortedBy { it.effectiveFrom }.joinToString(", ") { version ->
+            "version ${version.versionNumber} " +
+                "(${version.effectiveFrom} to ${version.effectiveTo ?: "open-ended"})"
+        }
+
+    private fun lockedBusinessDate(organisationId: UUID): LocalDate =
+        businessDates.currentBusinessDateForPosting(organisationId)?.businessDate
+            ?: throw ConflictException(
+                code = PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE,
+                safeDetail = "The organisation has no initialised business date.",
+            )
 
     /** Stale-edit refusals. */
     companion object {

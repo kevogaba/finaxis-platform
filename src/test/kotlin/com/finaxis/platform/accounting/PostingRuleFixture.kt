@@ -1,5 +1,7 @@
 package com.finaxis.platform.accounting
 
+import com.fasterxml.jackson.core.type.TypeReference
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingIntent
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleCommand
@@ -9,6 +11,7 @@ import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunMode
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionTransitionCommand
 import com.finaxis.platform.accounting.application.rules.PreviewPostingRuleVersionCommand
+import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -18,6 +21,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingRuleVersion
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.BranchContext
 import com.finaxis.platform.common.context.RequestContext
@@ -183,11 +187,20 @@ internal class PostingRuleFixture(
             leg(2, PostingSide.DEBIT, tenant.feeAccountId),
         )
 
+    /** The submission of [versionId] by [actor], previewing its legs against [facts]. */
+    fun submission(
+        tenant: Tenant,
+        versionId: UUID,
+        actor: UUID = MAKER,
+        facts: List<FinancialFact> = PostingRuleSampleFacts.principal(),
+    ) = SubmitPostingRuleVersionCommand(tenant.organisationId, actor, versionId, facts)
+
     /** Submits as the maker, leaving the version `PENDING_APPROVAL` for a checker to look at. */
     fun submit(
         tenant: Tenant,
         version: PostingRuleVersion,
-    ) = withRequestContext { rules.submit(transition(tenant, version.id, MAKER)) }
+        facts: List<FinancialFact> = PostingRuleSampleFacts.principal(),
+    ) = withRequestContext { rules.submit(submission(tenant, version.id, MAKER, facts)) }
 
     /** Submits as the maker and approves as the tenant's checker, so the version activates. */
     fun activate(
@@ -374,6 +387,22 @@ internal class PostingRuleFixture(
             .filterNotNull()
             .sorted()
 
+    /** The metadata of the tenant's only audit row for [action], as the audit store holds it. */
+    fun auditMetadata(
+        tenant: Tenant,
+        action: String,
+    ): Map<String, Any?> =
+        MAPPER.readValue(
+            dsl
+                .select(AUDIT_EVENT.METADATA_JSONB)
+                .from(AUDIT_EVENT)
+                .where(AUDIT_EVENT.ORGANISATION_ID.eq(tenant.organisationId))
+                .and(AUDIT_EVENT.ACTION.eq(action))
+                .fetchOne(AUDIT_EVENT.METADATA_JSONB)!!
+                .data(),
+            object : TypeReference<Map<String, Any?>>() {},
+        )
+
     private fun leg(
         number: Int,
         side: PostingSide,
@@ -455,6 +484,8 @@ internal class PostingRuleFixture(
     }
 
     companion object {
+        private val MAPPER = ObjectMapper()
+
         /** The functional currency every organisation this fixture provisions is denominated in. */
         const val FUNCTIONAL_CURRENCY = "KES"
 

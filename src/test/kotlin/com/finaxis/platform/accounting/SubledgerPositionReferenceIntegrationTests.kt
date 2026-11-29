@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.application.rules.CreatePostingRuleComman
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleVersionCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionTransitionCommand
+import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -20,6 +21,7 @@ import com.finaxis.platform.accounting.domain.PostingRulePolicy
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.BranchContext
@@ -263,7 +265,16 @@ class SubledgerPositionReferenceIntegrationTests(
     private fun activateRule(tenant: Tenant): Tenant {
         val ruleId = createRule(tenant)
         val versionId = createVersion(tenant, ruleId)
-        withRequestContext { rules.submit(transition(tenant, versionId, MAKER)) }
+        withRequestContext {
+            rules.submit(
+                SubmitPostingRuleVersionCommand(
+                    tenant.organisationId,
+                    MAKER,
+                    versionId,
+                    PostingRuleSampleFacts.principal(positionReference = "SAV-1"),
+                ),
+            )
+        }
         withRequestContext { rules.approve(transition(tenant, versionId, tenant.checker)) }
         return tenant.copy(ruleId = ruleId)
     }

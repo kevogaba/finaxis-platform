@@ -29,6 +29,7 @@ class AccountingAuditCommandsTests {
                 "asOfDate",
                 "builtForBusinessDate",
                 "businessDate",
+                "effectiveFrom",
                 "entryNumber",
                 "externalReferenceLength",
                 "from",
@@ -37,6 +38,7 @@ class AccountingAuditCommandsTests {
                 "lineCount",
                 "narrativeLength",
                 "postingDate",
+                "postingRuleId",
                 "reasonLength",
                 "reversalEntryNumber",
                 "reversalJournalEntryId",
@@ -46,6 +48,7 @@ class AccountingAuditCommandsTests {
                 "status",
                 "to",
                 "toleranceSource",
+                "versionNumber",
             ),
             AccountingAuditCommands.ALLOWED_FACT_KEYS,
         )

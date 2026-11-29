@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.ledger
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
@@ -264,6 +265,68 @@ class PostingLegsPolicyTests {
             "the amount is settled first, so a non-positive amount pre-empts the currency check",
         )
     }
+
+    /**
+     * RUL-14 (#365, `INV-14`): a line that moves a control account has to name the sub-ledger
+     * position it moved, or the reconciliation drill-down cannot localise a break.
+     */
+    @Test
+    fun `a line on a control account without a sub-ledger reference is refused`() {
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                PostingLegsPolicy.settle(
+                    listOf(debit("100.00"), credit("100.00")),
+                    FUNCTIONAL,
+                ) { if (it == liability) control(it) else postable(it) }
+            }
+
+        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_REFERENCE_REQUIRED, failure.code)
+    }
+
+    @Test
+    fun `a control account line that names its position settles, and a plain account needs none`() {
+        val settled =
+            PostingLegsPolicy.settle(
+                listOf(debit("100.00"), credit("100.00").copy(subledgerReference = "SAV-1")),
+                FUNCTIONAL,
+            ) { if (it == liability) control(it) else postable(it) }
+
+        assertEquals(listOf(null, "SAV-1"), settled.legs.map { it.subledgerReference })
+    }
+
+    @Test
+    fun `the control account check comes after the account's own eligibility`() {
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                PostingLegsPolicy.settle(
+                    listOf(debit("100.00"), credit("100.00")),
+                    FUNCTIONAL,
+                ) { control(it).copy(status = GlAccountStatus.INACTIVE) }
+            }
+
+        assertEquals(
+            PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
+            failure.code,
+            "an account that cannot be posted to is refused as that, whatever its class",
+        )
+    }
+
+    @Test
+    fun `a reversal takes back the lines the original wrote and needs no new reference`() {
+        val settled =
+            PostingLegsPolicy.settleReversal(
+                listOf(debit("100.00"), credit("100.00")),
+                FUNCTIONAL,
+            ) { control(it) }
+
+        assertEquals(2, settled.legs.size)
+    }
+
+    private fun control(id: UUID) =
+        postable(id).copy(
+            isControlAccount = true,
+            controlSubledgerKind = ControlSubledgerKind.SAVINGS_DEPOSITS,
+        )
 
     private fun debit(
         amount: String,

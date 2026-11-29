@@ -225,6 +225,121 @@ class PostingRulePolicyTests {
         )
     }
 
+    /** RUL-13 (#365): a version whose every fact nets the same way balances for no input. */
+    @Test
+    fun `legs that can never balance are refused, and legs that balance for some input are not`() {
+        // One fact debited at 100% and credited at 60%: the debit exceeds the credit for every
+        // positive amount, and nothing else in the rule can offset it.
+        val shortCredit =
+            assertFailsWith<InvalidOperationException> {
+                PostingRulePolicy.requireWellFormed(
+                    listOf(
+                        leg(1, PostingSide.DEBIT, cash),
+                        leg(2, PostingSide.CREDIT, liability, percentage = "60"),
+                    ),
+                )
+            }
+        assertEquals(PostingRulePolicy.LEGS_NEVER_BALANCE, shortCredit.code)
+
+        // The same fact on both sides evenly, plus a credit of a second fact that nothing debits.
+        val extraCredit =
+            assertFailsWith<InvalidOperationException> {
+                PostingRulePolicy.requireWellFormed(
+                    listOf(
+                        leg(1, PostingSide.DEBIT, cash),
+                        leg(2, PostingSide.CREDIT, liability),
+                        leg(3, PostingSide.CREDIT, fee, source = "FEE"),
+                    ),
+                )
+            }
+        assertEquals(PostingRulePolicy.LEGS_NEVER_BALANCE, extraCredit.code)
+
+        // The opposite sign is refused the same way.
+        assertEquals(
+            PostingRulePolicy.LEGS_NEVER_BALANCE,
+            assertFailsWith<InvalidOperationException> {
+                PostingRulePolicy.requireWellFormed(
+                    listOf(
+                        leg(1, PostingSide.DEBIT, cash, percentage = "40"),
+                        leg(2, PostingSide.CREDIT, liability),
+                    ),
+                )
+            }.code,
+        )
+
+        // Admitted: facts that net in both directions balance when the product supplies amounts
+        // that offset (a repayment's total against its principal and interest).
+        PostingRulePolicy.requireWellFormed(
+            listOf(
+                leg(1, PostingSide.DEBIT, cash, source = "TOTAL"),
+                leg(2, PostingSide.CREDIT, liability, source = "PRINCIPAL"),
+                leg(3, PostingSide.CREDIT, fee, source = "INTEREST"),
+            ),
+        )
+        // Admitted: a residual makes a side's share the whole fact however the rest is split.
+        PostingRulePolicy.requireWellFormed(
+            listOf(
+                leg(1, PostingSide.DEBIT, cash),
+                leg(2, PostingSide.CREDIT, fee, percentage = "2.5"),
+                leg(3, PostingSide.CREDIT, liability, residual = true),
+            ),
+        )
+        // Admitted: equal partial shares on the two sides net to nothing.
+        PostingRulePolicy.requireWellFormed(
+            listOf(
+                leg(1, PostingSide.DEBIT, cash, percentage = "60"),
+                leg(2, PostingSide.CREDIT, liability, percentage = "60"),
+                leg(3, PostingSide.DEBIT, fee, source = "FEE"),
+                leg(4, PostingSide.CREDIT, fee, source = "FEE"),
+            ),
+        )
+    }
+
+    /** RUL-03 (#365): which rules tie at the same specificity on some intent. */
+    @Test
+    fun `only a product-pinned rule and a currency-pinned rule of one event can tie`() {
+        val byProduct = rule("PROD", productClass = "SAVINGS:REGULAR")
+        val otherProduct = rule("OTHER-PROD", productClass = "LOANS:TERM")
+        val byCurrency = rule("CCY", currencyCode = "KES")
+        val otherCurrency = rule("OTHER-CCY", currencyCode = "USD")
+        val any = rule("ANY")
+        val both = rule("BOTH", productClass = "SAVINGS:REGULAR", currencyCode = "KES")
+        val everything = listOf(byProduct, otherProduct, byCurrency, otherCurrency, any, both)
+
+        assertEquals(
+            listOf(byCurrency, otherCurrency),
+            PostingRulePolicy.sameSpecificityRivals(byProduct, everything),
+            "a product pin ties with any currency pin: some intent is in both",
+        )
+        assertEquals(
+            listOf(byProduct, otherProduct),
+            PostingRulePolicy.sameSpecificityRivals(byCurrency, everything),
+        )
+        assertEquals(
+            emptyList(),
+            PostingRulePolicy.sameSpecificityRivals(byProduct, listOf(byProduct, otherProduct)),
+            "two product classes exclude each other, and a rule is never its own rival",
+        )
+        assertEquals(
+            emptyList(),
+            PostingRulePolicy.sameSpecificityRivals(any, everything),
+            "specificity 0 has one rule per event, and the others are more specific",
+        )
+        assertEquals(
+            emptyList(),
+            PostingRulePolicy.sameSpecificityRivals(both, everything),
+            "specificity 2 ties only with itself, which uq_posting_rule_selector forbids",
+        )
+        assertEquals(
+            emptyList(),
+            PostingRulePolicy.sameSpecificityRivals(
+                byProduct,
+                listOf(rule("OTHER-EVENT", currencyCode = "KES", eventCode = "OTHER")),
+            ),
+            "rules of another event are never candidates for the same intent",
+        )
+    }
+
     @Test
     fun `the most specific matching rule wins and ties fail fast`() {
         val any = rule("ANY")
@@ -351,13 +466,14 @@ class PostingRulePolicyTests {
         code: String,
         productClass: String? = null,
         currencyCode: String? = null,
+        eventCode: String = "E",
     ) = PostingRule(
         id = uuidV7(),
         organisationId = uuidV7(),
         code = code,
         name = code,
         description = null,
-        selector = PostingRuleSelector("E", productClass, currencyCode),
+        selector = PostingRuleSelector(eventCode, productClass, currencyCode),
     )
 
     private fun kes(

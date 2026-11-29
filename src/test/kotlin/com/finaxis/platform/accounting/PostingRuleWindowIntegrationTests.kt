@@ -162,18 +162,16 @@ class PostingRuleWindowIntegrationTests(
         val tenant = fx.provisionTenant("rule-chain")
         val first =
             fx.activate(tenant, fx.draftVersion(tenant, from = tenant.businessDate.minusYears(1)))
+        // Successors start on dates that have not been governed yet (#365), so each closes a head
+        // without reaching back past the business date.
+        val secondFrom = tenant.businessDate.plusDays(1)
         val second =
-            fx.activate(
-                tenant,
-                fx.draftVersion(
-                    tenant,
-                    from = tenant.businessDate.minusMonths(1),
-                    feeShare = "10",
-                ),
-            )
+            fx.activate(tenant, fx.draftVersion(tenant, from = secondFrom, feeShare = "10"))
         val firstClosedAt = fx.version(tenant, first.id).effectiveTo
+        assertEquals(tenant.businessDate, firstClosedAt)
 
-        val third = fx.activate(tenant, fx.draftVersion(tenant, from = tenant.businessDate))
+        val thirdFrom = tenant.businessDate.plusDays(10)
+        val third = fx.activate(tenant, fx.draftVersion(tenant, from = thirdFrom))
 
         assertEquals(PostingRuleVersionStatus.ACTIVE, third.status)
         assertNull(third.effectiveTo)
@@ -184,7 +182,7 @@ class PostingRuleWindowIntegrationTests(
             "the open-ended head is still superseded when a settled window sits behind it",
         )
         assertEquals(
-            listOf(firstClosedAt, tenant.businessDate.minusDays(1)),
+            listOf(firstClosedAt, thirdFrom.minusDays(1)),
             reread.map { it.effectiveTo },
             "the already-superseded first window keeps the date its own successor gave it; only " +
                 "the head moves, or the rule's history silently changes shape",

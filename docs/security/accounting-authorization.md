@@ -218,8 +218,8 @@ the manual journal's, not merely the chart of accounts', and it is enforced unco
 | Act | Who may do it | Refusal |
 | --- | --- | --- |
 | Amend a `DRAFT` version | Its author (`posting_rule_version.created_by`), from the current `row_version` | `POSTING_RULE_NOT_THE_MAKER`, `POSTING_RULE_VERSION_STALE` |
-| Submit a version | Its author | `POSTING_RULE_NOT_THE_MAKER` |
-| Approve | A holder of `posting_rule.approve` who is neither the author nor the last submitter | `POSTING_RULE_SELF_APPROVAL` |
+| Submit a version | Its author, with sample facts the service previews the legs against | `POSTING_RULE_NOT_THE_MAKER`, `POSTING_RULE_PREVIEW_REQUIRED` |
+| Approve | A holder of `posting_rule.approve` who is neither the author nor the last submitter, for a version that starts strictly after the business date when it supersedes a head (or, with no head to close, does not take over dates another rule of the event has governed), and that does not tie another rule in force at the same specificity | `POSTING_RULE_SELF_APPROVAL`, `POSTING_RULE_WINDOW_INVALID`, `POSTING_RULE_SELECTOR_OVERLAP` |
 | Cancel a `DRAFT` version | Its author under `posting_rule.update`, or anyone under `posting_rule.approve`, with a reason | `POSTING_RULE_REASON_REQUIRED` |
 | Reject back to `DRAFT` | A holder of `posting_rule.approve`, with a reason; rejection activates nothing, so it carries no actor rule | `POSTING_RULE_REASON_REQUIRED` |
 | Retire the active head | A holder of `posting_rule.approve` who did not approve it, on or after the business date | `POSTING_RULE_SELF_APPROVAL`, `POSTING_RULE_WINDOW_INVALID` |

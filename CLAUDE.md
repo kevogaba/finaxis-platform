@@ -88,7 +88,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   the `JOURNAL` counter gapless numbering locks on
 - `V8__accounting_posting_rules.sql` — versioned, effective-dated posting rules: `posting_rule`,
   `posting_rule_version`, `posting_rule_leg`, their transition log, and the `posting_request`
-  rule-version foreign key `V7` left for the table to exist
+  rule-version foreign key `V7` left for the table to exist. A rule has no status of its own (retire
+  its head to disable it) and, since #365 and with no migration, resolves only while it has an
+  approved version in force on the posting date; approving a successor that does not start strictly
+  after the business date is refused (as is a version that closes no head but would take over dates
+  another rule has governed), as is a version that ties another rule or can never balance, and
+  submission previews the legs against sample facts: see
+  `docs/architecture/accounting-module-boundary.md` ("Posting rules") and
+  `docs/database/accounting-erd.md`
 - `V9__accounting_control_accounts_and_reconciliation.sql` — `is_control_account` and
   `control_subledger_kind` on `gl_account`, the `control_account_reconciliation_run` evidence
   table, and `idx_journal_line_subledger`

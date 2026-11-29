@@ -296,8 +296,10 @@ accounting's reversal and manual-journal keys.
 
 `PostingRuleService` owns the configuration that turns a product module's intent into legs, and
 `RuleBackedPostingLegResolver` is the engine's `PostingLegResolver`. One resolution path, per
-ADR 0020: the candidates are every `posting_rule` for the event; the winner is the most specific
-selector match on product class and functional currency, with a tie failing fast as
+ADR 0020: the candidates are the `posting_rule`s for the event **that have an approved version
+whose window covers the posting date** (#365: a rule with no version in force resolves nothing, so a
+specific rule created beside a generic one, or retired, cannot shadow it); the winner is the most
+specific selector match on product class and functional currency, with a tie failing fast as
 `accounting.posting_rule_ambiguous`; the version is the one approved `posting_rule_version` whose
 window covers the **posting date**, which `ex_posting_rule_version_no_overlap` guarantees is at most
 one; and `PostingRulePolicy.allocate` turns the facts into legs - each leg its percentage of its
@@ -316,6 +318,37 @@ governed is refused by name with `POSTING_RULE_WINDOW_INVALID` instead of arrivi
 violation and a 500. Only an open-ended head can be closed to make room for a successor; a window
 already closed by an earlier supersession or by retirement is settled history. Legs and
 `effective_from` are editable in `DRAFT` only.
+
+**Approval no longer rewrites settled dates** (#365, RUL-01). A successor whose `effective_from` is
+not **strictly after** the tenant's business date is refused with `POSTING_RULE_WINDOW_INVALID`, the
+code retirement already used, because closing the head the day before would hand dates already
+posted under it to the successor while their `posting_request` rows still name the head. The
+boundary is retirement's - the version it closes keeps the business date - so a successor goes live
+the next business day at the earliest. The date is read under the shared lock retirement takes, and
+the approval's `CRITICAL` audit row carries `effectiveFrom`, `postingRuleId` and `versionNumber`,
+so an auditor sees when it takes effect without reading a transition log. A version that closes no
+head (a first version, or one after a retired head) is refused only when it would take over dates
+before the business date that another rule of the same event has already governed: with nothing
+else governing the event a first version may still start in the past. The detector for the
+invariant is `posting-rule-version-window.sql`
+([runbook](../operations/journal-integrity-proofs.md)).
+
+**Approval refuses what can never work or would be ambiguous** (#365, RUL-03, RUL-13, RUL-14):
+
+| Refusal | Code | When |
+| --- | --- | --- |
+| Another rule of the event, at the same specificity and able to match the same intent, is in force on a date this version would be | `accounting.posting_rule_selector_overlap` (409) | approval; rules of the event are locked in id order first |
+| Legs that can balance for no input (every fact nets the same way) | `accounting.posting_rule_legs_never_balance` | submission, approval, `previewVersion` |
+| Submission without sample facts to preview | `accounting.posting_rule_preview_required` | submission |
+| A line on a control account with no sub-ledger reference | `accounting.control_account_reference_required` | every posting, `dryRun` and the preview at submission |
+
+`submit` takes sample facts and **runs the preview itself**: the same allocation and the same
+`PostingLegsPolicy` pass a posting runs, in the submitting transaction, so it cannot be skipped or
+asserted and nothing about it is stored. That is also where a control-account leg is proved: the
+reference is a property of the fact, so approval cannot see it and `PostingLegsPolicy` - the one
+validator the engine, `dryRun` and the preview share - refuses the line instead (a reversal is
+exempt). **There is no rule-level disable**: a rule has no status, so disabling one is retiring its
+head version, and a rule with no version in force is inert.
 
 `PostingRuleService.dryRun` resolves an intent through the same resolver **and judges the legs
 through the same `PostingLegsPolicy` the engine uses**, in a read-only transaction, so an

@@ -422,7 +422,11 @@ that aborts the caller's whole transaction.
 selector dimensions, and its versions carry the lifecycle. A stored rule status would be a
 denormalisation of *"does this rule have an approved version in force"*, which is derivable and
 cannot drift. Retiring a rule is retiring its head version; a rule with no approved version is a
-rule that resolves nothing.
+rule that resolves nothing - **and the resolver honours that** (#365): it considers only rules with
+an approved version whose window covers the posting date, so a rule created beside a generic one
+cannot shadow it until it has a version in force, and retiring a specific rule hands its postings
+back to the generic one instead of failing them. That is also the whole of "disabling a rule": there
+is no rule-level status to widen a `CHECK` for, and none is added.
 
 The rule's identity and selectors — `event_code`, `product_class`, `currency_code` — are frozen
 once any version has been approved, and the application enforces it: a historical posting names
@@ -438,6 +442,19 @@ construction. Two rules matching at the *same* specificity — one by product cl
 currency — are a configuration defect, and the resolver fails with
 `accounting.posting_rule_ambiguous` rather than picking one. Issue #45 owns the resolver; the
 constraint is what makes its determinism a schema property rather than a code property.
+
+The resolver's failure is the backstop, not the control. **Approval refuses the overlap** (#365,
+`accounting.posting_rule_selector_overlap`): approving a version that would be in force on a date
+where another rule of the same event, at the same specificity and able to match the same intent, is
+also in force is a 409 naming that rule, and the version stays `PENDING_APPROVAL`. Only one shape
+can be both co-matching and tied - a rule pinned to a product class beside a rule pinned to a
+currency - because two product classes (or two currencies) exclude each other and a tie at
+specificity 0 or 2 means the same selector, which `uq_posting_rule_selector` already forbids. The
+check is structural (it does not ask whether the tenant's functional currency equals the pinned
+one), so it still holds once more than one currency posts. Rules of one event are locked in id order
+while a version is approved, so two approvals cannot each see the other's rule as not yet in force.
+Creating a rule is not refused for the same reason: a version-less rule is inert, and a maker may
+stage rules ahead of their versions.
 
 ### `account_resolution` admits `FIXED_ACCOUNT` only
 
@@ -463,12 +480,43 @@ range; the status says how the version's window came to be closed, not whether i
 the dates it covers. That is what lets a prior-period correction re-post under the version that was
 in force on its posting date.
 
-Closing a window never reaches back past the tenant's business date. Retirement refuses an
-`effective_to` earlier than the current business date with `POSTING_RULE_WINDOW_INVALID`, because
-a backdated cutoff would leave every date between it and today governed by no version, and a
-prior-period correction onto one of those dates would then fail with `POSTING_RULE_NOT_FOUND`
-instead of re-posting under the rule in force (issue #127). Retiring on the business date itself is
-admitted: that day stays governed.
+No approval or retirement changes which version answers a date that has already happened. The
+business date stays governed by the version in force on it, and an approval that would change an
+earlier date is refused with `POSTING_RULE_WINDOW_INVALID`:
+
+- **Retirement** refuses an `effective_to` earlier than the current business date, because a
+  backdated cutoff would leave every date between it and today governed by no version, and a
+  prior-period correction onto one of those dates would then fail with `POSTING_RULE_NOT_FOUND`
+  instead of re-posting under the rule in force (issue #127). Retiring on the business date itself
+  is admitted: that day stays governed by the version it closes.
+- **Supersession** refuses a successor that does not take effect **strictly after** the business
+  date (#365, RUL-01, decision D4, tightened by the owner's ruling from `<` to `<=`). Until then
+  approval closed the head's window the day before the successor's `effective_from` however far
+  back that was, so every date already posted under the head became governed by the successor
+  while the posting's `posting_rule_version_id` still named the head: the recorded version no
+  longer governed the date it posted on, and a re-post or correction for those dates answered with
+  the new legs. The boundary is retirement's: a retirement on the business date keeps that day
+  governed by the version it closes, and a successor on that day would end the head the day before
+  it, so a successor goes live the **next** business day at the earliest. Because
+  `chk_posting_request_dates` keeps every posting date on or before the business date, a successor
+  strictly after it can strand no posting, and nothing needs to read the postings. The business
+  date is read under the same shared lock retirement uses, so a concurrent advance cannot move it
+  under the check.
+- **A version that closes no head** (a first version, or one after a retired head) changes no
+  window, but starting before the business date it can still change which version answers a date
+  that has happened: another rule of the same event has been resolving those dates, and a rule now
+  governing them as well takes them over. The window proof cannot see that, because the other
+  rule's window still covers them. Approval therefore refuses such a version only when an approved
+  version of **another rule of the same event** covers some date in `[effective_from, business
+  date)`. The test is blunt on purpose: it does not ask whether the two selectors could match one
+  intent. A first version with nothing else governing the event may still start in the past (and
+  the business date is not even read then); so may one whose rivals start later or have no
+  approved version. The rules of the event are locked in id order first, so a rival cannot be
+  approved in between.
+
+`docs/operations/sql/posting-rule-version-window.sql` is the detector for the invariant the first
+two guards protect: every `posting_request` that cites a version has a `posting_date` inside that
+version's window and the version is approved.
 
 A draft can be withdrawn. `CANCEL` moves a `DRAFT` version to `CANCELLED`, which is terminal,
 never approved, outside `ex_posting_rule_version_no_overlap` and never selected by the resolver.
@@ -1541,6 +1589,7 @@ the proof reports.
 | Posted rows are never updated or deleted | **Not enforced.** `line_count`, the totals and `entry_number` can be rewritten, and lines moved or deleted, by the connecting role, which owns the tables | Both proofs | #359 (`REVOKE UPDATE, DELETE` and the role split), #54 |
 | Gapless entry numbering | Unique and positive only; any positive number is accepted and a number can be rewritten | The numbering proofs | Nothing prevents it; the proofs detect it |
 | `posting_date` lies inside the period's dates, and the period was open | **Not enforced.** A journal can be bound to a locked period, or to one that excludes its date | Nothing | An engine rule (`PostingPeriodResolver`); not planned as a constraint |
+| A posting's date lies inside the window of the rule version it cites, and that version is approved | Not enforced (a window is closed by an `UPDATE` of the version, not of the posting). `PostingRuleService` refuses the approvals that would break it (#365) | The posting-rule window proof | The approval guards (a successor strictly after the business date); nothing at the database level |
 | A journal agrees with its `posting_request` (status, dates, functional currency) | Not enforced; a journal can sit on a request that is still `PENDING` | Nothing | An engine rule |
 | The account is `ACTIVE`, `POSTABLE` and not a control account | Not enforced (status is a property of the account *at posting time*) | Nothing | `GlAccountPostingPolicy` |
 | A line in another currency converts at `amount × rate` | Not enforced; `V40`'s check covers only lines in the functional currency | Nothing | #122 |
@@ -1548,7 +1597,7 @@ the proof reports.
 
 ### Journal integrity proofs
 
-Three read-only queries under [`docs/operations/sql/`](../operations/sql/), documented for operators
+Four read-only queries under [`docs/operations/sql/`](../operations/sql/), documented for operators
 in [the journal integrity proofs runbook](../operations/journal-integrity-proofs.md). Each returns
 **zero rows for a sound ledger** and one row per violation, so an empty answer is the goal and a row
 is a finding to investigate. They are the detectors for the rows above that the database does not
@@ -1559,6 +1608,7 @@ refuse; none of them writes.
 | `journal-header-vs-lines.sql` | `organisation_id`, `from_date`, `to_date` (posting date) | A journal whose lines do not sum to its totals, whose debit and credit lines do not balance, whose line count differs from `line_count` (a header with no lines included), or one of whose lines disagrees with its header on a copied column. The last is redundant while `fk_journal_line_entry_agreement` holds, and is kept so a dropped, `NOT VALID` or bypassed key is still caught |
 | `journal-numbering-counter.sql` | `organisation_id` | A tenant for which `count(*)`, `max(entry_number)` and `reference_sequence.next_value - 1` for the `JOURNAL` counter are not all equal, or which has no counter |
 | `journal-numbering-gaps.sql` | `organisation_id`, `from_entry_number`, `to_entry_number` | Each place where the entry numbers in the window stop being consecutive: the first number after the gap and how many are missing. `row_number() - entry_number` is the offset, and a row is reported where it changes |
+| `posting-rule-version-window.sql` | `organisation_id`, `from_date`, `to_date` (posting date) | A posted `posting_request` whose `posting_date` lies outside the effective window of the rule version it cites, or whose version is not approved (#365). Closing a window past a date already posted would produce it, and so would an `UPDATE` bypassing the service |
 
 Two things make these evidence rather than decoration. First, the tests run **the text of the
 files**, with the named parameters bound, so what is documented is what is tested. Second, each one
@@ -1697,10 +1747,45 @@ version still runs.
 
 Nothing at the database level requires the legs of a version to balance, because a rule's balance
 depends on the facts it is applied to: two legs taking `100%` of `PRINCIPAL` on opposite sides
-balance for every input, but a rule that debits `PRINCIPAL` and credits `PRINCIPAL` and `FEE`
-balances only if the intent supplies both. Balance is proved per posting by the engine (`INV-4`),
-and the lifecycle refuses to activate a version whose legs cannot balance for any input — no debit
-leg, or no credit leg — which is the half that is knowable from the rule alone.
+balance for every input, but a rule that debits `PRINCIPAL` and credits `FEE` balances only when the
+two amounts are equal, and only the product module knows that. Balance is proved per posting by the
+engine (`INV-4`). What is knowable from the rule alone is refused before a version can be approved:
+no debit leg, or no credit leg, and - since #365 - legs that can balance for **no** input at all,
+below.
+
+### What submission and approval prove about a version's legs (#365)
+
+`PostingRulePolicy.requireWellFormed` runs at submission, at approval and in `previewVersion`.
+
+- **A version that can never balance is refused**
+  (`accounting.posting_rule_legs_never_balance`, RUL-13). For each fact the policy takes the share
+  its debit legs take less the share its credit legs take, a side with a residual leg counting as
+  the whole fact. When every fact nets the same way, debits exceed credits (or the reverse) for
+  every positive amount: a single `PRINCIPAL` debited at 100% and credited at 60%, or `PRINCIPAL`
+  evenly on both sides plus a credit of `FEE`. Facts that net in both directions balance for some
+  inputs and are admitted, because those inputs are the product module's to supply. The residual
+  rule of the previous paragraph is unchanged.
+- **A preview is part of submission** (RUL-13). `submit` takes the sample facts a maker would post
+  and runs the legs through the same allocation and the same `PostingLegsPolicy` pass a posting
+  runs, throwing what the posting would throw; a submission with no sample facts is refused
+  (`accounting.posting_rule_preview_required`). The service runs the preview itself, in the
+  submitting transaction, so it cannot be skipped and cannot be asserted: nothing about it is
+  stored, and amending or rejecting a version returns it to a state that must be previewed again.
+  `previewVersion` remains the checker's read-only view of the same question.
+- **Amounts too small to split are not handled, only reported.** Each non-residual share is rounded
+  `HALF_EVEN` at the currency's minor unit and the residual takes the remainder, so a fact of 0.01
+  KES split 50/50 allocates a 0.00 leg, and three 33.33% shares of 0.02 leave a zero residual;
+  `MoneyPolicy` refuses a zero leg, so the posting fails with its own code. It is not a defect of
+  the rule and cannot be refused for every amount, so the sample a maker previews should include the
+  smallest amount the product will ever post.
+- **A control account's line must carry a sub-ledger reference**
+  (`accounting.control_account_reference_required`, RUL-14, `INV-14`). The reference travels on the
+  fact the leg draws its amount from, and a fact's reference is optional, so a rule cannot promise
+  it and approval cannot see it. The check therefore lives where the reference becomes known:
+  `PostingLegsPolicy`, the one validator the engine, `dryRun` and the preview share. A posting
+  that moves a control account without one is refused, a sample at submission that omits it is
+  refused, and the drill-down index can no longer miss a control-account line. A reversal is
+  exempt: it takes back the lines the original wrote.
 
 ### `posting_rule_version_transition_log`
 

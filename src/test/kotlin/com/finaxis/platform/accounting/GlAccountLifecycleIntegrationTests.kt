@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.rules.CreatePostingRuleComman
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleVersionCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionTransitionCommand
+import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountResolution
@@ -22,6 +23,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.AccountingAuditScan
+import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -553,15 +555,28 @@ class GlAccountLifecycleIntegrationTests(
                     ),
                 )
             }
-        withRequestContext {
-            rules.submit(PostingRuleVersionTransitionCommand(organisationId, MAKER, version.id))
-        }
+        submitRuleVersion(organisationId, version.id)
         withRequestContext {
             rules.approve(
                 PostingRuleVersionTransitionCommand(organisationId, checker(), version.id),
             )
         }
         return account
+    }
+
+    /** Submits the version as [MAKER], previewing its two `PRINCIPAL` legs against one sample. */
+    private fun submitRuleVersion(
+        organisationId: UUID,
+        versionId: UUID,
+    ) = withRequestContext {
+        rules.submit(
+            SubmitPostingRuleVersionCommand(
+                organisationId,
+                MAKER,
+                versionId,
+                PostingRuleSampleFacts.principal(),
+            ),
+        )
     }
 
     /**
@@ -606,9 +621,7 @@ class GlAccountLifecycleIntegrationTests(
                     ),
                 )
             }
-        withRequestContext {
-            rules.submit(PostingRuleVersionTransitionCommand(organisationId, MAKER, version.id))
-        }
+        submitRuleVersion(organisationId, version.id)
         withRequestContext {
             rules.approve(
                 PostingRuleVersionTransitionCommand(organisationId, checker(), version.id),

@@ -17,6 +17,7 @@ import com.finaxis.platform.jooq.tables.references.POSTING_RULE
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_LEG
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
@@ -46,16 +47,47 @@ class JooqPostingRuleStore(
             .fetchOne()
             ?.let(::toRule)
 
-    override fun findRulesForEvent(
+    override fun findRulesGoverning(
         organisationId: UUID,
         eventCode: String,
+        postingDate: LocalDate,
     ): List<PostingRule> =
         dsl
             .selectFrom(POSTING_RULE)
             .where(POSTING_RULE.ORGANISATION_ID.eq(organisationId))
             .and(POSTING_RULE.EVENT_CODE.eq(eventCode))
-            .orderBy(POSTING_RULE.RULE_CODE)
+            .and(
+                DSL.exists(
+                    dsl
+                        .selectOne()
+                        .from(POSTING_RULE_VERSION)
+                        .where(
+                            POSTING_RULE_VERSION.ORGANISATION_ID.eq(POSTING_RULE.ORGANISATION_ID),
+                        ).and(POSTING_RULE_VERSION.POSTING_RULE_ID.eq(POSTING_RULE.ID))
+                        .and(POSTING_RULE_VERSION.STATUS.`in`(APPROVED_STATUSES))
+                        .and(POSTING_RULE_VERSION.EFFECTIVE_FROM.le(postingDate))
+                        .and(
+                            POSTING_RULE_VERSION.EFFECTIVE_TO
+                                .isNull
+                                .or(POSTING_RULE_VERSION.EFFECTIVE_TO.ge(postingDate)),
+                        ),
+                ),
+            ).orderBy(POSTING_RULE.RULE_CODE)
             .fetch(::toRule)
+
+    override fun lockRulesForEvent(
+        organisationId: UUID,
+        eventCode: String,
+    ): List<PostingRule> {
+        requireActiveTransaction("Locking the posting rules of an event")
+        return dsl
+            .selectFrom(POSTING_RULE)
+            .where(POSTING_RULE.ORGANISATION_ID.eq(organisationId))
+            .and(POSTING_RULE.EVENT_CODE.eq(eventCode))
+            .orderBy(POSTING_RULE.ID)
+            .forUpdate()
+            .fetch(::toRule)
+    }
 
     override fun createRule(rule: NewPostingRule): PostingRule {
         val now = OffsetDateTime.now(clock)
@@ -299,5 +331,11 @@ class JooqPostingRuleStore(
         check(TransactionSynchronizationManager.isActualTransactionActive()) {
             "$operation takes a row lock or writes rows that must commit with their transaction."
         }
+    }
+
+    private companion object {
+        /** The statuses `ex_posting_rule_version_no_overlap` covers: the approved ones. */
+        val APPROVED_STATUSES =
+            PostingRuleVersionStatus.entries.filter { it.isApproved }.map { it.name }
     }
 }
