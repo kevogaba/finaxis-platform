@@ -37,6 +37,14 @@ enum class ControlSubledgerKind {
 /**
  * The scope of a proof: one control class, one tenant, optionally one branch, as of a date.
  *
+ * **A null [branchId] means every branch of the tenant, head office and unassigned positions
+ * included - not head office.** That is the meaning it has on the general-ledger side of the proof
+ * (`LedgerBalanceQuery`), and the opposite of what a null `branch_id` means on a journal line or a
+ * projection row, where it identifies a head-office or tenant-level posting. A provider that reads
+ * null as head office reports a fraction of its ledger, and every default, tenant-wide
+ * reconciliation becomes a permanent `BREAK`. A named branch is only that branch.
+ * `SubledgerProofContract` fails a provider that gets this wrong.
+ *
  * There is deliberately no account here. A tenant has at most one control account per class -
  * `uq_gl_account_control_kind` - so the class identifies the position being proven, and a provider
  * that had to be told which account to answer for would be choosing general-ledger accounts, which
@@ -75,8 +83,9 @@ data class SubledgerProofQuery(
  * A violation fails the proof with `accounting.subledger_detail_invalid` and writes no run row: it
  * is refused, not trimmed, so a provider learns its contract is wrong. The check is on shape and
  * size, not a personal-data detector, so keeping a person's data out of a token field is the
- * provider's own responsibility. Accounting writes `positionCount` and `snapshotId` after the
- * provider's entries, and those two keys are its own.
+ * provider's own responsibility. Accounting writes its own keys after the provider's
+ * (`positionCount`, `snapshotId`, `toleranceSource`, `glCheckpointDate` and
+ * `glProjectionWatermark`) and drops a provider's entry under any of them.
  */
 data class SubledgerAggregate(
     val balance: BigDecimal,
@@ -137,6 +146,9 @@ interface SubledgerProofProvider {
      * before its first statement, while accounting's transaction is still open - which it is for
      * the whole of this call. A provider that cannot honour the snapshot must throw rather than
      * answer from a different one: no evidence is better than evidence that quietly means nothing.
+     *
+     * `SubledgerProofContract` runs exactly this scenario: a posting committed after the snapshot
+     * was exported must not be in the answer.
      */
     fun aggregate(query: SubledgerProofQuery): SubledgerAggregate?
 

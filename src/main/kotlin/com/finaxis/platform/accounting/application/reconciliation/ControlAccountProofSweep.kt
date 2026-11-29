@@ -1,0 +1,179 @@
+package com.finaxis.platform.accounting.application.reconciliation
+
+import com.finaxis.platform.accounting.AccountingProofSweep
+import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.ProofSweepRun
+import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
+import com.finaxis.platform.common.application.ApplicationException
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.util.UUID
+
+/** One control account the sweep may prove: its tenant, its account and its sub-ledger class. */
+data class SweepCandidate(
+    val organisationId: UUID,
+    val accountId: UUID,
+    val kind: ControlSubledgerKind,
+)
+
+/**
+ * Enumerates the control accounts the scheduled sweep proves.
+ *
+ * Deliberately cross-tenant: the sweep is the platform's own job, like the scheduled advance and
+ * the audit retention job, and every proof it starts from a candidate is tenant-scoped. Bounded by
+ * `limit` and ordered by tenant, then class (the order of `idx_gl_account_control`), so a window is
+ * stable from one run to the next.
+ */
+interface ControlAccountSweepStore {
+    /** How many control accounts exist across every tenant. */
+    fun countControlAccounts(): Int
+
+    /** The control accounts in tenant order, skipping the first [offset], at most [limit]. */
+    fun controlAccounts(
+        limit: Int,
+        offset: Int,
+    ): List<SweepCandidate>
+}
+
+/**
+ * The scheduled detective control (#362, RUL-12, BAL-06): proves a bounded window of control
+ * accounts on every run, so INV-14 and the daily-balance projection's integrity are checked
+ * whether or not a person remembers to.
+ *
+ * What it does for one account is [ControlAccountScheduledProof]'s: drift proof and opening-chain
+ * proof first, then the reconciliation only if both were clean. What this class adds is the
+ * bound and the isolation. A run takes at most `maxControlAccountsPerRun` accounts, the next window
+ * of them each UTC day when more exist, so every account is reached and none starves behind the
+ * ones ahead of it. Each account is its own transaction, so one tenant's failure rolls back only
+ * its own proof and never stops another's, and no transaction is open across tenants: nothing here
+ * holds a lock, because every read is a snapshot read and the one write is an evidence row.
+ *
+ * The returned [ProofSweepRun] is the export: counts a monitoring rule can alert on. A failure is
+ * logged by its code or class name, never its message (the V24 rule), because a message can carry
+ * SQL or data.
+ */
+@Service
+class ControlAccountProofSweep(
+    private val candidates: ControlAccountSweepStore,
+    private val proof: ControlAccountScheduledProof,
+    private val properties: AccountingProofSweepProperties,
+    private val clock: Clock,
+) : AccountingProofSweep {
+    override fun run(): ProofSweepRun {
+        if (!properties.enabled) {
+            return ProofSweepRun.NONE
+        }
+        val limit = properties.maxControlAccountsPerRun
+        val total = candidates.countControlAccounts()
+        val day = clock.instant().epochSecond / SECONDS_PER_DAY
+        val window = candidates.controlAccounts(limit, windowOffset(total, limit, day))
+
+        val tally = Tally()
+        window.forEach { tally.add(proveOne(it)) }
+        val run = tally.toRun(window.size)
+        report(run, total)
+        return run
+    }
+
+    /**
+     * One account's proof, or [ScheduledProof.FAILED] when it threw.
+     *
+     * Any runtime failure is caught here so one account's cannot stop the rest of the window; the
+     * next run tries it again, and the count is what an alert reads.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private fun proveOne(candidate: SweepCandidate): ScheduledProof =
+        try {
+            proof.prove(candidate)
+        } catch (ex: RuntimeException) {
+            log.warn(
+                "Proof sweep of control account {} of organisation {} failed: {}",
+                candidate.accountId,
+                candidate.organisationId,
+                (ex as? ApplicationException)?.code ?: ex.javaClass.name,
+            )
+            ScheduledProof.FAILED
+        }
+
+    private fun report(
+        run: ProofSweepRun,
+        total: Int,
+    ) {
+        val format =
+            "Accounting proof sweep: {} of {} control account(s): matched {}, tolerance-matched " +
+                "{}, breaks {}, projection unsound {} ({} drift row(s), {} opening-chain " +
+                "break(s)), no provider {}, not eligible {}, failed {}"
+        val arguments =
+            arrayOf<Any>(
+                run.controlAccounts,
+                total,
+                run.matched,
+                run.toleranceMatched,
+                run.breaks,
+                run.projectionUnsound,
+                run.driftRows,
+                run.openingChainBreaks,
+                run.noProvider,
+                run.notEligible,
+                run.failed,
+            )
+        if (run.needsAttention) {
+            log.warn(format, *arguments)
+        } else {
+            log.info(format, *arguments)
+        }
+    }
+
+    /**
+     * The offset of the window [day] reads from [total] accounts, [limit] at a time: `0` when they
+     * all fit, else a different window each day. Keeps no cursor, so a restart or a new scheduling
+     * server does not reset it. (The same rotation `BoundedRotation` gives lifecycle's jobs.)
+     */
+    private fun windowOffset(
+        total: Int,
+        limit: Int,
+        day: Long,
+    ): Int {
+        if (total <= limit) {
+            return 0
+        }
+        val windows = (total + limit - 1) / limit
+        return Math.floorMod(day, windows.toLong()).toInt() * limit
+    }
+
+    /** Adds the outcomes of one run up. */
+    private class Tally {
+        private val counts = mutableMapOf<ScheduledProofOutcome, Int>()
+        private var drift = 0
+        private var chain = 0
+
+        fun add(result: ScheduledProof) {
+            counts.merge(result.outcome, 1, Int::plus)
+            drift += result.driftRows
+            chain += result.openingChainBreaks
+        }
+
+        fun toRun(considered: Int) =
+            ProofSweepRun(
+                controlAccounts = considered,
+                matched = count(ScheduledProofOutcome.MATCHED),
+                toleranceMatched = count(ScheduledProofOutcome.TOLERANCE_MATCHED),
+                breaks = count(ScheduledProofOutcome.BREAK),
+                projectionUnsound = count(ScheduledProofOutcome.PROJECTION_UNSOUND),
+                noProvider = count(ScheduledProofOutcome.NO_PROVIDER),
+                notEligible = count(ScheduledProofOutcome.NOT_ELIGIBLE),
+                failed = count(ScheduledProofOutcome.FAILED),
+                driftRows = drift,
+                openingChainBreaks = chain,
+            )
+
+        private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0
+    }
+
+    private companion object {
+        val log: Logger = LoggerFactory.getLogger(ControlAccountProofSweep::class.java)
+        const val SECONDS_PER_DAY = 86_400L
+    }
+}

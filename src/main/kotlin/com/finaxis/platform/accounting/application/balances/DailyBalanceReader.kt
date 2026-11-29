@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.balances
 
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
+import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceReading
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -86,8 +87,20 @@ class DailyBalanceReader(
         accountId: UUID,
         branchId: UUID?,
         asOfDate: LocalDate,
-    ): BigDecimal {
-        val checkpointDate = safeCheckpointDate(organisationId, asOfDate)
+    ): BigDecimal = readingAsOf(organisationId, accountId, branchId, asOfDate).balance
+
+    /**
+     * The balance, with the checkpoint date and the projection watermark it was built from, so a
+     * reconciliation's evidence row can say which day of a derived structure it leaned on (#362).
+     */
+    override fun readingAsOf(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOfDate: LocalDate,
+    ): LedgerBalanceReading {
+        val watermark = store.projectionWatermark(organisationId)
+        val checkpointDate = safeCheckpointDate(organisationId, asOfDate, watermark)
         val checkpoint =
             store
                 .seriesOf(organisationId, accountId, branchId)
@@ -105,7 +118,7 @@ class DailyBalanceReader(
                 afterDate = checkpointDate,
                 toDate = asOfDate,
             )
-        return checkpoint.add(delta)
+        return LedgerBalanceReading(checkpoint.add(delta), checkpointDate, watermark)
     }
 
     /**
@@ -119,8 +132,8 @@ class DailyBalanceReader(
     private fun safeCheckpointDate(
         organisationId: UUID,
         asOfDate: LocalDate,
+        watermark: LocalDate?,
     ): LocalDate {
-        val watermark = store.projectionWatermark(organisationId)
         val earliestUnprojected =
             journal.earliestPostingDateRecordedAfter(organisationId, watermark)
                 ?: return asOfDate

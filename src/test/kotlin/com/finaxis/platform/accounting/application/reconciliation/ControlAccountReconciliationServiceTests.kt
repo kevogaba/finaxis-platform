@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.SubledgerProofQuery
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
@@ -41,7 +42,6 @@ import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -249,19 +249,6 @@ class ControlAccountReconciliationServiceTests {
     }
 
     @Test
-    fun `a negative tolerance is refused before the proof reads anything`() {
-        val failure =
-            assertFailsWith<InvalidOperationException> {
-                service.run(runCommand(tolerance = BigDecimal("-0.01")))
-            }
-
-        assertEquals(PostingErrorCodes.RECONCILIATION_TOLERANCE_INVALID, failure.code)
-        assertNothingProven()
-        // Zero is the default and is not negative: exact equality is the ordinary case.
-        assertEquals(ReconciliationStatus.MATCHED, service.run(runCommand()).status)
-    }
-
-    @Test
     fun `a snapshot the transaction cannot offer aborts the proof before either side is read`() {
         snapshots.failure =
             ConflictException(
@@ -275,23 +262,6 @@ class ControlAccountReconciliationServiceTests {
         assertTrue(ledger.calls.isEmpty(), "neither side is read without a stable snapshot")
         assertTrue(provider.queries.isEmpty())
         assertTrue(runs.created.isEmpty())
-    }
-
-    @Test
-    fun `the tolerance boundary is compared numerically, not by scale`() {
-        provider.answer = SubledgerAggregate(BigDecimal("100"), CURRENCY, POSITION_COUNT)
-
-        // The sub-ledger balance is stored at NUMERIC(23, 6), so the difference here is 0.100000
-        // and the tolerance is 0.10. BigDecimal.equals would call those two different numbers.
-        assertNotEquals(BigDecimal("0.10"), BigDecimal("0.100000"))
-        assertEquals(ReconciliationStatus.MATCHED, verdict(gl = "100.10", tolerance = "0.10"))
-        assertEquals(ReconciliationStatus.MATCHED, verdict(gl = "100.09", tolerance = "0.10"))
-        assertEquals(ReconciliationStatus.BREAK, verdict(gl = "100.11", tolerance = "0.10"))
-        // abs(): a sub-ledger ahead of the ledger is as much of a break as one behind it.
-        assertEquals(ReconciliationStatus.MATCHED, verdict(gl = "99.90", tolerance = "0.10"))
-        assertEquals(ReconciliationStatus.BREAK, verdict(gl = "99.89", tolerance = "0.10"))
-        // And with the default tolerance, a hundredth is a break.
-        assertEquals(ReconciliationStatus.BREAK, verdict(gl = "100.01", tolerance = "0"))
     }
 
     @Test
@@ -348,6 +318,8 @@ class ControlAccountReconciliationServiceTests {
                         "oldestPosition" to "2026-01-01",
                         "positionCount" to 999L,
                         "snapshotId" to "forged",
+                        "toleranceSource" to "CONFIGURED",
+                        "glCheckpointDate" to "2000-01-01",
                     ),
             )
 
@@ -356,6 +328,11 @@ class ControlAccountReconciliationServiceTests {
         assertEquals("2026-01-01", run.detail["oldestPosition"], "drill-down detail is kept")
         assertEquals(POSITION_COUNT, run.detail["positionCount"])
         assertEquals(SNAPSHOT_ID, run.detail["snapshotId"])
+        assertEquals("EXACT", run.detail["toleranceSource"])
+        assertNull(
+            run.detail["glCheckpointDate"],
+            "a provider cannot forge the ledger's provenance",
+        )
     }
 
     @Test
@@ -634,6 +611,7 @@ class ControlAccountReconciliationServiceTests {
         ledger,
         SubledgerProofProviderRegistry(providers),
         snapshots,
+        ReconciliationTolerancePolicy(AccountingProperties()),
         store,
         tenants,
         businessDates,
@@ -643,22 +621,12 @@ class ControlAccountReconciliationServiceTests {
         clock,
     )
 
-    /** The verdict for one general-ledger balance and tolerance, everything else unchanged. */
-    private fun verdict(
-        gl: String,
-        tolerance: String,
-    ): ReconciliationStatus {
-        ledger.balance = BigDecimal(gl)
-        return service.run(runCommand(tolerance = BigDecimal(tolerance))).status
-    }
-
     private fun answerWithDetail(detail: Map<String, Any?>) =
         SubledgerAggregate(BigDecimal("-1000"), CURRENCY, POSITION_COUNT, detail)
 
     private fun runCommand(
         asOfDate: LocalDate = TODAY,
         branchId: UUID? = null,
-        tolerance: BigDecimal = BigDecimal.ZERO,
         accountId: UUID = ACCOUNT_ID,
     ) = RunReconciliationCommand(
         organisationId = ORGANISATION_ID,
@@ -666,7 +634,6 @@ class ControlAccountReconciliationServiceTests {
         accountId = accountId,
         asOfDate = asOfDate,
         branchId = branchId,
-        tolerance = tolerance,
     )
 
     private fun resolveCommand(
@@ -797,7 +764,7 @@ class ControlAccountReconciliationServiceTests {
 }
 
 /** One call into [LedgerBalanceQuery], recorded with the scope it was made for. */
-private data class LedgerRead(
+internal data class LedgerRead(
     val organisationId: UUID,
     val accountId: UUID,
     val branchId: UUID?,
@@ -805,9 +772,22 @@ private data class LedgerRead(
 )
 
 /** The general-ledger side of a proof, answering one balance and recording what it was asked. */
-private class RecordingLedgerBalanceQuery : LedgerBalanceQuery {
+internal class RecordingLedgerBalanceQuery : LedgerBalanceQuery {
     var balance: BigDecimal = BigDecimal.ZERO
+    var checkpointDate: LocalDate? = null
+    var watermark: LocalDate? = null
     val calls = mutableListOf<LedgerRead>()
+
+    override fun readingAsOf(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOfDate: LocalDate,
+    ) = LedgerBalanceReading(
+        signedBalanceAsOf(organisationId, accountId, branchId, asOfDate),
+        checkpointDate,
+        watermark,
+    )
 
     override fun signedBalanceAsOf(
         organisationId: UUID,
@@ -821,7 +801,7 @@ private class RecordingLedgerBalanceQuery : LedgerBalanceQuery {
 }
 
 /** A [ProofSnapshot] that counts its calls, so "before either side is read" is assertable. */
-private class RecordingProofSnapshot : ProofSnapshot {
+internal class RecordingProofSnapshot : ProofSnapshot {
     var snapshotId: String = ""
     var calls = 0
     var failure: RuntimeException? = null
@@ -837,7 +817,7 @@ private class RecordingProofSnapshot : ProofSnapshot {
 }
 
 /** A [SubledgerProofProvider] that owns one class and records every query it is handed. */
-private class RecordingProofProvider(
+internal class RecordingProofProvider(
     override val providerName: String,
     private val owned: ControlSubledgerKind,
 ) : SubledgerProofProvider {
@@ -858,7 +838,7 @@ private class RecordingProofProvider(
  * Every other method is unreachable from this service, and says so rather than answering, so a
  * future revision that starts using one is caught here instead of being silently satisfied.
  */
-private class FakeControlAccountStore : GlAccountStore {
+internal class FakeControlAccountStore : GlAccountStore {
     private val accounts = mutableMapOf<UUID, GlAccount>()
 
     /** Every account id looked up, in call order. */
@@ -931,7 +911,7 @@ private class FakeControlAccountStore : GlAccountStore {
 }
 
 /** The lifecycle facts a proof asks for: branch existence, and the functional currency. */
-private class FakeReconciliationTenantLookup : AccountingTenantLookup {
+internal class FakeReconciliationTenantLookup : AccountingTenantLookup {
     var functionalCurrency: String? = "KES"
 
     /** Branches that exist within the organisation, whatever their state. */
@@ -968,7 +948,7 @@ private class FakeReconciliationTenantLookup : AccountingTenantLookup {
 }
 
 /** The tenant business date a proof is bounded by. */
-private class FakeReconciliationBusinessDateLookup : AccountingBusinessDateLookup {
+internal class FakeReconciliationBusinessDateLookup : AccountingBusinessDateLookup {
     var current: AccountingBusinessDate? = null
 
     override fun currentBusinessDate(organisationId: UUID): AccountingBusinessDate? = current
@@ -1019,7 +999,7 @@ private class UnresolvableRunStore(
 }
 
 /** Collects the audit events the resolution path records. */
-private class RecordingReconciliationAuditRepository : AuditEventRepository {
+internal class RecordingReconciliationAuditRepository : AuditEventRepository {
     val saved = mutableListOf<AuditEvent>()
 
     override fun save(event: AuditEvent) {

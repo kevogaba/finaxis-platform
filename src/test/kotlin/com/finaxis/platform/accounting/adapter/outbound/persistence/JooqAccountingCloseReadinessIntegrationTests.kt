@@ -20,10 +20,10 @@ import java.util.UUID
 import kotlin.test.assertEquals
 
 /**
- * The three numbers close-of-business readiness reads from accounting (#168), proved against
- * PostgreSQL: pending-approval and draft manual journals of exactly the asked tenant, and the
+ * The numbers close-of-business readiness reads from accounting (#168), proved against
+ * PostgreSQL: pending-approval and draft manual journals of exactly the asked tenant, the
  * control accounts whose **latest** reconciliation run is a `BREAK`, so a break a later run
- * superseded never counts.
+ * superseded never counts, and those whose latest run `MATCHED` only within a tolerance (#362).
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -85,6 +85,71 @@ class JooqAccountingCloseReadinessIntegrationTests(
         assertEquals(1L, readiness.snapshot(other.organisationId).latestBreakRuns)
     }
 
+    @Test
+    fun `a latest run that matched only within a tolerance is counted, an exact one is not`() {
+        val tenant = fixture.createTenant("close-tolerance")
+        val other = fixture.createTenant("close-tolerance-other")
+        val tolerated =
+            control(tenant.organisationId, "2100", ControlSubledgerKind.SAVINGS_DEPOSITS)
+        val exact = control(tenant.organisationId, "2200", ControlSubledgerKind.SHARE_CAPITAL)
+        val superseded =
+            control(tenant.organisationId, "2300", ControlSubledgerKind.LOAN_PRINCIPAL)
+        val foreign = control(other.organisationId, "2100", ControlSubledgerKind.SAVINGS_DEPOSITS)
+
+        run(tenant.organisationId, tolerated, 1, "MATCHED", subledger = "-99.5", tolerance = "1")
+        run(tenant.organisationId, exact, 1, "MATCHED")
+        // A tolerance-matched run a later exact one superseded is no longer the latest evidence.
+        run(tenant.organisationId, superseded, 1, "MATCHED", subledger = "-99.5", tolerance = "1")
+        run(tenant.organisationId, superseded, 2, "MATCHED")
+        run(other.organisationId, foreign, 1, "MATCHED", subledger = "-99.5", tolerance = "1")
+
+        val snapshot = readiness.snapshot(tenant.organisationId)
+        assertEquals(1L, snapshot.latestToleranceMatchedRuns)
+        assertEquals(0L, snapshot.latestBreakRuns, "a tolerance match is not a break")
+        assertEquals(1L, readiness.snapshot(other.organisationId).latestToleranceMatchedRuns)
+    }
+
+    @Test
+    fun `a run in another scope cannot supersede a break, and each scope is judged on its own`() {
+        val tenant = fixture.createTenant("close-scopes")
+        val hidden = control(tenant.organisationId, "2100", ControlSubledgerKind.SAVINGS_DEPOSITS)
+        val branchBreak = control(tenant.organisationId, "2200", ControlSubledgerKind.SHARE_CAPITAL)
+        val twice = control(tenant.organisationId, "2300", ControlSubledgerKind.LOAN_PRINCIPAL)
+        val tolerated =
+            control(tenant.organisationId, "2400", ControlSubledgerKind.SUSPENSE)
+
+        // RUL-12: a tenant-wide BREAK, then a branch-scoped MATCHED for the same date (a branch
+        // with no movements matches itself at zero). It is the newest run, but it proved another
+        // scope, so it must not clear the break from the readiness count.
+        run(tenant.organisationId, hidden, 2, "BREAK")
+        run(tenant.organisationId, hidden, 2, "MATCHED", branchId = tenant.branchId)
+        // The converse: a branch-scoped break survives a later tenant-wide match.
+        run(tenant.organisationId, branchBreak, 2, "BREAK", branchId = tenant.branchId)
+        run(tenant.organisationId, branchBreak, 3, "MATCHED")
+        // An account with a break in two scopes is one account, counted once.
+        run(tenant.organisationId, twice, 2, "BREAK")
+        run(tenant.organisationId, twice, 2, "BREAK", branchId = tenant.branchId)
+        // A tolerance-matched run is hidden the same way, and is judged per scope the same way.
+        run(
+            tenant.organisationId,
+            tolerated,
+            2,
+            "MATCHED",
+            subledger = "-99.5",
+            tolerance = "1",
+        )
+        run(tenant.organisationId, tolerated, 2, "MATCHED", branchId = tenant.branchId)
+
+        val snapshot = readiness.snapshot(tenant.organisationId)
+        assertEquals(3L, snapshot.latestBreakRuns, "three accounts hold a latest break in a scope")
+        assertEquals(1L, snapshot.latestToleranceMatchedRuns)
+
+        // Re-proving the same scope supersedes: the tenant-wide break is answered by a tenant-wide
+        // match, and only that account leaves the count.
+        run(tenant.organisationId, hidden, 3, "MATCHED")
+        assertEquals(2L, readiness.snapshot(tenant.organisationId).latestBreakRuns)
+    }
+
     private fun control(
         organisationId: UUID,
         code: String,
@@ -112,12 +177,16 @@ class JooqAccountingCloseReadinessIntegrationTests(
         accountId: UUID,
         day: Int,
         status: String,
+        subledger: String = if (status == "MATCHED") "-100" else "-90",
+        tolerance: String = "0",
+        branchId: UUID? = null,
     ): UUID {
         val now = OffsetDateTime.now()
         return dsl
             .insertInto(CONTROL_ACCOUNT_RECONCILIATION_RUN)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.ORGANISATION_ID, organisationId)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.GL_ACCOUNT_ID, accountId)
+            .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.BRANCH_ID, branchId)
             .set(
                 CONTROL_ACCOUNT_RECONCILIATION_RUN.CONTROL_SUBLEDGER_KIND,
                 dsl
@@ -129,10 +198,9 @@ class JooqAccountingCloseReadinessIntegrationTests(
             ).set(CONTROL_ACCOUNT_RECONCILIATION_RUN.AS_OF_DATE, LocalDate.of(2026, 8, day))
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.CURRENCY_CODE, "KES")
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.GL_BALANCE, BigDecimal("-100"))
-            .set(
-                CONTROL_ACCOUNT_RECONCILIATION_RUN.SUBLEDGER_BALANCE,
-                BigDecimal(if (status == "MATCHED") "-100" else "-90"),
-            ).set(CONTROL_ACCOUNT_RECONCILIATION_RUN.STATUS, status)
+            .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.SUBLEDGER_BALANCE, BigDecimal(subledger))
+            .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.TOLERANCE, BigDecimal(tolerance))
+            .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.STATUS, status)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.PROVIDER, "test")
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.CREATED_AT, now)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.UPDATED_AT, now)

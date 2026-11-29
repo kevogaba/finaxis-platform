@@ -27,11 +27,18 @@ interface AccountingCloseReadiness {
  * are the one open item that changes the ledger once decided, so readiness treats them as blocking.
  * @property draftManualJournals manual journals still being prepared; they change nothing until
  * submitted, so readiness only warns.
- * @property latestBreakRuns control accounts whose **latest** reconciliation run is a `BREAK`. A
- * break a later run superseded (a matching run, or the break marked resolved) is not counted.
+ * @property latestBreakRuns control accounts whose **latest** reconciliation run, in any one scope
+ * (the whole tenant, or one branch), is a `BREAK`. A later run supersedes a break only if it proved
+ * the same scope: a matching run of that scope, or the break marked resolved. A run of another
+ * scope does not, so proving an empty branch cannot clear a tenant-wide break (#362, RUL-12). An
+ * account counts once however many scopes hold a break.
+ * @property latestToleranceMatchedRuns control accounts whose latest reconciliation run, in any one
+ * scope, is a `MATCHED` whose two balances differ: it passed only because a tolerance covered the
+ * difference (#362). Advice that a non-zero difference is being accepted, not a finding to resolve.
  */
 data class CloseReadinessSnapshot(
     val pendingApprovalManualJournals: Long,
     val draftManualJournals: Long,
     val latestBreakRuns: Long,
+    val latestToleranceMatchedRuns: Long = 0,
 )

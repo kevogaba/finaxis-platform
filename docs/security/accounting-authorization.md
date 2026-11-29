@@ -131,7 +131,14 @@ argued below; so is every code that survived a proposal to fold it.
   is safe: it reads, computes and reports, and the worst outcome is a report nobody wanted.
   Accepting or overriding a break is the control failure itself — it is the moment a known
   discrepancy is declared acceptable — and it belongs to a different person at a different risk
-  level.
+  level. **That only holds if a run cannot accept a break by itself**, and it used to be able to:
+  the run command carried a caller-chosen tolerance, so a `reconciliation.run` holder could record
+  a `MATCHED` row for any difference (#362, SEC-01). It carries none now. The tolerance a run applies is
+  the deployment's (`finaxis.accounting.reconciliation-tolerance`, zero by default, never more than
+  1), a run that used it to accept a non-zero difference is audited `HIGH` and counted by
+  close-of-business readiness, and clearing a break is `reconciliation.resolve` alone. A scheduled
+  run asks no actor and is recorded as the system, so a person holding `reconciliation.resolve` can
+  resolve its break, which they could not if it were their own.
 
 ## Risk Classification
 

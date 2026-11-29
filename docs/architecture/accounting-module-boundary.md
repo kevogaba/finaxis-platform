@@ -86,7 +86,7 @@ than being narrowed for a special case. See
 
 `AccountingCloseReadiness` is the read lifecycle makes before an operator starts close-of-business
 (#168): `snapshot(organisationId)` returns three counts (manual journals pending approval, manual
-journals in draft, and control accounts whose latest reconciliation run is a break), read by an
+journals in draft, and control accounts whose latest reconciliation run in any scope is a break), read by an
 accounting jOOQ adapter, so lifecycle reads no accounting table and accounting reads nothing of
 lifecycle's. It is advice and takes no lock; `startCob` does not consult it. See
 [ADR 0038](../adr/0038-cob-readiness-and-approval-counts.md).
@@ -411,11 +411,26 @@ closed to manual posting. `ChartOfAccountsService` refuses the same combinations
 hand-written line into one breaks its reconciliation by definition.
 
 `ControlAccountReconciliationService` is the detective control of `INV-14`. A run reads the GL side
-through `LedgerBalanceQuery` - `SUM(signed_functional_amount)` over the account's lines as of a
-date, optionally within a branch - asks the one `SubledgerProofProvider` that supports the account's
-kind for the sub-ledger aggregate in the same sign convention, and writes a
-`control_account_reconciliation_run` row: `MATCHED` within the run's tolerance (zero by default),
-otherwise `BREAK`. It never reaches into a product module's persistence and never touches a journal;
+through `LedgerBalanceQuery` - the signed functional balance of the account as of a date, optionally
+within a branch - asks the one `SubledgerProofProvider` that supports the account's kind for the
+sub-ledger aggregate in the same sign convention, and writes a `control_account_reconciliation_run`
+row: `MATCHED` within the run's tolerance, otherwise `BREAK`. **The tolerance is the deployment's
+policy and never a caller's input** (zero by default, capped at 1; #362): see
+[the ERD](../database/accounting-erd.md#exact-equality-is-the-default-a-tolerance-is-policy-and-never-input-and-the-run-records-both).
+
+**The GL side is a checkpoint plus a delta, not a journal sum** (RUL-11; this document used to say
+`SUM(signed_functional_amount)` over the account's lines). `DailyBalanceReader` takes the closing
+balances of the daily-balance projection at the latest date no unprojected line can reach, and adds
+the journal lines after it, which is exact and bounded. The projection is derived and never
+authoritative, so the evidence row records which day of it the balance leaned on
+(`glCheckpointDate`, `glProjectionWatermark`), and the scheduled sweep proves the projection against
+the journal before it reconciles (below).
+
+**Scheduled, not only on demand** (#362, RUL-12, BAL-06). Nothing used to call the proof. The
+recurring job `accounting-proof-sweep` (hosted by lifecycle, since accounting may not use JobRunr)
+proves a bounded window of control accounts a day: the projection's drift proof and opening-chain
+proof over the last 31 days, then, only if both are clean, the reconciliation, recorded as the
+system. See [the sweep's runbook](../operations/accounting-proof-sweep.md). It never reaches into a product module's persistence and never touches a journal;
 a break is corrected by a reversal or a fresh posting and a later run proves it. `resolve` signs a
 break off, `CRITICAL`, with a reason, by an actor other than the runner, and is audited (the
 reason is kept on the run row; the audit row names the run and the reason's length, see

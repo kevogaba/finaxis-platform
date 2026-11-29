@@ -1,0 +1,163 @@
+package com.finaxis.platform.accounting.application.reconciliation
+
+import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.ProofSweepRun
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
+import com.finaxis.platform.common.application.ConflictException
+import org.junit.jupiter.api.Test
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * The sweep's bound, its isolation between accounts and its counts (#362), with fakes.
+ *
+ * What one account's proof does is [ControlAccountScheduledProofTests]'. This is what the sweep
+ * adds around it: it takes a bounded window and a different one each day, one account's failure
+ * stops no other, and what it returns is a set of counts that adds up.
+ */
+class ControlAccountProofSweepTests {
+    private val store = FakeSweepStore()
+    private val proof = mock<ControlAccountScheduledProof>()
+
+    @Test
+    fun `a disabled sweep reads nothing and reports nothing`() {
+        val sweep = sweepWith(AccountingProofSweepProperties(enabled = false))
+
+        assertEquals(ProofSweepRun.NONE, sweep.run())
+
+        assertTrue(store.windowsRead.isEmpty(), "a disabled sweep must not even enumerate")
+    }
+
+    @Test
+    fun `every outcome is counted once and the counts add up to the accounts considered`() {
+        val outcomes =
+            ScheduledProofOutcome.entries.map { ScheduledProof(it, driftRows = 0) } +
+                ScheduledProof(ScheduledProofOutcome.PROJECTION_UNSOUND, 3, 2) +
+                ScheduledProof(ScheduledProofOutcome.MATCHED)
+        store.accounts = candidates(outcomes.size)
+        outcomes.forEachIndexed { index, outcome ->
+            whenever(proof.prove(store.accounts[index])).thenReturn(outcome)
+        }
+
+        val run = sweepWith().run()
+
+        assertEquals(outcomes.size, run.controlAccounts)
+        assertEquals(2, run.matched)
+        assertEquals(1, run.toleranceMatched)
+        assertEquals(1, run.breaks)
+        assertEquals(2, run.projectionUnsound)
+        assertEquals(1, run.noProvider)
+        assertEquals(1, run.notEligible)
+        assertEquals(1, run.failed)
+        assertEquals(
+            run.controlAccounts,
+            run.matched + run.toleranceMatched + run.breaks + run.projectionUnsound +
+                run.noProvider + run.notEligible + run.failed,
+            "each account is in exactly one count",
+        )
+        assertEquals(3, run.driftRows)
+        assertEquals(2, run.openingChainBreaks)
+        assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `a clean sweep needs no attention`() {
+        store.accounts = candidates(2)
+        store.accounts.forEach {
+            whenever(proof.prove(it)).thenReturn(ScheduledProof(ScheduledProofOutcome.MATCHED))
+        }
+
+        val run = sweepWith().run()
+
+        assertFalse(run.needsAttention)
+        assertEquals(2, run.matched)
+    }
+
+    @Test
+    fun `one account that throws is counted failed and stops none of the others`() {
+        store.accounts = candidates(3)
+        whenever(proof.prove(store.accounts[0]))
+            .thenReturn(ScheduledProof(ScheduledProofOutcome.MATCHED))
+        whenever(proof.prove(store.accounts[1])).thenThrow(
+            ConflictException(PostingErrorCodes.SNAPSHOT_ISOLATION_UNAVAILABLE, "no snapshot"),
+        )
+        whenever(proof.prove(store.accounts[2])).thenThrow(IllegalStateException("boom"))
+
+        val run = sweepWith().run()
+
+        assertEquals(3, run.controlAccounts)
+        assertEquals(1, run.matched)
+        assertEquals(2, run.failed)
+    }
+
+    @Test
+    fun `a window holds at most the configured accounts and rotates by day`() {
+        store.total = 5
+        val sweep = sweepWith(AccountingProofSweepProperties(maxControlAccountsPerRun = 2), day = 0)
+        sweep.run()
+        sweepWith(AccountingProofSweepProperties(maxControlAccountsPerRun = 2), day = 1).run()
+        sweepWith(AccountingProofSweepProperties(maxControlAccountsPerRun = 2), day = 2).run()
+        sweepWith(AccountingProofSweepProperties(maxControlAccountsPerRun = 2), day = 3).run()
+
+        // Five accounts, two at a time: three windows, then the first again.
+        assertEquals(listOf(2 to 0, 2 to 2, 2 to 4, 2 to 0), store.windowsRead)
+    }
+
+    @Test
+    fun `when everything fits the window is the first and only one`() {
+        store.total = 3
+
+        sweepWith(AccountingProofSweepProperties(maxControlAccountsPerRun = 3), day = 41).run()
+
+        assertEquals(listOf(3 to 0), store.windowsRead)
+    }
+
+    private fun sweepWith(
+        properties: AccountingProofSweepProperties = AccountingProofSweepProperties(),
+        day: Long = 0,
+    ) = ControlAccountProofSweep(
+        store,
+        proof,
+        properties,
+        Clock.fixed(Instant.ofEpochSecond(day * SECONDS_PER_DAY + HOUR), ZoneOffset.UTC),
+    )
+
+    private fun candidates(count: Int) =
+        List(count) {
+            SweepCandidate(
+                UUID(0, it.toLong()),
+                UUID(1, it.toLong()),
+                ControlSubledgerKind.SUSPENSE,
+            )
+        }
+
+    /** A store holding [accounts], or reporting [total] of them when only the window matters. */
+    private class FakeSweepStore : ControlAccountSweepStore {
+        var accounts: List<SweepCandidate> = emptyList()
+        var total: Int? = null
+        val windowsRead = mutableListOf<Pair<Int, Int>>()
+
+        override fun countControlAccounts(): Int = total ?: accounts.size
+
+        override fun controlAccounts(
+            limit: Int,
+            offset: Int,
+        ): List<SweepCandidate> {
+            windowsRead += limit to offset
+            return accounts.drop(offset).take(limit)
+        }
+    }
+
+    private companion object {
+        const val SECONDS_PER_DAY = 86_400L
+        const val HOUR = 3 * 3_600L + 15 * 60L
+    }
+}

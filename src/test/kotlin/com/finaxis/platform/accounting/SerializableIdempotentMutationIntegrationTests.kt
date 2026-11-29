@@ -58,7 +58,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
-import java.math.BigDecimal
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
@@ -367,7 +366,6 @@ class SerializableIdempotentMutationIntegrationTests(
                             accountId = control,
                             asOfDate = tenant.businessDate,
                             branchId = null,
-                            tolerance = BigDecimal.ZERO,
                         ),
                     )
                 mapOf("run_id" to run.id.toString(), "status" to run.status.name)

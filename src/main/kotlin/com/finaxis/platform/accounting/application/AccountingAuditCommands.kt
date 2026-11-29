@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.SystemActor
 import java.util.UUID
 
 /**
@@ -99,6 +100,9 @@ object AccountingAuditCommands {
     /** The state an entity is in after the event (an enumeration name). */
     const val STATUS = "status"
 
+    /** Where a reconciliation's tolerance came from (an enumeration name). */
+    const val TOLERANCE_SOURCE = "toleranceSource"
+
     /** The state a transition entered (an enumeration name). */
     const val TO = "to"
 
@@ -130,6 +134,7 @@ object AccountingAuditCommands {
             SOURCE_REFERENCE,
             STATUS,
             TO,
+            TOLERANCE_SOURCE,
         )
 
     /**
@@ -175,6 +180,33 @@ object AccountingAuditCommands {
     }
 
     /**
+     * A successful accounting event the platform itself caused, with no person behind it: a
+     * scheduled reconciliation. The actor is [SystemActor] and the actor type `SYSTEM`, which is
+     * what `audit_event` records for it. Everything else is as for [success], including that
+     * [facts] holds only [ALLOWED_FACT_KEYS].
+     */
+    @Suppress("LongParameterList")
+    fun system(
+        organisationId: UUID,
+        action: String,
+        resourceType: String,
+        resourceId: UUID,
+        severity: AuditSeverity,
+        branchId: UUID? = null,
+        facts: Map<String, Any?> = emptyMap(),
+    ): AuditCommand =
+        success(
+            actorId = SystemActor.ID,
+            organisationId = organisationId,
+            action = action,
+            resourceType = resourceType,
+            resourceId = resourceId,
+            severity = severity,
+            branchId = branchId,
+            facts = facts,
+        ).copy(actorType = ACTOR_TYPE_SYSTEM)
+
+    /**
      * The fact that typed text of the given length exists, under [key] (one of the `...Length`
      * keys), or nothing when [text] is null: the row shows a reason was given and how long it was,
      * and never what it said. Counted in characters (code points), as the column constraints are.
@@ -189,4 +221,5 @@ object AccountingAuditCommands {
     fun reasonLength(reason: String?): Map<String, Any?> = lengthOf(REASON_LENGTH, reason)
 
     private const val ACTOR_TYPE_USER = "USER"
+    private const val ACTOR_TYPE_SYSTEM = "SYSTEM"
 }

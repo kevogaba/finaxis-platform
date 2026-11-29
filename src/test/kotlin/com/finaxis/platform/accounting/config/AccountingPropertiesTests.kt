@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.config
 
 import org.junit.jupiter.api.Test
+import java.math.BigDecimal
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -54,5 +55,33 @@ class AccountingPropertiesTests {
 
         assertEquals(10_000L, properties.fiscalPeriodCloseLockTimeout.toMillis())
         assertEquals(10_000L, properties.functionalCurrencyLockTimeout.toMillis())
+    }
+
+    @Test
+    fun `the reconciliation tolerance is exact equality unless a deployment says otherwise`() {
+        assertEquals(0, BigDecimal.ZERO.compareTo(AccountingProperties().reconciliationTolerance))
+    }
+
+    @Test
+    fun `a tolerance is bounded by the hard ceiling, never negative, and storable`() {
+        val ceiling = AccountingProperties.MAXIMUM_RECONCILIATION_TOLERANCE
+
+        // The ceiling itself is the largest value a deployment can choose.
+        assertEquals(
+            0,
+            ceiling.compareTo(
+                AccountingProperties(reconciliationTolerance = ceiling).reconciliationTolerance,
+            ),
+        )
+        listOf(
+            ceiling.add(BigDecimal("0.000001")),
+            BigDecimal("50"),
+            BigDecimal("-0.01"),
+            BigDecimal("0.0000001"),
+        ).forEach { refused ->
+            assertFailsWith<IllegalArgumentException>("tolerance $refused") {
+                AccountingProperties(reconciliationTolerance = refused)
+            }
+        }
     }
 }

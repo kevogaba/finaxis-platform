@@ -33,7 +33,7 @@ already stored, not about new state:
    business date as `dd-MM-yyyy`. `severity` is `BLOCKING` or `ADVISORY`; `status` is `PASS`, `FAIL`
    or `WARN`. A `BLOCKING` check can `FAIL`, an `ADVISORY` one can only `WARN`, and `ready` is true
    when no `BLOCKING` check failed.
-2. **Five checks, in this order.**
+2. **Six checks, in this order** (the sixth, `reconciliation_tolerance_matches`, was added by #362).
 
    | Code | Severity | Fails or warns when |
    | --- | --- | --- |
@@ -42,22 +42,30 @@ already stored, not about new state:
    | `manual_journals_pending_approval` | `BLOCKING` | any manual journal is `PENDING_APPROVAL` (`count`) |
    | `manual_journals_draft` | `ADVISORY` | any manual journal is `DRAFT` (`count`) |
    | `reconciliation_breaks` | `ADVISORY` | a control account's **latest** run is a `BREAK` (`count`) |
+   | `reconciliation_tolerance_matches` | `ADVISORY` | a control account's **latest** run is a `MATCHED` whose balances differ, so a tolerance made it pass (`count`) |
 
    The pending journals block because they are the one open item that changes the ledger once
    decided: closing around them leaves a posting to land in a closed day or to be backdated. A draft
    changes nothing until it is submitted, so it only warns. A break warns because it is a finding
    about the books to resolve, not a condition on closing them.
-3. **The reconciliation count is latest-run-per-control-account, not a count of `BREAK` rows.** A
-   break is superseded by a later matching run, and a resolved break is no longer a `BREAK` row at
-   all, so counting rows would keep reporting evidence that the tenant has already answered. The
-   latest run is the one with the greatest `as_of_date`, then `id` (a time-ordered UUIDv7), the
-   order `idx_control_account_reconciliation_run_account_date` already has. One control account per
-   sub-ledger class is allowed (`uq_gl_account_control_kind`), which bounds the number of probes.
-   Runs for different branch scopes of one account supersede each other here; the check is advice,
-   and a finer key would need a decision about which scope is the account's verdict.
+3. **The reconciliation count is latest-run-per-scope, not a count of `BREAK` rows.** A break is
+   superseded by a later matching run, and a resolved break is no longer a `BREAK` row at all, so
+   counting rows would keep reporting evidence that the tenant has already answered. The latest run
+   is the one with the greatest `as_of_date`, then `id` (a time-ordered UUIDv7). **Amended by #362
+   (RUL-12): the key is the control account and its scope (a branch, or the whole tenant), not the
+   account alone.** Taking the newest run of the account whatever its scope let a maker holding only
+   `reconciliation.run` clear a tenant-wide `BREAK` from the count by proving a branch the break is
+   not in, for the same date: both sides are zero there, so the run is `MATCHED` and newest. A run
+   now supersedes only a run that proved the same scope. A control account counts once however many
+   scopes hold a break, so the number stays "control accounts". The query is a
+   `DISTINCT ON (account, branch)` over the tenant's runs, not a probe per account
+   (`uq_gl_account_control_kind` no longer bounds it); a
+   `(organisation_id, gl_account_id, branch_id, as_of_date DESC, id DESC)` index would, if it is
+   ever measured to matter.
 4. **Accounting facts come through a new accounting-owned port.**
    `AccountingCloseReadiness.snapshot(organisationId)` returns
-   `CloseReadinessSnapshot(pendingApprovalManualJournals, draftManualJournals, latestBreakRuns)`.
+   `CloseReadinessSnapshot(pendingApprovalManualJournals, draftManualJournals, latestBreakRuns,
+   latestToleranceMatchedRuns)`.
    It sits in the root package of `accounting` beside
    `AccountingDayRollover` and `AccountingLedgerActivity`, which is the package lifecycle's
    `@ApplicationModule` already allows, and a jOOQ adapter in `accounting/adapter/outbound/

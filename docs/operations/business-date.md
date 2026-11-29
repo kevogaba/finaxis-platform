@@ -92,9 +92,10 @@ read and the start; the real guarantees are unchanged (posting is refused while 
 | `organisation_active` | `BLOCKING` | `FAIL` unless the organisation is `ACTIVE` |
 | `manual_journals_pending_approval` | `BLOCKING` | `FAIL` with the count of `PENDING_APPROVAL` journals |
 | `manual_journals_draft` | `ADVISORY` | `WARN` with the count of `DRAFT` journals |
-| `reconciliation_breaks` | `ADVISORY` | `WARN` with the control accounts whose latest run is a `BREAK` |
+| `reconciliation_breaks` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope (tenant-wide or one branch) is a `BREAK` |
+| `reconciliation_tolerance_matches` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope is a `MATCHED` that passed only within a tolerance (#362) |
 
-`ready` is true when no `BLOCKING` check failed. The three accounting checks come from the
+`ready` is true when no `BLOCKING` check failed. The four accounting checks come from the
 accounting-owned `AccountingCloseReadiness` port, implemented by accounting's own jOOQ adapter, so
 this module reads no accounting table. A tenant with no accounting data is `ready` with every check
 `PASS`. There is no check for pending posting requests (none is ever committed `PENDING`), nor for

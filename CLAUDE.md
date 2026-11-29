@@ -21,7 +21,9 @@ FSMs, tenant setup, business date, audit views, and REST adapters), `accounting`
 (general-ledger boundary, posting contracts, the fiscal-calendar and chart-of-accounts schema
 with their lifecycles, the journal schema, the synchronous posting engine, versioned posting rules,
 reversal, control-account reconciliation and manual journals - see
-`docs/architecture/accounting-module-boundary.md`), `notifications` (RabbitMQ
+`docs/architecture/accounting-module-boundary.md`; the recurring job `accounting-proof-sweep`,
+hosted by lifecycle, proves the daily-balance projection and reconciles every control account on a
+schedule, `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ
 listener → JobRunr job), `common` (reusable transitions/audit/context/persistence/web infra and
 the AMQP 1.0 listener wiring), `config`.
 
@@ -602,6 +604,18 @@ Do not invent accounting tables or columns outside those documents.
   custom role can carry it. A new path that creates a `user_role_assignment` or
   `user_branch_assignment` for an existing member, or adds to a role's permissions or re-enables it,
   must apply the same check.
+- **A reconciliation tolerance is policy, never input** (#362, SEC-01, ADR 0046):
+  `RunReconciliationCommand` has no tolerance field, because `reconciliation.run` is `MEDIUM` and a
+  caller-chosen tolerance let a maker turn any break into `MATCHED` evidence with no second person.
+  A run applies `finaxis.accounting.reconciliation-tolerance` (default `0`, capped at 1 by
+  `AccountingProperties`), records it with its source and the projection checkpoint it leaned on
+  in `subledger_detail_jsonb`, audits a run the tolerance made `MATCHED` as
+  `reconciliation.tolerance_match` and counts it in close-of-business readiness. Readiness counts
+  a break per account **and scope** (the whole tenant, or one branch), so a run of another scope
+  never clears it. A per-tenant, approved tolerance (a maker-checker tenant setting) is deferred:
+  tenant settings are single-step today. The scheduled sweep's permission-free entry points
+  (`runAsSystem`, `proveAsSystem`) are callable only by `ControlAccountScheduledProof`
+  (`ScheduledProofRuleTests`); see `docs/operations/accounting-proof-sweep.md`.
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

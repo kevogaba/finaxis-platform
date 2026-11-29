@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /**
@@ -286,12 +287,55 @@ class DailyBalanceProjectionService(
             query.organisationId,
             AccountingPermissions.RECONCILIATION_VIEW,
         )
-        requireOrderedRange(query.fromDate, query.toDate)
-        val provableTo = provableToDate(query.organisationId, query.toDate)
-        if (provableTo.isBefore(query.fromDate)) {
+        requireBoundedRange(query.fromDate, query.toDate)
+        return driftOver(query.organisationId, query.accountId, query.fromDate, query.toDate)
+    }
+
+    private fun driftOver(
+        organisationId: UUID,
+        accountId: UUID,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+    ): List<ProjectionDrift> {
+        val provableTo = provableToDate(organisationId, toDate)
+        if (provableTo.isBefore(fromDate)) {
             return emptyList()
         }
-        return store.drift(query.organisationId, query.accountId, query.fromDate, provableTo)
+        return store.drift(organisationId, accountId, fromDate, provableTo)
+    }
+
+    /**
+     * Both projection proofs over one bounded range, for the scheduled sweep (#362); asks no
+     * actor's permission, because its caller is the platform's own job and there is no actor.
+     *
+     * The same two proofs [proveAccount] and [proveOpeningChain] run, by the same code, so the
+     * sweep cannot judge a projection differently from an operator. Only
+     * [com.finaxis.platform.accounting.application.reconciliation.ControlAccountScheduledProof] may
+     * call it (`ScheduledProofRuleTests`): it reads and writes nothing, and the range is bounded
+     * like an operator's.
+     *
+     * **A tenant whose projection has never been built has nothing to prove**, and is reported
+     * sound: with no watermark there is no frontier to clamp the drift proof to, so the proof would
+     * call every journal line of the window missing from a projection nobody has started. The
+     * business-date advance builds it, and the reconciliation then reads the whole balance from the
+     * journal, which is correct and no slower than before.
+     */
+    @Transactional(readOnly = true)
+    fun proveAsSystem(
+        organisationId: UUID,
+        accountId: UUID,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+    ): ProjectionProof {
+        requireBoundedRange(fromDate, toDate)
+        if (store.projectionWatermark(organisationId) == null) {
+            return ProjectionProof(emptyList(), emptyList())
+        }
+        return ProjectionProof(
+            drift = driftOver(organisationId, accountId, fromDate, toDate),
+            openingChainBreaks =
+                store.openingChainBreaks(organisationId, accountId, fromDate, toDate),
+        )
     }
 
     /**
@@ -355,7 +399,7 @@ class DailyBalanceProjectionService(
             query.organisationId,
             AccountingPermissions.RECONCILIATION_VIEW,
         )
-        requireOrderedRange(query.fromDate, query.toDate)
+        requireBoundedRange(query.fromDate, query.toDate)
         return store.openingChainBreaks(
             query.organisationId,
             query.accountId,
@@ -421,7 +465,7 @@ class DailyBalanceProjectionService(
         const val RESOURCE_TYPE = "GL_ACCOUNT_DAILY_BALANCE"
     }
 
-    private fun requireOrderedRange(
+    private fun requireBoundedRange(
         fromDate: LocalDate,
         toDate: LocalDate,
     ) {
@@ -429,6 +473,13 @@ class DailyBalanceProjectionService(
             throw ConflictException(
                 code = PostingErrorCodes.PROJECTION_RANGE_INVALID,
                 safeDetail = "The proof range must end on or after it starts.",
+            )
+        }
+        val maximumDays = AccountingProperties.MAXIMUM_PROOF_WINDOW_DAYS
+        if (ChronoUnit.DAYS.between(fromDate, toDate) >= maximumDays) {
+            throw ConflictException(
+                code = PostingErrorCodes.PROJECTION_RANGE_INVALID,
+                safeDetail = "The proof range may span at most $maximumDays days.",
             )
         }
     }
@@ -452,6 +503,16 @@ data class RebuildDailyBalancesCommand(
     val actorId: UUID,
     val reason: String,
 )
+
+/** What the two projection proofs found over one range; both lists are empty when it is sound. */
+data class ProjectionProof(
+    val drift: List<ProjectionDrift>,
+    val openingChainBreaks: List<OpeningChainBreak>,
+) {
+    /** Whether the projection agreed with the journal and with itself. */
+    val sound: Boolean
+        get() = drift.isEmpty() && openingChainBreaks.isEmpty()
+}
 
 /** Proves one account's projection against the journal over a bounded range. */
 data class ProveDailyBalancesQuery(

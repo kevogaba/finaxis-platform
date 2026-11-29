@@ -257,9 +257,6 @@ object PostingErrorCodes {
     /** Resolving a reconciliation break requires a reason. */
     const val RECONCILIATION_REASON_REQUIRED = "accounting.reconciliation_reason_required"
 
-    /** A reconciliation tolerance cannot be negative. */
-    const val RECONCILIATION_TOLERANCE_INVALID = "accounting.reconciliation_tolerance_invalid"
-
     /** The manual journal does not exist in the tenant. */
     const val MANUAL_JOURNAL_NOT_FOUND = "accounting.manual_journal_not_found"
 

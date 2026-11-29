@@ -8,7 +8,10 @@ import java.util.UUID
 
 /** The outcome of one proof, matching `chk_control_account_reconciliation_run_status` exactly. */
 enum class ReconciliationStatus {
-    /** The GL and the sub-ledger agreed within the run's tolerance. */
+    /**
+     * The GL and the sub-ledger agreed within the run's tolerance, which is zero unless the
+     * deployment configured one ([ReconciliationTolerancePolicy]).
+     */
     MATCHED,
 
     /** They did not, and the difference stands until a correction posts and a checker resolves. */
@@ -124,6 +127,22 @@ fun interface ProofSnapshot {
 }
 
 /**
+ * The general-ledger balance a proof compared, with where it was read from (#362, RUL-11).
+ *
+ * [checkpointDate] is the date the daily-balance projection's closing balances were taken at; the
+ * balance is those closing balances plus the journal lines dated after it. [projectionWatermark] is
+ * the latest business date the projection had settled when it was read, or null when nothing was
+ * projected and the whole balance came from the journal. Both go on the evidence row, so a reader
+ * can tell a balance read from the journal from one that leaned on a derived structure, and which
+ * day of it.
+ */
+data class LedgerBalanceReading(
+    val balance: BigDecimal,
+    val checkpointDate: LocalDate?,
+    val projectionWatermark: LocalDate?,
+)
+
+/**
  * The general-ledger side of a proof: the signed functional balance of one account as of a date,
  * optionally within one branch.
  *
@@ -150,4 +169,23 @@ fun interface LedgerBalanceQuery {
         branchId: UUID?,
         asOfDate: LocalDate,
     ): BigDecimal
+
+    /**
+     * [signedBalanceAsOf] and the checkpoint it was read from, which a reconciliation records.
+     *
+     * The default reports no provenance, for an implementation that reads no projection. The one
+     * that does, [com.finaxis.platform.accounting.application.balances.DailyBalanceReader],
+     * overrides this and answers [signedBalanceAsOf] from it, so the two cannot disagree.
+     */
+    fun readingAsOf(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOfDate: LocalDate,
+    ): LedgerBalanceReading =
+        LedgerBalanceReading(
+            signedBalanceAsOf(organisationId, accountId, branchId, asOfDate),
+            checkpointDate = null,
+            projectionWatermark = null,
+        )
 }

@@ -92,6 +92,17 @@ object AccountingAuditActions {
     const val RECONCILIATION_RESOLVE = "reconciliation.resolve"
 
     /**
+     * A reconciliation run recorded `MATCHED` although the two balances differed, because the
+     * deployment's configured tolerance (`finaxis.accounting.reconciliation-tolerance`) covered the
+     * difference.
+     *
+     * Audited because it is the one way a non-zero difference becomes a passing verdict, and an
+     * auditor has to be able to find every such run without scanning the evidence table. Written
+     * for a scheduled run (actor type `SYSTEM`) and for a person's run alike.
+     */
+    const val RECONCILIATION_TOLERANCE_MATCH = "reconciliation.tolerance_match"
+
+    /**
      * An operator rebuilt a slice of `gl_account_daily_balance` by hand.
      *
      * Audited for the same reason [RECONCILIATION_RESOLVE] is: it replaces derived financial rows

@@ -336,3 +336,11 @@ separate `enforce_role_assignment_for_login` flag.
 
 Outbox retry is platform-level Namastack configuration, not tenant configuration. There is no
 `outbox_max_retries` tenant setting.
+
+The reconciliation tolerance is not a tenant setting **yet** (#362). It is
+`finaxis.accounting.reconciliation-tolerance`, one deployment-wide value, zero by default and capped
+at 1 in code, because a tenant setting is written by a single `settings.update` holder and a
+tolerance is how far a control account may disagree with its sub-ledger and still pass: it needs an
+approval a single-step setting does not have. The per-tenant version is an approved, versioned,
+capped setting with a checker; until it is built, no tenant holder can set a tolerance at all, which
+is the safe side. See [the proof sweep](accounting-proof-sweep.md).

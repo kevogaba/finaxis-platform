@@ -184,6 +184,20 @@ date.
 
 When the projection and the journal disagree, **the journal wins** and the projection is rebuilt.
 
+**Amended by #362: the proof is also scheduled.** Nothing ran it, so the "continuously provable"
+goal held only for a person who remembered to ask (BAL-06). The recurring job
+`accounting-proof-sweep` now runs the drift proof and the opening-chain proof for every control
+account over a bounded window (the last 31 days of the tenant's business date, at most 366), in one
+`REPEATABLE READ` transaction per account, and **reconciles only if both are clean**: a
+reconciliation's ledger side is a checkpoint of this projection, and evidence read from a balance
+the journal contradicts would be wrong rather than absent (RUL-11). An unsound projection is
+counted, with its row counts, and logged; the remedy is the operator rebuild. A tenant whose
+projection has never been built has nothing to prove and is reconciled from the journal alone. The
+proof range an operator may ask for is capped at 366 days as well, since `reconciliation.view` is a
+read permission and an account's whole history is not a bounded aggregate. The trigger is in
+lifecycle and the work in accounting, for the reason Decision 3 gives. See
+[the sweep's runbook](../operations/accounting-proof-sweep.md).
+
 ## Decision 4 — the as-of read takes its checkpoint behind a watermark
 
 An as-of balance is the latest trusted checkpoint plus a journal delta. The checkpoint is taken at

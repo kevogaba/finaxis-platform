@@ -237,6 +237,32 @@ suite against it. That is not accounting owning a sub-ledger — it does not. It
 Both of its reads are range scans of `idx_journal_line_subledger`, whose key is
 `(organisation_id, source_module, subledger_reference, posting_date, id)`.
 
+## The proof conformance suite
+
+The other port, [`SubledgerProofProvider`](../../src/main/kotlin/com/finaxis/platform/accounting/SubledgerProofProvider.kt)
+(*"what did your ledger total"*, for a reconciliation), has its own suite, because it had its own
+ways to go wrong that nothing failed (#362, RUL-10):
+[`SubledgerProofContract`](../../src/test/kotlin/com/finaxis/platform/accounting/subledger/SubledgerProofContract.kt).
+A module extends it, supplies its provider, its own committed writes and a proof transaction, and
+inherits:
+
+| Test | Obligation |
+| --- | --- |
+| `a balance is in the ledger's sign convention` | Debits positive, credits negative: a deposit of 1,000 is `-1000` |
+| `a null branch means every branch, not head office` | **Branch-null is defined**: `SubledgerProofQuery.branchId == null` is the whole tenant, head office and unassigned positions included, and a named branch is only it. The opposite of a journal line, where a null branch is head office, and of `gl_account_daily_balance`. A provider that reads it as head office reports a fraction of the ledger and makes every tenant-wide reconciliation a permanent `BREAK` |
+| `a scope with no positions reports zero, and tenants do not see each other` | A null aggregate (or a zero one with no positions) is zero, never an absence that matches by accident |
+| `a movement counts on its own date and not before it` | As-of means as-of |
+| `the aggregate is in the currency asked for` | Accounting refuses a conversion rather than perform one |
+| `detail is references, counts, flags and dates` | `SubledgerDetailPolicy`, checked here so the provider learns before a proof does |
+| `the provider reads accounting's snapshot and not the newest state` | **Snapshot adoption**: a posting committed after accounting's `REPEATABLE READ` snapshot was exported must not appear. A provider that reads on its own connection adopts the exported snapshot (`SET TRANSACTION SNAPSHOT`) or throws |
+
+It is **run, and shown to fail**. `ScratchSubledgerProofContractTests` runs it against a correct
+provider over a real sub-ledger in a table of its own, read on connections of its own, which is the
+shape that makes snapshot adoption a real obligation. `SubledgerProofContractDetectsDefectsTests`
+plants each of the three defects the review named (reading outside the snapshot, reading a null
+branch as head office, a sign error) in an otherwise correct provider and asserts the suite fails it
+for that reason. A conformance suite that cannot fail is a document with a test-shaped wrapper.
+
 ## Performance targets
 
 Measured by `AccountingQueryPlanTests` against the fixture
@@ -270,7 +296,8 @@ design question it has not finished.
    the ledger entry and the GL posting?
 6. **The rebuild query.** The documented statement that recomputes every projection from the
    immutable entries.
-7. **The conformance test.** The class extending `SubledgerStatementContract`.
+7. **The conformance tests.** The classes extending `SubledgerStatementContract` and
+   `SubledgerProofContract`.
 8. **The index.** The one serving the statement's two reads, with its `EXPLAIN` plan and a budget
    added to the table above.
 9. **Retention.** What is archived, when, and what keeps a statutory statement answerable after it.
