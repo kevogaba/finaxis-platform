@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
 import java.util.UUID
 
@@ -32,8 +33,11 @@ class IdempotencyMutationAspect(
     private val requestHasher: CanonicalRequestHasher,
     private val apiJsonCodec: ApiJsonCodec,
     replayHandlers: List<IdempotencyReplayHandler>,
+    transactionBoundaries: List<IdempotencyTransactionBoundary>,
 ) {
     private val handlers = replayHandlers.associateBy(IdempotencyReplayHandler::mode)
+
+    private val boundaries = boundariesByMode(transactionBoundaries)
 
     /** Executes the annotated mutation once and adapts a durable or replayed response. */
     @Around("@within(org.springframework.web.bind.annotation.RestController)")
@@ -61,15 +65,22 @@ class IdempotencyMutationAspect(
             request.getAttribute(IdempotencyKeyFilter.IDEMPOTENCY_KEY_ATTRIBUTE) as? UUID
                 ?: error("Idempotency key filter did not prepare the mutation request")
         var originalResult: Any? = null
+        val scope = scopeResolver.resolve(idempotencyRequest, idempotentMutation.scope)
+        val fingerprint = requestHasher.fingerprint(idempotencyRequest)
+        // Re-invoked from the top by a boundary's retry: proceed() clones the invocation each
+        // time, and originalResult is overwritten by the attempt that commits.
+        val operation = {
+            val result = joinPoint.proceed()
+            originalResult = result
+            toDurableResponse(joinPoint, result)
+        }
         val response =
-            executor.execute(
-                scope = scopeResolver.resolve(idempotencyRequest, idempotentMutation.scope),
-                key = key,
-                fingerprint = requestHasher.fingerprint(idempotencyRequest),
-            ) {
-                val result = joinPoint.proceed()
-                originalResult = result
-                toDurableResponse(joinPoint, result)
+            execute(idempotentMutation.transaction, specificMethod) {
+                if (it) {
+                    executor.executeInBoundaryTransaction(scope, key, fingerprint, operation)
+                } else {
+                    executor.execute(scope, key, fingerprint, operation)
+                }
             }
         if (response.replayed) {
             servletResponse?.setHeader(
@@ -184,8 +195,42 @@ class IdempotencyMutationAspect(
         return handler.restore(durableJson, request)
     }
 
+    /**
+     * Runs [attempt] in the transaction [mode] names: the executor's own for
+     * [IdempotencyTransactionMode.DEFAULT] (`attempt(false)`), otherwise inside the registered
+     * boundary, which the executor joins (`attempt(true)`) and which may re-run it from the top.
+     */
+    private fun execute(
+        mode: IdempotencyTransactionMode,
+        method: Method,
+        attempt: (joinBoundary: Boolean) -> IdempotencyResponse,
+    ): IdempotencyResponse {
+        if (mode == IdempotencyTransactionMode.DEFAULT) return attempt(false)
+        val boundary =
+            checkNotNull(boundaries[mode]) {
+                "No IdempotencyTransactionBoundary is registered for $mode"
+            }
+        return boundary.execute(
+            "The ${method.declaringClass.simpleName}.${method.name} request",
+        ) { attempt(true) }
+    }
+
     private companion object {
         const val HTTP_OK = 200
+
+        fun boundariesByMode(
+            boundaries: List<IdempotencyTransactionBoundary>,
+        ): Map<IdempotencyTransactionMode, IdempotencyTransactionBoundary> {
+            require(boundaries.none { it.mode == IdempotencyTransactionMode.DEFAULT }) {
+                "The DEFAULT idempotency transaction is the executor's own; " +
+                    "no boundary may claim it"
+            }
+            val duplicates = boundaries.groupBy { it.mode }.filterValues { it.size > 1 }.keys
+            require(duplicates.isEmpty()) {
+                "At most one IdempotencyTransactionBoundary per mode, but these repeat: $duplicates"
+            }
+            return boundaries.associateBy { it.mode }
+        }
     }
 
     private data class DurableControllerResponse(

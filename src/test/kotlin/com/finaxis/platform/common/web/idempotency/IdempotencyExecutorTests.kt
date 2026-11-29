@@ -13,6 +13,10 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
+import org.springframework.transaction.IllegalTransactionStateException
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -31,6 +35,7 @@ class IdempotencyExecutorTests(
     private val dsl: DSLContext,
     private val executor: IdempotencyExecutor,
     private val properties: IdempotencyProperties,
+    private val transactionManager: PlatformTransactionManager,
 ) {
     @BeforeEach
     fun clearRecords() {
@@ -272,6 +277,69 @@ class IdempotencyExecutorTests(
                 .getAnnotation(Recurring::class.java)
         assertEquals("api-idempotency-cleanup", recurring.id)
         assertEquals("\${finaxis.api.idempotency.cleanup-schedule}", recurring.cron)
+    }
+
+    @Test
+    fun `the boundary entry refuses to open a transaction of its own`() {
+        val executions = AtomicInteger()
+
+        assertFailsWith<IllegalTransactionStateException> {
+            executor.executeInBoundaryTransaction(
+                IdempotencyScope(uuidV7()),
+                uuidV7(),
+                fingerprint(),
+            ) {
+                executions.incrementAndGet()
+                successResponse()
+            }
+        }
+
+        assertEquals(0, executions.get())
+    }
+
+    @Test
+    fun `the boundary entry refuses a joined transaction below serializable`() {
+        val scope = IdempotencyScope(uuidV7())
+        val key = uuidV7()
+        val executions = AtomicInteger()
+
+        assertFailsWith<IllegalStateException> {
+            TransactionTemplate(transactionManager).execute {
+                executor.executeInBoundaryTransaction(scope, key, fingerprint()) {
+                    executions.incrementAndGet()
+                    successResponse()
+                }
+            }
+        }
+
+        assertEquals(0, executions.get())
+        assertEquals(0, dsl.fetchCount(API_IDEMPOTENCY_RECORD), "the key was never acquired")
+    }
+
+    @Test
+    fun `the boundary entry joins a serializable transaction, executes once and then replays`() {
+        val scope = IdempotencyScope(uuidV7())
+        val key = uuidV7()
+        val executions = AtomicInteger()
+        val serializable =
+            TransactionTemplate(transactionManager).also {
+                it.isolationLevel = TransactionDefinition.ISOLATION_SERIALIZABLE
+            }
+        val attempt = {
+            serializable.execute {
+                executor.executeInBoundaryTransaction(scope, key, fingerprint()) {
+                    executions.incrementAndGet()
+                    successResponse()
+                }
+            }!!
+        }
+
+        val first = attempt()
+        val second = attempt()
+
+        assertEquals(1, executions.get())
+        assertEquals(false, first.replayed)
+        assertEquals(successResponse().copy(replayed = true), second)
     }
 
     @Test

@@ -156,6 +156,12 @@ Manual journals, added by issue #48:
 | `manualJournalTransitionLogRows(org)` | Append-only draft transition log |
 | `manualJournalStatus(journalId)` | The draft's `POSTED` status, moved in the same transaction as the journal write |
 
+HTTP idempotency, added by issue #358:
+
+| Probe | Covers |
+| --- | --- |
+| `idempotencyRecordRows(org)` | `api_idempotency_record` rows in one organisation's scope: the `Idempotency-Key` row an `@IdempotentMutation(transaction = SERIALIZABLE)` route writes in the posting boundary's transaction, beside the journal and the product's sub-ledger |
+
 Derived balances, added by issue #47:
 
 | Probe | Covers |
@@ -197,6 +203,7 @@ The accounting suites extend the same gate to the ledger's own write paths:
 | `JournalReversalIntegrationTests` | A reversal's request, journal and lines, and the audit that records it |
 | `ManualJournalIntegrationTests` | Approval's draft-status move and the journal it posts |
 | `RollbackObservationArtifactIntegrationTests` | What a rolled-back posting leaves behind, observed rather than assumed |
+| `SerializableIdempotentMutationIntegrationTests` | Over HTTP (#358): the idempotency row, the journal and a product sub-ledger probe commit or roll back together; a serialization retry re-acquires the key; concurrent same-key requests and replays of a posting, reversal, manual approval and reconciliation run move every probe once |
 
 ## Adding a probe for a new accounting table
 

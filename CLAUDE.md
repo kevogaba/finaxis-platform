@@ -671,7 +671,12 @@ Do not invent accounting tables or columns outside those documents.
   public RFC 9728 `GET /.well-known/oauth-protected-resource`, served by Spring Security's filter
   from configuration.
 - Every collection endpoint is paginated, and every query must stay bounded and tenant-filtered.
-- Every mutation is idempotent with optional/generated UUID `Idempotency-Key` handling.
+- Every mutation is idempotent with optional/generated UUID `Idempotency-Key` handling. A route
+  whose service needs its own isolation (every accounting write: posting, reversal, manual-journal
+  approval, reconciliation run) declares `@IdempotentMutation(transaction = SERIALIZABLE)`, never
+  the default: the module's `IdempotencyTransactionBoundary` (accounting's wraps
+  `PostingTransactionBoundary`) opens the transaction and retries it, the executor joins it, and
+  the body calls only joining (`MANDATORY`) entries. See ADR 0025 (amendment #358).
 - Tenant and branch context must be enforced before returning or mutating tenant data.
 - Public JSON is `snake_case`; business dates use `dd-MM-yyyy`, times use `HH:mm:ss`, and
   datetimes use ISO-8601 offset format.

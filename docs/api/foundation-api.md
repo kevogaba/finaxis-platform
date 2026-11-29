@@ -390,6 +390,15 @@ Scopes are server-owned:
 | `TENANT`                 | Tenant mutations after active organisation selection |
 | `ORGANISATION_SELECTION` | `POST /api/v1/auth/select-organisation`              |
 
+The key's record is written in the same transaction as the mutation's effects, so a failed
+mutation leaves no record and the same key can be retried. A route whose work must run at
+`SERIALIZABLE` (the accounting posting, reversal, manual-journal approval and reconciliation routes
+of #52) declares `@IdempotentMutation(transaction = SERIALIZABLE)`: the module's
+`IdempotencyTransactionBoundary` opens that transaction and retries a serialization failure by
+re-running the whole attempt, key acquisition included. To the client this is invisible except that
+two overlapping requests with one key both answer with the one stored response; exhausted retries
+answer `409 accounting.posting_retries_exhausted`.
+
 Ordinary mutations use `EXACT_RESPONSE` replay. Organisation and branch selection use
 `REISSUE_CONTEXT_TOKEN`, because context tokens are sensitive and time-bound. Durable replay
 stores only safe selection state, revalidates it, restores the browser session, and issues a
