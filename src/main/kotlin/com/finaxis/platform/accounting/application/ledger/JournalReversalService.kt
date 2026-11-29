@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
+import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
@@ -65,9 +67,12 @@ import java.util.UUID
  * **The reversing actor must not be the actor who posted the original.** `INV-10` asks for a
  * checker who is not the maker on a privileged operation, and the catalogue has no
  * `journal.reverse_request` code to build a submit/approve pair from - so, as the fiscal-period and
- * GL-account services do, the maker is resolved from the record itself: `journal_entry.created_by`.
- * A teller who mis-keys a deposit has it reversed by a supervisor, which is the control most
- * SACCO procedures already require.
+ * GL-account services do, the maker is resolved from the record itself: `journal_entry.created_by`,
+ * and for a manual journal also the draft's maker (#364). A teller who mis-keys a deposit has it
+ * reversed by a supervisor, which is the control most SACCO procedures already require. A
+ * reversal request/approve pair (#43) is deliberately deferred: the reverser is a second person
+ * against both the poster and the preparer, which closes the one-actor path PST-15 found, and the
+ * pair needs a catalogue code and a pending state that are #43's to design.
  *
  * **A reversal cannot be reversed.** Undoing a reversal is a fresh posting that names the
  * original's request in `corrects_posting_request_id`, which keeps *"has this journal been
@@ -86,6 +91,8 @@ class JournalReversalService(
     private val locks: JournalReversalLock,
     private val permissions: AccountingPermissionGuard,
     private val auditService: AuditService,
+    private val preparers: ManualJournalPreparerLookup,
+    private val controls: AccountingControls,
 ) {
     /**
      * Reverses the named journal with an equal-and-opposite one; see the class KDoc.
@@ -106,11 +113,20 @@ class JournalReversalService(
             organisationId,
             AccountingPermissions.JOURNAL_REVERSE,
         )
-        requireReason(command)
+        val attempt =
+            ControlAttempt(
+                actorId = command.context.actorId,
+                organisationId = organisationId,
+                action = AccountingAuditActions.JOURNAL_REVERSE,
+                resourceType = RESOURCE_TYPE_JOURNAL_ENTRY,
+                resourceId = command.originalJournalEntryId,
+            )
+        controls.requireAccountableActor(attempt)
+        requireReason(command, attempt)
 
         locks.lockForReversal(organisationId, command.originalJournalEntryId)
         val original = requireReversible(organisationId, command)
-        requireDifferentActorFromThePoster(original, command)
+        requireDifferentActorFromTheMakers(original, attempt)
         requireNotDatedBeforeOriginal(original, command.dates.postingDate)
         val reversalContext = reversalContextFor(command.context, ambient, original)
 
@@ -145,9 +161,12 @@ class JournalReversalService(
      * [MAX_REASON_LENGTH] characters by `V7`. Checking it here means an over-long reason is a named
      * application failure rather than a constraint violation surfacing as a data-access exception.
      */
-    private fun requireReason(command: ReversePostingCommand) {
-        if (command.reason.isBlank()) {
-            throw InvalidOperationException(
+    private fun requireReason(
+        command: ReversePostingCommand,
+        attempt: ControlAttempt,
+    ) {
+        controls.requireReason(attempt, command.reason) {
+            InvalidOperationException(
                 code = PostingErrorCodes.REVERSAL_REASON_REQUIRED,
                 safeDetail = "A reversal requires a reason.",
             )
@@ -269,14 +288,26 @@ class JournalReversalService(
         }
     }
 
-    private fun requireDifferentActorFromThePoster(
+    /**
+     * The reverser is neither the actor who posted the original nor, for a manual journal, the
+     * maker who drafted it (PST-15, #364). A manual journal's `created_by` is its **approver** (the
+     * engine stamps the posting actor), so without the second half the maker could reverse their
+     * own approved journal alone. Decided under the advisory lock; a refusal is audited `DENIED`.
+     */
+    private fun requireDifferentActorFromTheMakers(
         original: JournalEntryView,
-        command: ReversePostingCommand,
+        attempt: ControlAttempt,
     ) {
-        if (original.postedBy == command.context.actorId) {
-            throw ForbiddenOperationException(
+        val preparer =
+            if (original.entryType == JournalEntryType.MANUAL) {
+                preparers.manualJournalMakerOf(attempt.organisationId, original.id)
+            } else {
+                null
+            }
+        controls.requireNotMaker(attempt, listOf(original.postedBy, preparer)) {
+            ForbiddenOperationException(
                 code = PostingErrorCodes.JOURNAL_SELF_REVERSAL,
-                safeDetail = "The actor who posted a journal cannot reverse it.",
+                safeDetail = "The actor who posted or prepared a journal cannot reverse it.",
             )
         }
     }
@@ -381,4 +412,19 @@ fun interface JournalReversalLock {
         organisationId: UUID,
         journalEntryId: UUID,
     )
+}
+
+/**
+ * Who drafted the manual journal a posted journal came from (#364).
+ *
+ * A manual journal is posted by its **approver**, so `journal_entry.created_by` names the checker;
+ * the reversal control also needs the maker, which only the draft (`manual_journal.created_by`,
+ * found by its `journal_entry_id`) records. Implemented by the manual-journal store.
+ */
+fun interface ManualJournalPreparerLookup {
+    /** The maker of the manual journal that produced [journalEntryId], or null when none did. */
+    fun manualJournalMakerOf(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): UUID?
 }

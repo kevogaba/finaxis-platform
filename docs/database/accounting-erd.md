@@ -308,19 +308,13 @@ That is the same shape as `UserProvisioningService.approveUser`, which is the re
 maker-checker precedent. Issue #39 implements it; this document is where the obligation is now
 recorded, because until now no design record specified it either way and no code path enforced it.
 
-The same reasoning extends to the `CLOSED` → `LOCKED` transition, and it needs stating because the
-catalogue has no `fiscal_period.lock`. Locking is **authorised by `fiscal_period.close`** — the
-`CRITICAL` code for taking a period out of postability — and subject to the same different-actor
-rule against the latest close row, so one principal cannot both close a period and irreversibly
-finalise it. Because locking is irreversible, it is additionally checked against the
-no-exemption break-glass path rather than the ordinary tenant-permission path, so a system actor
-cannot finalise a period without a principal holding the authority.
-
-Reusing `close` is a deliberate compromise, not a claim that the codes are equivalent: a dedicated
-`fiscal_period.lock` code would let a role close periods without being able to finalise them, and
-the catalogue freeze plus the one-migration-per-issue rule put it out of reach of issue #39.
-It is the recommended follow-up, and until it exists no role should hold `fiscal_period.close`
-unless it is also trusted to lock.
+The same reasoning extends to the `CLOSED` → `LOCKED` transition. Locking is authorised by its own
+code, **`fiscal_period.lock`** (`V41`, #364; reference data, no schema), checked through the
+no-exemption break-glass path, with a mandatory reason, and subject to the same different-actor rule
+against the latest close row, so one principal cannot both close a period and irreversibly finalise
+it, and a system actor cannot finalise one at all. Until `V41` the lock reused `fiscal_period.close`,
+which the default non-admin `ACCOUNTING_APPROVER` holds; the dedicated code is what lets a role close
+periods without being able to finalise them, and it is in no non-admin default bundle.
 
 ### The functional-currency freeze is not enforceable by issue #36
 

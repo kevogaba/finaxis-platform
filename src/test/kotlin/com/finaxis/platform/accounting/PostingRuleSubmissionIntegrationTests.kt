@@ -22,6 +22,7 @@ import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
+import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION_TRANSITION_LOG
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
@@ -31,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.math.BigDecimal
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -133,11 +135,24 @@ class PostingRuleSubmissionIntegrationTests(
         assertEquals(PostingRulePolicy.LEGS_NEVER_BALANCE, atSubmission.code)
 
         // A version that reached PENDING_APPROVAL some other way - submitted by a release that
-        // predates the check - is still refused by the checker's approval.
+        // predates the check - is still refused by the checker's approval. That release logged
+        // its submission, which approval now requires (#364, fail-closed separation of duties).
         dsl
             .update(POSTING_RULE_VERSION)
             .set(POSTING_RULE_VERSION.STATUS, PostingRuleVersionStatus.PENDING_APPROVAL.name)
             .where(POSTING_RULE_VERSION.ID.eq(shortCredit.id))
+            .execute()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(POSTING_RULE_VERSION_TRANSITION_LOG)
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.ORGANISATION_ID, tenant.organisationId)
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.ENTITY_ID, shortCredit.id)
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.TRANSITION_NAME, "SUBMIT")
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.STATUS_FROM, "DRAFT")
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.STATUS_TO, "PENDING_APPROVAL")
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.CREATED_AT, now)
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.CREATED_BY, MAKER)
+            .set(POSTING_RULE_VERSION_TRANSITION_LOG.UPDATED_AT, now)
             .execute()
         val atApproval =
             assertFailsWith<InvalidOperationException> {

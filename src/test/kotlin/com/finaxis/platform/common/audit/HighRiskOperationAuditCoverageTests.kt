@@ -333,6 +333,7 @@ class HighRiskOperationAuditCoverageTests(
                 // catalogue, so it stays mapped to the action the approval it used to gate emits.
                 "branch.activate" to "branch.activate",
                 "fiscal_period.close" to "fiscal_period.close",
+                "fiscal_period.lock" to "fiscal_period.lock",
                 "fiscal_period.open" to "fiscal_period.open",
                 "fiscal_period.reopen" to "fiscal_period.reopen",
                 "gl_account.approve" to "gl_account.approve",

@@ -100,7 +100,9 @@ class FiscalPeriodCloseRaceIntegrationTests(
                 executor.submit<String> {
                     runCatching {
                         withRequestContext {
-                            lifecycle.close(FiscalPeriodStateChangeCommand(later, ADMIN))
+                            lifecycle.close(
+                                FiscalPeriodStateChangeCommand(later, ADMIN, "Month end"),
+                            )
                         }
                     }.fold({ "closed" }, { (it as? ApplicationException)?.code ?: it.toString() })
                 }

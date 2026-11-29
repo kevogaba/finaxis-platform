@@ -79,8 +79,8 @@ class AccountingSeparationOfDutiesPolicyTests(
         assertEquals(
             emptyMap(),
             violations,
-            "reopening a closed period and posting into a prior one are granted deliberately per " +
-                "tenant, never inherited from a non-admin default bundle",
+            "reopening or locking a closed period and posting into a prior one are granted " +
+                "deliberately per tenant, never inherited from a non-admin default bundle",
         )
         // Spelled out, so the invariant cannot quietly shrink to the roles the filter keeps.
         listOf("TENANT_AUDITOR", "IAM_ADMIN", "BRANCH_MANAGER", "BRANCH_OPERATOR").forEach {
@@ -90,6 +90,19 @@ class AccountingSeparationOfDutiesPolicyTests(
                 bundles.getValue(it) intersect AccountingPermissions.BREAK_GLASS,
             )
         }
+    }
+
+    @Test
+    fun `the default checker may close a period but never lock one`() {
+        // SEC-03 (#364): the lock was authorised by fiscal_period.close, so the checker bundle
+        // that closes periods could also freeze them for good. The lock has its own break-glass
+        // code now, and the checker keeps only the reversible close.
+        val organisationId = fixture.createActiveOrganisation("sod-lock", ACTOR_ID)
+        val checker = defaultRoleBundles(organisationId).getValue("ACCOUNTING_APPROVER")
+
+        assertTrue(AccountingPermissions.FISCAL_PERIOD_CLOSE in checker)
+        assertTrue(AccountingPermissions.FISCAL_PERIOD_LOCK !in checker)
+        assertTrue(AccountingPermissions.FISCAL_PERIOD_LOCK in AccountingPermissions.BREAK_GLASS)
     }
 
     @Test
@@ -237,7 +250,7 @@ class AccountingSeparationOfDutiesPolicyTests(
         const val ADMIN_ROLE = "TENANT_ADMIN"
 
         /** A call that actually enforces a permission, as opposed to merely naming a code. */
-        val ENFORCEMENT_MARKER = Regex("""require(BreakGlass|Tenant|Branch)Permission\s*\(""")
+        val ENFORCEMENT_MARKER = Regex("""require(BreakGlass|Tenant|Branch)(Permission)?\s*\(""")
 
         /**
          * An actual audit **call**, not merely an injected dependency.

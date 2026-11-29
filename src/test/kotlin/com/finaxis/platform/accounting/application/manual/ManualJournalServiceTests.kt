@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.manual
 
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.SerializablePostingTransaction
@@ -537,6 +538,7 @@ abstract class ManualJournalServiceTestFixture {
             auditService = auditService,
             snapshots = snapshots,
             boundary = boundary,
+            controls = AccountingControls(permissions, contextLookup, auditService),
         )
 
     /**

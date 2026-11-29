@@ -2,7 +2,10 @@ package com.finaxis.platform.accounting.application.rules
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRulePolicy
@@ -11,6 +14,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.MissingPermissionException
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.util.UUID
@@ -31,6 +35,7 @@ class PostingRuleGovernance(
     private val makers: PostingRuleVersionMakerResolver,
     private val businessDates: AccountingBusinessDateLookup,
     private val permissions: AccountingPermissionGuard,
+    private val controls: AccountingControls,
 ) {
     /**
      * Only the author of a version touches its draft.
@@ -79,6 +84,30 @@ class PostingRuleGovernance(
     }
 
     /**
+     * The up-front half of [requireMayCancel], before the reason, the lookup and the lock (SEC-08,
+     * #364): the actor holds `posting_rule.update` or `posting_rule.approve`, one of the two codes
+     * a cancellation can be authorised by. Which one this version needs depends on its author,
+     * which needs the row; [requireMayCancel] decides that under the lock. A caller holding
+     * neither is refused here with the named 403 for `posting_rule.approve`, so learns nothing
+     * about the version, its existence or the reason rule, and takes no lock.
+     */
+    fun requireMayCancelSomeVersion(command: PostingRuleVersionTransitionCommand) {
+        try {
+            permissions.requireTenantPermission(
+                command.actorId,
+                command.organisationId,
+                AccountingPermissions.POSTING_RULE_UPDATE,
+            )
+        } catch (ignored: MissingPermissionException) {
+            permissions.requireTenantPermission(
+                command.actorId,
+                command.organisationId,
+                AccountingPermissions.POSTING_RULE_APPROVE,
+            )
+        }
+    }
+
+    /**
      * The amendment was prepared against the draft as it stands, not against an earlier view.
      *
      * The expected version comes from the *caller*: read under the lock it would always equal
@@ -94,38 +123,34 @@ class PostingRuleGovernance(
     }
 
     /**
-     * Refuses an approval by the version's submitter or its author.
+     * Refuses an approval by the version's submitter or its author, or by a system actor, and an
+     * approval of a version whose log records no submission; each refusal is audited `DENIED`.
      *
-     * [requireMaker] makes the two the same actor for every version submitted since issue #127,
-     * so the author check is defence in depth: it still refuses the author of a version another
-     * actor submitted before that guard existed, which would otherwise wait in `PENDING_APPROVAL`
-     * for exactly the self-approval the guard was added to prevent.
+     * [requireMaker] makes the submitter and the author the same actor for every version submitted
+     * since issue #127, so the author check is defence in depth: it still refuses the author of a
+     * version another actor submitted before that guard existed, which would otherwise wait in
+     * `PENDING_APPROVAL` for exactly the self-approval the guard was added to prevent.
      */
     fun requireDifferentActorFromTheMaker(
         command: PostingRuleVersionTransitionCommand,
         version: PostingRuleVersion,
     ) {
+        val attempt = attempt(command, AccountingAuditActions.POSTING_RULE_APPROVE)
         val submitter =
             makers.lastActorFor(
                 command.organisationId,
                 version.id,
                 PostingRuleVersionTransition.SUBMIT,
             )
-        if (submitter != null && submitter == command.actorId) {
-            throw ForbiddenOperationException(
-                code = PostingErrorCodes.POSTING_RULE_SELF_APPROVAL,
-                safeDetail = "The actor who submitted a posting-rule version cannot approve it.",
-            )
+        controls.requireRecordedMakerOtherThan(attempt, submitter) {
+            selfApproval("The actor who submitted a posting-rule version cannot approve it.")
         }
-        if (version.createdBy == command.actorId) {
-            throw ForbiddenOperationException(
-                code = PostingErrorCodes.POSTING_RULE_SELF_APPROVAL,
-                safeDetail = "The actor who authored a posting-rule version cannot approve it.",
-            )
+        controls.requireNotMaker(attempt, listOf(version.createdBy)) {
+            selfApproval("The actor who authored a posting-rule version cannot approve it.")
         }
     }
 
-    /** Refuses a retirement by the actor who activated the version. */
+    /** Refuses a retirement by the actor who activated the version, or by a system actor. */
     fun requireDifferentActorFromTheApprover(
         command: PostingRuleVersionTransitionCommand,
         version: PostingRuleVersion,
@@ -136,13 +161,28 @@ class PostingRuleGovernance(
                 version.id,
                 PostingRuleVersionTransition.APPROVE,
             )
-        if (approver != null && approver == command.actorId) {
-            throw ForbiddenOperationException(
-                code = PostingErrorCodes.POSTING_RULE_SELF_APPROVAL,
-                safeDetail = "The actor who activated a posting-rule version cannot retire it.",
-            )
-        }
+        controls.requireNotMaker(
+            attempt(command, AccountingAuditActions.POSTING_RULE_RETIRE),
+            listOf(approver),
+        ) { selfApproval("The actor who activated a posting-rule version cannot retire it.") }
     }
+
+    private fun attempt(
+        command: PostingRuleVersionTransitionCommand,
+        action: String,
+    ) = ControlAttempt(
+        actorId = command.actorId,
+        organisationId = command.organisationId,
+        action = action,
+        resourceType = PostingRuleAuditWriter.RESOURCE_TYPE,
+        resourceId = command.versionId,
+    )
+
+    private fun selfApproval(detail: String) =
+        ForbiddenOperationException(
+            code = PostingErrorCodes.POSTING_RULE_SELF_APPROVAL,
+            safeDetail = detail,
+        )
 
     /**
      * Refuses a retirement cutoff before the tenant's current business date.

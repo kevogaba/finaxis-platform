@@ -750,12 +750,13 @@ be closed, no manual journal awaiting approval may post into it and its journals
 [the dates and periods guide](accounting-dates-and-periods.md#closing-a-period-363)).
 
 The residual gap is stated rather than hidden: a single actor holding `fiscal_period.close` can stop
-posting into a period without a second pair of eyes, and every close is audited at `CRITICAL` with
-the actor's identity. A deployment wanting a checker on the close itself needs a
-`fiscal_period.close_request` code and a forward migration; the same migration should add
-`fiscal_period.lock`, which today reuses `fiscal_period.close` for the same catalogue-freeze reason.
-Both are recommended follow-ups, and until they exist no role should hold `fiscal_period.close`
-unless it is also trusted to lock.
+posting into a period without a second pair of eyes. Since #364 every close needs a reason and a
+person (the system actor is refused), and every close is audited at `CRITICAL` with the actor's
+identity. A deployment wanting a checker on the close itself needs a `fiscal_period.close_request`
+code, a pending state and a per-tenant switch (ADR 0032's shape); that remains a recommended
+follow-up. The lock no longer reuses `fiscal_period.close`: `V41` added `fiscal_period.lock`, a
+break-glass code no non-admin default bundle holds, so the default checker may close but not
+finalise.
 
 **The functional currency is frozen once the tenant has posted.** It is deliberately absent from
 the table above, because maker-checker is the wrong control for it: approval makes a change

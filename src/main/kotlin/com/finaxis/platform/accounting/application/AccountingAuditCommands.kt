@@ -82,6 +82,12 @@ object AccountingAuditCommands {
      */
     const val PERIOD_END_OVERRIDDEN = "periodEndOverridden"
 
+    /**
+     * The catalogue code a refused attempt lacked (a `DENIED` row only, #364): a permission code
+     * from `V5`'s catalogue, never data a person typed.
+     */
+    const val PERMISSION_CODE = "permissionCode"
+
     /** The posting date of a journal (an ISO date). */
     const val POSTING_DATE = "postingDate"
 
@@ -90,6 +96,12 @@ object AccountingAuditCommands {
 
     /** The length, in characters, of a typed reason; present only when one was given. */
     const val REASON_LENGTH = "reasonLength"
+
+    /**
+     * The stable error code a refused attempt was answered with (a `DENIED` row only, #364): a
+     * code constant such as `accounting.gl_account_self_approval`, never the detail sentence.
+     */
+    const val REFUSAL_CODE = "refusalCode"
 
     /** The system-generated reference of the journal a reversal produced. */
     const val REVERSAL_ENTRY_NUMBER = "reversalEntryNumber"
@@ -142,9 +154,11 @@ object AccountingAuditCommands {
             LINE_COUNT,
             NARRATIVE_LENGTH,
             PERIOD_END_OVERRIDDEN,
+            PERMISSION_CODE,
             POSTING_DATE,
             POSTING_RULE_ID,
             REASON_LENGTH,
+            REFUSAL_CODE,
             REVERSAL_ENTRY_NUMBER,
             REVERSAL_JOURNAL_ENTRY_ID,
             SERIES_REBUILT,
@@ -224,6 +238,55 @@ object AccountingAuditCommands {
             branchId = branchId,
             facts = facts,
         ).copy(actorType = ACTOR_TYPE_SYSTEM)
+
+    /**
+     * A **refused** attempt at a controlled accounting act (#364): a self-approval, a break-glass
+     * refusal, a missing reason, the system actor where a person must act. Outcome `DENIED`,
+     * severity `HIGH`, attributed to whoever attempted it (the actor type follows the id, so a
+     * system-actor attempt is recorded as `SYSTEM`). [action] is the attempted act's own audit
+     * action, so a search for one finds its refusals beside its successes; [refusalCode] is the
+     * stable error code the caller received, never its detail sentence; [permissionCode] is the
+     * catalogue code a permission refusal lacked. Everything else is as for [success], including
+     * that [facts] holds only [ALLOWED_FACT_KEYS].
+     *
+     * `LongParameterList` is suppressed for the reason [success] gives: the parameters are the
+     * independent facts of one refused attempt (who, which tenant and branch, which act on which
+     * record, which code refused it and which permission it lacked), passed by name at the one
+     * call site, `AccountingControls`; a holder type would only move the same list one level out.
+     */
+    @Suppress("LongParameterList")
+    fun denied(
+        actorId: UUID,
+        organisationId: UUID,
+        action: String,
+        resourceType: String,
+        resourceId: UUID,
+        refusalCode: String,
+        permissionCode: String? = null,
+        branchId: UUID? = null,
+    ): AuditCommand {
+        val actorType =
+            if (SystemActor.isSystemActor(
+                    actorId,
+                )
+            ) {
+                ACTOR_TYPE_SYSTEM
+            } else {
+                ACTOR_TYPE_USER
+            }
+        return success(
+            actorId = actorId,
+            organisationId = organisationId,
+            action = action,
+            resourceType = resourceType,
+            resourceId = resourceId,
+            severity = AuditSeverity.HIGH,
+            branchId = branchId,
+            facts =
+                mapOf(REFUSAL_CODE to refusalCode) +
+                    (permissionCode?.let { mapOf(PERMISSION_CODE to it) } ?: emptyMap()),
+        ).copy(actorType = actorType, outcome = AuditOutcome.DENIED)
+    }
 
     /**
      * The fact that typed text of the given length exists, under [key] (one of the `...Length`

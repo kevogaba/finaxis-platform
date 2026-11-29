@@ -113,7 +113,9 @@ class PostingRuleAuditWriter(
         )
     }
 
-    private companion object {
+    /** The audit resource type of a posting rule and its versions. */
+    companion object {
+        /** The audit resource type of a posting rule and its versions. */
         const val RESOURCE_TYPE = "POSTING_RULE"
 
         /** The transitions an auditor must be able to find without reading a transition log. */

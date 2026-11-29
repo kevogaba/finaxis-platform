@@ -10,6 +10,15 @@ object PostingErrorCodes {
     /** No active organisation, branch and actor context is installed. */
     const val NO_ACTIVE_CONTEXT = "accounting.no_active_context"
 
+    /**
+     * A system-actor sentinel attempted an act a person must perform (#364): closing a period,
+     * approving or deactivating an account, or being the checker of any maker-checker pair.
+     */
+    const val SYSTEM_ACTOR_REFUSED = "accounting.system_actor_refused"
+
+    /** Amending or submitting a `DRAFT` general-ledger account is its author's act alone (#364). */
+    const val GL_ACCOUNT_NOT_THE_MAKER = "accounting.gl_account_not_the_maker"
+
     /** Debit and credit totals do not match. */
     const val UNBALANCED_POSTING = "accounting.unbalanced_posting"
 

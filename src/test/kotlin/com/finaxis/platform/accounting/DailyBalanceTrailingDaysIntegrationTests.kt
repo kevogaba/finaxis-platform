@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.application.balances.DailyBalanceStore
 import com.finaxis.platform.accounting.application.balances.LedgerMovementSource
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.audit.AuditService
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
@@ -85,6 +86,7 @@ class DailyBalanceTrailingDaysIntegrationTests(
             AccountingProperties(dailyBalanceTrailingDays = trailingDays),
             clock,
             auditService,
+            NoAmbientContext,
         )
 
     /**

@@ -42,6 +42,13 @@ object AccountingPermissions {
     /** Reopen a closed fiscal period. Break-glass: granted deliberately, per tenant. */
     const val FISCAL_PERIOD_REOPEN = "fiscal_period.reopen"
 
+    /**
+     * Permanently lock a closed fiscal period (`V41`, #364). Irreversible, so checked through the
+     * break-glass path and held by no non-admin default bundle; until `V41` a lock was authorised
+     * by [FISCAL_PERIOD_CLOSE].
+     */
+    const val FISCAL_PERIOD_LOCK = "fiscal_period.lock"
+
     /** View journal entries and lines. */
     const val JOURNAL_VIEW = "journal.view"
 
@@ -108,6 +115,7 @@ object AccountingPermissions {
             FISCAL_PERIOD_OPEN,
             FISCAL_PERIOD_CLOSE,
             FISCAL_PERIOD_REOPEN,
+            FISCAL_PERIOD_LOCK,
         )
 
     /** Journal codes, covering manual preparation, approval, posting and reversal. */
@@ -139,14 +147,17 @@ object AccountingPermissions {
     val REPORTING: Set<String> = setOf(ACCOUNTING_REPORT_VIEW, ACCOUNTING_REPORT_EXPORT)
 
     /**
-     * Codes that must never appear in a NON-ADMIN default role bundle. Reopening a closed period
-     * and posting into a prior one are exceptional operations, granted deliberately per tenant
-     * rather than inherited by anyone who happens to hold an accounting role. The administrator
+     * Codes that must never appear in a NON-ADMIN default role bundle, each checked through the
+     * break-glass path (no system-actor exemption, a refusal audited `DENIED`). Reopening a closed
+     * period, permanently locking one and posting into a prior one are exceptional operations,
+     * granted deliberately per tenant rather than inherited by anyone who happens to hold an
+     * accounting role; the lock is here because nothing reverses it (#364). The administrator
      * roles (`TENANT_ADMIN`, the bootstrap `local-admin`, `PLATFORM_SUPER_ADMIN`) hold every
      * permission of their scope and so hold them; use stays audited and lock-checked where it is
      * enforced.
      */
-    val BREAK_GLASS: Set<String> = setOf(FISCAL_PERIOD_REOPEN, JOURNAL_POST_PRIOR_PERIOD)
+    val BREAK_GLASS: Set<String> =
+        setOf(FISCAL_PERIOD_REOPEN, FISCAL_PERIOD_LOCK, JOURNAL_POST_PRIOR_PERIOD)
 
     /** Every accounting permission code. */
     val ALL: Set<String> =

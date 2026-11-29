@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalCalendarPlanner
@@ -44,6 +45,7 @@ import java.util.UUID
 class FiscalCalendarService(
     private val calendar: FiscalCalendarStore,
     private val permissions: AccountingPermissionGuard,
+    private val contexts: AccountingContextLookup,
 ) {
     /**
      * Creates a fiscal year and all of its periods, planned from the command's layout.
@@ -181,14 +183,18 @@ class FiscalCalendarService(
         actorId = actorId,
     )
 
+    /** Reconciles the command with the request (#364), then requires `fiscal_period.open`. */
     private fun requireOpenPermission(
         actorId: UUID,
         organisationId: UUID,
-    ) = permissions.requireTenantPermission(
-        actorId,
-        organisationId,
-        AccountingPermissions.FISCAL_PERIOD_OPEN,
-    )
+    ) {
+        contexts.reconcile(actorId, organisationId)
+        permissions.requireTenantPermission(
+            actorId,
+            organisationId,
+            AccountingPermissions.FISCAL_PERIOD_OPEN,
+        )
+    }
 
     private fun requireYearIdentity(
         code: String,

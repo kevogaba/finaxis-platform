@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.FiscalYearLayout
 import com.finaxis.platform.accounting.domain.WeekPatternKind
 import com.finaxis.platform.accounting.support.FakeAccountingPermissionGuard
+import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -32,7 +33,7 @@ import kotlin.test.assertTrue
 class FiscalCalendarServiceTests {
     private val store = InMemoryCalendar()
     private val permissions = FakeAccountingPermissionGuard()
-    private val service = FiscalCalendarService(store, permissions)
+    private val service = FiscalCalendarService(store, permissions, NoAmbientContext)
 
     @Test
     fun `a standard calendar year is twelve calendar months`() {
@@ -262,7 +263,7 @@ class FiscalCalendarServiceTests {
                 override fun createYear(year: NewFiscalYear): UUID =
                     throw DuplicateKeyException("ex_accounting_fiscal_year_no_overlap")
             }
-        val racingService = FiscalCalendarService(racing, permissions)
+        val racingService = FiscalCalendarService(racing, permissions, NoAmbientContext)
 
         val failure =
             assertFailsWith<ConflictException> { racingService.materialiseYear(months(2027)) }

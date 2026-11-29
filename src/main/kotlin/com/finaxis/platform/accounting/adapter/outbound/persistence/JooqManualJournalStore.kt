@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.finaxis.platform.accounting.application.ledger.ManualJournalPreparerLookup
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalStore
 import com.finaxis.platform.accounting.application.manual.NewManualJournal
@@ -24,7 +25,19 @@ import java.util.UUID
 class JooqManualJournalStore(
     private val dsl: DSLContext,
     private val clock: Clock,
-) : ManualJournalStore {
+) : ManualJournalStore,
+    ManualJournalPreparerLookup {
+    override fun manualJournalMakerOf(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): UUID? =
+        dsl
+            .select(MANUAL_JOURNAL.CREATED_BY)
+            .from(MANUAL_JOURNAL)
+            .where(MANUAL_JOURNAL.ORGANISATION_ID.eq(organisationId))
+            .and(MANUAL_JOURNAL.JOURNAL_ENTRY_ID.eq(journalEntryId))
+            .fetchOne(MANUAL_JOURNAL.CREATED_BY)
+
     override fun find(
         organisationId: UUID,
         journalId: UUID,

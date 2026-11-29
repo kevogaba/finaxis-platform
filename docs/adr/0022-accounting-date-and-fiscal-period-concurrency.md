@@ -231,6 +231,10 @@ out of `LOCKED`, so one actor closing and then locking would permanently freeze 
 with no second pair of eyes and no recovery short of hand-written SQL. Gating the reversible
 operation three ways and the irreversible one only by permission had it backwards.
 
+> **Amended by #364.** `V41` added the recommended `fiscal_period.lock` code; the lock now checks
+> it, not `fiscal_period.close`, through the same break-glass path, and it is in no non-admin default
+> bundle. The paragraph below records the decision as it stood before.
+
 **And locking goes through the break-glass check, not the ordinary tenant one.** There is no
 `fiscal_period.lock` code, so the transition is authorised by `fiscal_period.close` — but
 `requireTenantPermission` authorises the system-actor sentinels *before* consulting any grant, which

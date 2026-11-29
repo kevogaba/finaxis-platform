@@ -38,9 +38,11 @@ class AccountingAuditCommandsTests {
                 "lineCount",
                 "narrativeLength",
                 "periodEndOverridden",
+                "permissionCode",
                 "postingDate",
                 "postingRuleId",
                 "reasonLength",
+                "refusalCode",
                 "reversalEntryNumber",
                 "reversalJournalEntryId",
                 "seriesRebuilt",
@@ -178,5 +180,45 @@ class AccountingAuditCommandsTests {
             emptyMap(),
             AccountingAuditCommands.lengthOf(AccountingAuditCommands.NARRATIVE_LENGTH, null),
         )
+    }
+
+    @Test
+    fun `a denied command records the refusal code and the missing code, and no text`() {
+        val actor = UUID.randomUUID()
+        val organisation = UUID.randomUUID()
+        val resource = UUID.randomUUID()
+
+        val command =
+            AccountingAuditCommands.denied(
+                actorId = actor,
+                organisationId = organisation,
+                action = "fiscal_period.lock",
+                resourceType = "FISCAL_PERIOD",
+                resourceId = resource,
+                refusalCode = "forbidden",
+                permissionCode = "fiscal_period.lock",
+            )
+
+        assertEquals("USER", command.actorType)
+        assertEquals(actor.toString(), command.actorId)
+        assertEquals(AuditOutcome.DENIED, command.outcome)
+        assertEquals(AuditSeverity.HIGH, command.severity)
+        assertEquals(
+            mapOf("refusalCode" to "forbidden", "permissionCode" to "fiscal_period.lock"),
+            command.metadata,
+        )
+        assertNull(command.reason)
+
+        val bySystem =
+            AccountingAuditCommands.denied(
+                actorId = SystemActor.ID,
+                organisationId = organisation,
+                action = "gl_account.approve",
+                resourceType = "GL_ACCOUNT",
+                resourceId = resource,
+                refusalCode = "accounting.system_actor_refused",
+            )
+        assertEquals("SYSTEM", bySystem.actorType)
+        assertEquals(mapOf("refusalCode" to "accounting.system_actor_refused"), bySystem.metadata)
     }
 }
