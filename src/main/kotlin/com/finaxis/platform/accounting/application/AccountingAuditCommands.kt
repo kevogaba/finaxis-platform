@@ -76,6 +76,12 @@ object AccountingAuditCommands {
     /** The length, in characters, of a typed narrative. */
     const val NARRATIVE_LENGTH = "narrativeLength"
 
+    /**
+     * Whether a fiscal period was closed before its last day, on an explicit override (#363): a
+     * flag, never an amount or a reason.
+     */
+    const val PERIOD_END_OVERRIDDEN = "periodEndOverridden"
+
     /** The posting date of a journal (an ISO date). */
     const val POSTING_DATE = "postingDate"
 
@@ -135,6 +141,7 @@ object AccountingAuditCommands {
             JOURNAL_ENTRY_ID,
             LINE_COUNT,
             NARRATIVE_LENGTH,
+            PERIOD_END_OVERRIDDEN,
             POSTING_DATE,
             POSTING_RULE_ID,
             REASON_LENGTH,

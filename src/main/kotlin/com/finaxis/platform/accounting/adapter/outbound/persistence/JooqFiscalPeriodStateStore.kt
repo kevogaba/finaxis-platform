@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.finaxis.platform.accounting.application.FiscalPeriodPredecessorStore
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
@@ -40,7 +41,8 @@ import java.util.UUID
 class JooqFiscalPeriodStateStore(
     private val dsl: DSLContext,
     private val clock: Clock,
-) : FiscalPeriodStateStore {
+) : FiscalPeriodStateStore,
+    FiscalPeriodPredecessorStore {
     /**
      * Finds the period whose inclusive bounds contain [postingDate], without locking.
      *
@@ -110,6 +112,26 @@ class JooqFiscalPeriodStateStore(
             .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(key.organisationId))
             .and(ACCOUNTING_FISCAL_PERIOD.ID.eq(key.fiscalPeriodId))
             .forUpdate()
+            .fetchOne()
+            ?.let(::toSnapshot)
+    }
+
+    /**
+     * `FOR SHARE` on the period immediately before [period], tenant predicate in the statement.
+     *
+     * "Immediately before" is by date, not by year or number: the latest period of the tenant that
+     * ends before this one starts, so the first period of a year is sequenced after the last of the
+     * year before. `ex_accounting_fiscal_period_no_overlap` makes the order total. A gap in the
+     * calendar does not hide the predecessor; the period before the gap is still the one returned.
+     */
+    override fun lockPrecedingForShare(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot? {
+        requireActiveTransaction("Locking the fiscal period before another")
+        return selectPeriod()
+            .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(period.key.organisationId))
+            .and(ACCOUNTING_FISCAL_PERIOD.END_DATE.lt(period.startDate))
+            .orderBy(ACCOUNTING_FISCAL_PERIOD.END_DATE.desc())
+            .limit(1)
+            .forShare()
             .fetchOne()
             ?.let(::toSnapshot)
     }

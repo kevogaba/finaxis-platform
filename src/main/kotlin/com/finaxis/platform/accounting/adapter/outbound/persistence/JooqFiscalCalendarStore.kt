@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.application.FiscalCalendarStore
+import com.finaxis.platform.accounting.application.FiscalPeriodTail
 import com.finaxis.platform.accounting.application.FiscalYearSnapshot
 import com.finaxis.platform.accounting.application.NewFiscalPeriod
 import com.finaxis.platform.accounting.application.NewFiscalYear
@@ -10,8 +11,10 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import org.jooq.DSLContext
+import org.jooq.Record5
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -80,6 +83,73 @@ class JooqFiscalCalendarStore(
         organisationId: UUID,
         fiscalYearId: UUID,
     ): FiscalYearSnapshot? =
+        selectYear()
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_YEAR.ID.eq(fiscalYearId))
+            .fetchOne()
+            ?.let(::toYear)
+
+    /**
+     * `FOR UPDATE` on the year row, with the tenant predicate in the same statement as the lock.
+     *
+     * Tiling a year reads its last period and then inserts the next, which is a decision about a
+     * set of rows. The period rows cannot be the lock (the one that matters does not exist yet), so
+     * the year they belong to is: two callers appending to one year queue here and the second reads
+     * the first's committed period.
+     */
+    override fun lockYear(
+        organisationId: UUID,
+        fiscalYearId: UUID,
+    ): FiscalYearSnapshot? {
+        requireActiveTransaction("Locking a fiscal year to divide it into periods")
+        return selectYear()
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_YEAR.ID.eq(fiscalYearId))
+            .forUpdate()
+            .fetchOne()
+            ?.let(::toYear)
+    }
+
+    override fun findYearByCode(
+        organisationId: UUID,
+        code: String,
+    ): FiscalYearSnapshot? =
+        selectYear()
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_YEAR.YEAR_CODE.eq(code))
+            .fetchOne()
+            ?.let(::toYear)
+
+    /** Inclusive on both ends, as `ex_accounting_fiscal_year_no_overlap` is. */
+    override fun findYearOverlapping(
+        organisationId: UUID,
+        startDate: LocalDate,
+        endDate: LocalDate,
+    ): FiscalYearSnapshot? =
+        selectYear()
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_YEAR.START_DATE.le(endDate))
+            .and(ACCOUNTING_FISCAL_YEAR.END_DATE.ge(startDate))
+            .orderBy(ACCOUNTING_FISCAL_YEAR.START_DATE.asc())
+            .limit(1)
+            .fetchOne()
+            ?.let(::toYear)
+
+    override fun lastPeriodOf(
+        organisationId: UUID,
+        fiscalYearId: UUID,
+    ): FiscalPeriodTail? =
+        dsl
+            .select(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, ACCOUNTING_FISCAL_PERIOD.END_DATE)
+            .from(ACCOUNTING_FISCAL_PERIOD)
+            .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID.eq(fiscalYearId))
+            .orderBy(ACCOUNTING_FISCAL_PERIOD.END_DATE.desc())
+            .limit(1)
+            .fetchOne()
+            ?.let { FiscalPeriodTail(number = it.value1()!!, endDate = it.value2()!!) }
+
+    private fun selectYear() =
         dsl
             .select(
                 ACCOUNTING_FISCAL_YEAR.ID,
@@ -88,18 +158,15 @@ class JooqFiscalCalendarStore(
                 ACCOUNTING_FISCAL_YEAR.START_DATE,
                 ACCOUNTING_FISCAL_YEAR.END_DATE,
             ).from(ACCOUNTING_FISCAL_YEAR)
-            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
-            .and(ACCOUNTING_FISCAL_YEAR.ID.eq(fiscalYearId))
-            .fetchOne()
-            ?.let {
-                FiscalYearSnapshot(
-                    id = it.value1()!!,
-                    organisationId = it.value2()!!,
-                    code = it.value3()!!,
-                    startDate = it.value4()!!,
-                    endDate = it.value5()!!,
-                )
-            }
+
+    private fun toYear(row: Record5<UUID?, UUID?, String?, LocalDate?, LocalDate?>) =
+        FiscalYearSnapshot(
+            id = row.value1()!!,
+            organisationId = row.value2()!!,
+            code = row.value3()!!,
+            startDate = row.value4()!!,
+            endDate = row.value5()!!,
+        )
 
     override fun periodsOf(
         organisationId: UUID,

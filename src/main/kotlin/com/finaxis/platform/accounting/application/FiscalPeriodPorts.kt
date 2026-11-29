@@ -84,6 +84,27 @@ interface FiscalPeriodStateStore {
 }
 
 /**
+ * The read a period's close makes of the period before it (#363).
+ *
+ * A separate port from [FiscalPeriodStateStore], whose two locking methods are the posting-versus-
+ * close protocol and nothing else: this one is a *sequencing* read, taken by a close that already
+ * holds the period's own exclusive lock. The production adapter is the same
+ * [com.finaxis.platform.accounting.adapter.outbound.persistence.JooqFiscalPeriodStateStore].
+ */
+interface FiscalPeriodPredecessorStore {
+    /**
+     * Takes a **shared** row lock on the tenant's latest period that ends before [period] begins,
+     * and returns its columns, in one statement; null when [period] is the first.
+     *
+     * Shared, because a close only needs the predecessor not to change underneath it: a reopen of
+     * that period takes the exclusive lock and so either finishes first, and the close sees it
+     * open, or waits for this close to commit. Taken after the period's own lock and never the
+     * other way round, so two closes cannot wait on each other. Requires an active transaction.
+     */
+    fun lockPrecedingForShare(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot?
+}
+
+/**
  * Who performed a given transition on a period last.
  *
  * Exists so the reopen control can require a different actor from the one who closed, which is how

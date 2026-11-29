@@ -65,7 +65,16 @@ What the model offers:
    start, complete, reopen and advance in one go would make the close a formality.
 6. **Readiness holds it back.** A day is not advanced while a BLOCKING readiness check fails (a
    manual journal pending approval): a person can choose to advance past one, an unattended job
-   should not. Advisory checks do not hold it back.
+   should not. Advisory checks do not hold it back. **Amended by #363 (COA-14):** the day the
+   advance would arrive at must also have an `OPEN` fiscal period, and the outcome names why not:
+   `NEXT_PERIOD_MISSING`, `NEXT_PERIOD_NOT_YET_OPEN` or `NEXT_PERIOD_CLOSED`. Each logs a `WARN`
+   naming the organisation, the date and the outcome (the alert hook for #53) and is counted in
+   the run's `skipped` map. **A tenant with no fiscal year at all is exempt:** its accounting
+   calendar is not in use, so the advance proceeds as before #363 and nothing is reported (one
+   bounded, tenant-scoped existence read, no lock: a first year created concurrently protects the
+   tenant from the next run). Such a tenant is not protected from advancing past periods until its
+   calendar exists, and from then on the check blocks; revisit when #52 makes the calendar
+   creatable.
 7. **Skips, never errors.** A day that may not be advanced (opted out, organisation not `ACTIVE`,
    date not `OPEN`, moved by someone else, not ready, a lost version race, an expired lock wait) or
    that fails for any other reason stops that organisation for this run and is retried on the next;

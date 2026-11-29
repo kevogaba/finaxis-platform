@@ -91,6 +91,15 @@ accounting jOOQ adapter, so lifecycle reads no accounting table and accounting r
 lifecycle's. It is advice and takes no lock; `startCob` does not consult it. See
 [ADR 0038](../adr/0038-cob-readiness-and-approval-counts.md).
 
+The same port answers two more questions (#363), both read-only, non-locking and tenant-scoped.
+`postingPeriodAvailability(organisationId, date)` tells lifecycle whether a posting dated `date`
+would find an `OPEN`, not-yet-opened, closed or missing fiscal period (or whether the tenant has
+no fiscal calendar at all, which is not a gap), collapsing accounting's status vocabulary to five
+answers; the readiness check and the scheduled advance read it so a
+business date is not moved onto a day nothing can post on. `periodCloseSnapshot` is accounting's
+own: the manual journals awaiting approval that would post into a period, and the latest breaks,
+read by `FiscalPeriodCloseReadinessPolicy` while the close holds the period's lock.
+
 `AccountingLedgerActivity` is kept with no production caller: lifecycle no longer asks whether a
 tenant has posted, because the `base_currency` setting is a read-only mirror of the organisation
 column. See [accounting foundation](accounting-foundation.md), "The functional currency is frozen

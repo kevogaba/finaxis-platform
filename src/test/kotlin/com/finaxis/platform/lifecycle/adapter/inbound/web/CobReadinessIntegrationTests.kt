@@ -9,11 +9,16 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.hasItem
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -63,8 +68,12 @@ class CobReadinessIntegrationTests
                 jsonPath("$.ready") { value(true) }
                 jsonPath("$.status") { value("OPEN") }
                 jsonPath("$.business_date") { exists() }
-                jsonPath("$.checks.length()") { value(6) }
+                jsonPath("$.checks.length()") { value(7) }
                 CHECK_CODES.forEach { code -> checkStatus(code, "PASS") }
+                // No fiscal calendar: the next-period check does not apply, and says so.
+                jsonPath("$.checks[?(@.code=='next_business_date_period_open')].detail") {
+                    value(hasItem(containsString("not in use")))
+                }
                 // Severity is fixed per check, and a passing check carries no count.
                 jsonPath("$.checks[?(@.code=='business_date_open')].severity") {
                     value("BLOCKING")
@@ -83,6 +92,68 @@ class CobReadinessIntegrationTests
                 }
                 jsonPath("$.checks[?(@.code=='reconciliation_tolerance_matches')].severity") {
                     value("ADVISORY")
+                }
+            }
+        }
+
+        @Test
+        fun `a tenant with a calendar but no open period for the next date is not ready`() {
+            // COA-14: the day after the business date is what the next advance arrives at. Nothing
+            // predicted an outage there before; a calendar that stops short of it, a provisioned
+            // period and a closed one each fail the one check. A tenant with no calendar at all is
+            // not in this test: its calendar is not in use, and the check does not apply to it.
+            val gap =
+                fixture.createActiveOrganisation("cob-gap", admin).also {
+                    period(it, "OPEN", daysAfterToday = 0)
+                }
+            val future =
+                fixture.createActiveOrganisation("cob-future", admin).also { period(it, "FUTURE") }
+            val closed =
+                fixture.createActiveOrganisation("cob-closed-period", admin).also {
+                    period(it, "CLOSED")
+                }
+
+            listOf(gap, future, closed).forEach { organisationId ->
+                readiness(organisationId, admin).andExpect {
+                    status { isOk() }
+                    jsonPath("$.ready") { value(false) }
+                    checkStatus("next_business_date_period_open", "FAIL")
+                    jsonPath("$.checks[?(@.code=='next_business_date_period_open')].severity") {
+                        value("BLOCKING")
+                    }
+                    // Nothing else is wrong with these tenants.
+                    checkStatus("business_date_open", "PASS")
+                    checkStatus("manual_journals_pending_approval", "PASS")
+                }
+            }
+        }
+
+        @Test
+        fun `a tenant is protected once its calendar exists and ready once it covers the date`() {
+            val organisationId = fixture.createActiveOrganisation("cob-adopts", admin)
+            readiness(organisationId, admin).andExpect {
+                jsonPath("$.ready") { value(true) }
+                checkStatus("next_business_date_period_open", "PASS")
+            }
+
+            period(organisationId, "OPEN", daysAfterToday = 0)
+            readiness(organisationId, admin).andExpect {
+                jsonPath("$.ready") { value(false) }
+                checkStatus("next_business_date_period_open", "FAIL")
+            }
+
+            dsl
+                .update(ACCOUNTING_FISCAL_PERIOD)
+                .set(
+                    ACCOUNTING_FISCAL_PERIOD.END_DATE,
+                    ACCOUNTING_FISCAL_PERIOD.END_DATE.plus(FORTNIGHT.toInt()),
+                ).where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(organisationId))
+                .execute()
+            readiness(organisationId, admin).andExpect {
+                jsonPath("$.ready") { value(true) }
+                checkStatus("next_business_date_period_open", "PASS")
+                jsonPath("$.checks[?(@.code=='next_business_date_period_open')].detail") {
+                    value(hasItem(containsString("is OPEN")))
                 }
             }
         }
@@ -277,6 +348,51 @@ class CobReadinessIntegrationTests
                 with(authentication(token))
             }
 
+        /**
+         * The tenant's only period, from the business date to [daysAfterToday] days after it: the
+         * default covers the next business date, `0` ends the period on the business date itself.
+         */
+        private fun period(
+            organisationId: UUID,
+            status: String,
+            daysAfterToday: Long = FORTNIGHT,
+        ) {
+            val today =
+                requireNotNull(
+                    dsl
+                        .select(BUSINESS_DATE.CURRENT_BUSINESS_DATE)
+                        .from(BUSINESS_DATE)
+                        .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
+                        .fetchOne(BUSINESS_DATE.CURRENT_BUSINESS_DATE),
+                )
+            val now = OffsetDateTime.now()
+            val yearId =
+                dsl
+                    .insertInto(ACCOUNTING_FISCAL_YEAR)
+                    .set(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID, organisationId)
+                    .set(ACCOUNTING_FISCAL_YEAR.YEAR_CODE, "FY-COB")
+                    .set(ACCOUNTING_FISCAL_YEAR.YEAR_NAME, "Readiness year")
+                    .set(ACCOUNTING_FISCAL_YEAR.START_DATE, today)
+                    .set(ACCOUNTING_FISCAL_YEAR.END_DATE, today.plusDays(FORTNIGHT))
+                    .set(ACCOUNTING_FISCAL_YEAR.CREATED_AT, now)
+                    .set(ACCOUNTING_FISCAL_YEAR.UPDATED_AT, now)
+                    .returning(ACCOUNTING_FISCAL_YEAR.ID)
+                    .fetchOne()!!
+                    .id!!
+            dsl
+                .insertInto(ACCOUNTING_FISCAL_PERIOD)
+                .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, organisationId)
+                .set(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID, yearId)
+                .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, 1)
+                .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Readiness period")
+                .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, today)
+                .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, today.plusDays(daysAfterToday))
+                .set(ACCOUNTING_FISCAL_PERIOD.STATUS, status)
+                .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)
+                .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now)
+                .execute()
+        }
+
         private fun insertManualJournal(
             organisationId: UUID,
             status: String,
@@ -362,6 +478,8 @@ class CobReadinessIntegrationTests
         }
 
         private companion object {
+            const val FORTNIGHT = 14L
+
             val CHECK_CODES =
                 listOf(
                     "business_date_open",
@@ -370,6 +488,7 @@ class CobReadinessIntegrationTests
                     "manual_journals_draft",
                     "reconciliation_breaks",
                     "reconciliation_tolerance_matches",
+                    "next_business_date_period_open",
                 )
         }
     }

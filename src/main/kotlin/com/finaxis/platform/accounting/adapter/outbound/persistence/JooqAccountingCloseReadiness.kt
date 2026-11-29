@@ -2,6 +2,10 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
+import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
+import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
@@ -10,13 +14,14 @@ import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 
 /**
- * Answers [AccountingCloseReadiness] from `manual_journal`, `gl_account` and
- * `control_account_reconciliation_run`. Two statements, both tenant-filtered and non-locking, so
- * neither reads another tenant's rows. The manual-journal count is an index range; the
- * reconciliation count sorts one tenant's runs (see [latestRunCounts]).
+ * Answers [AccountingCloseReadiness] from `manual_journal`, `gl_account`,
+ * `control_account_reconciliation_run` and `accounting_fiscal_period`. Every statement is
+ * tenant-filtered and non-locking, so none reads another tenant's rows. The manual-journal count is
+ * an index range; the reconciliation count sorts one tenant's runs (see [latestRunCounts]).
  */
 @Component
 class JooqAccountingCloseReadiness(
@@ -43,6 +48,79 @@ class JooqAccountingCloseReadiness(
             latestToleranceMatchedRuns = latest.second,
         )
     }
+
+    /**
+     * The pending count is `idx_manual_journal_organisation_status` again, a range over the
+     * tenant's `PENDING_APPROVAL` rows, filtered by date in the same statement: a tenant has a
+     * handful pending at once, so the posting date needs no index of its own.
+     */
+    @Transactional(readOnly = true)
+    override fun periodCloseSnapshot(
+        organisationId: UUID,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        businessDate: LocalDate,
+    ): PeriodCloseReadinessSnapshot {
+        val postsOnBusinessDate = businessDate in startDate..endDate
+        val datedInPeriod = MANUAL_JOURNAL.POSTING_DATE.between(startDate, endDate)
+        val countsInPeriod =
+            if (postsOnBusinessDate) {
+                datedInPeriod.or(MANUAL_JOURNAL.POSTING_DATE.isNull)
+            } else {
+                datedInPeriod
+            }
+        val pending =
+            dsl
+                .selectCount()
+                .from(MANUAL_JOURNAL)
+                .where(MANUAL_JOURNAL.ORGANISATION_ID.eq(organisationId))
+                .and(MANUAL_JOURNAL.STATUS.eq(PENDING_APPROVAL))
+                .and(countsInPeriod)
+                .fetchSingle()
+                .value1()
+                .toLong()
+        return PeriodCloseReadinessSnapshot(
+            pendingApprovalManualJournals = pending,
+            latestBreakRuns = latestRunCounts(organisationId).first,
+        )
+    }
+
+    @Transactional(readOnly = true)
+    override fun postingPeriodAvailability(
+        organisationId: UUID,
+        date: LocalDate,
+    ): PostingPeriodAvailability =
+        when (
+            dsl
+                .select(ACCOUNTING_FISCAL_PERIOD.STATUS)
+                .from(ACCOUNTING_FISCAL_PERIOD)
+                .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(organisationId))
+                .and(ACCOUNTING_FISCAL_PERIOD.START_DATE.le(date))
+                .and(ACCOUNTING_FISCAL_PERIOD.END_DATE.ge(date))
+                .fetchOne(ACCOUNTING_FISCAL_PERIOD.STATUS)
+        ) {
+            null -> missingOrNoCalendar(organisationId)
+            OPEN -> PostingPeriodAvailability.OPEN
+            FUTURE -> PostingPeriodAvailability.NOT_YET_OPEN
+            else -> PostingPeriodAvailability.CLOSED
+        }
+
+    /**
+     * No period covers the date: a gap if the tenant has any fiscal year, no calendar if it has
+     * none. One existence probe over `uq_accounting_fiscal_year_organisation_code`, whose leading
+     * column is the tenant, and a tenant has a handful of years. Nothing is locked, so a first
+     * year created concurrently only starts protecting the tenant from the next question.
+     */
+    private fun missingOrNoCalendar(organisationId: UUID): PostingPeriodAvailability =
+        if (dsl.fetchExists(
+                ACCOUNTING_FISCAL_YEAR,
+                ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId),
+            )
+        ) {
+            PostingPeriodAvailability.MISSING
+        } else {
+            PostingPeriodAvailability.NO_CALENDAR
+        }
 
     /**
      * Control accounts with a `BREAK` as the newest run of **any scope**, and those with a
@@ -98,6 +176,8 @@ class JooqAccountingCloseReadiness(
     private companion object {
         const val PENDING_APPROVAL = "PENDING_APPROVAL"
         const val DRAFT = "DRAFT"
+        const val OPEN = "OPEN"
+        const val FUTURE = "FUTURE"
         const val BREAK = "BREAK"
         const val MATCHED = "MATCHED"
         const val LATEST = "latest"

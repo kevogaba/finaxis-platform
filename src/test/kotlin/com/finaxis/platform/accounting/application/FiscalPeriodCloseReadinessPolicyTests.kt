@@ -1,0 +1,303 @@
+package com.finaxis.platform.accounting.application
+
+import com.finaxis.platform.accounting.AccountingBusinessDate
+import com.finaxis.platform.accounting.AccountingBusinessDateLookup
+import com.finaxis.platform.accounting.AccountingCloseReadiness
+import com.finaxis.platform.accounting.CloseReadinessSnapshot
+import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
+import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.application.reporting.AccountMovement
+import com.finaxis.platform.accounting.application.reporting.JournalDetail
+import com.finaxis.platform.accounting.application.reporting.LedgerCursor
+import com.finaxis.platform.accounting.application.reporting.LedgerMovement
+import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
+import com.finaxis.platform.accounting.config.AccountingProperties
+import com.finaxis.platform.accounting.domain.FiscalPeriodKey
+import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
+import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
+import com.finaxis.platform.common.application.ConflictException
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * Every branch of the close guards, with each collaborator replaced by a fake so a guard can be
+ * made to fail in isolation (#363, COA-02). The database-backed behaviour, and the locking that
+ * makes the answers the ones the close decides on, is `FiscalPeriodCloseGuardsIntegrationTests`
+ * and `FiscalPeriodCloseRaceIntegrationTests`.
+ */
+class FiscalPeriodCloseReadinessPolicyTests {
+    private val businessDates = FakeBusinessDates()
+    private val readiness = FakeReadiness()
+    private val predecessors = FakePredecessors()
+    private val ledger = FakeLedger()
+
+    private val period =
+        FiscalPeriodSnapshot(
+            FiscalPeriodKey(ORG, UUID.randomUUID()),
+            LocalDate.of(2027, 2, 1),
+            LocalDate.of(2027, 2, 28),
+            FiscalPeriodStatus.OPEN,
+        )
+
+    @Test
+    fun `a period whose business date has passed its last day and which has no obstacle closes`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+
+        val evidence = policy().requireReady(period, beforePeriodEnd = false)
+
+        assertEquals(LocalDate.of(2027, 3, 1), evidence.businessDate)
+        assertEquals(false, evidence.periodEndOverridden)
+    }
+
+    @Test
+    fun `the last day itself is not yet ended`() {
+        businessDates.date = LocalDate.of(2027, 2, 28)
+
+        assertEquals("accounting.fiscal_period_not_ended", refusal())
+    }
+
+    @Test
+    fun `an explicit override closes before the period ends and is recorded as overridden`() {
+        businessDates.date = LocalDate.of(2027, 2, 10)
+
+        val evidence = policy().requireReady(period, beforePeriodEnd = true)
+
+        assertEquals(true, evidence.periodEndOverridden)
+    }
+
+    @Test
+    fun `an override that is not needed is not recorded as used`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+
+        assertEquals(
+            false,
+            policy().requireReady(period, beforePeriodEnd = true).periodEndOverridden,
+        )
+    }
+
+    @Test
+    fun `the override reaches the period end guard and no other`() {
+        businessDates.date = LocalDate.of(2027, 2, 10)
+        predecessors.previous = period.copy(status = FiscalPeriodStatus.OPEN)
+        assertEquals(
+            "accounting.fiscal_period_previous_not_closed",
+            refusal(beforePeriodEnd = true),
+        )
+
+        predecessors.previous = null
+        readiness.pending = 2
+        assertEquals(
+            "accounting.fiscal_period_pending_manual_journals",
+            refusal(beforePeriodEnd = true),
+        )
+
+        readiness.pending = 0
+        ledger.movements =
+            listOf(AccountMovement(UUID.randomUUID(), BigDecimal("5"), BigDecimal.ZERO))
+        assertEquals(
+            "accounting.fiscal_period_trial_balance_unbalanced",
+            refusal(beforePeriodEnd = true),
+        )
+    }
+
+    @Test
+    fun `a tenant with no business date cannot close, override or not`() {
+        businessDates.date = null
+
+        assertEquals("accounting.business_date_unavailable", refusal())
+        assertEquals("accounting.business_date_unavailable", refusal(beforePeriodEnd = true))
+    }
+
+    @Test
+    fun `the previous period must be closed or locked, and the first period has none`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        FiscalPeriodStatus.entries.forEach { status ->
+            predecessors.previous = period.copy(status = status)
+            val closed =
+                status == FiscalPeriodStatus.CLOSED || status == FiscalPeriodStatus.LOCKED
+            if (closed) {
+                policy().requireReady(period, beforePeriodEnd = false)
+            } else {
+                assertEquals("accounting.fiscal_period_previous_not_closed", refusal(), "$status")
+            }
+        }
+        predecessors.previous = null
+        policy().requireReady(period, beforePeriodEnd = false)
+    }
+
+    @Test
+    fun `the predecessor is locked, and only after the period itself was`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+
+        policy().requireReady(period, beforePeriodEnd = false)
+
+        assertEquals(listOf(period), predecessors.asked, "asked once, for this period")
+    }
+
+    @Test
+    fun `a manual journal pending for the period blocks and the count is passed through`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        readiness.pending = 3
+
+        assertEquals("accounting.fiscal_period_pending_manual_journals", refusal())
+        assertEquals(
+            listOf(
+                Triple(period.startDate, period.endDate, LocalDate.of(2027, 3, 1)),
+            ),
+            readiness.asked,
+        )
+    }
+
+    @Test
+    fun `a reconciliation break blocks only where the deployment asks for it`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        readiness.breaks = 2
+
+        policy().requireReady(period, beforePeriodEnd = false)
+        assertEquals(
+            "accounting.fiscal_period_reconciliation_break",
+            refusal(AccountingProperties(closeRequiresNoReconciliationBreak = true)),
+        )
+    }
+
+    @Test
+    fun `unequal debits and credits refuse the close and equal ones are recorded`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        ledger.movements =
+            listOf(
+                AccountMovement(UUID.randomUUID(), BigDecimal("100.50"), BigDecimal.ZERO),
+                AccountMovement(UUID.randomUUID(), BigDecimal.ZERO, BigDecimal("100.4")),
+            )
+        assertEquals("accounting.fiscal_period_trial_balance_unbalanced", refusal())
+
+        ledger.movements =
+            listOf(
+                AccountMovement(UUID.randomUUID(), BigDecimal("100.50"), BigDecimal.ZERO),
+                AccountMovement(UUID.randomUUID(), BigDecimal.ZERO, BigDecimal("100.500000")),
+            )
+        val evidence = policy().requireReady(period, beforePeriodEnd = false)
+
+        assertEquals(0, BigDecimal("100.50").compareTo(evidence.debitTotal))
+        assertEquals(0, BigDecimal("100.50").compareTo(evidence.creditTotal))
+        assertEquals(2, evidence.accountsMoved)
+        assertEquals(period.startDate to period.endDate, ledger.windows.last())
+    }
+
+    @Test
+    fun `evidence round trips through the transition-log metadata`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        ledger.movements =
+            listOf(
+                AccountMovement(UUID.randomUUID(), BigDecimal("12.340000"), BigDecimal.ZERO),
+                AccountMovement(UUID.randomUUID(), BigDecimal.ZERO, BigDecimal("12.340000")),
+            )
+        val evidence = policy().requireReady(period, beforePeriodEnd = false)
+
+        val read =
+            FiscalPeriodCloseEvidence.fromMetadata(
+                evidence.toMetadata()[FiscalPeriodCloseEvidence.KEY] as Map<*, *>,
+            )
+
+        assertEquals(evidence, read)
+        assertTrue(FiscalPeriodCloseEvidence.fromMetadata(null) == null)
+    }
+
+    private fun refusal(
+        properties: AccountingProperties = AccountingProperties(),
+        beforePeriodEnd: Boolean = false,
+    ): String =
+        assertFailsWith<ConflictException> {
+            policy(properties).requireReady(period, beforePeriodEnd)
+        }.code
+
+    private fun policy(properties: AccountingProperties = AccountingProperties()) =
+        FiscalPeriodCloseReadinessPolicy(businessDates, readiness, predecessors, ledger, properties)
+
+    private class FakeBusinessDates : AccountingBusinessDateLookup {
+        var date: LocalDate? = LocalDate.of(2027, 3, 1)
+
+        override fun currentBusinessDate(organisationId: UUID) =
+            date?.let { AccountingBusinessDate(organisationId, it, true) }
+
+        override fun currentBusinessDateForPosting(organisationId: UUID) =
+            currentBusinessDate(organisationId)
+    }
+
+    private class FakeReadiness : AccountingCloseReadiness {
+        var pending = 0L
+        var breaks = 0L
+        val asked = mutableListOf<Triple<LocalDate, LocalDate, LocalDate>>()
+
+        override fun snapshot(organisationId: UUID) = CloseReadinessSnapshot(0, 0, 0)
+
+        override fun periodCloseSnapshot(
+            organisationId: UUID,
+            startDate: LocalDate,
+            endDate: LocalDate,
+            businessDate: LocalDate,
+        ): PeriodCloseReadinessSnapshot {
+            asked += Triple(startDate, endDate, businessDate)
+            return PeriodCloseReadinessSnapshot(pending, breaks)
+        }
+
+        override fun postingPeriodAvailability(
+            organisationId: UUID,
+            date: LocalDate,
+        ) = PostingPeriodAvailability.OPEN
+    }
+
+    private class FakePredecessors : FiscalPeriodPredecessorStore {
+        var previous: FiscalPeriodSnapshot? = null
+        val asked = mutableListOf<FiscalPeriodSnapshot>()
+
+        override fun lockPrecedingForShare(period: FiscalPeriodSnapshot): FiscalPeriodSnapshot? {
+            asked += period
+            return previous
+        }
+    }
+
+    private class FakeLedger : LedgerReportingQueries {
+        var movements = emptyList<AccountMovement>()
+        val windows = mutableListOf<Pair<LocalDate?, LocalDate>>()
+
+        override fun movementsByAccount(
+            organisationId: UUID,
+            branchId: UUID?,
+            fromDate: LocalDate?,
+            toDate: LocalDate,
+        ): List<AccountMovement> {
+            assertEquals(null, branchId, "the close proves the whole tenant, not one branch")
+            windows += fromDate to toDate
+            return movements
+        }
+
+        override fun movementsForAccount(
+            organisationId: UUID,
+            accountId: UUID,
+            branchId: UUID?,
+            fromDate: LocalDate,
+            toDate: LocalDate,
+            after: LedgerCursor?,
+            pageSize: Int,
+        ): List<LedgerMovement> = error("not read by a close")
+
+        override fun journalByEntryNumber(
+            organisationId: UUID,
+            entryNumber: Long,
+        ): JournalDetail? = error("not read by a close")
+
+        override fun journalById(
+            organisationId: UUID,
+            journalEntryId: UUID,
+        ): JournalDetail? = error("not read by a close")
+    }
+
+    private companion object {
+        val ORG: UUID = UUID.fromString("10000000-0000-0000-0000-000000000001")
+    }
+}

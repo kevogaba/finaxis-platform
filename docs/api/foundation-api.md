@@ -2466,7 +2466,8 @@ which `cob/start` and `cob/complete` do not consult (no new `409`). `ready` is `
 check that finds nothing is `PASS`. `count` is present on the three accounting checks (`0` when
 they pass) and omitted on the two lifecycle checks. It needs `cob.start` and the
 `business_date.view` it implies (a missing code is the named 403), tenant-wide. A tenant with no
-accounting data is `ready` with every check `PASS`.
+accounting data and no fiscal calendar is `ready` with every check `PASS`: the calendar check below
+is not applicable to it.
 
 ```json
 {
@@ -2486,7 +2487,9 @@ accounting data is `ready` with every check `PASS`.
      "detail": "No control account's latest reconciliation run is a break.", "count": 0},
     {"code": "reconciliation_tolerance_matches", "severity": "ADVISORY", "status": "PASS",
      "detail": "No control account's latest reconciliation run passed on a tolerance.",
-     "count": 0}
+     "count": 0},
+    {"code": "next_business_date_period_open", "severity": "BLOCKING", "status": "PASS",
+     "detail": "The fiscal calendar is not in use; the next business date's period is not checked."}
   ]
 }
 ```
@@ -2498,7 +2501,14 @@ once.
 `reconciliation_tolerance_matches` counts a control account whose latest run in any scope is a
 `MATCHED` whose two balances differ, which can only be because the deployment's configured tolerance
 covered the difference (#362); it is advice that a non-zero difference is being accepted, and never
-blocks. There is deliberately no check for pending posting requests
+blocks. `next_business_date_period_open` (#363) is `BLOCKING`. For a tenant that **has a fiscal
+calendar** (at least one fiscal year) it fails unless an `OPEN` fiscal period covers the day after
+the business date (the detail says whether no period covers it, it is not yet opened, or it is
+closed), because advancing onto a day nothing can post on leaves every current-dated posting
+refused; the scheduled advance holds back on it too. For a tenant with **no fiscal year at all** it
+is not applicable and `PASS`es with a detail saying the calendar is not in use: such a tenant is not
+protected until its calendar exists, and from then on the check blocks. There is deliberately no
+check for pending posting requests
 (none is ever committed `PENDING`) and none for background jobs or the audit stream (no signal).
 
 Advance request and response:

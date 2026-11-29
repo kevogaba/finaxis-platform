@@ -94,12 +94,13 @@ read and the start; the real guarantees are unchanged (posting is refused while 
 | `manual_journals_draft` | `ADVISORY` | `WARN` with the count of `DRAFT` journals |
 | `reconciliation_breaks` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope (tenant-wide or one branch) is a `BREAK` |
 | `reconciliation_tolerance_matches` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope is a `MATCHED` that passed only within a tolerance (#362) |
+| `next_business_date_period_open` | `BLOCKING` | for a tenant **with a fiscal calendar**: `FAIL` unless the fiscal period covering the **day after** the business date is `OPEN` (it names whether none covers it, it is not yet opened, or it is closed); for a tenant with **no fiscal year at all**: `PASS` with a detail saying the calendar is not in use (#363) |
 
-`ready` is true when no `BLOCKING` check failed. The four accounting checks come from the
+`ready` is true when no `BLOCKING` check failed. The accounting checks come from the
 accounting-owned `AccountingCloseReadiness` port, implemented by accounting's own jOOQ adapter, so
-this module reads no accounting table. A tenant with no accounting data is `ready` with every check
-`PASS`. There is no check for pending posting requests (none is ever committed `PENDING`), nor for
-background jobs or the audit stream (no signal exists).
+this module reads no accounting table. A tenant with no accounting data and no fiscal calendar is
+`ready` with every check `PASS`. There is no check for pending posting requests (none is ever
+committed `PENDING`), nor for background jobs or the audit stream (no signal exists).
 
 Making `StartCob` refuse a not-ready tenant is a separate decision (ADR 0038, "Later:
 enforcement"): it would need the count read under the same lock, an audited override and a rule for
@@ -128,9 +129,10 @@ JobRunr job `business-date-auto-advance` (`BusinessDateAutoAdvanceJob`, cron
    transaction, under the lock every writer of it takes, so an opt-out stops the very next day),
    the organisation is no longer `ACTIVE`, the date is not `OPEN` (a close-of-business is under
    way or done), someone moved the date first, a **BLOCKING** close-of-business readiness check
-   fails (a manual journal pending approval, above), the lock wait expires (the retryable `409`
-   above), or anything else fails (logged as a `WARN` naming the exception class, never its
-   message). One organisation's failure never stops another's.
+   fails (a manual journal pending approval, above), **no `OPEN` fiscal period covers the day it
+   would arrive at** (#363, below), the lock wait expires (the retryable `409` above), or anything
+   else fails (logged as a `WARN` naming the exception class, never its message). One
+   organisation's failure never stops another's.
 
 Each day advanced writes exactly what a manual advance writes: the `business_date` row, an
 `ADVANCED` history row, a `business_date.advance` audit row, the `BusinessDateAdvanced` outbox event
@@ -140,6 +142,33 @@ actor type `SYSTEM` in the audit row **and** in the outbox event, and the reason
 tenant's opt-in is the authority, and storing `true` needs `business_date.advance` as well as
 `settings.update`, so only someone who may advance by hand can hand the act to the platform.
 Switching it off needs only `settings.update`.
+
+**A day with no open period is held back, and reported** (#363, COA-14). Moving the date onto a
+day that no open fiscal period covers leaves every current-dated posting refused, which at local
+midnight is an outage with nobody present. So the run asks accounting about the day it would
+arrive at, and stops that organisation, naming why in the run's `skipped` counts and in a `WARN`
+(`Scheduled advance of organisation <id> from <date> is blocked: <outcome> for <next date>`, every
+run until it is fixed):
+
+| Outcome | Meaning | Fix |
+| --- | --- | --- |
+| `NEXT_PERIOD_MISSING` | the tenant has a calendar but no period covers the next day: a gap, or the last year has ended | add the period or the next year (`FiscalCalendarService`) |
+| `NEXT_PERIOD_NOT_YET_OPEN` | the period is provisioned (`FUTURE`) | open it (`fiscal_period.open`) |
+| `NEXT_PERIOD_CLOSED` | the period is `CLOSED` or `LOCKED` | reopen it, or build the right calendar |
+
+**A tenant with no fiscal calendar at all** (no `accounting_fiscal_year` row) is not held back and
+is not reported: its accounting calendar is not in use, so the advance proceeds exactly as it did
+before #363. That is a deliberate gap in the protection, not an oversight: such a tenant is not
+protected from advancing past periods until it has a calendar, and from the first run after the
+calendar exists the checks above apply to it. The "has a calendar" test is one bounded,
+tenant-scoped existence read with no lock, so a first year created while a run is in flight only
+starts the protection at the next run. Until the calendar routes exist (#52) a calendar is created
+by in-process callers of `FiscalCalendarService`, so tenants have none and are unaffected; when they
+do, the outcomes above are fixed through the same routes. This is the alert hook #53 reads: the
+`WARN` line and the outcome counts, no metrics infrastructure. A person's advance is not refused
+for the same reason (a person may advance past a readiness finding) but logs a `WARN` when the date
+it arrives at has no open period (and none for a tenant with no calendar).
+`DRY_RUN` does not ask, so it can still say "would advance" for a date the real run would hold back.
 
 The scheduled advance never runs close-of-business: a tenant that closes its days by hand stays
 `CLOSED` until it reopens, and the job skips it until then. It never moves a date past the

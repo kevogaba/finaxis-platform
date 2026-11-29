@@ -3,6 +3,8 @@ package com.finaxis.platform.lifecycle
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_HISTORY
@@ -152,6 +154,80 @@ class BusinessDateAutoAdvanceIntegrationTests(
     }
 
     @Test
+    fun `a tenant with no fiscal calendar is advanced as before and nothing is reported`() {
+        // The calendar is not in use, so there is nothing to protect: the next-period check does
+        // not apply and the advance proceeds as it did before #363. It is a tenant that has not
+        // adopted accounting (or has not set it up yet), not an outage waiting to happen.
+        val organisationId = tenantOn(START, optedIn = true)
+
+        val run = autoAdvance(Mode.ON, store = only(organisationId)).run()
+
+        assertEquals(LOCAL_TODAY, businessDate(organisationId))
+        assertEquals(emptyMap(), run.skipped)
+    }
+
+    @Test
+    fun `a tenant with a calendar covering the days is advanced to its local date`() {
+        val organisationId = tenantOn(START, optedIn = true)
+        period(organisationId, 1, START, START.plusDays(60), "OPEN")
+
+        autoAdvance(Mode.ON).run()
+
+        assertEquals(LOCAL_TODAY, businessDate(organisationId))
+    }
+
+    @Test
+    fun `a tenant is protected from the run after its calendar exists`() {
+        // Before the calendar: not protected, and it moves. After: a calendar that does not cover
+        // the next day is the outage the check exists for, so the same tenant is held back, named.
+        val organisationId = tenantOn(START, optedIn = true)
+        autoAdvance(Mode.ON, maxSteps = 1).run()
+        assertEquals(START.plusDays(1), businessDate(organisationId))
+
+        period(organisationId, 1, START, START.plusDays(1), "OPEN")
+        val run = autoAdvance(Mode.ON, store = only(organisationId)).run()
+
+        assertEquals(START.plusDays(1), businessDate(organisationId), "held at the period's end")
+        assertEquals(1, run.skipped["NEXT_PERIOD_MISSING"])
+    }
+
+    @Test
+    fun `an advance stops, counted by cause, when the next date has no open period`() {
+        // COA-14: a month boundary with no open period is a tenant-wide posting outage at local
+        // midnight with nobody present. Each cause is its own outcome so an alert can tell them
+        // apart, and each leaves the date where it is.
+        val missing = tenantWithoutPeriodAfter(START.plusDays(1), null)
+        val future = tenantWithoutPeriodAfter(START.plusDays(1), "FUTURE")
+        val closed = tenantWithoutPeriodAfter(START.plusDays(1), "CLOSED")
+
+        val run = autoAdvance(Mode.ON, store = only(missing, future, closed)).run()
+
+        listOf(missing, future, closed).forEach {
+            assertEquals(START.plusDays(1), businessDate(it), "stopped at the period's last day")
+        }
+        assertEquals(1, run.skipped["NEXT_PERIOD_MISSING"])
+        assertEquals(1, run.skipped["NEXT_PERIOD_NOT_YET_OPEN"])
+        assertEquals(1, run.skipped["NEXT_PERIOD_CLOSED"])
+    }
+
+    @Test
+    fun `an advance resumes once the next period is opened`() {
+        val organisationId = tenantWithoutPeriodAfter(START.plusDays(1), "FUTURE")
+        autoAdvance(Mode.ON).run()
+        assertEquals(START.plusDays(1), businessDate(organisationId))
+
+        dsl
+            .update(ACCOUNTING_FISCAL_PERIOD)
+            .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "OPEN")
+            .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER.eq(2))
+            .execute()
+        autoAdvance(Mode.ON).run()
+
+        assertEquals(LOCAL_TODAY, businessDate(organisationId))
+    }
+
+    @Test
     fun `off and dry run advance nothing`() {
         val organisationId = tenantOn(START, optedIn = true)
 
@@ -174,7 +250,35 @@ class BusinessDateAutoAdvanceIntegrationTests(
         CLOCK,
     )
 
-    /** An ACTIVE tenant in Nairobi whose OPEN business date is [date]. */
+    /**
+     * A candidate store that offers only [organisations], as the database holds them now: the
+     * database is shared by every test of the class, and the run's counts are global, so a test
+     * that asserts them must not be handed another test's tenants.
+     */
+    private fun only(vararg organisations: UUID) =
+        object : AutoAdvanceCandidateStore {
+            override fun countAutoAdvanceCandidates() = organisations.size
+
+            override fun autoAdvanceCandidates(
+                limit: Int,
+                offset: Int,
+            ) = organisations
+                .drop(offset)
+                .take(limit)
+                .map {
+                    AutoAdvanceCandidate(
+                        it,
+                        "Africa/Nairobi",
+                        requireNotNull(businessDate(it)),
+                    )
+                }
+        }
+
+    /**
+     * An ACTIVE tenant in Nairobi whose OPEN business date is [date]. It has **no fiscal
+     * calendar**: its accounting calendar is not in use, so the next-period check does not apply to
+     * it (#363).
+     */
     private fun tenantOn(
         date: LocalDate,
         optedIn: Boolean,
@@ -192,6 +296,63 @@ class BusinessDateAutoAdvanceIntegrationTests(
             .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
             .execute()
         if (optedIn) setFlag(organisationId, "true")
+        return organisationId
+    }
+
+    /** A fiscal period of [organisationId] over `[start, end]`, in a year created on first use. */
+    private fun period(
+        organisationId: UUID,
+        number: Int,
+        start: LocalDate,
+        end: LocalDate,
+        status: String,
+    ) {
+        val now = OffsetDateTime.now()
+        val yearId =
+            dsl
+                .select(ACCOUNTING_FISCAL_YEAR.ID)
+                .from(ACCOUNTING_FISCAL_YEAR)
+                .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+                .fetchOne(ACCOUNTING_FISCAL_YEAR.ID)
+                ?: dsl
+                    .insertInto(ACCOUNTING_FISCAL_YEAR)
+                    .set(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID, organisationId)
+                    .set(ACCOUNTING_FISCAL_YEAR.YEAR_CODE, "FY2026")
+                    .set(ACCOUNTING_FISCAL_YEAR.YEAR_NAME, "Financial year 2026")
+                    .set(ACCOUNTING_FISCAL_YEAR.START_DATE, LocalDate.parse("2026-01-01"))
+                    .set(ACCOUNTING_FISCAL_YEAR.END_DATE, LocalDate.parse("2026-12-31"))
+                    .set(ACCOUNTING_FISCAL_YEAR.CREATED_AT, now)
+                    .set(ACCOUNTING_FISCAL_YEAR.UPDATED_AT, now)
+                    .returning(ACCOUNTING_FISCAL_YEAR.ID)
+                    .fetchOne()!!
+                    .id!!
+        dsl
+            .insertInto(ACCOUNTING_FISCAL_PERIOD)
+            .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, organisationId)
+            .set(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID, yearId)
+            .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, number)
+            .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Period $number")
+            .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, start)
+            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, end)
+            .set(ACCOUNTING_FISCAL_PERIOD.STATUS, status)
+            .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)
+            .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now)
+            .execute()
+    }
+
+    /**
+     * An opted-in tenant whose open period ends on [lastOpenDay], followed by a second period in
+     * [nextStatus] (or none): the advance can reach [lastOpenDay] and no further.
+     */
+    private fun tenantWithoutPeriodAfter(
+        lastOpenDay: LocalDate,
+        nextStatus: String?,
+    ): UUID {
+        val organisationId = tenantOn(START, optedIn = true)
+        period(organisationId, 1, START, lastOpenDay, "OPEN")
+        if (nextStatus != null) {
+            period(organisationId, 2, lastOpenDay.plusDays(1), START.plusDays(60), nextStatus)
+        }
         return organisationId
     }
 

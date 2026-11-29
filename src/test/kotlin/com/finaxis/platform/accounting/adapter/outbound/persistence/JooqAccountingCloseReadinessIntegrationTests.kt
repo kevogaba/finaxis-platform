@@ -4,8 +4,11 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import org.jooq.DSLContext
@@ -150,6 +153,139 @@ class JooqAccountingCloseReadinessIntegrationTests(
         assertEquals(2L, readiness.snapshot(tenant.organisationId).latestBreakRuns)
     }
 
+    @Test
+    fun `a period's pending count is the journals that would post into it, tenant by tenant`() {
+        val tenant = fixture.createTenant("close-period-count")
+        val other = fixture.createTenant("close-period-count-other")
+        val start = LocalDate.of(2026, 8, 1)
+        val end = LocalDate.of(2026, 8, 31)
+        val businessDate = LocalDate.of(2026, 9, 1)
+        insertManualJournal(tenant.organisationId, "PENDING_APPROVAL", start)
+        insertManualJournal(tenant.organisationId, "PENDING_APPROVAL", end)
+        // Outside the window, not pending, or somebody else's: none counts.
+        insertManualJournal(tenant.organisationId, "PENDING_APPROVAL", start.minusDays(1))
+        insertManualJournal(tenant.organisationId, "PENDING_APPROVAL", end.plusDays(1))
+        insertManualJournal(tenant.organisationId, "DRAFT", start)
+        insertManualJournal(tenant.organisationId, "CANCELLED", start)
+        insertManualJournal(other.organisationId, "PENDING_APPROVAL", start)
+        // Undated: posts on the business date, which is not in this window.
+        insertManualJournal(tenant.organisationId, "PENDING_APPROVAL", null)
+
+        val snapshot =
+            readiness.periodCloseSnapshot(tenant.organisationId, start, end, businessDate)
+
+        assertEquals(2L, snapshot.pendingApprovalManualJournals)
+        assertEquals(0L, snapshot.latestBreakRuns)
+    }
+
+    @Test
+    fun `an undated pending journal counts only when the business date is inside the period`() {
+        val tenant = fixture.createTenant("close-period-undated")
+        val start = LocalDate.of(2026, 8, 1)
+        val end = LocalDate.of(2026, 8, 31)
+        insertManualJournal(tenant.organisationId, "PENDING_APPROVAL", null)
+
+        fun pending(businessDate: LocalDate) =
+            readiness
+                .periodCloseSnapshot(tenant.organisationId, start, end, businessDate)
+                .pendingApprovalManualJournals
+
+        assertEquals(1L, pending(LocalDate.of(2026, 8, 15)))
+        assertEquals(1L, pending(start))
+        assertEquals(1L, pending(end))
+        assertEquals(0L, pending(end.plusDays(1)))
+        assertEquals(0L, pending(start.minusDays(1)))
+    }
+
+    @Test
+    fun `a period snapshot reports the latest breaks of the tenant`() {
+        val tenant = fixture.createTenant("close-period-breaks")
+        val account = control(tenant.organisationId, "2100", ControlSubledgerKind.SAVINGS_DEPOSITS)
+        run(tenant.organisationId, account, 2, "BREAK")
+
+        val snapshot =
+            readiness.periodCloseSnapshot(
+                tenant.organisationId,
+                LocalDate.of(2026, 8, 1),
+                LocalDate.of(2026, 8, 31),
+                LocalDate.of(2026, 9, 1),
+            )
+
+        assertEquals(1L, snapshot.latestBreakRuns)
+    }
+
+    @Test
+    fun `the period covering a date is reported as open, not yet open, closed or missing`() {
+        val tenant = fixture.createTenant("close-availability")
+        val august = LocalDate.of(2026, 8, 15)
+
+        fun availability(date: LocalDate = august) =
+            readiness.postingPeriodAvailability(tenant.organisationId, date)
+
+        assertEquals(PostingPeriodAvailability.OPEN, availability())
+        assertEquals(PostingPeriodAvailability.OPEN, availability(LocalDate.of(2026, 8, 1)))
+        assertEquals(PostingPeriodAvailability.OPEN, availability(LocalDate.of(2026, 8, 31)))
+        assertEquals(PostingPeriodAvailability.MISSING, availability(LocalDate.of(2026, 9, 1)))
+        assertEquals(PostingPeriodAvailability.MISSING, availability(LocalDate.of(2026, 7, 31)))
+        listOf(
+            "FUTURE" to PostingPeriodAvailability.NOT_YET_OPEN,
+            "CLOSED" to PostingPeriodAvailability.CLOSED,
+            "LOCKED" to PostingPeriodAvailability.CLOSED,
+        ).forEach { (status, expected) ->
+            dsl
+                .update(ACCOUNTING_FISCAL_PERIOD)
+                .set(ACCOUNTING_FISCAL_PERIOD.STATUS, status)
+                .where(ACCOUNTING_FISCAL_PERIOD.ID.eq(tenant.fiscalPeriodId))
+                .execute()
+            assertEquals(expected, availability(), status)
+        }
+        // Another tenant's calendar is never consulted.
+        val other = fixture.createTenant("close-availability-other")
+        assertEquals(
+            PostingPeriodAvailability.OPEN,
+            readiness.postingPeriodAvailability(other.organisationId, august),
+        )
+    }
+
+    @Test
+    fun `no fiscal year means no calendar and a year with no period is a gap`() {
+        // The distinction the scheduled advance rests on (#363): a tenant whose calendar is not in
+        // use is not protected, one that has a calendar is. A year with no periods is a calendar.
+        val noCalendar = fixture.createOrganisation("close-no-calendar")
+        val emptyYear = fixture.createOrganisation("close-empty-year")
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(ACCOUNTING_FISCAL_YEAR)
+            .set(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID, emptyYear)
+            .set(ACCOUNTING_FISCAL_YEAR.YEAR_CODE, "FY2026")
+            .set(ACCOUNTING_FISCAL_YEAR.YEAR_NAME, "Financial year 2026")
+            .set(ACCOUNTING_FISCAL_YEAR.START_DATE, LocalDate.of(2026, 1, 1))
+            .set(ACCOUNTING_FISCAL_YEAR.END_DATE, LocalDate.of(2026, 12, 31))
+            .set(ACCOUNTING_FISCAL_YEAR.CREATED_AT, now)
+            .set(ACCOUNTING_FISCAL_YEAR.UPDATED_AT, now)
+            .execute()
+        val august = LocalDate.of(2026, 8, 15)
+
+        assertEquals(
+            PostingPeriodAvailability.NO_CALENDAR,
+            readiness.postingPeriodAvailability(noCalendar, august),
+        )
+        assertEquals(
+            PostingPeriodAvailability.MISSING,
+            readiness.postingPeriodAvailability(emptyYear, august),
+        )
+        // Another tenant's calendar never makes this one "have" one.
+        val other = fixture.createTenant("close-no-calendar-other")
+        assertEquals(
+            PostingPeriodAvailability.NO_CALENDAR,
+            readiness.postingPeriodAvailability(noCalendar, LocalDate.of(2026, 8, 15)),
+        )
+        assertEquals(
+            PostingPeriodAvailability.OPEN,
+            readiness.postingPeriodAvailability(other.organisationId, august),
+        )
+    }
+
     private fun control(
         organisationId: UUID,
         code: String,
@@ -159,6 +295,7 @@ class JooqAccountingCloseReadinessIntegrationTests(
     private fun insertManualJournal(
         organisationId: UUID,
         status: String,
+        postingDate: LocalDate? = null,
     ) {
         val now = OffsetDateTime.now()
         dsl
@@ -167,6 +304,7 @@ class JooqAccountingCloseReadinessIntegrationTests(
             .set(MANUAL_JOURNAL.TITLE, "Adjustment")
             .set(MANUAL_JOURNAL.NARRATIVE, "Close readiness")
             .set(MANUAL_JOURNAL.STATUS, status)
+            .set(MANUAL_JOURNAL.POSTING_DATE, postingDate)
             .set(MANUAL_JOURNAL.CREATED_AT, now)
             .set(MANUAL_JOURNAL.UPDATED_AT, now)
             .execute()

@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
+import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import java.time.LocalDate
 
@@ -61,20 +62,39 @@ internal object CobReadinessChecks {
     const val MANUAL_JOURNALS_DRAFT = "manual_journals_draft"
     const val RECONCILIATION_BREAKS = "reconciliation_breaks"
     const val RECONCILIATION_TOLERANCE_MATCHES = "reconciliation_tolerance_matches"
+    const val NEXT_BUSINESS_DATE_PERIOD_OPEN = "next_business_date_period_open"
 
+    /**
+     * Builds the checks. [nextPeriod] is what accounting says about the day after [businessDate]:
+     * a day nobody can post on is an outage the moment the date reaches it, and nothing else
+     * predicts it (#363, COA-14).
+     */
     fun evaluate(
         businessDate: LocalDate,
         businessDateStatus: String,
         organisationState: OrganisationLifecycleState?,
         accounting: CloseReadinessSnapshot,
+        nextPeriod: PostingPeriodAvailability,
     ): CobReadinessView {
         val checks =
             listOf(
                 businessDateOpen(businessDateStatus),
                 organisationActive(organisationState),
                 pendingApproval(accounting.pendingApprovalManualJournals),
-                drafts(accounting.draftManualJournals),
-                breaks(accounting.latestBreakRuns),
+                advisory(
+                    MANUAL_JOURNALS_DRAFT,
+                    accounting.draftManualJournals,
+                    "No draft manual journals.",
+                    "${accounting.draftManualJournals} draft manual journal(s) are not yet " +
+                        "submitted.",
+                ),
+                advisory(
+                    RECONCILIATION_BREAKS,
+                    accounting.latestBreakRuns,
+                    "No control account's latest reconciliation run is a break.",
+                    "${accounting.latestBreakRuns} control account(s) have an unresolved " +
+                        "reconciliation break.",
+                ),
                 advisory(
                     RECONCILIATION_TOLERANCE_MATCHES,
                     accounting.latestToleranceMatchedRuns,
@@ -82,6 +102,7 @@ internal object CobReadinessChecks {
                     "${accounting.latestToleranceMatchedRuns} control account(s) have a latest " +
                         "reconciliation run that matched only within a tolerance.",
                 ),
+                nextPeriodOpen(nextPeriod),
             )
         val ready =
             checks.none {
@@ -89,6 +110,42 @@ internal object CobReadinessChecks {
             }
         return CobReadinessView(businessDate, businessDateStatus, ready, checks)
     }
+
+    /**
+     * A tenant with no fiscal calendar passes: its calendar is not in use, so there is no period
+     * for the next date to lack, and the check is not applicable until one exists.
+     */
+    private fun nextPeriodOpen(availability: PostingPeriodAvailability) =
+        blocking(
+            NEXT_BUSINESS_DATE_PERIOD_OPEN,
+            availability == PostingPeriodAvailability.OPEN ||
+                availability == PostingPeriodAvailability.NO_CALENDAR,
+            when (availability) {
+                PostingPeriodAvailability.OPEN -> {
+                    "The fiscal period covering the next business date is OPEN."
+                }
+
+                PostingPeriodAvailability.NO_CALENDAR -> {
+                    "The fiscal calendar is not in use; the next business date's period is not " +
+                        "checked."
+                }
+
+                PostingPeriodAvailability.MISSING -> {
+                    "No fiscal period covers the next business date; provision one before the " +
+                        "date reaches it."
+                }
+
+                PostingPeriodAvailability.NOT_YET_OPEN -> {
+                    "The fiscal period covering the next business date has not been opened; " +
+                        "open it before the date reaches it."
+                }
+
+                PostingPeriodAvailability.CLOSED -> {
+                    "The fiscal period covering the next business date is closed; postings " +
+                        "dated then would be refused."
+                }
+            },
+        )
 
     private fun businessDateOpen(status: String) =
         if (status == OPEN) {
@@ -118,22 +175,6 @@ internal object CobReadinessChecks {
                 "$count manual journal(s) await approval; decide them before closing."
             },
             count,
-        )
-
-    private fun drafts(count: Long) =
-        advisory(
-            MANUAL_JOURNALS_DRAFT,
-            count,
-            "No draft manual journals.",
-            "$count draft manual journal(s) are not yet submitted.",
-        )
-
-    private fun breaks(count: Long) =
-        advisory(
-            RECONCILIATION_BREAKS,
-            count,
-            "No control account's latest reconciliation run is a break.",
-            "$count control account(s) have an unresolved reconciliation break.",
         )
 
     private fun blocking(

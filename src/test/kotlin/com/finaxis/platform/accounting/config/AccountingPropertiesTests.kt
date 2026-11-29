@@ -58,6 +58,16 @@ class AccountingPropertiesTests {
     }
 
     @Test
+    fun `a break does not block a close unless a deployment says it must`() {
+        assertEquals(false, AccountingProperties().closeRequiresNoReconciliationBreak)
+        assertEquals(
+            true,
+            AccountingProperties(closeRequiresNoReconciliationBreak = true)
+                .closeRequiresNoReconciliationBreak,
+        )
+    }
+
+    @Test
     fun `the reconciliation tolerance is exact equality unless a deployment says otherwise`() {
         assertEquals(0, BigDecimal.ZERO.compareTo(AccountingProperties().reconciliationTolerance))
     }

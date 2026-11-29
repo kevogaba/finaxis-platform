@@ -48,6 +48,31 @@ welcome and organisation-invite emails over SMTP. Email delivery is OFF by defau
 `docs/adr/0016-email-delivery-transport-and-retry-classification.md` and
 `docs/architecture/email-delivery.md`.
 
+## Fiscal calendar and period close
+
+See `docs/architecture/accounting-dates-and-periods.md` (#363).
+
+- A fiscal year is built from a `FiscalYearLayout` (calendar months from any start month, 4-4-5 or
+  13 x 4-week patterns, or validated explicit boundaries), never from a start, an end and a count:
+  its bounds are derived and a month is a calendar month. `addPeriod` appends one contiguous period
+  to a year that is not fully divided, under the year's row lock. A year's closure is **derived**
+  from its periods, never stored; listings are bounded pages (`FiscalCalendarQueryService`).
+- A period close decides whether the books may close in `FiscalPeriodCloseReadinessPolicy`,
+  **under the period's exclusive lock** and against the snapshot read under it; the lifecycle
+  service keeps the lock protocol and the transition. A new close condition belongs in the policy,
+  and a guard that reads before the lock is the race ADR 0022 exists to prevent. The previous period
+  is locked `FOR SHARE` after the period's own lock, never the reverse. The proof it computes is
+  recorded on the `CLOSE` transition-log row (`closeProof`), not in `audit_event`, whose allow-list
+  forbids amounts. `finaxis.accounting.close-requires-no-reconciliation-break` (default `false`)
+  adds the optional guard.
+- The business date meets the calendar through `AccountingCloseReadiness.postingPeriodAvailability`:
+  the readiness check `next_business_date_period_open` is `BLOCKING`, and the scheduled advance
+  stops with `NEXT_PERIOD_MISSING`, `NEXT_PERIOD_NOT_YET_OPEN` or `NEXT_PERIOD_CLOSED`, a `WARN`
+  per blocked day being the alert hook for #53. A tenant with **no fiscal year at all** is exempt
+  (`PostingPeriodAvailability.NO_CALENDAR`: readiness passes the check as not applicable and the
+  advance proceeds as before), so it is not protected until its calendar exists; from then on the
+  check blocks. Revisit when #52 makes the calendar creatable.
+
 ## Configuration
 
 - **Properties first.** Configure framework and library behaviour (Spring Boot, Spring Modulith,

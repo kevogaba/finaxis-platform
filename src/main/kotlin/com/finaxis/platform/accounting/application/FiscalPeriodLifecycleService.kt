@@ -52,6 +52,7 @@ class FiscalPeriodLifecycleService(
     private val lockTimeout: TransactionLockBound,
     private val auditService: AuditService,
     private val properties: AccountingProperties,
+    private val closeReadiness: FiscalPeriodCloseReadinessPolicy,
 ) {
     /** Opens a provisioned period for posting. */
     @Transactional
@@ -70,6 +71,12 @@ class FiscalPeriodLifecycleService(
      * The bound is what ADR 0022 assigns to this issue. A close queues behind every in-flight
      * posting into the period, which is correct; unbounded, a long posting transaction delays it
      * forever and the caller simply hangs.
+     *
+     * **Whether the books may be closed is [FiscalPeriodCloseReadinessPolicy]'s question, asked
+     * under the lock** (#363): the period has ended, the one before it is closed, no manual journal
+     * is waiting to post into it, and its journals balance. The totals it proved are recorded on
+     * the close's transition-log row. Closing before the period's last day takes an explicit
+     * [FiscalPeriodStateChangeCommand.closeBeforePeriodEnd] and a reason.
      */
     @Transactional
     fun close(command: FiscalPeriodStateChangeCommand): FiscalPeriodSnapshot {
@@ -78,9 +85,10 @@ class FiscalPeriodLifecycleService(
             command.key.organisationId,
             AccountingPermissions.FISCAL_PERIOD_CLOSE,
         )
+        requireReasonForOverride(command)
         lockTimeout.applyToCurrentTransaction(properties.fiscalPeriodCloseLockTimeout)
         return try {
-            apply(command, FiscalPeriodTransition.CLOSE)
+            apply(command, FiscalPeriodTransition.CLOSE, ::establishReadinessToClose)
         } catch (ex: CannotAcquireLockException) {
             // CannotAcquireLockException, not QueryTimeoutException. PostgreSQL raises SQLSTATE
             // 55P03 when `lock_timeout` expires, and Spring's PostgreSQL error codes list 55P03
@@ -115,7 +123,11 @@ class FiscalPeriodLifecycleService(
         )
         requireReason(command)
         // Under the lock, not before it. See `requireDifferentActorFromTheClose`.
-        return apply(command, FiscalPeriodTransition.REOPEN, ::requireDifferentActorFromTheClose)
+        return apply(
+            command,
+            FiscalPeriodTransition.REOPEN,
+            checkOnly(::requireDifferentActorFromTheClose),
+        )
     }
 
     /**
@@ -149,7 +161,11 @@ class FiscalPeriodLifecycleService(
         // then locking would permanently freeze a tenant's books with no second pair of eyes and
         // no recovery short of hand-written SQL. An earlier revision gated the reversible act
         // three ways and the irreversible one only by permission.
-        return apply(command, FiscalPeriodTransition.LOCK, ::requireDifferentActorFromTheClose)
+        return apply(
+            command,
+            FiscalPeriodTransition.LOCK,
+            checkOnly(::requireDifferentActorFromTheClose),
+        )
     }
 
     /** Reads a period without locking it, permission-gated and tenant-scoped. */
@@ -184,11 +200,11 @@ class FiscalPeriodLifecycleService(
     private fun apply(
         command: FiscalPeriodStateChangeCommand,
         transition: FiscalPeriodTransition,
-        underLock: (FiscalPeriodStateChangeCommand) -> Unit = {},
+        underLock: UnderLock = NO_CHECK,
     ): FiscalPeriodSnapshot {
         val current = guard.beginStateChange(command.key)
         val definition = requireLegal(current, transition)
-        underLock(command)
+        val established = underLock(command, current)
 
         guard.applyStatus(current, definition.to, command.actorId, command.reason)
 
@@ -202,13 +218,59 @@ class FiscalPeriodLifecycleService(
                 command =
                     TransitionCommand(
                         reason = command.reason,
-                        metadata = mapOf(ORGANISATION_ID to command.key.organisationId.toString()),
+                        metadata =
+                            mapOf(ORGANISATION_ID to command.key.organisationId.toString()) +
+                                established.metadata,
                     ),
                 persist = { it },
             ),
         )
-        recordAudit(command, transition, current.status, definition.to)
+        recordAudit(command, transition, current.status, definition.to, established.auditFacts)
         return current.copy(status = definition.to)
+    }
+
+    /**
+     * What a check run under the lock establishes for the transition it guards: metadata for the
+     * transition-log row and facts for the audit row. Both empty for a check that only refuses.
+     */
+    private data class Established(
+        val metadata: Map<String, Any?> = emptyMap(),
+        val auditFacts: Map<String, Any?> = emptyMap(),
+    )
+
+    /** A check run after the lock is held, against the period as read under it. */
+    private fun interface UnderLock {
+        operator fun invoke(
+            command: FiscalPeriodStateChangeCommand,
+            locked: FiscalPeriodSnapshot,
+        ): Established
+    }
+
+    /** Adapts a check that only refuses, as the different-actor control does. */
+    private fun checkOnly(check: (FiscalPeriodStateChangeCommand) -> Unit) =
+        UnderLock { command, _ ->
+            check(command)
+            Established()
+        }
+
+    /**
+     * Runs the close guards against the locked period and returns what they proved.
+     *
+     * The proof's totals go to the transition-log row, where accounting permissions gate them; the
+     * audit row gets only whether the period-end guard was overridden, a flag and not an amount.
+     */
+    private fun establishReadinessToClose(
+        command: FiscalPeriodStateChangeCommand,
+        locked: FiscalPeriodSnapshot,
+    ): Established {
+        val evidence = closeReadiness.requireReady(locked, command.closeBeforePeriodEnd)
+        return Established(
+            metadata = evidence.toMetadata(),
+            auditFacts =
+                mapOf(
+                    AccountingAuditCommands.PERIOD_END_OVERRIDDEN to evidence.periodEndOverridden,
+                ),
+        )
     }
 
     /**
@@ -246,6 +308,13 @@ class FiscalPeriodLifecycleService(
                     "A ${current.status} fiscal period cannot undergo ${transition.name}.",
                 cause = ex,
             )
+        }
+    }
+
+    /** Closing before the period ends is a deliberate act, and an unexplained one is refused. */
+    private fun requireReasonForOverride(command: FiscalPeriodStateChangeCommand) {
+        if (command.closeBeforePeriodEnd) {
+            requireReason(command)
         }
     }
 
@@ -306,6 +375,7 @@ class FiscalPeriodLifecycleService(
         transition: FiscalPeriodTransition,
         from: FiscalPeriodStatus,
         to: FiscalPeriodStatus,
+        established: Map<String, Any?>,
     ) {
         auditService.record(
             AccountingAuditCommands.success(
@@ -320,7 +390,7 @@ class FiscalPeriodLifecycleService(
                         mapOf(
                             AccountingAuditCommands.FROM to from.name,
                             AccountingAuditCommands.TO to to.name,
-                        ),
+                        ) + established,
             ),
         )
     }
@@ -332,6 +402,9 @@ class FiscalPeriodLifecycleService(
         )
 
     private companion object {
+        /** A transition with no check beyond its legality and the lock. */
+        val NO_CHECK = UnderLock { _, _ -> Established() }
+
         const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE_FISCAL_PERIOD = "FISCAL_PERIOD"
         const val ORGANISATION_ID = "organisationId"
@@ -359,9 +432,15 @@ class FiscalPeriodLifecycleService(
     }
 }
 
-/** A request to move one fiscal period to its next state. */
+/**
+ * A request to move one fiscal period to its next state.
+ *
+ * [closeBeforePeriodEnd] is read by a close only (#363): it overrides the guard that the business
+ * date must have passed the period's last day, and nothing else, and it needs a [reason].
+ */
 data class FiscalPeriodStateChangeCommand(
     val key: FiscalPeriodKey,
     val actorId: UUID,
     val reason: String? = null,
+    val closeBeforePeriodEnd: Boolean = false,
 )
