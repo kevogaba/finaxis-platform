@@ -15,8 +15,6 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.persistence.TransactionLockBound
@@ -298,6 +296,10 @@ class FiscalPeriodLifecycleService(
      * An earlier revision audited only `reopen`, which left `close` and `lock` — the operations
      * that determine what can still be posted and what has been permanently reported — with no
      * `audit_event` row at all.
+     *
+     * The reason is not copied into the row (#366): it is free text, it is already on the period's
+     * `status_reason` and its transition log, which accounting permissions gate, and the audit row
+     * is read by every `audit.view` holder and kept for seven years. The row carries its length.
      */
     private fun recordAudit(
         command: FiscalPeriodStateChangeCommand,
@@ -306,17 +308,19 @@ class FiscalPeriodLifecycleService(
         to: FiscalPeriodStatus,
     ) {
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = command.actorId.toString(),
-                tenantId = command.key.organisationId.toString(),
+            AccountingAuditCommands.success(
+                actorId = command.actorId,
+                organisationId = command.key.organisationId,
                 action = AUDIT_ACTIONS.getValue(transition),
                 resourceType = RESOURCE_TYPE_FISCAL_PERIOD,
-                resourceId = command.key.fiscalPeriodId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = command.key.fiscalPeriodId,
                 severity = SEVERITIES.getValue(transition),
-                reason = command.reason,
-                metadata = mapOf("from" to from.name, "to" to to.name),
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.FROM to from.name,
+                            AccountingAuditCommands.TO to to.name,
+                        ),
             ),
         )
     }

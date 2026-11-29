@@ -20,6 +20,7 @@ import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
 import com.finaxis.platform.accounting.support.LockOverlapProbe
@@ -195,7 +196,7 @@ class JournalReversalIntegrationTests(
     }
 
     @Test
-    fun `a reversal is audited with the actor and the reason in the same transaction`() {
+    fun `a reversal is audited with the actor and the reason's length, never its text`() {
         val tenant = fx.provisionTenant("reversal-audit")
         val original = fx.postOriginal(tenant)
 
@@ -215,8 +216,11 @@ class JournalReversalIntegrationTests(
         assertNotNull(audit)
         assertEquals(tenant.checker, audit.actorUserId)
         assertEquals(original.journalEntryId.toString(), audit.entityId?.toString())
-        assertEquals("Duplicate deposit", audit.reason)
         assertTrue(audit.metadataJsonb.toString().contains(reversal.journalEntryId.toString()))
+        assertTrue(Regex(""""reasonLength":\s*17""") in audit.metadataJsonb.toString())
+        // The reason is the reversal journal's own narrative, which journal.view reads; the trail
+        // that audit.view reads holds none of it (#366).
+        AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId, "Duplicate deposit")
     }
 
     @Test

@@ -58,8 +58,25 @@ data class SubledgerProofQuery(
  *
  * [balance] is **signed in the general ledger's convention** - debits positive, credits negative -
  * so a savings module reports member deposits of 1,000 as `-1000`, and equality with the control
- * account is a subtraction rather than a rule about account classes. [detail] is drill-down
- * metadata the module chooses to expose; accounting stores it verbatim and never interprets it.
+ * account is a subtraction rather than a rule about account classes.
+ *
+ * [detail] is drill-down for an investigator, and it is **checked before it is stored** (#366):
+ * references, counts, flags and dates only, never a name, an address, a document text or any other
+ * personal data. It lands on an evidence row nobody can edit and is returned to every
+ * `reconciliation.view` holder. The contract, enforced by
+ * [com.finaxis.platform.accounting.application.reconciliation.SubledgerDetailPolicy]:
+ *
+ * - at most 16 entries;
+ * - every key an identifier, `[A-Za-z][A-Za-z0-9_]{0,63}`;
+ * - every value `null`, a boolean, an integer or decimal number, a UUID, a date, or a token of at
+ *   most 64 characters from `[A-Za-z0-9_.:/+-]` (so `SAV-000042` and `2026-01-01` pass, a sentence
+ *   with a space does not). Nested objects, lists and binary floating point are refused.
+ *
+ * A violation fails the proof with `accounting.subledger_detail_invalid` and writes no run row: it
+ * is refused, not trimmed, so a provider learns its contract is wrong. The check is on shape and
+ * size, not a personal-data detector, so keeping a person's data out of a token field is the
+ * provider's own responsibility. Accounting writes `positionCount` and `snapshotId` after the
+ * provider's entries, and those two keys are its own.
  */
 data class SubledgerAggregate(
     val balance: BigDecimal,

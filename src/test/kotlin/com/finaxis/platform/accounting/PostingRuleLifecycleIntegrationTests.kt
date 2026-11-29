@@ -19,6 +19,7 @@ import com.finaxis.platform.accounting.domain.PostingRulePolicy
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.accounting.support.LockOverlapProbe
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
@@ -627,6 +628,9 @@ class PostingRuleLifecycleIntegrationTests(
             "posting_rule.retire" in fx.auditActions(tenant),
             "retirement can stop a product posting, so it is audited in its own right",
         )
+        // The reason is in the version's transition log (posting_rule.view reads it there); the
+        // audit row names the version and carries no reason (#366).
+        AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId, "Product withdrawn")
 
         // The day after the cutoff no version governs the event any more.
         val unresolved =

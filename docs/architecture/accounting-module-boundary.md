@@ -405,11 +405,18 @@ kind for the sub-ledger aggregate in the same sign convention, and writes a
 `control_account_reconciliation_run` row: `MATCHED` within the run's tolerance (zero by default),
 otherwise `BREAK`. It never reaches into a product module's persistence and never touches a journal;
 a break is corrected by a reversal or a fresh posting and a later run proves it. `resolve` signs a
-break off, `CRITICAL`, with a reason, by an actor other than the runner, and is audited.
+break off, `CRITICAL`, with a reason, by an actor other than the runner, and is audited (the
+reason is kept on the run row; the audit row names the run and the reason's length, see
+[audit rows hold no free text](#audit-rows-hold-no-free-text-366)).
 
 The provider port is the seam a future savings, loans or shares module implements: *"what did your
 ledger total in this scope as of this date"*, one aggregate back, nothing else crossing. A kind with
 no provider is reported as `accounting.subledger_provider_missing` rather than silently matched.
+
+The provider's drill-down `detail` is bounded and checked before it is stored (#366): references,
+counts, flags and dates only, at most 16 entries, refused with
+`accounting.subledger_detail_invalid` rather than trimmed. The contract is in
+[`subledger_detail_jsonb`](../database/accounting-erd.md#subledger_detail_jsonb-what-a-provider-may-put-in-it-366).
 End-of-day and period-close orchestration hooks in by calling `run`; nothing here schedules it.
 
 Three properties of that port are contract rather than convention, and each closes a way a proof
@@ -465,8 +472,7 @@ closes a way a draft could be changed or reviewed on a footing the actor did not
   amendment leaves the draft and its `row_version` untouched. An amendment that lands is audited as
   `journal.amend_manual` (`HIGH`), naming the version it was prepared from: it is the one
   manual-journal operation that leaves no `manual_journal_transition_log` row, and it can rewrite
-  every amount, every account and the external reference that the later `journal.approve` event
-  reports.
+  every amount, every account and the external reference the draft carries.
 - **`get` reads header and lines from one snapshot.** It is `REPEATABLE READ`, guarded by
   `SnapshotIsolationGuard`, because it is the representation a checker reviews before approving.
   Under `READ COMMITTED` an amendment committing between the two statements pairs an old header —
@@ -478,10 +484,11 @@ closes a way a draft could be changed or reviewed on a footing the actor did not
   non-blank, optional field, so the memo number or bank advice an adjustment answers to can be
   searched and reported on instead of being buried in the narrative. It is not copied onto
   `journal_entry` — that table has no such column and `V7` is frozen — so the posted journal stays
-  answerable through the draft it came from, and the `journal.approve` audit event carries it for
-  an investigator starting from the audit trail. Bounded in **characters**, not UTF-16 units, on
-  both sides: `chk_manual_journal_external_reference` counts with `char_length` and
-  `ManualJournalPolicy` with `codePointCount`, so the contract the maker reads is the one the
+  answerable through the draft it came from. It is not copied into `audit_event` either (#366): the
+  audit rows carry `externalReferenceLength`, and an investigator starting from the audit trail
+  reaches the reference through the row's `entity_id`, the draft. Bounded in **characters**, not
+  UTF-16 units, on both sides: `chk_manual_journal_external_reference` counts with `char_length`
+  and `ManualJournalPolicy` with `codePointCount`, so the contract the maker reads is the one the
   column enforces. The constraint's non-blank half is `~ '[^[:space:]]'` rather than
   `btrim(...) <> ''`, because `btrim` strips spaces only and a tab-only reference would otherwise
   pass the column while the service refused it.
@@ -510,7 +517,9 @@ the actor who posted the original, resolved from `journal_entry.created_by` - th
 maker-from-the-record shape the fiscal-period and GL-account services use, because the catalogue
 has no `journal.reverse_request` code to build a submit/approve pair from. `uq_journal_entry_reversal_once`
 is the database backstop for the concurrent case, and every reversal writes a `journal.reverse`
-audit event in the same transaction as the journal.
+audit event in the same transaction as the journal. The event names both journals and the length of
+the reason; the reason itself is the reversal journal's narrative, which `journal.view` reads, and
+is not copied into `audit_event` (#366).
 
 A reversal cannot be reversed. Undoing one is a fresh posting that names the original request in
 `corrects_posting_request_id`, which keeps the correction lineage on the mutable request and *"has
@@ -555,6 +564,24 @@ produced; backward from a journal to the request that caused it. The entity list
 paginated over the time-ordered request id and capped at the platform page-size ceiling. Every
 answer stops at the descriptive `source_entity_id`: accounting holds no foreign key into a product
 module (`INV-16`), so the last hop into the product's own records is the product module's to make.
+
+## Audit rows hold no free text (#366)
+
+`audit_event` is append-only, kept for at least 2,555 days (`V36`, ADR 0042; the retention job is
+off by default) and read by every `audit.view` holder, including `IAM_ADMIN` and `PLATFORM_SUPPORT`,
+who hold no accounting permission. Whatever lands in it cannot be redacted afterwards and is visible
+to people who may not read the ledger. Accounting therefore writes identifiers, enumerations, dates,
+counts and lengths into it, and never a narrative, a reason, an external reference, an amount or a
+provider's detail. The text stays where accounting permissions gate it: the draft
+(`manual_journal`), the reversal journal's narrative, the transition logs, the period's
+`status_reason`, and `control_account_reconciliation_run.resolution_reason`.
+
+One class enforces it: every accounting audit command is built by `AccountingAuditCommands`, which
+has no `reason`, `before` or `after` parameter and refuses a metadata key outside its allow-list
+(`AccountingAuditCommands.ALLOWED_FACT_KEYS`). `AccountingAuditFreeTextRuleTests` fails the build if
+any other accounting class constructs an `AuditCommand` or calls an `AuditService` convenience
+writer. The allow-list, the per-action rows and the reasoning against ADR 0007 are in
+[audit logging](audit-logging.md#accounting-audit-rows-366).
 
 ## Related documents
 

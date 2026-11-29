@@ -218,6 +218,13 @@ object PostingErrorCodes {
     /** A sub-ledger balance carries more precision than the evidence row can store. */
     const val SUBLEDGER_BALANCE_PRECISION = "accounting.subledger_balance_precision"
 
+    /**
+     * A sub-ledger provider's drill-down detail is outside the reference contract: too many
+     * entries, a key that is not an identifier, or a value that is not a number, flag, date,
+     * identifier or short token (#366).
+     */
+    const val SUBLEDGER_DETAIL_INVALID = "accounting.subledger_detail_invalid"
+
     /** The account is not a control account, so there is no sub-ledger to prove it against. */
     const val NOT_A_CONTROL_ACCOUNT = "accounting.not_a_control_account"
 

@@ -143,6 +143,108 @@ the tenant log never holds them and the subject query finds them on the platform
 onboarding rows (`user_account.submit`, `.start_idp_provisioning`, `.invite`, `.activate`) are
 written under the tenant and are found by a tenant subject search.
 
+## Accounting audit rows (#366)
+
+This classifies what an accounting audit row may hold, against
+[ADR 0007](../adr/0007-append-only-audit-log-and-redaction-policy.md).
+ADR 0007's redaction masks values by **key name** (`token`, `email`, ...) and cannot recognise a
+sentence: it never touches `reason`, and a narrative stored under an innocent key passes straight
+through. For identity rows that is acceptable, because their text is names and codes an
+administrator already sees. For the ledger it is not:
+
+- `audit_event` is append-only and kept for at least 2,555 days
+  ([ADR 0042](../adr/0042-audit-retention.md), `V36`; the retention job is `OFF` by default).
+  Nothing writes it twice, so a narrative that lands in it **cannot be redacted later**.
+- Every `audit.view` holder reads it, `reason` and `metadata_json` included (the platform detail
+  route too, and `q` searches `reason`). `IAM_ADMIN` and `PLATFORM_SUPPORT` hold `audit.view` and no
+  accounting permission, and the accounting model says platform staff must not read tenant
+  financial data by default ([accounting authorization](../security/accounting-authorization.md)).
+  Narratives routinely name counterparties and amounts.
+
+**Rule: an accounting audit row holds identifiers, enumerations, dates, counts and lengths, and
+nothing else.** In particular it never holds a narrative, a reason body, an external reference, an
+amount, a before or after summary, or a provider's detail. The free text stays in the aggregate
+that owns it, where accounting permissions gate the read: the manual-journal draft, the reversal
+journal's narrative, the transition logs, the fiscal period's `status_reason` and
+`control_account_reconciliation_run.resolution_reason`. The audit row's `entity_id` is the key that
+reaches it. Where a typed field matters to an investigator, the row says only that it exists and how
+long it is (`reasonLength`, `narrativeLength`, `externalReferenceLength`): a missing reason on a
+`CRITICAL` row is still visible, and its text is not.
+
+**Enforcement.** One class, `AccountingAuditCommands`, builds every accounting audit command. It has
+no `reason`, `before` or `after` parameter, hard-codes the actor type and outcome, and rejects (with
+`IllegalArgumentException`, at the writer's first run, since keys are code constants and never data)
+a metadata key outside its allow-list, `AccountingAuditCommands.ALLOWED_FACT_KEYS`.
+`AccountingAuditFreeTextRuleTests` makes it the only door: no other accounting class may
+construct an `AuditCommand` or call an `AuditService` convenience writer. `AccountingAuditScan` is
+the behavioural half, used by the manual-journal, reversal, period, chart, rule, reconciliation and
+rebuild suites: it reads every accounting row of a tenant back and fails on a `reason`, a before or
+after summary, a metadata key off the allow-list, or any text a test fed into the operation, in any
+column. `AccountingAuditFreeTextIntegrationTests` additionally reads the rows as an
+`audit.view`-only user with no accounting permission.
+
+**The allow-list** (metadata keys, camelCase as the writers spell them; widening it is a reviewed
+change to the class, to its pinning test and to this table):
+
+| Key | Holds |
+| --- | --- |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId` | a UUID |
+| `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting) |
+| `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference |
+| `sourceModule`, `sourceReference` | the posting's source module and idempotency key: an opaque key a product module generates, never a person's text (see below) |
+| `status`, `from`, `to` | an enumeration name |
+| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate` | an ISO date |
+| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt` | a count |
+| `reasonLength`, `narrativeLength`, `externalReferenceLength` | the length of typed text in characters, present only when the text was |
+
+**What each action carries today.**
+
+| Action | Resource | Metadata |
+| --- | --- | --- |
+| `journal.create_manual` | `MANUAL_JOURNAL` | `narrativeLength`, `externalReferenceLength` |
+| `journal.amend_manual` | `MANUAL_JOURNAL` | `narrativeLength`, `externalReferenceLength`, `amendedFromRowVersion`, `lineCount` |
+| `journal.approve` | `MANUAL_JOURNAL` | `reasonLength`, `externalReferenceLength`, `journalEntryId`, `entryNumber` |
+| `journal.reject` | `MANUAL_JOURNAL` | `reasonLength` |
+| `journal.reverse` | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
+| `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
+| `fiscal_period.open`, `.close`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
+| `gl_account.submit`, `.approve`, `.reject`, `.deactivate` | `GL_ACCOUNT` | `accountCode`, `status`, `reasonLength` |
+| `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
+| `posting_rule.approve`, `.retire`, `.cancel_version` | `POSTING_RULE` | `reasonLength` |
+| `reconciliation.resolve` | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `reasonLength` |
+| `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
+
+**Decisions worth knowing.**
+
+- **Lengths, not hashes.** An unsalted hash of a short reason is a confirmation oracle: anyone who
+  can guess "Duplicate deposit" can check it against the row. A length reveals nothing and still
+  proves a reason was given.
+- **A reconciliation's difference is not audited.** It is an amount, and the run row (which
+  `reconciliation.view` reads) carries it; the audit row names the run through `entity_id`.
+- **The daily-balance rebuild's reason has no other home**, because the projection is derived and
+  rebuildable and keeps no operator note. It is still required (a blank one is refused) and its
+  length is audited, but its text is no longer persisted anywhere. If an operator rationale must be
+  retained, that needs a gated column in a later migration, not `audit_event`. Until then the
+  operator's change ticket carries it.
+- **`sourceReference`** is the posting's idempotency key (`posting_request.source_reference`), which
+  lets an auditor group the prior-period rows by posting. By contract it is an opaque key, never
+  personal data; a product module that builds keys from names breaks that contract, not this rule.
+- **The prior-period row has no `reason`.** It used to carry a constant sentence; the action name
+  already says what happened, and a factory without a `reason` parameter is the stronger guarantee.
+- **Provider detail never reached `audit_event`**; it is stored on the run row. It is bounded and
+  checked there instead: see
+  [`subledger_detail_jsonb`](../database/accounting-erd.md#subledger_detail_jsonb-what-a-provider-may-put-in-it-366).
+- **Rows written by earlier builds keep their free text, permanently.** The rule was introduced on
+  the assumption that the platform is greenfield with no live data (decision Q1: an assumption, not
+  a checked fact). Any environment that ran an earlier build holds accounting audit rows with a
+  `reason`, or a `metadata_json` `externalReference` or `difference`. They cannot be edited
+  (ADR 0007), and they never age out: every accounting writer records `MEDIUM`, `HIGH` or
+  `CRITICAL`, while the retention job deletes only rows that are `INFO` **and** `SUCCESS`
+  ([ADR 0042](../adr/0042-audit-retention.md)). **Operator step:** assess every environment that
+  ran an earlier build (accounting-action rows with `reason IS NOT NULL`, or those metadata keys),
+  and decide whether a controlled one-off data fix is warranted. This is why the rule is enforced
+  at the write rather than at the read.
+
 ## Severity policy (#184)
 
 A writer that knows the severity of its event passes it (`AuditCommand.severity`; accounting does

@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerAggregate
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.SubledgerProofQuery
+import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
@@ -17,8 +18,6 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.web.pagination.PaginationProperties
@@ -166,24 +165,25 @@ class ControlAccountReconciliationService(
         check(resolved) {
             "reconciliation run ${run.id} was locked as BREAK yet did not resolve"
         }
+        // The sign-off reason is on the run row, which `reconciliation.view` reads, and so is the
+        // difference. The audit row is read by every `audit.view` holder and kept for seven years,
+        // so it names the run and carries neither the reason, only its length, nor the amount
+        // (#366). The run id is the key to both.
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = command.actorId.toString(),
-                tenantId = command.organisationId.toString(),
-                branchId = run.branchId?.toString(),
+            AccountingAuditCommands.success(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                branchId = run.branchId,
                 action = AccountingAuditActions.RECONCILIATION_RESOLVE,
                 resourceType = RESOURCE_TYPE,
-                resourceId = run.id.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = run.id,
                 severity = AuditSeverity.CRITICAL,
-                reason = command.reason,
-                metadata =
-                    mapOf(
-                        "accountId" to run.accountId.toString(),
-                        "asOfDate" to run.asOfDate.toString(),
-                        "difference" to run.difference.toPlainString(),
-                    ),
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.ACCOUNT_ID to run.accountId.toString(),
+                            AccountingAuditCommands.AS_OF_DATE to run.asOfDate.toString(),
+                        ),
             ),
         )
         return requireNotNull(runs.find(command.organisationId, run.id))
@@ -314,7 +314,9 @@ class ControlAccountReconciliationService(
      *
      * A provider answering in another currency is refused rather than converted: the run row stores
      * one currency for both balances, so a converted aggregate would be evidence about a number
-     * nobody reported.
+     * nobody reported. A provider whose drill-down detail is not references, counts, flags and
+     * dates is refused too ([SubledgerDetailPolicy]): the detail is stored on an evidence row that
+     * cannot be edited and read by every `reconciliation.view` holder (#366).
      */
     private fun askProvider(
         provider: SubledgerProofProvider,
@@ -341,6 +343,7 @@ class ControlAccountReconciliationService(
                     "The sub-ledger reported ${aggregate.currencyCode}; the ledger is $currency.",
             )
         }
+        aggregate?.let { SubledgerDetailPolicy.requireWithinContract(it.detail) }
         return aggregate
     }
 
@@ -377,7 +380,6 @@ class ControlAccountReconciliationService(
     }
 
     private companion object {
-        const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE = "CONTROL_ACCOUNT_RECONCILIATION_RUN"
         const val PAGE_SIZE_OUT_OF_RANGE = "accounting.page_size_out_of_range"
     }

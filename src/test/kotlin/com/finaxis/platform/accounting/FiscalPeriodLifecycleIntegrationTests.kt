@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.persistence.SystemActor
@@ -97,6 +98,18 @@ class FiscalPeriodLifecycleIntegrationTests(
             ),
             auditActionsFor(key).sorted(),
             "each transition audits, and lock is distinguishable from close",
+        )
+        // The reasons are on the period row and its transition log, which accounting permissions
+        // gate. The audit rows, read by audit.view holders and kept for seven years, name the
+        // transition and say only how long its reason was (#366).
+        AccountingAuditScan.assertCarriesNoFreeText(
+            dsl,
+            key.organisationId,
+            "Period begins",
+            "Month end",
+            "Late accrual",
+            "Re-closed",
+            "Filed",
         )
     }
 

@@ -12,6 +12,7 @@ import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQ
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.foundation.ViewCoupledGrants
@@ -31,6 +32,7 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -389,7 +391,7 @@ class DailyBalanceProjectionIntegrationTests(
     }
 
     @Test
-    fun `an operator rebuild leaves an audit record naming the actor, the scope and the reason`() {
+    fun `an operator rebuild audits the actor, the scope and only the reason's length`() {
         val tenant = fixture.createTenant("projection-rebuild-audit")
         val day = LocalDate.of(2026, 8, 10)
         postJournal(tenant, businessDate = day, postingDate = day, amount = "100.000000")
@@ -408,13 +410,16 @@ class DailyBalanceProjectionIntegrationTests(
         )
 
         // A permission check proves the actor was allowed to do this. Only the audit row records
-        // that they did, over what range, and why - which is the question asked afterwards.
+        // that they did and over what range. It does not carry the operator's reason: that is free
+        // text, audit.view holders read it without any accounting permission, and the row cannot
+        // be redacted for at least seven years (#366). Its length shows that one was given.
         val record =
             dsl
                 .select(
                     AUDIT_EVENT.ACTOR_USER_ID,
                     AUDIT_EVENT.ENTITY_ID,
                     AUDIT_EVENT.REASON,
+                    AUDIT_EVENT.METADATA_JSONB,
                     AUDIT_EVENT.SEVERITY,
                     AUDIT_EVENT.OUTCOME,
                 ).from(AUDIT_EVENT)
@@ -424,7 +429,15 @@ class DailyBalanceProjectionIntegrationTests(
         assertNotNull(record, "the rebuild must leave an audit trail")
         assertEquals(actor, record.get(AUDIT_EVENT.ACTOR_USER_ID))
         assertEquals(tenant.debitAccountId, record.get(AUDIT_EVENT.ENTITY_ID))
-        assertEquals("suspected drift after an incident", record.get(AUDIT_EVENT.REASON))
+        assertNull(record.get(AUDIT_EVENT.REASON))
+        assertTrue(
+            Regex(""""reasonLength":\s*33""") in record.get(AUDIT_EVENT.METADATA_JSONB).toString(),
+        )
+        AccountingAuditScan.assertCarriesNoFreeText(
+            dsl,
+            tenant.organisationId,
+            "suspected drift after an incident",
+        )
         assertEquals("CRITICAL", record.get(AUDIT_EVENT.SEVERITY))
         assertEquals("SUCCESS", record.get(AUDIT_EVENT.OUTCOME))
     }

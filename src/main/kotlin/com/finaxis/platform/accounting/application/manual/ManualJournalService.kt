@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -31,8 +32,6 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.transitions.TransitionActor
@@ -111,9 +110,8 @@ class ManualJournalService(
             command.context.copy(branchId = journal.branchId),
             AccountingAuditActions.JOURNAL_CREATE_MANUAL,
             journal.id,
-            command.content.narrative,
             AuditSeverity.HIGH,
-            externalReferenceMetadata(journal),
+            narrativeFacts(journal) + externalReferenceFacts(journal),
         )
         return journal
     }
@@ -174,12 +172,12 @@ class ManualJournalService(
             command.context.copy(branchId = amended.branchId),
             AccountingAuditActions.JOURNAL_AMEND_MANUAL,
             amended.id,
-            command.content.narrative,
             AuditSeverity.HIGH,
-            externalReferenceMetadata(amended) +
+            narrativeFacts(amended) +
+                externalReferenceFacts(amended) +
                 mapOf(
-                    "amendedFromRowVersion" to command.expectedRowVersion,
-                    "lineCount" to command.content.lines.size,
+                    AccountingAuditCommands.AMENDED_FROM_ROW_VERSION to command.expectedRowVersion,
+                    AccountingAuditCommands.LINE_COUNT to command.content.lines.size,
                 ),
         )
         return amended
@@ -250,12 +248,12 @@ class ManualJournalService(
             command.context.copy(branchId = posted.branchId),
             AccountingAuditActions.JOURNAL_APPROVE,
             posted.id,
-            command.reason,
             AuditSeverity.CRITICAL,
-            externalReferenceMetadata(posted) +
+            AccountingAuditCommands.reasonLength(command.reason) +
+                externalReferenceFacts(posted) +
                 mapOf(
-                    "journalEntryId" to receipt.journalEntryId.toString(),
-                    "entryNumber" to receipt.journalReference,
+                    AccountingAuditCommands.JOURNAL_ENTRY_ID to receipt.journalEntryId.toString(),
+                    AccountingAuditCommands.ENTRY_NUMBER to receipt.journalReference,
                 ),
         )
         return ManualJournalApproval(posted, receipt)
@@ -275,8 +273,8 @@ class ManualJournalService(
             command.context.copy(branchId = rejected.branchId),
             AccountingAuditActions.JOURNAL_REJECT,
             rejected.id,
-            command.reason,
             AuditSeverity.CRITICAL,
+            AccountingAuditCommands.reasonLength(command.reason),
         )
         return rejected
     }
@@ -518,41 +516,59 @@ class ManualJournalService(
         }
     }
 
+    /**
+     * Records the event with identifiers, enumerations and lengths only (#366). The narrative, the
+     * reason and the external reference are free text, and `audit_event` is append-only, kept for
+     * seven years and read by every `audit.view` holder whatever their accounting permissions, so
+     * it cannot hold them: they stay on the draft and its transition log, which `journal.view`
+     * gates, and the row's resource id is the key to them.
+     */
     private fun audit(
         context: AccountingContext,
         action: String,
         journalId: UUID,
-        reason: String?,
         severity: AuditSeverity,
-        metadata: Map<String, Any?> = emptyMap(),
+        facts: Map<String, Any?> = emptyMap(),
     ) {
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = context.actorId.toString(),
-                tenantId = context.organisationId.toString(),
-                branchId = context.branchId?.toString(),
+            AccountingAuditCommands.success(
+                actorId = context.actorId,
+                organisationId = context.organisationId,
+                branchId = context.branchId,
                 action = action,
                 resourceType = RESOURCE_TYPE,
-                resourceId = journalId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = journalId,
                 severity = severity,
-                reason = reason,
-                metadata = metadata,
+                facts = facts,
             ),
         )
     }
 
     /**
-     * The external reference, for the audit event and nowhere else in the ledger.
+     * The length of the draft's narrative: that one was written, never what it says.
      *
-     * `journal_entry` has no such column and `V7` is frozen; inventing one would put the same fact
-     * in two places with no rule about which wins. The posted journal already names the draft it
-     * came from, so the reference stays answerable by a join - and the audit trail, which is where
-     * an investigator starting from *"who authorised this"* actually looks, carries it directly.
+     * The text is on `manual_journal.narrative`, and on the posted journal's `narrative` after
+     * approval, both gated by `journal.view`.
      */
-    private fun externalReferenceMetadata(journal: ManualJournal): Map<String, Any?> =
-        journal.externalReference?.let { mapOf("externalReference" to it) } ?: emptyMap()
+    private fun narrativeFacts(journal: ManualJournal): Map<String, Any?> =
+        AccountingAuditCommands.lengthOf(
+            AccountingAuditCommands.NARRATIVE_LENGTH,
+            journal.narrative,
+        )
+
+    /**
+     * The length of the external reference, when the draft has one.
+     *
+     * The reference is on `manual_journal.external_reference` (`V12`). `journal_entry` has no such
+     * column and `V7` is frozen, so the posted journal reaches it through the draft it came from
+     * - and so does an investigator starting from the audit row, whose resource id is the draft.
+     * The audit row itself does not copy it (#366): a document number is typed text.
+     */
+    private fun externalReferenceFacts(journal: ManualJournal): Map<String, Any?> =
+        AccountingAuditCommands.lengthOf(
+            AccountingAuditCommands.EXTERNAL_REFERENCE_LENGTH,
+            journal.externalReference,
+        )
 
     private fun notFound() =
         ResourceNotFoundException(

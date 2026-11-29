@@ -1589,7 +1589,7 @@ needs the positions moved and the balance transferred — a migration, not an am
 | `tolerance` | `NUMERIC(23, 6)` | no | The bound the verdict was judged against; defaults `0` |
 | `status` | `TEXT` | no | `MATCHED`, `BREAK` or `RESOLVED` |
 | `provider` | `TEXT` | no | The `SubledgerProofProvider.providerName` that answered |
-| `subledger_detail_jsonb` | `JSONB` | no | Drill-down references the provider supplied; descriptive only |
+| `subledger_detail_jsonb` | `JSONB` | no | Drill-down references the provider supplied; descriptive only. **References, counts, flags and dates, never personal data or free text**: validated before it is stored (see below) |
 | `resolution_reason` | `TEXT` | yes | Why a break was signed off |
 | `resolved_by` | `UUID` | yes | The checker; never the runner |
 | `resolved_at` | `TIMESTAMPTZ` | yes | When |
@@ -1614,6 +1614,34 @@ Plus the mutable audit set — a run is created once and moved to `RESOLVED` at 
 | --- | --- | --- |
 | `idx_control_account_reconciliation_run_account` | `(organisation_id, gl_account_id, id DESC)` | The run listing, whose keyset is `id` alone: with `as_of_date` between the equality prefix and `id`, the index below would force a sort of every matching run before the page limit applied |
 | `idx_control_account_reconciliation_run_account_date` | `(organisation_id, gl_account_id, as_of_date DESC, id DESC)` | The account foreign key, and *"the runs of this control account around this date, newest first"* |
+
+### `subledger_detail_jsonb`: what a provider may put in it (#366)
+
+`SubledgerAggregate.detail` is stored as the provider supplied it and returned to every
+`reconciliation.view` holder, and no product module exists yet to say what it will want to put
+there. The contract is therefore stated now, and `SubledgerDetailPolicy` enforces it before a run is
+written, so a provider that breaks it is refused instead of its text being kept in evidence rows
+nobody can edit:
+
+- **Drill-down references only: identifiers, counts, flags and dates.** Never a name, an address, a
+  document text or any other personal data. `V9` is frozen, so the column comment keeps saying
+  "references" and this section carries the rule.
+- **At most 16 entries**, each key an identifier (`[A-Za-z][A-Za-z0-9_]{0,63}`). A value is a
+  boolean, an integer or decimal number, a UUID, a date, `null`, or a short token of at most 64
+  characters from `[A-Za-z0-9_.:/+-]` (so `SAV-000042` and `2026-01-01` pass, a sentence with a
+  space does not). Nested objects and lists are refused, and so is a binary floating-point number
+  (ADR 0019).
+- **Refused, not trimmed.** A run whose provider breaks the contract fails with
+  `accounting.subledger_detail_invalid` and writes no row, the way an over-precise balance is
+  refused rather than rounded: a provider learns its contract is wrong instead of having its answer
+  quietly changed. The refusal never echoes the offending key or value, which is the very text the
+  rule keeps out.
+- Accounting's own `positionCount` and `snapshotId` are written after the provider's entries and
+  win a key collision, as before.
+
+This is a shape-and-size check, not a personal-data detector: a provider that puts a member's
+account number in a token field passes it. The guarantee is the contract plus the bound, and the
+provider's own review.
 
 ### `idx_journal_line_subledger`
 
@@ -1681,8 +1709,11 @@ column and a second decision, made in this document first.
 The reference is **not** copied onto `journal_entry`. That table carries no such column and `V7` is
 frozen, and inventing one would put the same fact in two places with no rule about which wins. The
 posted journal already names the draft it came from through `posting_request`'s source triple, so
-the reference stays answerable by a join; the `journal.approve` audit event also records it, which
-is what an investigator starting from the audit trail actually reads.
+the reference stays answerable by a join. The audit events do **not** copy it (#366): `audit_event`
+is append-only, kept for at least seven years and read by every `audit.view` holder, accounting
+permission or not, so a `journal.create_manual`, `journal.amend_manual` or `journal.approve` row
+carries `externalReferenceLength` and nothing of the reference itself. An investigator starting from
+the audit trail reaches it through the row's `entity_id`, the draft, which `journal.view` reads.
 
 ### `manual_journal_line`
 

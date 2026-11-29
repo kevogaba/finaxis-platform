@@ -148,11 +148,15 @@ class ManualJournalApprovalServiceTests : ManualJournalServiceTestFixture() {
         val audited = auditEvents.single()
         assertEquals(AccountingAuditActions.JOURNAL_APPROVE, audited.action)
         assertEquals(AuditSeverity.CRITICAL, audited.severity)
-        assertEquals("Reviewed", audited.reason)
+        // The approval reason is on the draft's transition log; the audit row that audit.view
+        // holders read carries its length, not its text (#366).
+        assertNull(audited.reason)
+        assertEquals("Reviewed".length, audited.metadata["reasonLength"])
         assertEquals(journal.id.toString(), audited.resourceId)
         assertEquals(approval.receipt.journalEntryId.toString(), audited.metadata["journalEntryId"])
         assertEquals(approval.receipt.journalReference, audited.metadata["entryNumber"])
-        assertEquals("ADV-4471", audited.metadata["externalReference"])
+        assertEquals("ADV-4471".length, audited.metadata["externalReferenceLength"])
+        assertTrue(!audited.toString().contains("ADV-4471"), "the reference is audited: $audited")
     }
 
     @Test
@@ -314,6 +318,9 @@ class ManualJournalApprovalServiceTests : ManualJournalServiceTestFixture() {
         val audited = auditEvents.single()
         assertEquals(AccountingAuditActions.JOURNAL_REJECT, audited.action)
         assertEquals(AuditSeverity.CRITICAL, audited.severity)
+        assertNull(audited.reason)
+        assertEquals("Wrong account".length, audited.metadata["reasonLength"])
+        assertTrue(!audited.toString().contains("Wrong account"), "the reason is audited: $audited")
     }
 
     @Test
