@@ -372,9 +372,13 @@ class LedgerReportingIntegrationTests(
         // amount directly via the test's own DSLContext, after a balanced journal has already
         // landed, is this suite's own convention for proving a detection path - see
         // `DailyBalanceProjectionIntegrationTests`'s equivalent direct update against
-        // `GL_ACCOUNT_DAILY_BALANCE`.
+        // `GL_ACCOUNT_DAILY_BALANCE`. Both amount columns move together: since `V40` a line in
+        // the functional currency must convert at par, so a corrupt functional amount on its own
+        // is refused by `chk_journal_line_same_currency_identity`. A consistent but wrong number
+        // is the corruption that remains, and it is the one only this detection can see.
         dsl
             .update(JOURNAL_LINE)
+            .set(JOURNAL_LINE.AMOUNT, BigDecimal("999.000000"))
             .set(JOURNAL_LINE.FUNCTIONAL_AMOUNT, BigDecimal("999.000000"))
             .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
             .and(JOURNAL_LINE.DIRECTION.eq("CREDIT"))

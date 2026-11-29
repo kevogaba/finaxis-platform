@@ -103,8 +103,10 @@ data class NewJournalLine(
  *
  * `journal_line` denormalises branch, fiscal period, posting date and both currency codes so the
  * reporting reads can filter and group on the line alone, without joining the header back in. That
- * duplication is only safe while the copies agree, and nothing in the schema enforces it: the
- * foreign keys tie a line to a *valid* branch and period, not to *its header's* branch and period.
+ * duplication is only safe while the copies agree. Since `V40` the database enforces it:
+ * `fk_journal_line_entry_agreement` refuses a line whose copies differ from its header's, so the
+ * verification read that compares them is the second line of defence, reached only when that key is
+ * bypassed (a bulk load or a repair script run with triggers off).
  */
 data class JournalLineDimensions(
     val branchId: UUID?,

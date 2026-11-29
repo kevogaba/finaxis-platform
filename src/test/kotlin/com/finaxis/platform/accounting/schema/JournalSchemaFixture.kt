@@ -9,6 +9,7 @@ import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
+import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.dao.DataIntegrityViolationException
@@ -101,13 +102,62 @@ class JournalSchemaFixture(
         )
     }
 
-    /** Inserts an ACTIVE branch and returns its generated identifier. */
+    /**
+     * Inserts a second OPEN period of the tenant's fiscal year, covering the month after
+     * [PERIOD_DAY], and returns its identifier: a valid period of the same tenant that is not the
+     * one a [PERIOD_DAY] journal belongs to.
+     */
+    fun insertNextPeriod(tenant: Tenant): UUID {
+        val next = PERIOD_DAY.plusMonths(1)
+        val yearId =
+            dsl
+                .select(ACCOUNTING_FISCAL_YEAR.ID)
+                .from(ACCOUNTING_FISCAL_YEAR)
+                .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(tenant.organisationId))
+                .fetchOne(ACCOUNTING_FISCAL_YEAR.ID)!!
+        return dsl
+            .insertInto(ACCOUNTING_FISCAL_PERIOD)
+            .set(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID, tenant.organisationId)
+            .set(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID, yearId)
+            .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NUMBER, next.monthValue)
+            .set(ACCOUNTING_FISCAL_PERIOD.PERIOD_NAME, "Period ${next.monthValue}")
+            .set(ACCOUNTING_FISCAL_PERIOD.START_DATE, next.withDayOfMonth(1))
+            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, next.withDayOfMonth(next.lengthOfMonth()))
+            .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "OPEN")
+            .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now())
+            .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now())
+            .returning(ACCOUNTING_FISCAL_PERIOD.ID)
+            .fetchOne()!!
+            .id!!
+    }
+
+    /** Seeds the tenant's `JOURNAL` counter, which a raw organisation insert does not create. */
+    fun insertJournalCounter(
+        organisationId: UUID,
+        nextValue: Long,
+    ) {
+        dsl
+            .insertInto(REFERENCE_SEQUENCE)
+            .set(REFERENCE_SEQUENCE.ORGANISATION_ID, organisationId)
+            .set(REFERENCE_SEQUENCE.SEQUENCE_CODE, "JOURNAL")
+            .set(REFERENCE_SEQUENCE.NEXT_VALUE, nextValue)
+            .set(REFERENCE_SEQUENCE.CREATED_AT, now())
+            .set(REFERENCE_SEQUENCE.UPDATED_AT, now())
+            .execute()
+    }
+
+    /**
+     * Inserts an ACTIVE branch and returns its identifier: generated, unless [id] pins one, which
+     * only a test of the identifier's own edge cases has a reason to do.
+     */
     fun insertBranch(
         organisationId: UUID,
         code: String,
+        id: UUID? = null,
     ): UUID =
         dsl
             .insertInto(BRANCH)
+            .apply { if (id != null) set(BRANCH.ID, id) }
             .set(BRANCH.ORGANISATION_ID, organisationId)
             .set(BRANCH.BRANCH_CODE, code)
             .set(BRANCH.BRANCH_NAME, "Branch $code")
@@ -220,6 +270,8 @@ class JournalSchemaFixture(
         id: UUID? = null,
         businessDate: LocalDate = PERIOD_DAY,
         postingDate: LocalDate = businessDate,
+        currencyCode: String = "KES",
+        functionalCurrencyCode: String = "KES",
     ): UUID =
         dsl
             .insertInto(JOURNAL_ENTRY)
@@ -235,8 +287,8 @@ class JournalSchemaFixture(
             .set(JOURNAL_ENTRY.TRANSACTION_DATE, postingDate)
             .set(JOURNAL_ENTRY.VALUE_DATE, postingDate)
             .set(JOURNAL_ENTRY.POSTING_DATE, postingDate)
-            .set(JOURNAL_ENTRY.CURRENCY_CODE, "KES")
-            .set(JOURNAL_ENTRY.FUNCTIONAL_CURRENCY_CODE, "KES")
+            .set(JOURNAL_ENTRY.CURRENCY_CODE, currencyCode)
+            .set(JOURNAL_ENTRY.FUNCTIONAL_CURRENCY_CODE, functionalCurrencyCode)
             .set(JOURNAL_ENTRY.TOTAL_DEBIT_FUNCTIONAL, totalDebit)
             .set(JOURNAL_ENTRY.TOTAL_CREDIT_FUNCTIONAL, totalCredit)
             .set(JOURNAL_ENTRY.LINE_COUNT, lineCount)
@@ -261,6 +313,8 @@ class JournalSchemaFixture(
         subledgerReference: String? = null,
         postingDate: LocalDate = PERIOD_DAY,
         branchId: UUID? = tenant.branchId,
+        currencyCode: String = "KES",
+        functionalCurrencyCode: String = "KES",
     ): UUID =
         dsl
             .insertInto(JOURNAL_LINE)
@@ -272,9 +326,9 @@ class JournalSchemaFixture(
             .set(JOURNAL_LINE.FISCAL_PERIOD_ID, fiscalPeriodId)
             .set(JOURNAL_LINE.POSTING_DATE, postingDate)
             .set(JOURNAL_LINE.DIRECTION, direction)
-            .set(JOURNAL_LINE.CURRENCY_CODE, "KES")
+            .set(JOURNAL_LINE.CURRENCY_CODE, currencyCode)
             .set(JOURNAL_LINE.AMOUNT, amount)
-            .set(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE, "KES")
+            .set(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE, functionalCurrencyCode)
             .set(JOURNAL_LINE.FUNCTIONAL_AMOUNT, functionalAmount)
             .set(JOURNAL_LINE.EXCHANGE_RATE, exchangeRate)
             .set(JOURNAL_LINE.SOURCE_MODULE, "savings")
@@ -284,9 +338,20 @@ class JournalSchemaFixture(
             .fetchOne()!!
             .id!!
 
-    /** A balanced two-line journal, the positive control every rejection test stands beside. */
-    fun insertBalancedJournal(tenant: Tenant): UUID {
-        val journalId = insertJournalEntry(tenant)
+    /**
+     * A balanced two-line journal, the positive control every rejection test stands beside.
+     * [entryNumber] pins the header's number; left out, it is the tenant's next.
+     */
+    fun insertBalancedJournal(
+        tenant: Tenant,
+        entryNumber: Long? = null,
+    ): UUID {
+        val journalId =
+            if (entryNumber == null) {
+                insertJournalEntry(tenant)
+            } else {
+                insertJournalEntry(tenant, entryNumber = entryNumber)
+            }
         insertJournalLine(tenant, journalId, lineNumber = 1, direction = "DEBIT")
         insertJournalLine(
             tenant,

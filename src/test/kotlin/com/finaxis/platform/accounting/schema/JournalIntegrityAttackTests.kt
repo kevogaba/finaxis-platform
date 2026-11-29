@@ -1,0 +1,422 @@
+package com.finaxis.platform.accounting.schema
+
+import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.PERIOD_DAY
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertViolates
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Tenant
+import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
+import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
+import org.jooq.DSLContext
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.test.context.TestConstructor
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * The accounting review's journal attack scenarios, promoted from a one-off script to a permanent
+ * regression suite (issue #360). Each scenario is **either refused by PostgreSQL or reported by an
+ * operator proof query**, exactly as `docs/database/accounting-erd.md` records under *"What the
+ * database does not enforce after `V40`"*; none is allowed to be silently accepted.
+ *
+ * Two halves run side by side. What the database **refuses** asserts the *named* constraint, so a
+ * scenario cannot pass because some other constraint fired. What it **accepts** is asserted as an
+ * acceptance, on purpose, and then shown to be reported by the proof query - so the residual risk
+ * is a tested fact and not a sentence. Commit-time balance (#361) and immutability (#359) will turn
+ * those acceptances into refusals; the tests that say "accepted" are the ones that must change
+ * then, and each says so.
+ *
+ * Every scenario writes into a tenant of its own, so the proof queries - which are per tenant -
+ * see only what the scenario planted.
+ */
+@Import(PostgresTestConfiguration::class)
+@SpringBootTest
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class JournalIntegrityAttackTests(
+    private val dsl: DSLContext,
+    jdbcTemplate: JdbcTemplate,
+) {
+    private val fixture = JournalSchemaFixture(dsl)
+    private val proofs = JournalProofQueries(NamedParameterJdbcTemplate(jdbcTemplate))
+
+    // ---- header mismatch, cross-period line and currency mismatch: refused ----------------------
+
+    @Test
+    fun `a line filed against another period than its header is refused`() {
+        val tenant = fixture.createTenant("attack-cross-period")
+        val nextPeriod = fixture.insertNextPeriod(tenant)
+        val journalId = fixture.insertJournalEntry(tenant)
+
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(tenant, journalId, fiscalPeriodId = nextPeriod)
+        }
+        // The control: the same line in the header's own period is accepted, so the refusal above
+        // is the period and not something else about the row.
+        fixture.insertJournalLine(tenant, journalId)
+        assertEquals(1, linesOf(journalId))
+    }
+
+    @Test
+    fun `a line carrying another posting date than its header is refused`() {
+        val tenant = fixture.createTenant("attack-posting-date")
+        val journalId = fixture.insertJournalEntry(tenant)
+
+        // Still inside the header's own period: the date, not the period, is what disagrees.
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                postingDate = PERIOD_DAY.plusDays(1),
+            )
+        }
+        assertEquals(0, linesOf(journalId))
+    }
+
+    @Test
+    fun `a line in another currency or functional currency than its header is refused`() {
+        val tenant = fixture.createTenant("attack-currency")
+        val journalId = fixture.insertJournalEntry(tenant)
+
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                currencyCode = "USD",
+                functionalCurrencyCode = "KES",
+                amount = BigDecimal("10.000000"),
+                functionalAmount = BigDecimal("1300.000000"),
+                exchangeRate = BigDecimal("130"),
+            )
+        }
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                currencyCode = "KES",
+                functionalCurrencyCode = "USD",
+            )
+        }
+        assertEquals(0, linesOf(journalId))
+    }
+
+    @Test
+    fun `a line and its header must agree on the branch, including having none`() {
+        val tenant = fixture.createTenant("attack-branch")
+        val otherBranch = fixture.insertBranch(tenant.organisationId, "BR2")
+        val branched = fixture.insertJournalEntry(tenant)
+        val branchless = fixture.insertJournalEntry(tenant, branchId = null)
+
+        // A NULL line under a branched header: the case a plain composite key would skip entirely.
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(tenant, branched, branchId = null)
+        }
+        // A real but different branch of the same tenant.
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(tenant, branched, branchId = otherBranch)
+        }
+        // And the other direction: a branch under a branchless header.
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(tenant, branchless, branchId = tenant.branchId)
+        }
+        // The controls. Head-office and tenant-level journals have no branch, and their lines may
+        // carry none either; a branch-booked journal keeps its branch.
+        fixture.insertJournalLine(tenant, branchless, branchId = null)
+        fixture.insertJournalLine(tenant, branched)
+        assertEquals(1, linesOf(branchless))
+        assertEquals(1, linesOf(branched))
+    }
+
+    @Test
+    fun `the branch key's stand-in for no branch can never be a real branch`() {
+        val tenant = fixture.createTenant("attack-nil-branch")
+        // A branch that really does carry the all-zero identifier, so the branch foreign keys are
+        // satisfied and the CHECKs are the only thing standing between it and a branchless line's
+        // key. Nothing generates one (branch ids are uuidv7); the CHECKs exist so the key's
+        // equivalence to NULL-safe equality is a constraint and not an assumption.
+        fixture.insertBranch(tenant.organisationId, "NIL", id = NIL_UUID)
+
+        assertViolates("chk_journal_entry_branch_not_nil") {
+            fixture.insertJournalEntry(tenant, branchId = NIL_UUID)
+        }
+        val journalId = fixture.insertJournalEntry(tenant)
+        assertViolates("chk_journal_line_branch_not_nil") {
+            fixture.insertJournalLine(tenant, journalId, branchId = NIL_UUID)
+        }
+    }
+
+    @Test
+    fun `a same-currency line that does not convert at par is refused and a foreign one is not`() {
+        val tenant = fixture.createTenant("attack-identity")
+        val journalId = fixture.insertJournalEntry(tenant)
+
+        // Rate 7 on a line in the functional currency.
+        assertViolates(IDENTITY_CHECK) {
+            fixture.insertJournalLine(tenant, journalId, exchangeRate = BigDecimal("7"))
+        }
+        // A functional amount that is not the amount (the review's 777-for-100 case).
+        assertViolates(IDENTITY_CHECK) {
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                functionalAmount = BigDecimal("777.000000"),
+            )
+        }
+        assertEquals(0, linesOf(journalId))
+
+        // Relaxed deliberately, for #122: a line NOT in the functional currency may carry any
+        // positive rate. The check says nothing about it, and neither may this test.
+        val foreign =
+            fixture.insertJournalEntry(
+                tenant,
+                currencyCode = "USD",
+                totalDebit = BigDecimal("1300.000000"),
+                totalCredit = BigDecimal("1300.000000"),
+            )
+        fixture.insertJournalLine(
+            tenant,
+            foreign,
+            lineNumber = 1,
+            currencyCode = "USD",
+            amount = BigDecimal("10.000000"),
+            functionalAmount = BigDecimal("1300.000000"),
+            exchangeRate = BigDecimal("130"),
+        )
+        assertEquals(1, linesOf(foreign))
+    }
+
+    // ---- unbalanced journals: accepted by the database, reported by the proof (#361) ------------
+
+    @Test
+    fun `an unbalanced journal commits and is reported by the header-versus-lines proof`() {
+        // Accepted today: the database compares the header's two totals with each other and
+        // nothing compares them with the lines. Commit-time balance is #361; when it lands every
+        // case below is refused, and this test becomes a rejection test. Until then the proof is
+        // the only thing that sees them, so each must be a row it returns.
+        val tenant = fixture.createTenant("attack-unbalanced")
+        val sound = fixture.insertBalancedJournal(tenant)
+
+        val twoDebits = journal(tenant, "DEBIT" to HUNDRED, "DEBIT" to HUNDRED)
+        val smallerLines = journal(tenant, "DEBIT" to FIVE, "CREDIT" to FIVE)
+        val sixtyCredit = journal(tenant, "DEBIT" to HUNDRED, "CREDIT" to SIXTY)
+
+        val reported = reportedJournals(tenant)
+        assertEquals(setOf(twoDebits, smallerLines, sixtyCredit), reported)
+        assertTrue(sound !in reported, "the balanced journal is not a finding")
+    }
+
+    @Test
+    fun `a header with no lines or too few commits and is reported by the proof`() {
+        val tenant = fixture.createTenant("attack-undercount")
+        val empty = fixture.insertJournalEntry(tenant)
+        val underCount = fixture.insertJournalEntry(tenant)
+        fixture.insertJournalLine(tenant, underCount, lineNumber = 1)
+        // Two balanced lines under a header that declares three: the money agrees, the count does
+        // not, and only the count tells it from a sound journal.
+        val overDeclared = journal(tenant, lineCount = 3, "DEBIT" to HUNDRED, "CREDIT" to HUNDRED)
+
+        assertEquals(0, linesOf(empty))
+        assertEquals(setOf(empty, underCount, overDeclared), reportedJournals(tenant))
+
+        val rows = proofs.headerVersusLines(tenant.organisationId, MONTH_START, MONTH_END)
+        assertEquals(
+            listOf(0L, 1L, 2L),
+            rows.sortedBy { it["entry_number"] as Long }.map { it["present_lines"] },
+            "the proof says how many lines each header actually holds",
+        )
+    }
+
+    // ---- late append ----------------------------------------------------------------------------
+
+    @Test
+    fun `a line appended beyond the declared count is refused by the append guard`() {
+        val tenant = fixture.createTenant("attack-late-append")
+        val journalId = fixture.insertBalancedJournal(tenant)
+
+        val failure =
+            assertFailsWith<DataIntegrityViolationException> {
+                fixture.insertJournalLine(
+                    tenant,
+                    journalId,
+                    lineNumber = 3,
+                    glAccountId = tenant.creditAccountId,
+                    direction = "CREDIT",
+                )
+            }
+
+        assertTrue(
+            failure.mostSpecificCause.message
+                .orEmpty()
+                .contains("declares line_count 2"),
+        )
+        assertEquals(2, linesOf(journalId))
+        assertEquals(emptySet(), reportedJournals(tenant), "nothing was appended to report")
+    }
+
+    @Test
+    fun `an append behind a raised line_count is accepted and reported by the proof`() {
+        // V13's limit (a): the count it compares against is itself writable. Raising it first and
+        // appending second gets past the guard, and no other constraint looks at the sum. The
+        // acceptance is #359's to close (REVOKE UPDATE on journal_entry); the proof reports it.
+        val tenant = fixture.createTenant("attack-raised-count")
+        val journalId = fixture.insertBalancedJournal(tenant)
+
+        dsl
+            .update(JOURNAL_ENTRY)
+            .set(JOURNAL_ENTRY.LINE_COUNT, 3)
+            .where(JOURNAL_ENTRY.ID.eq(journalId))
+            .execute()
+        fixture.insertJournalLine(
+            tenant,
+            journalId,
+            lineNumber = 3,
+            direction = "DEBIT",
+            amount = FIVE,
+        )
+
+        assertEquals(3, linesOf(journalId))
+        assertEquals(setOf(journalId), reportedJournals(tenant))
+    }
+
+    @Test
+    fun `an under-count journal can be completed later, and is reported until it is`() {
+        // The other half of the same limit, recorded because INV-5's wording once read stronger: a
+        // header declaring two lines and holding one is accepted, a LATER transaction may supply
+        // the second, and once it does the journal is indistinguishable from a sound one. The
+        // proof can only report the window in which it was incomplete.
+        val tenant = fixture.createTenant("attack-completion")
+        val journalId = fixture.insertJournalEntry(tenant)
+        fixture.insertJournalLine(tenant, journalId, lineNumber = 1)
+        assertEquals(setOf(journalId), reportedJournals(tenant))
+
+        fixture.insertJournalLine(
+            tenant,
+            journalId,
+            lineNumber = 2,
+            glAccountId = tenant.creditAccountId,
+            direction = "CREDIT",
+        )
+
+        assertEquals(emptySet(), reportedJournals(tenant))
+    }
+
+    // ---- drift after the fact -------------------------------------------------------------------
+
+    @Test
+    fun `the agreement columns cannot be changed on either side once a journal has lines`() {
+        // A consequence of the key rather than a claim of immutability: a header's period, date,
+        // currency pair or branch cannot move out from under its lines, nor a line's from under
+        // its header, because the key would then name no row.
+        val tenant = fixture.createTenant("attack-drift")
+        val nextPeriod = fixture.insertNextPeriod(tenant)
+        val journalId = fixture.insertBalancedJournal(tenant)
+
+        assertViolates(AGREEMENT_KEY) {
+            dsl
+                .update(JOURNAL_ENTRY)
+                .set(JOURNAL_ENTRY.POSTING_DATE, PERIOD_DAY.minusDays(1))
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
+        assertViolates(AGREEMENT_KEY) {
+            dsl
+                .update(JOURNAL_ENTRY)
+                .setNull(JOURNAL_ENTRY.BRANCH_ID)
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
+        assertViolates(AGREEMENT_KEY) {
+            dsl
+                .update(JOURNAL_LINE)
+                .set(JOURNAL_LINE.FISCAL_PERIOD_ID, nextPeriod)
+                .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
+                .execute()
+        }
+        assertEquals(emptySet(), reportedJournals(tenant), "every refused change left no trace")
+    }
+
+    @Test
+    fun `a rewritten header total or entry number is accepted and reported by the proofs`() {
+        // What the key does NOT hold: the totals and the entry number are not part of it. Until
+        // #359's REVOKE UPDATE a connection that owns the table can rewrite both; the proofs are
+        // the detectors, one per rewrite.
+        val tenant = fixture.createTenant("attack-rewrite")
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 2)
+        val journalId = fixture.insertBalancedJournal(tenant)
+        assertEquals(emptyList(), proofs.numberingCounter(tenant.organisationId))
+
+        dsl
+            .update(JOURNAL_ENTRY)
+            .set(JOURNAL_ENTRY.TOTAL_DEBIT_FUNCTIONAL, FIVE)
+            .set(JOURNAL_ENTRY.TOTAL_CREDIT_FUNCTIONAL, FIVE)
+            .set(JOURNAL_ENTRY.ENTRY_NUMBER, 999L)
+            .where(JOURNAL_ENTRY.ID.eq(journalId))
+            .execute()
+
+        assertEquals(setOf(journalId), reportedJournals(tenant))
+        assertEquals(1, proofs.numberingCounter(tenant.organisationId).size)
+        assertEquals(1, proofs.numberingGaps(tenant.organisationId).size)
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------
+
+    /** The ids of the journals the header-versus-lines proof reports for the scenario's month. */
+    private fun reportedJournals(tenant: Tenant): Set<UUID> =
+        proofs
+            .headerVersusLines(tenant.organisationId, MONTH_START, MONTH_END)
+            .map { it["journal_entry_id"] as UUID }
+            .toSet()
+
+    /**
+     * A journal whose header always says 100 / 100 over [lines] written as given: the shape of a
+     * header and lines that disagree, committed.
+     */
+    private fun journal(
+        tenant: Tenant,
+        vararg lines: Pair<String, BigDecimal>,
+    ): UUID = journal(tenant, lines.size, *lines)
+
+    /** As above, with the line count the header declares given rather than counted. */
+    private fun journal(
+        tenant: Tenant,
+        lineCount: Int,
+        vararg lines: Pair<String, BigDecimal>,
+    ): UUID {
+        val journalId = fixture.insertJournalEntry(tenant, lineCount = lineCount)
+        lines.forEachIndexed { index, (direction, amount) ->
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = index + 1,
+                glAccountId =
+                    if (direction == "DEBIT") tenant.debitAccountId else tenant.creditAccountId,
+                direction = direction,
+                amount = amount,
+            )
+        }
+        return journalId
+    }
+
+    private fun linesOf(journalId: UUID): Int =
+        dsl.fetchCount(JOURNAL_LINE, JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
+
+    private companion object {
+        const val AGREEMENT_KEY = "fk_journal_line_entry_agreement"
+        const val IDENTITY_CHECK = "chk_journal_line_same_currency_identity"
+
+        val NIL_UUID: UUID = UUID(0L, 0L)
+        val HUNDRED: BigDecimal = BigDecimal("100.000000")
+        val SIXTY: BigDecimal = BigDecimal("60.000000")
+        val FIVE: BigDecimal = BigDecimal("5.000000")
+
+        val MONTH_START: LocalDate = PERIOD_DAY.withDayOfMonth(1)
+        val MONTH_END: LocalDate = PERIOD_DAY.withDayOfMonth(PERIOD_DAY.lengthOfMonth())
+    }
+}

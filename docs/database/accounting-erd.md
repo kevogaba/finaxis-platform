@@ -36,6 +36,10 @@ sentence.
 | `V15` | `idx_journal_line_branch_account_date` | #49 |
 | `V16` | `COMMENT ON COLUMN posting_request.request_fingerprint`, superseding `V7`'s comment, which listed the resolved legs | #128 |
 | `V17` | `chk_posting_rule_version_status` widened for `CANCELLED` | #127 |
+| `V40` | `journal_entry.branch_key` and `journal_line.branch_key`, `uq_journal_entry_line_agreement`, `fk_journal_line_entry_agreement` (replacing `fk_journal_line_entry`), `chk_journal_line_same_currency_identity` and the two `*_branch_not_nil` checks — see [header agreement](#header-agreement-and-the-journal-proofs-v40) | #360 |
+
+`V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
+described in `CLAUDE.md`.
 
 Issue #34's permission migration carries no accounting tables — only reference data.
 
@@ -957,6 +961,7 @@ append guard — see limit (a) under
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
 | `branch_id` | `UUID` | yes | The branch the journal is booked to |
+| `branch_key` | `UUID` | no | **Generated** (`V40`): `branch_id`, or the all-zero UUID when the journal has no branch. The NULL-safe form of the branch, which is what lets `fk_journal_line_entry_agreement` compare it |
 | `posting_request_id` | `UUID` | no | The request that produced this journal; unique, so a request produces at most one |
 | `fiscal_period_id` | `UUID` | no | The period `posting_date` resolved to, bound at posting time (`INV-9`) |
 | `entry_number` | `BIGINT` | no | Gapless, tenant-scoped, from `reference_sequence` code `JOURNAL` |
@@ -979,7 +984,8 @@ append guard — see limit (a) under
 | Constraint | Kind | Purpose |
 | --- | --- | --- |
 | `uq_journal_entry_guid` | `UNIQUE (guid)` | Alternate key |
-| `uq_journal_entry_organisation_id` | `UNIQUE (organisation_id, id)` | Composite foreign-key target for `journal_line`, for the reversal link, and later for #48's manual journal |
+| `uq_journal_entry_organisation_id` | `UNIQUE (organisation_id, id)` | Composite foreign-key target for the reversal link and #48's manual journal. It stopped being `journal_line`'s target in `V40` |
+| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | `V40`: the foreign-key target that makes a line agree with its header on period, posting date, both currency codes and branch. Unique only because `(organisation_id, id)` already is; it exists to be referenced |
 | `uq_journal_entry_number` | `UNIQUE (organisation_id, entry_number)` | Gapless numbering is also unique numbering; Q5 drill-down by entry number |
 | `uq_journal_entry_posting_request` | `UNIQUE (organisation_id, posting_request_id)` | A request produces at most one journal |
 | `fk_journal_entry_posting_request` | `FOREIGN KEY (organisation_id, posting_request_id)` | Lineage stays inside the tenant |
@@ -997,17 +1003,24 @@ append guard — see limit (a) under
 | `chk_journal_entry_currency` | `CHECK (currency_code ~ '^[A-Z]{3}$')` | The foundation currency regex |
 | `chk_journal_entry_functional_currency` | `CHECK (functional_currency_code ~ '^[A-Z]{3}$')` | The foundation currency regex |
 | `chk_journal_entry_narrative` | `CHECK (narrative IS NULL OR char_length(narrative) <= 500)` | Bounded free text |
+| `chk_journal_entry_branch_not_nil` | `CHECK (branch_id IS DISTINCT FROM '00000000-0000-0000-0000-000000000000')` | `V40`: keeps the all-zero UUID, which `branch_key` uses for "no branch", from also being a real branch |
 
 The header constraints cover only what one row can see. `INV-4` is *enforced* by the posting
 engine's verification read inside the posting transaction — see
 [enforcing the balance invariant](../architecture/accounting-foundation.md#enforcing-the-balance-invariant)
-— and *detected* after the fact by the header-versus-lines proof query.
+— and *detected* after the fact by the [header-versus-lines proof](#journal-integrity-proofs). The
+database does **not** refuse a journal whose lines do not sum to its totals: that is commit-time
+enforcement, #361, which waits on the #119 cost measurement.
 
-That same verification read also proves each line's denormalised `branch_id`, `fiscal_period_id`,
-`posting_date`, `currency_code` and `functional_currency_code` match the header's. The foreign keys
-below tie a line to a *valid* branch and period, never to *its header's*, so nothing in this schema
-forbids a balanced journal whose lines are filed against another period — which the reporting reads
-would then group wrongly, since they read those columns off the line rather than joining the header.
+What the database does refuse, from `V40`, is a line that disagrees with its header about *where* it
+is booked. The verification read also proves each line's denormalised `branch_id`,
+`fiscal_period_id`, `posting_date`, `currency_code` and `functional_currency_code` match the
+header's, and the reporting reads depend on that, because they read those columns off the line
+rather than joining the header. Before `V40` the foreign keys tied a line to a *valid* branch and
+period but never to *its header's*, so a balanced journal whose lines were filed against another
+period was a legal row. `fk_journal_line_entry_agreement` now closes that — see
+[header agreement](#header-agreement-and-the-journal-proofs-v40) — and the verification read stays
+as the second line of defence.
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
@@ -1023,25 +1036,29 @@ query that would filter by period filters by the indexed date instead; and branc
 One debit or credit against one GL account. The largest table in the schema — roughly 800,000
 rows a day at the design envelope — and the one every aggregate reads, so it deliberately
 denormalises `branch_id`, `fiscal_period_id`, `posting_date` and the currency codes from its
-header. That is safe **only because** the row is never updated and never deleted, and — from `V13`
-— because [`trg_journal_line_append_guard`](#trg_journal_line_append_guard) stops a line being
-added to a journal that has already committed. A late append would otherwise change a journal's
-balance without any of the copied dimensions being re-checked against the header.
+header. From `V40` the copies are held equal to the header's by a composite foreign key
+([header agreement](#header-agreement-and-the-journal-proofs-v40)), so they cannot disagree at
+insert and — because that key also stops the header's copy changing under its lines — cannot drift
+by an `UPDATE` of those columns either. What the key does not see is a line being **added**: from
+`V13`, [`trg_journal_line_append_guard`](#trg_journal_line_append_guard) stops a line being added to
+a journal that has already committed with the lines it declared. A late append would otherwise
+change a journal's balance and its line count without any protected row being touched.
 
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
 | `journal_entry_id` | `UUID` | no | The header |
 | `line_number` | `INTEGER` | no | Stable ordinal within the journal, `1`-based |
 | `gl_account_id` | `UUID` | no | The account debited or credited; `ACTIVE` and `POSTABLE` at posting time, enforced by the engine |
-| `branch_id` | `UUID` | yes | Copied from the header |
-| `fiscal_period_id` | `UUID` | no | Copied from the header |
-| `posting_date` | `DATE` | no | Copied from the header; the read-path key |
+| `branch_id` | `UUID` | yes | Copied from the header, and held equal to it by `fk_journal_line_entry_agreement` (`V40`) |
+| `branch_key` | `UUID` | no | **Generated** (`V40`): `branch_id`, or the all-zero UUID when the line has no branch. The NULL-safe form of the branch the agreement key compares; never written |
+| `fiscal_period_id` | `UUID` | no | Copied from the header, and held equal to it by `fk_journal_line_entry_agreement` |
+| `posting_date` | `DATE` | no | Copied from the header, and held equal to it by `fk_journal_line_entry_agreement`; the read-path key |
 | `direction` | `TEXT` | no | `DEBIT` or `CREDIT`; carries the sign |
-| `currency_code` | `CHAR(3)` | no | The transaction currency |
+| `currency_code` | `CHAR(3)` | no | The transaction currency; held equal to the header's by `fk_journal_line_entry_agreement` |
 | `amount` | `NUMERIC(23, 6)` | no | In the transaction currency, always positive |
-| `functional_currency_code` | `CHAR(3)` | no | The tenant's functional currency |
+| `functional_currency_code` | `CHAR(3)` | no | The tenant's functional currency; held equal to the header's by `fk_journal_line_entry_agreement` |
 | `functional_amount` | `NUMERIC(23, 6)` | no | In the functional currency, always positive; the balance invariant is over this column |
-| `exchange_rate` | `NUMERIC(20, 10)` | no | Transaction to functional, positive; `1` in a single-currency tenant |
+| `exchange_rate` | `NUMERIC(20, 10)` | no | Transaction to functional, positive; exactly `1` whenever the two currency codes are equal (`chk_journal_line_same_currency_identity`) |
 | `signed_functional_amount` | `NUMERIC(23, 6)` | no | **Generated**: `functional_amount` for a debit, its negation for a credit. For ad-hoc and reconciliation SQL |
 | `source_module` | `TEXT` | no | The module that owns the subsidiary position this line moved, for Q6 without a join; the requesting module when the line moves no position. **Not** simply copied from the request — see below |
 | `subledger_reference` | `TEXT` | yes | The product-owned position this line moved, for Q5 and Q6 drill-down. Descriptive, no foreign key (`INV-16`), at most 200 characters |
@@ -1053,7 +1070,7 @@ balance without any of the copied dimensions being re-checked against the header
 | --- | --- | --- |
 | `uq_journal_line_guid` | `UNIQUE (guid)` | Alternate key |
 | `uq_journal_line_entry_number` | `UNIQUE (organisation_id, journal_entry_id, line_number)` | Deterministic line numbering within a journal, and the journal-drill-down path |
-| `fk_journal_line_entry` | `FOREIGN KEY (organisation_id, journal_entry_id)` | A line cannot belong to another tenant's journal |
+| `fk_journal_line_entry_agreement` | `FOREIGN KEY (organisation_id, journal_entry_id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key) REFERENCES journal_entry (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | `V40`, replacing `V7`'s `fk_journal_line_entry`: a line cannot belong to another tenant's journal, **and** cannot be filed against a period, posting date, currency pair or branch other than its header's |
 | `fk_journal_line_account` | `FOREIGN KEY (organisation_id, gl_account_id)` | A line cannot post to another tenant's account |
 | `fk_journal_line_branch` | `FOREIGN KEY (organisation_id, branch_id)` | A line cannot be booked to another tenant's branch |
 | `fk_journal_line_fiscal_period` | `FOREIGN KEY (organisation_id, fiscal_period_id)` | A line cannot bind to another tenant's period |
@@ -1062,11 +1079,13 @@ balance without any of the copied dimensions being re-checked against the header
 | `chk_journal_line_amount` | `CHECK (amount > 0)` | No zero or negative line (`INV-3`) |
 | `chk_journal_line_functional_amount` | `CHECK (functional_amount > 0)` | The invariant column cannot be zeroed by a conversion defect |
 | `chk_journal_line_exchange_rate` | `CHECK (exchange_rate > 0)` | A rate is a positive ratio (`INV-1`) |
+| `chk_journal_line_same_currency_identity` | `CHECK (currency_code <> functional_currency_code OR (amount = functional_amount AND exchange_rate = 1))` | `V40`: a line in the functional currency converts to itself at par. Without it a same-currency line could carry a rate of 7 and a functional amount of 777 for an amount of 100, and the balance, which is over `functional_amount`, would be right in the wrong amounts. **Relaxed deliberately by #122** for the lines that are not in the functional currency; it says nothing about them |
 | `chk_journal_line_currency` | `CHECK (currency_code ~ '^[A-Z]{3}$')` | The foundation currency regex |
 | `chk_journal_line_functional_currency` | `CHECK (functional_currency_code ~ '^[A-Z]{3}$')` | The foundation currency regex |
 | `chk_journal_line_source_module` | `CHECK (source_module ~ '^[a-z][a-z0-9_]{0,63}$')` | Mirrors the request |
 | `chk_journal_line_subledger_reference` | `CHECK (subledger_reference IS NULL OR char_length(subledger_reference) BETWEEN 1 AND 200)` | Bounded, non-blank when present |
 | `chk_journal_line_narrative` | `CHECK (narrative IS NULL OR char_length(narrative) <= 500)` | Bounded free text |
+| `chk_journal_line_branch_not_nil` | `CHECK (branch_id IS DISTINCT FROM '00000000-0000-0000-0000-000000000000')` | `V40`: keeps the all-zero UUID, which `branch_key` uses for "no branch", from also being a real branch |
 
 Nothing at the database level requires `gl_account_id` to be `ACTIVE` and `POSTABLE`. Status is a
 property of the account *at posting time*, and an account legitimately becomes `INACTIVE` after it
@@ -1377,9 +1396,9 @@ is recorded rather than tested.
 Two properties the guard leans on are load-bearing and easy to lose silently. **The guard does not
 displace a foreign-key rejection**: the cross-tenant cases in `JournalSchemaIntegrationTests` each
 add a third line to a two-line journal and keep asserting `fk_journal_line_account`,
-`fk_journal_line_entry` and `fk_journal_line_fiscal_period`, because PostgreSQL queues an immediate
-referential-integrity check as each row is inserted and queues the statement-level event only when
-the statement finishes, so the key always fires first. Declaring any of those keys
+`fk_journal_line_entry_agreement` and `fk_journal_line_fiscal_period`, because PostgreSQL queues an
+immediate referential-integrity check as each row is inserted and queues the statement-level event
+only when the statement finishes, so the key always fires first. Declaring any of those keys
 `DEFERRABLE INITIALLY DEFERRED` would move its check past the guard and those three assertions would
 start reporting the guard's message instead. **A header written by the same statement is visible to
 the guard**: `AccountingQueryPlanTests`' seed writes headers and lines in one set-based statement
@@ -1394,6 +1413,168 @@ the guard working on a fixture that was describing itself wrongly, not a concess
 
 `FinancialTransactionAtomicityFixture` needs no new probe: the trigger's only effects are raising or
 not raising, so there is no durable write for a probe to observe.
+
+### Header agreement and the journal proofs (`V40`)
+
+Issue #360. The accounting review's attack scripts, run against `postgres:18.4` and `19`, found
+that a `journal_line` could carry a different period, posting date, currency pair or branch than
+its header; that a same-currency line could carry an exchange rate of 7 and a functional amount of
+777 for an amount of 100; and that the "header-versus-lines proof" was a test asserting an empty
+result on a sound ledger, a query nobody had ever shown able to return a row. `V40` closes the
+structural half of that and ships the proofs for the rest. It is declarative only — a generated
+column, a unique key, a foreign key and three `CHECK`s — so it adds **no trigger** and
+[ADR 0024](../adr/0024-journal-line-append-guard-and-trigger-policy.md) does not apply.
+
+**What it adds.**
+
+| Object | Definition | Purpose |
+| --- | --- | --- |
+| `journal_entry.branch_key`, `journal_line.branch_key` | `UUID NOT NULL GENERATED ALWAYS AS (COALESCE(branch_id, '00000000-0000-0000-0000-000000000000')) STORED` | The NULL-safe form of the branch |
+| `chk_journal_entry_branch_not_nil`, `chk_journal_line_branch_not_nil` | `CHECK (branch_id IS DISTINCT FROM '00000000-0000-0000-0000-000000000000')` | The all-zero UUID means "no branch" in `branch_key`, so no row may name it as a real one |
+| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | The foreign-key target |
+| `fk_journal_line_entry_agreement` | `FOREIGN KEY` over the same seven columns on `journal_line` | A line agrees with its header on period, posting date, both currency codes and branch |
+| `chk_journal_line_same_currency_identity` | `CHECK (currency_code <> functional_currency_code OR (amount = functional_amount AND exchange_rate = 1))` | A functional-currency line converts to itself at par |
+
+**A generated key, because `branch_id` is nullable.** A composite foreign key is `MATCH SIMPLE`
+by default: if *any* referencing column is `NULL` the row is not checked at all. Putting `branch_id`
+in the key would therefore exempt exactly the head-office and tenant-level lines, which carry no
+branch, and `MATCH FULL` does not help — it refuses a key with a `NULL` in it, which would forbid
+those lines altogether. Two keys, one on the five non-null columns and one on the branch, cannot
+say "a branchless line belongs to a branchless header" either. `branch_key` can: both sides compute
+the same non-null value from `branch_id`, so `NULL` compares equal to `NULL` and a `NULL` line under
+a branched header is refused, in both directions. It is `STORED` because a virtual generated column
+cannot be part of a key. The all-zero UUID is the stand-in for "no branch", which is why the two
+`*_branch_not_nil` checks exist: without them a branch row that carried that identifier would match
+every branchless line of its tenant, and the key's equivalence to `IS NOT DISTINCT FROM` would rest
+on "nobody will ever insert it" instead of on a constraint. `branch.id` defaults to `uuidv7()`, so
+no such branch exists today.
+
+**`fk_journal_line_entry` is dropped, not kept beside it.** The new key subsumes it: it already
+names the same tenant and the same journal. Keeping both would make every inserted line pay two
+lookups for one fact, and give `journal_entry` and `journal_line` two foreign keys between them,
+which jOOQ's code generator names ambiguously. Constraint violations that the old key reported as
+`fk_journal_line_entry` — a line naming another tenant's journal — now report
+`fk_journal_line_entry_agreement`.
+
+**What the foreign key refuses, and the error.** An `INSERT` of a line whose period, posting date,
+transaction or functional currency, or branch (including `NULL` against a non-`NULL` header, and the
+reverse) is not its header's fails with SQLSTATE `23503`, naming `fk_journal_line_entry_agreement`.
+`chk_journal_line_same_currency_identity` fails with `23514`. Both surface through Spring as
+`DataIntegrityViolationException`. A foreign key checks as each row is inserted, before the
+statement-level `trg_journal_line_append_guard` runs, so a disagreeing line that would also be an
+over-count reports the key, not the guard.
+
+The key is checked from the parent's side too. `UPDATE journal_entry` of any of those five columns
+(or of `branch_id`, which moves `branch_key`) while the journal has lines is refused, because the
+old key value would be left referenced, and an `UPDATE journal_line` of its own copies is refused by
+the same key. That is a **consequence**, not the immutability claim: totals, `line_count`,
+`entry_number` and the rest of both rows stay rewritable until #359's `REVOKE UPDATE, DELETE` and
+role split land, and nothing here says otherwise.
+
+**Partition-friendly, precisely.** The key leads with `organisation_id`, includes `posting_date`,
+and is what a `journal_line` foreign key to a range-partitioned `journal_entry` would need as a
+target, so the child table no longer has to be re-keyed to partition. It does **not** make either
+table partitionable today: both primary keys are `(id)` and the alternate keys do not carry
+`posting_date`, and PostgreSQL refuses a unique constraint on a partitioned table that omits the
+partition column. The remaining redesign is #47's, and the decision about the `guid` convention
+exception stays with it.
+
+**Cost, stated rather than asserted.** One more unique index on `journal_entry`, written once per
+posting (about 200,000 a day at the design envelope), and one more 16-byte column on each row of
+both tables. `journal_line` gains **no** index: the foreign key is on the referencing side, and the
+lookup per inserted line replaces the one `fk_journal_line_entry` made, so the number of probes per
+line is unchanged. The existing `uq_journal_line_entry_number` serves the parent-side check.
+Measured on `postgres:18.4` with a synthetic seed of 100,000 journals and 200,000 lines written by
+set-based statements, three runs each of `V39` and `V40` on an otherwise idle machine: the new index
+is about 10 MB (twice the size of `uq_journal_entry_organisation_id`, which it does not replace, so
+roughly 100 bytes per journal at any scale), `journal_entry`'s heap grows from 19.1 to 20.6 MB and
+`journal_line`'s from 36.3 to 39.1 MB, `journal_line`'s indexes are unchanged at 64.9 MB, and the
+bulk insert takes about 5% longer for the headers (3.4 s to 3.6 s) and about 8% longer for the lines
+(8.2 s to 8.9 s), which is the generated column and the wider key lookup. These are bulk-load
+figures, not a throughput benchmark: #119's harness is where the cost of a posting at 2 and 200 legs
+is measured, and this record does not substitute for it.
+
+**How the migration runs.** `ADD COLUMN … GENERATED … STORED` rewrites the table under `ACCESS
+EXCLUSIVE`, so `V40` sets `lock_timeout = '5s'` (the `V29` precedent) and is meant to run while the
+journal tables are small or empty, which they are in the greenfield. It deliberately does **not**
+use `NOT VALID` followed by `VALIDATE CONSTRAINT`: that split exists to shorten a validating scan
+under a weaker lock, but the rewrite has already taken the stronger lock for the whole transaction,
+so it would buy nothing here. Instead it first **proves the ledger it is about to constrain**:
+a `DO` block counts lines that disagree with their header, lines that break the same-currency
+identity, and branches that carry the all-zero identifier, and raises, naming the count and the
+first offending row, if there is any. It refuses rather than repairs, as `V13` does: which side of a
+disagreement is wrong, and what the correcting reversal should say, is an accounting decision. It
+re-asserts the finished shape afterwards. A migration of this kind against a table that is large
+and live would need a different plan (add the column nullable, backfill in batches, `NOT VALID`
+then `VALIDATE`), and this record does not pretend `V40` is that.
+
+### What the database does not enforce after `V40`
+
+The list below is the honest boundary. Each row says what is **not** refused by PostgreSQL, whether
+anything *detects* it, and who owns closing it. The attack scenarios of
+`JournalIntegrityAttackTests` assert both halves of every row: what the database accepts, and what
+the proof reports.
+
+| Property | After `V40` | Detected by | Closed by |
+| --- | --- | --- | --- |
+| Debits equal credits over a journal's lines, and the lines sum to the header's totals (`INV-4`) | **Not enforced.** Two debit lines under a balanced header commit; so does a header declaring 100 over lines summing to 5. The engine's verification read refuses them at write time | The header-versus-lines proof | #361 (commit-time enforcement, after #119's cost measurement) |
+| A journal holds exactly `line_count` lines | Over-count refused by `V13`. **Under-count, including a header with no lines, is accepted**, and a later transaction may complete it | The header-versus-lines proof, until the journal is completed | #361 |
+| Posted rows are never updated or deleted | **Not enforced.** `line_count`, the totals and `entry_number` can be rewritten, and lines moved or deleted, by the connecting role, which owns the tables | Both proofs | #359 (`REVOKE UPDATE, DELETE` and the role split), #54 |
+| Gapless entry numbering | Unique and positive only; any positive number is accepted and a number can be rewritten | The numbering proofs | Nothing prevents it; the proofs detect it |
+| `posting_date` lies inside the period's dates, and the period was open | **Not enforced.** A journal can be bound to a locked period, or to one that excludes its date | Nothing | An engine rule (`PostingPeriodResolver`); not planned as a constraint |
+| A journal agrees with its `posting_request` (status, dates, functional currency) | Not enforced; a journal can sit on a request that is still `PENDING` | Nothing | An engine rule |
+| The account is `ACTIVE`, `POSTABLE` and not a control account | Not enforced (status is a property of the account *at posting time*) | Nothing | `GlAccountPostingPolicy` |
+| A line in another currency converts at `amount × rate` | Not enforced; `V40`'s check covers only lines in the functional currency | Nothing | #122 |
+| Amounts are at the currency's minor unit | Not enforced; `NUMERIC(23, 6)` accepts `0.004` KES | Nothing | `MoneyPolicy` |
+
+### Journal integrity proofs
+
+Three read-only queries under [`docs/operations/sql/`](../operations/sql/), documented for operators
+in [the journal integrity proofs runbook](../operations/journal-integrity-proofs.md). Each returns
+**zero rows for a sound ledger** and one row per violation, so an empty answer is the goal and a row
+is a finding to investigate. They are the detectors for the rows above that the database does not
+refuse; none of them writes.
+
+| File | Parameters | Reports |
+| --- | --- | --- |
+| `journal-header-vs-lines.sql` | `organisation_id`, `from_date`, `to_date` (posting date) | A journal whose lines do not sum to its totals, whose debit and credit lines do not balance, whose line count differs from `line_count` (a header with no lines included), or one of whose lines disagrees with its header on a copied column. The last is redundant while `fk_journal_line_entry_agreement` holds, and is kept so a dropped, `NOT VALID` or bypassed key is still caught |
+| `journal-numbering-counter.sql` | `organisation_id` | A tenant for which `count(*)`, `max(entry_number)` and `reference_sequence.next_value - 1` for the `JOURNAL` counter are not all equal, or which has no counter |
+| `journal-numbering-gaps.sql` | `organisation_id`, `from_entry_number`, `to_entry_number` | Each place where the entry numbers in the window stop being consecutive: the first number after the gap and how many are missing. `row_number() - entry_number` is the offset, and a row is reported where it changes |
+
+Two things make these evidence rather than decoration. First, the tests run **the text of the
+files**, with the named parameters bound, so what is documented is what is tested. Second, each one
+is tested against a tenant with a **deliberately injected violation** — a journal whose lines do not
+balance, an under-count and an empty journal, a disagreeing line planted with the key bypassed, a
+skipped entry number, a counter that has run ahead of its journals and a tenant with no counter —
+and must return exactly that row, after a sound control tenant has returned none. A proof that has
+only ever been run against a clean ledger cannot fail, and so is not evidence.
+
+The header-versus-lines proof replaces the query `accounting-foundation.md` quoted and the test
+constant that copied it; it adds the debit-versus-credit comparison per journal and the
+disagreeing-line count to what that query compared.
+
+### What `V40` proves before it merges
+
+`JournalIntegrityAttackTests` promotes the review's attack script to a permanent suite. Every
+scenario is either **refused**, asserting the named constraint (`fk_journal_line_entry_agreement`,
+`chk_journal_line_same_currency_identity`, the two `*_branch_not_nil` checks, `V13`'s guard), or
+**accepted and reported**, asserting both the acceptance and the proof's row: a line filed against
+another period, posting date, currency or functional currency than its header; a `NULL` branch under
+a branched header, a branch under a branchless one and a different branch; a same-currency line at
+rate 7 or at 777 for 100; two debit lines, lines summing to 5 and credits of 60 under a header of
+100; a header with no lines and one with too few; a line appended beyond the declared count, behind
+a raised `line_count`, and to complete an under-count journal; an `UPDATE` of the agreement columns
+on either side; and a rewritten total and entry number. The scenarios that record an **acceptance** are
+the ones #361 and #359 must turn into refusals, and each says so.
+
+`JournalProofQueriesIntegrationTests` runs the three proofs from their files against a sound tenant
+and against injected violations, including a disagreeing line planted under
+`session_replication_role = replica`, and checks the date and entry-number windows and the tenant
+scope. `JournalSchemaIntegrationTests` asserts from the catalogue what behaviour cannot see: that
+`fk_journal_line_entry` is gone and the agreement key is immediate, validated and over exactly the
+seven columns, and that `branch_key` is `STORED` on both tables. `PostingEngineIntegrationTests`
+proves both lines of defence: the database refuses a disagreeing line first, and the engine's
+verification read still refuses one written with the key bypassed.
 
 ## Column definitions for the issue #44 tables
 
@@ -2279,3 +2460,4 @@ Deferred from #40, with the issue and migration that created each:
 | #50, #51 | The remaining read models, using the query patterns and the pagination contract |
 | #54 | The `REVOKE UPDATE, DELETE` operational prerequisite; also what completes `V13`'s append guard, because `line_count` is mutable until it lands |
 | #95 | `V13`: `trg_journal_line_append_guard` and `fn_journal_line_append_guard`, and ADR 0024's standard for admitting a trigger at all |
+| #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |

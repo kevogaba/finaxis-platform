@@ -225,7 +225,9 @@ class JournalSchemaIntegrationTests(
                 glAccountId = other.debitAccountId,
             )
         }
-        assertViolates("fk_journal_line_entry") {
+        // V40 replaced V7's fk_journal_line_entry with the agreement key, which still names the
+        // tenant and the journal first, so a line pointing at another tenant's journal lands here.
+        assertViolates("fk_journal_line_entry_agreement") {
             fixture.insertJournalLine(tenant, otherJournalId, lineNumber = 3)
         }
         assertViolates("fk_journal_line_fiscal_period") {
@@ -444,23 +446,56 @@ class JournalSchemaIntegrationTests(
     }
 
     @Test
-    fun `the header-versus-lines proof query returns no rows for a sound ledger`() {
-        // The detector half of INV-4, fixed by the foundation document. It is a detector, not an
-        // enforcer: it runs after commit and so proves the fixture's journals rather than guarding
-        // a write. The engine's verification read (issue #41) is the enforcement point. Plain SQL
-        // because the query is quoted verbatim from the document it must match.
-        val tenant = fixture.createTenant("journal-proof")
-        fixture.insertBalancedJournal(tenant)
+    fun `the agreement key replaced the entry key and is immediate, validated and stored`() {
+        // Behaviour cannot see these: a deferrable key would still reject each insert at commit,
+        // an unvalidated one would still reject each NEW row, and the old key would still be
+        // there beside the new one doing the same lookup twice. Asserted from the catalogue.
+        val keyColumns =
+            dsl
+                .fetch(
+                    """
+                    SELECT c.conname, c.condeferrable, c.convalidated,
+                           (SELECT string_agg(a.attname, ',' ORDER BY k.ord)
+                            FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+                            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
+                           ) AS columns
+                    FROM pg_constraint c
+                    WHERE c.conrelid = 'journal_line'::regclass AND c.contype = 'f'
+                      AND c.confrelid = 'journal_entry'::regclass
+                    """.trimIndent(),
+                ).associateBy { it.get("conname", String::class.java) }
 
-        val drift =
-            dsl.fetch(
-                HEADER_VERSUS_LINES_PROOF,
-                tenant.organisationId,
-                PERIOD_DAY.withDayOfMonth(1),
-                PERIOD_DAY.withDayOfMonth(PERIOD_DAY.lengthOfMonth()),
+        assertEquals(
+            setOf("fk_journal_line_entry_agreement"),
+            keyColumns.keys,
+            "exactly one key from journal_line to journal_entry: V7's was replaced, not kept",
+        )
+        val key = keyColumns.getValue("fk_journal_line_entry_agreement")
+        assertEquals(false, key.get("condeferrable"), "checked per row, before the V13 guard")
+        assertEquals(true, key.get("convalidated"))
+        assertEquals(
+            "organisation_id,journal_entry_id,fiscal_period_id,posting_date,currency_code," +
+                "functional_currency_code,branch_key",
+            key.get("columns"),
+        )
+        listOf("journal_entry", "journal_line").forEach { table ->
+            assertEquals(
+                "s",
+                dsl
+                    .fetchOne(
+                        "SELECT attgenerated FROM pg_attribute " +
+                            "WHERE attrelid = ?::regclass AND attname = 'branch_key'",
+                        table,
+                    )?.get(0, String::class.java),
+                "$table.branch_key is a STORED generated column, the only kind a key may use",
             )
-        assertTrue(drift.isEmpty(), "a sound ledger returns zero rows, got $drift")
+        }
     }
+
+    // The header-versus-lines proof is no longer tested here. This class used to run a copy of the
+    // query against a sound ledger and assert that it returned nothing, which a query that always
+    // returned nothing would also pass. The shipped proofs are exercised against injected
+    // violations, from the text of their files, by JournalProofQueriesIntegrationTests.
 
     private fun columnsOf(table: String): Set<String> =
         dsl
@@ -480,30 +515,5 @@ class JournalSchemaIntegrationTests(
         /** `V3`'s bootstrap tenant. */
         val BOOTSTRAP_ORGANISATION_ID: UUID =
             UUID.fromString("22222222-2222-2222-2222-222222222222")
-
-        /** The proof query as `docs/architecture/accounting-foundation.md` fixes it. */
-        val HEADER_VERSUS_LINES_PROOF =
-            """
-            SELECT je.id, je.entry_number, je.total_debit_functional, je.total_credit_functional,
-                   je.line_count, agg.debit_total, agg.credit_total, agg.lines
-            FROM journal_entry je
-            JOIN LATERAL (
-                SELECT
-                    COALESCE(SUM(jl.functional_amount)
-                             FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit_total,
-                    COALESCE(SUM(jl.functional_amount)
-                             FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit_total,
-                    COUNT(*)                                            AS lines
-                FROM journal_line jl
-                WHERE jl.organisation_id = je.organisation_id
-                  AND jl.journal_entry_id = je.id
-            ) AS agg ON TRUE
-            WHERE je.organisation_id = ?
-              AND je.posting_date BETWEEN ? AND ?
-              AND (je.total_debit_functional <> agg.debit_total
-                OR je.total_credit_functional <> agg.credit_total
-                OR je.line_count <> agg.lines
-                OR agg.debit_total <> agg.credit_total)
-            """.trimIndent()
     }
 }

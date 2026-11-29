@@ -341,40 +341,26 @@ Each ships twice: as an integration test that fails the build, and as an operati
 can be run against a live tenant on demand. A proof that exists only in a test suite cannot answer
 the question an auditor actually asks, which is about production data on a specific date.
 
-The header-versus-lines proof is fixed here because every other accounting issue depends on it:
+The header-versus-lines proof is fixed in
+[`docs/operations/sql/journal-header-vs-lines.sql`](../operations/sql/journal-header-vs-lines.sql),
+because every other accounting issue depends on it, and it is that file — not a copy of it here —
+that an operator runs and that `JournalProofQueriesIntegrationTests` executes. Its first revision,
+quoted in this document until #360, compared a journal's stored totals with the sum of its lines and
+its `line_count` with their number, and returned only those columns; the shipped query also
+compares the lines' own debit and credit totals and counts the lines that disagree with their
+header on a copied column. **A sound ledger returns zero rows.** The query is bounded by tenant and
+by date range on purpose: it must be runnable on a 1.4-billion-row table without being a full scan,
+so it is always executed per period, never unbounded.
 
-```sql
-SELECT je.id,
-       je.entry_number,
-       je.total_debit_functional,
-       je.total_credit_functional,
-       je.line_count,
-       agg.debit_total,
-       agg.credit_total,
-       agg.lines
-FROM journal_entry je
-JOIN LATERAL (
-    SELECT
-        COALESCE(SUM(jl.functional_amount)
-                 FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit_total,
-        COALESCE(SUM(jl.functional_amount)
-                 FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit_total,
-        COUNT(*)                                            AS lines
-    FROM journal_line jl
-    WHERE jl.organisation_id = je.organisation_id
-      AND jl.journal_entry_id = je.id
-) AS agg ON TRUE
-WHERE je.organisation_id = :organisation_id
-  AND je.posting_date BETWEEN :from_date AND :to_date
-  AND (je.total_debit_functional <> agg.debit_total
-    OR je.total_credit_functional <> agg.credit_total
-    OR je.line_count <> agg.lines
-    OR agg.debit_total <> agg.credit_total);
-```
-
-**A sound ledger returns zero rows.** The query is bounded by tenant and by date range on purpose:
-it must be runnable on a 1.4-billion-row table without being a full scan, so it is always executed
-per period, never unbounded.
+Two sibling proofs detect what the schema cannot refuse about **gapless numbering**
+(`journal-numbering-counter.sql`: `count = max(entry_number) = next_value - 1`;
+`journal-numbering-gaps.sql`: where `entry_number - row_number()` changes). All three are described
+for operators in [the journal integrity proofs runbook](../operations/journal-integrity-proofs.md),
+and each is tested against a tenant with an **injected violation**, because a proof that has only
+been run against a clean ledger cannot be told from one that always returns nothing. That is how the
+statement above — that each proof ships as a test **and** as an operational check — became true for
+this one: until #360 the query existed only as quoted SQL and as a test that asserted an empty
+result on a sound ledger.
 
 ## Canonical Invariants
 
@@ -386,12 +372,12 @@ that supersedes the ADR the invariant comes from, not a code review comment.
 | **INV-1** | Monetary amounts are `NUMERIC(23, 6)` mapped to `BigDecimal`; rates are `NUMERIC(20, 10)` and positive. No binary floating point appears in an accounting column or an accounting class | Column types, `CHECK (exchange_rate > 0)`, an ArchUnit rule banning `Double`/`Float` under `com.finaxis.platform.accounting..`, and a schema test banning `double precision`/`real` |
 | **INV-2** | Rounding is `HALF_EVEN` at the currency's minor unit; intermediates stay at scale 6; `BigDecimal.divide` without an explicit scale and `RoundingMode` is banned; allocation residue goes to the single `is_residual` leg and the total is never re-rounded | Static analysis, posting-engine unit tests, posting-rule validation |
 | **INV-3** | Direction carries the sign. Every line has `direction IN ('DEBIT','CREDIT')` and `amount > 0`; a zero-amount or negative-amount line cannot exist | Column `CHECK` constraints |
-| **INV-4** | For every journal, the sum of `functional_amount` over debit lines equals the sum over credit lines, the total is greater than zero, and there are at least two lines | The posting service, inside the posting transaction, before the entry is visible (see below). Header `CHECK` constraints cover only the header's own columns; the proof query is a detector, not an enforcer |
+| **INV-4** | For every journal, the sum of `functional_amount` over debit lines equals the sum over credit lines, the total is greater than zero, and there are at least two lines | The posting service, inside the posting transaction, before the entry is visible (see below). Header `CHECK` constraints cover only the header's own columns, so **PostgreSQL does not enforce that the lines sum to the header**; the proof query is a detector, not an enforcer, until commit-time enforcement (#361) is decided |
 | **INV-5** | A posted `journal_entry` and its `journal_line` rows are never updated and never deleted, and a committed journal never gains a line. Not physical immutability: a **new** `journal_entry` is always insertable, because that is what a reversal is | For update and delete: no `updated_at`/`updated_by`/`row_version` columns to maintain, plus `REVOKE UPDATE, DELETE` on the application role (#54). For append: `V13`'s `trg_journal_line_append_guard`, a statement-level trigger refusing any statement that leaves a journal holding more lines than its header's `line_count` — complete only together with #54, because `line_count` is itself mutable until that revoke lands ([ADR 0024](../adr/0024-journal-line-append-guard-and-trigger-policy.md)) |
 | **INV-6** | The only correction is a reversal followed by a fresh posting. There is no edit path, no `CORRECTION` entry type, and no negative amount | `entry_type` check, `reverses_journal_entry_id`, a partial unique index giving at most one reversal per journal, `INV-5` |
 | **INV-7** | Every journal is traceable to exactly one durable source identity, and re-submitting the same source identity produces no second journal | `posting_request.source_reference` with `UNIQUE (organisation_id, source_module, source_reference)` |
 | **INV-8** | Every accounting row is organisation-scoped, every parent reference is a composite foreign key on `(organisation_id, parent_id)`, and every branch-attributable row carries `branch_id` | Composite foreign keys with `uq_<table>_organisation_id` targets, per [the accounting schema](../database/accounting-erd.md) |
-| **INV-9** | A journal binds to exactly one fiscal period, selected by its `posting_date` and no other column, and a journal may only be created while that period is open | Period resolution inside the posting transaction; `fiscal_period_id` on entry and line; the fiscal-period FSM |
+| **INV-9** | A journal binds to exactly one fiscal period, selected by its `posting_date` and no other column, and a journal may only be created while that period is open | Period resolution inside the posting transaction; `fiscal_period_id` on entry and line, held equal by `fk_journal_line_entry_agreement` (`V40`); the fiscal-period FSM. That the period's dates contain `posting_date` is the engine's rule, not a constraint |
 | **INV-10** | A privileged accounting operation requires a checker whose identity is persisted and who is not the maker | Permission codes (#34), the maker-resolution ports, and different-actor guards each accounting service applies **unconditionally** — no tenant setting switches them off |
 | **INV-11** | Product modules never write accounting persistence and never choose GL accounts. They express posting intent; accounting resolves it | Spring Modulith `allowedDependencies`, the `accounting::posting` named interface, ArchUnit hexagonal rules |
 | **INV-12** | The source mutation, the subsidiary-ledger effect and the general-ledger effect commit in one PostgreSQL transaction. No `REQUIRES_NEW` and no async step between them, and no outbox **as the handoff between them**. Registering an outbox row for a downstream notification inside that same transaction is permitted and expected — it is transactional, and it carries no financial effect | [ADR 0018](../adr/0018-financial-transaction-atomicity-invariant.md), `FinancialTransactionAtomicityFixture` probes |
@@ -621,15 +607,24 @@ What actually enforces it, in order:
    fiscal period, posting date and both currency codes - agree with it, counted per dimension in
    the same aggregate so a failure names what diverged. Money is not the only thing a line copies:
    the reporting reads filter and group on those columns directly rather than joining the header
-   back in, so a line that balanced to the cent but was filed against another period would satisfy
-   every check above and be wrong in every report below. No schema constraint can catch it, because
-   the foreign keys tie a line to a *valid* period and branch, never to *its header's*. The
+   back in, so a line that balanced to the cent but was filed against another period would be wrong
+   in every report below. Until `V40` no schema constraint could catch it, because the foreign keys
+   tied a line to a *valid* period and branch, never to *its header's*.
+   `fk_journal_line_entry_agreement` now refuses it at the insert, over a generated `branch_key` so
+   that a line with no branch is held to a header with none; the verification read is the second
+   line of defence, and the only one for the dimension counts when that key is bypassed. The
    comparison is `IS DISTINCT FROM`, because `branch_id` is nullable; comparing every line against
    one header value also detects lines that disagree with *each other*.
 3. **The header `CHECK` constraints** cover what a single row can: totals greater than zero, and
-   debit total equal to credit total.
-4. **The header-versus-lines proof query** is a *detector* for operational assurance and for tests —
-   it runs after commit and therefore cannot prevent anything.
+   debit total equal to credit total. `V40` adds `chk_journal_line_same_currency_identity` on the
+   line: a line in the functional currency has `amount = functional_amount` and `exchange_rate = 1`,
+   so the column the balance is over cannot silently differ from the amount the caller asked for.
+   Relaxed deliberately by #122 for lines in other currencies.
+4. **The header-versus-lines proof query**
+   ([`journal-header-vs-lines.sql`](../operations/sql/journal-header-vs-lines.sql)) is a *detector*
+   for operational assurance and for tests — it runs after commit and therefore cannot prevent
+   anything. It is the only thing that sees a journal whose lines do not sum to its header, or one
+   holding fewer lines than it declares, once it has committed.
 
 A deferred `CONSTRAINT TRIGGER` is still rejected, but on **cost**, not on principle. It fires at
 `COMMIT` rather than at the offending statement, so it reports a defect after the work that caused

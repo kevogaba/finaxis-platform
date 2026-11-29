@@ -94,9 +94,13 @@ class FinancialStatementCoverageIntegrationTests(
         // that no longer matches the other side of its own journal. `proven()` throws whenever
         // `!statement.balanced`, so every sheet the service successfully returns is balanced by
         // construction - the only way to see it actually catch anything is to give it a ledger
-        // that no longer is.
+        // that no longer is. Both amount columns move together: since `V40` a line in the
+        // functional currency must convert at par, so a corrupt functional amount on its own is
+        // refused by `chk_journal_line_same_currency_identity`, and a consistent but wrong number
+        // is the corruption that remains.
         dsl
             .update(JOURNAL_LINE)
+            .set(JOURNAL_LINE.AMOUNT, BigDecimal("999.000000"))
             .set(JOURNAL_LINE.FUNCTIONAL_AMOUNT, BigDecimal("999.000000"))
             .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
             .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(cash))
