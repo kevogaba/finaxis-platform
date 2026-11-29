@@ -137,14 +137,21 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 
 1. A pull request merges to `main`.
 2. `.github/workflows/container-image.yml`'s `jvm-image` job builds the image with
-   `./gradlew bootBuildImage`, pushes `sha-<short-sha>-run<run-number>-jvm` and `main-jvm` to
-   GHCR, then calls the Coolify deploy webhook.
+   `./gradlew bootBuildImage`, pushes `sha-<commit-sha>-jvm`, `main-jvm` and `latest` to GHCR,
+   then calls the Coolify deploy webhook.
 3. Coolify pulls `main-jvm` and restarts the application container.
 4. Coolify polls `/actuator/health` to judge whether the deploy succeeded.
 
-This is fully automatic — every merge to `main` deploys. `jvm-image` only runs when
-`github.ref == 'refs/heads/main'`, so a manual `workflow_dispatch` against some other branch
-builds nothing and deploys nothing; re-running an existing push-triggered run (the way to pick up
-a changed repository variable for the same commit) keeps its original `main` ref and still runs.
-The `native-image` job is untouched by any of this: it stays `workflow_dispatch`-only regardless
-of branch, is never pushed to GHCR, and Coolify never deploys it.
+This is fully automatic — every merge to `main` deploys. Publishing and deploying are main-only:
+the GHCR login, the tags, the push and the webhook call run only when
+`github.ref == 'refs/heads/main'`. A manual `workflow_dispatch` against some other branch still
+builds the JVM image and reports it, but publishes and deploys nothing and cannot touch `latest`;
+that is how a build change is proven in CI before it merges. Re-running an existing push-triggered
+run (the way to pick up a changed repository variable for the same commit) keeps its original
+`main` ref and still publishes. The `native-image` job runs only on a manual dispatch with its
+`native` input ticked, is never pushed to GHCR, and Coolify never deploys it.
+
+Pull requests do not build the image, but the `Static Analysis` job runs Spring AOT with the
+image build's settings (`./gradlew -PenableAot=true compileAotJava`), the step that stops
+`bootBuildImage` when a dependency AOT cannot process arrives, so that failure is a red pull
+request and not a red `main`.

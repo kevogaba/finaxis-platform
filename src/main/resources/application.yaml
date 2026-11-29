@@ -42,6 +42,17 @@ server:
 spring:
   application:
     name: platform
+  cloud:
+    refresh:
+      # Spring Cloud is here for its circuit breaker abstraction (Resilience4j) only: the
+      # application loads no configuration at run time and exposes no refresh endpoint, so
+      # nothing needs a refresh scope. Left on, Resilience4j 2.4's
+      # *RefreshScopedRegistryAutoConfiguration classes make the circuit breaker and time limiter
+      # registries @RefreshScope, and Spring AOT cannot generate code for a RefreshScope:
+      # `processAot` fails, and so does every image build. See
+      # SpringCloudRefreshScopeConfigurationTests. AOT freezes the bean set at build time, so this
+      # is read then, and an environment variable cannot switch the scope back on in a built image.
+      enabled: false
   mvc:
     problemdetails:
       enabled: true
@@ -235,6 +246,10 @@ management:
       # reflects a best-effort downstream integration, not whether the app can serve traffic. It
       # must never gate /actuator/health, which is exactly the path Coolify polls to decide
       # whether a deploy succeeded.
+      enabled: false
+    refresh:
+      # Spring Cloud's indicator for the refresh scope, which spring.cloud.refresh.enabled
+      # switches off above; left on it would report UNKNOWN for a scope that does not exist.
       enabled: false
   info:
     java:
