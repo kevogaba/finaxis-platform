@@ -443,8 +443,8 @@ Step by step, with the decision each step embodies:
    existing row is locked `FOR UPDATE` and its `request_fingerprint` compared with the new
    request's:
 
-   - same fingerprint and the existing request is **posted** — return its journal and write
-     nothing (`INV-7`);
+   - same fingerprint and the existing request is **posted** — return its journal's receipt,
+     marked `replayed`, and write nothing (`INV-7`);
    - a **different fingerprint** — the same durable identity is being reused for a materially
      different request, which is a conflict (`accounting.posting_request_conflict`), never a
      second financial effect;
@@ -453,8 +453,9 @@ Step by step, with the decision each step embodies:
      if the first rolled back.
 
    The fingerprint compared here is computed from the caller's own inputs - the source triple, the
-   event, the entry type, the branch, the correction and reversal lineage, the resolved dates, the
-   functional currency, the product class selector and the caller's asserted financial facts (each
+   event, the entry type, the branch, the correction and reversal lineage, the dates **as the
+   caller asserted them** (each absent when omitted, so a retry that names no dates still matches
+   after the business date has advanced; #357), the functional currency, the product class selector and the caller's asserted financial facts (each
    amount settled to storage scale before hashing) - never from the legs steps 4-5 resolve. The
    product class and financial facts are what still give this fingerprint selector- and
    amount-level discrimination without depending on rule resolution: they are the inputs of step 2,
@@ -464,8 +465,13 @@ Step by step, with the decision each step embodies:
    Steps 4 through 7 below therefore run only when the claim is genuinely new; a request that
    replays an already-posted one returns
    from step 3 alone and never reaches them, which is what lets a retry succeed even when the
-   fiscal period has since closed, an account has since been deactivated, or the posting rule has
-   since changed (issue #89, ADR 0023).
+   fiscal period has since closed, an account has since been deactivated, the posting rule has
+   since changed (issue #89, ADR 0023), the business date has since advanced, or close-of-business
+   has since started (#357: the open-day gate is asked only of a new posting, after the claim).
+
+   A correction names the request it replaces; a second replacement of the same request is
+   refused as `accounting.correction_already_replaced`, sequentially or when two race, while the
+   replacement that won still replays (#357).
 
    There is deliberately **no rejected branch**, and an earlier revision of this step had one. A
    rejected posting throws, and the throw rolls back the transaction that attempted it together
@@ -490,8 +496,15 @@ Step by step, with the decision each step embodies:
    writes `journal_entry` with its balanced totals and `line_count`, then the `journal_line` rows
    (`INV-4`).
 9. **The product module updates its own position.** Accounting does not touch it, and holds no
-   foreign key to it (`INV-16`).
-10. **Everything above commits in one transaction** (`INV-12`). The outbox row for any downstream
+   foreign key to it (`INV-16`). That update must be **conditional**, because a client retry runs
+   the product's unit of work again in a new transaction: on the product's own durable source
+   reference, or on `PostingReceipt.replayed`. The ledger is exactly-once by itself; the product's
+   position is exactly-once only if the product makes it so, and
+   `FinancialTransactionAtomicityFixture.assertDuplicateAppliesOnce` is the test every product
+   module inherits for it (#357).
+10. **Everything above commits in one transaction** (`INV-12`), and rolls back together on any
+    throwable - a checked exception from the product's unit of work included, which Spring's
+    default rule would have committed (#357). The outbox row for any downstream
     notification is registered inside that same transaction and published only after it commits;
     nothing in the critical path is asynchronous.
 
@@ -536,6 +549,26 @@ A reversal is a **new journal**, never a mutation.
 1,000 debit must appear as 1,000 of debit turnover *and* 1,000 of credit turnover, not as zero
 turnover. Regulatory and management reporting both ask about gross movement, and storno destroys
 the answer.
+
+**A product reverses inside its own transaction.** `PostingService.reverse` is the accountant's
+entry and opens its own transaction; `PostingService.reverseInTransaction` is `MANDATORY` and
+joins the product's `PostingTransactions.execute` block, so a product's position and the reversal
+of its journal commit or roll back together (`INV-12`, #357).
+
+**A reversal is never dated before its original.** On the days between, the ledger would hold the
+correction without the error it corrects; `accounting.reversal_date_before_original` refuses it,
+before the break-glass gate a backdated date also meets. The same date is allowed.
+
+**A reversal may name an account deactivated since.** An account legitimately becomes `INACTIVE`
+after it has lines (`V7`), and the reversal only takes back what is already there, so a `REVERSAL`
+is held to `GlAccountPostingPolicy.requireReversible` (`ACTIVE` or `INACTIVE`, `POSTABLE`) instead
+of `requirePostable`. Every other posting still refuses an inactive account. What deactivation
+should require first - a zero balance, no open positions - is #357's sibling, H12.
+
+**Accounting's own source module is reserved.** Reversals and approved manual journals are recorded
+under `source_module = 'accounting'`; `PostingService.post` refuses that module from any caller
+(`accounting.source_module_reserved`), so a product cannot pre-claim a reversal's key or forge
+accounting's lineage (#357).
 
 **Correction is reversal plus re-post.** There is no edit path and no `CORRECTION` entry type; a
 correction is two ordinary journals. Correction lineage lives on the *mutable* `posting_request`,
@@ -770,6 +803,14 @@ currency is frozen for good — but the ledger is the one place the platform can
 repair, which is why "rare" was not treated as "closed". The lock ordering that keeps both classes
 deadlock-free, and the argument that the new one adds no cycle, are stated in
 `docs/adr/0023-posting-idempotency-and-account-locking.md`.
+
+**Five gates on the posting path are decided from rows the posting locks, never from its
+snapshot**: the covering fiscal period, the functional currency (the `organisation` row), the
+caller's **branch** (its row, `FOR SHARE`, since #357), the business date for a current-dated
+posting, and the break-glass grant for a backdated one. A plain read at `SERIALIZABLE` cannot see a
+close, a suspension or a revocation committed after the snapshot, so each is a locking read taken
+after the claim; a replay takes none of them. See
+[ADR 0026](../adr/0026-real-time-gates-on-the-serializable-posting-path.md).
 
 A tenant that genuinely needs to redenominate needs a versioned conversion and revaluation boundary,
 which is a separate design and is explicitly out of scope here — recorded so that a later change

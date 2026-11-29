@@ -541,8 +541,17 @@ class JournalReversalIntegrationTests(
 
     @Test
     fun `a closed period refuses a reversal and a backdated one needs break-glass authority`() {
-        val tenant = fx.provisionTenant("reversal-period")
-        val original = fx.postOriginal(tenant)
+        // The original is posted the day before the month's end and the reversal attempted on the
+        // month's end, backdated to the original's own date: a day earlier than the business date,
+        // so break-glass applies, and not earlier than the original, so the date-order rule of
+        // #357 does not answer first. Both days are inside the period the fixture opened.
+        val provisioned = fx.provisionTenant("reversal-period")
+        val monthEnd =
+            provisioned.businessDate.withDayOfMonth(provisioned.businessDate.lengthOfMonth())
+        setBusinessDate(provisioned, monthEnd.minusDays(1))
+        val original = fx.postOriginal(provisioned)
+        setBusinessDate(provisioned, monthEnd)
+        val tenant = provisioned.copy(businessDate = monthEnd)
 
         fx.setPeriodStatus(tenant, "CLOSED")
         val closed =
@@ -764,6 +773,18 @@ class JournalReversalIntegrationTests(
             }
         assertEquals(PostingErrorCodes.REVERSAL_REASON_TOO_LONG, tooLong.code)
         assertEquals(0, fx.reversalsOf(tenant, original.journalEntryId))
+    }
+
+    private fun setBusinessDate(
+        tenant: JournalReversalFixture.Tenant,
+        date: LocalDate,
+    ) {
+        dsl
+            .update(BUSINESS_DATE)
+            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
+            .set(BUSINESS_DATE.ROW_VERSION, BUSINESS_DATE.ROW_VERSION.plus(1))
+            .where(BUSINESS_DATE.ORGANISATION_ID.eq(tenant.organisationId))
+            .execute()
     }
 
     private companion object {

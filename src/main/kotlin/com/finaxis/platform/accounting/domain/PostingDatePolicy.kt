@@ -26,14 +26,17 @@ object PostingDatePolicy {
     const val BUSINESS_DATE_NOT_OPEN = "accounting.business_date_not_open"
 
     /**
-     * Resolves the full [AccountingDates] set.
+     * Derives the full [AccountingDates] set: every omitted date is the business date.
      *
-     * Rejects a posting date after the business date, a transaction date after the business date,
-     * and a current-dated posting while the business date is not open for posting. A backdated
-     * posting is allowed here and gated on permission by the caller, so close-of-business does not
-     * deadlock corrections.
+     * Pure derivation and validation of what the caller asserted - a posting date or transaction
+     * date after the business date is rejected - and deliberately **not** the open-day gate. The
+     * engine derives the dates before its idempotency claim, and a replay of a posting already
+     * recorded must be answered even once the day has started closing, so the question "may a new
+     * current-dated posting land today" is asked by [requireOpenForPosting] after the claim, for a
+     * genuinely new posting only (#357). A backdated posting is allowed here and gated on
+     * permission by the caller, so close-of-business does not deadlock corrections.
      */
-    fun resolve(
+    fun derive(
         request: PostingDateRequest,
         businessDate: AccountingBusinessDate,
         recordedAt: Instant,
@@ -43,7 +46,6 @@ object PostingDatePolicy {
         val transactionDate = request.transactionDate ?: today
         rejectFuturePostingDate(postingDate, today)
         rejectFutureTransactionDate(transactionDate, today)
-        requireOpenForPosting(postingDate, businessDate)
         return AccountingDates(
             businessDate = today,
             transactionDate = transactionDate,
@@ -56,13 +58,13 @@ object PostingDatePolicy {
     /**
      * Rejects a current-dated [postingDate] while [businessDate] is not open for posting.
      *
-     * Public, and called twice on one posting: once by [resolve], from the plain pre-claim read the
-     * idempotency fingerprint is computed from, and once by
+     * The open-day gate, and only for a new posting: it is called by
      * [com.finaxis.platform.accounting.application.PostingPeriodResolver.lockAndValidate], from a
-     * `business_date` row that transaction now holds `FOR SHARE`. The second call is the one that
-     * decides. The first is kept because it refuses an obviously closed day before the engine
-     * writes a claim it would only roll back, and because a replay - which never reaches the second
-     * call - still has to be answered.
+     * `business_date` row that transaction now holds `FOR SHARE`, which the engine reaches only
+     * after its claim found the request new. A replay never reaches it, so a faithful retry after
+     * close-of-business started returns the original receipt rather than a refusal (#357). Until
+     * then [derive] applied it before the claim as well, and that pre-claim call is what refused
+     * the replay.
      *
      * A backdated posting is deliberately admitted while the day is closing: close-of-business must
      * not deadlock corrections into a still-open prior period.

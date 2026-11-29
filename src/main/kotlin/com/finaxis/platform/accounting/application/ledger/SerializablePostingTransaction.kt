@@ -34,7 +34,15 @@ import org.springframework.transaction.annotation.Transactional
  */
 @Service
 class SerializablePostingTransaction {
-    /** Runs [work] inside a transaction this method opened at `SERIALIZABLE`. */
-    @Transactional(isolation = Isolation.SERIALIZABLE)
+    /**
+     * Runs [work] inside a transaction this method opened at `SERIALIZABLE`.
+     *
+     * `rollbackFor = [Throwable::class]`, because Spring's default rule rolls back only on a
+     * `RuntimeException` or an `Error` and *commits* on a checked exception. [work] is a product's
+     * lambda, and Kotlin lets it throw `IOException` or a bare `Exception` without declaring it, so
+     * the default would commit the journal and the product's partial writes and then rethrow -
+     * the partial financial write `INV-12` exists to forbid (#357).
+     */
+    @Transactional(isolation = Isolation.SERIALIZABLE, rollbackFor = [Throwable::class])
     fun <T : Any> run(work: () -> T): T = work()
 }

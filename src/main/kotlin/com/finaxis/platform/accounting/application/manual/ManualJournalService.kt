@@ -580,7 +580,7 @@ class ManualJournalService(
         const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE = "MANUAL_JOURNAL"
         const val ORGANISATION_ID = "organisationId"
-        const val SOURCE_MODULE = "accounting"
+        const val SOURCE_MODULE = AccountingSourceReference.ACCOUNTING_MODULE
         const val SOURCE_TYPE = "MANUAL_JOURNAL"
         const val EVENT_CODE = "MANUAL_JOURNAL"
     }

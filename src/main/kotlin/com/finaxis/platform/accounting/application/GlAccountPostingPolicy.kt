@@ -1,7 +1,9 @@
 package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.common.application.InvalidOperationException
 
 /**
@@ -26,6 +28,28 @@ object GlAccountPostingPolicy {
     fun requirePostable(account: GlAccount) {
         if (!account.isPostable) {
             throw notPostable("Account ${account.code} is not an active posting account.")
+        }
+    }
+
+    /**
+     * Rejects an account a **reversal** leg may not name: one that is not `POSTABLE`, or is neither
+     * `ACTIVE` nor `INACTIVE`.
+     *
+     * The one relaxation of [requirePostable], and a reversal's alone (#357). A reversal mirrors
+     * lines that already exist, so every account it names already received a posting; `V7` states
+     * that an account legitimately becomes `INACTIVE` after it has lines, and nothing about
+     * deactivation asks whether a journal on it might still need correcting. Requiring `ACTIVE`
+     * here made deactivation a one-way door for every error booked to the account: the only legal
+     * correction (ADR 0020) was refused for good. An inactive account still refuses every new
+     * posting - standard, manual or rule-resolved - through [requirePostable]; the reversal only
+     * takes back what was already there. `DRAFT` and `PENDING_APPROVAL` can never hold a line, and
+     * `POSTABLE` is still required because a header account never could either.
+     */
+    fun requireReversible(account: GlAccount) {
+        val statusAdmits =
+            account.status == GlAccountStatus.ACTIVE || account.status == GlAccountStatus.INACTIVE
+        if (!statusAdmits || account.usage != AccountUsage.POSTABLE) {
+            throw notPostable("Account ${account.code} cannot receive a reversal line.")
         }
     }
 

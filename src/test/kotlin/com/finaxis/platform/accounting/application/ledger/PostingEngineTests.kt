@@ -416,6 +416,8 @@ class PostingEngineTests {
         assertEquals(first.journalReference, second.journalReference)
         assertEquals(1, journals.entries.size, "a retry writes no second journal")
         assertEquals(1, numbers.allocations, "a retry burns no gapless number")
+        assertEquals(first.copy(replayed = true), second, "the retry says it replayed (#357)")
+        assertTrue(!first.replayed, "a journal written by this call is not a replay")
     }
 
     @Test
@@ -705,6 +707,38 @@ class PostingEngineTests {
         assertNotNull(correction)
     }
 
+    @Test
+    fun `a second replacement of a replaced request is refused by name, its winner replays`() {
+        val original = engine.post(request(), explicit(legs()))
+        journals.commitClaims()
+        journals.reversedJournalIds += original.journalEntryId
+        val winner =
+            engine.post(
+                request(source = SOURCE_2, correctsPostingRequestId = original.postingRequestId),
+                explicit(legs()),
+            )
+        journals.commitClaims()
+
+        val failure =
+            assertFailsWith<ConflictException> {
+                engine.post(
+                    request(
+                        source = SOURCE_2.copy(idempotencyKey = "dep-3"),
+                        correctsPostingRequestId = original.postingRequestId,
+                    ),
+                    explicit(legs()),
+                )
+            }
+        val retried =
+            engine.post(
+                request(source = SOURCE_2, correctsPostingRequestId = original.postingRequestId),
+                explicit(legs()),
+            )
+
+        assertEquals(PostingErrorCodes.CORRECTION_ALREADY_REPLACED, failure.code)
+        assertEquals(winner.copy(replayed = true), retried)
+    }
+
     private fun assertNothingWritten() {
         assertTrue(journals.entries.isEmpty(), "no header may survive a refusal")
         assertTrue(journals.lines.isEmpty(), "no line may survive a refusal")
@@ -789,7 +823,14 @@ class PostingEngineTests {
 
         override fun isOrganisationPostable(organisationId: UUID) = organisationPostable
 
+        // The engine must decide from the locking read (#357); the plain one answering here would
+        // be the snapshot-bound read ADR 0026's fifth gate replaced.
         override fun isBranchPostable(
+            organisationId: UUID,
+            branchId: UUID,
+        ): Boolean = error("the posting path must read branch postability under a lock")
+
+        override fun isBranchPostableForPosting(
             organisationId: UUID,
             branchId: UUID,
         ) = branchPostable
@@ -1112,6 +1153,12 @@ class PostingEngineTests {
             requests
                 .find { it.sourceModule == sourceModule && it.sourceReference == sourceReference }
                 ?.let(::toRequestView)
+
+        override fun findReplacementOf(
+            organisationId: UUID,
+            postingRequestId: UUID,
+        ): PostingRequestView? =
+            requests.find { it.correctsPostingRequestId == postingRequestId }?.let(::toRequestView)
 
         override fun listPostingRequestsForEntity(
             organisationId: UUID,

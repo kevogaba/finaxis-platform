@@ -278,7 +278,19 @@ re-run by re-running the lambda. No `REQUIRES_NEW`, no JobRunr enqueue, no broke
 `registerSynchronization`: each of those either escapes the transaction being retried or fires once
 per attempt for a unit of work that happened once. The product module's own mutation belongs
 *inside* the lambda, which is what keeps `INV-12` true - the journal and the mutation it accounts
-for commit or roll back together, and the retry re-runs both.
+for commit or roll back together, and the retry re-runs both. The transaction rolls back for any
+throwable, a checked exception included (#357).
+
+**A client retry is a new unit of work, and the product's mutation must be conditional for it**
+(#357). A lost response, a JobRunr retry or an outbox redelivery runs the lambda again after the
+first transaction committed: the posting replays, and an unconditional product mutation applies a
+second time. The mutation is therefore conditional on the product's own durable source reference,
+or on `PostingReceipt.replayed`; `FinancialTransactionAtomicityFixture.assertDuplicateAppliesOnce`
+is the scenario every product module's suite inherits. A product that reverses its own posting
+calls `PostingService.reverseInTransaction`, which joins the lambda's transaction; `reverse` opens
+one of its own and is refused inside it. `PostingService.post` refuses
+`source_module = 'accounting'` (`accounting.source_module_reserved`): that namespace holds
+accounting's reversal and manual-journal keys.
 
 ## Posting rules
 
@@ -502,7 +514,9 @@ an account exists and accepts manual posting, who the maker was, what the FSM pe
 
 ## Reversal
 
-`JournalReversalService`, reached through `PostingService.reverse`, is the only correction of posted
+`JournalReversalService`, reached through `PostingService.reverse` (an accountant, own transaction)
+or `PostingService.reverseInTransaction` (a product, inside its unit of work), is the only correction
+of posted
 history (ADR 0020, `INV-6`). It writes a **new** journal with `entry_type = 'REVERSAL'`, lines that
 mirror the original's with the side flipped and the same positive amounts, and
 `reverses_journal_entry_id` pointing at the original - through the same engine as every other
@@ -520,6 +534,10 @@ is the database backstop for the concurrent case, and every reversal writes a `j
 audit event in the same transaction as the journal. The event names both journals and the length of
 the reason; the reason itself is the reversal journal's narrative, which `journal.view` reads, and
 is not copied into `audit_event` (#366).
+
+Two further rules (#357): a reversal is never dated before its original
+(`accounting.reversal_date_before_original`), and its legs may name an account deactivated since the
+original was posted, which no other posting may (`GlAccountPostingPolicy.requireReversible`).
 
 A reversal cannot be reversed. Undoing one is a fresh posting that names the original request in
 `corrects_posting_request_id`, which keeps the correction lineage on the mutable request and *"has

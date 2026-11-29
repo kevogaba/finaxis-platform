@@ -1,6 +1,5 @@
 package com.finaxis.platform.accounting.application.ledger
 
-import com.finaxis.platform.accounting.domain.AccountingDates
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -11,7 +10,8 @@ import java.util.UUID
  * the same source reference without storing the request.
  *
  * Computed from the caller's inputs - the source triple, the event, the entry type, the branch,
- * correction and reversal lineage, the resolved dates, the functional currency,
+ * correction and reversal lineage, the dates **as the caller asserted them** (each null when
+ * omitted), the functional currency,
  * [LedgerPostingRequest.productClass] and [LedgerPostingRequest.financialFacts] - never from the
  * resolved legs. That is deliberate, not an oversight: claiming the source reference has to happen
  * before a rule-resolved posting's legs can safely be asked for (see [PostingEngine]), so nothing
@@ -32,6 +32,16 @@ import java.util.UUID
  * it, so the same source reference re-presented against a different position is a materially
  * different posting and must conflict rather than quietly return the first request's receipt.
  *
+ * The dates are the caller's, never the resolved ones (#357). An omitted date defaults to the
+ * tenant business date, so a resolved date is a fact about the *day the request arrived*, not about
+ * the request: a faithful retry that names no dates and arrives after the business date advanced
+ * would resolve differently, hash differently and be refused as a conflicting reuse of its own
+ * source reference. Hashing what was asserted makes that retry match. The resolved dates are still
+ * recorded - on the claim and on the journal - and the replay answers from the journal, so nothing
+ * about what was booked is lost by not hashing them. A request that names a date and one that omits
+ * it are different requests even when the date named is today's: the caller asserted different
+ * things.
+ *
  * Every field is fed through [MessageDigest.updateField], which precedes each value with a marker
  * byte and, when present, a fixed-width byte-length before the value's own bytes. That makes the
  * encoding unambiguous for a fixed field schema without a human-readable separator the data could
@@ -48,7 +58,6 @@ object PostingFingerprint {
     fun of(
         request: LedgerPostingRequest,
         branchId: UUID?,
-        dates: AccountingDates,
         currencyCode: String,
     ): String {
         val digest = MessageDigest.getInstance(ALGORITHM)
@@ -62,9 +71,10 @@ object PostingFingerprint {
         digest.updateField(branchId?.toString())
         digest.updateField(request.correctsPostingRequestId?.toString())
         digest.updateField(request.reversesJournalEntryId?.toString())
-        digest.updateField(dates.transactionDate.toString())
-        digest.updateField(dates.valueDate.toString())
-        digest.updateField(dates.postingDate.toString())
+        val dates = request.dates
+        digest.updateField(dates.transactionDate?.toString())
+        digest.updateField(dates.valueDate?.toString())
+        digest.updateField(dates.postingDate?.toString())
         digest.updateField(currencyCode)
         digest.updateField(request.productClass)
         // Settled to storage scale first, so a caller-supplied `500.0` and `500.00` hash

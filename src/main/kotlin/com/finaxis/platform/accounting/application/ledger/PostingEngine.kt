@@ -24,6 +24,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 import java.time.Clock
@@ -88,32 +89,36 @@ fun interface LegProvider {
  * **The claim comes first, before anything that can drift.** [post] reconciles the caller's
  * context, validates a correction's target (if any) exists and has been reversed - immutable,
  * append-only facts that can only ever go from false to true, never back, so checking them is
- * never what breaks a replay - resolves the accounting dates - a pure function of the tenant
- * business date, which cannot itself go stale - computes the idempotency fingerprint from those
- * dates and the caller's own inputs, and claims `(organisation, source_module, source_reference)`,
- * all before it asks whether the fiscal period is open, whether the organisation or branch may
- * currently post, what the legs are, or whether the accounts they reference are eligible. A
+ * never what breaks a replay - derives the accounting dates the claim row records, computes the
+ * idempotency fingerprint from the caller's own inputs, its *asserted* dates included and never
+ * the derived ones (#357), and claims `(organisation, source_module, source_reference)`, all before
+ * it asks whether the business day is open, whether the fiscal period is open, whether the
+ * organisation or branch may currently post, what the legs are, or whether the accounts they
+ * reference are eligible. A
  * faithful retry of an already committed posting is answered by [replay] from that claim alone: it
  * never re-enters any of that validation, so a period that has since closed, an account that has
- * since been deactivated, a posting rule that has since changed, or a tenant that has since been
- * suspended can never turn a successful retry into a spurious failure (see
+ * since been deactivated, a posting rule that has since changed, a tenant that has since been
+ * suspended, a business date that has since advanced, or a close-of-business that has since started
+ * can never turn a successful retry into a spurious failure (see
  * `docs/adr/0023-posting-idempotency-and-account-locking.md`). Only a request the claim finds
  * genuinely new - [postNew] - runs the state that *can* drift, in this order: the tenant's
  * functional-currency lock, taken shared and first so that a tenant's very first posting cannot
  * interleave with a change to the currency it is denominated in; a locking re-read of the
  * organisation row, which is what stops this posting acting on a currency another transaction has
- * already replaced; tenant and branch
- * postability; the period lock, which takes the shared lock issue #35 requires before the legs are
- * resolved, because the rule version depends on the posting date; a lock on every distinct account
- * the legs reference, in ascending id order, which is what closes the account-eligibility race
- * from the posting side (`docs/adr/0023-...`); and the in-memory eligibility pass over the legs -
- * currency, account postability and the balance - which is [PostingLegsPolicy], shared verbatim
- * with the administrator's dry run so the two cannot disagree (issue #95). The verification
+ * already replaced; tenant and branch postability, the branch read under a shared row lock as the
+ * organisation is (#357); the period lock, which takes the shared lock issue #35 requires before
+ * the legs are resolved, because the rule version depends on the posting date; a lock on every
+ * distinct account the legs reference, in ascending id order, which is what closes the
+ * account-eligibility race from the posting side (`docs/adr/0023-...`); and the in-memory
+ * eligibility pass over the legs - currency, account postability and the balance - which is
+ * [PostingLegsPolicy], shared verbatim with the administrator's dry run so the two cannot disagree
+ * (issue #95). The verification
  * read happens after the lines, before return, because a row-level `CHECK` cannot sum children.
  *
  * **Lock ordering**, stated once because a new flow has to be checked against it. A posting
  * acquires: the tenant-currency advisory lock (shared), the `organisation` row (`FOR SHARE`), the
- * covering `accounting_fiscal_period` row (`FOR SHARE`), every `gl_account` row the legs name
+ * caller's `branch` row (`FOR SHARE`, #357), the covering `accounting_fiscal_period` row
+ * (`FOR SHARE`), every `gl_account` row the legs name
  * (`FOR SHARE`, ascending id), and finally the tenant's `reference_sequence` row, which the
  * gapless allocator updates. No cycle is introduced by the organisation row, and the reason is
  * worth writing down rather than assuming: nothing that takes the tenant-currency advisory lock
@@ -161,21 +166,17 @@ class PostingEngine(
         // the transaction snapshot, and moving it changes what every read after it sees.
         snapshots.requireStableSnapshot(RequiredSnapshotIsolation.SERIALIZABLE, "A posting")
         val context = reconcileContext(request.context)
-        requireValidCorrectionTarget(context.organisationId, request.correctsPostingRequestId)
+        requireValidCorrectionTarget(context.organisationId, request)
         val dates = periods.resolveDates(context.organisationId, request.dates)
         val functionalCurrency = requireFunctionalCurrency(context.organisationId)
         val fingerprint =
             PostingFingerprint.of(
                 request,
                 context.branchId,
-                dates,
                 functionalCurrency,
             )
 
-        val claim =
-            journals.claimPostingRequest(
-                newRequest(request, context, dates, functionalCurrency, fingerprint),
-            )
+        val claim = claim(newRequest(request, context, dates, functionalCurrency, fingerprint))
         return when (claim) {
             is PostingRequestClaim.Existing -> {
                 replay(context, claim.request, fingerprint)
@@ -227,8 +228,23 @@ class PostingEngine(
         // [lockAccounts] has already refused every account it could not read, so this map is total
         // over the legs and [PostingLegsPolicy]'s missing-account branch cannot fire here. That
         // branch exists for the dry run, which looks accounts up without locking them.
+        // A reversal may take back lines from an account deactivated since; every other journal
+        // needs each account ACTIVE and POSTABLE (#357). Only JournalReversalService posts a
+        // REVERSAL; the public port always posts STANDARD.
         val settled =
-            PostingLegsPolicy.settle(resolved.legs, functionalCurrency, lockedAccounts::get)
+            when (request.entryType) {
+                JournalEntryType.REVERSAL -> {
+                    PostingLegsPolicy.settleReversal(
+                        resolved.legs,
+                        functionalCurrency,
+                        lockedAccounts::get,
+                    )
+                }
+
+                else -> {
+                    PostingLegsPolicy.settle(resolved.legs, functionalCurrency, lockedAccounts::get)
+                }
+            }
 
         return writeJournal(
             Prepared(
@@ -280,6 +296,7 @@ class PostingEngine(
             businessDate = period.dates.businessDate,
             postedAt = postedAt,
             lineCount = settled.legs.size,
+            replayed = false,
         )
     }
 
@@ -362,7 +379,11 @@ class PostingEngine(
             )
         }
         val branchId = context.branchId
-        if (branchId != null && !tenants.isBranchPostable(context.organisationId, branchId)) {
+        // The locking read, never `isBranchPostable`: at SERIALIZABLE a plain read cannot see a
+        // suspension committed after this posting's snapshot (ADR 0026, the fifth gate, #357).
+        if (branchId != null &&
+            !tenants.isBranchPostableForPosting(context.organisationId, branchId)
+        ) {
             throw ConflictException(
                 code = PostingErrorCodes.BRANCH_NOT_POSTABLE,
                 safeDetail = "The branch is not in a state that permits financial activity.",
@@ -475,27 +496,47 @@ class PostingEngine(
             }
 
     /**
-     * Refuses a correction that names a target this tenant does not hold, or whose journal has not
-     * been reversed.
+     * Refuses a correction that names a target this tenant does not hold, whose journal has not
+     * been reversed, or that another request has already replaced.
      *
      * `uq_posting_request_corrects` already guarantees a request is replaced at most once; this is
      * the sequencing half, that a replacement may only be posted after its target's journal was
-     * actually reversed.
+     * actually reversed, and the naming half, that a second replacement is refused as
+     * [PostingErrorCodes.CORRECTION_ALREADY_REPLACED] rather than as the index's raw unique
+     * violation (#357). The replacement that *won* is not refused: a faithful retry of it carries
+     * the same source reference, and is answered by the claim as any retry is.
      *
-     * Called from [post], **before** the claim - unlike every check [postNew] runs - because both
-     * facts it tests are monotonic: a target either exists or it never will, and once reversed it
-     * stays reversed forever (there is no un-reversal). Checking either fact can therefore never
-     * turn a faithful replay into a spurious failure, which is exactly the property that makes
-     * [postNew]'s other checks unsafe to run before the claim. Placement matters for a second
-     * reason too: `claimPostingRequest`'s insert writes `corrects_posting_request_id`, and
-     * `fk_posting_request_corrects` would otherwise reject a nonexistent target as a raw
-     * constraint violation instead of this named [ResourceNotFoundException].
+     * Called from [post], **before** the claim - unlike every check [postNew] runs - because every
+     * fact it tests is monotonic: a target either exists or it never will, once reversed it stays
+     * reversed forever (there is no un-reversal), and once replaced it stays replaced by the same
+     * request. Checking them can therefore never turn a faithful replay into a spurious failure,
+     * which is exactly the property that makes [postNew]'s other checks unsafe to run before the
+     * claim. Placement matters for a second reason too: `claimPostingRequest`'s insert writes
+     * `corrects_posting_request_id`, and `fk_posting_request_corrects` would otherwise reject a
+     * nonexistent target as a raw constraint violation instead of this named
+     * [ResourceNotFoundException]. A replacement committed concurrently, after this read, is
+     * caught by the claim instead - see [claim].
      */
     private fun requireValidCorrectionTarget(
         organisationId: UUID,
-        correctsPostingRequestId: UUID?,
+        request: LedgerPostingRequest,
     ) {
-        val targetId = correctsPostingRequestId ?: return
+        val targetId = request.correctsPostingRequestId ?: return
+        requireCorrectionTargetReversed(organisationId, targetId)
+        val replacement = journalReads.findReplacementOf(organisationId, targetId) ?: return
+        val sameRequest =
+            replacement.sourceModule == request.source.sourceModule &&
+                replacement.sourceReference == request.source.idempotencyKey
+        if (!sameRequest) {
+            throw alreadyReplaced(cause = null)
+        }
+    }
+
+    /** The target exists in this tenant and its journal has been reversed. */
+    private fun requireCorrectionTargetReversed(
+        organisationId: UUID,
+        targetId: UUID,
+    ) {
         journalReads.findPostingRequest(organisationId, targetId)
             ?: throw ResourceNotFoundException(
                 code = PostingErrorCodes.CORRECTION_TARGET_NOT_FOUND,
@@ -511,6 +552,35 @@ class PostingEngine(
             )
         }
     }
+
+    /**
+     * Claims the source reference, naming the one unique violation the claim can still raise.
+     *
+     * `ON CONFLICT` absorbs `uq_posting_request_source`, the identity the claim is about. The other
+     * unique index on the row, `uq_posting_request_corrects`, is not absorbed, and is the backstop
+     * for two replacements of one request racing each other: both pass
+     * [requireValidCorrectionTarget] before either commits, and the second's insert then waits on
+     * the first's uncommitted row and fails when it commits. Measured, it fails as a unique
+     * violation rather than as `40001`, so it is mapped here to the same named code the pre-check
+     * raises; the transaction is aborted by the violation either way, and the refusal rolls it
+     * back.
+     * No other unique index exists on `posting_request` that a claim could violate - `guid` is a
+     * fresh `uuidv7()` - so a request with no correction lets the exception pass unchanged.
+     */
+    private fun claim(newRequest: NewPostingRequest): PostingRequestClaim =
+        try {
+            journals.claimPostingRequest(newRequest)
+        } catch (violation: DuplicateKeyException) {
+            if (newRequest.correctsPostingRequestId == null) throw violation
+            throw alreadyReplaced(violation)
+        }
+
+    private fun alreadyReplaced(cause: Throwable?) =
+        ConflictException(
+            code = PostingErrorCodes.CORRECTION_ALREADY_REPLACED,
+            safeDetail = "The posting request named as corrected has already been replaced.",
+            cause = cause,
+        )
 
     /**
      * The claim row, including the two lineage columns - which come from different places on
@@ -592,6 +662,7 @@ class PostingEngine(
             businessDate = journal.businessDate,
             postedAt = journal.postedAt,
             lineCount = journal.lineCount,
+            replayed = true,
         )
     }
 

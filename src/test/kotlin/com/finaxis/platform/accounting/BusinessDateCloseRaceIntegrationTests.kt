@@ -331,11 +331,12 @@ class BusinessDateCloseRaceIntegrationTests(
      * Both outcomes the design admits, and nothing else.
      *
      * The refusal is what the retry produces: the aborted attempt rolls back, the next one opens a
-     * new transaction with a fresh snapshot, reads `CLOSING`, and `PostingDatePolicy` answers
-     * `accounting.business_date_not_open` before the claim. The raw serialization failure is what a
-     * caller sees when the budget is spent instead. The raw `SQLSTATE` is checked as well as
-     * Spring's translated type, because a failure raised by `COMMIT` is thrown by the transaction
-     * interceptor rather than by a statement and does not always arrive already translated.
+     * new transaction with a fresh snapshot, reads `CLOSING`, and the locking read answers
+     * `accounting.business_date_not_open` after the claim, which the refusal rolls back (#357). The
+     * raw serialization failure is what a caller sees when the budget is spent instead. The raw
+     * `SQLSTATE` is checked as well as Spring's translated type, because a failure raised by
+     * `COMMIT` is thrown by the transaction interceptor rather than by a statement and does not
+     * always arrive already translated.
      */
     private fun isAbortedOrRefused(failure: Throwable): Boolean =
         failure is ConcurrencyFailureException ||

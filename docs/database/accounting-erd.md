@@ -915,8 +915,9 @@ Plus the mutable audit set: `created_at`, `created_by`, `updated_at`, `updated_b
 `request_fingerprint` is what lets issue #42 tell a safe retry from a conflicting reuse of the
 same key without storing the request. Issue #89 (ADR 0023) settled its final composition: it is
 computed by the engine over the caller's own inputs — the source triple, the event code, the entry
-type, the branch, the correction and reversal lineage, the resolved transaction/value/posting
-dates, the functional currency, the product class selector, and the caller's asserted financial
+type, the branch, the correction and reversal lineage, the transaction/value/posting dates as the
+caller asserted them (each absent when omitted; #357 replaced the resolved dates, which the row's
+own date columns still record), the functional currency, the product class selector, and the caller's asserted financial
 facts (`PostingIntent.Facts`, sorted, each amount settled to `MoneyPolicy.STORAGE_SCALE` before
 hashing so a caller-supplied `500.0` and `500.00` hash identically, each with its
 `positionReference`, which identifies the subsidiary position the amount moved and so makes a

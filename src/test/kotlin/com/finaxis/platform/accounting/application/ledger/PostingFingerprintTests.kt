@@ -2,13 +2,11 @@ package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.domain.AccountingContext
-import com.finaxis.platform.accounting.domain.AccountingDates
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import java.math.BigDecimal
-import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.Test
@@ -36,14 +34,9 @@ class PostingFingerprintTests {
         )
     private val source =
         AccountingSourceReference("savings", "SAVINGS_DEPOSIT", UUID.randomUUID(), "dep-1")
+    private val day: LocalDate = LocalDate.of(2026, 8, 15)
     private val dates =
-        AccountingDates(
-            businessDate = LocalDate.of(2026, 8, 15),
-            transactionDate = LocalDate.of(2026, 8, 15),
-            valueDate = LocalDate.of(2026, 8, 15),
-            postingDate = LocalDate.of(2026, 8, 15),
-            recordedAt = Instant.parse("2026-08-15T10:00:00Z"),
-        )
+        PostingDateRequest(transactionDate = day, valueDate = day, postingDate = day)
 
     @Test
     fun `the digest is sixty-four lower-case hex characters`() {
@@ -81,7 +74,7 @@ class PostingFingerprintTests {
         assertNotEquals(base, fingerprint(entryType = JournalEntryType.MANUAL))
         assertNotEquals(
             base,
-            fingerprint(dates = dates.copy(valueDate = dates.valueDate.plusDays(1))),
+            fingerprint(dates = dates.copy(valueDate = day.plusDays(1))),
         )
         assertNotEquals(base, fingerprint(currencyCode = "UGX"))
     }
@@ -227,23 +220,21 @@ class PostingFingerprintTests {
     }
 
     @Test
-    fun `the recorded-at instant is not part of the identity`() {
-        // Two attempts at the same posting are made at different instants by definition.
-        assertEquals(
-            fingerprint(),
-            fingerprint(dates = dates.copy(recordedAt = dates.recordedAt.plusSeconds(1))),
-        )
-    }
+    fun `the dates hashed are the ones the caller asserted, not the ones they resolve to`() {
+        // #357: an omitted date resolves to the business date of the day the request arrived, so
+        // hashing the resolved date would make a faithful retry on a later day a conflict. Hashing
+        // the assertion makes an omitted date and a named one different requests - each of them
+        // stable however far the business date has moved.
+        val omitted = fingerprint(dates = PostingDateRequest())
 
-    @Test
-    fun `the business date alone is not part of the identity beyond what it implies`() {
-        // businessDate is carried on AccountingDates for storage but the posting/transaction/value
-        // dates are what the digest hashes; two dates objects differing only in businessDate would
-        // be an inconsistent AccountingDates in practice, so this pins that the digest reads the
-        // three transaction-facing dates rather than the struct's other field.
-        assertEquals(
-            fingerprint(),
-            fingerprint(dates = dates.copy(businessDate = dates.businessDate.plusDays(1))),
+        assertEquals(omitted, fingerprint(dates = PostingDateRequest()))
+        assertNotEquals(omitted, fingerprint(dates = PostingDateRequest(postingDate = day)))
+        assertNotEquals(omitted, fingerprint(dates = PostingDateRequest(transactionDate = day)))
+        assertNotEquals(omitted, fingerprint(dates = PostingDateRequest(valueDate = day)))
+        assertNotEquals(
+            fingerprint(dates = PostingDateRequest(postingDate = day)),
+            fingerprint(dates = PostingDateRequest(transactionDate = day)),
+            "the same date under a different name is a different assertion",
         )
     }
 
@@ -254,7 +245,7 @@ class PostingFingerprintTests {
         branchId: UUID? = this.branchId,
         correctsPostingRequestId: UUID? = null,
         reversesJournalEntryId: UUID? = null,
-        dates: AccountingDates = this.dates,
+        dates: PostingDateRequest = this.dates,
         currencyCode: String = "KES",
         facts: List<FinancialFact> = emptyList(),
         productClass: String? = null,
@@ -264,14 +255,13 @@ class PostingFingerprintTests {
             source = source,
             eventCode = eventCode,
             entryType = entryType,
-            dates = PostingDateRequest(),
+            dates = dates,
             correctsPostingRequestId = correctsPostingRequestId,
             reversesJournalEntryId = reversesJournalEntryId,
             financialFacts = facts,
             productClass = productClass,
         ),
         branchId,
-        dates,
         currencyCode,
     )
 

@@ -718,7 +718,10 @@ Do not invent accounting tables or columns outside those documents.
 - Every new financial write path must register its durable effects as probes in
   `FinancialTransactionAtomicityFixture` and prove they commit or roll back together. See
   `docs/architecture/financial-transaction-atomicity.md` and
-  `docs/adr/0018-financial-transaction-atomicity-invariant.md`.
+  `docs/adr/0018-financial-transaction-atomicity-invariant.md`. A product module's write path also
+  proves `assertDuplicateAppliesOnce` there (#357): a client retry replays the journal, so the
+  product's own mutation must be conditional on its durable source reference or on
+  `PostingReceipt.replayed`, and a product reversal uses `PostingService.reverseInTransaction`.
 - Integration tests share one PostgreSQL, RabbitMQ and Grafana LGTM server per test JVM
   (`SharedTestContainers`); each Spring context still gets an empty database and a RabbitMQ
   virtual host of its own. Never declare one of those as a container `@Bean` - that boots a server

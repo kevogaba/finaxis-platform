@@ -14,6 +14,12 @@ the lock chain in the consequences gains three classes across the two amendments
 post-lock functional-currency re-read snapshot-bound, so that re-read is now a locking read of that
 row, taken immediately after the tenant-currency advisory lock and before the fiscal period.
 
+Amended again by issue [#357](https://github.com/kevogaba/finaxis-platform/issues/357), folded
+in here and in ADRs 0025 and 0026 rather than written as a fourth record (the ADR 0024 precedent):
+the fingerprint now covers the dates **as the caller asserted them**, not as they resolved; the
+receipt says whether it replayed; a second replacement of a request is a named refusal; and the lock
+chain gains the `branch` row. See "Amendment (#357)" at the end.
+
 0026 added the `business_date` row, taken `FOR SHARE` by a **current-dated** posting, and the `iam`
 grant rows a **backdated** posting's break-glass gate rests on — the same defect as the currency
 one, found in two more gates. The two are mutually exclusive: a posting takes one or the other,
@@ -66,8 +72,9 @@ now does, before anything else: reconcile the caller's context (the one check th
 skipped, because the context is a trust boundary rather than a business rule that can legitimately
 drift); validate a correction's target, if any, exists and has been reversed (also never skipped -
 see below for why that is safe); resolve the accounting dates via `PostingPeriodResolver.resolveDates`,
-which reads the tenant business date but takes no lock and consults no period; compute the
-fingerprint from those dates and the caller's own inputs; and claim the source reference. A claim
+which reads the tenant business date but takes no lock, consults no period and - since #357 -
+applies no open-day gate; compute the fingerprint from the caller's own inputs, its *asserted*
+dates included; and claim the source reference. A claim
 that finds an existing, committed row goes straight to `replay` - comparing the fingerprint and
 returning the stored receipt - and never calls the `LegProvider`, never touches the period, the
 tenant's postability, or any account. Only a claim that is genuinely new proceeds to `postNew`,
@@ -90,8 +97,9 @@ made a same-reference retry with a **different amount** silently replay the orig
 conflicting, which the issue's own "existing conflict semantics preserved for a genuinely different
 request" requirement rules out. `financialFacts` closes that gap without touching legs or the
 resolver: `PostingFingerprint.of` therefore covers the source triple, the event code, the entry
-type, the branch, the correction and reversal lineage, the resolved transaction/value/posting
-dates, the functional currency, and the sorted `financialFacts`. Reversal and manual journals leave
+type, the branch, the correction and reversal lineage, the transaction/value/posting dates as the
+caller asserted them (each absent when omitted - #357; originally the resolved dates), the
+functional currency, and the sorted `financialFacts`. Reversal and manual journals leave
 `financialFacts` empty and need nothing there: both derive their source reference from an already
 immutable record (the journal being reversed, the approved manual journal's own id), so the same
 reference can never legitimately name a second, different amount regardless of what the fingerprint
@@ -346,3 +354,48 @@ algorithm kept alongside the new one for `replay`'s comparison, or an accepted o
 first retry against a pre-existing row becoming a spurious `posting_request_conflict`. Recorded here
 so a future author does not have to re-derive why this revision felt free to change the encoding in
 place.
+
+## Amendment (#357): asserted dates, a replay flag, and a named second replacement
+
+Issue #357 hardened the posting contract before any product module copies it. Four decisions here
+change; every other decision above stands.
+
+**The fingerprint hashes the dates the caller asserted, not the dates they resolved to.** An omitted
+date defaults to the tenant business date, so a resolved date is a fact about the *day the request
+arrived*. A faithful retry that names no dates - the ordinary call shape - and arrives after the
+business date advanced (a job-queue retry, an outbox redelivery, a client retrying the next morning)
+resolved to a different date, hashed differently, and was refused as `posting_request_conflict`,
+which reads as "never posted" when it was. Hashing the nullable assertion makes the retry match. The
+resolved dates are not lost: the claim row and the journal record them, and `replay` answers from
+the journal. A request that names today's date and one that omits it are now different requests,
+which is honest: they asserted different things. The change carries no version marker under the
+owner's decision Q1 (no live postings exist); the paragraph above on versioning a future change
+still describes what a change after go-live would need.
+
+**The open-day gate moved out of the pre-claim derivation.** `PostingDatePolicy.resolve` became
+`derive` (pure derivation and the future-date checks) and the gate, `requireOpenForPosting`, now runs
+only in `PostingPeriodResolver.lockAndValidate` - inside `postNew`, from the locked `business_date`
+row. A replay never reaches it, so a retry after close-of-business started returns the original
+receipt. A *new* current-dated posting into a closing day still fails, after its claim, which the
+refusal rolls back. The future-date checks stay before the claim: a date the caller asserted is never
+after today on the first attempt, and the business date never moves backwards, so they can never turn
+a replay into a refusal.
+
+**The receipt carries `replayed`.** The general ledger is exactly-once by itself; the product's own
+mutation inside the same unit of work is not, because a client retry runs the product's lambda again
+in a fresh transaction. `PostingReceipt.replayed` lets a product make its mutation conditional on a
+fresh journal when it has no durable source reference of its own to be conditional on, and
+`PostingTransactions` documents both shapes. `FinancialTransactionAtomicityFixture` gained
+`assertDuplicateAppliesOnce`, which every product module's suite inherits.
+
+**A second replacement of a request is `accounting.correction_already_replaced`.**
+`requireValidCorrectionTarget` also asks whether another request already replaced the target - one
+more monotonic fact, so checking it before the claim is safe - and lets the replacement that won
+replay. Two replacements racing each other both pass that read; the second's insert then waits on the
+first's uncommitted row in `uq_posting_request_corrects` and, measured on the pinned PostgreSQL,
+fails as a unique violation rather than `40001`, so the engine maps that one violation, on a request
+that names a correction, to the same code. Before, both cases were a raw 500.
+
+**The lock chain gains the `branch` row**, `FOR SHARE`, taken by `postNew` immediately after the
+`organisation` row and before the business date. ADR 0026 carries the argument and the restated
+chain; the acyclicity re-check is there.

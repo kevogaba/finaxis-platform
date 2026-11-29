@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.support
 
+import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.Test
@@ -7,6 +8,9 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionStatus
 import org.springframework.transaction.support.SimpleTransactionStatus
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
@@ -122,6 +126,66 @@ class FinancialTransactionAtomicityFixtureTests {
         assertTrue(failure.message.orEmpty().contains("journal_entry"))
     }
 
+    @Test
+    fun `assertDuplicateAppliesOnce fails when the retry moves a probe again`() {
+        // The product that moves its sub-ledger unconditionally: the journal replays, the position
+        // moves twice. This is the defect the entry point exists to report (#357).
+        var position = 0L
+        val fixture = fixtureOf(AtomicityProbe("subledger") { position })
+        var attempts = 0
+
+        val failure =
+            assertFailsWith<AssertionError> {
+                fixture.assertDuplicateAppliesOnce(mapOf("subledger" to 1L)) {
+                    position++
+                    receipt(replayed = attempts++ > 0)
+                }
+            }
+
+        assertTrue(failure.message.orEmpty().contains("subledger"), failure.message)
+    }
+
+    @Test
+    fun `assertDuplicateAppliesOnce fails when the retry does not say it replayed`() {
+        var position = 0L
+        val fixture = fixtureOf(AtomicityProbe("subledger") { position })
+        var attempts = 0
+
+        assertFailsWith<AssertionError> {
+            fixture.assertDuplicateAppliesOnce(mapOf("subledger" to 1L)) {
+                if (attempts++ == 0) position++
+                receipt(replayed = false)
+            }
+        }
+    }
+
+    @Test
+    fun `assertDuplicateAppliesOnce accepts a conditional product mutation`() {
+        var position = 0L
+        val fixture = fixtureOf(AtomicityProbe("subledger") { position })
+        var attempts = 0
+
+        val (first, second) =
+            fixture.assertDuplicateAppliesOnce(mapOf("subledger" to 1L)) {
+                val receipt = receipt(replayed = attempts++ > 0)
+                if (!receipt.replayed) position++
+                receipt
+            }
+
+        assertEquals(first.copy(replayed = true), second)
+    }
+
+    private fun receipt(replayed: Boolean) =
+        PostingReceipt(
+            postingRequestId = RECEIPT_ID,
+            journalEntryId = RECEIPT_ID,
+            journalReference = "1",
+            businessDate = LocalDate.of(2026, 8, 31),
+            postedAt = Instant.parse("2026-08-31T09:00:00Z"),
+            lineCount = 2,
+            replayed = replayed,
+        )
+
     private fun fixtureOf(vararg probes: AtomicityProbe) =
         FinancialTransactionAtomicityFixture(
             DSL.using(SQLDialect.POSTGRES),
@@ -146,5 +210,9 @@ class FinancialTransactionAtomicityFixtureTests {
         override fun commit(status: TransactionStatus) = Unit
 
         override fun rollback(status: TransactionStatus) = Unit
+    }
+
+    private companion object {
+        val RECEIPT_ID: UUID = UUID.fromString("00000000-0000-0000-0000-0000000000e1")
     }
 }

@@ -61,9 +61,33 @@ object PostingLegsPolicy {
         legs: List<PostingLeg>,
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
+    ): SettledLegs =
+        settleWith(legs, functionalCurrency, accountOf, GlAccountPostingPolicy::requirePostable)
+
+    /**
+     * The same pass for a **reversal**, whose legs may name an account deactivated since the
+     * original was posted: each account is held to [GlAccountPostingPolicy.requireReversible]
+     * instead of `requirePostable` (#357). Everything else - the leg count, currency, settlement
+     * and balance - is identical. Only the engine calls it, and only for a `REVERSAL`; the dry run
+     * never does.
+     */
+    fun settleReversal(
+        legs: List<PostingLeg>,
+        functionalCurrency: String,
+        accountOf: (UUID) -> GlAccount?,
+    ): SettledLegs =
+        settleWith(legs, functionalCurrency, accountOf, GlAccountPostingPolicy::requireReversible)
+
+    private fun settleWith(
+        legs: List<PostingLeg>,
+        functionalCurrency: String,
+        accountOf: (UUID) -> GlAccount?,
+        eligibility: (GlAccount) -> Unit,
     ): SettledLegs {
         requireMinimumLegs(legs)
-        return requireBalanced(legs.map { settleLeg(it, functionalCurrency, accountOf) })
+        return requireBalanced(
+            legs.map { settleLeg(it, functionalCurrency, accountOf, eligibility) },
+        )
     }
 
     private fun requireMinimumLegs(legs: List<PostingLeg>) {
@@ -79,6 +103,7 @@ object PostingLegsPolicy {
         leg: PostingLeg,
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
+        eligibility: (GlAccount) -> Unit,
     ): PostingLeg {
         val amount = MoneyPolicy.requireSettled(leg.amount)
         if (amount.currency != functionalCurrency) {
@@ -95,7 +120,7 @@ object PostingLegsPolicy {
                     code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
                     safeDetail = "A referenced general-ledger account does not exist.",
                 )
-        GlAccountPostingPolicy.requirePostable(account)
+        eligibility(account)
         return leg.copy(amount = amount)
     }
 

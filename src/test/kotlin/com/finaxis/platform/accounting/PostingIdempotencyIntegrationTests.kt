@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -105,7 +106,7 @@ class PostingIdempotencyIntegrationTests(
         val first = inContext(tenant) { posting { post(tenant, "dep-1") } }
         val second = inContext(tenant) { posting { post(tenant, "dep-1") } }
 
-        assertEquals(first, second)
+        assertEquals(first.copy(replayed = true), second)
         assertEquals(1, journalCount(tenant))
     }
 
@@ -186,7 +187,12 @@ class PostingIdempotencyIntegrationTests(
             }
 
         val receipts = outcomes.map(::committedReceipt)
-        assertEquals(receipts[0], receipts[1], "both callers hold the receipt of the one journal")
+        assertEquals(
+            receipts[0].copy(replayed = true),
+            receipts[1],
+            "both callers hold the receipt of the one journal, and the loser's says it replayed",
+        )
+        assertFalse(receipts[0].replayed, "the holder wrote the journal")
         assertEquals(1, journalCount(tenant))
         assertEquals("1", receipts[0].journalReference, "no gapless number was burnt by the loser")
     }
@@ -545,7 +551,121 @@ class PostingIdempotencyIntegrationTests(
         )
     }
 
+    @Test
+    fun `a second replacement of the same request is refused with a named code`() {
+        val reversed = reversedOriginal("idem-replaced-twice")
+        val tenant = reversed.first
+        val original = reversed.second
+        val first =
+            inContext(tenant) {
+                posting { post(tenant, "dep-fix-1", corrects = original.postingRequestId) }
+            }
+
+        val second =
+            assertFailsWith<ConflictException> {
+                inContext(tenant) {
+                    posting { post(tenant, "dep-fix-2", corrects = original.postingRequestId) }
+                }
+            }
+        assertEquals(PostingErrorCodes.CORRECTION_ALREADY_REPLACED, second.code)
+
+        // A faithful retry of the replacement that won is still its replay, not a second one.
+        val retried =
+            inContext(tenant) {
+                posting { post(tenant, "dep-fix-1", corrects = original.postingRequestId) }
+            }
+        assertEquals(first.copy(replayed = true), retried)
+        assertEquals(1, replacementsOf(tenant, original.postingRequestId))
+    }
+
+    @Test
+    fun `concurrent replacements of the same request leave one and name the other`() {
+        // Two replacements under different source references never meet at
+        // `uq_posting_request_source`; what decides them is `uq_posting_request_corrects`. The
+        // first is held open, uncommitted, until the second is proved parked behind it on
+        // posting_request - only then can the second's outcome be about the race at all.
+        val reversed = reversedOriginal("idem-replaced-race")
+        val tenant = reversed.first
+        val original = reversed.second
+        val firstApplied = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val holder = AtomicInteger()
+
+        val (winner, loser) =
+            Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+                val first =
+                    executor.submit<PostingReceipt> {
+                        inContext(tenant) {
+                            posting {
+                                holder.set(probe.currentBackendPid())
+                                post(tenant, "dep-race-1", corrects = original.postingRequestId)
+                                    .also {
+                                        firstApplied.countDown()
+                                        assertTrue(
+                                            releaseFirst.await(
+                                                LATCH_TIMEOUT_SECONDS,
+                                                TimeUnit.SECONDS,
+                                            ),
+                                        )
+                                    }
+                            }
+                        }
+                    }
+                assertTrue(firstApplied.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                val second =
+                    executor.submit<PostingReceipt> {
+                        inContext(tenant) {
+                            posting {
+                                post(tenant, "dep-race-2", corrects = original.postingRequestId)
+                            }
+                        }
+                    }
+                probe.awaitClaimBlockedBehind(holder.get())
+                releaseFirst.countDown()
+                runCatching { first.get(FUTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS) } to
+                    runCatching { second.get(FUTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
+            }
+
+        assertNotNull(winner.getOrNull(), "the first replacement must commit: $winner")
+        val refusal = (loser.exceptionOrNull() as? ExecutionException)?.cause
+        assertTrue(
+            refusal is ConflictException &&
+                refusal.code == PostingErrorCodes.CORRECTION_ALREADY_REPLACED,
+            "the second replacement must be refused by name, not as a raw constraint: $refusal",
+        )
+        assertEquals(1, replacementsOf(tenant, original.postingRequestId))
+    }
+
     // ---- helpers ------------------------------------------------------------------------------
+
+    /** A posted original, reversed by a checker, and the tenant shape this suite posts with. */
+    private fun reversedOriginal(label: String): Pair<Tenant, PostingReceipt> {
+        val reversalTenant = reversals.provisionTenant(label)
+        val original = reversals.postOriginal(reversalTenant, debit = "100.00")
+        reversals.inContext(reversalTenant, reversalTenant.checker) {
+            postingService.reverse(
+                reversals.command(reversalTenant, original.journalEntryId, reason = "Wrong"),
+            )
+        }
+        val tenant =
+            Tenant(
+                organisationId = reversalTenant.organisationId,
+                branchId = reversalTenant.branchId,
+                debitAccountId = reversalTenant.debitAccountId,
+                creditAccountId = reversalTenant.creditAccountId,
+            )
+        return tenant to original
+    }
+
+    private fun replacementsOf(
+        tenant: Tenant,
+        postingRequestId: UUID,
+    ) = dsl.fetchCount(
+        POSTING_REQUEST,
+        POSTING_REQUEST.ORGANISATION_ID
+            .eq(tenant.organisationId)
+            .and(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID.eq(postingRequestId)),
+    )
 
     /**
      * Unwraps one caller's outcome, naming an exhausted retry budget before anything else.

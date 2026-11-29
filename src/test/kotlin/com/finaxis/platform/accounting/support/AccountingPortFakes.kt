@@ -221,6 +221,14 @@ internal class FakeJournalReadStore : JournalReadStore {
             it.organisationId == organisationId && it.id == postingRequestId
         }
 
+    override fun findReplacementOf(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): PostingRequestView? =
+        requests.firstOrNull {
+            it.organisationId == organisationId && it.correctsPostingRequestId == postingRequestId
+        }
+
     override fun findPostingRequestBySource(
         organisationId: UUID,
         sourceModule: String,

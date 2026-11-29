@@ -43,6 +43,20 @@ object PostingErrorCodes {
     /** A correction names a posting request whose journal has not been reversed. */
     const val CORRECTION_TARGET_NOT_REVERSED = "accounting.correction_target_not_reversed"
 
+    /**
+     * A correction names a posting request that another request already replaced.
+     *
+     * A request is replaced at most once (`uq_posting_request_corrects`). Not raised for a faithful
+     * retry of the replacement that won, which replays as any retry does (#357).
+     */
+    const val CORRECTION_ALREADY_REPLACED = "accounting.correction_already_replaced"
+
+    /** A product caller named a source module accounting reserves for its own postings. */
+    const val SOURCE_MODULE_RESERVED = "accounting.source_module_reserved"
+
+    /** A reversal's posting date is earlier than the posting date of the journal it reverses. */
+    const val REVERSAL_DATE_BEFORE_ORIGINAL = "accounting.reversal_date_before_original"
+
     /** No posting rule resolves the event for this tenant on the posting date. */
     const val POSTING_RULE_NOT_FOUND = "accounting.posting_rule_not_found"
 

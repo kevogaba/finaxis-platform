@@ -42,4 +42,13 @@ data class AccountingSourceReference(
     val sourceType: String,
     val sourceId: UUID,
     val idempotencyKey: String,
-)
+) {
+    /** The source-module namespace accounting reserves for its own postings. */
+    companion object {
+        /**
+         * The module accounting records its own postings under - reversals and approved manual
+         * journals. Reserved: `PostingService.post` refuses it from any other caller (#357).
+         */
+        const val ACCOUNTING_MODULE = "accounting"
+    }
+}

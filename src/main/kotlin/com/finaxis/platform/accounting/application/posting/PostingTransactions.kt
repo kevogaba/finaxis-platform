@@ -40,6 +40,29 @@ fun interface PostingUnitOfWork {
  * effect that escaped the rolled-back transaction then happens twice. Externalized domain events
  * are safe, because they go to the outbox and roll back with everything else.
  *
+ * **A client retry is a second unit of work, not a rerun of the first, and the product's mutation
+ * must be conditional for it.** A lost response, a JobRunr retry or an outbox redelivery runs this
+ * lambda again in a new transaction after the first one committed. The posting is exactly-once on
+ * its own - the claim on the source reference turns it into a replay - but the product's own
+ * mutation is not, and an unconditional one moves the sub-ledger twice for one journal. So a
+ * product mutation is conditional either on its **own durable source reference** (an insert keyed
+ * by it, which finds the row already there), or on the receipt:
+ *
+ * ```
+ * postingTransactions.execute("Recording a deposit") {
+ *     postingService.post(command.toPostingCommand()).also { receipt ->
+ *         if (!receipt.replayed) deposits.apply(command)
+ *     }
+ * }
+ * ```
+ *
+ * `FinancialTransactionAtomicityFixture.assertDuplicateAppliesOnce` is the test every product
+ * module inherits for this (#357).
+ *
+ * **Any throwable rolls the unit of work back**, a checked exception included: the transaction is
+ * declared `rollbackFor = [Throwable::class]`, because Spring's default would commit on a checked
+ * exception, and Kotlin lets a lambda throw one undeclared.
+ *
  * This type exists separately from [PostingTransactionBoundary], which holds the actual logic,
  * for one concrete reason. Accounting's write paths return several different things - a
  * [PostingReceipt] here, a manual-journal approval elsewhere - so the internal boundary is generic.

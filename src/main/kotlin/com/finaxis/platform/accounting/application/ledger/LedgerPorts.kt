@@ -275,7 +275,7 @@ interface JournalStore {
  * read models. Separate from [JournalStore] so the write port stays small enough to reason about
  * and a reader can be handed nothing that writes.
  *
- * Nine reads against Detekt's eight-per-interface ceiling, suppressed rather than split: the last
+ * Ten reads against Detekt's eight-per-interface ceiling, suppressed rather than split: the last
  * two are the batched forms of two of the others, and a port that separated "read one" from "read
  * a page of the same thing" would hand an adapter two interfaces over one table for no reason a
  * caller could act on.
@@ -305,6 +305,15 @@ interface JournalReadStore {
 
     /** Finds one request by id within a tenant, or null. */
     fun findPostingRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): PostingRequestView?
+
+    /**
+     * Finds the request that replaces [postingRequestId] - the one naming it in
+     * `corrects_posting_request_id` - or null while nothing has. At most one can exist.
+     */
+    fun findReplacementOf(
         organisationId: UUID,
         postingRequestId: UUID,
     ): PostingRequestView?

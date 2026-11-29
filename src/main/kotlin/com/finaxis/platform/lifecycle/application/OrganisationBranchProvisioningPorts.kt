@@ -562,3 +562,25 @@ interface BranchAssignmentStore {
     /** Marks a user-to-branch assignment revoked; returns true only if state changed. */
     fun revoke(command: RevokeUserBranchAssignmentCommand): Boolean
 }
+
+/**
+ * The branch's lifecycle state, read under a shared lock on its row, for accounting's posting path.
+ *
+ * Accounting asks this - through `AccountingTenantLookup.isBranchPostableForPosting` - before it
+ * commits a journal into the branch, for the reason [OrganisationBootstrapStore.lockBaseCurrencyCode]
+ * exists: at `SERIALIZABLE` a plain read cannot see a suspension committed after the posting's
+ * snapshot (#357). Shared, so postings do not wait on each other; any write to the row - a status
+ * transition or an edit - waits for the postings that hold it, or aborts one whose snapshot
+ * predates it. A port of its own rather than one more method on a provisioning store: nothing in
+ * lifecycle needs it, and the lock is accounting's precondition, not provisioning's.
+ */
+fun interface BranchPostingLock {
+    /**
+     * Returns the state of [branchId] in [organisationId] under `FOR SHARE`, or null when it is not
+     * a branch of that organisation. Requires an active transaction; the lock is held to its end.
+     */
+    fun lockBranchState(
+        organisationId: UUID,
+        branchId: UUID,
+    ): BranchLifecycleState?
+}

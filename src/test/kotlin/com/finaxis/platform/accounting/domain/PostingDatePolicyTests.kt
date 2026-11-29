@@ -16,7 +16,7 @@ import kotlin.test.assertFailsWith
 class PostingDatePolicyTests {
     @Test
     fun `omitted dates all default to the business date`() {
-        val dates = PostingDatePolicy.resolve(PostingDateRequest(), open(TODAY), RECORDED_AT)
+        val dates = PostingDatePolicy.derive(PostingDateRequest(), open(TODAY), RECORDED_AT)
 
         assertEquals(TODAY, dates.businessDate)
         assertEquals(TODAY, dates.transactionDate)
@@ -29,7 +29,7 @@ class PostingDatePolicyTests {
     fun `a posting date after the business date is rejected`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingDatePolicy.resolve(
+                PostingDatePolicy.derive(
                     PostingDateRequest(postingDate = TODAY.plusDays(1)),
                     open(TODAY),
                     RECORDED_AT,
@@ -43,7 +43,7 @@ class PostingDatePolicyTests {
     fun `a transaction date after the business date is rejected`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingDatePolicy.resolve(
+                PostingDatePolicy.derive(
                     PostingDateRequest(transactionDate = TODAY.plusDays(1)),
                     open(TODAY),
                     RECORDED_AT,
@@ -58,7 +58,7 @@ class PostingDatePolicyTests {
         // Deliberate: a value date is when the economic effect applies - future-dated interest is
         // ordinary - and it never selects a fiscal period.
         val dates =
-            PostingDatePolicy.resolve(
+            PostingDatePolicy.derive(
                 PostingDateRequest(valueDate = TODAY.plusMonths(1)),
                 open(TODAY),
                 RECORDED_AT,
@@ -71,7 +71,7 @@ class PostingDatePolicyTests {
     @Test
     fun `a value date before the posting date is allowed`() {
         val dates =
-            PostingDatePolicy.resolve(
+            PostingDatePolicy.derive(
                 PostingDateRequest(valueDate = TODAY.minusMonths(1)),
                 open(TODAY),
                 RECORDED_AT,
@@ -84,10 +84,19 @@ class PostingDatePolicyTests {
     fun `a current-dated posting is rejected when the business date is not open`() {
         val failure =
             assertFailsWith<ConflictException> {
-                PostingDatePolicy.resolve(PostingDateRequest(), closed(TODAY), RECORDED_AT)
+                PostingDatePolicy.requireOpenForPosting(TODAY, closed(TODAY))
             }
 
         assertEquals(PostingDatePolicy.BUSINESS_DATE_NOT_OPEN, failure.code)
+    }
+
+    @Test
+    fun `deriving the dates is not the open-day gate`() {
+        // #357: the engine derives the dates before its claim, and a replay must be answered while
+        // the day is closing. The gate is asked after the claim, of a new posting only.
+        val dates = PostingDatePolicy.derive(PostingDateRequest(), closed(TODAY), RECORDED_AT)
+
+        assertEquals(TODAY, dates.postingDate)
     }
 
     @Test
@@ -95,7 +104,7 @@ class PostingDatePolicyTests {
         // Close-of-business must not deadlock corrections: a backdated posting into a still-open
         // prior period stays legal, gated on permission by the caller.
         val dates =
-            PostingDatePolicy.resolve(
+            PostingDatePolicy.derive(
                 PostingDateRequest(postingDate = TODAY.minusDays(1)),
                 closed(TODAY),
                 RECORDED_AT,
