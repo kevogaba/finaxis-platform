@@ -2,6 +2,7 @@ package com.finaxis.platform
 
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.SharedTestContainers.IsolatedRabbitVirtualHost
+import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
@@ -22,6 +23,10 @@ import org.testcontainers.utility.DockerImageName
 class PostgresRabbitTestConfiguration {
     @Bean
     fun postgresDatabase(): IsolatedPostgresDatabase = SharedTestContainers.newDatabase()
+
+    /** Flyway migrates as the schema owner; the pool above connects as the application role. */
+    @Bean
+    fun postgresOwner(database: IsolatedPostgresDatabase): FlywayConnectionDetails = database.owner
 
     @Bean
     @ServiceConnection(name = "redis")

@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.BalanceSheetQuery
@@ -43,6 +44,7 @@ import kotlin.test.assertFailsWith
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class FinancialStatementCoverageIntegrationTests(
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
     private val statements: FinancialStatementService,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
@@ -90,7 +92,8 @@ class FinancialStatementCoverageIntegrationTests(
         val deposits = account(tenant.organisationId, "2100", "LIABILITY")
         val journalId = post(tenant, DAY, cash, deposits, "100.000000")
 
-        // Corrupt one line the way a bug would, bypassing the posting engine entirely: a number
+        // Corrupt one line the way a bug would, bypassing the posting engine entirely, on the
+        // owner's connection since the application role may not update the ledger (V42): a number
         // that no longer matches the other side of its own journal. `proven()` throws whenever
         // `!statement.balanced`, so every sheet the service successfully returns is balanced by
         // construction - the only way to see it actually catch anything is to give it a ledger
@@ -98,7 +101,7 @@ class FinancialStatementCoverageIntegrationTests(
         // functional currency must convert at par, so a corrupt functional amount on its own is
         // refused by `chk_journal_line_same_currency_identity`, and a consistent but wrong number
         // is the corruption that remains.
-        dsl
+        database.ownerDsl
             .update(JOURNAL_LINE)
             .set(JOURNAL_LINE.AMOUNT, BigDecimal("999.000000"))
             .set(JOURNAL_LINE.FUNCTIONAL_AMOUNT, BigDecimal("999.000000"))

@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -53,6 +54,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class LedgerReportingIntegrationTests(
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
     private val reports: LedgerReportingService,
     private val projection: DailyBalanceProjectionService,
 ) {
@@ -369,14 +371,15 @@ class LedgerReportingIntegrationTests(
 
         // The posting engine enforces INV-4 and refuses an unbalanced posting outright, so this
         // refusal can never be reached through the normal posting API. Corrupting one line's
-        // amount directly via the test's own DSLContext, after a balanced journal has already
-        // landed, is this suite's own convention for proving a detection path - see
+        // amount directly on the owner's connection (the application role may not update the
+        // ledger, V42), after a balanced journal has already landed, is this suite's own
+        // convention for proving a detection path - see
         // `DailyBalanceProjectionIntegrationTests`'s equivalent direct update against
         // `GL_ACCOUNT_DAILY_BALANCE`. Both amount columns move together: since `V40` a line in
         // the functional currency must convert at par, so a corrupt functional amount on its own
         // is refused by `chk_journal_line_same_currency_identity`. A consistent but wrong number
         // is the corruption that remains, and it is the one only this detection can see.
-        dsl
+        database.ownerDsl
             .update(JOURNAL_LINE)
             .set(JOURNAL_LINE.AMOUNT, BigDecimal("999.000000"))
             .set(JOURNAL_LINE.FUNCTIONAL_AMOUNT, BigDecimal("999.000000"))

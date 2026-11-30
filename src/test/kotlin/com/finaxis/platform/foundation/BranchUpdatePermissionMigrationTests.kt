@@ -1,6 +1,7 @@
 package com.finaxis.platform.foundation
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.common.id.uuidV7
 import org.junit.jupiter.api.AfterEach
@@ -8,9 +9,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.core.io.ClassPathResource
-import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.TestConstructor
-import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -34,10 +33,14 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class BranchUpdatePermissionMigrationTests(
-    private val jdbcTemplate: JdbcTemplate,
-    transactionManager: PlatformTransactionManager,
+    database: IsolatedPostgresDatabase,
 ) {
-    private val transactionTemplate = TransactionTemplate(transactionManager)
+    /**
+     * As the owner, the role Flyway runs the migration as: re-running it, and the crafted
+     * states it is re-run over, need DDL the application role is refused (`V42`).
+     */
+    private val jdbcTemplate = database.ownerJdbcTemplate
+    private val transactionTemplate = TransactionTemplate(database.ownerTransactionManager)
 
     private val organisations = mutableListOf<UUID>()
 

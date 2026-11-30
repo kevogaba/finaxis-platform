@@ -1,17 +1,19 @@
 package com.finaxis.platform.foundation
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.core.io.ClassPathResource
 import org.springframework.dao.DataAccessException
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.TestConstructor
-import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.TransactionStatus
+import org.springframework.transaction.support.DefaultTransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,13 +30,31 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-@Transactional
 class PermissionCatalogueMetadataMigrationTests(
-    private val jdbcTemplate: JdbcTemplate,
-    transactionManager: PlatformTransactionManager,
+    database: IsolatedPostgresDatabase,
 ) {
+    /**
+     * As the owner, the role Flyway runs the migration as: re-running it, and the crafted
+     * states it is re-run over, need DDL the application role is refused (`V42`).
+     */
+    private val jdbcTemplate = database.ownerJdbcTemplate
+    private val ownerTransactions = database.ownerTransactionManager
+    private lateinit var testTransaction: TransactionStatus
+
+    /**
+     * Every test runs in one owner transaction that is rolled back after it, as the class-level
+     * `@Transactional` did on the application's connection before the role split.
+     */
+    @BeforeEach
+    fun beginTransaction() {
+        testTransaction = ownerTransactions.getTransaction(DefaultTransactionDefinition())
+    }
+
+    @AfterEach
+    fun rollBack() = ownerTransactions.rollback(testTransaction)
+
     private val savepoint =
-        TransactionTemplate(transactionManager).apply {
+        TransactionTemplate(database.ownerTransactionManager).apply {
             propagationBehavior = TransactionDefinition.PROPAGATION_NESTED
         }
 

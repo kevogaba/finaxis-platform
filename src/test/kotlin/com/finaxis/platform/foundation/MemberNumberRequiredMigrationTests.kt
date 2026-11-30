@@ -1,6 +1,7 @@
 package com.finaxis.platform.foundation
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -8,7 +9,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.core.io.ClassPathResource
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.OffsetDateTime
@@ -33,9 +33,15 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class MemberNumberRequiredMigrationTests(
-    private val jdbcTemplate: JdbcTemplate,
-    private val transactions: TransactionTemplate,
+    database: IsolatedPostgresDatabase,
 ) {
+    /**
+     * As the owner, the role Flyway runs the migration as: re-running it, and the crafted
+     * states it is re-run over, need DDL the application role is refused (`V42`).
+     */
+    private val jdbcTemplate = database.ownerJdbcTemplate
+    private val transactions = TransactionTemplate(database.ownerTransactionManager)
+
     private val organisations = mutableListOf<UUID>()
 
     @AfterEach

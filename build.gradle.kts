@@ -230,8 +230,14 @@ abstract class JooqCodegenDatabase :
                 // As spring.flyway.postgresql.transactional-lock=false in application.yaml: the
                 // CONCURRENTLY index migrations (V25-V28, V30) cannot finish under a
                 // transactional lock.
-                .configuration(mapOf("flyway.postgresql.transactional.lock" to "false"))
-                .dataSource(url, "postgres", "")
+                // The placeholder V42 names the application role by, as application.yaml's
+                // spring.flyway.placeholders.app-role default.
+                .configuration(
+                    mapOf(
+                        "flyway.postgresql.transactional.lock" to "false",
+                        "flyway.placeholders.app-role" to "finaxis_app",
+                    ),
+                ).dataSource(url, "postgres", "")
                 .locations("filesystem:${parameters.migrations.get().asFile}")
                 .load()
                 .migrate()

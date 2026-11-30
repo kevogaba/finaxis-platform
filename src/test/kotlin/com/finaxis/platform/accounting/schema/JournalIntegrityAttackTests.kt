@@ -1,7 +1,9 @@
 package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.PERIOD_DAY
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertPrivilegeRefused
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertViolates
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Tenant
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
@@ -30,9 +32,10 @@ import kotlin.test.assertTrue
  * Two halves run side by side. What the database **refuses** asserts the *named* constraint, so a
  * scenario cannot pass because some other constraint fired. What it **accepts** is asserted as an
  * acceptance, on purpose, and then shown to be reported by the proof query - so the residual risk
- * is a tested fact and not a sentence. Commit-time balance (#361) and immutability (#359) will turn
- * those acceptances into refusals; the tests that say "accepted" are the ones that must change
- * then, and each says so.
+ * is a tested fact and not a sentence. Commit-time balance (#361) will turn the balance acceptances
+ * into refusals. Immutability (#359, `V42`) already has for the application: every rewrite below
+ * is first shown refused to the application's own connection (SQLSTATE `42501`), then performed
+ * as the table owner, whom PostgreSQL never binds by a `REVOKE`, and shown reported by the proofs.
  *
  * Every scenario writes into a tenant of its own, so the proof queries - which are per tenant -
  * see only what the scenario planted.
@@ -42,8 +45,11 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class JournalIntegrityAttackTests(
     private val dsl: DSLContext,
+    database: IsolatedPostgresDatabase,
     jdbcTemplate: JdbcTemplate,
 ) {
+    /** The table owner: the only role that may still rewrite a committed journal (`V42`). */
+    private val owner = database.ownerDsl
     private val fixture = JournalSchemaFixture(dsl)
     private val proofs = JournalProofQueries(NamedParameterJdbcTemplate(jdbcTemplate))
 
@@ -261,14 +267,22 @@ class JournalIntegrityAttackTests(
     }
 
     @Test
-    fun `an append behind a raised line_count is accepted and reported by the proof`() {
+    fun `an append behind a raised line_count needs the owner and is reported by the proof`() {
         // V13's limit (a): the count it compares against is itself writable. Raising it first and
-        // appending second gets past the guard, and no other constraint looks at the sum. The
-        // acceptance is #359's to close (REVOKE UPDATE on journal_entry); the proof reports it.
+        // appending second gets past the guard, and no other constraint looks at the sum. V42
+        // closes it for the application (no UPDATE on journal_entry); the owner can still raise
+        // the count, and the proof reports what follows.
         val tenant = fixture.createTenant("attack-raised-count")
         val journalId = fixture.insertBalancedJournal(tenant)
 
-        dsl
+        assertPrivilegeRefused("raising line_count") {
+            dsl
+                .update(JOURNAL_ENTRY)
+                .set(JOURNAL_ENTRY.LINE_COUNT, 3)
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
+        owner
             .update(JOURNAL_ENTRY)
             .set(JOURNAL_ENTRY.LINE_COUNT, 3)
             .where(JOURNAL_ENTRY.ID.eq(journalId))
@@ -313,12 +327,13 @@ class JournalIntegrityAttackTests(
     fun `the agreement columns cannot be changed on either side once a journal has lines`() {
         // A consequence of the key rather than a claim of immutability: a header's period, date,
         // currency pair or branch cannot move out from under its lines, nor a line's from under
-        // its header, because the key would then name no row.
+        // its header, because the key would then name no row. The application cannot attempt
+        // either (V42); the key is proved against the owner, which no REVOKE binds.
         val tenant = fixture.createTenant("attack-drift")
         val nextPeriod = fixture.insertNextPeriod(tenant)
         val journalId = fixture.insertBalancedJournal(tenant)
 
-        assertViolates(AGREEMENT_KEY) {
+        assertPrivilegeRefused("moving a header's posting date") {
             dsl
                 .update(JOURNAL_ENTRY)
                 .set(JOURNAL_ENTRY.POSTING_DATE, PERIOD_DAY.minusDays(1))
@@ -326,14 +341,21 @@ class JournalIntegrityAttackTests(
                 .execute()
         }
         assertViolates(AGREEMENT_KEY) {
-            dsl
+            owner
+                .update(JOURNAL_ENTRY)
+                .set(JOURNAL_ENTRY.POSTING_DATE, PERIOD_DAY.minusDays(1))
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
+        assertViolates(AGREEMENT_KEY) {
+            owner
                 .update(JOURNAL_ENTRY)
                 .setNull(JOURNAL_ENTRY.BRANCH_ID)
                 .where(JOURNAL_ENTRY.ID.eq(journalId))
                 .execute()
         }
         assertViolates(AGREEMENT_KEY) {
-            dsl
+            owner
                 .update(JOURNAL_LINE)
                 .set(JOURNAL_LINE.FISCAL_PERIOD_ID, nextPeriod)
                 .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
@@ -343,16 +365,23 @@ class JournalIntegrityAttackTests(
     }
 
     @Test
-    fun `a rewritten header total or entry number is accepted and reported by the proofs`() {
-        // What the key does NOT hold: the totals and the entry number are not part of it. Until
-        // #359's REVOKE UPDATE a connection that owns the table can rewrite both; the proofs are
+    fun `a rewritten total or entry number is the owner's alone and reported by the proofs`() {
+        // What the key does NOT hold: the totals and the entry number are not part of it. V42
+        // refuses the application the rewrite; the owner can still make it, and the proofs are
         // the detectors, one per rewrite.
         val tenant = fixture.createTenant("attack-rewrite")
         fixture.insertJournalCounter(tenant.organisationId, nextValue = 2)
         val journalId = fixture.insertBalancedJournal(tenant)
         assertEquals(emptyList(), proofs.numberingCounter(tenant.organisationId))
 
-        dsl
+        assertPrivilegeRefused("rewriting an entry number") {
+            dsl
+                .update(JOURNAL_ENTRY)
+                .set(JOURNAL_ENTRY.ENTRY_NUMBER, 999L)
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
+        owner
             .update(JOURNAL_ENTRY)
             .set(JOURNAL_ENTRY.TOTAL_DEBIT_FUNCTIONAL, FIVE)
             .set(JOURNAL_ENTRY.TOTAL_CREDIT_FUNCTIONAL, FIVE)

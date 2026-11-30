@@ -78,7 +78,8 @@ purely cosmetic addition — this table is the source of truth for the existing 
 ### Schema ownership: deliberately outside Flyway
 
 `outbox_record`, its companion `outbox_partition` / `outbox_instance` tables, Spring Modulith's
-`event_publication`, and the JobRunr tables are **created by their own starters at runtime**. They
+`event_publication`, and the JobRunr tables are **created by their own starters at runtime**, in
+the schema `platform_runtime` (`V42`; the pool's search path puts it first). They
 are not in the three Flyway migrations, they do not carry the `guid` alternate key that every
 application table has (see
 [ADR 0015](../adr/0015-client-suppliable-guid-alternate-key.md)), and their schema is owned by the

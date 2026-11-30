@@ -49,25 +49,33 @@ services:
       - './docker/keycloak/import:/opt/keycloak/data/import:ro'
     labels:
       org.springframework.boot.ignore: true
-  # postgres, rabbitmq, and redis are deliberately NOT labelled
-  # `org.springframework.boot.ignore`. Spring Boot's Docker Compose support detects them and
-  # derives the local datasource, AMQP, and Redis connection details from the running containers,
-  # which keeps local development in step with whatever this file declares.
+  # rabbitmq and redis are deliberately NOT labelled `org.springframework.boot.ignore`. Spring
+  # Boot's Docker Compose support detects them and derives the local AMQP and Redis connection
+  # details from the running containers, which keeps local development in step with whatever this
+  # file declares.
   #
   # Consequence, worth knowing before you debug it: while these containers are running, the
-  # compose-derived details take precedence over `spring.datasource.url`, `spring.rabbitmq.*`, and
-  # `spring.data.redis.*`, so the FINAXIS_* environment variables are effectively no-ops LOCALLY.
-  # They are authoritative in staging and production, where `spring-boot-docker-compose` is a
-  # `developmentOnly` dependency and is not on the classpath at all.
+  # compose-derived details take precedence over `spring.rabbitmq.*` and `spring.data.redis.*`, so
+  # those FINAXIS_* environment variables are effectively no-ops LOCALLY. They are authoritative in
+  # staging and production, where `spring-boot-docker-compose` is a `developmentOnly` dependency
+  # and is not on the classpath at all.
   #
-  # This is why POSTGRES_DB below must match the database name in FINAXIS_DATASOURCE_URL: the two
-  # paths have to agree, or local development and deployed environments target different databases.
+  # postgres IS ignored (issue #359, V42). Derived details would connect the application as
+  # POSTGRES_USER, the superuser that creates and owns the schema, and PostgreSQL never applies a
+  # REVOKE to an owner. So the application.yaml defaults are used locally as everywhere else: Flyway
+  # migrates as `finaxis` (FINAXIS_FLYWAY_USERNAME, the owner) and the application connects as
+  # `finaxis_app_login` (FINAXIS_DATASOURCE_USERNAME), a member of the NOLOGIN group role
+  # `finaxis_app` that V42 grants. docker/postgres/initdb creates both roles on a fresh volume; an
+  # older volume needs `docker compose down -v`, or the two statements of
+  # docker/postgres/initdb/002-application-roles.sql run once as `finaxis`.
   postgres:
     image: 'postgres:18.4'
+    labels:
+      org.springframework.boot.ignore: true
     environment:
       # The application database, created by the image at first start. Must stay in step with the
       # database name in FINAXIS_DATASOURCE_URL (see src/main/resources/application.yaml).
-      # docker/postgres/initdb only adds the extra Keycloak database.
+      # docker/postgres/initdb adds the Keycloak database and the application's two roles.
       POSTGRES_DB: platform
       POSTGRES_PASSWORD: finaxis
       POSTGRES_USER: finaxis

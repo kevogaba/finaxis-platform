@@ -1,10 +1,12 @@
 package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.JournalReversalFixture
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.posting.PostingService
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertPrivilegeRefused
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -56,6 +58,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class JournalLineAppendGuardIntegrationTests(
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
     private val postingService: PostingService,
     engine: PostingEngine,
     postings: PostingTransactionBoundary,
@@ -262,21 +265,26 @@ class JournalLineAppendGuardIntegrationTests(
     }
 
     @Test
-    fun `raising line_count first lets the append through, the residual issue 54 closes`() {
+    fun `raising line_count first lets the append through, which only the owner can now do`() {
         // Limit (a), recorded as a passing test rather than left as prose, because a reader who
-        // finds this suite has to be told what it does NOT prove. This is not a defect: line_count
-        // is a plain mutable column, so an actor who can UPDATE journal_entry can widen the
-        // declaration and then append inside it, and the guard passes that by construction. V13
-        // closes the append an INSERT-only actor can perform; issue #54's REVOKE UPDATE, DELETE on
-        // the journal tables is what makes there be such an actor - and note that a REVOKE alone
-        // cannot, because the application still connects as the superuser that owns these tables
-        // and a grant is not consulted for an owner. The two compose, and neither is sufficient
-        // alone - so this test asserts a success, and that success is the schema behaving as
-        // designed rather than a hole in it.
+        // finds this suite has to be told what it does NOT prove. line_count is a plain column,
+        // so an actor who can UPDATE journal_entry can widen the declaration and then append
+        // inside it, and the guard passes that by construction. V13 closes the append an
+        // INSERT-only actor can perform; V42 (issue #359, delivering #54) makes the application
+        // such an actor, by connecting it as a non-owner role without UPDATE on journal_entry. The
+        // owner is never bound by a REVOKE, so it can still do this - which is why the
+        // application must never connect as it.
         val tenant = fixture.createTenant("append-guard-residual")
         val journalId = transactions.execute { fixture.insertBalancedJournal(tenant) }
 
-        dsl
+        assertPrivilegeRefused("raising line_count") {
+            dsl
+                .update(JOURNAL_ENTRY)
+                .set(JOURNAL_ENTRY.LINE_COUNT, THREE_LINES)
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
+        database.ownerDsl
             .update(JOURNAL_ENTRY)
             .set(JOURNAL_ENTRY.LINE_COUNT, THREE_LINES)
             .where(JOURNAL_ENTRY.ID.eq(journalId))
@@ -302,13 +310,15 @@ class JournalLineAppendGuardIntegrationTests(
         val tenant = fixture.createTenant("append-guard-mutation")
         val journalId = transactions.execute { fixture.insertBalancedJournal(tenant) }
 
-        transactions.execute { status ->
-            status.setRollbackOnly()
+        assertPrivilegeRefused("disabling the guard") {
             dsl.execute("ALTER TABLE public.journal_line DISABLE TRIGGER $GUARD_TRIGGER")
-            appendClonedLine(tenant.organisationId, journalId, lineNumber = 3)
+        }
+        ownerRolledBack { owner ->
+            owner.execute("ALTER TABLE public.journal_line DISABLE TRIGGER $GUARD_TRIGGER")
+            appendClonedLine(tenant.organisationId, journalId, lineNumber = 3, on = owner)
             assertEquals(
                 THREE_LINES,
-                linesOf(journalId),
+                linesOf(journalId, owner),
                 "with the guard off the third line lands against a header declaring two, which " +
                     "is the state of the schema before V13 and the defect issue #95 names",
             )
@@ -339,18 +349,17 @@ class JournalLineAppendGuardIntegrationTests(
                 "deployment of V13 is expected to pass it",
         )
 
-        transactions.execute { status ->
-            status.setRollbackOnly()
-            dsl.execute("ALTER TABLE public.journal_line DISABLE TRIGGER $GUARD_TRIGGER")
-            appendClonedLine(tenant.organisationId, overCount, lineNumber = 3)
+        ownerRolledBack { owner ->
+            owner.execute("ALTER TABLE public.journal_line DISABLE TRIGGER $GUARD_TRIGGER")
+            appendClonedLine(tenant.organisationId, overCount, lineNumber = 3, on = owner)
 
             assertEquals(
                 listOf(overCount),
-                preInstallViolations(),
+                preInstallViolations(owner),
                 "the check names exactly the journal holding more lines than it declares",
             )
             assertTrue(
-                underCount !in preInstallViolations(),
+                underCount !in preInstallViolations(owner),
                 "an under-count journal is the normal intermediate state of one being built, " +
                     "not a violation - the check uses the guard's own `>` so the two cannot " +
                     "disagree about what would have been refused",
@@ -458,6 +467,22 @@ class JournalLineAppendGuardIntegrationTests(
     }
 
     /**
+     * Runs [block] in a transaction on the owner's connection that is always rolled back: what a
+     * trigger disabled there lets through never outlives the test. Only the owner may disable a
+     * trigger (`V42` connects the application as a non-owner).
+     */
+    private fun ownerRolledBack(block: (DSLContext) -> Unit) {
+        runCatching {
+            database.ownerDsl.transaction { configuration ->
+                block(configuration.dsl())
+                throw RolledBack()
+            }
+        }.onFailure { if (it !is RolledBack) throw it }
+    }
+
+    private class RolledBack : RuntimeException()
+
+    /**
      * Clones line 1 of [journalEntryId] under [lineNumber]: one more line, everything else equal.
      *
      * Schema-qualified throughout, because one test deliberately puts a `journal_line` in the
@@ -467,7 +492,8 @@ class JournalLineAppendGuardIntegrationTests(
         organisationId: UUID,
         journalEntryId: UUID,
         lineNumber: Int,
-    ) = dsl.execute(
+        on: DSLContext = dsl,
+    ) = on.execute(
         """
         INSERT INTO public.journal_line (
             organisation_id, journal_entry_id, line_number, gl_account_id, branch_id,
@@ -500,8 +526,10 @@ class JournalLineAppendGuardIntegrationTests(
         overshooting,
     )
 
-    private fun linesOf(journalEntryId: UUID): Int =
-        dsl.fetchCount(JOURNAL_LINE, JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalEntryId))
+    private fun linesOf(
+        journalEntryId: UUID,
+        on: DSLContext = dsl,
+    ): Int = on.fetchCount(JOURNAL_LINE, JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalEntryId))
 
     private fun linesOfTenant(tenant: JournalSchemaFixture.Tenant): Int =
         dsl.fetchCount(JOURNAL_LINE, JOURNAL_LINE.ORGANISATION_ID.eq(tenant.organisationId))
@@ -549,8 +577,8 @@ class JournalLineAppendGuardIntegrationTests(
         )
     }
 
-    private fun preInstallViolations(): List<UUID> =
-        dsl.fetch(PRE_INSTALL_VIOLATIONS).map { it.get(0, UUID::class.java) }
+    private fun preInstallViolations(on: DSLContext = dsl): List<UUID> =
+        on.fetch(PRE_INSTALL_VIOLATIONS).map { it.get(0, UUID::class.java) }
 
     private companion object {
         /** SQLSTATE 23514, the `check_violation` `V13` raises deliberately. */

@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.BRANCH
@@ -49,6 +50,7 @@ import kotlin.test.assertTrue
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AccountingQueryPlanTests(
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
 ) {
     private val mapper = ObjectMapper()
     private lateinit var organisationId: UUID
@@ -57,7 +59,7 @@ class AccountingQueryPlanTests(
 
     @BeforeAll
     fun seed() {
-        organisationId = LedgerVolumeFixture(dsl).seed()
+        organisationId = LedgerVolumeFixture(dsl, database.ownerDsl).seed()
         accountId =
             dsl
                 .select(GL_ACCOUNT.ID)
@@ -605,6 +607,8 @@ class AccountingQueryPlanTests(
  */
 class LedgerVolumeFixture(
     private val dsl: DSLContext,
+    /** `VACUUM` needs the table owner (or `MAINTAIN`); the application role is refused it. */
+    private val owner: DSLContext,
 ) {
     /** Seeds if absent and returns the fixture tenant's organisation id. */
     fun seed(): UUID {
@@ -621,7 +625,7 @@ class LedgerVolumeFixture(
         seedAccounts(organisationId)
         seedJournals(organisationId)
         seedProjection(organisationId)
-        dsl.execute(
+        owner.execute(
             "VACUUM ANALYZE posting_request, journal_entry, journal_line, " +
                 "gl_account_daily_balance",
         )
