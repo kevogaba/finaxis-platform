@@ -29,6 +29,7 @@ class AccountingAuditCommandsTests {
                 "asOfDate",
                 "builtForBusinessDate",
                 "businessDate",
+                "changedFields",
                 "effectiveFrom",
                 "entryNumber",
                 "externalReferenceLength",
@@ -36,7 +37,9 @@ class AccountingAuditCommandsTests {
                 "fromDate",
                 "journalEntryId",
                 "lineCount",
+                "nameLength",
                 "narrativeLength",
+                "parentAccountId",
                 "periodEndOverridden",
                 "permissionCode",
                 "postingDate",
@@ -60,7 +63,16 @@ class AccountingAuditCommandsTests {
     @Test
     fun `no allowed key names typed text itself`() {
         // The only keys that stand for something a person typed are the length keys.
-        val typedText = listOf("reason", "narrative", "externalReference", "note", "comment")
+        val typedText =
+            listOf(
+                "reason",
+                "narrative",
+                "externalReference",
+                "note",
+                "comment",
+                "name",
+                "description",
+            )
         val offenders =
             AccountingAuditCommands.ALLOWED_FACT_KEYS.filter { key ->
                 typedText.any { key.equals(it, ignoreCase = true) }
@@ -69,7 +81,7 @@ class AccountingAuditCommandsTests {
         assertEquals(emptyList(), offenders)
         val lengthKeys = AccountingAuditCommands.ALLOWED_FACT_KEYS.filter { it.endsWith("Length") }
         assertEquals(
-            setOf("externalReferenceLength", "narrativeLength", "reasonLength"),
+            setOf("externalReferenceLength", "nameLength", "narrativeLength", "reasonLength"),
             lengthKeys.toSet(),
         )
     }

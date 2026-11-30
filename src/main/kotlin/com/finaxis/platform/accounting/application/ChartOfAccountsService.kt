@@ -40,6 +40,16 @@ import java.util.UUID
  * Nothing here reads the ambient request context: an accounting write must be callable from a
  * posting path and from a background job, and a service that reaches for a thread-local is callable
  * from only one of them.
+ *
+ * **Placement.** A child is created, and a `DRAFT` moved, only beneath an `ACTIVE` header
+ * ([ChartHierarchyPolicy.PARENT_NOT_ACTIVE]), and an account's position is fixed when it leaves
+ * `DRAFT` ([ChartHierarchyPolicy.POSITION_FROZEN]): a roll-up nests by the live parent chain, so
+ * moving an approved account would re-nest the report of periods already closed. See the ERD.
+ *
+ * **Audit.** [create] and [update] each write one `gl_account.create` / `gl_account.update` row in
+ * their own transaction, through [GlAccountAuditWriter], with an account's name and description
+ * reduced to a length and a list of changed field names: both are typed text, which `audit_event`
+ * keeps for years and shows to every `audit.view` holder (#366).
  */
 @Service
 class ChartOfAccountsService(
@@ -50,6 +60,7 @@ class ChartOfAccountsService(
     private val pagination: PaginationProperties,
     private val makers: GlAccountMakerResolver,
     private val controls: AccountingControls,
+    private val audits: GlAccountAuditWriter,
 ) {
     /**
      * Creates an account in `DRAFT`, validating its placement in the chart.
@@ -91,32 +102,38 @@ class ChartOfAccountsService(
         requireControlClassUnclaimed(candidate, currentAccountId = null)
         validatePlacement(candidate, existing = false)
 
-        return translatingUniqueViolation {
-            writes.create(
-                NewGlAccount(
-                    organisationId = candidate.organisationId,
-                    code = candidate.code,
-                    name = candidate.name,
-                    accountClass = candidate.accountClass,
-                    usage = candidate.usage,
-                    status = candidate.status,
-                    actorId = command.actorId,
-                    parentAccountId = candidate.parentAccountId,
-                    description = candidate.description,
-                    isContraAccount = candidate.isContraAccount,
-                    manualPostingAllowed = candidate.manualPostingAllowed,
-                    isControlAccount = candidate.isControlAccount,
-                    controlSubledgerKind = candidate.controlSubledgerKind,
-                ),
-            )
-        }
+        val created =
+            translatingUniqueViolation {
+                writes.create(
+                    NewGlAccount(
+                        organisationId = candidate.organisationId,
+                        code = candidate.code,
+                        name = candidate.name,
+                        accountClass = candidate.accountClass,
+                        usage = candidate.usage,
+                        status = candidate.status,
+                        actorId = command.actorId,
+                        parentAccountId = candidate.parentAccountId,
+                        description = candidate.description,
+                        isContraAccount = candidate.isContraAccount,
+                        manualPostingAllowed = candidate.manualPostingAllowed,
+                        isControlAccount = candidate.isControlAccount,
+                        controlSubledgerKind = candidate.controlSubledgerKind,
+                    ),
+                )
+            }
+        audits.created(command.actorId, created)
+        return created
     }
 
     /**
-     * Applies a change to an existing account, refusing a structural change once it has children.
+     * Applies a change to an existing account, refusing a structural change once it has children
+     * or a posted line, and any change of position once it has left `DRAFT`.
      *
      * The status is carried over from the stored row rather than taken from the caller, for the
      * same reason [create] fixes it: moving between statuses is #38's transition, not an update.
+     * One `gl_account.update` audit row is written with the write, at `HIGH` once the account has
+     * left `DRAFT`, because an approved account's rename has no checker.
      */
     @Transactional
     fun update(command: UpdateGlAccountCommand): GlAccount {
@@ -159,10 +176,10 @@ class ChartOfAccountsService(
 
         // "Has been used" is both halves now: children beneath it, or a journal line posted to it.
         // Either freezes the code, class and usage, because either means history was recorded
-        // against them. An account with lines can still be re-parented, renamed and described.
-        // Posted history is read on its own rather than short-circuited behind hasChildren,
-        // because requireAmendable needs the answer too: it is what decides whether a withdrawn
-        // control account may still give up its class.
+        // against them. Posted history is read on its own rather than short-circuited behind
+        // hasChildren, because requireAmendable needs the answer too: it is what decides whether a
+        // withdrawn control account may still give up its class. Position is frozen separately,
+        // by the account's state, in requireAmendable (#368).
         val posted = accounts.hasJournalLines(command.organisationId, command.accountId)
         ChartHierarchyPolicy.requireStructurallyMutable(
             current,
@@ -176,7 +193,7 @@ class ChartOfAccountsService(
         requireManualPostingMatchesUsage(proposed)
         requireControlClassificationConsistent(proposed)
         requireControlClassUnclaimed(proposed, currentAccountId = current.id)
-        validatePlacement(proposed, existing = true)
+        validateMove(current, proposed)
 
         if (!translatingUniqueViolation { writes.update(proposed, command.actorId) }) {
             // The row version moved, so something else changed this account between the read and
@@ -187,6 +204,7 @@ class ChartOfAccountsService(
                 safeDetail = "The general-ledger account changed while this edit was in progress.",
             )
         }
+        audits.amended(command.actorId, current, proposed)
         return proposed.copy(rowVersion = proposed.rowVersion + 1)
     }
 
@@ -264,6 +282,22 @@ class ChartOfAccountsService(
         return accounts.ancestorsOf(organisationId, accountId).asReversed()
     }
 
+    /**
+     * Judges the placement of an amendment against the chart, **only when it moves the account**.
+     *
+     * Requiring an `ACTIVE` parent of every update would refuse the rename of an account whose
+     * parent has since been withdrawn, and the release of a withdrawn control account's class
+     * beneath a withdrawn header: neither moves anything, so neither has a placement to judge.
+     */
+    private fun validateMove(
+        current: GlAccount,
+        proposed: GlAccount,
+    ) {
+        if (proposed.parentAccountId != current.parentAccountId) {
+            validatePlacement(proposed, existing = true)
+        }
+    }
+
     private fun validatePlacement(
         candidate: GlAccount,
         existing: Boolean,
@@ -301,6 +335,12 @@ class ChartOfAccountsService(
      *
      * Taken before the read that validation depends on. Taken after it, the lock would exclude the
      * concurrent writer from a section whose premise had already been read outside it.
+     *
+     * Since #368 a parent has to be `ACTIVE`, so the same lock also orders a child's creation
+     * against the deactivation of its parent, which takes it first
+     * ([GlAccountLifecycleService.deactivate]): the child either commits before the deactivation
+     * looks for live children, or waits and finds a parent that is no longer `ACTIVE`. And the
+     * order is always this lock, then the account's own row lock, never the reverse.
      */
     private fun lockHierarchy(organisationId: UUID) {
         hierarchyLock.lockChartOfAccounts(organisationId)
@@ -336,6 +376,14 @@ class ChartOfAccountsService(
      *   there by `DEACTIVATE` plus a fresh account, which is also what keeps history readable.
      * - `INACTIVE` — nothing, except releasing a control classification nothing was ever posted
      *   against; see [clearsControlClassification].
+     *
+     * **Position is part of what is approved, so it is frozen with the rest** (#368, COA-08):
+     * the parent of an account that has left `DRAFT` never changes, by a name of its own
+     * ([ChartHierarchyPolicy.POSITION_FROZEN]) rather than the generic refusal. Earlier comments
+     * here and in [ChartHierarchyPolicy] said an approved account could be re-parented, which the
+     * code never allowed, and it is as well that it did not: every roll-up, trial balance and
+     * statement nests by the *live* parent chain, so moving an approved account re-nests the report
+     * of periods already closed and delivered.
      */
     private fun requireAmendable(
         current: GlAccount,
@@ -344,6 +392,14 @@ class ChartOfAccountsService(
     ) {
         if (current.status == GlAccountStatus.DRAFT) {
             return
+        }
+        if (proposed.parentAccountId != current.parentAccountId) {
+            throw ConflictException(
+                code = ChartHierarchyPolicy.POSITION_FROZEN,
+                safeDetail =
+                    "An account's place in the chart is fixed once it has been submitted for " +
+                        "approval; deactivate it and create its replacement under the new parent.",
+            )
         }
         val presentationOnly =
             proposed == current.copy(name = proposed.name, description = proposed.description)

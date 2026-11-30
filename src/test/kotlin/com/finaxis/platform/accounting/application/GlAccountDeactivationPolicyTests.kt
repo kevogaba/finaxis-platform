@@ -1,0 +1,258 @@
+package com.finaxis.platform.accounting.application
+
+import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.application.balances.LedgerPositionQuery
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountCode
+import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.common.application.ConflictException
+import org.junit.jupiter.api.Test
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * Every branch of the deactivation preconditions, each collaborator replaced by a fake so one
+ * condition can be made to fail in isolation (#368, COA-07, PST-08). The database-backed behaviour,
+ * and the locking that makes these answers the ones deactivation decides on, is
+ * `GlAccountLifecycleIntegrationTests` and `GlAccountDeactivationRaceIntegrationTests`.
+ */
+class GlAccountDeactivationPolicyTests {
+    private val accounts = FakeStore()
+    private val ledger = FakePositions()
+
+    @Test
+    fun `an account with nothing in flight and a zero balance may be deactivated`() {
+        // The positive control: every other assertion here is a refusal, and all of them hold for
+        // a policy that refuses everything.
+        policy().requireDeactivatable(ORG, ACCOUNT)
+
+        assertEquals(listOf(ACCOUNT), ledger.reads.map { it.accountId })
+    }
+
+    @Test
+    fun `an account named by an approved posting rule version is refused`() {
+        accounts.ruleLegs = true
+
+        assertEquals(RULE_CODE, refusal())
+    }
+
+    @Test
+    fun `an account with a live child is refused, and its inactive children are not live`() {
+        accounts.liveChildren = true
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_CHILDREN, refusal())
+
+        accounts.liveChildren = false
+        // `hasChildren` is the identity freeze's question, and a withdrawn child alone must not
+        // answer deactivation's: the probe asked has to be the live-children one.
+        accounts.anyChildren = true
+        policy().requireDeactivatable(ORG, ACCOUNT)
+    }
+
+    @Test
+    fun `an account named by an open manual journal draft is refused`() {
+        accounts.openDrafts = true
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_DRAFTS, refusal())
+    }
+
+    @Test
+    fun `any series with a balance is an open position, however many there are`() {
+        listOf(1, 2, 7).forEach { open ->
+            ledger.openSeries = open
+
+            val failure =
+                assertFailsWith<ConflictException> { policy().requireDeactivatable(ORG, ACCOUNT) }
+
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, failure.code, "$open")
+            assertTrue(
+                "$open branch and currency" in failure.safeDetail,
+                "the detail names how many series are open: ${failure.safeDetail}",
+            )
+        }
+    }
+
+    @Test
+    fun `an account with no open series is not an open position`() {
+        ledger.openSeries = 0
+
+        policy().requireDeactivatable(ORG, ACCOUNT)
+    }
+
+    @Test
+    fun `the series are read for this tenant's account, across every date`() {
+        policy().requireDeactivatable(ORG, ACCOUNT)
+
+        val read = ledger.reads.single()
+        assertEquals(ORG, read.organisationId)
+        assertEquals(ACCOUNT, read.accountId)
+        assertEquals(
+            GlAccountDeactivationPolicy.ALL_LINES_AS_OF,
+            read.asOfDate,
+            "no line may be dated after the date the balance is taken at",
+        )
+        assertTrue(
+            read.asOfDate.isAfter(LocalDate.of(2100, 1, 1)),
+            "the as-of date stands for 'every line', so it is far beyond any posting date",
+        )
+    }
+
+    @Test
+    fun `the cheap probes run first, and the ledger is not read once one has refused`() {
+        listOf(
+            { accounts.ruleLegs = true },
+            { accounts.liveChildren = true },
+            { accounts.openDrafts = true },
+        ).forEach { arrange ->
+            accounts.reset()
+            arrange()
+
+            refusal()
+
+            assertTrue(ledger.reads.isEmpty(), "the balance read is the last question asked")
+        }
+    }
+
+    @Test
+    fun `each probe is asked about this tenant's account only`() {
+        policy().requireDeactivatable(ORG, ACCOUNT)
+
+        assertEquals(
+            listOf(ORG to ACCOUNT),
+            accounts.asked.distinct(),
+            "every store probe carries the tenant and the account and nothing else",
+        )
+    }
+
+    private fun refusal(): String =
+        assertFailsWith<ConflictException> { policy().requireDeactivatable(ORG, ACCOUNT) }.code
+
+    private fun policy() = GlAccountDeactivationPolicy(accounts, ledger)
+
+    /** The per-series position read, with what it was asked. */
+    private class FakePositions : LedgerPositionQuery {
+        var openSeries: Int = 0
+        val reads = mutableListOf<Read>()
+
+        override fun openSeriesAsOf(
+            organisationId: UUID,
+            accountId: UUID,
+            asOfDate: LocalDate,
+        ): Int {
+            reads += Read(organisationId, accountId, asOfDate)
+            return openSeries
+        }
+    }
+
+    private data class Read(
+        val organisationId: UUID,
+        val accountId: UUID,
+        val asOfDate: LocalDate,
+    )
+
+    /**
+     * The chart, answering only the four questions the policy asks and refusing every other.
+     * [asked] records every probe's tenant and account.
+     */
+    private class FakeStore : GlAccountStore {
+        var ruleLegs = false
+        var liveChildren = false
+        var anyChildren = false
+        var openDrafts = false
+        val asked = mutableListOf<Pair<UUID, UUID>>()
+
+        fun reset() {
+            ruleLegs = false
+            liveChildren = false
+            anyChildren = false
+            openDrafts = false
+            asked.clear()
+        }
+
+        override fun hasActivePostingRuleLegs(
+            organisationId: UUID,
+            accountId: UUID,
+        ) = probe(organisationId, accountId, ruleLegs)
+
+        override fun hasLiveChildren(
+            organisationId: UUID,
+            accountId: UUID,
+        ) = probe(organisationId, accountId, liveChildren)
+
+        override fun hasOpenManualJournalLines(
+            organisationId: UUID,
+            accountId: UUID,
+        ) = probe(organisationId, accountId, openDrafts)
+
+        override fun hasChildren(
+            organisationId: UUID,
+            accountId: UUID,
+        ) = anyChildren
+
+        private fun probe(
+            organisationId: UUID,
+            accountId: UUID,
+            answer: Boolean,
+        ): Boolean {
+            asked += organisationId to accountId
+            return answer
+        }
+
+        override fun findById(
+            organisationId: UUID,
+            accountId: UUID,
+        ): GlAccount? = unused()
+
+        override fun findByCode(
+            organisationId: UUID,
+            code: AccountCode,
+        ): GlAccount? = unused()
+
+        override fun findControlAccountFor(
+            organisationId: UUID,
+            kind: ControlSubledgerKind,
+        ): GlAccount? = unused()
+
+        override fun ancestorsOf(
+            organisationId: UUID,
+            accountId: UUID,
+        ): List<GlAccount> = unused()
+
+        override fun subtreeHeightOf(
+            organisationId: UUID,
+            accountId: UUID,
+        ): Int = unused()
+
+        override fun lockForStateChange(
+            organisationId: UUID,
+            accountId: UUID,
+        ): GlAccount? = unused()
+
+        override fun lockForPosting(
+            organisationId: UUID,
+            accountId: UUID,
+        ): GlAccount? = unused()
+
+        override fun hasJournalLines(
+            organisationId: UUID,
+            accountId: UUID,
+        ): Boolean = unused()
+
+        override fun list(
+            organisationId: UUID,
+            afterCode: AccountCode?,
+            pageSize: Int,
+        ): GlAccountPage = unused()
+
+        private fun unused(): Nothing = error("the deactivation policy does not ask this")
+    }
+
+    private companion object {
+        val ORG: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val ACCOUNT: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        const val RULE_CODE = "accounting.gl_account_referenced_by_active_rule"
+    }
+}

@@ -147,6 +147,34 @@ interface GlAccountStore {
     ): Boolean
 
     /**
+     * True when the account has at least one child that is **not** `INACTIVE`: a `DRAFT`,
+     * `PENDING_APPROVAL` or `ACTIVE` child, which still has a place in the chart to lose (#368).
+     *
+     * The question deactivation asks, where [hasChildren] is the one the identity freeze asks: an
+     * `INACTIVE` child is terminal and out of use, so a header whose children have all been
+     * withdrawn may itself be withdrawn, but one with a child still being drafted, reviewed or
+     * posted to may not. Served by `idx_gl_account_parent`, an existence probe and never a count.
+     */
+    fun hasLiveChildren(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean
+
+    /**
+     * True when a manual-journal draft in `DRAFT` or `PENDING_APPROVAL` has a line on the account.
+     *
+     * Such a draft is work in flight that deactivation would strand: its approval posts through
+     * the engine, which refuses a new posting to an inactive account. A `POSTED` journal is in the
+     * ledger and a `CANCELLED` one is over, so neither counts. Served by
+     * `idx_manual_journal_line_account`, whose justification in the ERD is exactly this question:
+     * an existence probe and never a count.
+     */
+    fun hasOpenManualJournalLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean
+
+    /**
      * True when at least one journal line has ever posted to the account.
      *
      * The other half of *"has been used"*, answerable now that `journal_line` exists: an account

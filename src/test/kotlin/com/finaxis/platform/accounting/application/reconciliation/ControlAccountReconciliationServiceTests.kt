@@ -934,6 +934,16 @@ internal class FakeControlAccountStore : GlAccountStore {
         accountId: UUID,
     ): Boolean = unused()
 
+    override fun hasLiveChildren(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean = unused()
+
+    override fun hasOpenManualJournalLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean = unused()
+
     override fun hasJournalLines(
         organisationId: UUID,
         accountId: UUID,

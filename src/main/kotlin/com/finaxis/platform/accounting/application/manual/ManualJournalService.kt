@@ -518,27 +518,43 @@ class ManualJournalService(
     ) {
         ManualJournalPolicy.requireNarrated(content.title, content.narrative)
         ManualJournalPolicy.requireStorableExternalReference(content.externalReference)
-        validateLines(organisationId, content.lines)
+        validateLines(organisationId, content.lines, lockAccounts = true)
     }
 
     /**
      * Every line names an existing account that has opted into manual posting and is not a control
      * account; lines are numbered without gaps. Balance is the engine's to prove at posting, and is
      * also checked here so a maker learns of an unbalanced draft before a checker sees it.
+     *
+     * [lockAccounts] is true when the lines are about to be **written to a draft** - creation and
+     * amendment - and takes each account's shared lock, in ascending id order as the posting engine
+     * does (#368). Deactivation asks, under the account's exclusive lock, whether a draft still
+     * names it; a draft that read the account as postable without the lock could pass that question
+     * a moment before it was asked, and commit a line against an account then withdrawn. With the
+     * lock the draft either lands first, and the deactivation is refused, or waits for it and is
+     * refused as naming an inactive account. Submission and approval only re-check lines already
+     * stored, add no reference to an account, and so read without locking (approval's posting takes
+     * the engine's own locks).
      */
     private fun validateLines(
         organisationId: UUID,
         lines: List<ManualJournalLine>,
+        lockAccounts: Boolean = false,
     ) {
         ManualJournalPolicy.requireContiguous(lines)
         ManualJournalPolicy.requireSettledAmounts(lines)
-        lines.map { it.accountId }.distinct().forEach { accountId ->
+        lines.map { it.accountId }.distinct().sorted().forEach { accountId ->
             val account =
-                accounts.findById(organisationId, accountId)
-                    ?: throw InvalidOperationException(
-                        code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
-                        safeDetail = "A line names a general-ledger account that does not exist.",
-                    )
+                (
+                    if (lockAccounts) {
+                        accounts.lockForPosting(organisationId, accountId)
+                    } else {
+                        accounts.findById(organisationId, accountId)
+                    }
+                ) ?: throw InvalidOperationException(
+                    code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
+                    safeDetail = "A line names a general-ledger account that does not exist.",
+                )
             GlAccountPostingPolicy.requireManualPostingAllowed(account)
         }
         ManualJournalPolicy.requireBalanced(lines)

@@ -549,7 +549,12 @@ before the break-glass gate a backdated date also meets. The same date is allowe
 after it has lines (`V7`), and the reversal only takes back what is already there, so a `REVERSAL`
 is held to `GlAccountPostingPolicy.requireReversible` (`ACTIVE` or `INACTIVE`, `POSTABLE`) instead
 of `requirePostable`. Every other posting still refuses an inactive account. What deactivation
-should require first - a zero balance, no open positions - is #357's sibling, H12.
+requires first is #368's, and does not contradict this: no live child, no manual-journal draft that
+could still post, no approved posting rule naming the account, and a zero balance in every `(branch,
+currency)` series (not merely a zero net), each a named 409 read under the account's lock
+(`GlAccountDeactivationPolicy`; see "Deactivation has preconditions" in [the accounting
+ERD](../database/accounting-erd.md)). An account whose journals net to zero in every series is
+withdrawn with its lines intact, and one of them can still be reversed onto it afterwards.
 
 **Accounting's own source module is reserved.** Reversals and approved manual journals are recorded
 under `source_module = 'accounting'`; `PostingService.post` refuses that module from any caller

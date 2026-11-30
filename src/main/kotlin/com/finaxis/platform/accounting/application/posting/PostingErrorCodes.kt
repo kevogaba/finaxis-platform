@@ -19,6 +19,18 @@ object PostingErrorCodes {
     /** Amending or submitting a `DRAFT` general-ledger account is its author's act alone (#364). */
     const val GL_ACCOUNT_NOT_THE_MAKER = "accounting.gl_account_not_the_maker"
 
+    /** An account that still has a live child account cannot be deactivated (#368). */
+    const val GL_ACCOUNT_HAS_CHILDREN = "accounting.gl_account_has_children"
+
+    /** An account that a manual-journal draft still names cannot be deactivated (#368). */
+    const val GL_ACCOUNT_HAS_OPEN_DRAFTS = "accounting.gl_account_has_open_drafts"
+
+    /**
+     * An account that still carries a balance in any `(branch, currency)` series cannot be
+     * deactivated (#368): per series, so offsetting branches do not let it through.
+     */
+    const val GL_ACCOUNT_HAS_OPEN_POSITION = "accounting.gl_account_has_open_position"
+
     /** Debit and credit totals do not match. */
     const val UNBALANCED_POSTING = "accounting.unbalanced_posting"
 

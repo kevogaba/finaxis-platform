@@ -52,6 +52,12 @@ object AccountingAuditCommands {
     /** The tenant's business date when an authority was exercised (an ISO date). */
     const val BUSINESS_DATE = "businessDate"
 
+    /**
+     * Which fields of an account an amendment changed (#368): a list of `GlAccountField` names, a
+     * closed vocabulary of constants. It says *that* the name changed and never what it was.
+     */
+    const val CHANGED_FIELDS = "changedFields"
+
     /** The date a posting-rule version takes effect (an ISO date). */
     const val EFFECTIVE_FROM = "effectiveFrom"
 
@@ -73,8 +79,17 @@ object AccountingAuditCommands {
     /** How many lines a draft holds (a count). */
     const val LINE_COUNT = "lineCount"
 
+    /**
+     * The length, in characters, of an account's name after the event (#368): typed text, so the
+     * row carries how long it is and never what it says.
+     */
+    const val NAME_LENGTH = "nameLength"
+
     /** The length, in characters, of a typed narrative. */
     const val NARRATIVE_LENGTH = "narrativeLength"
+
+    /** The id of the account an account sits under in the chart (a UUID; #368). */
+    const val PARENT_ACCOUNT_ID = "parentAccountId"
 
     /**
      * Whether a fiscal period was closed before its last day, on an explicit override (#363): a
@@ -145,6 +160,7 @@ object AccountingAuditCommands {
             AS_OF_DATE,
             BUILT_FOR_BUSINESS_DATE,
             BUSINESS_DATE,
+            CHANGED_FIELDS,
             EFFECTIVE_FROM,
             ENTRY_NUMBER,
             EXTERNAL_REFERENCE_LENGTH,
@@ -152,7 +168,9 @@ object AccountingAuditCommands {
             FROM_DATE,
             JOURNAL_ENTRY_ID,
             LINE_COUNT,
+            NAME_LENGTH,
             NARRATIVE_LENGTH,
+            PARENT_ACCOUNT_ID,
             PERIOD_END_OVERRIDDEN,
             PERMISSION_CODE,
             POSTING_DATE,

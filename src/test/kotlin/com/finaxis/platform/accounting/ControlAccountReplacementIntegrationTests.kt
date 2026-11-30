@@ -171,7 +171,12 @@ class ControlAccountReplacementIntegrationTests(
 
     // ---- helpers ------------------------------------------------------------------------------
 
-    /** One balanced journal with a line against [accountId], which is what freezes its class. */
+    /**
+     * Two journals with a line against [accountId], one each way, so its class is frozen by
+     * history and its balance nets to zero. A single line would leave a balance, and an account
+     * carrying one cannot be withdrawn at all (#368) - which is what stands between a posted
+     * control account and the escape hatch this suite is about.
+     */
     private fun postTo(
         organisationId: UUID,
         accountId: UUID,
@@ -185,15 +190,24 @@ class ControlAccountReplacementIntegrationTests(
                 debitAccountId = journals.insertAccount(organisationId, "1900", "ASSET"),
                 creditAccountId = accountId,
             )
-        val entryId = journals.insertJournalEntry(tenant)
-        journals.insertJournalLine(tenant, entryId, lineNumber = 1, direction = "DEBIT")
+        val received = journals.insertJournalEntry(tenant)
+        journals.insertJournalLine(tenant, received, lineNumber = 1, direction = "DEBIT")
         journals.insertJournalLine(
             tenant,
-            entryId,
+            received,
             lineNumber = 2,
             glAccountId = accountId,
             direction = "CREDIT",
         )
+        val repaid = journals.insertJournalEntry(tenant)
+        journals.insertJournalLine(
+            tenant,
+            repaid,
+            lineNumber = 1,
+            glAccountId = accountId,
+            direction = "DEBIT",
+        )
+        journals.insertJournalLine(tenant, repaid, lineNumber = 2, direction = "CREDIT")
     }
 
     /** The amendment that gives up the class, and changes nothing else. */

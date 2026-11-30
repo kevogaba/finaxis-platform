@@ -81,7 +81,9 @@ import java.util.UUID
 class DailyBalanceReader(
     private val store: DailyBalanceStore,
     private val journal: LedgerMovementSource,
-) : LedgerBalanceQuery {
+    private val seriesMovement: LedgerSeriesMovementSource,
+) : LedgerBalanceQuery,
+    LedgerPositionQuery {
     override fun signedBalanceAsOf(
         organisationId: UUID,
         accountId: UUID,
@@ -119,6 +121,33 @@ class DailyBalanceReader(
                 toDate = asOfDate,
             )
         return LedgerBalanceReading(checkpoint.add(delta), checkpointDate, watermark)
+    }
+
+    /**
+     * The balance of **each series** rather than their sum, counted: the same checkpoint and the
+     * same delta as [readingAsOf], kept apart per `(branch, currency)` key.
+     *
+     * A key present in the checkpoint and in the delta is one series and their amounts add; a key
+     * in only one is a series with nothing on the other side. The delta's key is the line's branch
+     * and functional currency and the checkpoint's is the projection's, which is the same pair by
+     * construction, so a series projected at `+x` and moved by `-x` since is zero and not two.
+     */
+    override fun openSeriesAsOf(
+        organisationId: UUID,
+        accountId: UUID,
+        asOfDate: LocalDate,
+    ): Int {
+        val watermark = store.projectionWatermark(organisationId)
+        val checkpointDate = safeCheckpointDate(organisationId, asOfDate, watermark)
+        val closing = HashMap<BalanceKey, BigDecimal>()
+        store.seriesOf(organisationId, accountId, null).forEach { key ->
+            closing[key] = store.latestRowAsOf(key, checkpointDate)?.closingSignedFunctional
+                ?: BigDecimal.ZERO
+        }
+        seriesMovement
+            .signedMovementBySeries(organisationId, accountId, checkpointDate, asOfDate)
+            .forEach { (key, movement) -> closing.merge(key, movement, BigDecimal::add) }
+        return closing.values.count { it.signum() != 0 }
     }
 
     /**

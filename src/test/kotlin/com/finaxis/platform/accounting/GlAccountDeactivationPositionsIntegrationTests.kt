@@ -1,0 +1,298 @@
+package com.finaxis.platform.accounting
+
+import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.application.GlAccountLifecycleService
+import com.finaxis.platform.accounting.application.GlAccountStore
+import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
+import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
+import com.finaxis.platform.accounting.application.ledger.PostingEngine
+import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
+import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
+import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import org.jooq.DSLContext
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * Deactivation is refused while **any** (branch, currency) series of the account has a balance,
+ * not only when the account's tenant-wide total does (#368, controller ruling on COA-07).
+ *
+ * Deactivation is irreversible, and a branch-scoped trial balance still shows the position of an
+ * account that was withdrawn with `+x` at one branch and `-x` at another: only reversing the
+ * journals can clear it. So the rule is per series, and these scenarios are exactly the ones a
+ * tenant-wide net would let through.
+ *
+ * The journals are planted with the schema fixture's direct inserts, not posted through the engine:
+ * the scenarios need branch and currency combinations, and a posting date arranged relative to the
+ * projection's watermark, that the engine would not let a test choose. A series' currency is the
+ * **functional** currency the projection is keyed by (`V14`: never the transaction currency), and
+ * the engine refuses a line outside the tenant's single functional currency (#122 is deferred), so
+ * the two-currency scenario is planted with the fixture's inserts too and says so.
+ */
+@Import(PostgresTestConfiguration::class)
+@SpringBootTest
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+class GlAccountDeactivationPositionsIntegrationTests(
+    private val lifecycle: GlAccountLifecycleService,
+    private val accounts: GlAccountStore,
+    private val projection: DailyBalanceProjectionService,
+    private val balances: LedgerBalanceQuery,
+    private val dsl: DSLContext,
+    engine: PostingEngine,
+    postings: PostingTransactionBoundary,
+    organisationProvisioningService: OrganisationProvisioningService,
+) {
+    private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
+    private val schema = JournalSchemaFixture(dsl)
+    private val fx = JournalReversalFixture(dsl, engine, tenants, schema, postings)
+
+    // ---- no projection: the whole history is the delta ----------------------------------------
+
+    @Test
+    fun `plus x at one branch and minus x at another is refused though the account nets to zero`() {
+        val tenant = fx.provisionTenant("positions-branches")
+        val other = schema.insertBranch(tenant.organisationId, "BR2")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        plant(tenant, other, DAY, "CREDIT", "100.00")
+
+        // The tenant-wide figure the earlier rule read: zero.
+        assertEquals(0, tenantTotal(tenant).signum(), "the net is zero, which is the whole point")
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+        assertTrue("2 " in refusal.safeDetail, "the detail names how many: ${refusal.safeDetail}")
+        assertEquals(GlAccountStatus.ACTIVE, statusOf(tenant))
+    }
+
+    @Test
+    fun `a branch against head office is a position too`() {
+        val tenant = fx.provisionTenant("positions-head-office")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        plant(tenant, null, DAY, "CREDIT", "100.00")
+
+        assertEquals(0, tenantTotal(tenant).signum())
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+    }
+
+    @Test
+    fun `offsetting functional currencies are refused though their total nets to zero`() {
+        // Planted with the fixture's direct inserts: the engine refuses a line outside the
+        // tenant's functional currency, so no posting can produce two series of one branch. Each
+        // line is in its own header's currency pair, as the agreement key requires.
+        val tenant = fx.provisionTenant("positions-currencies")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00", currency = "KES")
+        plant(tenant, tenant.branchId, DAY, "CREDIT", "100.00", currency = "USD")
+
+        assertEquals(0, tenantTotal(tenant).signum())
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+        assertTrue("2 " in refusal.safeDetail, "the detail names how many: ${refusal.safeDetail}")
+    }
+
+    @Test
+    fun `an account that is zero in every series is withdrawn, with its history intact`() {
+        val tenant = fx.provisionTenant("positions-zero")
+        val other = schema.insertBranch(tenant.organisationId, "BR2")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        plant(tenant, tenant.branchId, DAY.plusDays(1), "CREDIT", "100.00")
+        plant(tenant, other, DAY, "CREDIT", "40.00")
+        plant(tenant, other, DAY.plusDays(2), "DEBIT", "40.00")
+
+        deactivate(tenant)
+
+        assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant))
+    }
+
+    // ---- with a projection: the checkpoint plus the delta ------------------------------------
+
+    @Test
+    fun `the same refusal comes from the checkpoint alone`() {
+        val tenant = fx.provisionTenant("positions-checkpoint")
+        val other = schema.insertBranch(tenant.organisationId, "BR2")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        plant(tenant, other, DAY, "CREDIT", "100.00")
+        settle(tenant, DAY)
+        // A later build is what puts the watermark beyond the day the positions were recorded on.
+        advanceWatermark(tenant, DAY.plusDays(1))
+
+        assertCheckpointLeansOn(tenant, DAY)
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+        assertTrue("2 " in refusal.safeDetail, "the detail names how many: ${refusal.safeDetail}")
+    }
+
+    @Test
+    fun `the checkpoint and the delta are compared series by series, not netted`() {
+        // The branch-A position is in the checkpoint and the branch-B position in the delta, and
+        // together they net to zero. Netting the two halves, or the series, would let this through.
+        val tenant = fx.provisionTenant("positions-checkpoint-delta")
+        val other = schema.insertBranch(tenant.organisationId, "BR2")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        settle(tenant, DAY)
+        advanceWatermark(tenant, DAY.plusDays(1))
+        plant(tenant, other, DAY.plusDays(2), "CREDIT", "100.00")
+
+        assertCheckpointLeansOn(tenant, DAY)
+        assertEquals(0, tenantTotal(tenant).signum())
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+    }
+
+    @Test
+    fun `a delta that settles the checkpoint's own series lets the account go`() {
+        // The positive control for the two above: a series projected at +100 and then moved by
+        // -100 after the watermark is zero, so the delta must be added to the checkpoint's series
+        // of the same key and not counted as a series of its own.
+        val tenant = fx.provisionTenant("positions-delta-settles")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        settle(tenant, DAY)
+        advanceWatermark(tenant, DAY.plusDays(1))
+        plant(tenant, tenant.branchId, DAY.plusDays(2), "CREDIT", "100.00")
+
+        assertCheckpointLeansOn(tenant, DAY)
+        deactivate(tenant)
+
+        assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant))
+    }
+
+    // ---- helpers ------------------------------------------------------------------------------
+
+    private fun deactivate(tenant: JournalReversalFixture.Tenant) {
+        fx.inContext(tenant, MAKER) {
+            lifecycle.deactivate(
+                GlAccountTransitionCommand(
+                    tenant.organisationId,
+                    tenant.debitAccountId,
+                    MAKER,
+                    "Retired",
+                ),
+            )
+        }
+    }
+
+    private fun statusOf(tenant: JournalReversalFixture.Tenant) =
+        accounts.findById(tenant.organisationId, tenant.debitAccountId)?.status
+
+    /** The account's tenant-wide net, which is what the earlier rule compared with zero. */
+    private fun tenantTotal(tenant: JournalReversalFixture.Tenant): BigDecimal =
+        balances.signedBalanceAsOf(tenant.organisationId, tenant.debitAccountId, null, FAR)
+
+    /** Proves the scenario reads from the projection, so the checkpoint path is not vacuous. */
+    private fun assertCheckpointLeansOn(
+        tenant: JournalReversalFixture.Tenant,
+        day: LocalDate,
+    ) {
+        val reading =
+            balances.readingAsOf(tenant.organisationId, tenant.debitAccountId, null, FAR)
+        assertEquals(day, reading.checkpointDate, "the balance must come from a checkpoint")
+    }
+
+    /**
+     * One journal against the tenant's `1010` on [side], with the counter-leg on `2010`, in
+     * [branchId] (null is head office), dated [day], in [currency] as both the transaction and the
+     * functional currency of the journal.
+     */
+    @Suppress("LongParameterList")
+    private fun plant(
+        tenant: JournalReversalFixture.Tenant,
+        branchId: UUID?,
+        day: LocalDate,
+        side: String,
+        amount: String,
+        currency: String = "KES",
+        account: UUID = tenant.debitAccountId,
+    ) {
+        val money = BigDecimal(amount)
+        val fixtureTenant =
+            JournalSchemaFixture.Tenant(
+                organisationId = tenant.organisationId,
+                branchId = tenant.branchId,
+                fiscalPeriodId = tenant.periodId,
+                debitAccountId = account,
+                creditAccountId = tenant.creditAccountId,
+            )
+        val counter = if (side == "DEBIT") "CREDIT" else "DEBIT"
+        val journalId =
+            schema.insertJournalEntry(
+                fixtureTenant,
+                totalDebit = money,
+                totalCredit = money,
+                branchId = branchId,
+                businessDate = day,
+                postingDate = day,
+                currencyCode = currency,
+                functionalCurrencyCode = currency,
+            )
+        schema.insertJournalLine(
+            fixtureTenant,
+            journalId,
+            lineNumber = 1,
+            glAccountId = account,
+            direction = side,
+            amount = money,
+            postingDate = day,
+            branchId = branchId,
+            currencyCode = currency,
+            functionalCurrencyCode = currency,
+        )
+        schema.insertJournalLine(
+            fixtureTenant,
+            journalId,
+            lineNumber = 2,
+            glAccountId = tenant.creditAccountId,
+            direction = counter,
+            amount = money,
+            postingDate = day,
+            branchId = branchId,
+            currencyCode = currency,
+            functionalCurrencyCode = currency,
+        )
+    }
+
+    private fun settle(
+        tenant: JournalReversalFixture.Tenant,
+        day: LocalDate,
+    ) = projection.settleDay(tenant.organisationId, day)
+
+    /**
+     * Records and settles an unrelated journal on [day], so the projection's watermark moves past
+     * the day the scenario's positions were recorded on. The watermark's own business date is not
+     * treated as closed, so without this the reader would retreat its checkpoint behind the
+     * positions and read them from the journal, and the checkpoint path would go unexercised.
+     */
+    private fun advanceWatermark(
+        tenant: JournalReversalFixture.Tenant,
+        day: LocalDate,
+    ) {
+        val spare = schema.insertAccount(tenant.organisationId, "1900", "ASSET")
+        plant(tenant, tenant.branchId, day, "DEBIT", "1.00", account = spare)
+        settle(tenant, day)
+    }
+
+    private companion object {
+        val MAKER: UUID = JournalReversalFixture.MAKER
+
+        val DAY: LocalDate = LocalDate.of(2026, 8, 10)
+
+        /** Beyond any posting date: every line of the account. */
+        val FAR: LocalDate = LocalDate.of(9999, 12, 31)
+    }
+}
