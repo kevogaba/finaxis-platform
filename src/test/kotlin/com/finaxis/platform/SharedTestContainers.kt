@@ -89,8 +89,12 @@ object SharedTestContainers {
      * A test-only NOLOGIN role holding one thing, `SET` on `session_replication_role`, which
      * [APP_LOGIN_ROLE] may `SET ROLE` to but does not inherit (`INHERIT FALSE`). It lets the one
      * suite that must bypass a foreign key inside the application's own posting transaction do so
-     * explicitly, for a single statement, while the login role's own privileges stay exactly
-     * production's. No deployment has it.
+     * explicitly, for a single statement. What the login role **inherits** stays production's, but
+     * the role is not "exactly production's": through `SET ROLE` it can reach what production's
+     * login role cannot, disabling triggers and foreign keys for a session, so a test that
+     * proves a trigger or a key refuses the application must not `SET ROLE` first.
+     * `ApplicationRolePrivilegesTests` pins the login role's memberships to exactly [APP_ROLE]
+     * and this role, with this one non-inheriting. No deployment has it.
      */
     const val REPLICA_SWITCH_ROLE = "finaxis_test_replica_switch"
 

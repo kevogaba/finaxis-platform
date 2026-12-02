@@ -21,7 +21,7 @@ Two Kotlin constants objects name what the migration seeds:
   `RECONCILIATION`, `REPORTING`, `BREAK_GLASS`, `ALL`). This is the repository's first central
   permission-code constants object; foundation code still uses inline string literals.
 - `com.finaxis.platform.accounting.domain.AccountingAuditActions` — the audit action name each
-  privileged accounting operation will emit.
+  privileged accounting operation emits.
 
 What those audit rows may hold is a security boundary of its own (#366): `audit.view` is held by
 roles with no accounting permission (`IAM_ADMIN`, `PLATFORM_SUPPORT`), and `audit_event` is
@@ -31,8 +31,14 @@ an amount, so an `audit.view` holder without `journal.view` or `reconciliation.v
 an operation happened and which record it concerned, not what it said. See
 [audit logging](../architecture/audit-logging.md#accounting-audit-rows-366).
 
-Nothing enforces these codes yet, because the behaviour they gate does not exist yet. What ships
-with issue #34 is the vocabulary, the default bundles, and the tests that keep them honest.
+Every code except `accounting_report.export` is enforced: each accounting service checks its code
+through `AccountingPermissionGuard`, together with every view the catalogue pairs with it (ADR
+0030), before it reads or writes anything. `accounting_report.export` is seeded and held by the
+maker and the administrators, but no route or service checks it, because no accounting export
+route exists yet (ADR 0039 defers it with the ledger and sub-ledger exports). Issue #34 shipped the
+vocabulary, the default bundles and the tests that keep them honest ahead of the behaviour, and the
+phases after it wired each other code in. "Runtime Enforcement" below describes the check, not the
+call site of each code.
 
 ## Permission Catalogue
 
@@ -135,9 +141,9 @@ argued below; so is every code that survived a proposal to fold it.
   discrepancy is declared acceptable — and it belongs to a different person at a different risk
   level. **That only holds if a run cannot accept a break by itself**, and it used to be able to:
   the run command carried a caller-chosen tolerance, so a `reconciliation.run` holder could record
-  a `MATCHED` row for any difference (#362, SEC-01). It carries none now. The tolerance a run applies is
-  the deployment's (`finaxis.accounting.reconciliation-tolerance`, zero by default, never more than
-  1), a run that used it to accept a non-zero difference is audited `HIGH` and counted by
+  a `MATCHED` row for any difference (#362, SEC-01). It carries none now. The tolerance a run
+  applies is the deployment's (`finaxis.accounting.reconciliation-tolerance`, zero by default, never
+  more than 1), a run that used it to accept a non-zero difference is audited `HIGH` and counted by
   close-of-business readiness, and clearing a break is `reconciliation.resolve` alone. A scheduled
   run asks no actor and is recorded as the system, so a person holding `reconciliation.resolve` can
   resolve its break, which they could not if it were their own.
@@ -161,7 +167,7 @@ Two classifications are worth explaining:
   document that already exists into a queue.
 - **`accounting_report.export` is MEDIUM while `accounting_report.view` is LOW.** Viewing keeps
   financial data inside the platform's access controls and audit trail; exporting takes it out of
-  them.
+  them. Nothing checks it yet (no export route exists), so today it grants nothing.
 
 The 14 HIGH and CRITICAL codes each map to an `AccountingAuditActions` entry, and
 `HighRiskOperationAuditCoverageTests` fails if a HIGH/CRITICAL permission is ever added without
@@ -170,11 +176,13 @@ deciding how it is audited. Note that `posting_rule.update` maps to the action
 mutating the active one.
 
 The first 13 of those codes were seeded before the behaviour that emits their audit actions
-existed. That gap is
-tracked explicitly by the `pendingEnforcement` ratchet in `HighRiskOperationAuditCoverageTests`,
-which names each unwired action against the issue that will wire it (#38, #39, #43, #45, #46, #48,
-#35). The set can only shrink — the moment an action gains a real call site, the test fails until
-its entry is deleted — and it must reach empty before the accounting readiness gate (#54) passes.
+existed, and the `pendingEnforcement` ratchet in `HighRiskOperationAuditCoverageTests` named each
+unwired action against the issue that would wire it. That obligation is discharged: the map is empty
+and its ceiling, `MAXIMUM_PENDING_ENFORCEMENT`, is 0, so every HIGH/CRITICAL action has a real call
+site. Of the accounting codes, the ratchet covers only the 14 HIGH and CRITICAL ones (it spans every
+HIGH and CRITICAL code of the catalogue): `accounting_report.export` is MEDIUM, sits outside it, and
+is the one accounting code with no call site yet. The ratchet stays as a guard, and a new
+HIGH/CRITICAL code shipped ahead of its behaviour would have to name itself there again.
 
 ## Privileged Operations And Maker-Checker
 
@@ -267,16 +275,26 @@ waits on a re-close).
 
 **Refusals are audited.** A refused self-approval (reconciliation self-resolution included), a
 refused break-glass attempt (reopen, lock, prior-period posting) and a missing reason on period
-close, reopen and lock, GL deactivation and reversal each write a `DENIED` `audit_event` row through
-`AuditService.recordIndependently`, before the refusal is raised, so the rollback it causes does not
-take the row with it (COA-11). The row is built by `AccountingAuditCommands.denied`: the attempted
-act's own action, the record's id, the refusal's stable code (`refusalCode`) and, for a permission
-refusal, the missing code (`permissionCode`); never a reason or a detail sentence. Writing it is
-best effort: an actor with no `user_account` row cannot be recorded (`fk_audit_event_actor`), and an
-exhausted pool cannot open the `REQUIRES_NEW` transaction (`CannotCreateTransactionException`);
-neither may turn the refusal into a 500, and each is logged at `ERROR` with the exception's class
-name and the refusal code only. The system-actor sentinels have no `user_account` row and need none:
-their rows are `SYSTEM` rows with no `actor_user_id`.
+close, reopen and lock, GL deactivation, reversal and the daily-balance rebuild each write a
+`DENIED` `audit_event` row through `AuditService.recordIndependently`, before the refusal is raised,
+so the rollback it causes does not take the row with it (COA-11). The row is built by
+`AccountingAuditCommands.denied`: the attempted act's own action, the record's id, the refusal's
+stable code (`refusalCode`) and, for a permission refusal, the missing code (`permissionCode`);
+never a reason or a detail sentence. Writing it is best effort: an actor with no `user_account` row
+cannot be recorded (`fk_audit_event_actor`), and an exhausted pool cannot open the `REQUIRES_NEW`
+transaction (`CannotCreateTransactionException`); neither may turn the refusal into a 500, and each
+is logged at `ERROR` with the exception's class name and the refusal code only. The
+system-actor sentinels have no `user_account` row and need none: their rows are `SYSTEM` rows
+with no `actor_user_id`.
+
+**A missing reason is audited on those six acts only** (period close, reopen and lock, GL
+deactivation, reversal and the daily-balance rebuild: `AccountingControls.requireReason`). The other
+reason checks are plain validation refusals that name the failure and write no audit row: GL account
+reject (`accounting.gl_account_reason_required`), manual-journal reject
+(`accounting.manual_journal_reason_required`, which a blank draft title or narrative raises too),
+posting-rule version reject, cancel and retire (`accounting.posting_rule_reason_required`) and
+reconciliation resolve (`accounting.reconciliation_reason_required`). A new reason check chooses
+between the two deliberately.
 
 **Period close is single-actor, with a mandatory reason; reopen and lock are the two-actor acts**
 (Q4, an accepted and recorded deferral). A close is reversible by a
@@ -524,8 +542,12 @@ checks only that `principal.organisationId == resourceRef.organisationId`;
 `ResourceRef.branchId`, `ResourceRef.warehouseId` and `ResourceRef.ownerId` are carried but never
 read. Accounting will need real branch-scoped resource checks — a branch trial balance, a
 branch-scoped manual journal — so a principal scoped to one branch cannot act on another branch's
-ledger merely by holding the code at tenant scope. That work is tracked as issue #52 and was
-deliberately left out of #34, which changes no enforcement code at all.
+ledger merely by holding the code at tenant scope. #34 changed no enforcement code. Since then
+`requirePermissionWithViews` reads real branch visibility and the tenant lookup's
+`branchBelongsTo` validates a branch against its organisation, but no accounting service calls
+`AccountingPermissionGuard.requireBranchPermission` yet and no issue's acceptance criteria name it
+(an earlier version of this paragraph pointed at #52, whose text has no such item): the first
+branch-scoped route must add the check and its test.
 
 ## Tests
 
@@ -536,9 +558,9 @@ deliberately left out of #34, which changes no enforcement code at all.
 | `FiscalPeriodLockPermissionMigrationTests` | `V41` seeds `fiscal_period.lock` once with its kind, scope and view, grants it to every seeded administrator and to nobody else (a seeded `ACCOUNTING_APPROVER` holding close stays without it), and is idempotent |
 | `ChartOfAccountsSeparationOfDutiesIntegrationTests`, `FiscalPeriodSeparationOfDutiesIntegrationTests` | The #364 controls: author-only drafts, author and submitter refused, fail-closed approval, sentinel refusals, the mandatory close reason, the lock code (and the default checker refused it), the closer refused under the lock against a concurrent re-close, and the `DENIED` rows |
 | `AccountingCallerContextRuleTests` | Accounting inbound adapters build commands only from the ambient context (proved to bite on a fixture), and every state-changing accounting service depends on the reconciliation |
-| `HighRiskOperationAuditCoverageTests` | Every HIGH/CRITICAL catalogue code maps to an audited action, every mapped action is reachable from production, and the `pendingEnforcement` ratchet still names only actions with no real call site |
+| `HighRiskOperationAuditCoverageTests` | Every HIGH/CRITICAL catalogue code maps to an audited action, every mapped action is reachable from production, and the `pendingEnforcement` ratchet is empty (ceiling 0), so every mapped HIGH/CRITICAL action has a call site (`accounting_report.export` is MEDIUM and outside the map) |
 | `AccountingMutationViewCouplingIntegrationTests` | An accounting mutation without its view is refused with the view named, the mutation code is named first, nothing is written, a branch-scoped check needs the view at that branch, and a break-glass code is held to the same rule |
-| `FoundationSeedDataTests` | The exact 81-code catalogue, no duplicates, `local-admin` holding every `ACTIVE` tenant-scope code, and the exact `PLATFORM_SUPPORT` set |
+| `FoundationSeedDataTests` | The exact 87-code catalogue, no duplicates, `local-admin` holding every `ACTIVE` tenant-scope code, and the exact `PLATFORM_SUPPORT` set |
 
 The migration also enforces its own invariants in `DO $$` blocks — pre-conditions (the two platform
 roles are `ACTIVE`, the `V3` bootstrap role is `ACTIVE`, `PLATFORM_SUPER_ADMIN` is not already

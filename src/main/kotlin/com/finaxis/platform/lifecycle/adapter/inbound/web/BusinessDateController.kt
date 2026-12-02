@@ -152,8 +152,11 @@ class BusinessDateController(
         description =
             "Reports BLOCKING and ADVISORY checks for starting close-of-business on the " +
                 "current business date: the business date and organisation state, manual " +
-                "journals awaiting approval or still in draft, and control accounts whose " +
-                "latest reconciliation run is a break. A point-in-time snapshot and advice " +
+                "journals awaiting approval or still in draft, control accounts whose latest " +
+                "reconciliation run in any scope is a break or passed only within a tolerance, " +
+                "and, for a tenant with a fiscal calendar, whether a fiscal period is open for " +
+                "the day after the business date (next_business_date_period_open, BLOCKING). " +
+                "A point-in-time snapshot and advice " +
                 "only: `cob/start` does not consult it. Needs `cob.start` and the " +
                 "`business_date.view` it implies. Not paginated: it is one object.",
     )

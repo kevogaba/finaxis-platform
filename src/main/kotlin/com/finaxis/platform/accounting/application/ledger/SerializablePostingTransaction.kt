@@ -7,8 +7,10 @@ import org.springframework.transaction.annotation.Transactional
 /**
  * Opens the one transaction every accounting write path commits in, at `SERIALIZABLE`.
  *
- * This is the **only** declaration of a non-default isolation level on any accounting write path,
- * and an ArchUnit rule keeps it that way rather than leaving it to review. The obvious
+ * This is the **only** declaration of `SERIALIZABLE` anywhere in the accounting module, and an
+ * ArchUnit rule (`AccountingBoundaryRuleTests`, "SERIALIZABLE is declared on exactly one
+ * accounting method") keeps it that way rather than leaving it to review. Reads and the
+ * reconciliation proof declare `REPEATABLE_READ`, a different promise. The obvious
  * alternative - annotating each method that today opens a transaction, reversal and manual-journal
  * approval and whatever a product module writes next - is three places to drift, and all three
  * become *joiners* the moment an outer boundary such as the idempotency executor opens the

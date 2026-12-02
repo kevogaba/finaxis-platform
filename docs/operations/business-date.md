@@ -102,6 +102,13 @@ this module reads no accounting table. A tenant with no accounting data and no f
 `ready` with every check `PASS`. There is no check for pending posting requests (none is ever
 committed `PENDING`), nor for background jobs or the audit stream (no signal exists).
 
+One race is accepted and not closed by the pending-journals check: submitting a manual journal
+takes no fiscal-period lock, so a journal submitted after the readiness count, or after a period
+close read its own, can be left pending against a period that has since closed. Its approval is
+then refused with `accounting.fiscal_period_closed`; the fix is to reopen the period (break-glass,
+two actors) or to reject the draft back to `DRAFT` so its author can re-date it into an open
+period. See ADR 0022 ("One race is left and accepted") and ADR 0038.
+
 Making `StartCob` refuse a not-ready tenant is a separate decision (ADR 0038, "Later:
 enforcement"): it would need the count read under the same lock, an audited override and a rule for
 `CompleteCob`.
@@ -129,10 +136,10 @@ JobRunr job `business-date-auto-advance` (`BusinessDateAutoAdvanceJob`, cron
    transaction, under the lock every writer of it takes, so an opt-out stops the very next day),
    the organisation is no longer `ACTIVE`, the date is not `OPEN` (a close-of-business is under
    way or done), someone moved the date first, a **BLOCKING** close-of-business readiness check
-   fails (a manual journal pending approval, above), **no `OPEN` fiscal period covers the day it
-   would arrive at** (#363, below), the lock wait expires (the retryable `409` above), or anything
-   else fails (logged as a `WARN` naming the exception class, never its message). One
-   organisation's failure never stops another's.
+   fails (a manual journal pending approval, above), for a tenant that has a fiscal calendar **no
+   `OPEN` fiscal period covers the day it would arrive at** (#363, below), the lock wait expires
+   (the retryable `409` above), or anything else fails (logged as a `WARN` naming the exception
+   class, never its message). One organisation's failure never stops another's.
 
 Each day advanced writes exactly what a manual advance writes: the `business_date` row, an
 `ADVANCED` history row, a `business_date.advance` audit row, the `BusinessDateAdvanced` outbox event

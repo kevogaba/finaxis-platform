@@ -42,8 +42,8 @@ already stored, not about new state:
    | `organisation_active` | `BLOCKING` | the organisation is not `ACTIVE` |
    | `manual_journals_pending_approval` | `BLOCKING` | any manual journal is `PENDING_APPROVAL` (`count`) |
    | `manual_journals_draft` | `ADVISORY` | any manual journal is `DRAFT` (`count`) |
-   | `reconciliation_breaks` | `ADVISORY` | a control account's **latest** run is a `BREAK` (`count`) |
-   | `reconciliation_tolerance_matches` | `ADVISORY` | a control account's **latest** run is a `MATCHED` whose balances differ, so a tolerance made it pass (`count`) |
+   | `reconciliation_breaks` | `ADVISORY` | a control account's **latest run in any scope** is a `BREAK` (`count`) |
+   | `reconciliation_tolerance_matches` | `ADVISORY` | a control account's **latest run in any scope** is a `MATCHED` whose balances differ, so a tolerance made it pass (`count`) |
    | `next_business_date_period_open` | `BLOCKING` | a tenant **with a fiscal calendar** has no `OPEN` fiscal period covering the day after the business date (missing, `FUTURE`, or closed): the next advance would leave every current-dated posting refused. A tenant with **no fiscal year at all** passes, with a detail saying the calendar is not in use (#363) |
 
    The pending journals block because they are the one open item that changes the ledger once

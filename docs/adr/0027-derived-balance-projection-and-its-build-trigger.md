@@ -263,8 +263,11 @@ the tenant-wide read behind the trial balance and the statements (BAL-03). It us
 twice, kept identical by a comment, and the bulk copy had no test for the hazards it exists to
 prevent. `LedgerBalanceSnapshotIntegrationTests` now runs the same scenarios through both reads and
 ties both to a sum taken straight off `journal_line`, and `CheckpointRuleOnceRuleTests` fails the
-build if another class reads the journal-side half of the rule (the projection proof's own frontier
-is the one other reader, for a different question).
+build if another class calls the journal-side read the rule takes (the projection proof's own
+frontier is the one other caller, for a different question). That is all the rule guarantees: it
+sees another *caller*, not a second *implementation*. A copy of the rule written as inline SQL, as
+the bulk read's was, would not trip it; the oracle tests above are the defence against that, and
+they are why they run both reads against one expected sum.
 
 **The assumption this states.** A journal recorded more than `trailingDays` business days behind
 the watermark is invisible to the build and to the guard alike. A posting transaction is assumed not

@@ -40,7 +40,7 @@ migration.
 Organisation approval creates these organisation-local system roles from the catalogue (in code,
 not in a migration):
 
-- `TENANT_ADMIN`: **every `ACTIVE` permission whose `grant_scope` is `TENANT`** (69 today): the
+- `TENANT_ADMIN`: **every `ACTIVE` permission whose `grant_scope` is `TENANT`**: the
   foundation, audit, settings and business-date codes and every accounting code, maker and checker
   alike, including the three break-glass codes `fiscal_period.reopen`, `fiscal_period.lock` (`V41`)
   and `journal.post_prior_period`. It is **derived from the catalogue, not listed**: approval reads

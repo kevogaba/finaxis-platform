@@ -5,7 +5,9 @@ import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.zaxxer.hikari.HikariDataSource
 import org.junit.jupiter.api.Test
+import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
 import org.springframework.boot.jdbc.DataSourceBuilder
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -84,6 +86,9 @@ class DatabaseApplicationRoleCheckIntegrationTests(
         // Production sets spring.flyway.user and no URL, so Spring Boot derives Flyway's
         // connection from the pool. The pool puts platform_runtime first on its search_path;
         // Flyway must not, or its history table and every migration would land there.
+        //
+        // This proves the derivation helper alone (what `FlywayAutoConfiguration` calls); the next
+        // test proves it end to end, through the auto-configuration, against a real database.
         val pool = HikariDataSource()
         pool.jdbcUrl = "jdbc:postgresql://localhost:5432/platform"
         pool.addDataSourceProperty("currentSchema", "platform_runtime,public")
@@ -100,6 +105,49 @@ class DatabaseApplicationRoleCheckIntegrationTests(
         )
         assertFalse("currentSchema" in derived.url.orEmpty())
         pool.close()
+    }
+
+    @Test
+    fun `Flyway under the production properties migrates into public, not the pool's schema`() {
+        // The shape production has: a pool whose search_path leads with platform_runtime (which
+        // exists once V42 has run, so it must here, or a leaked path would fall through to
+        // public and the test could not tell), and Flyway configured by a user alone. The probe
+        // migration creates one table unqualified: the schema it lands in is the schema Flyway's
+        // connection resolved, and so is its history table's.
+        val scratch = SharedTestContainers.newDatabase()
+        val pool = HikariDataSource()
+        try {
+            scratch.ownerDsl.execute("CREATE SCHEMA platform_runtime")
+            pool.jdbcUrl = scratch.jdbcUrl
+            pool.username = scratch.username
+            pool.password = scratch.password
+            pool.addDataSourceProperty("currentSchema", "platform_runtime,public")
+            val (owner, ownerPassword) = SharedTestContainers.superuser
+
+            ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(FlywayAutoConfiguration::class.java))
+                .withBean(DataSource::class.java, { DelegatingDataSource(pool) })
+                .withPropertyValues(
+                    "spring.flyway.user=$owner",
+                    "spring.flyway.password=$ownerPassword",
+                    "spring.flyway.locations=classpath:db/flyway-search-path-probe",
+                ).run { context -> assertNull(context.startupFailure) }
+
+            val schemaOf =
+                scratch.ownerDsl
+                    .fetch(
+                        "SELECT table_name, table_schema FROM information_schema.tables " +
+                            "WHERE table_name IN ('search_path_probe', 'flyway_schema_history')",
+                    ).associate { it.get(0, String::class.java) to it.get(1, String::class.java) }
+            assertEquals(
+                mapOf("search_path_probe" to "public", "flyway_schema_history" to "public"),
+                schemaOf,
+                "Flyway's connection must not inherit the pool's search_path",
+            )
+        } finally {
+            pool.close()
+            scratch.close()
+        }
     }
 
     private fun contextOn(source: DataSource) =

@@ -51,6 +51,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
     private val accounts: GlAccountStore,
     private val projection: DailyBalanceProjectionService,
     private val balances: LedgerBalanceQuery,
+    private val properties: AccountingProperties,
     private val dsl: DSLContext,
     engine: PostingEngine,
     postings: PostingTransactionBoundary,
@@ -175,7 +176,42 @@ class GlAccountDeactivationPositionsIntegrationTests(
         assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant))
     }
 
+    @Test
+    fun `a series projected at zero and moved since is open`() {
+        // The checkpoint's row for the series is there and closes at zero (+100 and -100 on the
+        // same day), so a reader that treated "zero in the checkpoint" as "nothing to add" would
+        // drop the delta of the same key: the only scenario the two above leave unpinned, since
+        // theirs project a non-zero closing or a key the checkpoint does not hold at all.
+        val tenant = fx.provisionTenant("positions-zero-then-delta")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        plant(tenant, tenant.branchId, DAY, "CREDIT", "100.00")
+        settle(tenant, DAY)
+        advanceWatermark(tenant, DAY.plusDays(1))
+        plant(tenant, tenant.branchId, DAY.plusDays(2), "DEBIT", "30.00")
+
+        assertCheckpointLeansOn(tenant, DAY, projectedSeries = 0)
+        assertEquals(1, zeroClosingRows(tenant, DAY), "the series must be projected, at zero")
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+        assertTrue("1 " in refusal.safeDetail, "one series carries it: ${refusal.safeDetail}")
+    }
+
     // ---- helpers ------------------------------------------------------------------------------
+
+    /** The projection rows of the account on [day] that close at exactly zero. */
+    private fun zeroClosingRows(
+        tenant: JournalReversalFixture.Tenant,
+        day: LocalDate,
+    ): Int? =
+        dsl
+            .fetchOne(
+                "SELECT count(*) FROM gl_account_daily_balance WHERE organisation_id = ? " +
+                    "AND gl_account_id = ? AND posting_date = ? AND closing_signed_functional = 0",
+                tenant.organisationId,
+                tenant.debitAccountId,
+                day,
+            )?.get(0, Int::class.java)
 
     private fun deactivate(tenant: JournalReversalFixture.Tenant) {
         fx.inContext(tenant, MAKER) {
@@ -296,17 +332,18 @@ class GlAccountDeactivationPositionsIntegrationTests(
      * Records and settles an unrelated journal on [day] and another on each of the following
      * trailing days, so the projection's watermark moves past the day the scenario's positions were
      * recorded on **and** the as-of read's guard, which starts where the build's re-scan starts
-     * (the watermark less the trailing days), starts after it too. Without this the reader would
-     * retreat its checkpoint behind the positions and read them from the journal, and the
-     * checkpoint path would go unexercised. The earliest spare journal is what the reader then
-     * distrusts, so the checkpoint lands on the day before [day].
+     * (the watermark less the trailing days, the injected `dailyBalanceTrailingDays`, so a run
+     * configured with a wider window still plants enough days), starts after it too. Without this
+     * the reader would retreat its checkpoint behind the positions and read them from the journal,
+     * and the checkpoint path would go unexercised. The earliest spare journal is what the reader
+     * then distrusts, so the checkpoint lands on the day before [day].
      */
     private fun advanceWatermark(
         tenant: JournalReversalFixture.Tenant,
         day: LocalDate,
     ) {
         val spare = schema.insertAccount(tenant.organisationId, "1900", "ASSET")
-        (0..AccountingProperties.DEFAULT_DAILY_BALANCE_TRAILING_DAYS).forEach { offset ->
+        (0..properties.dailyBalanceTrailingDays).forEach { offset ->
             val spareDay = day.plusDays(offset.toLong())
             plant(tenant, tenant.branchId, spareDay, "DEBIT", "1.00", account = spare)
             settle(tenant, spareDay)

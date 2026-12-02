@@ -312,12 +312,13 @@ class GlAccountLifecycleIntegrationTests(
     }
 
     @Test
-    fun `a concurrent transition on the same account loses instead of overwriting`() {
-        // The compare-and-set on the observed status. An earlier revision read the account, copied
-        // it with a new status and wrote the whole row, so two approvals of one account both
-        // succeeded and the later simply overwrote the earlier - with two APPROVE rows in the
-        // transition log for one approval.
-        val organisationId = organisation("concurrent")
+    fun `a second approval of an already approved account is refused and logs nothing`() {
+        // Sequential, and named for what it proves. This test used to be called "a concurrent
+        // transition ... loses instead of overwriting" and was not concurrent: the second call is
+        // stopped at the legality check, before any write, so it passed with the status
+        // compare-and-set deleted (COA-06). The overlapping case, and the compare-and-set on its
+        // own, are in `GlAccountTransitionRaceIntegrationTests`.
+        val organisationId = organisation("second-approval")
         val account = draft(organisationId, "1010")
         withRequestContext { lifecycle.submit(command(organisationId, account.id, MAKER)) }
 

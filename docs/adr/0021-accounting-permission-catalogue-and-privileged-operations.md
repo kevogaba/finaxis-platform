@@ -90,8 +90,11 @@ pick up later codes.
 scope) —
 `gl_account.view`/`.create`/`.update`/`.submit`/`.approve`/`.deactivate`, `fiscal_period.view`,
 `fiscal_period.open`, `posting_rule.view`, `accounting_report.view` — so a fresh deployment can
-build a chart of accounts and open a period without anyone holding operational or break-glass
-rights. `gl_account.approve` is included because `V4` already seeded a second bootstrap actor,
+build a chart of accounts and open a period. As seeded by `V5` that left everyone without
+operational or break-glass rights; `V23` then gave the role every tenant-scope code, so today the
+bootstrap administrator does hold them (the owner's rule that an administrator holds everything in
+its scope, which the demo identities' rotation in `production-hardening.md` answers).
+`gl_account.approve` is included because `V4` already seeded a second bootstrap actor,
 `local.checker`, holding the same role; with approval granted, the maker-checker chart-of-accounts
 flow is exercisable out of the box with two distinct actors, which is precisely the gap `V4`
 existed to close.
@@ -134,28 +137,40 @@ The accounting authorization vocabulary is now settled and reviewable as a whole
 behaviour rather than codes. `FoundationSeedDataTests` pins the catalogue at exactly 80 codes, so
 any later addition is a deliberate, reviewed change.
 
-The honest cost: the 13 HIGH and CRITICAL accounting codes are seeded before the behaviour that
-audits them exists. `HighRiskOperationAuditCoverageTests` previously guaranteed that every
-HIGH/CRITICAL permission maps to an audit action *with a real production call site*; a constants
-file naming an action now satisfies its text match without anything emitting it. Rather than let
-that weakening pass silently, the test carries a `pendingEnforcement` ratchet naming each unwired
-action against the issue that will wire it — `gl_account.approve` and `gl_account.deactivate`
-(#38); `fiscal_period.open`, `fiscal_period.close` and `fiscal_period.reopen` (#39);
-`journal.create_manual` and `journal.approve` (#48); `journal.reverse` (#43);
-`journal.post_prior_period` (#35); `posting_rule.create`, `posting_rule.create_version` and
-`posting_rule.approve` (#45); `reconciliation.resolve` (#46). The set can only shrink: the moment
-an action gains a real call site the test fails until its entry is deleted, and it must reach empty
-before the accounting readiness gate (#54) passes. This is a deliberate, temporary, self-closing
-weakening of an existing guard. It is stated plainly here rather than presented as no weakening at
-all.
+The honest cost: the 13 HIGH and CRITICAL accounting codes seeded here (14 since `V41` added
+`fiscal_period.lock`) are seeded before the behaviour that audits them exists.
+`HighRiskOperationAuditCoverageTests` previously guaranteed that every HIGH/CRITICAL permission maps
+to an audit action *with a real production call site*; a constants file naming an action now
+satisfies its text match without anything emitting it. Rather than let that weakening pass silently,
+the test carries a `pendingEnforcement` ratchet naming each unwired action against the issue that
+will wire it — `gl_account.approve` and `gl_account.deactivate` (#38); `fiscal_period.open`,
+`fiscal_period.close` and `fiscal_period.reopen` (#39); `journal.create_manual` and
+`journal.approve` (#48); `journal.reverse` (#43); `journal.post_prior_period` (#35);
+`posting_rule.create`, `posting_rule.create_version` and `posting_rule.approve` (#45);
+`reconciliation.resolve` (#46). The set can only shrink: the moment an action gains a real call site
+the test fails until its entry is deleted, and it must reach empty before the accounting readiness
+gate (#54) passes. This is a deliberate, temporary, self-closing weakening of an existing guard. It
+is stated plainly here rather than presented as no weakening at all.
+
+**Discharged.** Every entry has since been wired: `pendingEnforcement` is empty and
+`MAXIMUM_PENDING_ENFORCEMENT` is 0, so the paragraph above describes a state the accounting phases
+passed through, not the present one. Of the accounting codes, the ratchet covers only the 14 HIGH
+and CRITICAL ones (it spans every HIGH and CRITICAL code of the catalogue); the MEDIUM
+`accounting_report.export` is outside it and is still checked by no route or service, since no
+accounting export route exists (ADR 0039).
 
 A second gap is recorded rather than fixed. `AuthorizationService.can(principal, code, resourceRef)`
 checks only that the principal's organisation equals the resource's organisation;
 `ResourceRef.branchId`, `ResourceRef.warehouseId` and `ResourceRef.ownerId` are carried and never
 read. Accounting will need genuine branch-scoped resource checks — a branch trial balance, a
 branch-scoped manual journal — so that a principal scoped to one branch cannot act on another
-branch's ledger merely by holding the code at tenant scope. That is a follow-up tracked as issue
-#52, deliberately not changed in #34, which alters no enforcement code at all.
+branch's ledger merely by holding the code at tenant scope. #34 deliberately changed no
+enforcement code. The gap has narrowed since: `AuthorizationService.requirePermissionWithViews`
+reads real branch visibility, and `AccountingTenantLookup.branchBelongsTo` validates a branch
+against its organisation. What remains is that no accounting service calls
+`AccountingPermissionGuard.requireBranchPermission` yet, and no issue's acceptance criteria name
+it (the earlier pointer to #52 was never in that issue's text): the first branch-scoped route
+must add the check and its test.
 
 Because the bundles are conveniences rather than a security boundary, a tenant that wants a
 stricter posture than `TENANT_ADMIN`'s must build it: `TENANT_ADMIN` holds `role.assign_permission`

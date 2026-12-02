@@ -2,8 +2,10 @@
 
 > Accounting is decided once, before any table exists. This document is the canonical design
 > record for the Finaxis ledger: money, dates, the ledger model, the invariants, the posting
-> lifecycle and the query patterns. It creates no schema and no code. Later issues implement it
-> rather than re-derive it.
+> lifecycle and the query patterns. It was written before any table existed and creates no schema
+> and no code itself; the issues that followed implemented it, and the sections that describe
+> shipped behaviour (the journal append guard, the daily-balance projection, the reports) say so.
+> Implementations follow it rather than re-derive it.
 
 Sources verified on: 2026-08-31.
 
@@ -405,7 +407,7 @@ sequenceDiagram
     P->>P: Validate and mutate its own state
     P->>A: PostFinancialFactsCommand (source ref, business date, branch, money)
     A->>A: Claim posting_request.source_reference (idempotency)
-    A->>R: Resolve the version effective on business_date
+    A->>R: Resolve the version effective on the posting date
     R-->>A: Legs, accounts, amounts, is_residual
     A->>A: Round HALF_EVEN, assign residue, convert to functional
     A->>L: Allocate entry_number, insert journal_entry + journal_line
@@ -419,7 +421,7 @@ Step by step, with the decision each step embodies:
 1. **The product module validates and mutates its own state.** It knows what a deposit means; it
    does not know which GL accounts move (`INV-11`).
 2. **It calls the accounting public API** with posting intent: `source_module`,
-   `source_reference`, the `posting_date` read from the `posting_date` table, `branch_id`,
+   `source_reference`, the posting date (defaulting to the tenant's `business_date`), `branch_id`,
    `transaction_date`, optional `value_date`, currency and amount, and the fact type. It does not
    pass GL accounts and it does not pass debits and credits.
 3. **Accounting claims idempotency first.** The `posting_request` insert is an
@@ -441,19 +443,18 @@ Step by step, with the decision each step embodies:
    The fingerprint compared here is computed from the caller's own inputs - the source triple, the
    event, the entry type, the branch, the correction and reversal lineage, the dates **as the
    caller asserted them** (each absent when omitted, so a retry that names no dates still matches
-   after the business date has advanced; #357), the functional currency, the product class selector and the caller's asserted financial facts (each
-   amount settled to storage scale before hashing) - never from the legs steps 4-5 resolve. The
-   product class and financial facts are what still give this fingerprint selector- and
-   amount-level discrimination without depending on rule resolution: they are the inputs of step 2,
-   known before any rule ever runs. That is what makes claiming idempotency come genuinely *first*:
-   nothing about the claim,
-   including telling a retry from a conflict, depends on resolving a rule or reading an account.
-   Steps 4 through 7 below therefore run only when the claim is genuinely new; a request that
-   replays an already-posted one returns
-   from step 3 alone and never reaches them, which is what lets a retry succeed even when the
-   fiscal period has since closed, an account has since been deactivated, the posting rule has
-   since changed (issue #89, ADR 0023), the business date has since advanced, or close-of-business
-   has since started (#357: the open-day gate is asked only of a new posting, after the claim).
+   after the business date has advanced; #357), the functional currency, the product class selector
+   and the caller's asserted financial facts (each amount settled to storage scale before hashing) -
+   never from the legs steps 4-5 resolve. The product class and financial facts are what still give
+   this fingerprint selector- and amount-level discrimination without depending on rule resolution:
+   they are the inputs of step 2, known before any rule ever runs. That is what makes claiming
+   idempotency come genuinely *first*: nothing about the claim, including telling a retry from a
+   conflict, depends on resolving a rule or reading an account. Steps 4 through 7 below therefore
+   run only when the claim is genuinely new; a request that replays an already-posted one returns
+   from step 3 alone and never reaches them, which is what lets a retry succeed even when the fiscal
+   period has since closed, an account has since been deactivated, the posting rule has since
+   changed (issue #89, ADR 0023), the business date has since advanced, or close-of-business has
+   since started (#357: the open-day gate is asked only of a new posting, after the claim).
 
    A correction names the request it replaces; a second replacement of the same request is
    refused as `accounting.correction_already_replaced`, sequentially or when two race, while the
@@ -530,6 +531,29 @@ A reversal is a **new journal**, never a mutation.
 - The original row is never touched. "Has this been reversed?" is derived by looking for a
   reversal, and a partial unique index on `(organisation_id, reverses_journal_entry_id)` both
   enforces at most one reversal per journal and serves that lookup.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Accountant or product module
+    participant V as JournalReversalService
+    participant K as Advisory lock on the original
+    participant J as Ledger tables
+    participant E as PostingEngine
+
+    C->>V: ReversePostingCommand (original journal, reason, optional date)
+    V->>V: Reconcile context, check journal.reverse, require a reason
+    V->>K: pg_advisory_xact_lock(original id)
+    V->>J: Read the original and its lines (not a reversal, not yet reversed)
+    V->>V: Refuse the original's makers, a date before the original, a branch mismatch
+    V->>E: post(entry_type REVERSAL, reverses = original, mirrored legs)
+    E->>J: Claim the posting_request under source_module accounting
+    E->>J: Insert journal_entry + journal_line, flipped direction, same amounts
+    E-->>V: PostingReceipt
+    V->>J: Audit journal.reverse
+    V-->>C: PostingReceipt
+    Note over C,J: The original is never touched. A second reversal finds the lock, then the<br/>reversal row, and is refused by name as already reversed
+```
 
 **Never negative amounts.** Negative-amount storno makes turnover reporting wrong: a reversed
 1,000 debit must appear as 1,000 of debit turnover *and* 1,000 of credit turnover, not as zero

@@ -87,6 +87,77 @@ class ApplicationRolePrivilegesTests(
     }
 
     @Test
+    fun `the login role is a member of the application role and the test-only replica switch`() {
+        // The two memberships and nothing else: a third would be a privilege this suite runs with
+        // and production does not. The replica switch is the test suite's alone (no deployment
+        // has it) and does not inherit, so it widens nothing until a fixture asks for it.
+        val memberships =
+            dsl
+                .fetch(
+                    "SELECT pg_get_userbyid(roleid) AS role, inherit_option, set_option " +
+                        "FROM pg_auth_members WHERE member = (SELECT oid FROM pg_roles " +
+                        "WHERE rolname = current_user) ORDER BY 1",
+                ).associate { row ->
+                    row.get("role", String::class.java) to
+                        (
+                            row.get("inherit_option", Boolean::class.java) to
+                                row.get("set_option", Boolean::class.java)
+                        )
+                }
+
+        assertEquals(
+            mapOf(
+                SharedTestContainers.APP_ROLE to (true to true),
+                SharedTestContainers.REPLICA_SWITCH_ROLE to (false to true),
+            ).toSortedMap(),
+            memberships.toSortedMap(),
+            "the application role (inherited) and the test-only replica switch (SET ROLE only)",
+        )
+    }
+
+    @Test
+    fun `column-level update grants exist on the two tables that need them and nowhere else`() {
+        // has_column_privilege also answers true for a table-level UPDATE, so the catalogue's own
+        // column ACLs are read directly: any other table with one is a grant the table map above
+        // cannot see, gl_account's included, whose table-level UPDATE hides a column grant.
+        val withColumnAcl =
+            dsl
+                .fetch(
+                    "SELECT DISTINCT c.relname FROM pg_attribute a " +
+                        "JOIN pg_class c ON c.oid = a.attrelid " +
+                        "JOIN pg_namespace n ON n.oid = c.relnamespace " +
+                        "WHERE n.nspname = 'public' AND a.attnum > 0 AND NOT a.attisdropped " +
+                        "AND a.attacl IS NOT NULL ORDER BY 1",
+                ).map { it.get(0, String::class.java) }
+                .toSet()
+
+        assertEquals(
+            setOf("posting_request", "control_account_reconciliation_run"),
+            withColumnAcl,
+        )
+    }
+
+    @Test
+    fun `append-only tables have no update privilege on any column`() {
+        // Table-level UPDATE is absent from EXPECTED for these; this closes the other door, a
+        // column-level grant, which a later migration could add without touching the table map.
+        // has_column_privilege is true on a table-level grant as well, so an empty set proves both.
+        val updatable =
+            APPEND_ONLY_TABLES.associateWith { table ->
+                dsl
+                    .fetch(
+                        "SELECT column_name FROM information_schema.columns " +
+                            "WHERE table_schema = 'public' AND table_name = ? " +
+                            "AND has_column_privilege(current_user, " +
+                            "format('public.%I', table_name), column_name, 'UPDATE')",
+                        table,
+                    ).map { it.get(0, String::class.java) }
+            }
+
+        assertEquals(APPEND_ONLY_TABLES.associateWith { emptyList<String>() }, updatable)
+    }
+
+    @Test
     fun `posting_request and the reconciliation run are updatable on their state columns only`() {
         COLUMN_UPDATES.forEach { (table, expected) ->
             val updatable =
@@ -273,6 +344,18 @@ class ApplicationRolePrivilegesTests(
                     ),
                 "journal_entry" to emptySet(),
                 "journal_line" to emptySet(),
+            )
+
+        /** Every table the application may only append to or delete from, never `UPDATE`. */
+        val APPEND_ONLY_TABLES =
+            listOf(
+                "gl_account_transition_log",
+                "fiscal_period_transition_log",
+                "posting_rule_version_transition_log",
+                "manual_journal_transition_log",
+                "journal_entry",
+                "journal_line",
+                "audit_event",
             )
 
         val STARTER_PREFIXES = listOf("jobrunr_", "outbox_", "event_publication")

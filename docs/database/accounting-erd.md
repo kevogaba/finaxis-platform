@@ -312,9 +312,10 @@ The same reasoning extends to the `CLOSED` → `LOCKED` transition. Locking is a
 code, **`fiscal_period.lock`** (`V41`, #364; reference data, no schema), checked through the
 no-exemption break-glass path, with a mandatory reason, and subject to the same different-actor rule
 against the latest close row, so one principal cannot both close a period and irreversibly finalise
-it, and a system actor cannot finalise one at all. Until `V41` the lock reused `fiscal_period.close`,
-which the default non-admin `ACCOUNTING_APPROVER` holds; the dedicated code is what lets a role close
-periods without being able to finalise them, and it is in no non-admin default bundle.
+it, and a system actor cannot finalise one at all. Until `V41` the lock reused
+`fiscal_period.close`, which the default non-admin `ACCOUNTING_APPROVER` holds; the dedicated code
+is what lets a role close periods without being able to finalise them, and it is in no non-admin
+default bundle.
 
 ### The functional-currency freeze is not enforceable by issue #36
 
@@ -474,9 +475,10 @@ range; the status says how the version's window came to be closed, not whether i
 the dates it covers. That is what lets a prior-period correction re-post under the version that was
 in force on its posting date.
 
-No approval or retirement changes which version answers a date that has already happened. The
-business date stays governed by the version in force on it, and an approval that would change an
-earlier date is refused with `POSTING_RULE_WINDOW_INVALID`:
+No approval or retirement changes which version answers a date a version already governs. A first
+version with no rival may still start in the past, because nothing governed those dates before it
+(the last bullet below). The business date stays governed by the version in force on it, and an
+approval that would change an earlier date is refused with `POSTING_RULE_WINDOW_INVALID`:
 
 - **Retirement** refuses an `effective_to` earlier than the current business date, because a
   backdated cutoff would leave every date between it and today governed by no version, and a
@@ -555,10 +557,10 @@ tolerance itself: the cap is the service's, and `V9` is frozen.
 
 A run that a tolerance, and not equality, made `MATCHED` (a non-zero difference accepted) is audited
 as `reconciliation.tolerance_match` (`HIGH`; the run id, the account, the date and the source, no
-amount) and counted by close-of-business readiness (`reconciliation_tolerance_matches`). **Deferred:**
-a per-tenant, approved and versioned tolerance (a maker-checker tenant setting). The tenant settings
-route is a single-step `settings.update` today, so the approval it would need is a feature of its
-own; until it lands the one tolerance is the deployment's.
+amount) and counted by close-of-business readiness (`reconciliation_tolerance_matches`).
+**Deferred:** a per-tenant, approved and versioned tolerance (a maker-checker tenant setting). The
+tenant settings route is a single-step `settings.update` today, so the approval it would need is a
+feature of its own; until it lands the one tolerance is the deployment's.
 
 ### A manual journal draft is its own aggregate, not a `posting_request`
 
@@ -898,16 +900,20 @@ therefore refuses, with a named 409 each and in this order (`GlAccountDeactivati
 functional balance other than zero, over every posting date: per series, never the account's net.**
 Deactivation is irreversible, and an account withdrawn with `+x` at one branch and `-x` at another
 totals zero while every branch-scoped trial balance (`idx_journal_line_branch_account_date`) still
-shows a balance on it, which only reversing the journals that left it can clear. A debit and a
-credit balance both count, and the refusal names how many series are open and never an amount.
+shows a balance on it, which only a journal that moves the balance out can clear: a reversal of
+the journals that left it, or a manual-journal transfer. A debit and a credit balance both count,
+and the refusal names how many series are open and never an amount.
 
 A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head office)
 and the **functional** currency, which `V14` says is never the transaction currency. A tenant has
 one functional currency, frozen once it posts, and the engine refuses a line outside it (#122 is
-deferred), so today an account has one series per branch, and a second currency in the same branch
-would be a second series. What no bounded read can see is an offset *within* one functional series
-between lines of different transaction currencies: the projection does not carry that dimension and
-the engine cannot post such lines, so it is outside this rule until #122 gives the projection one.
+deferred), so today an account has one series per branch. A second functional currency in the same
+branch would be its own series only in the unprojected delta, which groups by the line's functional
+currency code (`journal_line.functional_currency_code`); the projection stamps the tenant's single
+functional currency on every row it writes, so it never holds one. What no bounded read can see is
+an offset *within* one functional series between lines of different transaction currencies: the
+projection does not carry that dimension and the engine cannot post such lines, so it is outside
+this rule until #122 gives the projection one.
 
 It is read like a reconciliation's balance, bounded and tenant-scoped, but per series: the projected
 series are enumerated (`seriesOf`), each takes its latest trusted checkpoint, and the journal lines
@@ -1093,19 +1099,19 @@ same key without storing the request. Issue #89 (ADR 0023) settled its final com
 computed by the engine over the caller's own inputs — the source triple, the event code, the entry
 type, the branch, the correction and reversal lineage, the transaction/value/posting dates as the
 caller asserted them (each absent when omitted; #357 replaced the resolved dates, which the row's
-own date columns still record), the functional currency, the product class selector, and the caller's asserted financial
-facts (`PostingIntent.Facts`, sorted, each amount settled to `MoneyPolicy.STORAGE_SCALE` before
-hashing so a caller-supplied `500.0` and `500.00` hash identically, each with its
-`positionReference`, which identifies the subsidiary position the amount moved and so makes a
-re-presented reference against a different position a conflict rather than a replay) — encoded
-field-by-field as a
-null/present marker byte plus, when present, a fixed 4-byte length and the value's UTF-8 bytes,
-never a delimiter-joined string a value could itself contain. It is deliberately **not** computed
-over the resolved legs: the claim happens before a rule-resolved posting's legs are asked for, so
-nothing the digest covers may depend on resolving them. The product class and financial facts are
-what still give a rule-resolved posting selector- and amount-level discrimination without that
-resolution — they are the caller's own asserted inputs, known before any rule ever runs (see ADR
-0023 for why, and for the idempotency-contract consequence of the branch/lineage widening).
+own date columns still record), the functional currency, the product class selector, and the
+caller's asserted financial facts (`PostingIntent.Facts`, sorted, each amount settled to
+`MoneyPolicy.STORAGE_SCALE` before hashing so a caller-supplied `500.0` and `500.00` hash
+identically, each with its `positionReference`, which identifies the subsidiary position the amount
+moved and so makes a re-presented reference against a different position a conflict rather than a
+replay) — encoded field-by-field as a null/present marker byte plus, when present, a fixed 4-byte
+length and the value's UTF-8 bytes, never a delimiter-joined string a value could itself contain. It
+is deliberately **not** computed over the resolved legs: the claim happens before a rule-resolved
+posting's legs are asked for, so nothing the digest covers may depend on resolving them. The product
+class and financial facts are what still give a rule-resolved posting selector- and amount-level
+discrimination without that resolution — they are the caller's own asserted inputs, known before any
+rule ever runs (see ADR 0023 for why, and for the idempotency-contract consequence of the
+branch/lineage widening).
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
@@ -1509,9 +1515,9 @@ application's (`docs/operations/coolify-deployment.md`, "Database roles").
 
 **(d) The guard fires on `INSERT` only.** `UPDATE journal_line SET journal_entry_id = …` moves a
 line from one journal to another and trips nothing; `DELETE` removes one silently. Neither is an
-append and both are what `V42`'s `REVOKE UPDATE, DELETE` refuses the application role, but a reader taking "a
-committed journal cannot grow a line" as an unqualified claim should know where the sentence
-stops.
+append and both are what `V42`'s `REVOKE UPDATE, DELETE` refuses the application role, but a reader
+taking "a committed journal cannot grow a line" as an unqualified claim should know where the
+sentence stops.
 
 **(b) No lock is taken on the header, so a residual concurrency window exists in theory.** The count
 is evaluated once per statement with no lock on `journal_entry`. Under `READ COMMITTED`, if a
@@ -1740,8 +1746,10 @@ a branched header, a branch under a branchless one and a different branch; a sam
 rate 7 or at 777 for 100; two debit lines, lines summing to 5 and credits of 60 under a header of
 100; a header with no lines and one with too few; a line appended beyond the declared count, behind
 a raised `line_count`, and to complete an under-count journal; an `UPDATE` of the agreement columns
-on either side; and a rewritten total and entry number. The scenarios that record an **acceptance** are
-the ones #361 and #359 must turn into refusals, and each says so.
+on either side; a rewritten total and entry number; and a line moved to another journal, a flipped
+direction and a deleted line, each refused to the application role by privilege (`V42`) and, when
+the owner does it, reported by the header-versus-lines proof. The scenarios that record an
+**acceptance** are the ones #361 and #359 must turn into refusals, and each says so.
 
 `JournalProofQueriesIntegrationTests` runs the three proofs from their files against a sound tenant
 and against injected violations, including a disagreeing line planted under
@@ -2725,5 +2733,7 @@ Deferred from #40, with the issue and migration that created each:
 | #50, #51 | The remaining read models, using the query patterns and the pagination contract |
 | #54 | The `REVOKE UPDATE, DELETE` operational prerequisite, delivered by #359's `V42`; also what completes `V13`'s append guard against the application role |
 | #359 | `V42`: the non-owner application role, the ledger `REVOKE`s, the column-level `UPDATE` grants, and the Flyway/datasource role split |
+| #128 | `V16`: the corrected `posting_request.request_fingerprint` comment (the ADR 0023 digest of the caller's asserted inputs, never the resolved legs) |
+| #127 | `V17`: `chk_posting_rule_version_status` widened for `CANCELLED`, the terminal state of a withdrawn draft. Added in review of #127, which expected no migration and had no acceptance criterion for cancelling; recorded here as accepted drift, not as scope #127 set |
 | #95 | `V13`: `trg_journal_line_append_guard` and `fn_journal_line_append_guard`, and ADR 0024's standard for admitting a trigger at all |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |

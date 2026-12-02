@@ -133,7 +133,13 @@ on any write path in the repository, and product modules enter through a non-tra
 annotated method merely joins an already-open transaction; one opener is the only shape that
 survives that, and `PostingEngine.post` refuses any transaction weaker than `SERIALIZABLE` with
 `accounting.snapshot_isolation_unavailable` because a `MANDATORY` method has no isolation of its
-own to declare. An ArchUnit rule keeps the "exactly one place" true.
+own to declare. An ArchUnit rule keeps the "exactly one place" true: `AccountingBoundaryRuleTests`,
+"SERIALIZABLE is declared on exactly one accounting method", lists every accounting method that
+carries `@Transactional(isolation = SERIALIZABLE)` and fails unless the list is
+`SerializablePostingTransaction.run` alone (#369: until then this record described a rule that did
+not exist, so a second declaration would have passed the build). The rule is about `SERIALIZABLE`
+only. Reads and the reconciliation proof declare `REPEATABLE_READ`, a different promise (one
+snapshot, no predicate locks, no retry) that the sentence below was never about.
 
 **The generic seam is module-internal, and that is a framework constraint rather than taste.**
 `PostingTransactions` names its types: it takes a non-generic `PostingUnitOfWork` and returns a
@@ -308,7 +314,8 @@ costs a posting.
 drag `iam`, `lifecycle` and `notifications` into SIREAD tracking and `40001` risk to buy accounting
 a property none of them need, with no retry anywhere. What #108 adopts is a **path-scoped**
 escalation, declared on one bean, enforced at the engine, and pinned by an ArchUnit rule that
-forbids a non-default isolation anywhere else in `com.finaxis.platform.accounting..`. The sentence
+forbids a `SERIALIZABLE` declaration anywhere else in `com.finaxis.platform.accounting..` (the
+`REPEATABLE_READ` read and reconciliation methods are deliberately outside it). The sentence
 in 0022 was about the blast radius, not about the level, and the level was never the objection.
 
 ## Consequences
@@ -531,22 +538,22 @@ repairs extend is in [ADR 0023](0023-posting-idempotency-and-account-locking.md)
 ## Amendment (#357): the opener rolls back for every throwable, and reversal can join it
 
 **`SerializablePostingTransaction.run` is `rollbackFor = [Throwable::class]`**, and so is every
-declaration on `DefaultPostingService`. Spring's default rule rolls back only on a `RuntimeException`
-or an `Error` and commits on a checked exception. Every accounting refusal is unchecked, so the
-engine's own failures always rolled back; but the unit of work is a product's lambda, and Kotlin lets
-a lambda throw `IOException` or a bare `Exception` without declaring it. Under the default the
-transaction committed the journal and the product's partial writes, and the boundary's `@Recover`
-then rethrew into a caller that believed nothing had happened - the partial financial write `INV-12`
-forbids. The one-opener decision above is what makes the fix one attribute: there is exactly one
-declaration to correct. `ProductPostingContractIntegrationTests` throws a checked exception from the
-unit of work and asserts every atomicity probe unchanged.
+declaration on `DefaultPostingService`. Spring's default rule rolls back only on a
+`RuntimeException` or an `Error` and commits on a checked exception. Every accounting refusal is
+unchecked, so the engine's own failures always rolled back; but the unit of work is a product's
+lambda, and Kotlin lets a lambda throw `IOException` or a bare `Exception` without declaring it.
+Under the default the transaction committed the journal and the product's partial writes, and the
+boundary's `@Recover` then rethrew into a caller that believed nothing had happened - the partial
+financial write `INV-12` forbids. The one-opener decision above is what makes the fix one attribute:
+there is exactly one declaration to correct. `ProductPostingContractIntegrationTests` throws a
+checked exception from the unit of work and asserts every atomicity probe unchanged.
 
 **`PostingService.reverseInTransaction` is `MANDATORY`, beside `post`.** `reverse` hands its work to
-the boundary, which refuses to run inside an open transaction - correctly, for the reasons above - so
-a product calling it inside `PostingTransactions.execute` was refused before any reversal existed,
-and a product-driven reversal could only run in a transaction of its own, apart from the product's
-position. `reverseInTransaction` joins the opener's transaction instead, so the product's mutation
-and the reversal commit or roll back together and a serialization failure re-runs both. The
+the boundary, which refuses to run inside an open transaction - correctly, for the reasons above -
+so a product calling it inside `PostingTransactions.execute` was refused before any reversal
+existed, and a product-driven reversal could only run in a transaction of its own, apart from the
+product's position. `reverseInTransaction` joins the opener's transaction instead, so the product's
+mutation and the reversal commit or roll back together and a serialization failure re-runs both. The
 isolation it joins is still verified, by the engine's snapshot guard. `reverse` stays as the
 accountant's self-opening entry.
 

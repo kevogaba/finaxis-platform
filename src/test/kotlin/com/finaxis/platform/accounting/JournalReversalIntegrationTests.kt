@@ -53,7 +53,6 @@ import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
-import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.interceptor.TransactionAspectSupport
@@ -258,18 +257,16 @@ class JournalReversalIntegrationTests(
      * together. The advisory lock serialises them, exactly one reversal exists, and the loser is
      * refused - never with a unique violation, and never by writing a second reversal.
      *
-     * **The loser's refusal is deliberately weaker on this branch, and PR 2 restores it.** The
-     * postings now run at `SERIALIZABLE`, and a racer that waits on the advisory key fixed its
-     * snapshot *before* it began to wait: waiting is precisely what makes that snapshot stale. So
-     * the loser wakes, reads at its own pre-winner snapshot, does not see the reversal the winner
-     * committed, and proceeds - until it reaches the tenant's single gapless `reference_sequence`
-     * row, which the winner has since updated, and PostgreSQL refuses to serialize the access
-     * (`40001`). There is no retry on this branch, so the failure reaches the caller as a
-     * `ConcurrencyFailureException` instead of `accounting.journal_already_reversed`. Once PR 2's
-     * retry boundary lands, the retried attempt opens on a fresh snapshot that contains the
-     * winner's reversal and is refused by name again, and this assertion narrows back to the
-     * named conflict alone. The invariant this scenario exists for - one reversal per journal, and
-     * the loser refused rather than admitted - holds either way, so it is what is asserted here.
+     * **The loser is refused by name.** The postings run at `SERIALIZABLE`, and a racer that waited
+     * on the advisory key fixed its snapshot before it began to wait, so its first attempt does not
+     * see the reversal the winner committed; it proceeds until the tenant's gapless
+     * `reference_sequence` row, which the winner has since updated, and PostgreSQL aborts it with
+     * `40001`. `PostingService.reverse` goes through the retry boundary, and the retried attempt
+     * opens on a fresh snapshot that contains the winner's reversal and is refused as
+     * `accounting.journal_already_reversed`. The raw serialization failure is unreachable from this
+     * entry point (the boundary translates an exhausted budget into its own named conflict), so
+     * this asserts the named refusal alone; a different outcome is a regression, not a variant
+     * (PST-16).
      */
     @Test
     fun `a journal is reversed at most once by two overlapping reversers`() {
@@ -302,15 +299,12 @@ class JournalReversalIntegrationTests(
             }
         assertEquals(1, outcomes.count { it.isSuccess }, "exactly one reversal wins: $outcomes")
         val loser = outcomes.single { it.isFailure }.exceptionOrNull()
-        if (loser is ConflictException) {
-            assertEquals(PostingErrorCodes.JOURNAL_ALREADY_REVERSED, loser.code)
-        } else {
-            assertTrue(
-                loser is ConcurrencyFailureException,
-                "the loser is refused by name or aborted as a serialization failure, never " +
-                    "admitted and never a unique violation, but got $loser",
-            )
-        }
+        assertTrue(
+            loser is ConflictException && loser.code == PostingErrorCodes.JOURNAL_ALREADY_REVERSED,
+            "the loser is refused as ${PostingErrorCodes.JOURNAL_ALREADY_REVERSED}: never " +
+                "admitted, never a unique violation and never a raw serialization failure, but " +
+                "got $loser",
+        )
         assertEquals(1, fx.reversalsOf(tenant, racedOriginal.journalEntryId))
     }
 

@@ -20,7 +20,9 @@ roles, permissions, and user REST adapters), `lifecycle` (organisation/branch/us
 FSMs, tenant setup, business date, audit views, and REST adapters), `accounting`
 (general-ledger boundary, posting contracts, the fiscal-calendar and chart-of-accounts schema
 with their lifecycles, the journal schema, the synchronous posting engine, versioned posting rules,
-reversal, control-account reconciliation and manual journals - see
+reversal, control-account reconciliation, manual journals, the daily-balance projection, the trial
+balance, GL ledger and financial-statement read models, and the sub-ledger statement contract
+(`docs/architecture/subledger-statements-and-balances.md`) - see
 `docs/architecture/accounting-module-boundary.md`; the recurring job `accounting-proof-sweep`,
 hosted by lifecycle, proves the daily-balance projection and reconciles every control account on a
 schedule, `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ
@@ -138,7 +140,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   journal holding more lines than its header's `line_count` declares. It closes the late append
   `REVOKE UPDATE, DELETE` cannot reach; because `line_count` is itself mutable, it is complete only
   against a role that cannot `UPDATE journal_entry`, which `V42` makes the application role (the
-  owner stays unbound; `V42`'s header supersedes `V13`'s "once #54 lands"). A trigger is admitted here only against the five conditions in
+  owner stays unbound; `V42`'s header supersedes `V13`'s "once #54 lands"). A trigger is admitted
+  here only against the five conditions in
   `docs/adr/0024-journal-line-append-guard-and-trigger-policy.md` — the old "this repository has
   zero triggers" rule is withdrawn, and `V7`'s frozen header comment saying otherwise is superseded
   by `V13`'s own header
@@ -151,10 +154,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   The checkpoint is taken strictly **before** the earliest posting date any journal recorded since
   the build's re-scan start touches (the watermark less `daily-balance-trailing-days`, so the reader
   distrusts exactly what the build re-reads; `ProjectionCheckpointRule` is the one implementation,
-  shared by the per-account reader and the trial balance and statements, and a build rule fails on a
-  second caller), never at the latest projected posting date: a posting backdated onto an
-  already-projected day would otherwise be invisible to both halves of the read. Never
-  authoritative: it is rebuildable from `journal_line` by a documented query, and when the two
+  shared by the per-account reader and the trial balance and statements; a build rule admits two
+  callers of the journal-side read it takes (the rule and the projection proof's frontier) and fails
+  on a third, and only the oracle tests (`LedgerBalanceSnapshotIntegrationTests`) would catch a
+  second implementation written in SQL), never at the latest projected posting date: a posting
+  backdated onto an already-projected day would otherwise be invisible to both halves of the read.
+  Never authoritative: it is rebuildable from `journal_line` by a documented query, and when the two
   disagree the journal wins. Built by the business-date **advance**, not by close-of-business
   completing, since a backdated posting is legal while the date is `CLOSED` — see
   `docs/adr/0027-derived-balance-projection-and-its-build-trigger.md`
@@ -481,7 +486,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   it (V23's rule); **no other role does**, no non-admin default bundle may name it, and the API
   refuses to grant it to any role (422). It writes `kind`, `grant_scope` and the view requirement
   in the same file, asserts its pre- and post-conditions in-file, and is idempotent. No trigger.
-  The catalogue is now 86 codes, 85 `ACTIVE`.
+  The catalogue was then 86 codes, 85 `ACTIVE`.
 - `V40__accounting_journal_line_header_agreement.sql` — **declarative only, no trigger, no data**
   (#360; ADR 0024 does not apply): a `journal_line` now agrees with its `journal_entry` on period,
   posting date, both currency codes and branch, and a line in the functional currency converts at
@@ -533,8 +538,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `platform_runtime`, where the starters (JobRunr, the Namastack outbox, Modulith's
   `event_publication`) create their tables through the pool, whose search path is
   `platform_runtime, public` (`spring.datasource.hikari.data-source-properties[currentSchema]`); and
-  `SELECT, INSERT, UPDATE, DELETE` on every owner table in `public`, by `ALTER DEFAULT PRIVILEGES` on
-  every later one too, and then narrows:
+  `SELECT, INSERT, UPDATE, DELETE` on every owner table in `public`, by `ALTER DEFAULT PRIVILEGES`
+  on every later one too, and then narrows:
   `journal_entry`/`journal_line` `SELECT, INSERT` only; `posting_request` and
   `control_account_reconciliation_run` `SELECT, INSERT` plus a **column-level** `UPDATE` on exactly
   the columns `markPosted` (six) and resolving a break (seven) write, so the identity
@@ -558,9 +563,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
 and add it to `ApplicationRolePrivilegesTests`' expected map, which fails the build for any table in
-`public` it does not list. Never revoke `UPDATE` from a table the engine row-locks: a locking read
-needs it. Never connect the application as the owner, never grant it `CREATE` on `public` (or any
-schema on the owner's search path), and never put `platform_runtime` on the owner's search path.
+`public` it does not list. `ALTER DEFAULT PRIVILEGES` binds only the role that ran `V42`, so a
+later migration run as a different owner role gets no default grants and must grant explicitly.
+Never revoke `UPDATE` from a table the engine row-locks: a locking read needs it. Never connect the
+application as the owner, never grant it `CREATE` on `public` (or any schema on the owner's search
+path), and never put `platform_runtime` on the owner's search path.
 
 Identifier rules, enforced by `IdentifierGenerationRuleTests`:
 
@@ -715,9 +722,14 @@ Do not invent accounting tables or columns outside those documents.
   submitted by its author only, the author and the latest submitter never approve, an approval with
   no recorded submission is refused, and a manual journal's maker never reverses it. Every close
   takes a reason and stays single-actor (reopen and lock are the two-actor acts; a per-tenant second
-  actor on close is a deferred follow-up). Refused self-approvals, break-glass refusals and missing
-  reasons are recorded `DENIED` through `AuditService.recordIndependently`, carrying the refusal
-  code and never text. See `docs/security/accounting-authorization.md` ("Separation of duties").
+  actor on close is a deferred follow-up). Refused self-approvals and break-glass refusals are
+  recorded `DENIED` through `AuditService.recordIndependently`, carrying the refusal code and never
+  text. A missing reason is recorded the same way only for period close, reopen and lock, GL account
+  deactivation, reversal and the daily-balance rebuild (`AccountingControls.requireReason`); on GL
+  reject, manual-journal reject (and a blank draft title or narrative), posting-rule reject, cancel
+  and retire, and reconciliation resolve it is a plain refusal with no audit row, so a new reason
+  check chooses one deliberately. See `docs/security/accounting-authorization.md`
+  ("Separation of duties").
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond
@@ -886,12 +898,14 @@ Do not invent accounting tables or columns outside those documents.
   (`SharedTestContainers`); each Spring context still gets an empty database and a RabbitMQ
   virtual host of its own. Each context's Flyway migrates as the server's superuser (the owner)
   and **the application under test connects as the non-owner `finaxis_app_login`** (`V42`), so the
-  suite runs with production's privileges. A fixture that needs what the application may not do
-  (rewrite or delete a journal row, DDL, `session_replication_role`, a scratch database) takes the
-  context's `IsolatedPostgresDatabase.ownerDsl`/`ownerDataSource` or
-  `SharedTestContainers.executeAsSuperuser`, never the application's `DSLContext`. Never declare one of those as a container `@Bean` - that boots a server
-  per context - and give a new backing service the same shape. See
-  `docs/development/test-performance.md`.
+  suite runs with production's inherited privileges (it may also `SET ROLE` to a test-only role
+  that switches `session_replication_role`, which production's login role cannot). A fixture that
+  needs what the application may not do (rewrite or delete a journal row, DDL,
+  `session_replication_role`, a scratch database) takes the context's
+  `IsolatedPostgresDatabase.ownerDsl`/`ownerDataSource` or
+  `SharedTestContainers.executeAsSuperuser`, never the application's `DSLContext`. Never declare a
+  PostgreSQL, RabbitMQ or Grafana container as a `@Bean` - that boots a server per context - and
+  give a new backing service the same shape. See `docs/development/test-performance.md`.
 - An ArchUnit rule over production code reads `ProductionClasses.all`, imported once per test JVM,
   rather than running its own `ClassFileImporter`.
 - `./gradlew test` runs test JVMs sized to the machine: half the cores, one per 4 GB after 2 GB,

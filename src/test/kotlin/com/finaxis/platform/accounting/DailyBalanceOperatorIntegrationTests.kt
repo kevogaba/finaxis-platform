@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.accounting.application.balances.BalanceKey
@@ -8,11 +9,14 @@ import com.finaxis.platform.accounting.application.balances.DailyBalanceStore
 import com.finaxis.platform.accounting.application.balances.DriftKind
 import com.finaxis.platform.accounting.application.balances.ProveDailyBalancesQuery
 import com.finaxis.platform.accounting.application.balances.RebuildDailyBalancesCommand
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.foundation.ViewCoupledGrants
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
@@ -81,6 +85,91 @@ class DailyBalanceOperatorIntegrationTests(
             "the operator rebuild is the same recompute the routine build runs",
         )
     }
+
+    @Test
+    fun `a rebuild with an empty reason is refused, audited as denied and repairs nothing`() {
+        assertBlankReasonRefused("empty", "")
+    }
+
+    @Test
+    fun `a rebuild with a whitespace-only reason is refused the same way`() {
+        assertBlankReasonRefused("whitespace", " \t\n ")
+    }
+
+    /**
+     * The reason is mandatory (`docs/architecture/audit-logging.md`): a blank one is refused with a
+     * named failure and recorded `DENIED` in its own transaction, so it outlives the rebuild's
+     * rollback, and nothing is rebuilt. A real reason still works afterwards, on the same series,
+     * and neither row holds its text.
+     */
+    private fun assertBlankReasonRefused(
+        label: String,
+        blankReason: String,
+    ) {
+        val tenant = fixture.createTenant("projection-rebuild-reason-$label")
+        val day = LocalDate.of(2026, 8, 10)
+        val actor =
+            actorWith(tenant.organisationId, label, AccountingPermissions.RECONCILIATION_RUN)
+        postJournal(tenant, businessDate = day, postingDate = day, amount = "100.000000")
+        projection.settleDay(tenant.organisationId, day)
+        corrupt(tenant.organisationId, tenant.debitAccountId)
+
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                projection.rebuild(rebuildOf(tenant, day, actor, blankReason))
+            }
+
+        assertEquals(PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED, failure.code)
+        assertEquals(
+            1,
+            store.drift(tenant.organisationId, tenant.debitAccountId, day, day).size,
+            "the series is still corrupt: a refused repair rebuilt nothing",
+        )
+        assertEquals(
+            listOf(mapOf("refusalCode" to PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED)),
+            rebuildAuditMetadata(tenant.organisationId, "DENIED"),
+            "one DENIED row, written through the independent path, carrying only the code",
+        )
+        assertTrue(rebuildAuditMetadata(tenant.organisationId, "SUCCESS").isEmpty())
+
+        val reason = "Operator repair after drift proof $label"
+        assertEquals(1, projection.rebuild(rebuildOf(tenant, day, actor, reason)))
+        assertTrue(store.drift(tenant.organisationId, tenant.debitAccountId, day, day).isEmpty())
+        assertEquals(1, rebuildAuditMetadata(tenant.organisationId, "SUCCESS").size)
+        AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId, reason)
+    }
+
+    private fun rebuildOf(
+        tenant: JournalSchemaFixture.Tenant,
+        fromDate: LocalDate,
+        actorId: UUID,
+        reason: String,
+    ) = RebuildDailyBalancesCommand(
+        organisationId = tenant.organisationId,
+        accountId = tenant.debitAccountId,
+        fromDate = fromDate,
+        actorId = actorId,
+        reason = reason,
+    )
+
+    /** The metadata of the tenant's `daily_balance.rebuild` rows with [outcome]. */
+    private fun rebuildAuditMetadata(
+        organisationId: UUID,
+        outcome: String,
+    ): List<Map<String, String>> =
+        dsl
+            .select(AUDIT_EVENT.METADATA_JSONB)
+            .from(AUDIT_EVENT)
+            .where(AUDIT_EVENT.ORGANISATION_ID.eq(organisationId))
+            .and(AUDIT_EVENT.ACTION.eq(AccountingAuditActions.DAILY_BALANCE_REBUILD))
+            .and(AUDIT_EVENT.OUTCOME.eq(outcome))
+            .fetch(AUDIT_EVENT.METADATA_JSONB)
+            .mapNotNull { it?.data() }
+            .map { json ->
+                ObjectMapper().readTree(json).fields().asSequence().associate { (key, value) ->
+                    key to value.asText()
+                }
+            }
 
     @Test
     fun `a rebuild and a proof each refuse an actor without the reconciliation permission`() {

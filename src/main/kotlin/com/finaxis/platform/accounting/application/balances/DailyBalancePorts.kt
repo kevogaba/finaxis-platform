@@ -268,8 +268,10 @@ interface LedgerMovementSource {
      *
      * Callers pass the date the build re-scans from (`ProjectionWindow.rescanFrom`: the watermark
      * less the trailing days), not the watermark itself, so the guard and the build cover the same
-     * business dates (BAL-02). **Only `ProjectionCheckpointRule` calls this** (the build fails if a
-     * second caller appears), so there is one rule for where a checkpoint may be taken.
+     * business dates (BAL-02). **Only `ProjectionCheckpointRule` and the projection proof's
+     * frontier call this** (the build fails if a third caller appears), so there is one rule for
+     * where a checkpoint may be taken; a copy of the rule written as inline SQL would not call it,
+     * and is caught by the oracle tests, not by that rule.
      *
      * The answer minus one day is therefore the latest date a checkpoint may safely be taken at.
      * Index-only over `idx_journal_entry_business_date`, whose `INCLUDE (posting_date)` exists for

@@ -394,6 +394,84 @@ class JournalIntegrityAttackTests(
         assertEquals(1, proofs.numberingGaps(tenant.organisationId).size)
     }
 
+    // ---- rewrites of a committed journal's lines ------------------------------------------------
+
+    @Test
+    fun `a line moved to another journal is the owner's alone and reported on both journals`() {
+        // The agreement key names a header, not a particular one: a line whose period, date,
+        // currencies and branch match another journal's can be pointed at it. V13's guard fires on
+        // INSERT only, so nothing refuses the move except V42's missing UPDATE privilege.
+        val tenant = fixture.createTenant("attack-move-line")
+        val source = fixture.insertBalancedJournal(tenant)
+        val target = fixture.insertBalancedJournal(tenant)
+        val moved = lineId(source, lineNumber = 2)
+        assertEquals(emptySet(), reportedJournals(tenant), "both journals start sound")
+
+        assertPrivilegeRefused("moving a line to another journal") {
+            dsl
+                .update(JOURNAL_LINE)
+                .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, target)
+                .set(JOURNAL_LINE.LINE_NUMBER, 3)
+                .where(JOURNAL_LINE.ID.eq(moved))
+                .execute()
+        }
+        assertEquals(emptySet(), reportedJournals(tenant), "the refused move left no trace")
+
+        owner
+            .update(JOURNAL_LINE)
+            .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, target)
+            .set(JOURNAL_LINE.LINE_NUMBER, 3)
+            .where(JOURNAL_LINE.ID.eq(moved))
+            .execute()
+
+        assertEquals(1, linesOf(source))
+        assertEquals(3, linesOf(target))
+        assertEquals(setOf(source, target), reportedJournals(tenant))
+    }
+
+    @Test
+    fun `a flipped line direction is the owner's alone and reported by the proof`() {
+        val tenant = fixture.createTenant("attack-flip-direction")
+        val journalId = fixture.insertBalancedJournal(tenant)
+        val flipped = lineId(journalId, lineNumber = 1)
+
+        assertPrivilegeRefused("flipping a line's direction") {
+            dsl
+                .update(JOURNAL_LINE)
+                .set(JOURNAL_LINE.DIRECTION, "CREDIT")
+                .where(JOURNAL_LINE.ID.eq(flipped))
+                .execute()
+        }
+        assertEquals(emptySet(), reportedJournals(tenant), "the refused flip left no trace")
+
+        owner
+            .update(JOURNAL_LINE)
+            .set(JOURNAL_LINE.DIRECTION, "CREDIT")
+            .where(JOURNAL_LINE.ID.eq(flipped))
+            .execute()
+
+        assertEquals(2, linesOf(journalId), "the count did not move; the sums did")
+        assertEquals(setOf(journalId), reportedJournals(tenant))
+    }
+
+    @Test
+    fun `a deleted line is the owner's alone and reported by the proof`() {
+        val tenant = fixture.createTenant("attack-delete-line")
+        val journalId = fixture.insertBalancedJournal(tenant)
+        val deleted = lineId(journalId, lineNumber = 2)
+
+        assertPrivilegeRefused("deleting a line") {
+            dsl.deleteFrom(JOURNAL_LINE).where(JOURNAL_LINE.ID.eq(deleted)).execute()
+        }
+        assertEquals(2, linesOf(journalId), "the refused delete removed nothing")
+        assertEquals(emptySet(), reportedJournals(tenant))
+
+        owner.deleteFrom(JOURNAL_LINE).where(JOURNAL_LINE.ID.eq(deleted)).execute()
+
+        assertEquals(1, linesOf(journalId))
+        assertEquals(setOf(journalId), reportedJournals(tenant))
+    }
+
     // ---- helpers --------------------------------------------------------------------------------
 
     /** The ids of the journals the header-versus-lines proof reports for the scenario's month. */
@@ -432,6 +510,19 @@ class JournalIntegrityAttackTests(
         }
         return journalId
     }
+
+    private fun lineId(
+        journalId: UUID,
+        lineNumber: Int,
+    ): UUID =
+        requireNotNull(
+            owner
+                .select(JOURNAL_LINE.ID)
+                .from(JOURNAL_LINE)
+                .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
+                .and(JOURNAL_LINE.LINE_NUMBER.eq(lineNumber))
+                .fetchOne(JOURNAL_LINE.ID),
+        )
 
     private fun linesOf(journalId: UUID): Int =
         dsl.fetchCount(JOURNAL_LINE, JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))

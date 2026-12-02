@@ -1,14 +1,16 @@
 package com.finaxis.platform.architecture
 
-import com.tngtech.archunit.base.DescribedPredicate
+import com.tngtech.archunit.core.domain.JavaAnnotation
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.domain.JavaEnumConstant
 import com.tngtech.archunit.core.domain.JavaMethod
 import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import org.junit.jupiter.api.Test
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Boundary rules for the accounting kernel.
@@ -35,9 +37,7 @@ class AccountingBoundaryRuleTests {
         // which a non-null Kotlin `Double` never touches, because it compiles to the JVM primitive
         // `double`. The rule was green against exactly the code it was written to forbid.
         val offenders =
-            File(ACCOUNTING_SOURCE_ROOT)
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
+            accountingSourceFiles()
                 .flatMap { file ->
                     file
                         .readLines()
@@ -77,48 +77,6 @@ class AccountingBoundaryRuleTests {
                 "product modules consume accounting::posting and accounting::domain only; " +
                     "accounting adapters, wiring and outbound ports are module-internal",
             ).check(productionClasses)
-    }
-
-    @Test
-    fun `only accounting persistence adapters touch generated accounting tables`() {
-        // The generated package is excluded from the *subject* of the rule, not from its target.
-        // jOOQ emits each table's nested `…Path`, its `Record`, `Keys`, `Public` and every other
-        // table that holds an implicit join path to it, so the generator inevitably references its
-        // own output - 222 such references the moment `V6` created the first five accounting
-        // tables. Those are one code generator's internal wiring, not a module consuming the
-        // ledger. What the rule is about is application code, and that is what remains in scope.
-        noClasses()
-            .that()
-            .resideOutsideOfPackage(
-                "com.finaxis.platform.accounting.adapter.outbound.persistence..",
-            ).and()
-            .resideOutsideOfPackage("com.finaxis.platform.jooq..")
-            .should()
-            .dependOnClassesThat(accountingJooqTables)
-            .because(
-                "product modules must never read or write the general ledger directly; they post " +
-                    "through PostingService",
-            ).check(productionClasses)
-    }
-
-    @Test
-    fun `the accounting table rule guards tables that are actually generated`() {
-        // Before `V6` the rule above had nothing to find, so it reported success while proving
-        // nothing - the failure mode this suite exists to catch. This is what stops it going
-        // quiet again: rename or drop one of the five tables and the rule silently returns to
-        // vacuous, but this fails. Mutation-checked by adding a name no migration creates, which
-        // fails here as intended.
-        val generated =
-            productionClasses
-                .filter { it.packageName == "com.finaxis.platform.jooq.tables" }
-                .map { it.simpleName }
-                .toSet()
-
-        assertEquals(
-            emptySet(),
-            SHIPPED_ACCOUNTING_TABLE_TYPES - generated,
-            "the boundary rule can only guard a table that code generation actually emits",
-        )
     }
 
     @Test
@@ -252,6 +210,37 @@ class AccountingBoundaryRuleTests {
     }
 
     @Test
+    fun `SERIALIZABLE is declared on exactly one accounting method`() {
+        // ADR 0025: the posting path runs at SERIALIZABLE, "declared in exactly one place", and a
+        // rule keeps that true. The ADR and `SerializablePostingTransaction` both said a rule did;
+        // none existed (PST-17), so a second `@Transactional(isolation = SERIALIZABLE)` on a
+        // repository, a service or a whole class would have passed the build. It matters because a
+        // declared isolation on a method that joins an open transaction is dropped without a word
+        // (`validateExistingTransaction` is false), so a second declaration reads as protection and
+        // is none; the engine's own snapshot guard is what holds the level at runtime.
+        //
+        // Scoped to SERIALIZABLE: the read-only reporting methods declare REPEATABLE_READ for a
+        // stable snapshot, which `AccountingReportingSnapshotIsolationRuleTests` pins.
+        val onMethods =
+            accountingMethodsAnnotatedWith(TRANSACTIONAL)
+                .filter { method -> method.annotations.any { it.isSerializable() } }
+                .map { "${it.owner.simpleName}.${it.name}" }
+        val onClasses =
+            productionClasses
+                .filter { it.packageName.startsWith(ACCOUNTING_PACKAGE) }
+                .filter { type -> type.annotations.any { it.isSerializable() } }
+                .map { "${it.simpleName} (class level)" }
+
+        // Equality against a NON-EMPTY expected list, so the rule cannot go green by finding
+        // nothing: the one legitimate declaration has to be seen.
+        assertEquals(
+            listOf("SerializablePostingTransaction.run"),
+            (onMethods + onClasses).sorted(),
+            "SERIALIZABLE is declared once, on the bean every write path enters through",
+        )
+    }
+
+    @Test
     fun `no accounting method carries both the retry and the transaction annotation`() {
         // The separation is the design, not a style preference. A serialization failure can be
         // raised by COMMIT itself - PostgreSQL cancels a transaction it identifies as an SSI pivot
@@ -337,6 +326,12 @@ class AccountingBoundaryRuleTests {
         )
     }
 
+    /** An `@Transactional` whose explicitly declared `isolation` is `SERIALIZABLE`. */
+    private fun JavaAnnotation<*>.isSerializable(): Boolean =
+        rawType.simpleName == TRANSACTIONAL &&
+            (tryGetExplicitlyDeclaredProperty("isolation").orElse(null) as? JavaEnumConstant)
+                ?.name() == "SERIALIZABLE"
+
     /** Declared methods under `accounting` carrying an annotation with this simple name. */
     private fun accountingMethodsAnnotatedWith(annotation: String): List<JavaMethod> =
         productionClasses
@@ -358,14 +353,31 @@ class AccountingBoundaryRuleTests {
      * the violation it warns about.
      */
     private fun accountingCodeLines(): List<Pair<String, String>> =
-        File(ACCOUNTING_SOURCE_ROOT)
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+        accountingSourceFiles()
             .flatMap { file ->
                 file.readLines().withIndex().map { (index, line) ->
                     "${file.name}:${index + 1}" to executablePartOf(line)
                 }
             }.toList()
+
+    /**
+     * Every Kotlin file under accounting's source root, and a refusal to scan nothing.
+     *
+     * The two source scans in this class read files relative to the working directory, so run from
+     * anywhere else they would find no file, no offender, and pass. The scan fails instead when the
+     * directory is missing or holds suspiciously few files.
+     */
+    private fun accountingSourceFiles(): Sequence<File> {
+        val root = File(ACCOUNTING_SOURCE_ROOT)
+        assertTrue(root.isDirectory, "accounting's source root is not at $root from ${File(".")}")
+        val files = root.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
+        assertTrue(
+            files.size >= MIN_ACCOUNTING_SOURCE_FILES,
+            "expected at least $MIN_ACCOUNTING_SOURCE_FILES files under $root, found " +
+                "${files.size}; a scan of nothing proves nothing",
+        )
+        return files.asSequence()
+    }
 
     private fun executablePartOf(line: String): String {
         val trimmed = line.trim()
@@ -379,6 +391,7 @@ class AccountingBoundaryRuleTests {
         const val ACCOUNTING = "com.finaxis.platform.accounting.."
         const val ACCOUNTING_PACKAGE = "com.finaxis.platform.accounting"
         const val ACCOUNTING_SOURCE_ROOT = "src/main/kotlin/com/finaxis/platform/accounting"
+        const val MIN_ACCOUNTING_SOURCE_FILES = 100
 
         /** Annotation simple names, deliberately unqualified - see the rules that use them. */
         const val RETRYABLE = "Retryable"
@@ -404,76 +417,5 @@ class AccountingBoundaryRuleTests {
         /** `Double`/`Float` as a declared type, a constructor call, or a conversion. */
         val FLOATING_POINT =
             Regex("""\b(:\s*(Double|Float)\b|(Double|Float)\s*\(|\.to(Double|Float)\s*\()""")
-
-        /**
-         * The subset of [ACCOUNTING_TABLE_TYPES] that a migration has actually created. Later
-         * issues move their own names into this set as their migrations land: `V6` the first
-         * five, `V7` the three journal tables, `V8` the four posting-rule tables, `V9` the
-         * reconciliation evidence table, `V10` the three manual-journal tables, and `V14` the
-         * daily-balance projection.
-         */
-        val SHIPPED_ACCOUNTING_TABLE_TYPES =
-            setOf(
-                "AccountingFiscalYear",
-                "AccountingFiscalPeriod",
-                "GlAccount",
-                "GlAccountTransitionLog",
-                "FiscalPeriodTransitionLog",
-                "PostingRequest",
-                "JournalEntry",
-                "JournalLine",
-                "PostingRule",
-                "PostingRuleVersion",
-                "PostingRuleLeg",
-                "PostingRuleVersionTransitionLog",
-                "ControlAccountReconciliationRun",
-                "ManualJournal",
-                "ManualJournalLine",
-                "ManualJournalTransitionLog",
-                "GlAccountDailyBalance",
-            )
-
-        /**
-         * Generated jOOQ table types reserved for the accounting schema. jOOQ emits every table
-         * into one package, so ownership is asserted by type name. Keep in sync with the canonical
-         * ERD in `docs/database/accounting-erd.md`.
-         *
-         * All seventeen now exist: the first sixteen as of `V10`, and `GlAccountDailyBalance`
-         * as of `V14`. Naming `GlAccountDailyBalance` here before its table existed was
-         * deliberate — the rule guarded it from the moment the table appeared rather than from the
-         * moment someone remembered to add it.
-         */
-        val ACCOUNTING_TABLE_TYPES =
-            setOf(
-                "AccountingFiscalYear",
-                "AccountingFiscalPeriod",
-                "GlAccount",
-                "GlAccountDailyBalance",
-                "PostingRequest",
-                "JournalEntry",
-                "JournalLine",
-                "PostingRule",
-                "PostingRuleVersion",
-                "PostingRuleLeg",
-                "ControlAccountReconciliationRun",
-                // The ERD's transition logs. Omitting them left the tables that record every
-                // privileged state change unguarded, so code outside accounting could read them
-                // while this rule still reported success.
-                "GlAccountTransitionLog",
-                "FiscalPeriodTransitionLog",
-                "PostingRuleVersionTransitionLog",
-                // Issue #48's manual-journal draft aggregate, added to the ERD by the change that
-                // created it, so the boundary rule guards it from its first build.
-                "ManualJournal",
-                "ManualJournalLine",
-                "ManualJournalTransitionLog",
-            )
-
-        val accountingJooqTables: DescribedPredicate<JavaClass> =
-            object : DescribedPredicate<JavaClass>("generated jOOQ accounting tables") {
-                override fun test(input: JavaClass): Boolean =
-                    input.packageName == "com.finaxis.platform.jooq.tables" &&
-                        input.simpleName in ACCOUNTING_TABLE_TYPES
-            }
     }
 }

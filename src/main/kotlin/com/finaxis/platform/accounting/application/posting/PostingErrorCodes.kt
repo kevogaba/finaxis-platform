@@ -398,6 +398,10 @@ object PostingErrorCodes {
     /** A daily-balance proof or rebuild was asked for a range that ends before it starts. */
     const val PROJECTION_RANGE_INVALID = "accounting.projection_range_invalid"
 
+    /** A daily-balance rebuild, a CRITICAL operator repair, requires a reason. */
+    const val DAILY_BALANCE_REBUILD_REASON_REQUIRED =
+        "accounting.daily_balance_rebuild_reason_required"
+
     /** A report named neither a fiscal period nor a date range, or named both of them. */
     const val REPORT_SCOPE_INVALID = "accounting.report_scope_invalid"
 

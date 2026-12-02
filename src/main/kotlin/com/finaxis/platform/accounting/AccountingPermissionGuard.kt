@@ -50,7 +50,9 @@ interface AccountingPermissionGuard {
      *
      * Note that a tenant-scoped grant satisfies this check for any [branchId]: the underlying
      * scope condition is `TENANT OR (BRANCH AND branch_id = ?)`, and nothing yet validates that
-     * the branch belongs to the organisation. Tightening that is tracked for issue #52.
+     * the branch belongs to the organisation. No accounting service calls this yet, so the check is
+     * latent; the first branch-scoped route must validate the branch through the tenant lookup's
+     * `branchBelongsTo` and add its own test (no issue tracks this).
      */
     fun requireBranchPermission(
         actorId: UUID,

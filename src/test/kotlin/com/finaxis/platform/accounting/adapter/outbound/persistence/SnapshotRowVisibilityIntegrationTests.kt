@@ -20,6 +20,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -195,13 +196,22 @@ class SnapshotRowVisibilityIntegrationTests(
 
     @Test
     fun `no production query compares xmin with a snapshot through a text cast`() {
-        val offenders =
-            File("src/main")
+        val root = File(PRODUCTION_SOURCE_ROOT)
+        assertTrue(root.isDirectory, "production source root is not at $root from ${File(".")}")
+        val sources =
+            root
                 .walkTopDown()
                 .filter { it.isFile && it.extension in setOf("kt", "java", "sql") }
-                .filter { "xmin::text::xid8" in it.readText().replace(Regex("\\s+"), "") }
-                .map { it.path }
                 .toList()
+        // A scan of nothing proves nothing: from the wrong working directory the walk is empty
+        // and the assertion below would pass for the wrong reason.
+        assertTrue(
+            sources.size >= MIN_PRODUCTION_SOURCE_FILES,
+            "expected at least $MIN_PRODUCTION_SOURCE_FILES files under $root, found " +
+                "${sources.size}",
+        )
+
+        val offenders = sources.filter { usesTextCastedXmin(it.readText()) }.map { it.path }
 
         assertEquals(
             emptyList(),
@@ -210,6 +220,18 @@ class SnapshotRowVisibilityIntegrationTests(
                 "2^32 transaction ids; compare through SnapshotRowVisibility instead",
         )
     }
+
+    @Test
+    fun `the text-cast guard recognises the cast however it is spaced`() {
+        // The control: no production file contains the cast, so without this the guard above could
+        // be a matcher that matches nothing.
+        assertTrue(usesTextCastedXmin("where xmin::text::xid8 < :bound"))
+        assertTrue(usesTextCastedXmin("where  xmin :: text\n  :: xid8 < 1"))
+        assertFalse(usesTextCastedXmin("where xmin::xid < :bound"))
+    }
+
+    private fun usesTextCastedXmin(source: String): Boolean =
+        "xmin::text::xid8" in source.replace(Regex("\\s+"), "")
 
     /** One committed journal line in its own transaction, so each has an xid of its own. */
     private fun line(tenant: JournalSchemaFixture.Tenant): UUID =
@@ -244,6 +266,8 @@ class SnapshotRowVisibilityIntegrationTests(
         const val EPOCH = 4_294_967_296L
         const val FAR_EPOCH = 1_000_000L
         const val TIMEOUT_SECONDS = 10L
+        const val PRODUCTION_SOURCE_ROOT = "src/main"
+        const val MIN_PRODUCTION_SOURCE_FILES = 300
         val DAY: LocalDate = LocalDate.of(2026, 8, 10)
         val SNAPSHOT_TEXT = DSL.field("pg_current_snapshot()::text", String::class.java)
     }

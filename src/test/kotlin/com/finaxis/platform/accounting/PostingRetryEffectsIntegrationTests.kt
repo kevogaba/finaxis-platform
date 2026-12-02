@@ -45,6 +45,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 /**
  * What a retry does to the lock chain and to the audit trail - the two effects of re-running a
@@ -150,7 +151,14 @@ class PostingRetryEffectsIntegrationTests(
             "the period is located and locked again on the same tenant and posting date; an " +
                 "attempt 2 that reused attempt 1's resolved period would show one entry",
         )
-        assertEquals("2", receipt.journalReference, "the retry allocated its own journal number")
+        // The journal number is deliberately NOT asserted. This harness allocates from an in-memory
+        // counter that does not roll back with the attempt, so the retry's journal is "2" here and
+        // would be "1" in production, where an aborted attempt hands its number back. Asserting
+        // "2" pinned an artefact of the fake and contradicted the gapless property it sat beside
+        // (PST-12). The two attempts' allocations are in the lock chain above (the sequence row
+        // appears twice); the numbering itself is proved against the real database, under
+        // overlapping retries, by `PostingNumberingConcurrencyIntegrationTests`.
+        assertFalse(receipt.replayed, "the retry recorded a journal of its own, not a replay")
     }
 
     @Test

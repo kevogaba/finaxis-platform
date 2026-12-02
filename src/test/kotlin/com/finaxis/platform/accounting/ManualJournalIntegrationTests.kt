@@ -625,7 +625,7 @@ class ManualJournalIntegrationTests(
     }
 
     @Test
-    fun `approval commits the draft, its log, the audit and the ledger together or not at all`() {
+    fun `approval commits its effects together, and a refused approval leaves nothing`() {
         val tenant = fx.provisionTenant("manual-atomicity")
         val draft = fx.create(tenant, ManualJournalFixture.MAKER, "75.00")
         fx.submit(tenant, ManualJournalFixture.MAKER, draft.id)
@@ -650,21 +650,17 @@ class ManualJournalIntegrationTests(
             )
         val before = harness.snapshot()
 
-        // The failure this scenario used to inject - `error(...)` after `approve` returned, inside
-        // the harness's own `TransactionTemplate` - can no longer reach the approval's transaction,
-        // and keeping it would have been worse than losing it. `approve` now opens its own
-        // `SERIALIZABLE` transaction through `PostingTransactionBoundary`, which refuses to run
-        // inside a caller's, so the injected `IllegalStateException` would in fact have been the
-        // boundary's `check` firing before the draft was touched at all, and every probe would have
-        // read "unchanged" for the wrong reason. There is no seam left to inject through either:
-        // the body is a private `approveInTransaction`, deliberately, so that nothing but the
-        // boundary can open the transaction it runs in.
+        // This test proves the refusal half and the commit half. The failure that arrives AFTER
+        // every effect has been written - and is therefore the one that can show a write escaped
+        // the transaction - is in `ManualJournalApprovalAtomicityIntegrationTests`. A closed
+        // period is refused inside `periods.lockAndValidate`, before a journal row exists, so on
+        // its own it passes for an approval that wrote its status, log or audit outside the
+        // transaction (RUL-07). There is no seam to inject a throwing bean through, because
+        // `approveInTransaction` is private so that nothing but the boundary can open the
+        // transaction it runs in.
         //
-        // What is still provable from outside is the either-or itself, so both halves are asserted.
-        // The refusal half is a closed period, the latest refusal the approval can raise:
         // `PostingEngine` writes its `posting_request` claim before it resolves the period, so a
-        // durable row is in flight that the rollback has to take with it - this is not a scenario
-        // that passes because nothing was ever attempted.
+        // durable row is in flight that the rollback has to take with it.
         fx.setPeriodStatus(tenant, "CLOSED")
         val refused =
             assertFailsWith<ConflictException> {

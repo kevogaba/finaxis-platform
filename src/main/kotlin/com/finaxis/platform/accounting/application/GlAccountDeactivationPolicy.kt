@@ -34,16 +34,19 @@ import java.util.UUID
  * **Any `(branch, currency)` series of the account having a closing signed functional balance
  * other than zero**, over every posting date: per series, never the account's net. Deactivation is
  * irreversible, and an account withdrawn with `+x` at one branch and `-x` at another totals zero
- * while every branch-scoped trial balance still shows a balance on it, which only reversing the
- * journals that left it can clear. A debit and a credit balance both count.
+ * while every branch-scoped trial balance still shows a balance on it, which only a journal that
+ * moves the balance out can clear: a reversal of the journals that left it, or a manual-journal
+ * transfer. A debit and a credit balance both count.
  *
  * A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head
  * office) and the **functional** currency (`V14`: never the transaction currency). A tenant has one
  * functional currency, frozen once it posts, and the engine refuses a line outside it (#122 is
- * deferred), so today an account has one series per branch, and a second currency in the same
- * branch would be a second series. What no bounded read can see is an offset *within* one
- * functional series between lines of different transaction currencies, which the projection does
- * not carry and the engine cannot post.
+ * deferred), so today an account has one series per branch. A second functional currency in the
+ * same branch would be its own series only in the unprojected delta, which groups by the line's
+ * functional currency code (`journal_line.functional_currency_code`); the projection stamps the
+ * tenant's single functional currency on every row it writes, so it never holds one. What no
+ * bounded read can see is an offset *within* one functional series between lines of different
+ * transaction currencies, which the projection does not carry and the engine cannot post.
  *
  * It is read through [LedgerPositionQuery], which enumerates the projected series, takes each one's
  * latest trusted checkpoint, and adds the journal lines recorded after it **grouped by the same

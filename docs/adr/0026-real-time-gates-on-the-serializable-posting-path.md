@@ -13,10 +13,10 @@ classes: the `business_date` row, taken `FOR SHARE` by every posting, and the `i
 **backdated** posting's break-glass gate rests on.
 
 Amended by issue [#357](https://github.com/kevogaba/finaxis-platform/issues/357), which found a
-**fifth** gate of the same shape: branch postability, read with a plain `SELECT`. It is now a locking
-read and the chain below gains the `branch` row. The same issue moved the open-day gate out of the
-pre-claim date derivation, so it is decided only from the locked row. See "Amendment (#357)" at the
-end.
+**fifth** gate of the same shape: branch postability, read with a plain `SELECT`. It is now a
+locking read and the chain below gains the `branch` row. The same issue moved the open-day gate out
+of the pre-claim date derivation, so it is decided only from the locked row. See "Amendment (#357)"
+at the end.
 
 Discharges issues [#123](https://github.com/kevogaba/finaxis-platform/issues/123) and
 [#125](https://github.com/kevogaba/finaxis-platform/issues/125). One record rather than two,
@@ -154,7 +154,8 @@ warning `AccountingTenantLookup.functionalCurrencyOf` carries.
 
 **The pre-claim read stays non-locking, deliberately, and for the reason ADR 0025 gives for the
 currency.** The claim row records the resolved dates (the fingerprint, since #357, hashes the
-caller's asserted dates instead); if the row changed after this transaction's snapshot, the post-claim `FOR SHARE` raises `40001`, the transaction aborts, and the retry resolves
+caller's asserted dates instead); if the row changed after this transaction's snapshot, the
+post-claim `FOR SHARE` raises `40001`, the transaction aborts, and the retry resolves
 against the day that won. Making the pre-claim read locking would hold `business_date` for the whole
 of every **replay**, and a replay deliberately takes no locks at all — that is the design of
 `PostingEngine.post` and the reason ADR 0023 moved the claim ahead of validation.
@@ -163,8 +164,8 @@ of every **replay**, and a replay deliberately takes no locks at all — that is
 from the locked read only.** As first written it was called from both reads, the pre-claim one to
 refuse an obviously closed day before a claim. #357 withdrew that call: a *replay* reaches only the
 pre-claim read, so the gate there refused a faithful retry of a posting already recorded, the moment
-close-of-business started. The gate is about whether a new posting may land today; it is now asked of
-a new posting alone, after its claim, from the row it holds.
+close-of-business started. The gate is about whether a new posting may land today; it is now asked
+of a new posting alone, after its claim, from the row it holds.
 
 ### #123: a locking, cache-free read of the one grant
 
@@ -572,11 +573,11 @@ first writer, and repeated here because a KDoc is not where a design decision li
 
 `PostingEngine.requireTenantPostable` decided whether the caller's branch may receive a journal from
 `AccountingTenantLookup.isBranchPostable`, a plain `SELECT` of `branch.status`. The organisation
-beside it was covered, because `functionalCurrencyForPosting` had just locked its row; the branch was
-not, and this record did not list it. At `SERIALIZABLE` a suspension or closure committed after the
-posting pinned its snapshot is invisible to that read - one rw-dependency edge, no cycle, nothing for
-SSI to abort - so a journal committed into a branch that was no longer postable when it committed.
-Measured before the fix: `BranchPostabilityRaceIntegrationTests` committed the journal.
+beside it was covered, because `functionalCurrencyForPosting` had just locked its row; the branch
+was not, and this record did not list it. At `SERIALIZABLE` a suspension or closure committed after
+the posting pinned its snapshot is invisible to that read - one rw-dependency edge, no cycle,
+nothing for SSI to abort - so a journal committed into a branch that was no longer postable when it
+committed. Measured before the fix: `BranchPostabilityRaceIntegrationTests` committed the journal.
 
 **Decision: the same remedy as the other four.** `AccountingTenantLookup.isBranchPostableForPosting`
 reads the row `FOR SHARE` (lifecycle's `BranchPostingLock`), and `postNew`
@@ -588,13 +589,14 @@ arriving second is proved, out of `pg_stat_activity` and `pg_locks`, to wait beh
 **Lock-order re-check.** The row is taken after `organisation` and before `business_date`, so the
 chain above is restated with it as class 4a. Every lock a posting takes there is shared, so postings
 do not conflict with each other. The writers of `branch` are lifecycle's: branch transitions
-(`FoundationLifecycleService`, through `saveBranch`), branch edits (`BranchProvisioningService.update`)
-and organisation-wide provisioning. Those that take an organisation lock (`lockOrganisation`,
-`lockBranchHierarchy`, both `FOR NO KEY UPDATE` on `organisation`) take it **before** they write a
-branch row, the same direction a posting acquires the two, so no cycle forms between them. A branch
-writer that locked its own row first and the organisation second could deadlock against a posting;
-PostgreSQL would detect it and the posting would retry (`40P01` is a `ConcurrencyFailureException`),
-so the failure mode is a retry, not a hang - but it is the property a future branch writer must keep.
+(`FoundationLifecycleService`, through `saveBranch`), branch edits
+(`BranchProvisioningService.update`) and organisation-wide provisioning. Those that take an
+organisation lock (`lockOrganisation`, `lockBranchHierarchy`, both `FOR NO KEY UPDATE` on
+`organisation`) take it **before** they write a branch row, the same direction a posting acquires
+the two, so no cycle forms between them. A branch writer that locked its own row first and the
+organisation second could deadlock against a posting; PostgreSQL would detect it and the posting
+would retry (`40P01` is a `ConcurrencyFailureException`), so the failure mode is a retry, not a
+hang - but it is the property a future branch writer must keep.
 
 **What it costs.** The lock is per tuple, so *any* committed write to the branch row - an edit of
 its name, not only a status change - aborts a posting whose snapshot predates it, and waits for
