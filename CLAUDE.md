@@ -149,7 +149,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   branch, currency and posting date that moved) and carrying an opening balance forward, so an
   as-of balance is a checkpoint plus a bounded journal delta rather than a scan from inception.
   The checkpoint is taken strictly **before** the earliest posting date any journal recorded since
-  the watermark touches, never at the latest projected posting date: a posting backdated onto an
+  the build's re-scan start touches (the watermark less `daily-balance-trailing-days`, so the reader
+  distrusts exactly what the build re-reads; `ProjectionCheckpointRule` is the one implementation,
+  shared by the per-account reader and the trial balance and statements, and a build rule fails on a
+  second caller), never at the latest projected posting date: a posting backdated onto an
   already-projected day would otherwise be invisible to both halves of the read. Never
   authoritative: it is rebuildable from `journal_line` by a documented query, and when the two
   disagree the journal wins. Built by the business-date **advance**, not by close-of-business
@@ -827,6 +830,17 @@ Do not invent accounting tables or columns outside those documents.
 - Distributed rate limiting via Bucket4j + Redis (Lettuce-based, so standalone/Sentinel/
   Cluster stay options). No per-instance or in-memory-only limiting on production paths;
   rate-limit values must be configurable. See `docs/architecture/rate-limiting.md`.
+- The GL account ledger's page cursor (`LedgerReportingService.accountLedger`) is **HMAC-sealed**
+  and carries the running balance, so a client never supplies one, and each page seals **its own**
+  snapshot (taken in the same `REPEATABLE_READ` transaction as its reads, never a fresher one), so
+  a walk the ledger outran (a line recorded behind the cursor since the previous page, inside the
+  window) is refused with `accounting.report_cursor_stale` and a line a page served is not. The
+  key is `finaxis.accounting.ledger-cursor.secret`
+  (`FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET`): a local value in `application.yaml`, **no default in
+  the `production` profile**, so production fails fast without one. A stale-cursor visibility test
+  compares a row's `xmin` through `SnapshotRowVisibility`, never `xmin::text::xid8`, which drops the
+  transaction-id epoch and fails open after 2^32 transactions. See
+  `docs/architecture/accounting-foundation.md` ("Keyset Pagination Contract").
 - Preserve request correlation via `X-Request-Id` with MDC cleanup. Never log secrets, bearer
   tokens, passwords, authorization headers, session cookies, API keys, or sensitive PII.
 - Audit admin actions and all critical state-changing operations through the common audit

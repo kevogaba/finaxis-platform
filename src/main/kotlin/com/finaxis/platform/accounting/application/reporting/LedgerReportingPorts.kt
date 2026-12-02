@@ -68,6 +68,47 @@ interface LedgerReportingQueries {
         pageSize: Int,
     ): List<LedgerMovement>
 
+    /**
+     * The calling transaction's own `pg_snapshot`, as an opaque token the **next** page of the same
+     * walk is compared against by [recordedBehindCursor].
+     *
+     * Every page takes its own, in the transaction that reads it, so the token is exactly what that
+     * page saw and the next page asks what the ledger recorded since: a token taken before or after
+     * the page's reads in another snapshot would count a line as seen that the page never read. It
+     * is the transaction snapshot only because the page runs `REPEATABLE_READ`
+     * (`SnapshotIsolationGuard`); under `READ COMMITTED` each statement has its own. Not an
+     * exported snapshot: a walk spans several requests, each its own transaction, and a token that
+     * did not need the page's transaction to stay open is the only kind that survives that.
+     */
+    fun snapshotToken(): String
+
+    /**
+     * Whether the account holds a line, **inside the window**, at or before the walk's last served
+     * position ([behind]'s `after`) that was not yet visible in the snapshot the previous page read
+     * in ([behind]'s `recordedThrough`).
+     *
+     * Such a line is one a keyset walk can no longer reach, because it sorts before the cursor, and
+     * serving the next page would leave the walk short by it. A line dated after the cursor that
+     * was recorded since is ordinary forward progress and is **not** reported: the next page
+     * reaches it on its own, and, the token of the page that served it being its own snapshot, the
+     * page after that sees it as already read. A line dated before [fromDate] is outside the window
+     * and does not count either: the walk's running balance was sealed from the first page's
+     * opening, so it stays consistent with that page, which is what a walk promises.
+     *
+     * The comparison is PostgreSQL's own visibility test against the stored snapshot, at every
+     * transaction-id epoch ([com.finaxis.platform.accounting.adapter.outbound.persistence
+     * .SnapshotRowVisibility]), never an ordering of `uuidv7()` ids, which follows when an id was
+     * generated and not when its row committed. Must run in the same `REPEATABLE_READ` transaction
+     * as the page it guards.
+     */
+    fun recordedBehindCursor(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate,
+        behind: LedgerWalkPosition,
+    ): Boolean
+
     /** One journal with its lines, by the gapless entry number, or null. */
     fun journalByEntryNumber(
         organisationId: UUID,
@@ -89,44 +130,34 @@ interface LedgerReportingQueries {
  * `gl_account_daily_balance`; they are separate ports because they are separate access patterns,
  * and giving the build's port a tenant-wide sweep would be handing the repair path a query it must
  * never run.
+ *
+ * **It does not choose the checkpoint date.** Where a checkpoint may safely be taken is
+ * [com.finaxis.platform.accounting.application.balances.ProjectionCheckpointRule]'s one decision,
+ * shared with the per-account reader (BAL-03); this port only reads the projection at the date it
+ * is given.
  */
 fun interface BalanceCheckpointQueries {
     /**
-     * The latest date at or before [asOfDate] that the projection is complete for, and every
-     * account's closing balance at it.
+     * Every account's closing balance in the projection at [checkpointDate].
      *
-     * **One checkpoint date for the whole scope, not one per account.** A projected series carries
-     * its balance forward — the row is written only on a day that moved — so "the latest row on
-     * or before `D`" is that series' closing balance at `D` for *any* `D`, and picking the same `D`
-     * for every account makes the journal delta that follows a single bounded window rather than a
+     * **One date for the whole scope, not one per account.** A projected series carries its
+     * balance forward — the row is written only on a day that moved — so "the latest row on or
+     * before `D`" is that series' closing balance at `D` for *any* `D`, and using the same `D` for
+     * every account makes the journal delta that follows a single bounded window rather than a
      * different window per account.
      *
-     * The date is chosen strictly **before** the earliest posting date any journal recorded since
-     * the projection's watermark has touched, never at the latest projected posting date, for the
-     * reason [com.finaxis.platform.accounting.application.balances.DailyBalanceReader] sets out at
-     * length: a posting backdated onto an already-projected day is otherwise invisible to the
-     * checkpoint and to the delta alike. It may therefore precede every projected row, in which
-     * case the balances are empty and the caller's delta is the whole answer — correct, and the
-     * read the projection was built to replace.
+     * Holds only accounts the projection has a row for at or before [checkpointDate], so an absent
+     * account means a zero checkpoint rather than an unknown one. [checkpointDate] may precede
+     * every projected row, in which case the map is empty and the caller's delta is the whole
+     * answer — correct, and the read the projection was built to replace.
      */
-    fun checkpoint(
+    fun closingsAt(
         organisationId: UUID,
         branchId: UUID?,
         currencyCode: String,
-        asOfDate: LocalDate,
-    ): BalanceCheckpoint
+        checkpointDate: LocalDate,
+    ): Map<UUID, BigDecimal>
 }
-
-/**
- * A trusted point in the projection: the date, and each account's closing balance at it.
- *
- * [closingByAccount] holds only accounts the projection has a row for at [checkpointDate], so an
- * absent account means a zero checkpoint rather than an unknown one.
- */
-data class BalanceCheckpoint(
-    val checkpointDate: LocalDate,
-    val closingByAccount: Map<UUID, BigDecimal>,
-)
 
 /**
  * Read port over the chart of accounts for the reporting models.

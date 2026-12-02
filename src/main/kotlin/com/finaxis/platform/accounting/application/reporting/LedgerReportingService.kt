@@ -63,6 +63,7 @@ class LedgerReportingService(
     private val permissions: AccountingPermissionGuard,
     private val pagination: PaginationProperties,
     private val snapshots: SnapshotIsolationGuard,
+    private val cursors: LedgerPageCursors,
 ) {
     /**
      * A trial balance for the scope, proven balanced before it is returned.
@@ -147,10 +148,45 @@ class LedgerReportingService(
     /**
      * One keyset page of an account's ledger, with a running balance carried from the opening.
      *
-     * The running balance is accumulated over the page in one pass rather than asked for per row,
-     * which is the shape that would turn a statement into an N+1 and is why the page carries
-     * [AccountLedgerPage.closingSigned] for the caller to hand back as
-     * [AccountLedgerQuery.carriedBalance] on the next page.
+     * ## The cursor is sealed, and a walk that was outrun is refused (BAL-04)
+     *
+     * The running balance of a later page is the previous page's closing balance, which this
+     * service seals into [AccountLedgerPage.nextCursor] with an HMAC ([LedgerPageCursors]). The
+     * caller hands back **only that opaque token**: there is no balance for it to supply, so a page
+     * can never be opened from a number this service did not write, for this actor, account,
+     * branch and window.
+     *
+     * `(posting_date, id)` ascending sorts a line backdated onto a day an earlier page already
+     * served *before* the cursor, so no later page can reach it, and the walk would end short by it
+     * with a closing balance that disagrees with a fresh as-of read and nothing to say so.
+     *
+     * ## One snapshot per page, sealed into the next cursor
+     *
+     * Every page reads in one `REPEATABLE_READ` transaction and takes **that transaction's own**
+     * snapshot token before it reads, then seals it into the cursor it returns. The next page asks
+     * the ledger whether it holds a line, inside the window, at or before the cursor that was not
+     * visible in the token the cursor carries: if so the page is refused with
+     * [PostingErrorCodes.REPORT_CURSOR_STALE] and the walk restarts. Three cases follow, all by
+     * construction rather than by ordering:
+     *
+     * - A line recorded *after* the cursor is forward progress: the page that reaches it serves it,
+     *   and because that page sealed its own snapshot, which already shows the line, the page after
+     *   it does not mistake it for one it missed. (Carrying the *first* page's token unchanged
+     *   would refuse every walk that served a late line on a page that is not the last.)
+     * - A line recorded behind the cursor *between* two pages is not visible in the earlier page's
+     *   snapshot and is visible in the later page's, so the later page refuses it.
+     * - A line committed *while* a page is read is not in that page's snapshot, so it is in neither
+     *   the page nor its token, and the next page refuses it (or serves it, if it sorts after the
+     *   cursor). It is never skipped silently, **because the token and the page's reads share one
+     *   snapshot**: a token minted in a fresher one would count the line as already read.
+     *
+     * A running balance sealed by page `k` is therefore the balance of the window's lines up to its
+     * cursor as of page `k`'s snapshot, or the walk was refused. A line dated *before* the window
+     * is outside what the walk reads and does not refuse it, so a walk's closing balance can differ
+     * from a fresh as-of read by a line recorded before the window mid-walk: its opening was
+     * sealed with the first page.
+     *
+     * The accumulation is one pass over the page, never a query per row.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
@@ -164,16 +200,23 @@ class LedgerReportingService(
         requireBranchInOrganisation(query.organisationId, query.branchId)
         requireAccount(query.organisationId, query.accountId)
         val pageSize = requirePageSize(query.pageSize)
-        requirePaginationState(query)
         snapshots.requireStableSnapshot(
             RequiredSnapshotIsolation.REPEATABLE_READ,
             "An account ledger page",
         )
+        val scope = query.scope()
+        val resume = query.cursor?.let { cursors.open(it, scope) }
+        // This page's own snapshot, which the page's reads below share (`REPEATABLE_READ`, checked
+        // above); it is sealed into the next cursor, never the previous page's carried forward.
+        val snapshot = ledger.snapshotToken()
+        if (resume != null) {
+            requireNotOutrun(query, resume)
+        }
         // Only on the first page. A later page already knows where it starts, and recomputing the
         // as-of opening only to discard it pays for a checkpoint read and, on a tenant with
         // nothing projected, a scan from inception - once per page of the walk.
         val opening =
-            query.carriedBalance
+            resume?.runningBalance
                 ?: balances.signedBalanceAsOf(
                     organisationId = query.organisationId,
                     accountId = query.accountId,
@@ -189,29 +232,73 @@ class LedgerReportingService(
                 branchId = query.branchId,
                 fromDate = query.fromDate,
                 toDate = query.toDate,
-                after = query.cursor,
+                after = resume?.after,
                 pageSize = pageSize + 1,
             )
-        val hasMore = fetched.size > pageSize
-        var running = opening
+        return pageOf(query, PageRead(opening, fetched, pageSize, snapshot))
+    }
+
+    /**
+     * The page: each row's running balance accumulated in one pass from [PageRead.opening], and the
+     * sealed cursor for the next page when the read held a row more than the page size.
+     */
+    private fun pageOf(
+        query: AccountLedgerQuery,
+        read: PageRead,
+    ): AccountLedgerPage {
+        var running = read.opening
         val movements =
-            fetched.take(pageSize).map { movement ->
+            read.fetched.take(read.pageSize).map { movement ->
                 running = running.add(movement.debit).subtract(movement.credit)
                 movement.copy(runningBalanceSigned = running)
             }
+        val hasMore = read.fetched.size > read.pageSize
         return AccountLedgerPage(
             accountId = query.accountId,
             branchId = query.branchId,
             fromDate = query.fromDate,
             toDate = query.toDate,
-            openingSigned = opening,
+            openingSigned = read.opening,
             movements = movements,
             closingSigned = running,
             nextCursor =
                 movements.lastOrNull().takeIf { hasMore }?.let {
-                    LedgerCursor(it.postingDate, it.lineId)
+                    cursors.seal(
+                        query.scope(),
+                        LedgerPageResume(
+                            after = LedgerCursor(it.postingDate, it.lineId),
+                            runningBalance = running,
+                            recordedThrough = read.snapshot,
+                        ),
+                    )
                 },
         )
+    }
+
+    /**
+     * Refuses a page whose walk the ledger has outrun: a line was recorded behind its cursor since
+     * the snapshot the previous page read in.
+     */
+    private fun requireNotOutrun(
+        query: AccountLedgerQuery,
+        resume: LedgerPageResume,
+    ) {
+        val outrun =
+            ledger.recordedBehindCursor(
+                organisationId = query.organisationId,
+                accountId = query.accountId,
+                branchId = query.branchId,
+                fromDate = query.fromDate,
+                behind = LedgerWalkPosition(resume.after, resume.recordedThrough),
+            )
+        if (outrun) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.REPORT_CURSOR_STALE,
+                safeDetail =
+                    "The ledger recorded a line behind this page's cursor; restart from the " +
+                        "first page.",
+            )
+        }
     }
 
     /** One journal and its lines, by the gapless entry number an accountant quotes. */
@@ -393,46 +480,10 @@ class LedgerReportingService(
         return ReportScope(fromDate, toDate, null)
     }
 
-    /**
-     * Refuses a page whose cursor and carried balance do not agree about where it starts.
-     *
-     * They are one pagination state. A cursor with no carried balance skips the rows before it and
-     * then opens from the range's own opening balance, so every running balance on the page is
-     * short by exactly what the earlier pages moved; a carried balance with no cursor applies a
-     * balance from elsewhere to the first page. Neither is detectable in the result, which is why
-     * this refuses instead of choosing one.
-     */
-    private fun requirePaginationState(query: AccountLedgerQuery) {
-        if ((query.cursor == null) != (query.carriedBalance == null)) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_CURSOR_INVALID,
-                safeDetail =
-                    "A ledger page takes a cursor and the balance the previous page closed at, " +
-                        "or neither.",
-            )
-        }
-    }
-
     private fun requireRange(
         fromDate: LocalDate,
         toDate: LocalDate,
-    ) {
-        if (toDate.isBefore(fromDate)) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_RANGE_INVALID,
-                safeDetail = "The reporting range must end on or after it starts.",
-            )
-        }
-        // Inclusive of both ends, so the widest legal range is `from + (MAXIMUM_RANGE_DAYS - 1)`.
-        // Comparing against `from + MAXIMUM_RANGE_DAYS` admitted one day more than the constant
-        // and the message both promise.
-        if (fromDate.plusDays(MAXIMUM_RANGE_DAYS.toLong() - 1).isBefore(toDate)) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_RANGE_TOO_WIDE,
-                safeDetail = "A reporting range covers at most $MAXIMUM_RANGE_DAYS days.",
-            )
-        }
-    }
+    ) = ReportWindowPolicy.require(fromDate, toDate)
 
     private fun requirePageSize(pageSize: Int?): Int {
         val resolved = pageSize ?: pagination.defaultPageSize
@@ -484,17 +535,15 @@ class LedgerReportingService(
         organisationId,
         AccountingPermissions.JOURNAL_VIEW,
     )
-
-    private companion object {
-        /**
-         * The capped reporting window, in days.
-         *
-         * A year plus a day, which is what a full fiscal year and a comparative annual report need,
-         * and is the point past which a request stops being a report and starts being an export.
-         */
-        const val MAXIMUM_RANGE_DAYS = 366
-    }
 }
+
+/** What one ledger page was read as: its opening balance, its rows and its own snapshot token. */
+private data class PageRead(
+    val opening: BigDecimal,
+    val fetched: List<LedgerMovement>,
+    val pageSize: Int,
+    val snapshot: String,
+)
 
 /** A resolved reporting window, whichever way the caller named it. */
 private data class ReportScope(
@@ -522,9 +571,9 @@ data class TrialBalanceQuery(
 /**
  * One page of an account's ledger.
  *
- * [carriedBalance] is the running balance the previous page ended at — [AccountLedgerPage
- * .closingSigned] — supplied by a caller walking forward. Absent on the first page, where the
- * opening balance is the start.
+ * [cursor] is the opaque token the previous page returned as [AccountLedgerPage.nextCursor], and
+ * nothing else: absent on the first page, and never a position or a balance the caller composes.
+ * The running balance the page continues from is sealed inside it by the service (BAL-04).
  */
 data class AccountLedgerQuery(
     val organisationId: UUID,
@@ -533,10 +582,19 @@ data class AccountLedgerQuery(
     val fromDate: LocalDate,
     val toDate: LocalDate,
     val branchId: UUID? = null,
-    val cursor: LedgerCursor? = null,
-    val carriedBalance: BigDecimal? = null,
+    val cursor: String? = null,
     val pageSize: Int? = null,
-)
+) {
+    internal fun scope() =
+        LedgerPageScope(
+            organisationId = organisationId,
+            actorId = actorId,
+            accountId = accountId,
+            branchId = branchId,
+            fromDate = fromDate,
+            toDate = toDate,
+        )
+}
 
 /** One journal by its gapless entry number. */
 data class JournalLookupQuery(

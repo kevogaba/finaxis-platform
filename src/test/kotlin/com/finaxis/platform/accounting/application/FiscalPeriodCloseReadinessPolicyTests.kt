@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.reporting.JournalDetail
 import com.finaxis.platform.accounting.application.reporting.LedgerCursor
 import com.finaxis.platform.accounting.application.reporting.LedgerMovement
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
+import com.finaxis.platform.accounting.application.reporting.LedgerWalkPosition
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
@@ -285,6 +286,16 @@ class FiscalPeriodCloseReadinessPolicyTests {
             after: LedgerCursor?,
             pageSize: Int,
         ): List<LedgerMovement> = error("not read by a close")
+
+        override fun snapshotToken(): String = error("not read by a close")
+
+        override fun recordedBehindCursor(
+            organisationId: UUID,
+            accountId: UUID,
+            branchId: UUID?,
+            fromDate: LocalDate,
+            behind: LedgerWalkPosition,
+        ): Boolean = error("not read by a close")
 
         override fun journalByEntryNumber(
             organisationId: UUID,

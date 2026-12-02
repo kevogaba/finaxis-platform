@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.reporting.JournalDetailLine
 import com.finaxis.platform.accounting.application.reporting.LedgerCursor
 import com.finaxis.platform.accounting.application.reporting.LedgerMovement
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
+import com.finaxis.platform.accounting.application.reporting.LedgerWalkPosition
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
@@ -155,6 +156,45 @@ class JooqLedgerReportingQueries(
             .orderBy(JOURNAL_LINE.POSTING_DATE.asc(), JOURNAL_LINE.ID.asc())
             .limit(pageSize)
             .fetch(::toMovement)
+
+    override fun snapshotToken(): String =
+        requireNotNull(
+            dsl.fetchValue(DSL.field("pg_current_snapshot()::text", String::class.java)),
+        ) {
+            "pg_current_snapshot() returned no snapshot identity"
+        }
+
+    /**
+     * The row-value mirror of [keysetAfter], flipped from `>` to `<=`, and the visibility test.
+     *
+     * A line dated on the cursor's own day with an id *greater* than the cursor's is a row
+     * [keysetAfter] on the very next page still selects, so `posting_date <= cursor.date` alone
+     * would refuse a page over ordinary forward progress; the comparison is on the whole
+     * `(posting_date, id)` pair for that reason. The lower bound is the window's start, the bound
+     * the pages themselves read within, so the check is as bounded as the walk is: at most a fiscal
+     * year of the account's lines, stopping at the first offender.
+     */
+    override fun recordedBehindCursor(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate,
+        behind: LedgerWalkPosition,
+    ): Boolean =
+        dsl
+            .selectOne()
+            .from(JOURNAL_LINE)
+            .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId))
+            .and(JOURNAL_LINE.POSTING_DATE.ge(fromDate))
+            .and(branchId?.let { JOURNAL_LINE.BRANCH_ID.eq(it) } ?: DSL.noCondition())
+            .and(
+                DSL
+                    .row(JOURNAL_LINE.POSTING_DATE, JOURNAL_LINE.ID)
+                    .le(DSL.row(behind.after.postingDate, behind.after.lineId)),
+            ).and(SnapshotRowVisibility.notVisibleIn(behind.recordedThrough))
+            .limit(1)
+            .fetchOne() != null
 
     override fun journalByEntryNumber(
         organisationId: UUID,

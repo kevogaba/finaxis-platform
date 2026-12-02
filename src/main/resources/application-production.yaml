@@ -39,6 +39,11 @@ finaxis:
   iam:
     active-organisation-context:
       secret: ${FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET}
+  accounting:
+    # No default: the general-ledger page cursor is HMAC-sealed with this key (BAL-04), so the
+    # application refuses to start in production without one.
+    ledger-cursor:
+      secret: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET}
   security:
     cors:
       enabled: true

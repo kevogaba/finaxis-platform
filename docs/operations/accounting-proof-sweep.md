@@ -93,6 +93,8 @@ checkpoint it leaned on in `subledger_detail_jsonb` (`toleranceSource`, `glCheck
 - **A projection that was never built** (no watermark), including a tenant whose first builds were
   lost: with nothing projected there is nothing to compare. It is reconciled from the journal.
 - **A transient false alarm** is possible for a backdated posting recorded on the watermark's own
-  business date and committed after that day's build; the next build's trailing re-scan repairs it.
+  business date and committed after that day's build; the next build's trailing re-scan repairs it
+  (until then an as-of balance still counts it, because the reader's guard starts where the
+  re-scan does).
 - **A break signed off with no proving run.** `resolve` still needs only a different actor and a
   reason; requiring a later `MATCHED` run first is #54's.

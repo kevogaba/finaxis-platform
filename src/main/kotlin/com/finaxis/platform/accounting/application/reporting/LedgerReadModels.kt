@@ -103,8 +103,9 @@ data class LedgerMovement(
  * ends at.
  *
  * [nextCursor] is null on the last page, so a caller looping until null terminates rather than
- * asking forever. [closingSigned] is what the next page is resumed with, which is why a caller
- * walking forward never needs a second as-of read.
+ * asking forever. It is **opaque and sealed**: it carries [closingSigned] (the balance the next
+ * page continues from) and the snapshot this page was read in under an HMAC, so a caller walking
+ * forward never needs a second as-of read and never supplies a balance of its own.
  */
 data class AccountLedgerPage(
     val accountId: UUID,
@@ -114,11 +115,13 @@ data class AccountLedgerPage(
     val openingSigned: BigDecimal,
     val movements: List<LedgerMovement>,
     val closingSigned: BigDecimal,
-    val nextCursor: LedgerCursor?,
+    val nextCursor: String?,
 )
 
 /**
- * A keyset position in an account's ledger: the last row of the page just returned.
+ * A keyset position in an account's ledger: the last row of the page just returned, **inside** a
+ * sealed cursor ([LedgerPageCursors]) as far as a caller is concerned and bare only between the
+ * service and its store.
  *
  * `(posting_date, id)` and not an offset, because `OFFSET` is banned by the pagination contract —
  * at page 5,000 of a statement PostgreSQL still reads and discards everything before it. The pair
@@ -128,6 +131,17 @@ data class AccountLedgerPage(
 data class LedgerCursor(
     val postingDate: LocalDate,
     val lineId: UUID,
+)
+
+/**
+ * Where a ledger walk stands when a page is asked for: the keyset position the previous page
+ * stopped at ([after]) and the snapshot that page was read in ([recordedThrough], a
+ * `pg_current_snapshot()::text` token). Together they are what the stale-cursor check compares the
+ * ledger against, so they travel as one value.
+ */
+data class LedgerWalkPosition(
+    val after: LedgerCursor,
+    val recordedThrough: String,
 )
 
 /**

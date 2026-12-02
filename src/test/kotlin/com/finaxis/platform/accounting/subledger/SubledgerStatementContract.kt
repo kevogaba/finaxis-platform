@@ -200,19 +200,32 @@ abstract class SubledgerStatementContract {
     }
 
     @Test
-    fun `a movement backdated behind a checkpoint still appears`() {
-        // Dated on day 1, recorded on day 5. An implementation whose checkpoint covers day 1 and
-        // whose delta starts after it sees this movement in neither half, and reports a balance the
-        // position does not have. The general ledger's own version of this mistake is documented at
-        // length on DailyBalanceReader; it is the same mistake, one ledger down.
-        val position =
-            seed(
-                listOf(
-                    movement(DAY_1, "-100.00"),
-                    movement(DAY_2, "-40.00"),
-                    SeededMovement(DAY_1, DAY_5, BigDecimal("-7.00")),
-                ),
-            )
+    fun `a movement backdated behind a checkpoint still appears`() =
+        checkBackdatedBehindCheckpoint()
+
+    @Test
+    fun `settling a checkpoint changes no answer`() = checkCheckpointChangesNoAnswer()
+
+    /**
+     * A movement dated behind a checkpoint, recorded **after** it was taken, is in the balance.
+     *
+     * The checkpoint is arranged with [settle], so an implementation that keeps one is tested
+     * against the very hazard its checkpoint creates (BAL-09). This scenario used to seed
+     * everything in one batch and never call [settle], so a provider that summed from inception
+     * passed it and a provider with a checkpoint was never exercised by it: the test promised an
+     * obligation no implementation of the suite could fail. Public so a meta-test can run it
+     * against a deliberately defective provider and prove the suite fails it.
+     *
+     * Dated on day 1, recorded on day 5. An implementation whose checkpoint covers day 1 and whose
+     * delta starts after it sees this movement in neither half, and reports a balance the position
+     * does not have. The general ledger's own version of this mistake is documented at length on
+     * `DailyBalanceReader`; it is the same mistake, one ledger down.
+     */
+    fun checkBackdatedBehindCheckpoint() {
+        val position = newPosition()
+        record(position, listOf(movement(DAY_1, "-100.00"), movement(DAY_2, "-40.00")))
+        settle(position)
+        record(position, listOf(SeededMovement(DAY_1, DAY_5, BigDecimal("-7.00"))))
 
         assertEquals(
             BigDecimal("-107.00").stripTrailingZeros(),
@@ -224,6 +237,44 @@ abstract class SubledgerStatementContract {
             provider().openingBalanceAt(position, null, DAY_5).stripTrailingZeros(),
         )
     }
+
+    /**
+     * Taking a checkpoint is an optimisation, never a change of answer: every balance read before
+     * [settle] is the balance read after it, and a movement recorded after it joins the same way.
+     */
+    fun checkCheckpointChangesNoAnswer() {
+        val position = newPosition()
+        record(
+            position,
+            listOf(movement(DAY_1, "-100.00"), movement(DAY_2, "-40.00"), movement(DAY_4, "-7.00")),
+        )
+        val before = listOf(DAY_1, DAY_2, DAY_3, DAY_4, DAY_5).map { balanceAt(position, it) }
+
+        settle(position)
+
+        assertEquals(
+            before,
+            listOf(DAY_1, DAY_2, DAY_3, DAY_4, DAY_5).map { balanceAt(position, it) },
+            "a checkpoint changes how a balance is found, not what it is",
+        )
+        record(position, listOf(movement(DAY_3, "-3.00"), movement(DAY_5, "25.00")))
+        assertEquals(
+            listOf(
+                "-100",
+                "-140",
+                "-143",
+                "-150",
+                "-125",
+            ).map { BigDecimal(it).stripTrailingZeros() },
+            listOf(DAY_1, DAY_2, DAY_3, DAY_4, DAY_5).map { balanceAt(position, it) },
+            "and movements recorded after it, on either side of it, are counted once",
+        )
+    }
+
+    private fun balanceAt(
+        position: SubledgerPosition,
+        asOf: LocalDate,
+    ): BigDecimal = provider().openingBalanceAt(position, null, asOf).stripTrailingZeros()
 
     @Test
     fun `a page is refused once the ledger has recorded behind its cursor`() {

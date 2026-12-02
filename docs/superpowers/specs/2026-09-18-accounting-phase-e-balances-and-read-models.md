@@ -65,8 +65,9 @@ question and filed control-account `BREAK`s that were artefacts of the read.
 recorded up to its watermark, so a journal recorded since may be backdated to a posting date earlier
 than every projected row — invisible to a checkpoint taken there *and* to a delta bounded by
 *"posting dates after it"*. The checkpoint is taken strictly before the earliest posting date any
-journal recorded since the watermark touches, which makes the two sets disjoint and their union
-every line dated on or before the as-of date.
+journal recorded since the watermark touches (the build's own re-scan window, so the read and the
+build distrust the same business dates), which makes the two sets disjoint and their union every
+line dated on or before the as-of date.
 
 Amounts are **functional** amounts throughout, grouped by `functional_currency_code`. The
 transaction currency is not a grouping key: a tenant's books are kept in one functional unit, and

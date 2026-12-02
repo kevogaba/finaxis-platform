@@ -36,11 +36,16 @@ import java.util.UUID
  * reconciliation would report that omission as a break in the sub-ledger, which is the one failure
  * this class exists to avoid.
  *
- * So the checkpoint is taken at the latest date **no unprojected line can reach**:
+ * So the checkpoint is taken at the latest date **no unprojected line can reach**, by
+ * [ProjectionCheckpointRule], the one implementation of this rule (the trial balance and the
+ * financial statements ask it too):
  *
- * 1. `W` — the projection watermark, the latest business date the build has settled.
- * 2. `P` — the earliest posting date touched by any journal recorded after `W`. Every line the
- *    projection is missing has a posting date at or after it.
+ * 1. `W` — the projection watermark, the latest business date the build has settled. A journal
+ *    recorded on a business date at or after `W - trailingDays` is not yet trusted: that is where
+ *    the build's own re-scan starts, so a straggler the build has not yet caught is in the delta
+ *    and not silently omitted (BAL-02).
+ * 2. `P` — the earliest posting date touched by any such journal. Every line the projection is
+ *    missing has a posting date at or after it.
  * 3. `S = min(asOfDate, P - 1)`, or `asOfDate` when nothing has been recorded since `W`. Every
  *    line dated on or before `S` is projected, by construction rather than by assumption.
  * 4. The closing balance of every series at `S`, one index-only row read each.
@@ -82,6 +87,7 @@ class DailyBalanceReader(
     private val store: DailyBalanceStore,
     private val journal: LedgerMovementSource,
     private val seriesMovement: LedgerSeriesMovementSource,
+    private val checkpointRule: ProjectionCheckpointRule,
 ) : LedgerBalanceQuery,
     LedgerPositionQuery {
     override fun signedBalanceAsOf(
@@ -101,8 +107,7 @@ class DailyBalanceReader(
         branchId: UUID?,
         asOfDate: LocalDate,
     ): LedgerBalanceReading {
-        val watermark = store.projectionWatermark(organisationId)
-        val checkpointDate = safeCheckpointDate(organisationId, asOfDate, watermark)
+        val (checkpointDate, watermark) = checkpointRule.at(organisationId, asOfDate)
         val checkpoint =
             store
                 .seriesOf(organisationId, accountId, branchId)
@@ -137,8 +142,7 @@ class DailyBalanceReader(
         accountId: UUID,
         asOfDate: LocalDate,
     ): Int {
-        val watermark = store.projectionWatermark(organisationId)
-        val checkpointDate = safeCheckpointDate(organisationId, asOfDate, watermark)
+        val checkpointDate = checkpointRule.at(organisationId, asOfDate).date
         val closing = HashMap<BalanceKey, BigDecimal>()
         store.seriesOf(organisationId, accountId, null).forEach { key ->
             closing[key] = store.latestRowAsOf(key, checkpointDate)?.closingSignedFunctional
@@ -148,24 +152,5 @@ class DailyBalanceReader(
             .signedMovementBySeries(organisationId, accountId, checkpointDate, asOfDate)
             .forEach { (key, movement) -> closing.merge(key, movement, BigDecimal::add) }
         return closing.values.count { it.signum() != 0 }
-    }
-
-    /**
-     * The latest date at which the projection is complete, never later than [asOfDate].
-     *
-     * Tenant-wide rather than per account, because the bound it computes — *"no unprojected line
-     * is dated on or before this"* — is a fact about the tenant's journals and not about one
-     * account's series, and because a per-account form would cost one aggregate per account on the
-     * tenant-wide reads issue #49 builds on this.
-     */
-    private fun safeCheckpointDate(
-        organisationId: UUID,
-        asOfDate: LocalDate,
-        watermark: LocalDate?,
-    ): LocalDate {
-        val earliestUnprojected =
-            journal.earliestPostingDateRecordedAfter(organisationId, watermark)
-                ?: return asOfDate
-        return minOf(asOfDate, earliestUnprojected.minusDays(1))
     }
 }

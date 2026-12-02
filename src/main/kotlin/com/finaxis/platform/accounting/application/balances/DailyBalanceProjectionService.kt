@@ -165,7 +165,9 @@ class DailyBalanceProjectionService(
      * have accumulated.
      *
      * [AccountingProperties.dailyBalanceTrailingDays] still applies, now as a re-scan *behind* the
-     * watermark for the straddling-posting case rather than as the whole window.
+     * watermark for the straddling-posting case rather than as the whole window. The reader's
+     * guard starts at the same date ([ProjectionWindow.rescanFrom]), so a straggler this build has
+     * not yet caught is in the as-of read's delta rather than missing from it (BAL-02).
      *
      * With no watermark the projection has never been built, so the floor is the tenant's earliest
      * journal business date: a cold start over a journal that already holds history is a full
@@ -178,9 +180,13 @@ class DailyBalanceProjectionService(
         organisationId: UUID,
         businessDate: LocalDate,
     ): LocalDate? {
-        val trailing = properties.dailyBalanceTrailingDays.toLong()
-        val watermark = store.projectionWatermark(organisationId)
-        val floor = watermark?.minusDays(trailing) ?: journal.earliestBusinessDate(organisationId)
+        // The same date the as-of read stops trusting the projection at (`ProjectionWindow`), so
+        // the build re-reads exactly what the reader treats as unprojected (BAL-02).
+        val floor =
+            ProjectionWindow.rescanFrom(
+                store.projectionWatermark(organisationId),
+                properties.dailyBalanceTrailingDays,
+            ) ?: journal.earliestBusinessDate(organisationId)
         return floor?.let { minOf(it, businessDate) }
     }
 
@@ -275,7 +281,7 @@ class DailyBalanceProjectionService(
      * [query]'s `toDate` is clamped to [provableToDate] before the proof runs, so a range reaching
      * past the build frontier is not reported as drift for days the build has simply not answered
      * yet - see that method's KDoc for why the clamp cannot reuse
-     * [DailyBalanceReader.safeCheckpointDate]'s watermark bound directly. When the clamp would
+     * [ProjectionCheckpointRule]'s guard directly. When the clamp would
      * otherwise push the effective `toDate` before `fromDate` - meaning the whole requested range
      * lies past the frontier - an empty result is returned directly, rather than handing the store
      * a query whose bounds have inverted.
@@ -346,12 +352,12 @@ class DailyBalanceProjectionService(
      * [toDate] - and possibly earlier than the query's `fromDate`, which [proveAccount] itself
      * checks for, since this method only ever moves the upper bound.
      *
-     * **Bounded by the build frontier, not by [DailyBalanceReader.safeCheckpointDate]'s watermark
-     * bound**, even though the two look like the same problem restated. That method takes the
-     * watermark `W` itself as the conservative edge of what might still be missing, because a
-     * backdated posting takes no lock on `business_date` and one recorded with `business_date ==
-     * W` can still be racing the build that just settled `W`. It can afford that margin for free:
-     * whatever it excludes from the checkpoint is picked up again by the live
+     * **Bounded by the build frontier, not by [ProjectionCheckpointRule]'s guard**, even though
+     * the two look like the same problem restated. The rule takes the date the build re-scans from,
+     * `W - trailingDays`, as the conservative edge of what might still be missing, because a
+     * backdated posting takes no lock on `business_date` and one recorded with a business date at
+     * or behind `W` can still be racing the builds that settled it. It can afford that margin for
+     * free: whatever it excludes from the checkpoint is picked up again by the live
      * [LedgerMovementSource.signedMovement] delta it always runs afterwards, so retreating the
      * checkpoint costs a wider delta scan and never a wrong answer.
      *

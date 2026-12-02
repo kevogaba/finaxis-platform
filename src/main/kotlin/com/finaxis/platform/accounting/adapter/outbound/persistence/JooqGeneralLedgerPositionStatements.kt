@@ -178,7 +178,7 @@ class JooqGeneralLedgerPositionStatements(
      * movements, exactly the case this file's own KDoc on [positionPredicate] and [keysetAfter]
      * already calls out.
      *
-     * `NOT pg_visible_in_snapshot(xmin::text::xid8, cursor.recordedThrough)` is the other half: a
+     * [SnapshotRowVisibility.notVisibleIn] is the other half: a
      * line at or before the cursor whose inserting transaction *was already visible* under the
      * watermark was there when this walk began and is not what this method is asked to detect — it
      * is simply a row an earlier page already served. This is deliberately **not** `id >
@@ -188,9 +188,11 @@ class JooqGeneralLedgerPositionStatements(
      * it generates an id that still sorts before the watermark while its row becomes visible after.
      * `pg_visible_in_snapshot` asks PostgreSQL's own MVCC machinery the commit-visibility question
      * directly, from the line's `xmin` system column and the stored `pg_snapshot` token, with no
-     * such gap. `cursor.recordedThrough` is bound as a plain parameter, never interpolated into the
-     * SQL text, because a future public API accepting this cursor would be handing this value to
-     * PostgreSQL on a client's word.
+     * such gap. The 32-bit `xmin` is widened to the transaction id's own epoch first (BAL-05: the
+     * previous text cast gave every row epoch 0 and failed open after 2^32
+     * transactions), and `cursor.recordedThrough` is bound as a plain parameter, never interpolated
+     * into the SQL text, because a future public API accepting this cursor would be handing this
+     * value to PostgreSQL on a client's word.
      *
      * [snapshots] is asked first, before either this query or [movements]' own query runs, for the
      * reason [SubledgerStatementProvider.recordedBehindConsumedRange]'s own KDoc gives at length:
@@ -219,12 +221,8 @@ class JooqGeneralLedgerPositionStatements(
                 DSL
                     .row(JOURNAL_LINE.POSTING_DATE, JOURNAL_LINE.ID)
                     .le(DSL.row(cursor.postingDate, cursor.movementId)),
-            ).and(
-                DSL.condition(
-                    "NOT pg_visible_in_snapshot(xmin::text::xid8, ?::pg_snapshot)",
-                    cursor.recordedThrough,
-                ),
-            ).limit(1)
+            ).and(SnapshotRowVisibility.notVisibleIn(cursor.recordedThrough))
+            .limit(1)
             .fetchOne() != null
     }
 

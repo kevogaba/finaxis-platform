@@ -233,7 +233,6 @@ class LedgerReportingIntegrationTests(
                     fromDate = REPORT_DAY,
                     toDate = REPORT_DAY,
                     cursor = cursor,
-                    carriedBalance = first.closingSigned,
                     pageSize = 2,
                 ),
             )

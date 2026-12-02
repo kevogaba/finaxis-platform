@@ -246,6 +246,31 @@ tenant-wide rather than per series, because a series the build did not touch on 
 one that had no journals on it — so the tenant-wide maximum is sound for every series, and one
 aggregate beats one per key for the tenant-wide reads issue #49 builds on this.
 
+### Amended by #367: the guard reaches back as far as the re-scan, and there is one rule
+
+The as-of read's guard was *inclusive* `business_date >= W`, while the build re-scans from
+`W - trailingDays` (BAL-02). A straggler business-dated behind `W` that committed after the build
+that would have caught it was therefore caught by the **next** build and, until then, was in no
+projection row **and** ignored by the guard: its business date was below `W`, so `P` did not see
+it, the checkpoint was taken after its posting date, and the balance silently omitted a whole
+balanced journal for up to a business day. The guard now starts where the re-scan starts
+(`ProjectionWindow.rescanFrom`, used by the build and by the read, so the two cannot drift): the
+straggler is in the delta meanwhile, and once the next build projects it, it is in the checkpoint
+and no longer in the delta, so it is never counted twice.
+
+The rule is implemented **once**, in `ProjectionCheckpointRule`, for the per-account reader and for
+the tenant-wide read behind the trial balance and the statements (BAL-03). It used to be written
+twice, kept identical by a comment, and the bulk copy had no test for the hazards it exists to
+prevent. `LedgerBalanceSnapshotIntegrationTests` now runs the same scenarios through both reads and
+ties both to a sum taken straight off `journal_line`, and `CheckpointRuleOnceRuleTests` fails the
+build if another class reads the journal-side half of the rule (the projection proof's own frontier
+is the one other reader, for a different question).
+
+**The assumption this states.** A journal recorded more than `trailingDays` business days behind
+the watermark is invisible to the build and to the guard alike. A posting transaction is assumed not
+to stay open across more business-date advances than the window holds (default one, ceiling seven);
+auto-advance catching up several days back to back is the case to size the window against.
+
 ### Rejected: trusting the business date the tenant is currently on
 
 `current_business_date - 1` is free to read and is what the build is *scheduled* for. It is not what

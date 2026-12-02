@@ -1,6 +1,5 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
-import com.finaxis.platform.accounting.application.reporting.BalanceCheckpoint
 import com.finaxis.platform.accounting.application.reporting.BalanceCheckpointQueries
 import com.finaxis.platform.accounting.application.reporting.ChartReportingQueries
 import com.finaxis.platform.accounting.application.reporting.ReportingAccount
@@ -9,11 +8,8 @@ import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
-import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
-import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import org.jooq.DSLContext
 import org.jooq.Record
-import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -128,16 +124,14 @@ class JooqChartReportingQueries(
 /**
  * The bulk projection read behind [BalanceCheckpointQueries].
  *
- * ## Where the checkpoint is taken
+ * ## Where the checkpoint is taken is not decided here
  *
- * The same rule
- * [com.finaxis.platform.accounting.application.balances.DailyBalanceReader] applies for one
- * account, applied to the whole chart at once: the projection holds the journals recorded on or
- * before its watermark and no others, so the checkpoint is taken strictly before the earliest
- * posting date any journal recorded since has touched. Taking it at the latest projected posting
- * date would make a posting backdated onto an already-projected day invisible to the checkpoint
- * *and* to the delta the caller adds, and a trial balance is the last place an omission should be
- * able to hide.
+ * [com.finaxis.platform.accounting.application.balances.ProjectionCheckpointRule] chooses the date,
+ * for this tenant-wide read and for the per-account
+ * [com.finaxis.platform.accounting.application.balances.DailyBalanceReader] alike, and this class
+ * only reads the projection at it (BAL-03). It used to carry its own copy of the rule, "which must
+ * stay identical" by a comment, and an omission it could cause is the one a trial balance cannot
+ * show: a whole balanced journal vanishing leaves the columns equal.
  *
  * ## Why the read is a `LATERAL` per key rather than a sweep
  *
@@ -160,13 +154,12 @@ class JooqChartReportingQueries(
 class JooqBalanceCheckpointQueries(
     private val dsl: DSLContext,
 ) : BalanceCheckpointQueries {
-    override fun checkpoint(
+    override fun closingsAt(
         organisationId: UUID,
         branchId: UUID?,
         currencyCode: String,
-        asOfDate: LocalDate,
-    ): BalanceCheckpoint {
-        val checkpointDate = safeCheckpointDate(organisationId, asOfDate)
+        checkpointDate: LocalDate,
+    ): Map<UUID, BigDecimal> {
         val closings = mutableMapOf<UUID, BigDecimal>()
         branchClosings(organisationId, branchId, currencyCode, checkpointDate)
             .forEach { (accountId, closing) -> closings.merge(accountId, closing, BigDecimal::add) }
@@ -176,52 +169,7 @@ class JooqBalanceCheckpointQueries(
                     closings.merge(accountId, closing, BigDecimal::add)
                 }
         }
-        return BalanceCheckpoint(checkpointDate = checkpointDate, closingByAccount = closings)
-    }
-
-    /**
-     * The latest date at or before [asOfDate] that the projection is complete for.
-     *
-     * Two index reads, and only the first is O(1): the watermark is a backward scan of
-     * `idx_gl_account_daily_balance_watermark` stopping at its first row, while the earliest
-     * posting date recorded since is a range aggregate over `idx_journal_entry_business_date` —
-     * index-only, because of its `INCLUDE (posting_date)`, but a scan of the matching entries
-     * rather than a probe, since `posting_date` is a payload and not an ordered key.
-     *
-     * A null watermark — a tenant whose projection has never been built — makes the second read
-     * return the tenant's first posting date,
-     * and the checkpoint retreats before the whole ledger, which is correct.
-     */
-    private fun safeCheckpointDate(
-        organisationId: UUID,
-        asOfDate: LocalDate,
-    ): LocalDate {
-        val watermark =
-            dsl
-                .select(DSL.max(GL_ACCOUNT_DAILY_BALANCE.BUILT_FOR_BUSINESS_DATE))
-                .from(GL_ACCOUNT_DAILY_BALANCE)
-                .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(organisationId))
-                .fetchOne(0, LocalDate::class.java)
-        val earliestUnprojected =
-            dsl
-                .select(DSL.min(earliestPostingDate(watermark != null)))
-                .from(JOURNAL_ENTRY)
-                .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
-                .and(
-                    // Inclusive, and it must stay identical to
-                    // `LedgerMovementSource.earliestPostingDateRecordedAfter`. The watermark's own
-                    // business date is not safely closed: a backdated posting takes no lock on
-                    // `business_date`, so one that read it before the advance can commit after the
-                    // build queried it. Excluding that day here while the per-account reader
-                    // includes it would make a trial balance and an account's own balance disagree
-                    // about where a checkpoint may be taken - for the same tenant, at the same
-                    // instant. This rule wants one home, not two; see the note in the pull request.
-                    watermark
-                        ?.let { JOURNAL_ENTRY.BUSINESS_DATE.ge(it) }
-                        ?: DSL.noCondition(),
-                ).fetchOne(0, LocalDate::class.java)
-                ?: return asOfDate
-        return minOf(asOfDate, earliestUnprojected.minusDays(1))
+        return closings
     }
 
     /** The closing balance of every `(account, named branch)` series at the checkpoint. */
