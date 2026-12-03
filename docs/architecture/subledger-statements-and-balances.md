@@ -211,13 +211,23 @@ writes, and inherits every obligation above as an executable assertion.
 | `an opening balance is everything dated on or before the day the window opens` | 1 — and the definition of "opening" |
 | `a statement's arithmetic holds and its closing balance is the balance at the window's end` | 6, and the closing/as-of equivalence |
 | `a running balance is carried across pages and no movement repeats or is dropped` | 4, 5, 6 |
-| `a movement backdated behind a checkpoint still appears` | 2 |
+| `a movement backdated behind a checkpoint still appears` | 2 — recorded **after** `settle()` takes the checkpoint |
+| `settling a checkpoint changes no answer` | 2 — a checkpoint is an optimisation, never a change of answer |
 | `a page is refused once the ledger has recorded behind its cursor` | 2 |
 | `an ordinary same-day posting after the cursor does not refuse the next page` | 2 |
 | `a reversal nets out rather than being hidden` | 3 |
 
 A contract stated only in a document is one each module interprets slightly differently, and the
 differences surface as a member's statement disagreeing with a control account. This one is run.
+
+### `settle()` is exercised by a provider that keeps a checkpoint
+
+The general ledger's own provider sums a position from inception, so for it `settle()` is a no-op
+and the checkpoint obligation could not fail. `CheckpointingStatementContractTests` runs the whole
+suite against `CheckpointingStatementProvider`, an in-memory sub-ledger that takes a real
+checkpoint in `settle()` and answers a balance as checkpoint plus delta, and
+`SubledgerStatementContractDetectsDefectsTests` proves the suite fails a provider that takes the
+checkpoint at the latest day it covers (BAL-09), the way the proof contract's own meta-test does.
 
 ### It is run against a real implementation
 

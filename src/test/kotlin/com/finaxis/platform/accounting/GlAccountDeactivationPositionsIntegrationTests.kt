@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
+import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.application.ConflictException
@@ -131,7 +132,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
         // A later build is what puts the watermark beyond the day the positions were recorded on.
         advanceWatermark(tenant, DAY.plusDays(1))
 
-        assertCheckpointLeansOn(tenant, DAY)
+        assertCheckpointLeansOn(tenant, DAY, projectedSeries = 2)
         val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
 
         assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
@@ -149,11 +150,12 @@ class GlAccountDeactivationPositionsIntegrationTests(
         advanceWatermark(tenant, DAY.plusDays(1))
         plant(tenant, other, DAY.plusDays(2), "CREDIT", "100.00")
 
-        assertCheckpointLeansOn(tenant, DAY)
+        assertCheckpointLeansOn(tenant, DAY, projectedSeries = 1)
         assertEquals(0, tenantTotal(tenant).signum())
         val refusal = assertFailsWith<ConflictException> { deactivate(tenant) }
 
         assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+        assertTrue("2 " in refusal.safeDetail, "two series, not netted: ${refusal.safeDetail}")
     }
 
     @Test
@@ -167,7 +169,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
         advanceWatermark(tenant, DAY.plusDays(1))
         plant(tenant, tenant.branchId, DAY.plusDays(2), "CREDIT", "100.00")
 
-        assertCheckpointLeansOn(tenant, DAY)
+        assertCheckpointLeansOn(tenant, DAY, projectedSeries = 1)
         deactivate(tenant)
 
         assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant))
@@ -195,14 +197,32 @@ class GlAccountDeactivationPositionsIntegrationTests(
     private fun tenantTotal(tenant: JournalReversalFixture.Tenant): BigDecimal =
         balances.signedBalanceAsOf(tenant.organisationId, tenant.debitAccountId, null, FAR)
 
-    /** Proves the scenario reads from the projection, so the checkpoint path is not vacuous. */
+    /**
+     * Proves the scenario reads from the projection, so the checkpoint path is not vacuous: the
+     * checkpoint is taken on [day], the day the positions were recorded on, and the projection
+     * itself holds [projectedSeries] non-zero series on that day. What the checkpoint holds is
+     * therefore not in the journal delta (which starts after [day]), so a reader that dropped the
+     * checkpoint, or retreated it behind [day], would answer differently.
+     */
     private fun assertCheckpointLeansOn(
         tenant: JournalReversalFixture.Tenant,
         day: LocalDate,
+        projectedSeries: Int,
     ) {
         val reading =
             balances.readingAsOf(tenant.organisationId, tenant.debitAccountId, null, FAR)
         assertEquals(day, reading.checkpointDate, "the balance must come from a checkpoint")
+        val projected =
+            dsl
+                .fetchOne(
+                    "SELECT count(*) FROM gl_account_daily_balance WHERE organisation_id = ? " +
+                        "AND gl_account_id = ? AND posting_date = ? " +
+                        "AND closing_signed_functional <> 0",
+                    tenant.organisationId,
+                    tenant.debitAccountId,
+                    day,
+                )?.get(0, Int::class.java)
+        assertEquals(projectedSeries, projected, "the positions must be held by the projection")
     }
 
     /**
@@ -273,18 +293,24 @@ class GlAccountDeactivationPositionsIntegrationTests(
     ) = projection.settleDay(tenant.organisationId, day)
 
     /**
-     * Records and settles an unrelated journal on [day], so the projection's watermark moves past
-     * the day the scenario's positions were recorded on. The watermark's own business date is not
-     * treated as closed, so without this the reader would retreat its checkpoint behind the
-     * positions and read them from the journal, and the checkpoint path would go unexercised.
+     * Records and settles an unrelated journal on [day] and another on each of the following
+     * trailing days, so the projection's watermark moves past the day the scenario's positions were
+     * recorded on **and** the as-of read's guard, which starts where the build's re-scan starts
+     * (the watermark less the trailing days), starts after it too. Without this the reader would
+     * retreat its checkpoint behind the positions and read them from the journal, and the
+     * checkpoint path would go unexercised. The earliest spare journal is what the reader then
+     * distrusts, so the checkpoint lands on the day before [day].
      */
     private fun advanceWatermark(
         tenant: JournalReversalFixture.Tenant,
         day: LocalDate,
     ) {
         val spare = schema.insertAccount(tenant.organisationId, "1900", "ASSET")
-        plant(tenant, tenant.branchId, day, "DEBIT", "1.00", account = spare)
-        settle(tenant, day)
+        (0..AccountingProperties.DEFAULT_DAILY_BALANCE_TRAILING_DAYS).forEach { offset ->
+            val spareDay = day.plusDays(offset.toLong())
+            plant(tenant, tenant.branchId, spareDay, "DEBIT", "1.00", account = spare)
+            settle(tenant, spareDay)
+        }
     }
 
     private companion object {

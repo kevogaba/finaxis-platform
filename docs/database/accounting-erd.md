@@ -2297,8 +2297,12 @@ The checkpoint is therefore taken at the latest date **no unprojected line can r
 
 1. `W` — the watermark, `MAX(built_for_business_date)` for the tenant. The projection holds the
    journals recorded on or before it and no others.
-2. `P` — `MIN(posting_date)` over the journals recorded after `W`. Every line the projection is
-   missing is dated on or after it.
+2. `P` — `MIN(posting_date)` over the journals recorded on or after the date the build re-scans
+   from, `W` less the trailing days (`ProjectionWindow.rescanFrom`, one by default). Every line the
+   projection might be missing is dated on or after it. The guard starts where the build's re-scan
+   starts so a straggler the build has not yet caught is in the delta rather than omitted (BAL-02);
+   `ProjectionCheckpointRule` is the one implementation, used by the per-account reader and by the
+   trial balance and financial statements alike (BAL-03).
 3. `S = min(as-of, P - 1)`, or the as-of date when nothing has been recorded since `W`. Every line
    dated on or before `S` is projected, by construction rather than by assumption.
 4. The closing balance of every series at `S`; one row read each — an index descent and a heap
@@ -2382,8 +2386,11 @@ Three consequences, each of which the implementation must carry:
    current-dated posting can straddle the advance — but a backdated one takes no lock on that row
    at all, and one that read `business_date = B` before the advance may commit after it. The
    re-scan costs only the keys that actually moved, because the recompute is idempotent by
-   construction, and the as-of read's **inclusive** `business_date >= W` keeps such a straggler in
-   the delta meanwhile: the watermark's own day is never assumed closed.
+   construction, and the as-of read's guard starts at the same date as the re-scan
+   (`business_date >= W - trailing days`, `ProjectionWindow.rescanFrom`) and keeps such a straggler
+   in the delta meanwhile: a business date the next build will re-read is never assumed closed. A
+   journal recorded more than the trailing window behind the watermark is invisible to both; that is
+   the transaction-duration assumption ADR 0027 states.
 3. **The rebuild horizon is bounded by the oldest open fiscal period**, not by a configured number
    of days. A backdated posting requires an open covering period, and a closed period rejects one
    whatever permission the actor holds, so no line can arrive behind a closed period and no

@@ -269,6 +269,10 @@ class FinancialStatementService(
                     code = PostingErrorCodes.PERIOD_NOT_FOUND,
                     safeDetail = "No such fiscal period exists for this organisation.",
                 )
+        // A period's own bounds are not self-evidently narrow: the calendar permits a fiscal year
+        // and its periods to be any length, so naming one must not become the way to ask for a
+        // report the explicit date path refuses (BAL-07).
+        ReportWindowPolicy.require(period.startDate, period.endDate)
         return ReportWindow(period.startDate, period.endDate, fiscalPeriodId)
     }
 
@@ -282,26 +286,8 @@ class FinancialStatementService(
                 safeDetail = "Name either a fiscal period or both ends of a date range.",
             )
         }
-        requireWindow(fromDate, toDate)
+        ReportWindowPolicy.require(fromDate, toDate)
         return ReportWindow(fromDate, toDate, null)
-    }
-
-    private fun requireWindow(
-        fromDate: LocalDate,
-        toDate: LocalDate,
-    ) {
-        if (toDate.isBefore(fromDate)) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_RANGE_INVALID,
-                safeDetail = "The reporting range must end on or after it starts.",
-            )
-        }
-        if (fromDate.plusDays(MAXIMUM_WINDOW_DAYS.toLong()).isBefore(toDate)) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_RANGE_TOO_WIDE,
-                safeDetail = "A reporting range covers at most $MAXIMUM_WINDOW_DAYS days.",
-            )
-        }
     }
 
     private fun requireBranchInOrganisation(
@@ -331,11 +317,6 @@ class FinancialStatementService(
         organisationId,
         AccountingPermissions.ACCOUNTING_REPORT_VIEW,
     )
-
-    private companion object {
-        /** The same cap a trial balance applies, for the same reason. */
-        const val MAXIMUM_WINDOW_DAYS = 366
-    }
 }
 
 /** A resolved reporting window, whichever way the caller named it. */

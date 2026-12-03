@@ -206,8 +206,11 @@ one. This is the honest cost of exposing the docs publicly, not an oversight: se
 to `false` restores the strict CSP everywhere with the same container restart.
 
 The active-organisation HMAC secret has no production default. Startup fails fast unless
-`FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` is configured. `FINAXIS_PROTECTED_RESOURCE_URL` has
-no production default either but is recommended, not required: unset, startup logs a `WARN` (see
-"Protected-resource metadata").
+`FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` is configured. The general-ledger page cursor's HMAC
+key (`finaxis.accounting.ledger-cursor.secret`, BAL-04) has none either: startup fails fast unless
+`FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET` is configured, at least 32 characters. It is a key of its
+own, so rotating either secret does not touch the other, and a token of one kind can never verify
+as the other. `FINAXIS_PROTECTED_RESOURCE_URL` has no production default either but is
+recommended, not required: unset, startup logs a `WARN` (see "Protected-resource metadata").
 
 This document is linked from `CLAUDE.md`.

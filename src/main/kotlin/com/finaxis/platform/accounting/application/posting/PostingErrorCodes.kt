@@ -411,15 +411,27 @@ object PostingErrorCodes {
     const val REPORT_PAGE_SIZE_INVALID = "accounting.report_page_size_invalid"
 
     /**
-     * A ledger page was asked for with a cursor and no carried balance, or the reverse.
+     * A ledger page was asked for with a cursor this service did not issue for this walk: not one
+     * it sealed, one altered since, one that has expired, or one issued for another actor, account,
+     * branch or window.
      *
-     * The two are one pagination state and not two options. A cursor without the balance the
-     * previous page ended at skips those rows and then restarts the running balance from the
-     * range's opening; a carried balance without a cursor applies a balance from somewhere else to
-     * the first page. Both return a statement that looks right and is not, which is worse than a
-     * refusal.
+     * The cursor carries the running balance the previous page closed at, and a balance a client
+     * could write itself is a balance the page would have to believe: it would be added to every
+     * row of the page and come back looking right. So the cursor is sealed with an HMAC, and this
+     * is the refusal for anything that does not verify (BAL-04).
      */
     const val REPORT_CURSOR_INVALID = "accounting.report_cursor_invalid"
+
+    /**
+     * The ledger recorded a line behind a ledger walk's cursor since the previous page was read.
+     *
+     * `(posting_date, id)` ascending sorts a line backdated onto a day an earlier page already
+     * served **before** the cursor, so no later page could ever reach it: the walk would end short
+     * by that line and its running balance would disagree with a fresh as-of closing, with nothing
+     * to say so. The walk is refused instead and restarts from its first page (BAL-04). A line
+     * recorded *after* the cursor is forward progress and never raises this.
+     */
+    const val REPORT_CURSOR_STALE = "accounting.report_cursor_stale"
 
     /**
      * A trial balance's debit and credit columns disagree.

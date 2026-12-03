@@ -384,6 +384,13 @@ finaxis:
     # and opening-chain proofs over the last window-days, then the reconciliation if both are
     # clean. On, because it deletes nothing and moves no date. At most max-control-accounts-per-run
     # per run: the next window of them each UTC day when more exist.
+    # The general-ledger page cursor (BAL-04): the running balance a ledger page resumes from is
+    # sealed in the cursor with an HMAC keyed by this secret, so a client can never supply one. No
+    # default in the production profile (application-production.yaml), which fails fast without
+    # it; the value below is for local development and tests only. At least 32 characters.
+    ledger-cursor:
+      secret: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET:local-development-change-me-accounting-ledger-cursor-secret}
+      ttl: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_TTL:30m}
     proof-sweep:
       enabled: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_ENABLED:true}
       schedule: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_SCHEDULE:0 15 3 * * *}

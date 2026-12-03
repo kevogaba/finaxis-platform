@@ -922,9 +922,11 @@ Its rules:
   trusted checkpoint its statement contract is built on.
 - **Read behind a watermark, never at the latest projected row.** The projection holds the journals
   recorded up to its watermark and no others, so a checkpoint is only safe strictly before the
-  earliest posting date any journal recorded since has touched. Taking it at the latest projected
-  posting date makes a posting backdated onto an already-projected day invisible to the checkpoint
-  *and* to the delta, which turns a correct ledger into a reported reconciliation break.
+  earliest posting date any journal recorded since has touched (and "since" reaches back as far as
+  the build's own trailing re-scan, so the read and the build distrust the same business dates;
+  one class, `ProjectionCheckpointRule`, decides it for every as-of read). Taking it at the latest
+  projected posting date makes a posting backdated onto an already-projected day invisible to the
+  checkpoint *and* to the delta, which turns a correct ledger into a reported reconciliation break.
 - Built **outside the posting transaction** (`INV-12`) and by an existing pipeline rather than a
   new scheduler: the build is driven by `BusinessDateService.advance`, not by `CobCompleted` — a
   backdated posting is legal while the business date is `CLOSED`, so the set of journals recorded
@@ -998,7 +1000,8 @@ a statement, PostgreSQL still reads and discards the preceding 500,000 rows.
   expanded `OR` form. The row comparison lets PostgreSQL do **one backward index range scan**; the
   `OR` form typically degrades into a bitmap or a filter and loses the whole benefit.
 - **Cursor**: opaque, base64-encoded. Clients never construct or parse one, so the sort key can
-  change without breaking them.
+  change without breaking them. **The general-ledger account ledger's cursor is also sealed** (see
+  "The account ledger's cursor is sealed and a walk the ledger outran is refused" below).
 - **`from` and `to` are mandatory**, with a capped window — default 366 days — so no request can
   ask for the whole ledger (`INV-15`).
 - **Page size** is capped by `finaxis.pagination.max-page-size`, the platform-wide ceiling bound in
@@ -1007,6 +1010,58 @@ a statement, PostgreSQL still reads and discards the preceding 500,000 rows.
   configured value, never the constant: `common::web-api` is not one of accounting's
   `allowedDependencies` and `MAXIMUM_PAGE_SIZE` is `internal`, so the constant is unreachable from
   this module by design.
+
+#### The account ledger's cursor is sealed and a walk the ledger outran is refused
+
+`LedgerReportingService.accountLedger` pages a GL account **ascending** (a running balance only
+means anything read forward from an opening balance), and it carries the running balance from page
+to page. Two properties follow, both added for BAL-04:
+
+- **The balance is server-sealed, never client-supplied.** The page cursor is
+  `v1.<payload>.<mac>`: the keyset position, the running balance after it, the snapshot token of
+  the page that sealed it and an expiry, bound to the actor, tenant, account, branch and window,
+  under an HMAC-SHA256 keyed by `finaxis.accounting.ledger-cursor.secret` (`LedgerPageCursors`). A
+  balance a client could write would be added to every row of the page and come back looking
+  right, so the query has **no balance field**: the only way to resume is a token this service
+  wrote. A token that was altered,
+  forged with another key, expired (`finaxis.accounting.ledger-cursor.ttl`, 30 minutes) or offered
+  for another actor, account, branch or window is refused with
+  `accounting.report_cursor_invalid`. It is integrity-protected, **not** confidential. The secret
+  has no default in the `production` profile (`FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET`; startup
+  fails without it). The snapshot lists every transaction in flight in the whole database, so a
+  cursor grows with write concurrency: each id is written as its distance from the one before it,
+  a token may be 4,096 characters, and sealing a longer one fails on the page that made it instead
+  of handing back a cursor the next request would refuse.
+- **A walk the ledger outran is refused.** `(posting_date, id)` ascending sorts a line backdated
+  onto a day an earlier page already served *before* the cursor, so no later page can reach it and
+  the walk would end short with a closing balance that disagrees with a fresh as-of read. **Every
+  page seals its own snapshot**: it reads in one `REPEATABLE_READ` transaction, takes that
+  transaction's `pg_snapshot` token before it reads, and puts it in the cursor it returns. The
+  next page asks whether the ledger holds a line **inside the window**, at or before the cursor's
+  own `(posting_date, id)`, that was not visible in the snapshot the cursor carries
+  (`LedgerReportingQueries.recordedBehindCursor`), and refuses with
+  `accounting.report_cursor_stale` if so: the walk restarts. By construction:
+  - a line recorded *after* the cursor is forward progress, served by the page that reaches it;
+    that page's own snapshot already shows it, so the page after it does not take it for a missed
+    line (carrying the first page's token unchanged for the whole walk did, and refused any walk
+    that served a late line on a page that was not the last);
+  - a line recorded behind the cursor *between* two pages is invisible to the earlier snapshot and
+    visible to the later page, which refuses it;
+  - a line committed *while* a page is read is in neither that page nor its token, so the next
+    page refuses it (or serves it, if it sorts after the cursor) and never skips it silently. That
+    holds only because the token and the page's reads are **one snapshot**: a token minted after
+    the reads, in a fresher snapshot, would count the line as already read.
+
+  A running balance sealed by page `k` is the balance of the window's lines up to its cursor as of
+  page `k`'s snapshot, or the walk was refused. A line dated before the window is outside what
+  the walk reads and does not refuse it, so a walk's closing balance can differ from a fresh as-of
+  read by a line recorded before the window mid-walk (the opening was sealed with the first page).
+  The test is PostgreSQL's own visibility rule against the stored snapshot, not an ordering of
+  `uuidv7()` ids (which follows when an id was generated, not when its row committed), and it is
+  **correct at every transaction-id epoch**: `SnapshotRowVisibility` widens a row's 32-bit `xmin`
+  to the 64-bit id it had, where the earlier `xmin::text::xid8` cast gave every row epoch 0 and
+  failed open once the cluster had used 2^32 transactions (BAL-05; reproduced on PostgreSQL 18.4
+  with `pg_resetwal -e`). The same helper serves the sub-ledger statement's stale-cursor check.
 
 **The application-layer half of this contract already exists**, and a Phase E read model inherits
 it rather than inventing one. `ChartOfAccountsService`, `PostingLineageService` and

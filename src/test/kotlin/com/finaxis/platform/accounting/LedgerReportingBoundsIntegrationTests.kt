@@ -2,8 +2,10 @@ package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.TestMemberNumbers
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.AccountLedgerQuery
-import com.finaxis.platform.accounting.application.reporting.LedgerCursor
+import com.finaxis.platform.accounting.application.reporting.FinancialStatementService
+import com.finaxis.platform.accounting.application.reporting.IncomeStatementQuery
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingService
 import com.finaxis.platform.accounting.application.reporting.TrialBalanceQuery
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -19,7 +21,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
-import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -42,6 +43,7 @@ import kotlin.test.assertTrue
 class LedgerReportingBoundsIntegrationTests(
     private val dsl: DSLContext,
     private val reports: LedgerReportingService,
+    private val statements: FinancialStatementService,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
 
@@ -78,12 +80,7 @@ class LedgerReportingBoundsIntegrationTests(
 
         // The calendar permits a period to be any length. If naming one skipped the cap, the
         // bounded-query rule would hold for every caller except the one who knows a period id.
-        dsl
-            .update(ACCOUNTING_FISCAL_PERIOD)
-            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, REPORT_DAY.plusYears(3))
-            .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(tenant.organisationId))
-            .and(ACCOUNTING_FISCAL_PERIOD.ID.eq(tenant.fiscalPeriodId))
-            .execute()
+        widenPeriod(tenant, REPORT_DAY.plusYears(3))
 
         assertThrowsInvalid("a fiscal period wider than the reporting cap") {
             reports.trialBalance(
@@ -97,35 +94,84 @@ class LedgerReportingBoundsIntegrationTests(
     }
 
     @Test
-    fun `a ledger page refuses a cursor and a carried balance that disagree`() {
-        val tenant = fixture.createTenant("report-pagination-state")
-        val actor = reader(tenant.organisationId, "pagination")
+    fun `an income statement is capped at the same width, counting both ends (BAL-07)`() {
+        val tenant = fixture.createTenant("statement-width-cap")
+        val actor = reader(tenant.organisationId, "statement-width")
 
-        // The cursor is synthetic on purpose: the refusal must happen before any row is read, so
-        // whether it points at a real line is irrelevant. A cursor without the balance the
-        // previous page closed at skips those rows and then restarts the running balance from the
-        // range's opening, and the page that comes back looks right.
-        assertThrowsInvalid("a cursor with no carried balance") {
-            reports.accountLedger(
-                ledgerQuery(
-                    tenant,
+        statements.incomeStatement(
+            IncomeStatementQuery(
+                tenant.organisationId,
+                actor,
+                fromDate = REPORT_DAY,
+                toDate = REPORT_DAY.plusDays(MAXIMUM_INCLUSIVE_SPAN),
+            ),
+        )
+        assertRefusedWith(
+            PostingErrorCodes.REPORT_RANGE_TOO_WIDE,
+            "one day past the cap, which the statement's own comparison used to admit",
+        ) {
+            statements.incomeStatement(
+                IncomeStatementQuery(
+                    tenant.organisationId,
                     actor,
-                    cursor = LedgerCursor(REPORT_DAY, UUID.randomUUID()),
+                    fromDate = REPORT_DAY,
+                    toDate = REPORT_DAY.plusDays(MAXIMUM_INCLUSIVE_SPAN + 1),
                 ),
             )
         }
-        assertThrowsInvalid("a carried balance with no cursor") {
-            reports.accountLedger(
-                ledgerQuery(tenant, actor, carriedBalance = BigDecimal("999.000000")),
+    }
+
+    @Test
+    fun `an income statement named by fiscal period does not escape the width cap (BAL-07)`() {
+        val tenant = fixture.createTenant("statement-period-cap")
+        val actor = reader(tenant.organisationId, "statement-period")
+        widenPeriod(tenant, REPORT_DAY.plusYears(3))
+
+        assertRefusedWith(
+            PostingErrorCodes.REPORT_RANGE_TOO_WIDE,
+            "a fiscal period wider than the reporting cap, named by id",
+        ) {
+            statements.incomeStatement(
+                IncomeStatementQuery(
+                    tenant.organisationId,
+                    actor,
+                    fiscalPeriodId = tenant.fiscalPeriodId,
+                ),
             )
         }
+    }
+
+    @Test
+    fun `a ledger page refuses a cursor it did not seal`() {
+        val tenant = fixture.createTenant("report-pagination-state")
+        val actor = reader(tenant.organisationId, "pagination")
+
+        // The refusal happens before any row is read, so whether the token resembles a real one is
+        // irrelevant: a cursor is only ever a token this service issued, and there is no balance
+        // for a caller to supply alongside it (BAL-04).
+        listOf("not-a-cursor", "", "v1.AAAA.BBBB", "v1..").forEach { forged ->
+            assertRefusedWith(PostingErrorCodes.REPORT_CURSOR_INVALID, "the cursor '$forged'") {
+                reports.accountLedger(ledgerQuery(tenant, actor, cursor = forged))
+            }
+        }
+    }
+
+    private fun widenPeriod(
+        tenant: JournalSchemaFixture.Tenant,
+        endDate: LocalDate,
+    ) {
+        dsl
+            .update(ACCOUNTING_FISCAL_PERIOD)
+            .set(ACCOUNTING_FISCAL_PERIOD.END_DATE, endDate)
+            .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(tenant.organisationId))
+            .and(ACCOUNTING_FISCAL_PERIOD.ID.eq(tenant.fiscalPeriodId))
+            .execute()
     }
 
     private fun ledgerQuery(
         tenant: JournalSchemaFixture.Tenant,
         actor: UUID,
-        cursor: LedgerCursor? = null,
-        carriedBalance: BigDecimal? = null,
+        cursor: String? = null,
     ) = AccountLedgerQuery(
         organisationId = tenant.organisationId,
         actorId = actor,
@@ -133,9 +179,20 @@ class LedgerReportingBoundsIntegrationTests(
         fromDate = REPORT_DAY,
         toDate = REPORT_DAY,
         cursor = cursor,
-        carriedBalance = carriedBalance,
         pageSize = 1,
     )
+
+    private fun assertRefusedWith(
+        code: String,
+        what: String,
+        call: () -> Unit,
+    ) {
+        val failure = runCatching(call).exceptionOrNull()
+        assertTrue(
+            failure is InvalidOperationException && failure.code == code,
+            "expected $what to be refused with $code, got ${failure ?: "a result"}",
+        )
+    }
 
     private fun reader(
         organisationId: UUID,

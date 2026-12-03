@@ -266,6 +266,11 @@ interface LedgerMovementSource {
      * would silently omit a line the journal holds, and a control-account reconciliation would
      * report the difference as a break in the sub-ledger.
      *
+     * Callers pass the date the build re-scans from (`ProjectionWindow.rescanFrom`: the watermark
+     * less the trailing days), not the watermark itself, so the guard and the build cover the same
+     * business dates (BAL-02). **Only `ProjectionCheckpointRule` calls this** (the build fails if a
+     * second caller appears), so there is one rule for where a checkpoint may be taken.
+     *
      * The answer minus one day is therefore the latest date a checkpoint may safely be taken at.
      * Index-only over `idx_journal_entry_business_date`, whose `INCLUDE (posting_date)` exists for
      * this aggregate, and bounded by the journals recorded since the last build rather than by the
