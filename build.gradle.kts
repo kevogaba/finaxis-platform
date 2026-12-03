@@ -1004,11 +1004,17 @@ tasks.register<JacocoCoverageVerification>("jacocoAccountingCoverageVerification
             limit {
                 counter = "LINE"
                 value = "COVEREDRATIO"
-                // PLACEHOLDER - calibrate against a real per-package coverage report before
-                // merging. Do not raise this without first running
-                // ./gradlew jacocoAccountingCoverageVerification and reading the generated
-                // report to see the actual current per-package spread.
-                minimum = "0.80".toBigDecimal()
+                // Calibrated by measurement (#369, TRK-04), not chosen. A full test run with this
+                // floor at 1.00 made Gradle print each package's ratio: application.subledger
+                // 0.90 (72 of 80 lines), application.rules 0.92, config and application 0.94,
+                // application.reporting 0.96, application.balances 0.97, the persistence adapter,
+                // ledger, reconciliation and domain 0.98, manual 0.99, the rest 1.00. The floor is
+                // the lowest package's own ratio, so no package can fall back to the 84% the old
+                // 0.80 placeholder would have let through, and it leaves no slack for the package
+                // it names: raise it as that package improves. Lowering it is the owner's
+                // deliberate, recorded decision, never a way to land a change without one. The
+                // re-measuring recipe is in docs/development/static-analysis.md.
+                minimum = "0.90".toBigDecimal()
             }
         }
     }

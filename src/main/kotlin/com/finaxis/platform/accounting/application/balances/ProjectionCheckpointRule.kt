@@ -14,8 +14,8 @@ import java.util.UUID
  * balance, the balance sheet and the openings of the income statement) used to carry a copy each,
  * kept identical by a comment. A rule this subtle does not survive being written twice: a failure
  * of it is a whole balanced journal vanishing from a balance, which no balanced-columns check can
- * see. Both now ask here, and `CheckpointRuleOnceRuleTests` fails the build if a second caller of
- * the journal-side read appears.
+ * see. Both now ask here, and `CheckpointRuleOnceRuleTests` fails the build if a third caller of
+ * the journal-side read appears (the projection proof's frontier is the one other).
  *
  * ## The rule
  *

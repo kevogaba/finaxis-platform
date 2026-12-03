@@ -292,11 +292,9 @@ class DailyBalanceProjectionIntegrationTests(
 
         postJournal(tenant, businessDate = day, postingDate = day, amount = "100.000000")
 
-        // The projection is built after the fact by the business-date rollover, never inside the
-        // posting transaction (INV-12, ADR 0027). Writing it there would put a per-account write
-        // hotspot on every posting - the precise reason a stored `gl_account_balance` is a table
-        // the schema refuses to create. `FoundationAtomicityProbes.glAccountDailyBalanceRows`
-        // exists so this stays asserted rather than assumed.
+        // Journals written by direct insert: what a build makes of rows nothing has projected yet.
+        // That the posting path itself writes no projection row is a different claim, and
+        // `ProjectionOutsidePostingPathIntegrationTests` proves it through the engine (TRK-12).
         assertEquals(0, projectedRows(tenant.organisationId).size)
 
         projection.settleDay(tenant.organisationId, day)

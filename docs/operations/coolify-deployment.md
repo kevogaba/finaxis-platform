@@ -167,6 +167,47 @@ CREATE ROLE finaxis_app_login LOGIN PASSWORD '<secret>' IN ROLE finaxis_app;
 
   The starters run `CREATE ... IF NOT EXISTS` at every start, which needs ownership; left in
   `public`, they would be shadowed by new, empty tables in `platform_runtime`.
+- **Recovering from a start the check refused.** `DatabaseApplicationRoleCheck` runs once every
+  singleton exists, which is *after* the starters have created their tables. A pool that was
+  connected as the owner therefore leaves behind, in `platform_runtime`, tables the **owner** owns:
+  the application role does not own them and cannot alter them, which a starter that upgrades its
+  own tables (JobRunr) does. The refused start never reached its runners, so they hold the
+  starters' own bookkeeping (JobRunr's migration and server rows) and no jobs, outbox records or
+  events. With the application stopped, look first, as the owner:
+
+  ```sql
+  SELECT c.relname, pg_get_userbyid(c.relowner) AS owner
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'platform_runtime' AND c.relkind IN ('r', 'p')
+  ORDER BY c.relname;
+  ```
+
+  Every row owned by the login role is a table the application created correctly and is left
+  alone. If the rows owned by the owner hold nothing you need (`SELECT count(*)` on
+  `outbox_record`, `event_publication` and `jobrunr_jobs` answers 0), drop only those, as the
+  owner, then restart with `FINAXIS_DATASOURCE_USERNAME` set to the login role. Never drop a table
+  the login role owns, and never the schema itself, whose grants `V42` wrote once:
+
+  ```sql
+  DO $$
+  DECLARE
+      r record;
+  BEGIN
+      FOR r IN
+          SELECT c.relname
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'platform_runtime' AND c.relkind IN ('r', 'p')
+            AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+      LOOP
+          EXECUTE format('DROP TABLE platform_runtime.%I CASCADE', r.relname);
+      END LOOP;
+  END $$;
+  ```
+
+  The tables in `public` of a database that predates this release are not touched by it: they hold
+  the real data and move only by the step above. Running the check before the starters'
+  initialisers would remove the need for this recovery; it is not done, because it needs a hook of
+  its own ahead of every starter, and the recovery is two statements.
 - `audit_event` keeps `DELETE` for the application role, because the retention job
   (`finaxis.audit.retention.mode`, ADR 0042) runs in the application. **The privilege is the whole
   table's**: the application role can delete *any* audit row, not only the `INFO`/`SUCCESS` rows

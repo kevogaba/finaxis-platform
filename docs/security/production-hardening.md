@@ -184,6 +184,22 @@ actor that can approve the first's invitations); they now hold everything in the
 rotate `local.admin`; the widening makes leaving them in place more costly. A deployment that never
 needs the demo tenant should suspend or deprovision it.
 
+## Database roles
+
+The application does not connect as the role that owns the schema (`V42`, #359): PostgreSQL never
+applies a `REVOKE` to a table's owner, so an owner-connected application could rewrite committed
+journal rows whatever the migrations revoke. The pool connects as an ordinary LOGIN member of the
+NOLOGIN group role `finaxis_app` (`FINAXIS_DATASOURCE_USERNAME` and `FINAXIS_DATASOURCE_PASSWORD`),
+and Flyway migrates as the owner (`FINAXIS_FLYWAY_USERNAME` and `FINAXIS_FLYWAY_PASSWORD`). The
+defaults in `application.yaml` are local-development values: set all four in a deployment.
+`DatabaseApplicationRoleCheck` refuses to start a pool whose role owns `journal_line`, is a member
+of its owner, is a superuser or holds `UPDATE` on it (`finaxis.database.application-role-check`,
+`FINAXIS_DATABASE_APPLICATION_ROLE_CHECK`: `FAIL` by default; never relax it in a deployment). The
+tables the starters create themselves (JobRunr, the Namastack outbox, Spring Modulith's
+`event_publication`) live in the `platform_runtime` schema, first on the pool's search path. The
+one-time operator steps and the upgrade warning are in
+`docs/operations/coolify-deployment.md` ("Database roles").
+
 ## Documentation and required secret
 
 springdoc and Scalar stay enabled unconditionally in every profile, including production; both are

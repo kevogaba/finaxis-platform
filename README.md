@@ -81,6 +81,11 @@ a checksum mismatch. Wipe it:
 docker compose down -v && docker compose up -d postgres redis rabbitmq keycloak
 ```
 
+A volume created before `V42` also lacks the application's database roles (`finaxis_app` and
+`finaxis_app_login`), which `docker/postgres/initdb` creates only on a fresh volume. The same
+`docker compose down -v` fixes it, or run the two statements of
+`docker/postgres/initdb/002-application-roles.sql` once as `finaxis`.
+
 The application listens on <http://localhost:8081>. The local smoke script obtains a development
 Keycloak token, selects an organisation and branch, then calls the profile endpoint.
 

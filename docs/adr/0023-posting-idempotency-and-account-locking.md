@@ -174,6 +174,16 @@ other caller that locks a `gl_account` row locks exactly one. A total order over
 resource plus "never hold more than one class of it" is what rules out a cycle; see the
 consequences below for the resulting lock class ordering.
 
+"Ascending" means `java.util.UUID.compareTo`, which compares the two 64-bit halves as signed
+numbers, and not PostgreSQL's `uuid` order, which is unsigned and bytewise (PST-19). The three
+lockers (`PostingEngine`, `PostingRuleService`, `ManualJournalService`) all sort with Kotlin's
+`sorted()`, so they agree with each other, and the two orders coincide for every UUIDv7 id this
+platform generates (the leading 48 bits are a Unix-millisecond timestamp, so the sign bit of the
+first half, bit 47 of the millisecond count, is clear until about the year 6429; the 48-bit field
+itself overflows only in 10889). A flow that locks several accounts by `ORDER BY id` in SQL over ids
+that did not come from `uuidV7()` would invert the order against them: sort in the application, as
+they do.
+
 **The same exclusive lock now guards `ChartOfAccountsService.update`'s structural-change path.**
 It replaces the plain, unlocked read of the account being edited, taken after the chart-hierarchy
 advisory lock and before `hasJournalLines`/`hasChildren` are consulted. That closes the identity
@@ -392,13 +402,13 @@ owner's decision Q1 (no live postings exist); the paragraph above on versioning 
 still describes what a change after go-live would need.
 
 **The open-day gate moved out of the pre-claim derivation.** `PostingDatePolicy.resolve` became
-`derive` (pure derivation and the future-date checks) and the gate, `requireOpenForPosting`, now runs
-only in `PostingPeriodResolver.lockAndValidate` - inside `postNew`, from the locked `business_date`
-row. A replay never reaches it, so a retry after close-of-business started returns the original
-receipt. A *new* current-dated posting into a closing day still fails, after its claim, which the
-refusal rolls back. The future-date checks stay before the claim: a date the caller asserted is never
-after today on the first attempt, and the business date never moves backwards, so they can never turn
-a replay into a refusal.
+`derive` (pure derivation and the future-date checks) and the gate, `requireOpenForPosting`, now
+runs only in `PostingPeriodResolver.lockAndValidate` - inside `postNew`, from the locked
+`business_date` row. A replay never reaches it, so a retry after close-of-business started returns
+the original receipt. A *new* current-dated posting into a closing day still fails, after its claim,
+which the refusal rolls back. The future-date checks stay before the claim: a date the caller
+asserted is never after today on the first attempt, and the business date never moves backwards, so
+they can never turn a replay into a refusal.
 
 **The receipt carries `replayed`.** The general ledger is exactly-once by itself; the product's own
 mutation inside the same unit of work is not, because a client retry runs the product's lambda again
@@ -410,8 +420,8 @@ fresh journal when it has no durable source reference of its own to be condition
 **A second replacement of a request is `accounting.correction_already_replaced`.**
 `requireValidCorrectionTarget` also asks whether another request already replaced the target - one
 more monotonic fact, so checking it before the claim is safe - and lets the replacement that won
-replay. Two replacements racing each other both pass that read; the second's insert then waits on the
-first's uncommitted row in `uq_posting_request_corrects` and, measured on the pinned PostgreSQL,
+replay. Two replacements racing each other both pass that read; the second's insert then waits on
+the first's uncommitted row in `uq_posting_request_corrects` and, measured on the pinned PostgreSQL,
 fails as a unique violation rather than `40001`, so the engine maps that one violation, on a request
 that names a correction, to the same code. Before, both cases were a raw 500.
 

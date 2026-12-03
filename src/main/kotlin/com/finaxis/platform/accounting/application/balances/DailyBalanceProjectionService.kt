@@ -4,12 +4,14 @@ import com.finaxis.platform.accounting.AccountingDayRollover
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
-import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.stereotype.Service
@@ -92,7 +94,7 @@ class DailyBalanceProjectionService(
     private val properties: AccountingProperties,
     private val clock: Clock,
     private val auditService: AuditService,
-    private val contexts: AccountingContextLookup,
+    private val controls: AccountingControls,
 ) : AccountingDayRollover {
     /**
      * Settles the projection for the journals [organisationId] recorded on [businessDate].
@@ -199,15 +201,21 @@ class DailyBalanceProjectionService(
      *
      * Guarded by `reconciliation.run`: this is the "prove and repair the ledger's derived state"
      * family, and it is the same authority that runs a control-account proof.
+     *
+     * The command's reason is mandatory. A blank one is refused with
+     * [PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED] and recorded as a `DENIED` audit
+     * row, after the permission check (so a stranger learns nothing about the rule) and before the
+     * tenant's build lock is taken or anything is read or written.
      */
     @Transactional
     fun rebuild(command: RebuildDailyBalancesCommand): Int {
-        contexts.reconcile(command.actorId, command.organisationId)
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
             AccountingPermissions.RECONCILIATION_RUN,
         )
+        requireReason(command)
         lock.lockForBuild(command.organisationId)
         val currency = requireFunctionalCurrency(command.organisationId)
         val series =
@@ -246,6 +254,24 @@ class DailyBalanceProjectionService(
             ),
         )
         return series.size
+    }
+
+    private fun requireReason(command: RebuildDailyBalancesCommand) {
+        val attempt =
+            ControlAttempt(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
+                resourceType = RESOURCE_TYPE,
+                resourceId = command.accountId,
+                branchId = command.branchId,
+            )
+        controls.requireReason(attempt, command.reason) {
+            InvalidOperationException(
+                code = PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED,
+                safeDetail = "A daily-balance rebuild requires a reason.",
+            )
+        }
     }
 
     /**
@@ -497,12 +523,14 @@ class DailyBalanceProjectionService(
 /**
  * Repairs one account's projection from a date forward, on an operator's authority.
  *
- * [reason] is mandatory, and the audit trail records that one was given and how long it was. A
- * rebuild discards derived financial rows and recomputes them, so the question an auditor asks
- * afterwards is never *"was this person allowed to"* — the permission check settles that — but
- * *"why did they"*, and a field that may be omitted is one that is omitted. The text itself is not
- * stored on the audit row (#366): it is free text, `audit.view` holders read it with no accounting
- * permission and the row is kept for seven years, so the operator's change record carries it.
+ * [reason] is mandatory: [DailyBalanceProjectionService.rebuild] refuses a blank one and records
+ * the refusal as a `DENIED` audit row, and the audit trail of an accepted rebuild records that one
+ * was given and how long it was. A rebuild discards derived financial rows and recomputes them, so
+ * the question an auditor asks afterwards is never *"was this person allowed to"* — the permission
+ * check settles that — but *"why did they"*, and a field that may be omitted is one that is
+ * omitted. The text itself is not stored on the audit row (#366): it is free text, `audit.view`
+ * holders read it with no accounting permission and the row is kept for seven years, so the
+ * operator's change record carries it.
  */
 data class RebuildDailyBalancesCommand(
     val organisationId: UUID,

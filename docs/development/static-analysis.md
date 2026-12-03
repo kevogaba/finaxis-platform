@@ -135,10 +135,28 @@ The `PACKAGE` rule's `includes` needs two entries, not one:
 populated files. Dropping the bare entry silently exempts everything directly in it from the
 floor while still claiming to enforce one.
 
-The `PACKAGE` rule's minimum is a **placeholder** (see the comment beside it in `build.gradle.kts`)
-until it is calibrated against a real per-package report: run
-`./gradlew jacocoAccountingCoverageVerification`, read the generated report, and set the floor to
-the actual current spread rather than a guess.
+The `PACKAGE` rule's minimum is **0.90**, set from a measurement (#369) and no longer a
+placeholder. With the minimum temporarily at 1.00, a full test run made Gradle print every package
+below it: `application.subledger` 0.90 (72 of 80 lines), `application.rules` 0.92, `config` and
+`application` 0.94, `application.reporting` 0.96, `application.balances` 0.97, the persistence
+adapter, `application.ledger`, `application.reconciliation` and `domain` 0.98, `application.manual`
+0.99, and every other package 1.00 (the module's `BUNDLE` ratio is about 0.97). The floor is the
+lowest package's own ratio. It was verified in both directions on that data: at 0.91 the task
+fails, naming `application.subledger` at 0.90 and nothing else, and at 0.90 it passes. It leaves no
+slack for the package it names, by design: an added line the tests do not reach in
+`application.subledger` fails the gate, so the floor rises as that package improves. Lowering it
+(for example to 0.85) is the owner's deliberate, recorded decision, never a way to land a change
+without one.
+
+To re-measure, set the minimum to `1.00` temporarily and run
+`./gradlew jacocoAccountingCoverageVerification`: every package below 100% is reported with its
+ratio (to two places). The task depends on `test`, so it runs the whole suite; to re-check a floor
+against data you already have, copy `build/jacoco/test.exec` and the main classes (`build/classes`
+without `kotlin/test`) into a scratch directory laid out as the CI merge expects (`*.exec` at the
+top, `classes/java/main`, `classes/kotlin/main`) and pass `-PshardCoverage=<directory>`. Gradle's
+two-decimal print is the authority; a hand-rolled JaCoCo analysis differed from it by up to a
+point or two in some packages (it counted a different set of classes), so the one number to
+trust across tools is the minimum, 72 of 80.
 
 A package earns a listed exemption — in that same rule's `excludes` — only when it holds
 exclusively data classes, sealed hierarchies, or other value objects with **no executable branch

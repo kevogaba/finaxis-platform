@@ -10,17 +10,20 @@ import java.util.UUID
  *
  * The two answers differ exactly where deactivation must not be fooled. An account holding `+x` at
  * one branch and `-x` at another totals zero, and so does one holding offsetting series in two
- * currencies, yet every branch-scoped trial balance still shows a balance on it, and only reversing
- * the journals that left it can clear that balance. Deactivation is irreversible, so it asks per
- * series.
+ * currencies, yet every branch-scoped trial balance still shows a balance on it, and only a
+ * journal that moves the balance out (a reversal, or a manual-journal transfer) can clear it.
+ * Deactivation is irreversible, so it asks per series.
  *
  * A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head
  * office) and the **functional** currency the amounts are expressed in, which `V14` says is never
  * the transaction currency. A tenant has one functional currency, frozen once it posts, and the
  * engine refuses a line outside it (#122 is deferred), so today an account has one series per
- * branch; a second currency in the same branch would be a second series, and is counted as one.
- * What no bounded read can see is an offset *within* one functional series between lines of
- * different transaction currencies: the projection does not carry that dimension.
+ * branch. A second functional currency in the same branch would be its own series only in the
+ * unprojected delta, which groups by the line's functional currency code
+ * (`journal_line.functional_currency_code`); the projection stamps the tenant's single functional
+ * currency on every row it writes, so it never holds one. What no bounded read can see is an
+ * offset *within* one functional series between lines of different transaction currencies: the
+ * projection does not carry that dimension.
  */
 fun interface LedgerPositionQuery {
     /**

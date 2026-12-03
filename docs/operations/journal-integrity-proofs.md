@@ -5,10 +5,10 @@ that disagrees with its header about period, posting date, currency or branch, a
 functional currency that does not convert at par. It does **not** refuse a journal whose lines do
 not sum to its header, a journal holding fewer lines than it declares, a rewritten entry number or
 a gap in the numbering: the list, with who closes each, is under
-["What the database does not enforce after `V40`"](../database/accounting-erd.md#what-the-database-does-not-enforce-after-v40)
-in the accounting schema. These read-only queries are the detectors for those. They answer
-the question an auditor asks about **production data**, which a proof that lives only in a test
-suite cannot.
+["What the database does not enforce after
+`V40`"](../database/accounting-erd.md#what-the-database-does-not-enforce-after-v40) in the
+accounting schema. These read-only queries are the detectors for those. They answer the question an
+auditor asks about **production data**, which a proof that lives only in a test suite cannot.
 
 | File | Answers |
 | --- | --- |

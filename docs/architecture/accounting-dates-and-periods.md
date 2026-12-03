@@ -185,7 +185,8 @@ Three consequences worth knowing before touching either side:
 - **The pre-claim read stays non-locking**, because a *replay* must take no lock at all, and it
   applies no open-day gate (#357): a faithful retry of a posting already recorded returns its
   receipt even once close-of-business has started, and the fingerprint covers the dates the caller
-  asserted rather than the ones they resolved to, so a retry on a later business date matches too. `currentBusinessDate` keeps that job and carries a KDoc warning
+  asserted rather than the ones they resolved to, so a retry on a later business date matches too.
+  `currentBusinessDate` keeps that job and carries a KDoc warning
   that it must never decide whether a posting may commit.
 - **Every business-date mutation now waits for in-flight current-dated postings, and is bounded.**
   `advance`, `startCob`, `completeCob` and `reopen` all queue behind postings holding the shared

@@ -30,14 +30,36 @@ position to `loans`. Accounting holds no foreign key into a product-owned table.
 
 ## What crosses the boundary
 
-Two named interfaces, and nothing else:
+Two named interfaces and the module's root package, each exposed **as a whole package**. Spring
+Modulith exposes every public type of a package that carries `@NamedInterface`, and every public
+type of the root package to a module that lists plain `accounting`; it does not look at what the
+type is. The surface is therefore as wide as these three packages, not as narrow as the four
+types the posting API happens to speak in.
 
-| Named interface | Contains |
-| --- | --- |
-| `accounting::posting` | `PostingService`, its commands, `PostingReceipt`, `PostingErrorCodes` |
-| `accounting::domain` | `MonetaryAmount`, `PostingSide`, `AccountingContext`, `AccountingSourceReference` |
+| Surface | Package | Reachable by |
+| --- | --- | --- |
+| `accounting::posting` | `accounting.application.posting` | a module that lists it |
+| `accounting::domain` | `accounting.domain` | a module that lists it |
+| `accounting` | `accounting` (the root) | `iam` and `lifecycle`, which list it |
 
-A consuming module declares both:
+- **posting** (9 types): `PostingService`, the `PostingTransactions` bean a product module runs its
+  own unit of work through, `PostingUnitOfWork`, the two commands, `FinancialFact`,
+  `PostingIntent`, `PostingReceipt` and `PostingErrorCodes`.
+- **domain** (62 top-level types): the value objects the posting API speaks in (`MonetaryAmount`,
+  `PostingSide`, `AccountingContext`, `AccountingSourceReference`, `AccountingDates`), and also the
+  permission catalogue and audit vocabulary (`AccountingPermissions`, `AccountingAuditActions`),
+  the chart, calendar, manual-journal and posting-rule models with their status graphs and
+  lifecycles, and the pure policies (`MoneyPolicy`, `PostingDatePolicy`, `ChartHierarchyPolicy`,
+  `PostingRulePolicy`). None holds a framework or persistence type. Three are Kotlin file
+  facades (`FiscalCalendarPlannerKt`, `GlAccountModelKt`, `PostingRuleModelKt`), which expose
+  those files' top-level functions.
+- **root** (22 types): the ports of the next section and the snapshots they exchange.
+
+`AccountingExposedSurfaceTests` pins each set. Adding a public top-level type to one of the three
+packages fails it until the set there and this list both name the type, so widening the surface is
+a decision. To take something back out, move it to a package nothing exposes.
+
+A consuming module declares both interfaces:
 
 ```java
 allowedDependencies = { "accounting::posting", "accounting::domain", ... }
@@ -85,8 +107,9 @@ than being narrowed for a special case. See
 [ADR 0027](../adr/0027-derived-balance-projection-and-its-build-trigger.md).
 
 `AccountingCloseReadiness` is the read lifecycle makes before an operator starts close-of-business
-(#168): `snapshot(organisationId)` returns three counts (manual journals pending approval, manual
-journals in draft, and control accounts whose latest reconciliation run in any scope is a break), read by an
+(#168): `snapshot(organisationId)` returns four counts (manual journals pending approval, manual
+journals in draft, control accounts whose latest reconciliation run in any scope is a break, and
+those whose latest run only the policy tolerance made `MATCHED`), read by an
 accounting jOOQ adapter, so lifecycle reads no accounting table and accounting reads nothing of
 lifecycle's. It is advice and takes no lock; `startCob` does not consult it. See
 [ADR 0038](../adr/0038-cob-readiness-and-approval-counts.md).
@@ -264,6 +287,16 @@ posting date and currency codes - the `INV-4` enforcement point; mark the reques
 
 Every failure before the claim leaves nothing behind. Every failure after it rolls the claim back
 with the caller's transaction, so a rejected request never occupies its source reference.
+
+**Two bounds are the schema's, not a named refusal** (PST-18, PST-22). The source module, source
+type, reference (1-200 non-blank characters), event code and narrative (500 characters) of a
+request, and a leg's narrative, are bounded by `V7`'s `CHECK`s alone; a breach reaches PostgreSQL
+after the claim and surfaces as a `DataIntegrityViolationException` (a 500), where the reversal
+reason is pre-checked and refused by name (`accounting.reversal_reason_too_long`). Likewise
+`MoneyPolicy.requireStorable` bounds each leg to the 17 integer digits of `NUMERIC(23, 6)`, so a
+balanced journal whose individually legal lines sum past that on the header side fails on insert.
+Both roll back with the caller's transaction and leave nothing behind. A product validates its own
+reference and narrative lengths; a named pre-claim refusal for each is a follow-up, not shipped.
 
 **A product module enters through `PostingTransactions`, not through a transaction of its
 own.** It lives in `accounting.application.posting` - the module's only non-domain
@@ -457,8 +490,8 @@ through `LedgerBalanceQuery` - the signed functional balance of the account as o
 within a branch - asks the one `SubledgerProofProvider` that supports the account's kind for the
 sub-ledger aggregate in the same sign convention, and writes a `control_account_reconciliation_run`
 row: `MATCHED` within the run's tolerance, otherwise `BREAK`. **The tolerance is the deployment's
-policy and never a caller's input** (zero by default, capped at 1; #362): see
-[the ERD](../database/accounting-erd.md#exact-equality-is-the-default-a-tolerance-is-policy-and-never-input-and-the-run-records-both).
+policy and never a caller's input** (zero by default, capped at 1; #362): see [the
+ERD](../database/accounting-erd.md#exact-equality-is-the-default-a-tolerance-is-policy-and-never-input-and-the-run-records-both).
 
 **The GL side is a checkpoint plus a delta, not a journal sum** (RUL-11; this document used to say
 `SUM(signed_functional_amount)` over the account's lines). `DailyBalanceReader` takes the closing
@@ -472,11 +505,12 @@ the journal before it reconciles (below).
 recurring job `accounting-proof-sweep` (hosted by lifecycle, since accounting may not use JobRunr)
 proves a bounded window of control accounts a day: the projection's drift proof and opening-chain
 proof over the last 31 days, then, only if both are clean, the reconciliation, recorded as the
-system. See [the sweep's runbook](../operations/accounting-proof-sweep.md). It never reaches into a product module's persistence and never touches a journal;
-a break is corrected by a reversal or a fresh posting and a later run proves it. `resolve` signs a
-break off, `CRITICAL`, with a reason, by an actor other than the runner, and is audited (the
-reason is kept on the run row; the audit row names the run and the reason's length, see
-[audit rows hold no free text](#audit-rows-hold-no-free-text-366)).
+system. See [the sweep's runbook](../operations/accounting-proof-sweep.md). It never reaches into a
+product module's persistence and never touches a journal; a break is corrected by a reversal or a
+fresh posting and a later run proves it. `resolve` signs a break off, `CRITICAL`, with a reason, by
+an actor other than the runner, and is audited (the reason is kept on the run row; the audit row
+names the run and the reason's length, see [audit rows hold no free
+text](#audit-rows-hold-no-free-text-366)).
 
 The provider port is the seam a future savings, loans or shares module implements: *"what did your
 ledger total in this scope as of this date"*, one aggregate back, nothing else crossing. A kind with
@@ -572,13 +606,12 @@ an account exists and accepts manual posting, who the maker was, what the FSM pe
 ## Reversal
 
 `JournalReversalService`, reached through `PostingService.reverse` (an accountant, own transaction)
-or `PostingService.reverseInTransaction` (a product, inside its unit of work), is the only correction
-of posted
-history (ADR 0020, `INV-6`). It writes a **new** journal with `entry_type = 'REVERSAL'`, lines that
-mirror the original's with the side flipped and the same positive amounts, and
-`reverses_journal_entry_id` pointing at the original - through the same engine as every other
-journal, so the period lock, account eligibility, balance check, idempotency claim, gapless number
-and verification read all apply. The original row is never touched.
+or `PostingService.reverseInTransaction` (a product, inside its unit of work), is the only
+correction of posted history (ADR 0020, `INV-6`). It writes a **new** journal with
+`entry_type = 'REVERSAL'`, lines that mirror the original's with the side flipped and the same
+positive amounts, and `reverses_journal_entry_id` pointing at the original - through the same engine
+as every other journal, so the period lock, account eligibility, balance check, idempotency claim,
+gapless number and verification read all apply. The original row is never touched.
 
 The controls it adds over an ordinary posting, in order: `journal.reverse` (`CRITICAL`); a
 mandatory reason; a per-journal advisory lock in `AdvisoryLockNamespace.ACCOUNTING_JOURNAL_REVERSAL`
@@ -599,6 +632,13 @@ original was posted, which no other posting may (`GlAccountPostingPolicy.require
 A reversal cannot be reversed. Undoing one is a fresh posting that names the original request in
 `corrects_posting_request_id`, which keeps the correction lineage on the mutable request and *"has
 this journal been reversed"* a one-index answer.
+
+A reversal is answered by `journal_already_reversed` when it is retried, never by the receipt
+(PST-20). `requireReversible` runs before the engine's claim, under the advisory lock, so a
+lost-response retry of a reversal that did commit finds the reversal and is refused with that 409.
+The retry is safe (nothing is posted twice); a caller that needs the original receipt reads the
+reversal through the lineage query, or goes through an `Idempotency-Key` route, whose replay is
+answered before the service runs.
 
 ## Idempotency and lineage
 
@@ -642,12 +682,17 @@ the journal. The body must call the joining entries - `PostingService.post`,
 lost reversal or approval response with the original result instead of
 `journal_already_reversed` or a state refusal. See ADR 0025 (amendment #358).
 
-Lineage is queryable in both directions through `PostingLineageService`, gated on `journal.view`:
-forward from a source module's reference or business entity to the request, journal and lines it
-produced; backward from a journal to the request that caused it. The entity listing is keyset
-paginated over the time-ordered request id and capped at the platform page-size ceiling. Every
-answer stops at the descriptive `source_entity_id`: accounting holds no foreign key into a product
-module (`INV-16`), so the last hop into the product's own records is the product module's to make.
+Lineage is queryable through `PostingLineageService`, gated on `journal.view`: from a source
+module's reference or business entity to the request, journal and lines it produced; from a journal
+back to the request that caused it; and from a request to the one it corrects. **There is no forward
+link from a corrected request to its replacement** (PST-21): `PostingLineage` and
+`PostingRequestView` carry `correctsPostingRequestId` (backward) only, and the by-entity listing
+shows the requests a product recorded, not the reversal request accounting itself owns under its
+reserved source module. The journal detail read model's `reversedByJournalEntryId` is the one
+forward pointer there is. The entity listing is keyset paginated over the time-ordered request id
+and capped at the platform page-size ceiling. Every answer stops at the descriptive
+`source_entity_id`: accounting holds no foreign key into a product module (`INV-16`), so the last
+hop into the product's own records is the product module's to make.
 
 ## Audit rows hold no free text (#366)
 

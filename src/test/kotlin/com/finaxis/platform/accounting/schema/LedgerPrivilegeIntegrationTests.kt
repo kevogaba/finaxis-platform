@@ -203,6 +203,12 @@ class LedgerPrivilegeIntegrationTests(
         // platform_runtime is the one schema the application role may create in (for the
         // starters' tables), and no owner search_path names it, so the same overload planted
         // there is inert for the owner: its unqualified lower() still resolves to pg_catalog.
+        //
+        // The statement casts to varchar on purpose. `source_reference` is TEXT, which
+        // pg_catalog.lower(text) matches exactly, so an overload for varchar would lose whatever
+        // the search path said and the assertion below could never fail (the version of this test
+        // that shipped first). Cast, the planted overload is the exact match, and it wins
+        // wherever its schema is searched: the control proves that, on the owner's connection.
         val journalId = committedJournal("privilege-search-path")
         val tenantRequest =
             dsl
@@ -214,11 +220,24 @@ class LedgerPrivilegeIntegrationTests(
                 .fetchOne()!!
         dsl.execute(plantedLower("platform_runtime", journalId))
         try {
+            assertEquals(
+                "pwned",
+                ownerLowerWithSearchPath("platform_runtime, public", tenantRequest.value1()!!),
+                "control: the planted overload does win when its schema is on the owner's path",
+            )
+            assertEquals(
+                0,
+                dsl.fetchCount(
+                    JOURNAL_LINE,
+                    JOURNAL_LINE.JOURNAL_ENTRY_ID
+                        .eq(journalId)
+                        .and(JOURNAL_LINE.LINE_NUMBER.gt(LINE_SHIFT)),
+                ),
+                "the control ran inside a transaction that was rolled back",
+            )
+
             val lowered =
-                database.ownerDsl.fetchValue(
-                    "SELECT lower(source_reference) FROM posting_request WHERE id = ?",
-                    tenantRequest.value1(),
-                )
+                database.ownerDsl.fetchValue(LOWER_AS_VARCHAR, tenantRequest.value1())
             assertEquals(tenantRequest.value2()!!.lowercase(), lowered, "pg_catalog.lower ran")
             assertEquals(
                 0,
@@ -233,6 +252,26 @@ class LedgerPrivilegeIntegrationTests(
         } finally {
             dsl.execute("DROP FUNCTION platform_runtime.lower(varchar)")
         }
+    }
+
+    /**
+     * [LOWER_AS_VARCHAR] on an owner connection whose search_path is [searchPath], in a
+     * transaction that is rolled back (the planted body rewrites the journal's lines).
+     */
+    private fun ownerLowerWithSearchPath(
+        searchPath: String,
+        postingRequestId: UUID,
+    ): String? {
+        var result: String? = null
+        runCatching {
+            database.ownerDsl.transaction { configuration ->
+                val owner = configuration.dsl()
+                owner.execute("SET LOCAL search_path = $searchPath")
+                result = owner.fetchValue(LOWER_AS_VARCHAR, postingRequestId)?.toString()
+                throw RolledBack()
+            }
+        }.onFailure { if (it !is RolledBack) throw it }
+        return result
     }
 
     private fun plantedLower(
@@ -270,6 +309,8 @@ class LedgerPrivilegeIntegrationTests(
 
     private companion object {
         const val INSUFFICIENT_PRIVILEGE = "42501"
+        const val LOWER_AS_VARCHAR =
+            "SELECT lower(source_reference::varchar) FROM posting_request WHERE id = ?"
         const val LINES_PER_JOURNAL = 2
         val NO_SUCH_JOURNAL: UUID = UUID(0, 0)
         const val LINE_SHIFT = 10

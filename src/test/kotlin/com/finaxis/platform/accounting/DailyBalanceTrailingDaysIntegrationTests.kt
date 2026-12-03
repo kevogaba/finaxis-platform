@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.adapter.outbound.persistence.PostgresDailyBalanceProjectionLock
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.balances.BalanceKey
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionLock
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
@@ -86,7 +87,7 @@ class DailyBalanceTrailingDaysIntegrationTests(
             AccountingProperties(dailyBalanceTrailingDays = trailingDays),
             clock,
             auditService,
-            NoAmbientContext,
+            AccountingControls(permissions, NoAmbientContext, auditService),
         )
 
     /**

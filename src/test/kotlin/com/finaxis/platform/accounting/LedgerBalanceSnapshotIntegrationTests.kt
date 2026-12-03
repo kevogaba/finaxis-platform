@@ -4,7 +4,10 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
 import com.finaxis.platform.accounting.application.reporting.LedgerBalanceSnapshot
+import com.finaxis.platform.accounting.application.reporting.LedgerReportingService
+import com.finaxis.platform.accounting.application.reporting.TrialBalanceQuery
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.ReportReaderFixture
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -30,7 +33,8 @@ import kotlin.test.assertEquals
  * - a straggler, business-dated behind the watermark, committed after the build that would have
  *   caught it (BAL-02: it must be in the balance before the next build, and counted once after);
  * - head-office (null-branch) postings beside a named branch's;
- * - a named branch's balance with a projection.
+ * - a named branch's balance with a projection;
+ * - the trial balance itself, the report a person reads, over the same late journals.
  *
  * The oracle is the point of the comparison: both reads share the rule now, so agreeing with each
  * other would prove nothing, and the number they must equal is the one the journal holds.
@@ -43,8 +47,10 @@ class LedgerBalanceSnapshotIntegrationTests(
     private val snapshot: LedgerBalanceSnapshot,
     private val reader: LedgerBalanceQuery,
     private val projection: DailyBalanceProjectionService,
+    private val reports: LedgerReportingService,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
+    private val readers = ReportReaderFixture(dsl)
 
     @Test
     fun `a posting backdated onto a projected day after the build is in both balances`() {
@@ -108,6 +114,44 @@ class LedgerBalanceSnapshotIntegrationTests(
             reader
                 .signedBalanceAsOf(tenant.organisationId, tenant.debitAccountId, null, THIRD)
                 .stripTrailingZeros(),
+        )
+    }
+
+    @Test
+    fun `a trial balance counts journals recorded behind its projection, branch and head office`() {
+        // The report is what a person reads, and a whole balanced journal missing from it is the
+        // one failure its balanced check cannot see: the opening column would still agree with
+        // itself.
+        val tenant = fixture.createTenant("snapshot-trial-balance")
+        val actor = readers.reader(tenant.organisationId, "behind")
+        post(tenant, business = FIRST, posting = FIRST, amount = "100")
+        projection.settleDay(tenant.organisationId, FIRST)
+        post(tenant, business = SECOND, posting = FIRST, amount = "7")
+        post(tenant, business = SECOND, posting = FIRST, amount = "3", branchId = null)
+
+        fun openingOf(branchId: UUID?) =
+            reports
+                .trialBalance(
+                    TrialBalanceQuery(
+                        organisationId = tenant.organisationId,
+                        actorId = actor,
+                        branchId = branchId,
+                        fromDate = SECOND,
+                        toDate = SECOND,
+                    ),
+                ).lines
+                .single { it.accountId == tenant.debitAccountId }
+                .openingSigned
+
+        assertEquals(
+            BigDecimal("110.000000"),
+            openingOf(null),
+            "100 projected, 7 into the branch and 3 into head office behind it",
+        )
+        assertEquals(
+            BigDecimal("107.000000"),
+            openingOf(tenant.branchId),
+            "the branch's own 100 and 7; head office's 3 belongs to no branch",
         )
     }
 

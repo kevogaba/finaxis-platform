@@ -225,17 +225,21 @@ change to the class, to its pinning test and to this table):
 | any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal |
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
-lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation
-resolve), a refused break-glass
-attempt (reopen, lock, prior-period posting), a missing reason on period close, reopen and lock, GL
-deactivation and reversal, and a system-actor attempt at a person's act each write one `DENIED`
-row, built by `AccountingAuditCommands.denied` and written through
-`AuditService.recordIndependently` before the refusal is raised, so the rollback the refusal causes
-does not take it. Its action is the attempted act's own, so a search for an action finds its
+lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve), a
+refused break-glass attempt (reopen, lock, prior-period posting), a missing reason on period close,
+reopen and lock, GL deactivation, reversal and the daily-balance rebuild, and a system-actor attempt
+at a person's act each write one `DENIED` row, built by `AccountingAuditCommands.denied` and written
+through `AuditService.recordIndependently` before the refusal is raised, so the rollback the refusal
+causes does not take it. Its action is the attempted act's own, so a search for an action finds its
 refusals beside its successes; its actor type is `SYSTEM` for a sentinel. The write is best effort:
 an actor with no `user_account` row cannot be recorded, and an exhausted pool cannot open its
 transaction; neither may replace the caller's refusal with a 500, and each is logged at `ERROR` with
 the exception's class name and the refusal code only.
+
+A missing reason is audited on those six acts only (`AccountingControls.requireReason`). The reason
+checks on GL account reject, manual-journal reject (and a blank draft title or narrative),
+posting-rule version reject, cancel and retire, and reconciliation resolve are plain validation
+refusals that name the failure and write no row.
 
 **Decisions worth knowing.**
 
@@ -248,6 +252,12 @@ the exception's class name and the refusal code only.
   `closeProof`), the period's own history, which accounting permissions gate. The audit row names
   the period and carries the one fact that fits the rule, `periodEndOverridden`. A reopen reads
   what was reported through `FiscalCalendarQueryService.closeEvidence` (`fiscal_period.view`).
+- **Creating a fiscal year or a period writes no audit row** (known gap, SEC-16 of the #369
+  review). `fiscal_period.open` (HIGH) names the `FUTURE` to `OPEN` transition of a period, not
+  its creation: `FiscalCalendarService.materialiseYear`, `createYear` and `addPeriod` check the
+  code and record `created_by` and `created_at` on the row and nothing else. A creation row would
+  carry only identifiers, dates and counts, so it fits the allow-list; it is deferred to a change
+  that also adds the action to `HighRiskOperationAuditCoverageTests`.
 - **A reconciliation's difference is not audited.** It is an amount, and the run row (which
   `reconciliation.view` reads) carries it; the audit row names the run through `entity_id`. A run is
   audited only when a configured tolerance, and not equality, made it `MATCHED`
@@ -256,10 +266,11 @@ the exception's class name and the refusal code only.
   `AccountingAuditCommands.system` builds the scheduled sweep's version, attributed to the system
   actor, under the same allow-list.
 - **The daily-balance rebuild's reason has no other home**, because the projection is derived and
-  rebuildable and keeps no operator note. It is still required (a blank one is refused) and its
-  length is audited, but its text is no longer persisted anywhere. If an operator rationale must be
-  retained, that needs a gated column in a later migration, not `audit_event`. Until then the
-  operator's change ticket carries it.
+  rebuildable and keeps no operator note. It is still required (a blank one is refused with
+  `accounting.daily_balance_rebuild_reason_required` and recorded `DENIED`, before the tenant's
+  build lock is taken) and its length is audited, but its text is no longer persisted anywhere. If
+  an operator rationale must be retained, that needs a gated column in a later migration, not
+  `audit_event`. Until then the operator's change ticket carries it.
 - **`sourceReference`** is the posting's idempotency key (`posting_request.source_reference`), which
   lets an auditor group the prior-period rows by posting. By contract it is an opaque key, never
   personal data; a product module that builds keys from names breaks that contract, not this rule.
@@ -269,10 +280,10 @@ the exception's class name and the refusal code only.
   checked there instead: see
   [`subledger_detail_jsonb`](../database/accounting-erd.md#subledger_detail_jsonb-what-a-provider-may-put-in-it-366).
 - **Rows written by earlier builds keep their free text, permanently.** The rule was introduced on
-  the assumption that the platform is greenfield with no live data (decision Q1: an assumption, not
-  a checked fact). Any environment that ran an earlier build holds accounting audit rows with a
-  `reason`, or a `metadata_json` `externalReference` or `difference`. They cannot be edited
-  (ADR 0007), and they never age out: every accounting writer records `MEDIUM`, `HIGH` or
+  the assumption that the platform is greenfield with no live data (the owner's decision on #366:
+  an assumption, not a checked fact). Any environment that ran an earlier build may hold accounting
+  audit rows with a `reason`, or a `metadata_json` `externalReference` or `difference`. They cannot
+  be edited (ADR 0007), and they never age out: every accounting writer records `MEDIUM`, `HIGH` or
   `CRITICAL`, while the retention job deletes only rows that are `INFO` **and** `SUCCESS`
   ([ADR 0042](../adr/0042-audit-retention.md)). **Operator step:** assess every environment that
   ran an earlier build (accounting-action rows with `reason IS NOT NULL`, or those metadata keys),

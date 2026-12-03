@@ -5,6 +5,7 @@ import org.junit.jupiter.api.assertThrows
 import org.springframework.boot.WebApplicationType
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.boot.context.properties.bind.validation.BindValidationException
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.context.annotation.Configuration
 import java.time.Duration
@@ -35,7 +36,7 @@ class LedgerCursorPropertiesTests {
     fun `production fails fast without a secret rather than falling back to the local one`() {
         val failure = assertThrows<Exception> { context(PRODUCTION_LOCATIONS).use { } }
 
-        val chain = generateSequence(failure as Throwable) { it.cause }.toList()
+        val chain = causesOf(failure)
         assertTrue(
             chain.any { it.message.orEmpty().contains(SECRET_ENV) },
             "the failure names the variable to set: ${chain.map { it.message }}",
@@ -44,9 +45,24 @@ class LedgerCursorPropertiesTests {
 
     @Test
     fun `production refuses a secret shorter than a full HMAC block`() {
-        assertThrows<Exception> {
-            context(PRODUCTION_LOCATIONS, "$SECRET_ENV=too-short").use { }
-        }
+        val failure =
+            assertThrows<Exception> {
+                context(PRODUCTION_LOCATIONS, "$SECRET_ENV=too-short").use { }
+            }
+
+        // The refusal must be the `@Size` violation on the secret, not some other failure of the
+        // same context: a bare "it threw" passes for a missing driver or a typo in the location.
+        val chain = causesOf(failure)
+        assertTrue(
+            chain.any { it is BindValidationException },
+            "expected a binding validation failure: ${chain.map { it::class.simpleName }}",
+        )
+        val report = chain.joinToString(" | ") { it.message.orEmpty() }
+        assertTrue(
+            "finaxis.accounting.ledger-cursor" in report && "'secret'" in report &&
+                "Size" in report && "$MINIMUM_SECRET_LENGTH" in report,
+            "the violation must name the property and the length bound: $report",
+        )
     }
 
     @Test
@@ -68,6 +84,9 @@ class LedgerCursorPropertiesTests {
         }
     }
 
+    private fun causesOf(failure: Throwable): List<Throwable> =
+        generateSequence(failure) { it.cause }.toList()
+
     private fun context(
         locations: String,
         vararg properties: String,
@@ -85,6 +104,7 @@ class LedgerCursorPropertiesTests {
     private class LedgerCursorTestApplication
 
     private companion object {
+        const val MINIMUM_SECRET_LENGTH = LedgerCursorProperties.MINIMUM_SECRET_LENGTH
         const val SECRET_ENV = "FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET"
         const val STRONG_SECRET = "production-test-accounting-ledger-cursor-secret"
         const val BASE_LOCATION = "optional:file:src/main/resources/application.yaml"

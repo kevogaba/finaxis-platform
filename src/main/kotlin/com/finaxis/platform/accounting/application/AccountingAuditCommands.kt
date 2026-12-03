@@ -235,6 +235,9 @@ object AccountingAuditCommands {
      * scheduled reconciliation. The actor is [SystemActor] and the actor type `SYSTEM`, which is
      * what `audit_event` records for it. Everything else is as for [success], including that
      * [facts] holds only [ALLOWED_FACT_KEYS].
+     *
+     * `LongParameterList` is suppressed for the reason [success] gives: these are [success]'s
+     * independent facts of one event, less the actor, which is always [SystemActor].
      */
     @Suppress("LongParameterList")
     fun system(
@@ -269,8 +272,10 @@ object AccountingAuditCommands {
      *
      * `LongParameterList` is suppressed for the reason [success] gives: the parameters are the
      * independent facts of one refused attempt (who, which tenant and branch, which act on which
-     * record, which code refused it and which permission it lacked), passed by name at the one
-     * call site, `AccountingControls`; a holder type would only move the same list one level out.
+     * record, which code refused it and which permission it lacked), passed by name at the two call
+     * sites, `AccountingControls` and `PostingPeriodResolver` (the prior-period break-glass
+     * refusal, which has no `ControlAttempt`); a holder type would only move the same list one
+     * level out.
      */
     @Suppress("LongParameterList")
     fun denied(

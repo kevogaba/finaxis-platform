@@ -231,7 +231,7 @@ class LedgerAccountPagingIntegrationTests(
     }
 
     @Test
-    fun `a line recorded behind a later page's cursor refuses the page after it`() {
+    fun `a line recorded behind the second page's cursor refuses the page after it`() {
         val tenant = fixture.createTenant("paging-stale-later")
         val actor = readers.reader(tenant.organisationId, "stalelater")
         spreadLedger(tenant)
@@ -239,7 +239,9 @@ class LedgerAccountPagingIntegrationTests(
         val cursor = assertNotNull(second.nextCursor)
 
         // Behind page two's cursor, recorded after page two was read: the page that follows would
-        // leave the walk short by it, and its cursor was sealed by page two, not page one.
+        // leave the walk short by it. This holds whichever page's snapshot the cursor carries,
+        // since the line committed after both reads; which snapshot a cursor carries is proved by
+        // the mid-walk test above, where the line is committed between the two reads.
         post(tenant, DAY_1, "7")
 
         assertThrowsStale { page(tenant, actor, DAY_0, DAY_5, cursor) }

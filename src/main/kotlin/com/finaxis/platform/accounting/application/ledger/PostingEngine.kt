@@ -117,16 +117,21 @@ fun interface LegProvider {
  *
  * **Lock ordering**, stated once because a new flow has to be checked against it. A posting
  * acquires: the tenant-currency advisory lock (shared), the `organisation` row (`FOR SHARE`), the
- * caller's `branch` row (`FOR SHARE`, #357), the covering `accounting_fiscal_period` row
- * (`FOR SHARE`), every `gl_account` row the legs name
- * (`FOR SHARE`, ascending id), and finally the tenant's `reference_sequence` row, which the
- * gapless allocator updates. No cycle is introduced by the organisation row, and the reason is
- * worth writing down rather than assuming: nothing that takes the tenant-currency advisory lock
- * ever locks the organisation row exclusively. No production path takes the currency advisory lock
- * exclusively today: the `base_currency` setting that once did is a read-only mirror that lifecycle
- * refuses to write, and the only writer of `organisation.base_currency_code` is the draft
- * amendment, which refuses any organisation that is not `DRAFT` and so can never overlap a posting
- * at all.
+ * caller's `branch` row (`FOR SHARE`, #357), then one of two mutually exclusive classes: the
+ * `business_date` row (`FOR SHARE`) for a current-dated posting, or the `iam` grant rows
+ * (`FOR SHARE`: the membership, then the permission and role rows the break-glass check reads) for
+ * a backdated one; then the covering `accounting_fiscal_period` row (`FOR SHARE`), every
+ * `gl_account` row the legs name (`FOR SHARE`, ascending id), and finally the tenant's
+ * `reference_sequence` row, which the gapless allocator updates. The numbered chain, with the locks
+ * taken before the engine (the reversal advisory lock or the `manual_journal` row, then the
+ * `posting_request` row of the claim), is in
+ * `docs/adr/0026-real-time-gates-on-the-serializable-posting-path.md`. No cycle is introduced by
+ * the organisation row, and the reason is worth writing down rather than assuming: nothing that
+ * takes the tenant-currency advisory lock ever locks the organisation row exclusively. No
+ * production path takes the currency advisory lock exclusively today: the `base_currency` setting
+ * that once did is a read-only mirror that lifecycle refuses to write, and the only writer of
+ * `organisation.base_currency_code` is the draft amendment, which refuses any organisation that is
+ * not `DRAFT` and so can never overlap a posting at all.
  */
 class PostingEngine(
     private val contextLookup: AccountingContextLookup,
@@ -478,6 +483,10 @@ class PostingEngine(
      * excluded by, [GlAccountStore.lockForStateChange]'s exclusive lock, so an account cannot be
      * deactivated - or have its code, class or usage changed - between this call and the journal
      * line that follows it (`docs/adr/0023-posting-idempotency-and-account-locking.md`).
+     *
+     * "Ascending" is `UUID.compareTo` (signed 64-bit halves), the order every locker of several
+     * accounts uses; it is not PostgreSQL's unsigned bytewise `uuid` order, which it matches for
+     * UUIDv7 ids only (PST-19). Sort in the application, never by SQL `ORDER BY id`.
      */
     private fun lockAccounts(
         organisationId: UUID,

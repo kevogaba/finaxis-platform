@@ -91,8 +91,10 @@ sealed interface PostingIntent {
  * `idx_journal_line_subledger`, the index the `Q6` control-account drill-down reads: without it a
  * break in a control account can be seen but not traced to the positions that caused it. It is
  * **descriptive, never a foreign key** (`INV-16`): accounting stores it and compares it, and never
- * resolves it. Null when the event moves no single position. At most 200 characters, and never
- * blank.
+ * resolves it. Null when the event moves no single position, **unless a leg of the rule lands on a
+ * control account**: a fact feeding one must carry the reference of the position it moved, and
+ * without it the posting is refused with
+ * [PostingErrorCodes.CONTROL_ACCOUNT_REFERENCE_REQUIRED]. At most 200 characters, and never blank.
  *
  * It belongs on the fact rather than on the command because one posting's facts can move different
  * positions - a repayment's principal and the interest accrued against it - and a reference on the

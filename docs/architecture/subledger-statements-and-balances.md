@@ -249,7 +249,8 @@ Both of its reads are range scans of `idx_journal_line_subledger`, whose key is
 
 ## The proof conformance suite
 
-The other port, [`SubledgerProofProvider`](../../src/main/kotlin/com/finaxis/platform/accounting/SubledgerProofProvider.kt)
+The other port,
+[`SubledgerProofProvider`](../../src/main/kotlin/com/finaxis/platform/accounting/SubledgerProofProvider.kt)
 (*"what did your ledger total"*, for a reconciliation), has its own suite, because it had its own
 ways to go wrong that nothing failed (#362, RUL-10):
 [`SubledgerProofContract`](../../src/test/kotlin/com/finaxis/platform/accounting/subledger/SubledgerProofContract.kt).

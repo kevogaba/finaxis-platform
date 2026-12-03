@@ -224,7 +224,10 @@ the maker"*, and both halves already exist: `fiscal_period.close` and `fiscal_pe
 separate `CRITICAL` codes, and `fiscal_period_transition_log` persists the actor of every
 transition. So reopening requires the break-glass code, a mandatory reason, an audit record, and an
 actor who is not the one who closed. `fiscal_period.reopen` is deliberately absent from every
-default role bundle, so a tenant that wants it grants it to a named actor.
+non-administrator default bundle, so a tenant that wants it elsewhere grants it to a named actor.
+The seeded administrator roles do hold it: `V23` gave every tenant-scope code to `TENANT_ADMIN`
+and the bootstrap `local-admin` (ADR 0021 and `accounting-authorization.md` say so), and its use
+stays audited and lock-checked.
 
 **Locking carries the same different-actor control, for a stronger reason.** Nothing transitions
 out of `LOCKED`, so one actor closing and then locking would permanently freeze a tenant's books
@@ -232,8 +235,8 @@ with no second pair of eyes and no recovery short of hand-written SQL. Gating th
 operation three ways and the irreversible one only by permission had it backwards.
 
 > **Amended by #364.** `V41` added the recommended `fiscal_period.lock` code; the lock now checks
-> it, not `fiscal_period.close`, through the same break-glass path, and it is in no non-admin default
-> bundle. The paragraph below records the decision as it stood before.
+> it, not `fiscal_period.close`, through the same break-glass path, and it is in no non-admin
+> default bundle. The paragraph below records the decision as it stood before.
 
 **And locking goes through the break-glass check, not the ordinary tenant one.** There is no
 `fiscal_period.lock` code, so the transition is authorised by `fiscal_period.close` — but
