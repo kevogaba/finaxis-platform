@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerAggregate
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.SubledgerProofQuery
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -20,6 +21,7 @@ import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.support.FakeAccountingPermissionGuard
 import com.finaxis.platform.accounting.support.FakeReconciliationRunStore
+import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.accounting.support.PermissionCheckKind
 import com.finaxis.platform.accounting.support.ReconciliationAccessKind
 import com.finaxis.platform.common.application.ConflictException
@@ -31,6 +33,7 @@ import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -525,7 +528,41 @@ class ControlAccountReconciliationServiceTests {
             "the permission passed; INV-10 is what refused",
         )
         assertEquals(ReconciliationStatus.BREAK, runs.runs.getValue(BREAK_RUN_ID).status)
-        assertTrue(audits.saved.isEmpty())
+        // The refused self-resolution is the maker-checker refusal on a CRITICAL code, so it is
+        // recorded: one independent DENIED row, ids and codes only (#364).
+        assertDeniedOnce(ACTOR_ID, PostingErrorCodes.RECONCILIATION_SELF_RESOLUTION)
+    }
+
+    @Test
+    fun `a system actor cannot resolve a break, and the refusal is recorded`() {
+        listOf(SystemActor.ID, UUID(0L, 0L)).forEach { sentinel ->
+            audits.saved.clear()
+            runs.seed(BREAK_RUN_ID, ReconciliationStatus.BREAK, runBy = ACTOR_ID)
+
+            val failure =
+                assertFailsWith<ForbiddenOperationException> {
+                    service.resolve(resolveCommand(actorId = sentinel))
+                }
+
+            assertEquals(PostingErrorCodes.SYSTEM_ACTOR_REFUSED, failure.code)
+            assertEquals(ReconciliationStatus.BREAK, runs.runs.getValue(BREAK_RUN_ID).status)
+            val denied = assertDeniedOnce(sentinel, PostingErrorCodes.SYSTEM_ACTOR_REFUSED)
+            assertEquals("SYSTEM", denied.actorType)
+        }
+    }
+
+    private fun assertDeniedOnce(
+        actorId: UUID,
+        refusalCode: String,
+    ): AuditEvent {
+        val denied = audits.saved.single()
+        assertEquals(AuditOutcome.DENIED, denied.outcome)
+        assertEquals(AccountingAuditActions.RECONCILIATION_RESOLVE, denied.action)
+        assertEquals(actorId.toString(), denied.actorId)
+        assertEquals(BREAK_RUN_ID.toString(), denied.resourceId)
+        assertEquals(mapOf("refusalCode" to refusalCode), denied.metadata)
+        assertEquals(null, denied.reason)
+        return denied
     }
 
     @Test
@@ -619,6 +656,7 @@ class ControlAccountReconciliationServiceTests {
         AuditService(audits, clock),
         PaginationProperties(defaultPageSize = DEFAULT_PAGE_SIZE, maxPageSize = MAX_PAGE_SIZE),
         clock,
+        AccountingControls(permissions, NoAmbientContext, AuditService(audits, clock)),
     )
 
     private fun answerWithDetail(detail: Map<String, Any?>) =

@@ -11,8 +11,10 @@ import com.finaxis.platform.accounting.support.ManualJournalAccessKind
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.persistence.SystemActor
 import org.junit.jupiter.api.Test
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.UUID
@@ -195,14 +197,61 @@ class ManualJournalApprovalServiceTests : ManualJournalServiceTestFixture() {
     }
 
     @Test
-    fun `a journal whose log records no submitter is approvable by any permitted checker`() {
+    fun `a journal whose log records no submitter is refused, not opened to every checker`() {
+        // RUL-06, inverted (#364): an earlier revision treated a missing SUBMIT row as "nobody to
+        // exclude" and let any permitted checker approve, so a draft that reached
+        // PENDING_APPROVAL without one (a restore, a hand-written row) was approvable by its own
+        // maker. Separation of duties now fails closed, and the refusal is audited.
         val journal = seed(status = ManualJournalStatus.PENDING_APPROVAL)
         makers.neverPerformed(journal.id, ManualJournalTransition.SUBMIT)
 
-        val approval = service.approve(move(journal, CHECKER))
+        val refused =
+            assertFailsWith<ForbiddenOperationException> {
+                service.approve(move(journal, CHECKER))
+            }
 
-        assertEquals(ManualJournalStatus.POSTED, approval.journal.status)
-        assertEquals(1, postings.entries.size)
+        assertEquals(PostingErrorCodes.MANUAL_JOURNAL_SELF_APPROVAL, refused.code)
+        assertTrue(postings.requests.isEmpty())
+        assertTrue(journals.statusMoves.isEmpty())
+        val denied = auditEvents.single()
+        assertEquals(AuditOutcome.DENIED, denied.outcome)
+        assertEquals(AccountingAuditActions.JOURNAL_APPROVE, denied.action)
+        assertEquals(
+            mapOf("refusalCode" to PostingErrorCodes.MANUAL_JOURNAL_SELF_APPROVAL),
+            denied.metadata,
+        )
+    }
+
+    @Test
+    fun `the maker of a journal cannot approve it even when another actor submitted it`() {
+        // The submitter rule alone let the draft's maker approve whenever someone else's SUBMIT
+        // row was the latest, which requireMaker now prevents for new submissions but a legacy
+        // row could still carry. The maker is refused on their own account (#364).
+        val journal = seed(status = ManualJournalStatus.PENDING_APPROVAL, createdBy = CHECKER)
+        makers.performedBy(journal.id, ManualJournalTransition.SUBMIT, MAKER)
+
+        val refused =
+            assertFailsWith<ForbiddenOperationException> {
+                service.approve(move(journal, CHECKER))
+            }
+
+        assertEquals(PostingErrorCodes.MANUAL_JOURNAL_SELF_APPROVAL, refused.code)
+        assertTrue(postings.requests.isEmpty())
+    }
+
+    @Test
+    fun `the system actor cannot approve a manual journal`() {
+        val journal = seed(status = ManualJournalStatus.PENDING_APPROVAL)
+        makers.performedBy(journal.id, ManualJournalTransition.SUBMIT, MAKER)
+
+        val refused =
+            assertFailsWith<ForbiddenOperationException> {
+                service.approve(move(journal, SystemActor.ID))
+            }
+
+        assertEquals(PostingErrorCodes.SYSTEM_ACTOR_REFUSED, refused.code)
+        assertTrue(postings.requests.isEmpty())
+        assertEquals("SYSTEM", auditEvents.single().actorType)
     }
 
     @Test

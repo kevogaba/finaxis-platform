@@ -29,10 +29,12 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalDraftCont
 import com.finaxis.platform.accounting.application.manual.ManualJournalMakerResolver
 import com.finaxis.platform.accounting.application.manual.ManualJournalStore
 import com.finaxis.platform.accounting.application.manual.NewManualJournal
+import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.reconciliation.NewReconciliationRun
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationRun
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationRunStore
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
+import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
@@ -830,4 +832,14 @@ internal class PermissiveSnapshots : SnapshotIsolationGuard {
     ) {
         demands += minimum to operation
     }
+}
+
+/**
+ * An [AccountingContextLookup] with no ambient request, as a background job sees it: nothing to
+ * reconcile a command against, so [AccountingContextLookup.reconcile] lets its identity stand.
+ */
+internal object NoAmbientContext : AccountingContextLookup {
+    override fun current(): AccountingContext? = null
+
+    override fun require(): AccountingContext = error("no ambient context in this test")
 }

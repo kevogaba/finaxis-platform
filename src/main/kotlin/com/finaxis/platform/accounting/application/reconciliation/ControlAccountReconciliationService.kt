@@ -8,6 +8,8 @@ import com.finaxis.platform.accounting.SubledgerAggregate
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.SubledgerProofQuery
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
+import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
@@ -67,6 +69,7 @@ class ControlAccountReconciliationService(
     private val auditService: AuditService,
     private val pagination: PaginationProperties,
     private val clock: Clock,
+    private val controls: AccountingControls,
 ) {
     /**
      * Runs one proof and records it, matched or broken.
@@ -81,6 +84,7 @@ class ControlAccountReconciliationService(
      */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     fun run(command: RunReconciliationCommand): ReconciliationRun {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -242,6 +246,7 @@ class ControlAccountReconciliationService(
      */
     @Transactional
     fun resolve(command: ResolveReconciliationCommand): ReconciliationRun {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -300,7 +305,12 @@ class ControlAccountReconciliationService(
         }
     }
 
-    /** Only a `BREAK` resolves, and never by the actor who produced it. */
+    /**
+     * Only a `BREAK` resolves, never by the actor who produced it, and never by a system actor
+     * (#364): the two sentinels are different ids, so without the sentinel refusal one could
+     * accept a break the other's scheduled run produced. Both refusals go through
+     * [AccountingControls.requireNotMaker], so each is recorded as an independent `DENIED` row.
+     */
     private fun requireResolvableBy(
         run: ReconciliationRun,
         actorId: UUID,
@@ -311,8 +321,18 @@ class ControlAccountReconciliationService(
                 safeDetail = "Only a BREAK can be resolved; this run is ${run.status}.",
             )
         }
-        if (run.runBy == actorId) {
-            throw ForbiddenOperationException(
+        controls.requireNotMaker(
+            ControlAttempt(
+                actorId = actorId,
+                organisationId = run.organisationId,
+                action = AccountingAuditActions.RECONCILIATION_RESOLVE,
+                resourceType = RESOURCE_TYPE,
+                resourceId = run.id,
+                branchId = run.branchId,
+            ),
+            listOf(run.runBy),
+        ) {
+            ForbiddenOperationException(
                 code = PostingErrorCodes.RECONCILIATION_SELF_RESOLUTION,
                 safeDetail = "The actor who ran a reconciliation cannot resolve its break.",
             )

@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
 import com.finaxis.platform.common.transitions.TransitionLog
 import com.finaxis.platform.common.transitions.TransitionLogWriter
 import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION_TRANSITION_LOG
@@ -190,6 +191,17 @@ class JooqAccountingTransitionLogWriter(
                 GL_ACCOUNT_TRANSITION_LOG.ID.desc(),
             ).limit(1)
             .fetchOne(GL_ACCOUNT_TRANSITION_LOG.CREATED_BY)
+
+    override fun authorOf(
+        organisationId: UUID,
+        accountId: UUID,
+    ): UUID? =
+        dsl
+            .select(GL_ACCOUNT.CREATED_BY)
+            .from(GL_ACCOUNT)
+            .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(GL_ACCOUNT.ID.eq(accountId))
+            .fetchOne(GL_ACCOUNT.CREATED_BY)
 
     override fun lastActorFor(
         organisationId: UUID,

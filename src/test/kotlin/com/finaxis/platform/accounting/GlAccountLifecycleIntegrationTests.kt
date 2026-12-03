@@ -128,45 +128,40 @@ class GlAccountLifecycleIntegrationTests(
     }
 
     @Test
-    fun `the maker of the latest submission is who counts, not the account's creator`() {
-        // An account created by one actor, rejected, and resubmitted by another has a different
-        // maker from its creator. Reading gl_account.created_by instead of the transition log
-        // would let the resubmitter approve their own submission.
+    fun `a rejected account goes back to its author, and a resubmission is checked afresh`() {
+        // Rewritten by #364. This test used to pin that someone other than the creator could
+        // correct and resubmit a rejected account, after which the creator might approve it: the
+        // approver had then written the content under review (COA-03). A draft is now its
+        // author's alone, so the rejection returns it to MAKER, MAKER resubmits, and approval is
+        // refused to MAKER as both author and latest submitter, and open to the checker who
+        // rejected it.
         val organisationId = organisation("resubmit")
         val account = draft(organisationId, "1010")
         withRequestContext { lifecycle.submit(command(organisationId, account.id, MAKER)) }
         withRequestContext {
             lifecycle.reject(command(organisationId, account.id, checker(), "Wrong class"))
         }
-        withRequestContext { lifecycle.submit(command(organisationId, account.id, checker())) }
 
-        // MAKER created and first submitted it, so approving is now legitimate for them.
-        withRequestContext { lifecycle.approve(command(organisationId, account.id, MAKER)) }
-
-        // The mirror image on a second account, which is what distinguishes "the latest submitter"
-        // from "the creator" and from "anyone who ever submitted". Here the *checker* submits first
-        // and MAKER resubmits, so the rule must now block MAKER - the actor it just permitted on
-        // the account above - and permit the checker, who submitted but no longer most recently.
-        // An earlier revision only submitted this account once, which re-asserted plain
-        // self-approval and would have passed against an implementation reading created_by.
-        val second = draft(organisationId, "1020")
-        withRequestContext { lifecycle.submit(command(organisationId, second.id, checker())) }
-        withRequestContext {
-            lifecycle.reject(command(organisationId, second.id, MAKER, "Wrong parent"))
-        }
-        withRequestContext { lifecycle.submit(command(organisationId, second.id, MAKER)) }
+        val notTheirs =
+            assertFailsWith<ForbiddenOperationException> {
+                withRequestContext {
+                    lifecycle.submit(command(organisationId, account.id, checker()))
+                }
+            }
+        assertEquals("accounting.gl_account_not_the_maker", notTheirs.code)
+        withRequestContext { lifecycle.submit(command(organisationId, account.id, MAKER)) }
 
         val failure =
             assertFailsWith<ForbiddenOperationException> {
-                withRequestContext { lifecycle.approve(command(organisationId, second.id, MAKER)) }
+                withRequestContext { lifecycle.approve(command(organisationId, account.id, MAKER)) }
             }
         assertEquals("accounting.gl_account_self_approval", failure.code)
 
-        withRequestContext { lifecycle.approve(command(organisationId, second.id, checker())) }
+        withRequestContext { lifecycle.approve(command(organisationId, account.id, checker())) }
         assertEquals(
             GlAccountStatus.ACTIVE,
-            accounts.findById(organisationId, second.id)?.status,
-            "the earlier submitter is not the latest one, so approving is legitimate for them",
+            accounts.findById(organisationId, account.id)?.status,
+            "the checker who rejected it wrote none of it, so approving is legitimate for them",
         )
     }
 

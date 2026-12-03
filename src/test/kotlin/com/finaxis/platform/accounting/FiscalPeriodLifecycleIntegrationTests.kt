@@ -62,7 +62,7 @@ class FiscalPeriodLifecycleIntegrationTests(
         val key = provisionPeriod("open-close", FiscalPeriodStatus.FUTURE)
 
         withRequestContext { lifecycle.open(command(key, MAKER)) }
-        withRequestContext { lifecycle.close(command(key, MAKER)) }
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
         withRequestContext { lifecycle.lock(checkerCommand(key, reason = "Year-end signed off")) }
 
         assertEquals(FiscalPeriodStatus.LOCKED, statusOf(key))
@@ -147,7 +147,7 @@ class FiscalPeriodLifecycleIntegrationTests(
         // INV-10 with the four codes V5 seeded: no fiscal_period.submit exists, so the checker is
         // established by actor identity against the CLOSE row rather than by a second permission.
         val key = provisionPeriod("self-approval", FiscalPeriodStatus.OPEN)
-        withRequestContext { lifecycle.close(command(key, MAKER)) }
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
 
         val failure =
             assertFailsWith<ForbiddenOperationException> {
@@ -163,7 +163,7 @@ class FiscalPeriodLifecycleIntegrationTests(
     @Test
     fun `a different actor may reopen, and the exercise of that authority is audited`() {
         val key = provisionPeriod("reopen", FiscalPeriodStatus.OPEN)
-        withRequestContext { lifecycle.close(command(key, MAKER)) }
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
 
         withRequestContext { lifecycle.reopen(checkerCommand(key, reason = "Late accrual")) }
 
@@ -183,7 +183,7 @@ class FiscalPeriodLifecycleIntegrationTests(
     @Test
     fun `a reopen without a reason is refused`() {
         val key = provisionPeriod("reason", FiscalPeriodStatus.OPEN)
-        withRequestContext { lifecycle.close(command(key, MAKER)) }
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
 
         listOf(null, "", "   ").forEach { reason ->
             val failure =
@@ -200,7 +200,7 @@ class FiscalPeriodLifecycleIntegrationTests(
         // The distinction the whole four-value status set exists for, and the reason the Fineract
         // closure-date model was rejected: a closed period may come back, a locked one may not.
         val key = provisionPeriod("locked", FiscalPeriodStatus.OPEN)
-        withRequestContext { lifecycle.close(command(key, MAKER)) }
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
         withRequestContext { lifecycle.lock(checkerCommand(key, reason = "Filed")) }
 
         // Reopened by the actor who locked rather than the one who closed, so the self-approval
@@ -222,7 +222,7 @@ class FiscalPeriodLifecycleIntegrationTests(
 
         val failure =
             assertFailsWith<ApplicationException> {
-                withRequestContext { lifecycle.close(command(key, MAKER)) }
+                withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
             }
 
         assertEquals(PostingErrorCodes.PERIOD_TRANSITION_NOT_ALLOWED, failure.code)
@@ -235,7 +235,7 @@ class FiscalPeriodLifecycleIntegrationTests(
         val key = provisionPeriod("permission", FiscalPeriodStatus.OPEN)
 
         assertFailsWith<ForbiddenOperationException> {
-            withRequestContext { lifecycle.close(command(key, STRANGER)) }
+            withRequestContext { lifecycle.close(command(key, STRANGER, reason = "Month end")) }
         }
         assertFailsWith<ForbiddenOperationException> {
             withRequestContext { lifecycle.get(key, STRANGER) }
@@ -251,17 +251,23 @@ class FiscalPeriodLifecycleIntegrationTests(
     }
 
     @Test
-    fun `the system actor cannot permanently lock a period`() {
-        // close() goes through the ordinary tenant check, which authorises the system-actor
-        // sentinel before consulting any grant - correct for a background path. lock() must not:
-        // it is the one transition nothing reverses, so a batch job that reached it would
-        // permanently finalise a tenant's books with no principal holding the CRITICAL authority.
-        // The two calls below differ in nothing but which method they reach.
+    fun `the system actor can neither close nor permanently lock a period`() {
+        // Inverted by #364 (COA-05). close() used to go through the ordinary tenant check, which
+        // authorises the system-actor sentinel before consulting any grant, and this test pinned
+        // that a batch close succeeded. Closing ends posting for a period, so it is a person's
+        // act now, as the lock always was; both refusals are the system-actor one.
         val key = provisionPeriod("system-actor", FiscalPeriodStatus.OPEN)
 
-        withRequestContext { lifecycle.close(command(key, SystemActor.ID, reason = "Batch close")) }
-        assertEquals(FiscalPeriodStatus.CLOSED, statusOf(key))
+        val close =
+            assertFailsWith<ForbiddenOperationException> {
+                withRequestContext {
+                    lifecycle.close(command(key, SystemActor.ID, reason = "Batch close"))
+                }
+            }
+        assertEquals(PostingErrorCodes.SYSTEM_ACTOR_REFUSED, close.code)
+        assertEquals(FiscalPeriodStatus.OPEN, statusOf(key))
 
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
         assertFailsWith<ForbiddenOperationException> {
             withRequestContext { lifecycle.lock(command(key, SystemActor.ID, reason = "Batch")) }
         }

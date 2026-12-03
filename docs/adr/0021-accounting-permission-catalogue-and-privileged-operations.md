@@ -167,3 +167,23 @@ asserts its own pre-conditions (both platform roles `ACTIVE`, the `V3` bootstrap
 `PLATFORM_SUPER_ADMIN` not already missing a permission, no pre-existing accounting row) and
 post-conditions (26 codes seeded, nothing ungranted on `PLATFORM_SUPER_ADMIN`, exactly ten grants
 on `local-admin`), so a mistake surfaces in every environment on deployment, not only in CI.
+
+## Amendment (#364): a lock code, and one separation-of-duties rule
+
+The catalogue gained one code after all. `V41` adds `fiscal_period.lock` (`41000000-…-027`,
+`MUTATION`, `TENANT`, `HIGH`, requires `fiscal_period.view`), because reusing `fiscal_period.close`
+for the irreversible lock gave the default non-admin `ACCOUNTING_APPROVER` the power to freeze a
+tenant's books for good (SEC-03). The lock checks it through the break-glass path, and it joins
+`AccountingPermissions.BREAK_GLASS`, so no non-admin default bundle may hold it; the administrator
+roles get it by `V23`'s rule. `ACCOUNTING_APPROVER` keeps `fiscal_period.close`, which a reopen can
+undo.
+
+This ADR's principle, *separation of duties is a property of actors, not of permissions*, is now
+applied uniformly through one class, `AccountingControls`: the command's actor and organisation are
+reconciled with the ambient request; a checker is a person (the system-actor sentinels are refused
+where a person must act); a checker wrote none of what they approve (a `DRAFT` is its author's, and
+the author and latest submitter never approve); an approval with no recorded submission fails
+closed; a manual journal's maker never reverses it; and every refused self-approval, break-glass
+attempt and missing reason is recorded `DENIED`. Close takes a mandatory reason but no second actor,
+and reversal stays a single request against two excluded makers; both pairs are deferred and
+recorded in `docs/security/accounting-authorization.md` ("Separation of duties").

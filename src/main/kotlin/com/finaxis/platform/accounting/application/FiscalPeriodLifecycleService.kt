@@ -53,10 +53,12 @@ class FiscalPeriodLifecycleService(
     private val auditService: AuditService,
     private val properties: AccountingProperties,
     private val closeReadiness: FiscalPeriodCloseReadinessPolicy,
+    private val controls: AccountingControls,
 ) {
     /** Opens a provisioned period for posting. */
     @Transactional
     fun open(command: FiscalPeriodStateChangeCommand): FiscalPeriodSnapshot {
+        controls.reconcile(command.actorId, command.key.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.key.organisationId,
@@ -76,16 +78,28 @@ class FiscalPeriodLifecycleService(
      * under the lock** (#363): the period has ended, the one before it is closed, no manual journal
      * is waiting to post into it, and its journals balance. The totals it proved are recorded on
      * the close's transition-log row. Closing before the period's last day takes an explicit
-     * [FiscalPeriodStateChangeCommand.closeBeforePeriodEnd] and a reason.
+     * [FiscalPeriodStateChangeCommand.closeBeforePeriodEnd].
+     *
+     * **Every close takes a reason, and a person** (#364). Closing ends posting for a period, so a
+     * close with no stated cause is refused, and the system-actor sentinel (which the ordinary
+     * permission check authorises before consulting any grant) may not close one; each refusal is
+     * audited `DENIED`. Close has **no second actor**: it is reversible by a reopen, which is the
+     * two-actor control (the reopener is never the closer), and the irreversible step after it,
+     * [lock], needs its own break-glass code and a second actor. A per-tenant switch that makes
+     * close itself a request/approve pair is deferred (see
+     * `docs/security/accounting-authorization.md`).
      */
     @Transactional
     fun close(command: FiscalPeriodStateChangeCommand): FiscalPeriodSnapshot {
+        controls.reconcile(command.actorId, command.key.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.key.organisationId,
             AccountingPermissions.FISCAL_PERIOD_CLOSE,
         )
-        requireReasonForOverride(command)
+        val attempt = attempt(command, FiscalPeriodTransition.CLOSE)
+        controls.requireAccountableActor(attempt)
+        controls.requireReason(attempt, command.reason, ::reasonRequired)
         lockTimeout.applyToCurrentTransaction(properties.fiscalPeriodCloseLockTimeout)
         return try {
             apply(command, FiscalPeriodTransition.CLOSE, ::establishReadinessToClose)
@@ -116,46 +130,39 @@ class FiscalPeriodLifecycleService(
      */
     @Transactional
     fun reopen(command: FiscalPeriodStateChangeCommand): FiscalPeriodSnapshot {
-        permissions.requireBreakGlassPermission(
-            command.actorId,
-            command.key.organisationId,
-            AccountingPermissions.FISCAL_PERIOD_REOPEN,
-        )
-        requireReason(command)
+        controls.reconcile(command.actorId, command.key.organisationId)
+        val attempt = attempt(command, FiscalPeriodTransition.REOPEN)
+        controls.requireBreakGlass(attempt, AccountingPermissions.FISCAL_PERIOD_REOPEN)
+        controls.requireReason(attempt, command.reason, ::reasonRequired)
         // Under the lock, not before it. See `requireDifferentActorFromTheClose`.
         return apply(
             command,
             FiscalPeriodTransition.REOPEN,
-            checkOnly(::requireDifferentActorFromTheClose),
+            checkOnly { requireDifferentActorFromTheClose(it, attempt) },
         )
     }
 
     /**
      * Locks a closed period permanently.
      *
-     * Gated on `fiscal_period.close` because the catalogue `V5` seeded has no separate lock code,
-     * and locking is the stronger form of the same act — but checked through the **break-glass**
-     * path rather than the ordinary tenant one, and subject to the different-actor rule, so the
-     * stronger act is not the more weakly controlled one.
-     *
-     * Recorded here rather than left implicit: a deployment that wants a role able to close but not
-     * to finalise needs a `fiscal_period.lock` code and a migration, which the catalogue freeze and
-     * the one-migration-per-issue rule put outside issue #39. Until it exists, no role should hold
-     * `fiscal_period.close` unless it is also trusted to lock.
+     * Gated on its own code, `fiscal_period.lock` (`V41`, #364), checked through the
+     * **break-glass** path rather than the ordinary tenant one, and subject to the different-actor
+     * rule, so the stronger act is not the more weakly controlled one. Until `V41` a lock was
+     * authorised by `fiscal_period.close`, which the default non-admin `ACCOUNTING_APPROVER` holds:
+     * the ordinary checker could freeze a tenant's books for good. `fiscal_period.lock` is in
+     * [AccountingPermissions.BREAK_GLASS], so no non-admin default bundle may hold it.
      */
     @Transactional
     fun lock(command: FiscalPeriodStateChangeCommand): FiscalPeriodSnapshot {
-        // requireBreakGlassPermission, not requireTenantPermission. The ordinary check authorises
-        // the system-actor sentinel before consulting any grant, which is right for a background
-        // job advancing a business date and wrong for the one transition nothing reverses: a batch
+        controls.reconcile(command.actorId, command.key.organisationId)
+        // The break-glass check, not requireTenantPermission. The ordinary check authorises the
+        // system-actor sentinel before consulting any grant, which is right for a background job
+        // advancing a business date and wrong for the one transition nothing reverses: a batch
         // path could otherwise permanently finalise a tenant's books with no principal holding the
-        // CRITICAL authority. Reopen is already checked this way, and a lock is not the weaker act.
-        permissions.requireBreakGlassPermission(
-            command.actorId,
-            command.key.organisationId,
-            AccountingPermissions.FISCAL_PERIOD_CLOSE,
-        )
-        requireReason(command)
+        // authority. Reopen is checked this way, and a lock is not the weaker act.
+        val attempt = attempt(command, FiscalPeriodTransition.LOCK)
+        controls.requireBreakGlass(attempt, AccountingPermissions.FISCAL_PERIOD_LOCK)
+        controls.requireReason(attempt, command.reason, ::reasonRequired)
         // The same different-actor control reopen carries, and for a stronger reason. Reopen is
         // reversible; a lock is not - nothing transitions out of LOCKED, so one actor closing and
         // then locking would permanently freeze a tenant's books with no second pair of eyes and
@@ -164,7 +171,7 @@ class FiscalPeriodLifecycleService(
         return apply(
             command,
             FiscalPeriodTransition.LOCK,
-            checkOnly(::requireDifferentActorFromTheClose),
+            checkOnly { requireDifferentActorFromTheClose(it, attempt) },
         )
     }
 
@@ -311,21 +318,22 @@ class FiscalPeriodLifecycleService(
         }
     }
 
-    /** Closing before the period ends is a deliberate act, and an unexplained one is refused. */
-    private fun requireReasonForOverride(command: FiscalPeriodStateChangeCommand) {
-        if (command.closeBeforePeriodEnd) {
-            requireReason(command)
-        }
-    }
+    private fun reasonRequired() =
+        InvalidOperationException(
+            code = PostingErrorCodes.PERIOD_REASON_REQUIRED,
+            safeDetail = "This fiscal-period operation requires a reason.",
+        )
 
-    private fun requireReason(command: FiscalPeriodStateChangeCommand) {
-        if (command.reason.isNullOrBlank()) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.PERIOD_REASON_REQUIRED,
-                safeDetail = "This fiscal-period operation requires a reason.",
-            )
-        }
-    }
+    private fun attempt(
+        command: FiscalPeriodStateChangeCommand,
+        transition: FiscalPeriodTransition,
+    ) = ControlAttempt(
+        actorId = command.actorId,
+        organisationId = command.key.organisationId,
+        action = AUDIT_ACTIONS.getValue(transition),
+        resourceType = RESOURCE_TYPE_FISCAL_PERIOD,
+        resourceId = command.key.fiscalPeriodId,
+    )
 
     /**
      * Rejects an actor who is the period's most recent closer.
@@ -341,12 +349,15 @@ class FiscalPeriodLifecycleService(
      * written by a transaction that first took this same lock. While it is held, the latest `CLOSE`
      * row cannot change, so the maker resolved here is still the maker at write time.
      */
-    private fun requireDifferentActorFromTheClose(command: FiscalPeriodStateChangeCommand) {
+    private fun requireDifferentActorFromTheClose(
+        command: FiscalPeriodStateChangeCommand,
+        attempt: ControlAttempt,
+    ) {
         val closer = makers.lastActorFor(command.key, FiscalPeriodTransition.CLOSE)
-        if (closer != null && closer == command.actorId) {
-            throw ForbiddenOperationException(
+        controls.requireNotMaker(attempt, listOf(closer)) {
+            ForbiddenOperationException(
                 code = PostingErrorCodes.PERIOD_SELF_APPROVAL,
-                safeDetail = "The actor who closed a period cannot reopen it.",
+                safeDetail = "The actor who closed a period cannot reopen or lock it.",
             )
         }
     }
@@ -436,7 +447,8 @@ class FiscalPeriodLifecycleService(
  * A request to move one fiscal period to its next state.
  *
  * [closeBeforePeriodEnd] is read by a close only (#363): it overrides the guard that the business
- * date must have passed the period's last day, and nothing else, and it needs a [reason].
+ * date must have passed the period's last day, and nothing else. Every close needs a [reason]
+ * (#364).
  */
 data class FiscalPeriodStateChangeCommand(
     val key: FiscalPeriodKey,

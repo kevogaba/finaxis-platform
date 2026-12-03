@@ -40,6 +40,7 @@ import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -102,6 +103,11 @@ class PostingRuleLifecycleIntegrationTests(
         assertEquals(
             listOf("posting_rule.approve", "posting_rule.create", "posting_rule.create_version"),
             fx.auditActions(tenant),
+        )
+        assertEquals(
+            listOf("posting_rule.approve"),
+            fx.deniedActions(tenant),
+            "the refused self-approval is recorded DENIED (#364)",
         )
         // The CRITICAL row says what is being activated and when it takes effect (#365, RUL-17):
         // identifiers, a date and a count, so a checker or auditor need not read a transition log.
@@ -404,6 +410,19 @@ class PostingRuleLifecycleIntegrationTests(
     fun `a draft is cancelled by its author, or recovered by a checker, and frees its rule`() {
         val tenant = fx.provisionTenant("rule-cancel")
         val draft = fx.draftVersion(tenant, from = tenant.businessDate)
+
+        // SEC-08 (#364): the permission comes before the reason, the lookup and the row lock, so
+        // a caller holding neither cancelling code learns nothing - not that a reason is needed,
+        // and not whether a version id exists.
+        listOf(draft.id, UUID.randomUUID()).forEach { versionId ->
+            val unauthorised =
+                assertFailsWith<ForbiddenOperationException> {
+                    withRequestContext {
+                        rules.cancel(fx.transition(tenant, versionId, STRANGER))
+                    }
+                }
+            assertEquals("Missing permission: posting_rule.approve.", unauthorised.message)
+        }
 
         val noReason =
             assertFailsWith<InvalidOperationException> {

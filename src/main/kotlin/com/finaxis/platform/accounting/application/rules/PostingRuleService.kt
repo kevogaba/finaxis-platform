@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application.rules
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -88,10 +89,12 @@ class PostingRuleService(
     private val resolver: PostingLegResolver,
     private val tenants: AccountingTenantLookup,
     private val snapshots: SnapshotIsolationGuard,
+    private val controls: AccountingControls,
 ) {
     /** Creates a rule with no versions yet. */
     @Transactional
     fun createRule(command: CreatePostingRuleCommand): PostingRule {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -117,6 +120,7 @@ class PostingRuleService(
     /** Creates the next `DRAFT` version of a rule with the supplied legs. */
     @Transactional
     fun createVersion(command: CreatePostingRuleVersionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -163,6 +167,7 @@ class PostingRuleService(
      */
     @Transactional
     fun amendDraft(command: AmendPostingRuleVersionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -213,6 +218,7 @@ class PostingRuleService(
      */
     @Transactional
     fun submit(command: SubmitPostingRuleVersionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
         val transition =
             PostingRuleVersionTransitionCommand(
                 command.organisationId,
@@ -274,6 +280,7 @@ class PostingRuleService(
      */
     @Transactional
     fun approve(command: PostingRuleVersionTransitionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -298,6 +305,7 @@ class PostingRuleService(
     /** Rejects a submitted version back to `DRAFT`, with a mandatory reason. */
     @Transactional
     fun reject(command: PostingRuleVersionTransitionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -314,6 +322,10 @@ class PostingRuleService(
      */
     @Transactional
     fun cancel(command: PostingRuleVersionTransitionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
+        // Permission before the reason, the lookup and the lock (SEC-08): which of the two codes
+        // this version needs is decided under the lock, but holding neither is refused here.
+        governance.requireMayCancelSomeVersion(command)
         requireReason(command)
         return move(
             command,
@@ -335,6 +347,7 @@ class PostingRuleService(
      */
     @Transactional
     fun retire(command: PostingRuleVersionTransitionCommand): PostingRuleVersion {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,

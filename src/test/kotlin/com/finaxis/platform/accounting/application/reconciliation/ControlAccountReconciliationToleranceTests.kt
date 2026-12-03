@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.reconciliation
 import com.finaxis.platform.accounting.AccountingBusinessDate
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerAggregate
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
@@ -12,6 +13,7 @@ import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.support.FakeAccountingPermissionGuard
 import com.finaxis.platform.accounting.support.FakeReconciliationRunStore
+import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.persistence.SystemActor
@@ -206,6 +208,7 @@ class ControlAccountReconciliationToleranceTests {
             AuditService(audits, clock),
             PaginationProperties(defaultPageSize = 25, maxPageSize = 100),
             clock,
+            AccountingControls(permissions, NoAmbientContext, AuditService(audits, clock)),
         )
 
     /** The verdict for one general-ledger balance, everything else unchanged. */

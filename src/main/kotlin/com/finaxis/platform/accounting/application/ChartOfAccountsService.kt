@@ -48,6 +48,8 @@ class ChartOfAccountsService(
     private val permissions: AccountingPermissionGuard,
     private val hierarchyLock: ChartHierarchyLock,
     private val pagination: PaginationProperties,
+    private val makers: GlAccountMakerResolver,
+    private val controls: AccountingControls,
 ) {
     /**
      * Creates an account in `DRAFT`, validating its placement in the chart.
@@ -57,6 +59,7 @@ class ChartOfAccountsService(
      */
     @Transactional
     fun create(command: CreateGlAccountCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -117,6 +120,7 @@ class ChartOfAccountsService(
      */
     @Transactional
     fun update(command: UpdateGlAccountCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
@@ -138,6 +142,7 @@ class ChartOfAccountsService(
                     code = NOT_FOUND,
                     safeDetail = "The general-ledger account does not exist.",
                 )
+        requireAuthorOfADraft(current, command.actorId)
 
         val proposed =
             current.copy(
@@ -183,6 +188,20 @@ class ChartOfAccountsService(
             )
         }
         return proposed.copy(rowVersion = proposed.rowVersion + 1)
+    }
+
+    /**
+     * A draft is its author's alone (#364), decided under the account lock [update] has just
+     * taken: anyone else's edit would make them a co-author of content the author then submits
+     * and they approve. An approved or withdrawn account is past review, so this does not apply.
+     */
+    private fun requireAuthorOfADraft(
+        current: GlAccount,
+        actorId: UUID,
+    ) {
+        if (current.status == GlAccountStatus.DRAFT) {
+            requireAuthor(makers, current.organisationId, current.id, actorId)
+        }
     }
 
     /** Reads one account, permission-gated and tenant-scoped. */
@@ -309,7 +328,8 @@ class ChartOfAccountsService(
      *
      * The rule by state:
      *
-     * - `DRAFT` — anything. Nobody has approved it, so there is nothing to go around.
+     * - `DRAFT` — anything, by its author only (#364). Nobody has approved it, so there is nothing
+     *   to go around; the author check runs in [update] before this one.
      * - `PENDING_APPROVAL` — nothing. The record is under review and must not move while it is.
      * - `ACTIVE` — the name and description only. Neither changes what posts to the account or
      *   where it rolls up, so neither needs a second pair of eyes; everything else does, and gets

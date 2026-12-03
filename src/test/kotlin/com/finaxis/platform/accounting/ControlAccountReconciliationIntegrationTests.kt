@@ -504,6 +504,7 @@ class ControlAccountReconciliationIntegrationTests(
                 .selectFrom(AUDIT_EVENT)
                 .where(AUDIT_EVENT.ORGANISATION_ID.eq(tenant.organisationId))
                 .and(AUDIT_EVENT.ACTION.eq("reconciliation.resolve"))
+                .and(AUDIT_EVENT.OUTCOME.eq("SUCCESS"))
                 .fetchOne()
         assertNotNull(audit)
         assertEquals(tenant.checker, audit.actorUserId)

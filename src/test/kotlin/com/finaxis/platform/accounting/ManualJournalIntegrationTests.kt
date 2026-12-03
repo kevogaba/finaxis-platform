@@ -4,6 +4,7 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.application.ledger.JournalReadStore
 import com.finaxis.platform.accounting.application.manual.AmendManualJournalCommand
 import com.finaxis.platform.accounting.application.manual.CreateManualJournalCommand
+import com.finaxis.platform.accounting.application.manual.ManualJournalApproval
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.manual.ManualJournalTransitionCommand
@@ -323,22 +324,51 @@ class ManualJournalIntegrationTests(
     }
 
     @Test
-    fun `a posted manual journal is corrected by reversal, never edited`() {
-        val tenant = fx.provisionTenant("manual-reversal")
-        val draft = fx.create(tenant, ManualJournalFixture.MAKER, "40.00")
-        fx.submit(tenant, ManualJournalFixture.MAKER, draft.id)
-        val approval =
-            fx.inContext(tenant, tenant.checker) {
-                manual.approve(
-                    ManualJournalTransitionCommand(fx.context(tenant, tenant.checker), draft.id),
-                )
+    fun `the maker of a posted manual journal cannot reverse it, and the refusal is audited`() {
+        // PST-15 (#364): the posted journal's created_by is its approver, so the maker who drafted
+        // it used to be free to reverse it alone. The maker holds journal.reverse and is refused.
+        val tenant = fx.provisionTenant("manual-maker-reversal")
+        val approval = postedJournal(tenant)
+
+        val byTheMaker =
+            assertFailsWith<ForbiddenOperationException> {
+                fx.inContext(tenant, ManualJournalFixture.MAKER) {
+                    postingService.reverse(
+                        ReversePostingCommand(
+                            fx.context(tenant, ManualJournalFixture.MAKER),
+                            approval.receipt.journalEntryId,
+                            reason = "Duplicate",
+                        ),
+                    )
+                }
             }
 
+        assertEquals(PostingErrorCodes.JOURNAL_SELF_REVERSAL, byTheMaker.code)
+        assertEquals(
+            1,
+            dsl.fetchCount(
+                AUDIT_EVENT,
+                AUDIT_EVENT.ORGANISATION_ID
+                    .eq(tenant.organisationId)
+                    .and(AUDIT_EVENT.ACTION.eq("journal.reverse"))
+                    .and(AUDIT_EVENT.OUTCOME.eq("DENIED")),
+            ),
+            "the refused self-reversal is recorded",
+        )
+    }
+
+    @Test
+    fun `a posted manual journal is corrected by reversal, never edited`() {
+        val tenant = fx.provisionTenant("manual-reversal")
+        val approval = postedJournal(tenant)
+
+        // A third actor: neither the maker who drafted it nor the checker who posted it (#364).
+        val reverser = fx.newAdministrator(tenant, "manual-reverser")
         val reversal =
-            fx.inContext(tenant, ManualJournalFixture.MAKER) {
+            fx.inContext(tenant, reverser) {
                 postingService.reverse(
                     ReversePostingCommand(
-                        fx.context(tenant, ManualJournalFixture.MAKER),
+                        fx.context(tenant, reverser),
                         approval.receipt.journalEntryId,
                         reason = "Duplicate",
                     ),
@@ -722,5 +752,16 @@ class ManualJournalIntegrationTests(
          */
         val AUDITED_THROUGH_APPROVAL =
             listOf("journal.amend_manual", "journal.approve", "journal.create_manual")
+    }
+
+    /** A 40.00 manual journal drafted by the maker and posted by the tenant's checker. */
+    private fun postedJournal(tenant: ManualJournalFixture.Tenant): ManualJournalApproval {
+        val draft = fx.create(tenant, ManualJournalFixture.MAKER, "40.00")
+        fx.submit(tenant, ManualJournalFixture.MAKER, draft.id)
+        return fx.inContext(tenant, tenant.checker) {
+            manual.approve(
+                ManualJournalTransitionCommand(fx.context(tenant, tenant.checker), draft.id),
+            )
+        }
     }
 }

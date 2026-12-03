@@ -506,6 +506,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   asserts its shape in-file, and is **not** idempotent (one transaction, applied once). **A test
   fixture that writes a line takes the period, posting date, currency pair and branch from its
   header**, or the insert fails with `fk_journal_line_entry_agreement`.
+- `V41__accounting_fiscal_period_lock_permission.sql` — **reference data only, no schema** (#364):
+  `fiscal_period.lock` (`MUTATION`, `TENANT` scope, `HIGH`, module `accounting`, requires
+  `fiscal_period.view`, id `41000000-…-027`, the next free id of the accounting block), which
+  `FiscalPeriodLifecycleService.lock` now checks through the **break-glass** path (no system-actor
+  exemption, a mandatory reason, an actor other than the latest closer, each refusal audited
+  `DENIED`) in place of `fiscal_period.close`. `PLATFORM_SUPER_ADMIN`, every tenant's seeded
+  `TENANT_ADMIN` and the bootstrap `local-admin` get it (V23's rule); **no other role does**: the
+  default `ACCOUNTING_APPROVER` keeps `fiscal_period.close` and cannot lock, and the code is in
+  `AccountingPermissions.BREAK_GLASS`, so no non-admin default bundle may name it. It writes `kind`,
+  `grant_scope` and the view requirement in the same file, asserts its pre- and post-conditions
+  in-file (including that no seeded `ACCOUNTING_APPROVER` holds it), and is idempotent. No trigger.
+  The catalogue is now 87 codes, 86 `ACTIVE`; the accounting block is `…01`–`…27`.
 
 Identifier rules, enforced by `IdentifierGenerationRuleTests`:
 
@@ -544,6 +556,7 @@ transition log and `role.archive`, `V34` the `audit.export` permission, `V35` th
 membership's member number, `V36` the audit table's retention comment, `V37` the
 normalised offset time zones, `V38` the member-number CHECK, and `V39` the `user.assign_self`
 permission; none of `V18`-`V39` is accounting. `V40` is: the journal line-to-header agreement key.
+`V41` is the `fiscal_period.lock` permission (reference data, no schema).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -574,8 +587,8 @@ Do not invent accounting tables or columns outside those documents.
   `grant_scope = 'TENANT'`, read from the catalogue at seeding time (and by the readiness check);
   `PLATFORM_SUPER_ADMIN` is every `ACTIVE` code. The non-admin bundles stay purpose-built lists in
   `OrganisationBootstrapDefaults`. No NON-admin default bundle may hold a break-glass code
-  (`fiscal_period.reopen`, `journal.post_prior_period`); the administrators do, and use stays
-  audited and lock-checked. `V23` applied this to existing tenants.
+  (`fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period`); the administrators
+  do, and use stays audited and lock-checked. `V23` applied this to existing tenants.
 - **Role status is an FSM and `ARCHIVED` is terminal** (ADR 0035). Activate, deactivate and archive
   run through `RoleLifecycle` and the shared executor (one `role_transition_log` row and one audit
   row, `role.archive` for both archive edges). The invariant is *no `ACTIVE` assignment to an
@@ -648,6 +661,19 @@ Do not invent accounting tables or columns outside those documents.
   tenant settings are single-step today. The scheduled sweep's permission-free entry points
   (`runAsSystem`, `proveAsSystem`) are callable only by `ControlAccountScheduledProof`
   (`ScheduledProofRuleTests`); see `docs/operations/accounting-proof-sweep.md`.
+- **Accounting separation of duties is uniform** (#364, `AccountingControls`): every
+  state-changing accounting service first reconciles the command's actor and organisation with the
+  ambient request (`AccountingContextLookup.reconcile`; no ambient context, as in a background job,
+  leaves the command's identity standing), and an accounting inbound adapter builds commands only
+  from that context (`AccountingCallerContextRuleTests`). A checker is a person (the system-actor
+  sentinels are refused for close, GL approve and deactivate and in every maker-checker comparison)
+  and wrote none of what they approve: a `DRAFT` GL account or manual journal is amended and
+  submitted by its author only, the author and the latest submitter never approve, an approval with
+  no recorded submission is refused, and a manual journal's maker never reverses it. Every close
+  takes a reason and stays single-actor (reopen and lock are the two-actor acts; a per-tenant second
+  actor on close is a deferred follow-up). Refused self-approvals, break-glass refusals and missing
+  reasons are recorded `DENIED` through `AuditService.recordIndependently`, carrying the refusal
+  code and never text. See `docs/security/accounting-authorization.md` ("Separation of duties").
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

@@ -96,7 +96,7 @@ internal class ManualJournalFixture(
         grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_SUBMIT)
         // Granted up front, before any authorization read caches the maker's permission set:
         // the self-approval test needs the maker to *hold* approve and still be refused, and the
-        // reversal test needs the maker - not the checker who posted - to reverse.
+        // reversal test needs the maker to *hold* reverse and still be refused (#364).
         grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_APPROVE)
         grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_REVERSE)
         grantDirectly(organisationId, checker, AccountingPermissions.JOURNAL_SUBMIT)
@@ -331,6 +331,16 @@ internal class ManualJournalFixture(
             .returning(USER_ACCOUNT.ID)
             .fetchOne()!!
             .id!!
+    }
+
+    /** A third actor, neither the maker nor the checker, holding the tenant administrator role. */
+    fun newAdministrator(
+        tenant: Tenant,
+        label: String,
+    ): UUID {
+        val actorId = newChecker("$label-${UUID.randomUUID()}")
+        tenants.grantTenantAdmin(tenant.organisationId, actorId)
+        return actorId
     }
 
     fun grantDirectly(

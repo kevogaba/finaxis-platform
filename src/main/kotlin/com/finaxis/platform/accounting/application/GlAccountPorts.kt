@@ -251,4 +251,14 @@ interface GlAccountMakerResolver {
         accountId: UUID,
         transition: GlAccountTransition,
     ): UUID?
+
+    /**
+     * The account's author, `gl_account.created_by`, or null when the account does not exist in
+     * the tenant (#364). Only the author amends or submits a `DRAFT`, and the author never
+     * approves.
+     */
+    fun authorOf(
+        organisationId: UUID,
+        accountId: UUID,
+    ): UUID?
 }

@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingDayRollover
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
+import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
@@ -91,6 +92,7 @@ class DailyBalanceProjectionService(
     private val properties: AccountingProperties,
     private val clock: Clock,
     private val auditService: AuditService,
+    private val contexts: AccountingContextLookup,
 ) : AccountingDayRollover {
     /**
      * Settles the projection for the journals [organisationId] recorded on [businessDate].
@@ -194,6 +196,7 @@ class DailyBalanceProjectionService(
      */
     @Transactional
     fun rebuild(command: RebuildDailyBalancesCommand): Int {
+        contexts.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,

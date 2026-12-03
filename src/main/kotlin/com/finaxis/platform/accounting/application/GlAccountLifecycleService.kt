@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.GlAccount
@@ -32,11 +33,17 @@ import java.util.UUID
  * audit record. Splitting them that way is why neither can quietly become the other's back door:
  * the create path always lands in `DRAFT` and the update path never changes status.
  *
- * **Approval requires a different actor from the submitter.** Not a different *role* — a role
- * holding both `gl_account.submit` and `gl_account.approve` is legitimate and `TENANT_ADMIN`
- * deliberately holds both, because separation of duties is a property of who acts on a given
- * record, not of how permissions are partitioned. What is forbidden is one person performing both
- * acts on the same account.
+ * **Approval requires a checker who wrote none of it** (#364). The account's author, its creator,
+ * is the only actor who may amend it while it is a `DRAFT` or submit it, as for manual journals and
+ * posting rules, so whoever submits is whoever wrote the content; the approver is then refused when
+ * they are the author or the latest submitter, and the approval fails closed when the log records
+ * no submission at all. Not a different *role*: a role holding both `gl_account.submit` and
+ * `gl_account.approve` is legitimate and `TENANT_ADMIN` deliberately holds both, because separation
+ * of duties is a property of who acts on a given record, not of how permissions are partitioned.
+ *
+ * Every entry point first reconciles the command's actor and organisation with the ambient request
+ * ([AccountingControls.reconcile]); approval and deactivation refuse the system-actor sentinel; a
+ * refused approval or deactivation and a deactivation without a reason are audited `DENIED`.
  */
 @Service
 class GlAccountLifecycleService(
@@ -46,38 +53,58 @@ class GlAccountLifecycleService(
     private val permissions: AccountingPermissionGuard,
     private val transitions: TransitionExecutor,
     private val auditService: AuditService,
+    private val controls: AccountingControls,
 ) {
-    /** Submits a draft account for approval. */
+    /** Submits a draft account for approval: the author's act alone. */
     @Transactional
-    fun submit(command: GlAccountTransitionCommand): GlAccount =
-        move(command, GlAccountTransition.SUBMIT, AccountingPermissions.GL_ACCOUNT_SUBMIT)
+    fun submit(command: GlAccountTransitionCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
+        return move(
+            command,
+            GlAccountTransition.SUBMIT,
+            AccountingPermissions.GL_ACCOUNT_SUBMIT,
+            underLock = {
+                requireAuthor(
+                    makers,
+                    command.organisationId,
+                    command.accountId,
+                    command.actorId,
+                )
+            },
+        )
+    }
 
     /**
-     * Approves a submitted account, refusing the actor who submitted it.
+     * Approves a submitted account, refusing its author, its latest submitter and the system actor.
      *
-     * The submitter is read from `gl_account_transition_log`, not from `gl_account.created_by`: an
-     * account that was submitted, rejected, corrected by someone else and resubmitted has a
-     * different maker from its creator, and the control is about the most recent submission.
+     * The submitter is read from `gl_account_transition_log` and the author from
+     * `gl_account.created_by`, both under the account's row lock. Reading only the latest
+     * submitter, as an earlier revision did, let the author of an account approve it whenever
+     * someone else had submitted it (COA-03).
      */
     @Transactional
     fun approve(command: GlAccountTransitionCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_APPROVE,
         )
+        val attempt = attempt(command, AccountingAuditActions.GL_ACCOUNT_APPROVE)
+        controls.requireAccountableActor(attempt)
         // Under the lock, not before it. See `requireDifferentActorFrom`.
         return move(
             command,
             GlAccountTransition.APPROVE,
             permissionAlreadyChecked = true,
-            underLock = { requireDifferentActorFrom(command, GlAccountTransition.SUBMIT) },
+            underLock = { requireNeitherAuthorNorSubmitter(command, attempt) },
         )
     }
 
     /** Rejects a submitted account back to `DRAFT`, with a mandatory reason. */
     @Transactional
     fun reject(command: GlAccountTransitionCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
         // Permission first, then the reason. An earlier revision checked the reason first, so an
         // actor holding no accounting permission at all learned from the reason_required response
         // that the operation exists and what it needs. Every other entry point here and in the
@@ -100,12 +127,15 @@ class GlAccountLifecycleService(
      */
     @Transactional
     fun deactivate(command: GlAccountTransitionCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
         permissions.requireTenantPermission(
             command.actorId,
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_DEACTIVATE,
         )
-        requireReason(command)
+        val attempt = attempt(command, AccountingAuditActions.GL_ACCOUNT_DEACTIVATE)
+        controls.requireAccountableActor(attempt)
+        controls.requireReason(attempt, command.reason, ::reasonRequired)
         // Two actors, against the account's most recent approver. `INV-10` names GL-account
         // deactivation as privileged, and an earlier revision made it the one privileged transition
         // here that a single actor could complete alone: permission plus a reason and the account
@@ -122,7 +152,7 @@ class GlAccountLifecycleService(
             GlAccountTransition.DEACTIVATE,
             permissionAlreadyChecked = true,
             underLock = {
-                requireDifferentActorFrom(command, GlAccountTransition.APPROVE)
+                requireDifferentActorFrom(command, attempt, GlAccountTransition.APPROVE)
                 requireNotReferencedByActiveRule(command)
             },
         )
@@ -223,7 +253,8 @@ class GlAccountLifecycleService(
     }
 
     /**
-     * Rejects an actor who also performed the account's most recent [maker] transition.
+     * Rejects an actor who also performed the account's most recent [maker] transition, or a
+     * system actor, recording the refusal as `DENIED`.
      *
      * **Must run while the account's exclusive row lock is held**, which is why `move` invokes it
      * after `lockForStateChange` rather than each entry point calling it first. The check reads
@@ -236,21 +267,55 @@ class GlAccountLifecycleService(
      */
     private fun requireDifferentActorFrom(
         command: GlAccountTransitionCommand,
+        attempt: ControlAttempt,
         maker: GlAccountTransition,
     ) {
-        val makerActor =
+        controls.requireNotMaker(
+            attempt,
+            listOf(makers.lastActorFor(command.organisationId, command.accountId, maker)),
+        ) { selfApproval(maker) }
+    }
+
+    /**
+     * The approval's maker-checker rule, under the lock: the latest submission must be recorded
+     * and by someone else, and the account's author is never its approver (#364).
+     */
+    private fun requireNeitherAuthorNorSubmitter(
+        command: GlAccountTransitionCommand,
+        attempt: ControlAttempt,
+    ) {
+        controls.requireRecordedMakerOtherThan(
+            attempt,
             makers.lastActorFor(
                 command.organisationId,
                 command.accountId,
-                maker,
-            )
-        if (makerActor != null && makerActor == command.actorId) {
-            throw ForbiddenOperationException(
+                GlAccountTransition.SUBMIT,
+            ),
+        ) { selfApproval(GlAccountTransition.SUBMIT) }
+        controls.requireNotMaker(
+            attempt,
+            listOf(makers.authorOf(command.organisationId, command.accountId)),
+        ) {
+            ForbiddenOperationException(
                 code = SELF_APPROVAL,
-                safeDetail = MAKER_DETAIL.getValue(maker),
+                safeDetail = "The author of an account cannot approve it.",
             )
         }
     }
+
+    private fun selfApproval(maker: GlAccountTransition) =
+        ForbiddenOperationException(code = SELF_APPROVAL, safeDetail = MAKER_DETAIL.getValue(maker))
+
+    private fun attempt(
+        command: GlAccountTransitionCommand,
+        action: String,
+    ) = ControlAttempt(
+        actorId = command.actorId,
+        organisationId = command.organisationId,
+        action = action,
+        resourceType = RESOURCE_TYPE_GL_ACCOUNT,
+        resourceId = command.accountId,
+    )
 
     /**
      * Refuses deactivation while the account is named by a leg of an approved (`ACTIVE`,
@@ -282,12 +347,15 @@ class GlAccountLifecycleService(
 
     private fun requireReason(command: GlAccountTransitionCommand) {
         if (command.reason.isNullOrBlank()) {
-            throw InvalidOperationException(
-                code = REASON_REQUIRED,
-                safeDetail = "This chart-of-accounts operation requires a reason.",
-            )
+            throw reasonRequired()
         }
     }
+
+    private fun reasonRequired() =
+        InvalidOperationException(
+            code = REASON_REQUIRED,
+            safeDetail = "This chart-of-accounts operation requires a reason.",
+        )
 
     private fun recordAudit(
         command: GlAccountTransitionCommand,
@@ -343,7 +411,8 @@ class GlAccountLifecycleService(
         val MAKER_DETAIL =
             mapOf(
                 GlAccountTransition.SUBMIT to
-                    "The actor who submitted an account change cannot approve it.",
+                    "The actor who submitted an account change cannot approve it, and an " +
+                    "approval needs a recorded submission.",
                 GlAccountTransition.APPROVE to
                     "The actor who approved an account cannot also deactivate it.",
             )
@@ -378,3 +447,23 @@ data class GlAccountTransitionCommand(
     val actorId: UUID,
     val reason: String? = null,
 )
+
+/**
+ * Refuses [actorId] unless it is the account's author (#364): a `DRAFT` is amended and submitted by
+ * whoever created it and nobody else, so the content an approver reviews was written by one person,
+ * and that person cannot be the approver. Shared by [ChartOfAccountsService.update] and
+ * [GlAccountLifecycleService.submit], each calling it under the account's row lock.
+ */
+internal fun requireAuthor(
+    makers: GlAccountMakerResolver,
+    organisationId: UUID,
+    accountId: UUID,
+    actorId: UUID,
+) {
+    if (makers.authorOf(organisationId, accountId) != actorId) {
+        throw ForbiddenOperationException(
+            code = PostingErrorCodes.GL_ACCOUNT_NOT_THE_MAKER,
+            safeDetail = "Only the author of a draft account may amend or submit it.",
+        )
+    }
+}

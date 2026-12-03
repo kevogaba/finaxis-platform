@@ -377,17 +377,37 @@ internal class PostingRuleFixture(
         .fetch(POSTING_RULE_VERSION_TRANSITION_LOG.TRANSITION_NAME)
         .filterNotNull()
 
+    /**
+     * The tenant's successful posting-rule audit actions, sorted. A refused attempt writes a
+     * `DENIED` row under the same action (#364); [deniedActions] reads those.
+     */
     fun auditActions(tenant: Tenant) =
         dsl
             .select(AUDIT_EVENT.ACTION)
             .from(AUDIT_EVENT)
             .where(AUDIT_EVENT.ORGANISATION_ID.eq(tenant.organisationId))
             .and(AUDIT_EVENT.ACTION.like("posting_rule.%"))
+            .and(AUDIT_EVENT.OUTCOME.eq("SUCCESS"))
             .fetch(AUDIT_EVENT.ACTION)
             .filterNotNull()
             .sorted()
 
-    /** The metadata of the tenant's only audit row for [action], as the audit store holds it. */
+    /** The tenant's refused (`DENIED`) posting-rule audit actions, sorted (#364). */
+    fun deniedActions(tenant: Tenant) =
+        dsl
+            .select(AUDIT_EVENT.ACTION)
+            .from(AUDIT_EVENT)
+            .where(AUDIT_EVENT.ORGANISATION_ID.eq(tenant.organisationId))
+            .and(AUDIT_EVENT.ACTION.like("posting_rule.%"))
+            .and(AUDIT_EVENT.OUTCOME.eq("DENIED"))
+            .fetch(AUDIT_EVENT.ACTION)
+            .filterNotNull()
+            .sorted()
+
+    /**
+     * The metadata of the tenant's only successful audit row for [action], as the audit store
+     * holds it; a refused attempt's `DENIED` row under the same action is not it (#364).
+     */
     fun auditMetadata(
         tenant: Tenant,
         action: String,
@@ -398,6 +418,7 @@ internal class PostingRuleFixture(
                 .from(AUDIT_EVENT)
                 .where(AUDIT_EVENT.ORGANISATION_ID.eq(tenant.organisationId))
                 .and(AUDIT_EVENT.ACTION.eq(action))
+                .and(AUDIT_EVENT.OUTCOME.eq("SUCCESS"))
                 .fetchOne(AUDIT_EVENT.METADATA_JSONB)!!
                 .data(),
             object : TypeReference<Map<String, Any?>>() {},

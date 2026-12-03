@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 86 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 87 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds eighteen views, three context codes and sixty five mutations`() {
+    fun `the catalogue holds eighteen views, three context codes and sixty six mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `fifteen codes are platform scope and seventy one are tenant scope`() {
+    fun `fifteen codes are platform scope and seventy two are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -276,12 +276,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 86
+        const val CATALOGUE_SIZE = 87
         const val VIEW_COUNT = 18
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 65
+        const val MUTATION_COUNT = 66
         const val PLATFORM_SCOPE_COUNT = 15
-        const val TENANT_SCOPE_COUNT = 71
+        const val TENANT_SCOPE_COUNT = 72
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -339,6 +339,7 @@ class PermissionCatalogueMetadataTests(
                 "fiscal_period.open" to setOf("fiscal_period.view"),
                 "fiscal_period.close" to setOf("fiscal_period.view"),
                 "fiscal_period.reopen" to setOf("fiscal_period.view"),
+                "fiscal_period.lock" to setOf("fiscal_period.view"),
                 "journal.create_manual" to setOf("journal.view"),
                 "journal.submit" to setOf("journal.view"),
                 "journal.approve" to setOf("journal.view"),
@@ -360,7 +361,8 @@ class PermissionCatalogueMetadataTests(
         const val PLATFORM_SUPPORT_ID = "50000000-0000-0000-0000-000000000002"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
 
-        val BREAK_GLASS = setOf("fiscal_period.reopen", "journal.post_prior_period")
+        val BREAK_GLASS =
+            setOf("fiscal_period.reopen", "fiscal_period.lock", "journal.post_prior_period")
 
         val PLATFORM_CODES =
             setOf(

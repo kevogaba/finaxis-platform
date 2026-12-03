@@ -197,6 +197,8 @@ change to the class, to its pinning test and to this table):
 | `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date |
 | `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength` | the length of typed text in characters, present only when the text was |
+| `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence |
+| `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) |
 
 **What each action carries today.**
 
@@ -217,6 +219,20 @@ change to the class, to its pinning test and to this table):
 | `reconciliation.resolve` | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `reasonLength` |
 | `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
+| any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal |
+
+**Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
+lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation
+resolve), a refused break-glass
+attempt (reopen, lock, prior-period posting), a missing reason on period close, reopen and lock, GL
+deactivation and reversal, and a system-actor attempt at a person's act each write one `DENIED`
+row, built by `AccountingAuditCommands.denied` and written through
+`AuditService.recordIndependently` before the refusal is raised, so the rollback the refusal causes
+does not take it. Its action is the attempted act's own, so a search for an action finds its
+refusals beside its successes; its actor type is `SYSTEM` for a sentinel. The write is best effort:
+an actor with no `user_account` row cannot be recorded, and an exhausted pool cannot open its
+transaction; neither may replace the caller's refusal with a 500, and each is logged at `ERROR` with
+the exception's class name and the refusal code only.
 
 **Decisions worth knowing.**
 

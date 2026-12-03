@@ -42,9 +42,9 @@ not in a migration):
 
 - `TENANT_ADMIN`: **every `ACTIVE` permission whose `grant_scope` is `TENANT`** (69 today): the
   foundation, audit, settings and business-date codes and every accounting code, maker and checker
-  alike, including the two break-glass codes `fiscal_period.reopen` and
-  `journal.post_prior_period`. It is **derived from the catalogue, not listed**: approval reads the
-  `TENANT` codes from `permission` when it seeds the role, and the readiness check behind tenant
+  alike, including the three break-glass codes `fiscal_period.reopen`, `fiscal_period.lock` (`V41`)
+  and `journal.post_prior_period`. It is **derived from the catalogue, not listed**: approval reads
+  the `TENANT` codes from `permission` when it seeds the role, and the readiness check behind tenant
   reactivation reads them the same way, so a new `ACTIVE` tenant-scope code reaches the next
   tenant's administrator with no code edit. It holds none of the `PLATFORM`-scope codes (the
   `tenant.*` lifecycle codes, `user.activate`, `user.suspend`, `user.deactivate`,
@@ -188,7 +188,7 @@ enforces it for the seeded roles.
 | `settings.update` | `settings.view` |
 | `business_date.advance`, `reopen`, `cob.start`, `cob.complete` | `business_date.view` |
 | `gl_account.create`, `update`, `submit`, `approve`, `deactivate` | `gl_account.view` |
-| `fiscal_period.open`, `close`, `reopen` | `fiscal_period.view` |
+| `fiscal_period.open`, `close`, `reopen`, `lock` | `fiscal_period.view` |
 | `journal.create_manual`, `submit`, `approve`, `reverse`, `post_prior_period` | `journal.view` |
 | `posting_rule.create`, `update`, `submit`, `approve` | `posting_rule.view` |
 | `reconciliation.run`, `resolve` | `reconciliation.view` |

@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
+import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -59,8 +61,9 @@ import java.util.UUID
  *
  * The controls, in the platform's established shape: `journal.create_manual` (`HIGH`) to draft,
  * `journal.submit` to submit, `journal.approve` (`CRITICAL`) to approve or reject; the approver is
- * not the most recent submitter, resolved from `manual_journal_transition_log` under the header's
- * row lock; every line's account has opted into manual posting and is not a control account, which
+ * not the most recent submitter nor the maker, resolved from `manual_journal_transition_log` and
+ * the draft under the header's row lock, and a journal with no recorded submission is refused
+ * (#364); every line's account has opted into manual posting and is not a control account, which
  * [GlAccountPostingPolicy.requireManualPostingAllowed] enforces; and every draft creation and
  * approval is audited. Correction of a posted manual journal is issue #43's reversal - there is no
  * edit and no delete.
@@ -77,10 +80,12 @@ class ManualJournalService(
     private val auditService: AuditService,
     private val snapshots: SnapshotIsolationGuard,
     private val boundary: PostingTransactionBoundary,
+    private val controls: AccountingControls,
 ) {
     /** Creates a draft with its lines. */
     @Transactional
     fun create(command: CreateManualJournalCommand): ManualJournal {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
@@ -131,6 +136,7 @@ class ManualJournalService(
      */
     @Transactional
     fun amend(command: AmendManualJournalCommand): ManualJournal {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
@@ -187,6 +193,7 @@ class ManualJournalService(
     /** Submits a draft for approval. The maker's act. */
     @Transactional
     fun submit(command: ManualJournalTransitionCommand): ManualJournal {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
@@ -237,18 +244,28 @@ class ManualJournalService(
      */
     @Transactional(propagation = Propagation.MANDATORY, rollbackFor = [Throwable::class])
     fun approveInTransaction(command: ManualJournalTransitionCommand): ManualJournalApproval {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
             AccountingPermissions.JOURNAL_APPROVE,
         )
+        val attempt =
+            ControlAttempt(
+                actorId = command.context.actorId,
+                organisationId = command.context.organisationId,
+                action = AccountingAuditActions.JOURNAL_APPROVE,
+                resourceType = RESOURCE_TYPE,
+                resourceId = command.journalId,
+            )
+        controls.requireAccountableActor(attempt)
         lateinit var receipt: PostingReceipt
         val posted =
             move(
                 command,
                 ManualJournalTransition.APPROVE,
                 underLock = { current ->
-                    requireDifferentActorFromTheSubmitter(command, current)
+                    requireDifferentActorFromTheMakers(attempt, current)
                     receipt = post(command.context, current)
                 },
                 journalEntryId = { receipt.journalEntryId },
@@ -271,6 +288,7 @@ class ManualJournalService(
     /** Rejects a submitted manual journal back to `DRAFT`, with a mandatory reason. */
     @Transactional
     fun reject(command: ManualJournalTransitionCommand): ManualJournal {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
@@ -291,6 +309,7 @@ class ManualJournalService(
     /** Cancels a draft. Terminal. */
     @Transactional
     fun cancel(command: ManualJournalTransitionCommand): ManualJournal {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
@@ -466,23 +485,32 @@ class ManualJournalService(
         }
     }
 
-    private fun requireDifferentActorFromTheSubmitter(
-        command: ManualJournalTransitionCommand,
+    /**
+     * The checker is neither the latest submitter nor the journal's maker, and a journal whose log
+     * records no submission is refused rather than opened to every checker (RUL-06, #364). Both
+     * read under the header's row lock; a refusal is audited `DENIED`.
+     */
+    private fun requireDifferentActorFromTheMakers(
+        attempt: ControlAttempt,
         current: ManualJournal,
     ) {
         val submitter =
             makers.lastActorFor(
-                command.context.organisationId,
+                attempt.organisationId,
                 current.id,
                 ManualJournalTransition.SUBMIT,
             )
-        if (submitter != null && submitter == command.context.actorId) {
-            throw ForbiddenOperationException(
-                code = PostingErrorCodes.MANUAL_JOURNAL_SELF_APPROVAL,
-                safeDetail = "The actor who submitted a manual journal cannot approve it.",
-            )
-        }
+        controls.requireRecordedMakerOtherThan(attempt, submitter, ::selfApproval)
+        controls.requireNotMaker(attempt, listOf(current.createdBy), ::selfApproval)
     }
+
+    private fun selfApproval() =
+        ForbiddenOperationException(
+            code = PostingErrorCodes.MANUAL_JOURNAL_SELF_APPROVAL,
+            safeDetail =
+                "A manual journal is approved by someone other than its maker and submitter, " +
+                    "after a recorded submission.",
+        )
 
     private fun validateContent(
         organisationId: UUID,
