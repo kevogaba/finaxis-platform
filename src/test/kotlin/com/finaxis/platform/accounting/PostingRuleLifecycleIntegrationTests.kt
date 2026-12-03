@@ -87,7 +87,7 @@ class PostingRuleLifecycleIntegrationTests(
         val tenant = fx.provisionTenant("rule-lifecycle")
         val version = fx.draftVersion(tenant, from = tenant.businessDate.minusMonths(1))
 
-        withRequestContext { rules.submit(fx.transition(tenant, version.id, MAKER)) }
+        fx.submit(tenant, version)
         val selfApproval =
             assertFailsWith<ForbiddenOperationException> {
                 withRequestContext { rules.approve(fx.transition(tenant, version.id, MAKER)) }
@@ -103,10 +103,21 @@ class PostingRuleLifecycleIntegrationTests(
             listOf("posting_rule.approve", "posting_rule.create", "posting_rule.create_version"),
             fx.auditActions(tenant),
         )
+        // The CRITICAL row says what is being activated and when it takes effect (#365, RUL-17):
+        // identifiers, a date and a count, so a checker or auditor need not read a transition log.
+        assertEquals(
+            mapOf(
+                "effectiveFrom" to version.effectiveFrom.toString(),
+                "postingRuleId" to tenant.ruleId.toString(),
+                "versionNumber" to 1,
+            ),
+            fx.auditMetadata(tenant, "posting_rule.approve"),
+        )
+        AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId)
     }
 
     @Test
-    fun `an approved version is immutable and a successor supersedes it without overlap`() {
+    fun `an approved version is immutable and a later successor supersedes it without overlap`() {
         val tenant = fx.provisionTenant("rule-supersede")
         val first =
             fx.activate(
@@ -131,20 +142,16 @@ class PostingRuleLifecycleIntegrationTests(
             }
         assertEquals(PostingErrorCodes.POSTING_RULE_VERSION_NOT_EDITABLE, frozen.code)
 
+        // A successor takes effect on a date that has not been governed yet (#365): the head keeps
+        // every date up to the day before, today included.
+        val takesEffect = tenant.businessDate.plusDays(10)
         val second =
-            fx.activate(
-                tenant,
-                fx.draftVersion(
-                    tenant,
-                    from = tenant.businessDate.minusMonths(1),
-                    feeShare = "10",
-                ),
-            )
+            fx.activate(tenant, fx.draftVersion(tenant, from = takesEffect, feeShare = "10"))
 
         val history =
             withRequestContext { rules.getVersion(tenant.organisationId, first.id, MAKER) }
         assertEquals(PostingRuleVersionStatus.SUPERSEDED, history.status)
-        assertEquals(tenant.businessDate.minusMonths(1).minusDays(1), history.effectiveTo)
+        assertEquals(takesEffect.minusDays(1), history.effectiveTo)
         assertEquals(PostingRuleVersionStatus.ACTIVE, second.status)
         assertNull(second.effectiveTo)
 
@@ -164,7 +171,7 @@ class PostingRuleLifecycleIntegrationTests(
     fun `rejection returns a version to draft with a reason, and one-sided legs cannot submit`() {
         val tenant = fx.provisionTenant("rule-reject")
         val version = fx.draftVersion(tenant, from = tenant.businessDate)
-        withRequestContext { rules.submit(fx.transition(tenant, version.id, MAKER)) }
+        fx.submit(tenant, version)
 
         assertFailsWith<InvalidOperationException> {
             withRequestContext { rules.reject(fx.transition(tenant, version.id, tenant.checker)) }
@@ -192,7 +199,7 @@ class PostingRuleLifecycleIntegrationTests(
         }
         val oneSided =
             assertFailsWith<InvalidOperationException> {
-                withRequestContext { rules.submit(fx.transition(tenant, version.id, MAKER)) }
+                fx.submit(tenant, version)
             }
         assertEquals("accounting.posting_rule_legs_one_sided", oneSided.code)
     }
@@ -264,7 +271,9 @@ class PostingRuleLifecycleIntegrationTests(
         // what would have made the author eligible to approve the legs they wrote.
         val submitByOther =
             assertFailsWith<ForbiddenOperationException> {
-                withRequestContext { rules.submit(fx.transition(tenant, version.id, colleague)) }
+                withRequestContext {
+                    rules.submit(fx.submission(tenant, version.id, colleague))
+                }
             }
         assertEquals(PostingErrorCodes.POSTING_RULE_NOT_THE_MAKER, submitByOther.code)
         assertEquals(PostingRuleVersionStatus.DRAFT, fx.version(tenant, version.id).status)
@@ -516,21 +525,21 @@ class PostingRuleLifecycleIntegrationTests(
                 tenant,
                 fx.draftVersion(tenant, from = tenant.businessDate.minusMonths(3)),
             )
-        val new =
-            fx.activate(
-                tenant,
-                fx.draftVersion(tenant, from = tenant.businessDate, feeShare = "10"),
-            )
+        // A successor starts after the business date (#365), so today is still the old version's.
+        val tomorrow = tenant.businessDate.plusDays(1)
+        val new = fx.activate(tenant, fx.draftVersion(tenant, from = tomorrow, feeShare = "10"))
 
+        val onTomorrow = withRequestContext { fx.dryRun(tenant, "100.00", tomorrow) }
         val today = withRequestContext { fx.dryRun(tenant, "100.00", tenant.businessDate) }
         val lastMonth =
             withRequestContext {
                 fx.dryRun(tenant, "100.00", tenant.businessDate.minusMonths(1))
             }
 
-        assertEquals(new.id, today.postingRuleVersionId)
+        assertEquals(new.id, onTomorrow.postingRuleVersionId)
+        assertEquals(old.id, today.postingRuleVersionId)
         assertEquals(old.id, lastMonth.postingRuleVersionId)
-        assertEquals(3, today.legs.size)
+        assertEquals(3, onTomorrow.legs.size)
         assertEquals(2, lastMonth.legs.size)
     }
 
@@ -546,7 +555,8 @@ class PostingRuleLifecycleIntegrationTests(
         assertEquals(PostingErrorCodes.POSTING_RULE_NOT_FOUND, none.code)
 
         // One rule pinned to the product class, another to the currency: both match a KES posting
-        // for that product at the same specificity.
+        // for that product at the same specificity. Approval refuses the second (#365), so the tie
+        // cannot be configured through the service ...
         fx.activate(
             tenant,
             fx.draftVersion(
@@ -555,15 +565,28 @@ class PostingRuleLifecycleIntegrationTests(
                 rule = fx.createRule(tenant, "BY-PRODUCT", productClass = "SAVINGS:REGULAR"),
             ),
         )
-        fx.activate(
-            tenant,
+        val byCurrency =
             fx.draftVersion(
                 tenant,
                 from = tenant.businessDate,
                 rule = fx.createRule(tenant, "BY-CCY", currencyCode = "KES"),
-            ),
-        )
+            )
+        fx.submit(tenant, byCurrency)
+        val refused =
+            assertFailsWith<ConflictException> {
+                withRequestContext {
+                    rules.approve(fx.transition(tenant, byCurrency.id, tenant.checker))
+                }
+            }
+        assertEquals(PostingErrorCodes.POSTING_RULE_SELECTOR_OVERLAP, refused.code)
 
+        // ... and a tie that arrives some other way - a version activated by hand, or approved by
+        // a release that predates the check - still fails loudly when a posting resolves.
+        dsl
+            .update(POSTING_RULE_VERSION)
+            .set(POSTING_RULE_VERSION.STATUS, PostingRuleVersionStatus.ACTIVE.name)
+            .where(POSTING_RULE_VERSION.ID.eq(byCurrency.id))
+            .execute()
         val ambiguous =
             assertFailsWith<ConflictException> {
                 withRequestContext {

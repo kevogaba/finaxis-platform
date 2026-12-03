@@ -35,12 +35,14 @@ data class SettledLegs(
  * and the balance - so no caller can run half of it and believe it ran all of it.
  *
  * **The per-leg order is contract, not incident**: the amount is settled, then its currency is
- * checked, then its account's postability, one leg at a time in leg order. A leg defective in more
- * than one way therefore reports the same code whichever caller found it, which is the whole point
- * of there being one validator. What this does *not* decide is where and when a posting happens -
- * tenant and branch postability, fiscal-period status and posting-date admissibility are the
- * engine's, because a dry run is asked about a configuration and must stay answerable during
- * tenant setup, at close of business, and for a rule that takes effect tomorrow.
+ * checked, then its account's postability, then - for a control account - that the line names the
+ * sub-ledger position it moved (#365, `INV-14`), one leg at a time in leg order. A leg defective
+ * in more than one way therefore reports the same code whichever caller found it, which is the
+ * whole point of there being one validator. What this does *not* decide is where and when a
+ * posting happens - tenant and branch postability, fiscal-period status and posting-date
+ * admissibility are the engine's, because a dry run is asked about a configuration and must stay
+ * answerable during tenant setup, at close of business, and for a rule that takes effect
+ * tomorrow.
  */
 object PostingLegsPolicy {
     /** A journal needs a debit and a credit, so fewer than two legs cannot balance. */
@@ -62,7 +64,13 @@ object PostingLegsPolicy {
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
     ): SettledLegs =
-        settleWith(legs, functionalCurrency, accountOf, GlAccountPostingPolicy::requirePostable)
+        settleWith(
+            legs,
+            functionalCurrency,
+            accountOf,
+            GlAccountPostingPolicy::requirePostable,
+            requireControlReference = true,
+        )
 
     /**
      * The same pass for a **reversal**, whose legs may name an account deactivated since the
@@ -76,17 +84,26 @@ object PostingLegsPolicy {
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
     ): SettledLegs =
-        settleWith(legs, functionalCurrency, accountOf, GlAccountPostingPolicy::requireReversible)
+        settleWith(
+            legs,
+            functionalCurrency,
+            accountOf,
+            GlAccountPostingPolicy::requireReversible,
+            requireControlReference = false,
+        )
 
     private fun settleWith(
         legs: List<PostingLeg>,
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
         eligibility: (GlAccount) -> Unit,
+        requireControlReference: Boolean,
     ): SettledLegs {
         requireMinimumLegs(legs)
         return requireBalanced(
-            legs.map { settleLeg(it, functionalCurrency, accountOf, eligibility) },
+            legs.map {
+                settleLeg(it, functionalCurrency, accountOf, eligibility, requireControlReference)
+            },
         )
     }
 
@@ -104,16 +121,10 @@ object PostingLegsPolicy {
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
         eligibility: (GlAccount) -> Unit,
+        requireControlReference: Boolean,
     ): PostingLeg {
         val amount = MoneyPolicy.requireSettled(leg.amount)
-        if (amount.currency != functionalCurrency) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
-                safeDetail =
-                    "Postings are accepted in the functional currency $functionalCurrency " +
-                        "only; no exchange rate is configured.",
-            )
-        }
+        requireFunctionalCurrency(amount.currency, functionalCurrency)
         val account =
             accountOf(leg.accountId)
                 ?: throw InvalidOperationException(
@@ -121,7 +132,43 @@ object PostingLegsPolicy {
                     safeDetail = "A referenced general-ledger account does not exist.",
                 )
         eligibility(account)
+        if (requireControlReference) {
+            requireSubledgerPosition(account, leg)
+        }
         return leg.copy(amount = amount)
+    }
+
+    private fun requireFunctionalCurrency(
+        currency: String,
+        functionalCurrency: String,
+    ) {
+        if (currency != functionalCurrency) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
+                safeDetail =
+                    "Postings are accepted in the functional currency $functionalCurrency " +
+                        "only; no exchange rate is configured.",
+            )
+        }
+    }
+
+    /**
+     * A line on a control account names the sub-ledger position it moved (#365, `INV-14`): the
+     * reference is what puts it in `idx_journal_line_subledger`, and so what lets a reconciliation
+     * break be traced to the positions behind it.
+     */
+    private fun requireSubledgerPosition(
+        account: GlAccount,
+        leg: PostingLeg,
+    ) {
+        if (account.isControlAccount && leg.subledgerReference == null) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.CONTROL_ACCOUNT_REFERENCE_REQUIRED,
+                safeDetail =
+                    "Account ${account.code} is a control account; a line on it must name the " +
+                        "sub-ledger position it moved.",
+            )
+        }
     }
 
     private fun requireBalanced(legs: List<PostingLeg>): SettledLegs {

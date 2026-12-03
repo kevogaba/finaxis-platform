@@ -154,6 +154,31 @@ object PostingErrorCodes {
     /** Two rules match the intent at the same specificity; the configuration must be corrected. */
     const val POSTING_RULE_AMBIGUOUS = "accounting.posting_rule_ambiguous"
 
+    /**
+     * Approving the version would put its rule in force beside another rule of the same event that
+     * matches the same intents at the same specificity (#365): which one governs would be a coin
+     * toss, so the second approval is refused instead of every posting failing as
+     * [POSTING_RULE_AMBIGUOUS] later.
+     */
+    const val POSTING_RULE_SELECTOR_OVERLAP = "accounting.posting_rule_selector_overlap"
+
+    /**
+     * A version was submitted without the sample facts its legs are previewed against (#365). The
+     * preview is part of submission, so a version nobody has run through the posting validator can
+     * never reach a checker.
+     */
+    const val POSTING_RULE_PREVIEW_REQUIRED = "accounting.posting_rule_preview_required"
+
+    /**
+     * A line on a control account carries no sub-ledger position reference (#365, `INV-14`).
+     *
+     * The reference is what puts the line in `idx_journal_line_subledger`, and so what lets a
+     * reconciliation break be traced to the positions behind it. It travels on the fact a rule leg
+     * draws its amount from, which is optional, so the rule cannot promise it and the posting
+     * validator refuses the line instead.
+     */
+    const val CONTROL_ACCOUNT_REFERENCE_REQUIRED = "accounting.control_account_reference_required"
+
     /** A rule with the same code or selector already exists in the tenant. */
     const val POSTING_RULE_DUPLICATE = "accounting.posting_rule_duplicate"
 
@@ -187,7 +212,12 @@ object PostingErrorCodes {
     /** Retiring a version needs the last date it governs. */
     const val POSTING_RULE_EFFECTIVE_TO_REQUIRED = "accounting.posting_rule_effective_to_required"
 
-    /** A version's window would leave dates it governed with no version, or end before it began. */
+    /**
+     * A version's window would leave dates it governed with no version, end before it began, or
+     * hand a date that has already happened to a different version (#365): a successor that does
+     * not start after the business date, or a version that closes no head but would take over dates
+     * another rule has governed.
+     */
     const val POSTING_RULE_WINDOW_INVALID = "accounting.posting_rule_window_invalid"
 
     /** This posting-rule operation requires a reason, and the reason cannot be blank. */

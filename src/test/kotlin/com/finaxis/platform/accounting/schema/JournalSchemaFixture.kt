@@ -228,6 +228,8 @@ class JournalSchemaFixture(
         eventCode: String = "SAVINGS_DEPOSIT",
         sourceEntityType: String = "SAVINGS_DEPOSIT",
         id: UUID? = null,
+        businessDate: LocalDate = PERIOD_DAY,
+        postingRuleVersionId: UUID? = null,
     ): UUID =
         dsl
             .insertInto(POSTING_REQUEST)
@@ -241,9 +243,10 @@ class JournalSchemaFixture(
             .set(POSTING_REQUEST.EVENT_CODE, eventCode)
             .set(POSTING_REQUEST.REQUEST_FINGERPRINT, fingerprint)
             .set(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID, correctsPostingRequestId)
-            .set(POSTING_REQUEST.BUSINESS_DATE, PERIOD_DAY)
-            .set(POSTING_REQUEST.TRANSACTION_DATE, PERIOD_DAY)
-            .set(POSTING_REQUEST.VALUE_DATE, PERIOD_DAY)
+            .set(POSTING_REQUEST.POSTING_RULE_VERSION_ID, postingRuleVersionId)
+            .set(POSTING_REQUEST.BUSINESS_DATE, businessDate)
+            .set(POSTING_REQUEST.TRANSACTION_DATE, minOf(PERIOD_DAY, businessDate))
+            .set(POSTING_REQUEST.VALUE_DATE, minOf(PERIOD_DAY, businessDate))
             .set(POSTING_REQUEST.POSTING_DATE, postingDate)
             .set(POSTING_REQUEST.CURRENCY_CODE, "KES")
             .set(POSTING_REQUEST.STATUS, status)

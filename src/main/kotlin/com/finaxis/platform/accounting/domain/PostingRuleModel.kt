@@ -188,6 +188,18 @@ data class PostingRuleSelector(
             governsCurrency(currencyCode)
 
     /**
+     * Whether some intent is matched by both this selector and [other]: the same event, and for
+     * each optional dimension either side leaving it open or both pinning the same value.
+     *
+     * Structural, not about any one tenant: it does not ask whether a pinned currency is the one
+     * the tenant posts in. Used with [specificity] to find the rules approval must not let tie.
+     */
+    fun canMatchSameIntentAs(other: PostingRuleSelector): Boolean =
+        eventCode == other.eventCode &&
+            compatible(productClass, other.productClass) &&
+            compatible(currencyCode, other.currencyCode)
+
+    /**
      * Whether the currency dimension admits [currencyCode]: null means *any*, otherwise its own.
      *
      * One dimension of [matches], named separately because it is the one dimension a caller does
@@ -199,6 +211,12 @@ data class PostingRuleSelector(
     fun governsCurrency(currencyCode: String): Boolean =
         this.currencyCode == null || this.currencyCode == currencyCode
 }
+
+/** Two optional pins can both hold for one intent unless each names a different value. */
+private fun compatible(
+    mine: String?,
+    theirs: String?,
+): Boolean = mine == null || theirs == null || mine == theirs
 
 /** One approved-or-proposed set of legs for a rule, effective from a date. */
 data class PostingRuleVersion(

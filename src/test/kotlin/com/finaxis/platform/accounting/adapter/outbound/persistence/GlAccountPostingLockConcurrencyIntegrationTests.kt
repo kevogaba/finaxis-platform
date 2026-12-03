@@ -16,6 +16,7 @@ import com.finaxis.platform.accounting.application.rules.CreatePostingRuleComman
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleVersionCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionTransitionCommand
+import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountResolution
@@ -34,6 +35,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.LockOverlapProbe
+import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.BranchContext
 import com.finaxis.platform.common.context.RequestContext
@@ -548,10 +550,11 @@ class GlAccountPostingLockConcurrencyIntegrationTests(
             }
         withRequestContext {
             rules.submit(
-                PostingRuleVersionTransitionCommand(
+                SubmitPostingRuleVersionCommand(
                     organisationId = organisationId,
                     actorId = MAKER,
                     versionId = version.id,
+                    previewFacts = PostingRuleSampleFacts.principal(),
                 ),
             )
         }

@@ -188,13 +188,13 @@ change to the class, to its pinning test and to this table):
 
 | Key | Holds |
 | --- | --- |
-| `accountId`, `journalEntryId`, `reversalJournalEntryId` | a UUID |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId` | a UUID |
 | `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting) |
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference |
 | `sourceModule`, `sourceReference` | the posting's source module and idempotency key: an opaque key a product module generates, never a person's text (see below) |
 | `status`, `from`, `to`, `toleranceSource` | an enumeration name |
-| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate` | an ISO date |
-| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt` | a count |
+| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date |
+| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength` | the length of typed text in characters, present only when the text was |
 
 **What each action carries today.**
@@ -210,7 +210,8 @@ change to the class, to its pinning test and to this table):
 | `fiscal_period.open`, `.close`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
 | `gl_account.submit`, `.approve`, `.reject`, `.deactivate` | `GL_ACCOUNT` | `accountCode`, `status`, `reasonLength` |
 | `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
-| `posting_rule.approve`, `.retire`, `.cancel_version` | `POSTING_RULE` | `reasonLength` |
+| `posting_rule.approve` | `POSTING_RULE` (the version) | `reasonLength`, `effectiveFrom`, `postingRuleId`, `versionNumber` |
+| `posting_rule.retire`, `.cancel_version` | `POSTING_RULE` (the version) | `reasonLength` |
 | `reconciliation.resolve` | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `reasonLength` |
 | `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |

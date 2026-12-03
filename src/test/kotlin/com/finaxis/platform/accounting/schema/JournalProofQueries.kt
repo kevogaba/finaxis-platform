@@ -8,7 +8,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 /**
- * The three operator proof queries of issue #360, read **from their files** under
+ * The operator proof queries of issues #360 and #365, read **from their files** under
  * `docs/operations/sql/` and run with their named parameters bound, so the SQL an operator is
  * handed is the SQL these tests execute. No copy of any query lives in test code.
  *
@@ -51,6 +51,23 @@ class JournalProofQueries(
                 .addValue("organisation_id", organisationId)
                 .addValue("from_entry_number", from)
                 .addValue("to_entry_number", to),
+        )
+
+    /**
+     * A POSTED posting of [organisationId] dated in `[from, to]` whose posting date is outside the
+     * window of the rule version it cites, or which cites a version that is not approved (#365).
+     */
+    fun postingRuleVersionWindow(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<Map<String, Any?>> =
+        run(
+            "posting-rule-version-window.sql",
+            MapSqlParameterSource()
+                .addValue("organisation_id", organisationId)
+                .addValue("from_date", from)
+                .addValue("to_date", to),
         )
 
     private fun run(

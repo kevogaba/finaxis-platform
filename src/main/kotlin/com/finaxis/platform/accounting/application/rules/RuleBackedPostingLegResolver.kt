@@ -17,10 +17,12 @@ import java.time.LocalDate
 /**
  * The deterministic resolver issue #45 delivers behind the engine's [PostingLegResolver] port.
  *
- * Same inputs, same answer, always: the candidates are every rule for the event, the winner is the
- * most specific selector match, two winners fail fast as a configuration defect, and the version is
- * the one approved version whose window covers the **posting date** - which
- * `ex_posting_rule_version_no_overlap` guarantees is at most one. Then
+ * Same inputs, same answer, always: the candidates are the rules for the event **that have an
+ * approved version covering the posting date** - a rule with none in force resolves nothing, so it
+ * cannot shadow one that does (#365) - the winner is the most specific selector match, two winners
+ * fail fast as a configuration defect, and the version is the one approved version whose window
+ * covers the **posting date**, which `ex_posting_rule_version_no_overlap` guarantees is at most
+ * one. Then
  * [PostingRulePolicy.allocate] turns the facts into legs. Nothing here writes, so the same
  * resolver serves the administrator's dry run.
  *
@@ -47,7 +49,7 @@ class RuleBackedPostingLegResolver(
                     code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
                     safeDetail = "The organisation has no functional currency.",
                 )
-        val rule = selectRule(context, intent, currency)
+        val rule = selectRule(context, intent, currency, postingDate)
         val version = governingVersion(context, rule, postingDate)
         val legs = rules.findLegs(context.organisationId, version.id)
         return ResolvedLegs(
@@ -60,8 +62,10 @@ class RuleBackedPostingLegResolver(
         context: AccountingContext,
         intent: PostingIntent.Facts,
         currency: String,
+        postingDate: LocalDate,
     ): PostingRule {
-        val candidates = rules.findRulesForEvent(context.organisationId, intent.eventCode)
+        val candidates =
+            rules.findRulesGoverning(context.organisationId, intent.eventCode, postingDate)
         return when (
             val selection =
                 PostingRulePolicy.select(
@@ -87,7 +91,9 @@ class RuleBackedPostingLegResolver(
             RuleSelection.None -> {
                 throw InvalidOperationException(
                     code = PostingErrorCodes.POSTING_RULE_NOT_FOUND,
-                    safeDetail = "No posting rule resolves event '${intent.eventCode}'.",
+                    safeDetail =
+                        "No posting rule with an approved version in force on $postingDate " +
+                            "resolves event '${intent.eventCode}'.",
                 )
             }
         }

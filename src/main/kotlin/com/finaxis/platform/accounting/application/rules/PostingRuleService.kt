@@ -2,7 +2,6 @@ package com.finaxis.platform.accounting.application.rules
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
-import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -12,7 +11,6 @@ import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
-import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.GlAccount
@@ -30,8 +28,6 @@ import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditService
-import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionException
@@ -88,7 +84,7 @@ class PostingRuleService(
     private val governance: PostingRuleGovernance,
     private val permissions: AccountingPermissionGuard,
     private val transitions: TransitionExecutor,
-    private val auditService: AuditService,
+    private val audits: PostingRuleAuditWriter,
     private val resolver: PostingLegResolver,
     private val tenants: AccountingTenantLookup,
     private val snapshots: SnapshotIsolationGuard,
@@ -114,13 +110,7 @@ class PostingRuleService(
                     ),
                 )
             }
-        audit(
-            command.organisationId,
-            command.actorId,
-            AccountingAuditActions.POSTING_RULE_CREATE,
-            rule.id,
-            null,
-        )
+        audits.ruleCreated(command.organisationId, command.actorId, rule.id)
         return rule
     }
 
@@ -155,13 +145,7 @@ class PostingRuleService(
             )
         validateLegs(command.organisationId, command.legs)
         rules.replaceLegs(command.organisationId, version.id, command.legs, command.actorId)
-        audit(
-            command.organisationId,
-            command.actorId,
-            AccountingAuditActions.POSTING_RULE_CREATE_VERSION,
-            version.id,
-            null,
-        )
+        audits.versionCreated(command.organisationId, command.actorId, version.id)
         return version
     }
 
@@ -214,17 +198,62 @@ class PostingRuleService(
         return requireNotNull(rules.findVersion(command.organisationId, version.id))
     }
 
-    /** Submits a draft for approval. The maker's act, and only the version's author may do it. */
+    /**
+     * Submits a draft for approval, previewing its legs first. The maker's act, and only the
+     * version's author may do it.
+     *
+     * **The preview is part of submission** (#365, RUL-13). [SubmitPostingRuleVersionCommand]
+     * carries the sample facts a maker would post, and the service runs the legs through the
+     * allocation and the validator a posting runs, in this transaction, throwing what the posting
+     * would throw. Until then the optional [previewVersion] was the only place a version that could
+     * not post - an account deactivated since the draft, an amount too small to split, a control
+     * account with no position to name - was found, and a maker could skip it. Running it here
+     * means it cannot be skipped or asserted, and nothing about it needs storing: a rejection
+     * returns the version to `DRAFT`, and resubmitting it is a new preview.
+     */
     @Transactional
-    fun submit(command: PostingRuleVersionTransitionCommand): PostingRuleVersion =
-        move(
-            command,
+    fun submit(command: SubmitPostingRuleVersionCommand): PostingRuleVersion {
+        val transition =
+            PostingRuleVersionTransitionCommand(
+                command.organisationId,
+                command.actorId,
+                command.versionId,
+            )
+        return move(
+            transition,
             PostingRuleVersionTransition.SUBMIT,
             AccountingPermissions.POSTING_RULE_SUBMIT,
         ) { version ->
             governance.requireMaker(version, command.actorId)
-            PostingRulePolicy.requireWellFormed(rules.findLegs(command.organisationId, version.id))
+            val legs = rules.findLegs(command.organisationId, version.id)
+            PostingRulePolicy.requireWellFormed(legs)
+            requirePreviewPasses(command, legs)
         }
+    }
+
+    /**
+     * Allocates [legs] over the command's sample facts and runs them through the posting
+     * validator in its strict mode, so any defect is thrown as the posting would throw it.
+     */
+    private fun requirePreviewPasses(
+        command: SubmitPostingRuleVersionCommand,
+        legs: List<PostingRuleLeg>,
+    ) {
+        if (command.previewFacts.isEmpty()) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.POSTING_RULE_PREVIEW_REQUIRED,
+                safeDetail =
+                    "Submitting a version needs the sample facts its legs are previewed against.",
+            )
+        }
+        val allocated = PostingRulePolicy.allocate(legs, factsByCode(command.previewFacts))
+        settlementProblem(
+            command.organisationId,
+            functionalCurrency(command.organisationId),
+            allocated,
+            PostingRuleDryRunMode.STRICT,
+        )
+    }
 
     /**
      * Approves and activates a submitted version, making room for it among the approved windows.
@@ -235,7 +264,13 @@ class PostingRuleService(
      * before that head began is refused, because closing the head's window would leave dates it
      * already governed with no version - and so is one that would reach back into a window already
      * closed by an earlier supersession or by retirement, which no amount of closing can make room
-     * for.
+     * for. **A successor that would not start strictly after the tenant's business date is refused
+     * too** (#365): it would hand dates already posted under the head to the successor, and
+     * retirement has never been allowed to do that - the head keeps the business date, as a
+     * retirement on it would. A version that closes no head (a first version, or one after a
+     * retired head) is refused only when it would take over dates before the business date that
+     * another rule of the event has already governed; with nothing else governing, a first version
+     * may still start in the past.
      */
     @Transactional
     fun approve(command: PostingRuleVersionTransitionCommand): PostingRuleVersion {
@@ -244,6 +279,8 @@ class PostingRuleService(
             command.organisationId,
             AccountingPermissions.POSTING_RULE_APPROVE,
         )
+        val rulesOfTheEvent =
+            governance.lockRulesOfTheEventOf(command.organisationId, command.versionId)
         return move(
             command,
             PostingRuleVersionTransition.APPROVE,
@@ -253,7 +290,8 @@ class PostingRuleService(
             val legs = rules.findLegs(command.organisationId, version.id)
             PostingRulePolicy.requireWellFormed(legs)
             requirePostableAccounts(command.organisationId, legs, lockAccounts = true)
-            makeRoomFor(command, version)
+            governance.requireNoSelectorOverlap(command.organisationId, version, rulesOfTheEvent)
+            makeRoomFor(command, version, rulesOfTheEvent)
         }
     }
 
@@ -609,37 +647,15 @@ class PostingRuleService(
                 persist = { it },
             ),
         )
-        auditActionFor(transition)?.let { action ->
-            audit(command.organisationId, command.actorId, action, current.id, command.reason)
-        }
+        audits.transitioned(
+            command.organisationId,
+            command.actorId,
+            transition,
+            current,
+            command.reason,
+        )
         return requireNotNull(rules.findVersion(command.organisationId, current.id))
     }
-
-    /**
-     * The audit action a transition records, or null when the transition log is the whole record.
-     *
-     * Approval and retirement both change what a product module will post and are `CRITICAL`;
-     * submission and rejection move a draft that has never governed anything. Cancellation is
-     * audited, at `HIGH`, because it can withdraw another administrator's work.
-     */
-    private fun auditActionFor(transition: PostingRuleVersionTransition): String? =
-        when (transition) {
-            PostingRuleVersionTransition.APPROVE -> {
-                AccountingAuditActions.POSTING_RULE_APPROVE
-            }
-
-            PostingRuleVersionTransition.RETIRE -> {
-                AccountingAuditActions.POSTING_RULE_RETIRE
-            }
-
-            PostingRuleVersionTransition.CANCEL -> {
-                AccountingAuditActions.POSTING_RULE_CANCEL_VERSION
-            }
-
-            else -> {
-                null
-            }
-        }
 
     /** Locks the owning rule, then re-reads the version so the decision uses the locked state. */
     private fun lockedVersion(
@@ -700,6 +716,7 @@ class PostingRuleService(
     private fun makeRoomFor(
         command: PostingRuleVersionTransitionCommand,
         successor: PostingRuleVersion,
+        rulesOfTheEvent: List<PostingRule>,
     ) {
         check(successor.effectiveTo == null) {
             "A successor activates open-ended, which is what makes reaching its first day the " +
@@ -710,7 +727,16 @@ class PostingRuleService(
             rules
                 .findVersions(command.organisationId, successor.ruleId)
                 .filter { it.id != successor.id && it.governsAnyDateFrom(successor.effectiveFrom) }
-        val head = closableHead(overlapped, successor) ?: return
+        val head = governance.headToClose(overlapped, successor)
+        if (head == null) {
+            governance.requireNoGovernedDateReassigned(
+                command.organisationId,
+                successor,
+                rulesOfTheEvent,
+            )
+            return
+        }
+        governance.requireSuccessionNotRetroactive(command.organisationId, head, successor)
         move(
             PostingRuleVersionTransitionCommand(
                 organisationId = command.organisationId,
@@ -723,48 +749,6 @@ class PostingRuleService(
             closeOn = successor.effectiveFrom.minusDays(1),
         )
     }
-
-    /**
-     * The single open-ended head among [overlapped], or null when [successor] overlaps nothing.
-     *
-     * Anything else is a conflict the caller may not resolve by closing a window: a head that did
-     * not start before the successor cannot be closed the day before it without ending before it
-     * began, and an already-closed window cannot be closed again at all.
-     */
-    private fun closableHead(
-        overlapped: List<PostingRuleVersion>,
-        successor: PostingRuleVersion,
-    ): PostingRuleVersion? {
-        if (overlapped.isEmpty()) return null
-        // An open-ended approved window is necessarily the ACTIVE head:
-        // chk_posting_rule_version_closed_when_ended gives every SUPERSEDED or RETIRED row an
-        // effective_to. That is what lets the caller hand this straight to a SUPERSEDE transition,
-        // which the lifecycle graph admits from ACTIVE only.
-        val head = overlapped.singleOrNull()?.takeIf { it.effectiveTo == null }
-        if (head == null) {
-            throw ConflictException(
-                code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
-                safeDetail =
-                    "A successor taking effect on ${successor.effectiveFrom} would overlap " +
-                        "${describeWindows(overlapped)}, which the rule has already governed.",
-            )
-        }
-        if (!head.effectiveFrom.isBefore(successor.effectiveFrom)) {
-            throw ConflictException(
-                code = PostingErrorCodes.POSTING_RULE_WINDOW_INVALID,
-                safeDetail =
-                    "A successor version must take effect after ${head.effectiveFrom}, when the " +
-                        "current version began.",
-            )
-        }
-        return head
-    }
-
-    private fun describeWindows(versions: List<PostingRuleVersion>) =
-        versions.sortedBy { it.effectiveFrom }.joinToString(", ") { version ->
-            "version ${version.versionNumber} " +
-                "(${version.effectiveFrom} to ${version.effectiveTo ?: "open-ended"})"
-        }
 
     private fun validateLegs(
         organisationId: UUID,
@@ -853,32 +837,6 @@ class PostingRuleService(
             )
         }
 
-    /**
-     * The reason is free text that already sits in the version's transition log, which
-     * `posting_rule.view` gates; the audit row is read by every `audit.view` holder and kept for
-     * seven years, so it carries the reason's length and not its text (#366).
-     */
-    private fun audit(
-        organisationId: UUID,
-        actorId: UUID,
-        action: String,
-        resourceId: UUID,
-        reason: String?,
-    ) {
-        auditService.record(
-            AccountingAuditCommands.success(
-                actorId = actorId,
-                organisationId = organisationId,
-                action = action,
-                resourceType = RESOURCE_TYPE,
-                resourceId = resourceId,
-                severity =
-                    if (action in CRITICAL_ACTIONS) AuditSeverity.CRITICAL else AuditSeverity.HIGH,
-                facts = AccountingAuditCommands.reasonLength(reason),
-            ),
-        )
-    }
-
     private fun notFound() =
         ResourceNotFoundException(
             code = PostingErrorCodes.POSTING_RULE_VERSION_NOT_FOUND,
@@ -886,20 +844,12 @@ class PostingRuleService(
         )
 
     private companion object {
-        /** The transitions an auditor must be able to find without reading a transition log. */
-        val CRITICAL_ACTIONS =
-            setOf(
-                AccountingAuditActions.POSTING_RULE_APPROVE,
-                AccountingAuditActions.POSTING_RULE_RETIRE,
-            )
-
         /** `chk_posting_rule_leg_amount_source`, `_percentage` and `_narrative`, all from `V8`. */
         val FACT_CODE = Regex("^[A-Z][A-Z0-9_]{0,63}$")
         val ONE_HUNDRED: BigDecimal = BigDecimal(100)
         const val MAX_LEG_NARRATIVE = 200
 
         const val ACTOR_TYPE_USER = "USER"
-        const val RESOURCE_TYPE = "POSTING_RULE"
         const val ORGANISATION_ID = "organisationId"
     }
 }
@@ -948,6 +898,22 @@ data class PostingRuleVersionTransitionCommand(
     val versionId: UUID,
     val reason: String? = null,
     val effectiveTo: LocalDate? = null,
+)
+
+/**
+ * Submits a draft for approval, previewing its legs against [previewFacts] first (#365, RUL-13).
+ *
+ * [previewFacts] are the sample facts a maker would post: the service allocates the version's legs
+ * over them and runs the result through the pass a posting runs, so a version that cannot post is
+ * refused at submission and not discovered by the first product transaction that needs it. They
+ * must cover every fact code the legs consume and nothing else, as a posting's must. Nothing about
+ * the preview is stored.
+ */
+data class SubmitPostingRuleVersionCommand(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val versionId: UUID,
+    val previewFacts: List<FinancialFact>,
 )
 
 /**

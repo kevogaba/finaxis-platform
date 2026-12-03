@@ -52,6 +52,9 @@ object AccountingAuditCommands {
     /** The tenant's business date when an authority was exercised (an ISO date). */
     const val BUSINESS_DATE = "businessDate"
 
+    /** The date a posting-rule version takes effect (an ISO date). */
+    const val EFFECTIVE_FROM = "effectiveFrom"
+
     /** The system-generated gapless reference of a journal. */
     const val ENTRY_NUMBER = "entryNumber"
 
@@ -75,6 +78,9 @@ object AccountingAuditCommands {
 
     /** The posting date of a journal (an ISO date). */
     const val POSTING_DATE = "postingDate"
+
+    /** The id of a posting rule (a UUID). */
+    const val POSTING_RULE_ID = "postingRuleId"
 
     /** The length, in characters, of a typed reason; present only when one was given. */
     const val REASON_LENGTH = "reasonLength"
@@ -106,6 +112,9 @@ object AccountingAuditCommands {
     /** The state a transition entered (an enumeration name). */
     const val TO = "to"
 
+    /** The ordinal of a posting-rule version within its rule (a count). */
+    const val VERSION_NUMBER = "versionNumber"
+
     /**
      * Every metadata key an accounting audit row may carry: identifiers, enumerations, dates,
      * counts and lengths. See the table in `docs/architecture/audit-logging.md`.
@@ -118,6 +127,7 @@ object AccountingAuditCommands {
             AS_OF_DATE,
             BUILT_FOR_BUSINESS_DATE,
             BUSINESS_DATE,
+            EFFECTIVE_FROM,
             ENTRY_NUMBER,
             EXTERNAL_REFERENCE_LENGTH,
             FROM,
@@ -126,6 +136,7 @@ object AccountingAuditCommands {
             LINE_COUNT,
             NARRATIVE_LENGTH,
             POSTING_DATE,
+            POSTING_RULE_ID,
             REASON_LENGTH,
             REVERSAL_ENTRY_NUMBER,
             REVERSAL_JOURNAL_ENTRY_ID,
@@ -135,6 +146,7 @@ object AccountingAuditCommands {
             STATUS,
             TO,
             TOLERANCE_SOURCE,
+            VERSION_NUMBER,
         )
 
     /**

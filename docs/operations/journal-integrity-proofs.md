@@ -6,7 +6,7 @@ functional currency that does not convert at par. It does **not** refuse a journ
 not sum to its header, a journal holding fewer lines than it declares, a rewritten entry number or
 a gap in the numbering: the list, with who closes each, is under
 ["What the database does not enforce after `V40`"](../database/accounting-erd.md#what-the-database-does-not-enforce-after-v40)
-in the accounting schema. These three read-only queries are the detectors for those. They answer
+in the accounting schema. These read-only queries are the detectors for those. They answer
 the question an auditor asks about **production data**, which a proof that lives only in a test
 suite cannot.
 
@@ -15,6 +15,7 @@ suite cannot.
 | [`sql/journal-header-vs-lines.sql`](sql/journal-header-vs-lines.sql) | Does every journal in this date range hold the lines its header says it does, and do they balance? |
 | [`sql/journal-numbering-counter.sql`](sql/journal-numbering-counter.sql) | Do the number of journals, the highest entry number and the `JOURNAL` counter agree for this tenant? |
 | [`sql/journal-numbering-gaps.sql`](sql/journal-numbering-gaps.sql) | Where, in this range of entry numbers, does the sequence stop being consecutive? |
+| [`sql/posting-rule-version-window.sql`](sql/posting-rule-version-window.sql) | Does every posting in this date range lie inside the window of the rule version it cites, and is that version approved? (#365) |
 
 Each returns **zero rows for a sound ledger** and one row per violation. An empty answer is the
 goal; a row is a finding to investigate and never something to quietly fix.
@@ -42,6 +43,10 @@ psql "$DATABASE_URL" --csv -v organisation_id="'<tenant uuid>'" \
 psql "$DATABASE_URL" --csv -v organisation_id="'<tenant uuid>'" \
   -v from_entry_number=1 -v to_entry_number=9223372036854775807 \
   -f docs/operations/sql/journal-numbering-gaps.sql
+
+psql "$DATABASE_URL" --csv \
+  -v organisation_id="'<tenant uuid>'" -v from_date="'2026-08-01'" -v to_date="'2026-08-31'" \
+  -f docs/operations/sql/posting-rule-version-window.sql
 ```
 
 None of them writes, so they are safe on a replica or the primary. Run the header proof **per
@@ -95,6 +100,19 @@ One row per place the numbering breaks inside the window: `first_entry_after_gap
 `expected_entry_number` (the first number that is missing) and `missing_numbers`. A window that does
 not start at `1` is judged against its own first number. A gap **after** the window's last entry is
 not seen here; the counter proof covers the tail.
+
+### Posting-rule window
+
+One row per posted `posting_request` that cites a rule version it should not: `posting_request_id`,
+`source_module`, `source_reference`, `event_code` and `posting_date` identify the posting, and
+`posting_rule_version_id`, `posting_rule_id`, `version_number`, `version_status`, `effective_from`
+and `effective_to` the version. The posting is listed when its `posting_date` is before
+`effective_from`, after a non-null `effective_to`, or when the version is not `ACTIVE`,
+`SUPERSEDED` or `RETIRED`. `PostingRuleService.approve` refuses the approvals that would cause it
+(a successor starting on or before the business date), so a row means the version was changed
+outside the service or an old release approved one. The posting itself is correct; it is the
+**rule configuration** that moved. Do not edit the version. Retire or supersede forward, and tell
+the reviewer that dry runs and re-posts for the listed dates answer with the newer version.
 
 ## What to do with a finding
 

@@ -26,6 +26,12 @@ object PostingRulePolicy {
     /** A version has no debit leg or no credit leg and can never balance. */
     const val LEGS_ONE_SIDED = "accounting.posting_rule_legs_one_sided"
 
+    /**
+     * Every fact nets the same way between the sides, so debits exceed credits (or the reverse)
+     * for every positive amount and the version can never balance (#365).
+     */
+    const val LEGS_NEVER_BALANCE = "accounting.posting_rule_legs_never_balance"
+
     /** A fact is split across legs without a residual leg, or the shares exceed the whole. */
     const val SPLIT_WITHOUT_RESIDUAL = "accounting.posting_rule_split_without_residual"
 
@@ -50,6 +56,10 @@ object PostingRulePolicy {
      * shares cannot be guaranteed to sum to the fact; and the non-residual shares of a fact must
      * not exceed the whole, or the residual would go negative. A residual leg's own percentage is
      * never applied - it receives whatever the other legs leave (`INV-2`).
+     *
+     * Finally, legs that can balance for **no** input are refused ([requireCanBalance], #365): a
+     * version that debits and credits the same fact unevenly would be approvable and then fail
+     * every posting it was ever applied to.
      */
     fun requireWellFormed(legs: List<PostingRuleLeg>) {
         val oneSided =
@@ -80,6 +90,53 @@ object PostingRulePolicy {
                     )
                 }
             }
+        }
+        requireCanBalance(legs)
+    }
+
+    /**
+     * Refuses legs whose every fact nets the same way between the sides (#365, RUL-13).
+     *
+     * A fact's net share is what its debit legs take less what its credit legs take, a side with a
+     * residual leg taking the whole fact. A posting supplies every fact the legs consume, each a
+     * positive amount, so debits less credits is the sum of those net shares times the amounts.
+     * When the nets are all zero it is zero for any input; when they have both signs it is zero
+     * for some inputs, which are the product module's to supply and which a preview checks; when
+     * they all lean one way it is never zero, whatever the amounts, and the version is refused here
+     * rather than failing the first transaction that uses it. A single `PRINCIPAL` debited at 100%
+     * and credited at 60% is the plain case.
+     *
+     * Rounding can close a gap smaller than a minor unit on an amount that small, so this is a
+     * statement about shares and not a promise about every cent.
+     */
+    private fun requireCanBalance(legs: List<PostingRuleLeg>) {
+        val nets =
+            legs.groupBy { it.amountSource }.values.map { factLegs ->
+                sideShare(factLegs, PostingSide.DEBIT) - sideShare(factLegs, PostingSide.CREDIT)
+            }
+        val leansDebit = nets.any { it.signum() > 0 } && nets.none { it.signum() < 0 }
+        val leansCredit = nets.any { it.signum() < 0 } && nets.none { it.signum() > 0 }
+        if (leansDebit || leansCredit) {
+            throw InvalidOperationException(
+                code = LEGS_NEVER_BALANCE,
+                safeDetail =
+                    "The legs take more of the facts on the " +
+                        "${if (leansDebit) "debit" else "credit"} side than on the other, so " +
+                        "debits and credits cannot be equal for any amounts.",
+            )
+        }
+    }
+
+    /** The share of a fact one side takes: the whole of it when a residual leg is there. */
+    private fun sideShare(
+        factLegs: List<PostingRuleLeg>,
+        side: PostingSide,
+    ): BigDecimal {
+        val sideLegs = factLegs.filter { it.side == side }
+        return if (sideLegs.any { it.isResidual }) {
+            ONE_HUNDRED
+        } else {
+            sideLegs.sumOf { it.amountPercentage }
         }
     }
 
@@ -178,6 +235,23 @@ object PostingRulePolicy {
             )
         }
     }
+
+    /**
+     * The rules among [others] that [rule] would tie with: another rule of the same event whose
+     * selector has the same specificity and can match the same intent (#365).
+     *
+     * Structural on purpose - it never asks whether the tenant's functional currency equals a
+     * pinned one - so the answer does not change when more than one currency can post.
+     */
+    fun sameSpecificityRivals(
+        rule: PostingRule,
+        others: List<PostingRule>,
+    ): List<PostingRule> =
+        others.filter {
+            it.id != rule.id &&
+                it.selector.specificity == rule.selector.specificity &&
+                it.selector.canMatchSameIntentAs(rule.selector)
+        }
 
     /**
      * Chooses the one rule that governs an intent, or names why none does.
