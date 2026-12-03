@@ -513,8 +513,9 @@ class PostingEngineTests {
         // A line can balance to the last cent and still be wrong. `journal_line` denormalises the
         // period, and the reporting reads group on that column directly, so a line filed against
         // another period is money that reconciles here and lands in the wrong month downstream.
-        // No schema constraint catches it: the foreign key ties a line to a *valid* period, never
-        // to *its header's*.
+        // Against an in-memory store, so this is the verification read alone. In the database
+        // `fk_journal_line_entry_agreement` (V40) refuses such a line first; the engine's read is
+        // the second line of defence for when that key is bypassed.
         journals.storeLineAs = { it.copy(fiscalPeriodId = uuidV7()) }
 
         val failure =

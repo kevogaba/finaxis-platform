@@ -1,0 +1,114 @@
+# Journal integrity proofs
+
+PostgreSQL refuses some journal defects and cannot refuse others. Since `V40` it refuses a line
+that disagrees with its header about period, posting date, currency or branch, and a line in the
+functional currency that does not convert at par. It does **not** refuse a journal whose lines do
+not sum to its header, a journal holding fewer lines than it declares, a rewritten entry number or
+a gap in the numbering: the list, with who closes each, is under
+["What the database does not enforce after `V40`"](../database/accounting-erd.md#what-the-database-does-not-enforce-after-v40)
+in the accounting schema. These three read-only queries are the detectors for those. They answer
+the question an auditor asks about **production data**, which a proof that lives only in a test
+suite cannot.
+
+| File | Answers |
+| --- | --- |
+| [`sql/journal-header-vs-lines.sql`](sql/journal-header-vs-lines.sql) | Does every journal in this date range hold the lines its header says it does, and do they balance? |
+| [`sql/journal-numbering-counter.sql`](sql/journal-numbering-counter.sql) | Do the number of journals, the highest entry number and the `JOURNAL` counter agree for this tenant? |
+| [`sql/journal-numbering-gaps.sql`](sql/journal-numbering-gaps.sql) | Where, in this range of entry numbers, does the sequence stop being consecutive? |
+
+Each returns **zero rows for a sound ledger** and one row per violation. An empty answer is the
+goal; a row is a finding to investigate and never something to quietly fix.
+
+`JournalProofQueriesIntegrationTests` runs the **text of these files** against a sound tenant (which
+must return nothing) and then against tenants with injected violations (which must return exactly
+the injected rows), and `JournalIntegrityAttackTests` pins each attack scenario as refused by the
+database or reported by one of these queries. A proof that has only ever been run against a clean
+ledger cannot be told from one that always returns nothing, so none of them is trusted on that
+evidence.
+
+## Running them
+
+Run each as a read-only database role against the application database, once per tenant. The
+queries take named parameters; with `psql`, pass the values quoted as the type needs:
+
+```shell
+psql "$DATABASE_URL" --csv \
+  -v organisation_id="'<tenant uuid>'" -v from_date="'2026-08-01'" -v to_date="'2026-08-31'" \
+  -f docs/operations/sql/journal-header-vs-lines.sql
+
+psql "$DATABASE_URL" --csv -v organisation_id="'<tenant uuid>'" \
+  -f docs/operations/sql/journal-numbering-counter.sql
+
+psql "$DATABASE_URL" --csv -v organisation_id="'<tenant uuid>'" \
+  -v from_entry_number=1 -v to_entry_number=9223372036854775807 \
+  -f docs/operations/sql/journal-numbering-gaps.sql
+```
+
+None of them writes, so they are safe on a replica or the primary. Run the header proof **per
+period**: its date window is what keeps it an index range scan (`idx_journal_entry_posting_date`)
+rather than a pass over the whole table, and it is never run unbounded. The numbering counter proof
+is whole-tenant by nature (one index-only scan of `uq_journal_entry_number`); the gap proof takes a
+window of entry numbers for the same reason as the header proof.
+
+Run them after anything that touches the journal outside the posting path: a restore, a bulk load,
+a repair script, a migration, and a deployment that ran with `session_replication_role = replica`.
+Scheduling them and alerting on a non-empty answer is #53's.
+
+## Reading a row
+
+### Header versus lines
+
+One row per journal that is wrong:
+
+| Column | Meaning |
+| --- | --- |
+| `journal_entry_id`, `entry_number`, `posting_date` | The journal |
+| `declared_lines`, `present_lines` | `line_count` on the header, and the lines actually stored. Differing counts are an under-count (including `present_lines` of `0`, a header with no lines) or an over-count |
+| `header_debit`, `header_credit` | `total_debit_functional` and `total_credit_functional` |
+| `lines_debit`, `lines_credit` | The sum of `functional_amount` over the debit and the credit lines |
+| `divergent_lines` | Lines whose period, posting date, currency, functional currency or branch differs from the header's. Always `0` while `fk_journal_line_entry_agreement` holds; a non-zero value means the key was dropped, left `NOT VALID` or bypassed |
+
+A journal is listed when its totals differ from its lines, when its own lines do not balance, when
+the counts differ, or when any line disagrees with its header. `lines_debit <> lines_credit` is
+implied by the first condition while `chk_journal_entry_balanced` holds; it is stated separately so
+`INV-4` is checked directly.
+
+A journal that was incomplete when it committed and was **completed later** by another transaction
+is indistinguishable from a sound one afterwards, so only the window in which it was short can be
+reported (`V13`'s limit (a)).
+
+### Numbering counter
+
+One row for the tenant when `journal_count`, `highest_entry_number` and `counter_next_value - 1`
+are not all equal, or when the tenant has no `JOURNAL` counter (`counter_next_value` is `NULL`,
+and its first posting would have nothing to lock). Read it as:
+
+| Shape | Likely cause |
+| --- | --- |
+| `highest_entry_number` above `journal_count` | A gap: a journal was deleted, or a number was rewritten. Run the gap proof to find where |
+| `counter_next_value - 1` above `highest_entry_number` | The counter ran ahead of the journals: a number was allocated and not used, which the design says a rollback prevents |
+| `counter_next_value - 1` below `highest_entry_number` | The counter fell behind: the next allocation would collide with a number in use |
+
+### Gaps
+
+One row per place the numbering breaks inside the window: `first_entry_after_gap`,
+`expected_entry_number` (the first number that is missing) and `missing_numbers`. A window that does
+not start at `1` is judged against its own first number. A gap **after** the window's last entry is
+not seen here; the counter proof covers the tail.
+
+## What to do with a finding
+
+Do not edit the journal. A posted journal is corrected only by a reversal followed by a fresh
+posting ([ADR 0020](../adr/0020-immutable-ledger-and-reversal-only-correction.md)), and which side
+of a disagreement is wrong is an accounting decision. Preserve the evidence (the row, the query
+and its parameters, the time), find what wrote outside the posting path, and raise it as an
+incident: a non-empty answer means a writer bypassed `PostingEngine`, a constraint was off, or the
+table was changed by hand.
+
+## What they cannot see
+
+They do not check that `posting_date` lies inside the period's dates or that the period was open,
+that a journal agrees with its `posting_request`, that an account was eligible, or that a line in
+another currency converted at `amount × rate`; none of those is a database property today. Nor
+can the header proof see a journal whose header, lines and totals were all rewritten consistently.
+That is immutability (#359), not a proof.

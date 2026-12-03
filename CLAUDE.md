@@ -444,6 +444,34 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   refuses to grant it to any role (422). It writes `kind`, `grant_scope` and the view requirement
   in the same file, asserts its pre- and post-conditions in-file, and is idempotent. No trigger.
   The catalogue is now 86 codes, 85 `ACTIVE`.
+- `V40__accounting_journal_line_header_agreement.sql` — **declarative only, no trigger, no data**
+  (#360; ADR 0024 does not apply): a `journal_line` now agrees with its `journal_entry` on period,
+  posting date, both currency codes and branch, and a line in the functional currency converts at
+  par. It adds `branch_key`, a NOT NULL `STORED` generated column on **both** journal tables
+  (`COALESCE(branch_id, <all-zero UUID>)`, because a composite foreign key skips a row with a NULL
+  in it and so would exempt every branchless line), `uq_journal_entry_line_agreement` on
+  `journal_entry (organisation_id, id, fiscal_period_id, posting_date, currency_code,
+  functional_currency_code, branch_key)` and `fk_journal_line_entry_agreement` over the same seven
+  columns, which **replaces** V7's `fk_journal_line_entry` (a violation it used to report under that
+  name is now reported under the new one). `chk_journal_entry_branch_not_nil` and
+  `chk_journal_line_branch_not_nil` keep the all-zero UUID from also being a real branch, and
+  `chk_journal_line_same_currency_identity` is `currency_code <> functional_currency_code OR (amount
+  = functional_amount AND exchange_rate = 1)`, **relaxed deliberately by #122** for foreign-currency
+  lines. A header's period, date, currency pair or branch can no longer be updated under its lines,
+  nor a line's own copy, as a consequence of the key. **It does not enforce that the lines sum to
+  the header (commit-time balance is #361), that a journal holds exactly `line_count` lines (an
+  under-count or empty header commits), immutability (#359), that `posting_date` lies in the period,
+  or that a journal agrees with its `posting_request`**: the ERD lists each with what detects it.
+  The detectors are three read-only proof queries under `docs/operations/sql/`
+  (`journal-header-vs-lines.sql`, `journal-numbering-counter.sql`, `journal-numbering-gaps.sql`, see
+  `docs/operations/journal-integrity-proofs.md`), each tested with an injected violation by
+  `JournalProofQueriesIntegrationTests`, and `JournalIntegrityAttackTests` pins every scenario as
+  refused or reported. `ADD COLUMN ... STORED` rewrites both tables under `ACCESS EXCLUSIVE`
+  (`lock_timeout` 5 s), so it is meant for small or empty tables; it refuses, naming the first row,
+  to constrain a ledger that already breaks a constraint (a repair is an accounting decision),
+  asserts its shape in-file, and is **not** idempotent (one transaction, applied once). **A test
+  fixture that writes a line takes the period, posting date, currency pair and branch from its
+  header**, or the insert fails with `fk_journal_line_entry_agreement`.
 
 Identifier rules, enforced by `IdentifierGenerationRuleTests`:
 
@@ -481,7 +509,7 @@ retired legacy setting rows, `V32` the user and membership edit permissions, `V3
 transition log and `role.archive`, `V34` the `audit.export` permission, `V35` the
 membership's member number, `V36` the audit table's retention comment, `V37` the
 normalised offset time zones, `V38` the member-number CHECK, and `V39` the `user.assign_self`
-permission; none is accounting.
+permission; none of `V18`-`V39` is accounting. `V40` is: the journal line-to-header agreement key.
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

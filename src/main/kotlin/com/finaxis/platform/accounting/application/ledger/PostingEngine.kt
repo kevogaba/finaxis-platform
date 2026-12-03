@@ -683,9 +683,11 @@ class PostingEngine(
      * branch, fiscal period, posting date and both currency codes, and the reporting reads filter
      * and group on those columns directly rather than joining the header back in - so a line that
      * balanced but landed in the wrong period or branch would be invisible here and wrong
-     * everywhere downstream. The schema cannot catch it: the foreign keys tie a line to a *valid*
-     * period and branch, never to *its header's*. Verifying them costs one extra aggregate column
-     * each in a statement this already runs.
+     * everywhere downstream. Since `V40` the database refuses it first
+     * (`fk_journal_line_entry_agreement`), so this comparison is the second line of defence,
+     * reached only when that key is bypassed; it stays because a defence nobody exercises is one
+     * that quietly stops working, and it costs one extra aggregate column each in a statement this
+     * already runs.
      */
     private fun verifyHeaderAgainstLines(
         organisationId: UUID,

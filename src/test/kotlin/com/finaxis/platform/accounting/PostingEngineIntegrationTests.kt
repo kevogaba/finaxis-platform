@@ -47,6 +47,7 @@ import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
@@ -263,12 +264,16 @@ class PostingEngineIntegrationTests(
         // must. Built from the real beans plus the faulty store, so everything else - and in
         // particular the SQL that does the counting - is the production path.
         //
-        // Money is the half a dropped line proves. The other half is the dimensions `journal_line`
-        // denormalises - branch, fiscal period, posting date and both currency codes - which the
-        // reporting reads filter and group on directly, and which nothing in the schema defends:
-        // the foreign keys tie a line to a *valid* branch and period, never to *its header's*. A
-        // line that balanced but landed in the wrong period is invisible to every CHECK and wrong
-        // in every report, and these counts are the only thing that sees it.
+        // Money is the half a dropped line proves, and the database accepts it: a header declaring
+        // two lines over one is an under-count, which `V13` allows. The other half is the
+        // dimensions `journal_line` denormalises - branch, fiscal period, posting date and both
+        // currency codes - which the reporting reads filter and group on directly. Since `V40`
+        // `fk_journal_line_entry_agreement` refuses those at the insert, so the verification read
+        // can no longer be reached by writing them through the ordinary path (the next test proves
+        // the database refuses first). They are still proved here, with the key bypassed the way a
+        // bulk loader or a repair script run under `session_replication_role = replica` would
+        // bypass it, because the read is the second line of defence and a second line of defence
+        // nobody ever exercises is one that quietly stops working.
         //
         // The null branch is the case that holds the production predicate to `IS DISTINCT FROM`.
         // `branch_id <> '<header branch>'` is NULL for a line carrying no branch, so a plain `<>`
@@ -279,24 +284,55 @@ class PostingEngineIntegrationTests(
         // `journal_line` and the JOURNAL counter from a second connection, so "left the request
         // unposted" is asserted rather than assumed.
         val tenant = posting.provisionTenant("engine-verification")
-        // A real period, in a fiscal year of its own so it overlaps nothing:
-        // `fk_journal_line_fiscal_period` would refuse an invented id, and the posting would then
-        // fail for a reason that says nothing about the verification read.
+        // A real period, in a fiscal year of its own so it overlaps nothing: with the key bypassed
+        // `fk_journal_line_fiscal_period` still checks, and an invented id would fail for a reason
+        // that says nothing about the verification read.
         val other =
             posting.openPeriodCovering(tenant.organisationId, tenant.businessDate.plusYears(1))
 
         assertLineDefectRefused(tenant, "does not match its lines") { it.dropLast(1) }
-        assertLineDefectRefused(tenant, "header on fiscal period") {
+        assertLineDefectRefused(tenant, "header on fiscal period", bypassKey = true) {
             it.map { line -> line.copy(fiscalPeriodId = other) }
         }
-        assertLineDefectRefused(tenant, "header on posting date") {
+        assertLineDefectRefused(tenant, "header on posting date", bypassKey = true) {
             it.map { line -> line.copy(postingDate = line.postingDate.minusDays(1)) }
         }
-        assertLineDefectRefused(tenant, "header on functional currency") {
+        assertLineDefectRefused(tenant, "header on functional currency", bypassKey = true) {
             it.map { line -> line.copy(functionalCurrencyCode = "USD") }
         }
-        assertLineDefectRefused(tenant, "header on branch") {
+        assertLineDefectRefused(tenant, "header on branch", bypassKey = true) {
             it.map { line -> line.copy(branchId = null) }
+        }
+    }
+
+    @Test
+    fun `a line that disagrees with its header is refused by the database before the read`() {
+        // The first line of defence, `V40`: the same defects, through the ordinary insert path,
+        // never reach the verification read because PostgreSQL refuses them first. Rolls back
+        // whole, like every other refusal here.
+        val tenant = posting.provisionTenant("engine-agreement-key")
+        val other =
+            posting.openPeriodCovering(tenant.organisationId, tenant.businessDate.plusYears(1))
+        val defects: List<(List<NewJournalLine>) -> List<NewJournalLine>> =
+            listOf(
+                { lines -> lines.map { it.copy(fiscalPeriodId = other) } },
+                { lines -> lines.map { it.copy(postingDate = it.postingDate.minusDays(1)) } },
+                { lines -> lines.map { it.copy(functionalCurrencyCode = "USD") } },
+                { lines -> lines.map { it.copy(branchId = null) } },
+            )
+
+        defects.forEach { corrupt ->
+            val faulty = engineWith(FaultyLineJournalStore(journals, dsl, false, corrupt))
+            val failure =
+                harness(tenant).assertRollsBackAtomically(DataIntegrityViolationException::class) {
+                    posting.inContext(tenant) { posting.post(tenant, engine = faulty) }
+                }
+            assertTrue(
+                failure.mostSpecificCause.message
+                    .orEmpty()
+                    .contains("fk_journal_line_entry_agreement"),
+                failure.mostSpecificCause.message,
+            )
         }
     }
 
@@ -521,10 +557,24 @@ class PostingEngineIntegrationTests(
      */
     private class FaultyLineJournalStore(
         private val delegate: JournalStore,
+        private val dsl: DSLContext,
+        private val bypassAgreementKey: Boolean,
         private val corrupt: (List<NewJournalLine>) -> List<NewJournalLine>,
     ) : JournalStore by delegate {
-        override fun insertJournalLines(lines: List<NewJournalLine>) =
-            delegate.insertJournalLines(corrupt(lines))
+        override fun insertJournalLines(lines: List<NewJournalLine>) {
+            if (!bypassAgreementKey) {
+                return delegate.insertJournalLines(corrupt(lines))
+            }
+            // The way a bulk loader or a repair script gets a row past a foreign key. Local to the
+            // posting transaction and put back straight after, so the rest of the posting - the
+            // verification read, `markPosted` - runs under the ordinary role.
+            dsl.execute("SET LOCAL session_replication_role = replica")
+            try {
+                delegate.insertJournalLines(corrupt(lines))
+            } finally {
+                dsl.execute("SET LOCAL session_replication_role = origin")
+            }
+        }
     }
 
     /** The production engine with one port swapped, so every other collaborator stays real. */
@@ -545,14 +595,17 @@ class PostingEngineIntegrationTests(
 
     /**
      * Posts through a store that applies [corrupt] and asserts the verification read refused it
-     * with a message containing [expected], having committed nothing.
+     * with a message containing [expected], having committed nothing. With [bypassKey] the store
+     * writes the corrupted lines with the agreement key bypassed, so the database does not refuse
+     * them first and the read is what is under test.
      */
     private fun assertLineDefectRefused(
         tenant: Tenant,
         expected: String,
+        bypassKey: Boolean = false,
         corrupt: (List<NewJournalLine>) -> List<NewJournalLine>,
     ) {
-        val faulty = engineWith(FaultyLineJournalStore(journals, corrupt))
+        val faulty = engineWith(FaultyLineJournalStore(journals, dsl, bypassKey, corrupt))
         val failure =
             try {
                 harness(tenant).assertRollsBackAtomically(IllegalStateException::class) {
