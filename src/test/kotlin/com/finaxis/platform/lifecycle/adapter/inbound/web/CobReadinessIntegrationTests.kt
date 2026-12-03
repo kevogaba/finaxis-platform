@@ -63,7 +63,7 @@ class CobReadinessIntegrationTests
                 jsonPath("$.ready") { value(true) }
                 jsonPath("$.status") { value("OPEN") }
                 jsonPath("$.business_date") { exists() }
-                jsonPath("$.checks.length()") { value(5) }
+                jsonPath("$.checks.length()") { value(6) }
                 CHECK_CODES.forEach { code -> checkStatus(code, "PASS") }
                 // Severity is fixed per check, and a passing check carries no count.
                 jsonPath("$.checks[?(@.code=='business_date_open')].severity") {
@@ -79,6 +79,9 @@ class CobReadinessIntegrationTests
                     value("ADVISORY")
                 }
                 jsonPath("$.checks[?(@.code=='reconciliation_breaks')].severity") {
+                    value("ADVISORY")
+                }
+                jsonPath("$.checks[?(@.code=='reconciliation_tolerance_matches')].severity") {
                     value("ADVISORY")
                 }
             }
@@ -366,6 +369,7 @@ class CobReadinessIntegrationTests
                     "manual_journals_pending_approval",
                     "manual_journals_draft",
                     "reconciliation_breaks",
+                    "reconciliation_tolerance_matches",
                 )
         }
     }

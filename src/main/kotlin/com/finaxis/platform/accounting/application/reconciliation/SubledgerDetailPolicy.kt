@@ -35,7 +35,7 @@ import java.util.UUID
  * own review. See `docs/database/accounting-erd.md` ("`subledger_detail_jsonb`").
  */
 internal object SubledgerDetailPolicy {
-    /** The most entries a provider may return. Accounting adds two of its own after them. */
+    /** The most entries a provider may return. Accounting adds up to five of its own after them. */
     const val MAX_ENTRIES = 16
 
     /** The longest a string value may be. */

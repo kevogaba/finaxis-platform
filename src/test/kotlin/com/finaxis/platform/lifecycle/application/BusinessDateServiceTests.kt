@@ -465,6 +465,7 @@ class BusinessDateServiceTests {
                 "manual_journals_pending_approval",
                 "manual_journals_draft",
                 "reconciliation_breaks",
+                "reconciliation_tolerance_matches",
             ),
             view.checks.map { it.code },
         )
@@ -474,6 +475,7 @@ class BusinessDateServiceTests {
                 CobCheckSeverity.BLOCKING,
                 CobCheckSeverity.BLOCKING,
                 CobCheckSeverity.BLOCKING,
+                CobCheckSeverity.ADVISORY,
                 CobCheckSeverity.ADVISORY,
                 CobCheckSeverity.ADVISORY,
             ),
@@ -508,6 +510,24 @@ class BusinessDateServiceTests {
         val breaks = view.checks.single { it.code == "reconciliation_breaks" }
         assertEquals(CobCheckStatus.WARN, breaks.status)
         assertEquals(1L, breaks.count)
+    }
+
+    @Test
+    fun `a latest run that matched only within a tolerance warns with its count`() {
+        val organisationId = openTenant()
+        closeReadiness.snapshot = CloseReadinessSnapshot(0, 0, 0, latestToleranceMatchedRuns = 2)
+
+        val view = service.cobReadiness(GetBusinessDateQuery(organisationId, uuidV7()))
+
+        assertEquals(true, view.ready, "a tolerance match is advice, never a block")
+        val check = view.checks.single { it.code == "reconciliation_tolerance_matches" }
+        assertEquals(CobCheckSeverity.ADVISORY, check.severity)
+        assertEquals(CobCheckStatus.WARN, check.status)
+        assertEquals(2L, check.count)
+        assertEquals(
+            CobCheckStatus.PASS,
+            view.checks.single { it.code == "reconciliation_breaks" }.status,
+        )
     }
 
     @Test

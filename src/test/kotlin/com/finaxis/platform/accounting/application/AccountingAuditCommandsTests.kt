@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.SystemActor
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -44,6 +45,7 @@ class AccountingAuditCommandsTests {
                 "sourceReference",
                 "status",
                 "to",
+                "toleranceSource",
             ),
             AccountingAuditCommands.ALLOWED_FACT_KEYS,
         )
@@ -97,6 +99,41 @@ class AccountingAuditCommandsTests {
         assertNull(command.before)
         assertNull(command.after)
         assertNull(command.subjectUserId)
+    }
+
+    @Test
+    fun `a system command is attributed to the system actor and keeps every other rule`() {
+        val organisation = UUID.randomUUID()
+        val resource = UUID.randomUUID()
+
+        val command =
+            AccountingAuditCommands.system(
+                organisationId = organisation,
+                action = "reconciliation.tolerance_match",
+                resourceType = "CONTROL_ACCOUNT_RECONCILIATION_RUN",
+                resourceId = resource,
+                severity = AuditSeverity.HIGH,
+                facts = mapOf(AccountingAuditCommands.TOLERANCE_SOURCE to "CONFIGURED"),
+            )
+
+        assertEquals("SYSTEM", command.actorType)
+        assertEquals(SystemActor.ID.toString(), command.actorId)
+        assertEquals(organisation.toString(), command.tenantId)
+        assertEquals(AuditOutcome.SUCCESS, command.outcome)
+        assertEquals(mapOf("toleranceSource" to "CONFIGURED"), command.metadata)
+        assertNull(command.reason)
+        assertNull(command.before)
+        assertNull(command.after)
+        assertFailsWith<IllegalArgumentException> {
+            AccountingAuditCommands.system(
+                organisationId = organisation,
+                action = "reconciliation.tolerance_match",
+                resourceType = "CONTROL_ACCOUNT_RECONCILIATION_RUN",
+                resourceId = resource,
+                severity = AuditSeverity.HIGH,
+                facts = mapOf("difference" to "50.00"),
+            )
+        }
     }
 
     @Test

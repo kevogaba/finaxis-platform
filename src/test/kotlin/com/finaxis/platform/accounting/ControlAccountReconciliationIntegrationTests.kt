@@ -211,11 +211,10 @@ class ControlAccountReconciliationIntegrationTests(
         assertEquals(broken.glBalance, again.glBalance)
         assertEquals(broken.subledgerBalance, again.subledgerBalance)
 
-        // A tolerance is an explicit, recorded policy; exact equality is the default.
-        val tolerated =
-            withRequestContext { reconciliation.run(runCommand(tenant, tolerance = "50")) }
-        assertEquals(ReconciliationStatus.MATCHED, tolerated.status)
-        assertEquals(BigDecimal("50.000000"), tolerated.tolerance)
+        // SEC-01: a 50.00 break is a break. There is no tolerance a caller can supply, so a maker
+        // cannot turn it into MATCHED evidence; exact equality is the default, and the row says so.
+        assertEquals(BigDecimal.ZERO.setScale(6), broken.tolerance)
+        assertEquals("EXACT", broken.detail["toleranceSource"])
 
         assertEquals(journalRows, ledgerRows(tenant), "reconciliation never touches a journal")
         val page =
@@ -826,14 +825,12 @@ class ControlAccountReconciliationIntegrationTests(
         tenant: Tenant,
         asOf: LocalDate = tenant.businessDate,
         branchId: UUID? = null,
-        tolerance: String = "0",
     ) = RunReconciliationCommand(
         organisationId = tenant.organisationId,
         actorId = MAKER,
         accountId = tenant.controlAccountId,
         asOfDate = asOf,
         branchId = branchId,
-        tolerance = BigDecimal(tolerance),
     )
 
     @Test

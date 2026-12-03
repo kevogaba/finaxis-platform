@@ -192,7 +192,7 @@ change to the class, to its pinning test and to this table):
 | `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting) |
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference |
 | `sourceModule`, `sourceReference` | the posting's source module and idempotency key: an opaque key a product module generates, never a person's text (see below) |
-| `status`, `from`, `to` | an enumeration name |
+| `status`, `from`, `to`, `toleranceSource` | an enumeration name |
 | `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate` | an ISO date |
 | `amendedFromRowVersion`, `lineCount`, `seriesRebuilt` | a count |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength` | the length of typed text in characters, present only when the text was |
@@ -212,6 +212,7 @@ change to the class, to its pinning test and to this table):
 | `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
 | `posting_rule.approve`, `.retire`, `.cancel_version` | `POSTING_RULE` | `reasonLength` |
 | `reconciliation.resolve` | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `reasonLength` |
+| `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
 
 **Decisions worth knowing.**
@@ -220,7 +221,12 @@ change to the class, to its pinning test and to this table):
   can guess "Duplicate deposit" can check it against the row. A length reveals nothing and still
   proves a reason was given.
 - **A reconciliation's difference is not audited.** It is an amount, and the run row (which
-  `reconciliation.view` reads) carries it; the audit row names the run through `entity_id`.
+  `reconciliation.view` reads) carries it; the audit row names the run through `entity_id`. A run is
+  audited only when a configured tolerance, and not equality, made it `MATCHED`
+  (`reconciliation.tolerance_match`, #362): the one way a non-zero difference becomes a passing
+  verdict. It carries the run, the account, the date and the tolerance's source, never an amount.
+  `AccountingAuditCommands.system` builds the scheduled sweep's version, attributed to the system
+  actor, under the same allow-list.
 - **The daily-balance rebuild's reason has no other home**, because the projection is derived and
   rebuildable and keeps no operator note. It is still required (a blank one is refused) and its
   length is audited, but its text is no longer persisted anywhere. If an operator rationale must be

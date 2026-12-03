@@ -491,13 +491,32 @@ generated `difference` column performs, not a rule that depends on the account's
 alternative — comparing magnitudes and letting each control class say which side it lives on — would
 put accounting knowledge into every product module and make a sign error look like a match.
 
-### Exact equality is the default, and a tolerance is recorded on the run that used it
+### Exact equality is the default, a tolerance is policy and never input, and the run records both
 
-Financial control accounts default to exact monetary equality. A run may be given a non-negative
-`tolerance` for a specifically approved rounding or timing policy, and the row keeps it, so a
-`MATCHED` verdict is never separable from the bound it was judged against.
+Financial control accounts default to exact monetary equality. A tolerance is a **policy value, not
+a request field** (#362, SEC-01): it used to be a field of the run command, validated only as
+non-negative, so any `reconciliation.run` holder (a `MEDIUM` permission in the default maker bundle)
+could record a `MATCHED` row for any difference by passing a big enough number, and that row became
+the account's latest run and cleared the close-of-business warning with no second person involved.
+Accepting a break is `reconciliation.resolve`'s job, at `CRITICAL`, by a different actor. The run
+command no longer carries a tolerance.
+
+What a run applies is `finaxis.accounting.reconciliation-tolerance`, default `0`, never more than
+`AccountingProperties.MAXIMUM_RECONCILIATION_TOLERANCE` (1, in functional-currency units; the
+service refuses to start with more). It changes only through reviewed deployment configuration. The
+row keeps the tolerance in the `tolerance` column, so a `MATCHED` verdict is never separable from
+the bound it was judged against, and names where it came from in `subledger_detail_jsonb`
+(`toleranceSource`: `EXACT` when it is zero, `CONFIGURED` otherwise).
 `chk_control_account_reconciliation_run_matched` refuses a `MATCHED` row whose difference exceeds
-its tolerance, which is the part of the verdict a row can see.
+its tolerance, which is the part of the verdict a row can see. The database does not bound the
+tolerance itself: the cap is the service's, and `V9` is frozen.
+
+A run that a tolerance, and not equality, made `MATCHED` (a non-zero difference accepted) is audited
+as `reconciliation.tolerance_match` (`HIGH`; the run id, the account, the date and the source, no
+amount) and counted by close-of-business readiness (`reconciliation_tolerance_matches`). **Deferred:**
+a per-tenant, approved and versioned tolerance (a maker-checker tenant setting). The tenant settings
+route is a single-step `settings.update` today, so the approval it would need is a feature of its
+own; until it lands the one tolerance is the deployment's.
 
 ### A manual journal draft is its own aggregate, not a `posting_request`
 
@@ -1768,7 +1787,7 @@ needs the positions moved and the balance transferred — a migration, not an am
 | `gl_balance` | `NUMERIC(23, 6)` | no | `SUM(signed_functional_amount)` over the account's lines with `posting_date <= as_of_date`, within the scope |
 | `subledger_balance` | `NUMERIC(23, 6)` | no | The provider's aggregate, same sign convention |
 | `difference` | `NUMERIC(23, 6)` | no | **Generated**: `gl_balance - subledger_balance` |
-| `tolerance` | `NUMERIC(23, 6)` | no | The bound the verdict was judged against; defaults `0` |
+| `tolerance` | `NUMERIC(23, 6)` | no | The bound the verdict was judged against: the deployment's configured tolerance, `0` by default. Never supplied by a caller (#362) |
 | `status` | `TEXT` | no | `MATCHED`, `BREAK` or `RESOLVED` |
 | `provider` | `TEXT` | no | The `SubledgerProofProvider.providerName` that answered |
 | `subledger_detail_jsonb` | `JSONB` | no | Drill-down references the provider supplied; descriptive only. **References, counts, flags and dates, never personal data or free text**: validated before it is stored (see below) |
@@ -1818,8 +1837,15 @@ nobody can edit:
   refused rather than rounded: a provider learns its contract is wrong instead of having its answer
   quietly changed. The refusal never echoes the offending key or value, which is the very text the
   rule keeps out.
-- Accounting's own `positionCount` and `snapshotId` are written after the provider's entries and
-  win a key collision, as before.
+- Accounting's own keys are written after the provider's entries and win a key collision; a
+  provider's entry under any of them is dropped, so a provider cannot forge the evidence's
+  provenance. They are `positionCount`, `snapshotId`, and, since #362, `toleranceSource` (`EXACT`
+  or `CONFIGURED`), `glCheckpointDate` (the date the daily-balance projection's closing balances
+  were taken at; the ledger side is those plus the journal lines after it) and
+  `glProjectionWatermark` (the latest business date the projection had settled when it was read,
+  absent when nothing was projected and the whole balance came from the journal), so a reader can
+  tell a balance built on a derived structure from one summed from the journal, and which day of it
+  (RUL-11). Up to five such keys follow the provider's sixteen.
 
 This is a shape-and-size check, not a personal-data detector: a provider that puts a member's
 account number in a token field passes it. The guarantee is the contract plus the bound, and the

@@ -1,0 +1,52 @@
+package com.finaxis.platform.accounting.config
+
+import org.springframework.boot.context.properties.ConfigurationProperties
+
+/**
+ * The scheduled proof sweep: whether it runs, how far back it proves, and how much one run takes
+ * on (#362). The schedule itself is `finaxis.accounting.proof-sweep.schedule`, read by the
+ * recurring job's annotation.
+ *
+ * On by default, unlike the retention job and the scheduled advance: it deletes nothing and moves
+ * no date, it records evidence and audits, and a detective control that is off until somebody
+ * remembers to switch it on is the gap this exists to close (RUL-12).
+ */
+@ConfigurationProperties(prefix = "finaxis.accounting.proof-sweep")
+data class AccountingProofSweepProperties(
+    /** `false` switches the sweep off: a run reads nothing and records nothing. */
+    val enabled: Boolean = true,
+    /**
+     * The days, ending on the tenant's business date, the drift proof and the opening-chain proof
+     * cover, so one run's work is bounded however long the tenant has been posting. A backdated
+     * posting reaches as far back as the oldest open period, so the window is a re-scan of the
+     * recent past, not of history.
+     */
+    val windowDays: Int = DEFAULT_WINDOW_DAYS,
+    /**
+     * The most control accounts one run proves. When more exist, each UTC day's run takes the next
+     * window of this many, in tenant order, so every account is reached within
+     * `ceil(total / limit)` days and none is starved by the ones ahead of it.
+     */
+    val maxControlAccountsPerRun: Int = DEFAULT_MAX_CONTROL_ACCOUNTS,
+) {
+    init {
+        require(windowDays in 1..MAXIMUM_WINDOW_DAYS) {
+            "finaxis.accounting.proof-sweep.window-days must be between 1 and $MAXIMUM_WINDOW_DAYS"
+        }
+        require(maxControlAccountsPerRun > 0) {
+            "finaxis.accounting.proof-sweep.max-control-accounts-per-run must be positive."
+        }
+    }
+
+    /** The shipped defaults and the ceiling. */
+    companion object {
+        /** A month: long enough to cover a period-end correction, short enough to stay cheap. */
+        const val DEFAULT_WINDOW_DAYS: Int = 31
+
+        /** The most any proof window may span, here and for an operator's own proof. */
+        const val MAXIMUM_WINDOW_DAYS: Int = AccountingProperties.MAXIMUM_PROOF_WINDOW_DAYS
+
+        /** A thousand control accounts: minutes of work at tens of milliseconds each. */
+        const val DEFAULT_MAX_CONTROL_ACCOUNTS: Int = 1000
+    }
+}

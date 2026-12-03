@@ -342,6 +342,21 @@ finaxis:
         - X-Domain-Reference
   accounting:
     fiscal-period-close-lock-timeout: ${FINAXIS_ACCOUNTING_CLOSE_LOCK_TIMEOUT:10s}
+    # How far a control account's GL balance may differ from its sub-ledger's aggregate and still
+    # be recorded as MATCHED, in functional-currency units (#362). A control, not a tuning knob:
+    # 0 (exact equality) unless a reviewed deployment says otherwise, and never more than 1 (the
+    # service refuses to start). It is never a request field. Each run that used it to accept a
+    # non-zero difference is audited and counted by close-of-business readiness.
+    reconciliation-tolerance: ${FINAXIS_ACCOUNTING_RECONCILIATION_TOLERANCE:0}
+    # The scheduled proof sweep (#362): per control account, the daily-balance projection's drift
+    # and opening-chain proofs over the last window-days, then the reconciliation if both are
+    # clean. On, because it deletes nothing and moves no date. At most max-control-accounts-per-run
+    # per run: the next window of them each UTC day when more exist.
+    proof-sweep:
+      enabled: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_ENABLED:true}
+      schedule: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_SCHEDULE:0 15 3 * * *}
+      window-days: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_WINDOW_DAYS:31}
+      max-control-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ACCOUNTS:1000}
   lifecycle:
     # How long a business-date mutation waits for the postings in flight for the tenant. Since
     # issue #125 a posting holds `business_date` FOR SHARE until it commits, so an advance or a

@@ -2483,13 +2483,22 @@ accounting data is `ready` with every check `PASS`.
     {"code": "manual_journals_draft", "severity": "ADVISORY", "status": "WARN",
      "detail": "1 draft manual journal(s) are not yet submitted.", "count": 1},
     {"code": "reconciliation_breaks", "severity": "ADVISORY", "status": "PASS",
-     "detail": "No control account's latest reconciliation run is a break.", "count": 0}
+     "detail": "No control account's latest reconciliation run is a break.", "count": 0},
+    {"code": "reconciliation_tolerance_matches", "severity": "ADVISORY", "status": "PASS",
+     "detail": "No control account's latest reconciliation run passed on a tolerance.",
+     "count": 0}
   ]
 }
 ```
 
-`reconciliation_breaks` counts a control account only when its **latest** run is a `BREAK`; a break
-a later run superseded does not count. There is deliberately no check for pending posting requests
+`reconciliation_breaks` counts a control account when its **latest run in any one scope** (the whole
+tenant, or one branch) is a `BREAK`; a break a later run of the same scope superseded, or a resolved
+one, does not count, and a run of another scope does not supersede it (#362). An account counts
+once.
+`reconciliation_tolerance_matches` counts a control account whose latest run in any scope is a
+`MATCHED` whose two balances differ, which can only be because the deployment's configured tolerance
+covered the difference (#362); it is advice that a non-zero difference is being accepted, and never
+blocks. There is deliberately no check for pending posting requests
 (none is ever committed `PENDING`) and none for background jobs or the audit stream (no signal).
 
 Advance request and response:

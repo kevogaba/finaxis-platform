@@ -59,6 +59,9 @@ class SubledgerProofProviderRegistry(
                 .mapValues { (_, provider) -> requireNotNull(provider) }
     }
 
+    /** Whether any module answers for [kind]; the scheduled sweep counts one that does not. */
+    fun hasProviderFor(kind: ControlSubledgerKind): Boolean = kind in byKind
+
     /** The provider that owns [kind], or a refusal naming the class no module answers for. */
     fun providerFor(kind: ControlSubledgerKind): SubledgerProofProvider =
         byKind[kind]

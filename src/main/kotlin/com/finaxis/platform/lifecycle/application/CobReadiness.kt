@@ -60,6 +60,7 @@ internal object CobReadinessChecks {
     const val MANUAL_JOURNALS_PENDING_APPROVAL = "manual_journals_pending_approval"
     const val MANUAL_JOURNALS_DRAFT = "manual_journals_draft"
     const val RECONCILIATION_BREAKS = "reconciliation_breaks"
+    const val RECONCILIATION_TOLERANCE_MATCHES = "reconciliation_tolerance_matches"
 
     fun evaluate(
         businessDate: LocalDate,
@@ -74,6 +75,13 @@ internal object CobReadinessChecks {
                 pendingApproval(accounting.pendingApprovalManualJournals),
                 drafts(accounting.draftManualJournals),
                 breaks(accounting.latestBreakRuns),
+                advisory(
+                    RECONCILIATION_TOLERANCE_MATCHES,
+                    accounting.latestToleranceMatchedRuns,
+                    "No control account's latest reconciliation run passed on a tolerance.",
+                    "${accounting.latestToleranceMatchedRuns} control account(s) have a latest " +
+                        "reconciliation run that matched only within a tolerance.",
+                ),
             )
         val ready =
             checks.none {

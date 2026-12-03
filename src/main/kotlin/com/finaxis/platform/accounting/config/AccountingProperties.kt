@@ -1,23 +1,46 @@
 package com.finaxis.platform.accounting.config
 
+import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.common.persistence.requireLockTimeoutBound
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.math.BigDecimal
 import java.time.Duration
 
 /**
- * Operational bounds for accounting paths that wait on a lock.
+ * Operational bounds for accounting paths that wait on a lock, and the one policy value a
+ * reconciliation applies.
  *
  * Configurable rather than a constant because the right bound depends on how long a deployment's
  * posting transactions actually run, which is a property of its products and its load, not of this
  * code.
+ *
+ * [reconciliationTolerance] is the exception to "operational": it is a control. It is how far a
+ * control account's general-ledger balance may differ from its sub-ledger's aggregate and still be
+ * recorded as `MATCHED`, so it is set by a deployment, through its reviewed configuration, and is
+ * never an input of a request (#362, SEC-01). It is bounded in code by
+ * [MAXIMUM_RECONCILIATION_TOLERANCE], so a mistyped value cannot launder a real break.
  */
 @ConfigurationProperties(prefix = "finaxis.accounting")
 data class AccountingProperties(
     val fiscalPeriodCloseLockTimeout: Duration = DEFAULT_CLOSE_LOCK_TIMEOUT,
     val functionalCurrencyLockTimeout: Duration = DEFAULT_CURRENCY_LOCK_TIMEOUT,
     val dailyBalanceTrailingDays: Int = DEFAULT_DAILY_BALANCE_TRAILING_DAYS,
+    val reconciliationTolerance: BigDecimal = BigDecimal.ZERO,
 ) {
     init {
+        require(
+            reconciliationTolerance.signum() >= 0 &&
+                reconciliationTolerance <= MAXIMUM_RECONCILIATION_TOLERANCE,
+        ) {
+            "finaxis.accounting.reconciliation-tolerance must be between 0 and " +
+                "$MAXIMUM_RECONCILIATION_TOLERANCE"
+        }
+        require(
+            reconciliationTolerance.stripTrailingZeros().scale() <= MoneyPolicy.STORAGE_SCALE,
+        ) {
+            "finaxis.accounting.reconciliation-tolerance may have at most " +
+                "${MoneyPolicy.STORAGE_SCALE} fractional digits"
+        }
         require(dailyBalanceTrailingDays in 0..MAXIMUM_DAILY_BALANCE_TRAILING_DAYS) {
             "finaxis.accounting.daily-balance-trailing-days must be between 0 and " +
                 "$MAXIMUM_DAILY_BALANCE_TRAILING_DAYS"
@@ -79,5 +102,27 @@ data class AccountingProperties(
          * routine build - and a repair has its own entry point that names its date range.
          */
         const val MAXIMUM_DAILY_BALANCE_TRAILING_DAYS: Int = 7
+
+        /**
+         * The most days a projection proof may span: a financial year and a day, the bound every
+         * other accounting window uses.
+         *
+         * The drift proof aggregates the journal over its range for one account, and
+         * `reconciliation.view` is a read permission, so without a bound a viewer could ask for an
+         * account's whole history in one statement (BAL-06).
+         */
+        const val MAXIMUM_PROOF_WINDOW_DAYS: Int = 366
+
+        /**
+         * The most a reconciliation may ever forgive, in functional-currency units: one.
+         *
+         * A hard ceiling in code and not a setting, so that no configuration - a mistyped
+         * environment variable included - can turn a material break into `MATCHED`. It is sized for
+         * what a tolerance is for, a rounding or timing difference of a unit or less, and is
+         * deliberately not a per-tenant number: a per-tenant tolerance is a maker-checker tenant
+         * setting that is not built yet (#362 follow-up), and until it is the only tolerance is
+         * this deployment-wide one, default zero (exact equality).
+         */
+        val MAXIMUM_RECONCILIATION_TOLERANCE: BigDecimal = BigDecimal.ONE
     }
 }

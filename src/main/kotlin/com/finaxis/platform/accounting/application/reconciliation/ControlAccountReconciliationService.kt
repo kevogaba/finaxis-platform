@@ -20,6 +20,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -37,7 +38,10 @@ import java.util.UUID
  * the GL side through [LedgerBalanceQuery], asks the one [SubledgerProofProvider] that supports the
  * account's control class through the public port - never the module's persistence - compares the
  * two in the ledger's sign convention, and writes a `control_account_reconciliation_run` row.
- * Exact equality is the default; a tolerance is an explicitly supplied, recorded policy.
+ * Exact equality is the only default: a tolerance is the deployment's policy
+ * ([ReconciliationTolerancePolicy]), never something a caller supplies (#362), and each evidence
+ * row records the tolerance it applied, where it came from, and the checkpoint the ledger side was
+ * read from.
  *
  * **A run never mutates a journal.** A `BREAK` is corrected by a reversal or a fresh posting, after
  * which a new run proves the correction, and the break is marked `RESOLVED` by an actor other than
@@ -45,9 +49,8 @@ import java.util.UUID
  *
  * Proofs are repeatable: the same account, scope and as-of date produce the same two numbers as
  * long as no posting into that scope has a posting date on or before the as-of date - which is what
- * makes running the proof at period close meaningful. This service defines the proof; it does not
- * schedule it. End-of-day and period-close orchestration is a later concern and hooks in by calling
- * [run].
+ * makes running the proof at period close meaningful. This service defines the proof;
+ * [ControlAccountProofSweep] schedules it, through [runAsSystem].
  */
 @Service
 @Suppress("LongParameterList")
@@ -56,6 +59,7 @@ class ControlAccountReconciliationService(
     private val ledger: LedgerBalanceQuery,
     private val providers: SubledgerProofProviderRegistry,
     private val snapshots: ProofSnapshot,
+    private val tolerances: ReconciliationTolerancePolicy,
     private val runs: ReconciliationRunStore,
     private val tenants: AccountingTenantLookup,
     private val businessDates: AccountingBusinessDateLookup,
@@ -82,52 +86,150 @@ class ControlAccountReconciliationService(
             command.organisationId,
             AccountingPermissions.RECONCILIATION_RUN,
         )
-        requireNotInTheFuture(command.organisationId, command.asOfDate)
-        requireBranchInOrganisation(command.organisationId, command.branchId)
-        val account = requireControlAccount(command.organisationId, command.accountId)
+        return prove(
+            command.organisationId,
+            command.accountId,
+            command.asOfDate,
+            command.branchId,
+            command.actorId,
+        )
+    }
+
+    /**
+     * The scheduled proof of one control account, tenant-wide, as of [asOfDate]; asks no actor's
+     * permission, because its caller is the platform's own sweep and there is no actor to ask.
+     *
+     * Only [ControlAccountScheduledProof] may call it (`ScheduledProofRuleTests`): its authority is
+     * that the sweep reads which accounts to prove from the chart, and it can only ever record
+     * evidence, never change a journal or resolve a break. The row is attributed to
+     * [SystemActor], so any `reconciliation.resolve` holder may resolve a break it records:
+     * `INV-10` bars only the actor who ran a proof, and nobody who can sign in is the system.
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    fun runAsSystem(
+        organisationId: UUID,
+        accountId: UUID,
+        asOfDate: LocalDate,
+    ): ReconciliationRun = prove(organisationId, accountId, asOfDate, null, SystemActor.ID)
+
+    private fun prove(
+        organisationId: UUID,
+        accountId: UUID,
+        asOfDate: LocalDate,
+        branchId: UUID?,
+        actorId: UUID,
+    ): ReconciliationRun {
+        requireNotInTheFuture(organisationId, asOfDate)
+        requireBranchInOrganisation(organisationId, branchId)
+        val account = requireControlAccount(organisationId, accountId)
         val kind = requireNotNull(account.controlSubledgerKind)
-        val currency = requireFunctionalCurrency(command.organisationId)
+        val currency = requireFunctionalCurrency(organisationId)
         val provider = providers.providerFor(kind)
-        requireTolerance(command.tolerance)
+        val tolerance = tolerances.current()
 
         val snapshotId = snapshots.currentSnapshotId()
-        val glBalance =
-            ledger.signedBalanceAsOf(
-                command.organisationId,
-                account.id,
-                command.branchId,
-                command.asOfDate,
+        val reading = ledger.readingAsOf(organisationId, account.id, branchId, asOfDate)
+        val glBalance = reading.balance
+        val aggregate =
+            askProvider(
+                provider,
+                SubledgerProofQuery(organisationId, branchId, kind, asOfDate, currency, snapshotId),
             )
-        val aggregate = askProvider(provider, command, kind, currency, snapshotId)
         val subledgerBalance = storableBalance(aggregate?.balance ?: BigDecimal.ZERO)
-        val matched = (glBalance - subledgerBalance).abs() <= command.tolerance
+        val difference = (glBalance - subledgerBalance).abs()
+        val matched = difference <= tolerance.amount
 
-        return runs.create(
-            NewReconciliationRun(
-                organisationId = command.organisationId,
-                accountId = account.id,
-                branchId = command.branchId,
-                kind = kind,
-                asOfDate = command.asOfDate,
-                currencyCode = currency,
-                glBalance = glBalance,
-                subledgerBalance = subledgerBalance,
-                tolerance = command.tolerance,
-                status = if (matched) ReconciliationStatus.MATCHED else ReconciliationStatus.BREAK,
-                provider = provider.providerName,
-                detail =
-                    buildMap {
-                        // Provider detail first, then accounting's own facts: a provider that
-                        // happens to use the same key must not be able to contradict them.
-                        aggregate?.detail?.let(::putAll)
-                        put("positionCount", aggregate?.positionCount ?: 0L)
-                        // The snapshot both balances were read from, so the row is evidence that
-                        // describes its own provenance. Without it a reader can see two numbers
-                        // and has to take on trust that they were ever true at the same instant.
-                        put("snapshotId", snapshotId)
-                    },
-                actorId = command.actorId,
-            ),
+        val run =
+            runs.create(
+                NewReconciliationRun(
+                    organisationId = organisationId,
+                    accountId = account.id,
+                    branchId = branchId,
+                    kind = kind,
+                    asOfDate = asOfDate,
+                    currencyCode = currency,
+                    glBalance = glBalance,
+                    subledgerBalance = subledgerBalance,
+                    tolerance = tolerance.amount,
+                    status =
+                        if (matched) ReconciliationStatus.MATCHED else ReconciliationStatus.BREAK,
+                    provider = provider.providerName,
+                    detail = evidenceDetail(aggregate, snapshotId, tolerance, reading),
+                    actorId = actorId,
+                ),
+            )
+        if (matched && difference.signum() != 0) {
+            auditToleranceMatch(run, tolerance, actorId)
+        }
+        return run
+    }
+
+    /**
+     * The evidence row's drill-down: the provider's detail, minus any key accounting writes itself,
+     * then accounting's own facts, so a provider that happens to use the same key cannot contradict
+     * them or forge a fact accounting has none of.
+     *
+     * `snapshotId` is the snapshot both balances were read from, so the row describes its own
+     * provenance; without it a reader sees two numbers and has to take on trust that they were ever
+     * true at the same instant. `toleranceSource` says where the tolerance on the row came from,
+     * and `glCheckpointDate` and `glProjectionWatermark` which day of the derived daily-balance
+     * projection the ledger side leaned on (#362, RUL-11), so a reader can tell a balance built
+     * from a checkpoint from one summed straight from the journal.
+     */
+    private fun evidenceDetail(
+        aggregate: SubledgerAggregate?,
+        snapshotId: String,
+        tolerance: ReconciliationTolerance,
+        reading: LedgerBalanceReading,
+    ): Map<String, Any?> =
+        buildMap {
+            aggregate?.detail?.filterKeys { it !in ACCOUNTING_KEYS }?.let(::putAll)
+            put(POSITION_COUNT, aggregate?.positionCount ?: 0L)
+            put(SNAPSHOT_ID, snapshotId)
+            put(TOLERANCE_SOURCE, tolerance.source.name)
+            reading.checkpointDate?.let { put(GL_CHECKPOINT_DATE, it.toString()) }
+            reading.projectionWatermark?.let { put(GL_PROJECTION_WATERMARK, it.toString()) }
+        }
+
+    /**
+     * Records that a tolerance, and not equality, made this run `MATCHED`. The row names the run,
+     * whose own columns hold the difference and the tolerance; the audit row carries neither amount
+     * (#366), only the source.
+     */
+    private fun auditToleranceMatch(
+        run: ReconciliationRun,
+        tolerance: ReconciliationTolerance,
+        actorId: UUID,
+    ) {
+        val facts =
+            mapOf(
+                AccountingAuditCommands.ACCOUNT_ID to run.accountId.toString(),
+                AccountingAuditCommands.AS_OF_DATE to run.asOfDate.toString(),
+                AccountingAuditCommands.TOLERANCE_SOURCE to tolerance.source.name,
+            )
+        auditService.record(
+            if (actorId == SystemActor.ID) {
+                AccountingAuditCommands.system(
+                    organisationId = run.organisationId,
+                    branchId = run.branchId,
+                    action = AccountingAuditActions.RECONCILIATION_TOLERANCE_MATCH,
+                    resourceType = RESOURCE_TYPE,
+                    resourceId = run.id,
+                    severity = AuditSeverity.HIGH,
+                    facts = facts,
+                )
+            } else {
+                AccountingAuditCommands.success(
+                    actorId = actorId,
+                    organisationId = run.organisationId,
+                    branchId = run.branchId,
+                    action = AccountingAuditActions.RECONCILIATION_TOLERANCE_MATCH,
+                    resourceType = RESOURCE_TYPE,
+                    resourceId = run.id,
+                    severity = AuditSeverity.HIGH,
+                    facts = facts,
+                )
+            },
         )
     }
 
@@ -320,27 +422,15 @@ class ControlAccountReconciliationService(
      */
     private fun askProvider(
         provider: SubledgerProofProvider,
-        command: RunReconciliationCommand,
-        kind: ControlSubledgerKind,
-        currency: String,
-        snapshotId: String,
+        query: SubledgerProofQuery,
     ): SubledgerAggregate? {
-        val aggregate =
-            provider.aggregate(
-                SubledgerProofQuery(
-                    organisationId = command.organisationId,
-                    branchId = command.branchId,
-                    kind = kind,
-                    asOfDate = command.asOfDate,
-                    currencyCode = currency,
-                    snapshotId = snapshotId,
-                ),
-            )
-        if (aggregate != null && aggregate.currencyCode != currency) {
+        val aggregate = provider.aggregate(query)
+        if (aggregate != null && aggregate.currencyCode != query.currencyCode) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
                 safeDetail =
-                    "The sub-ledger reported ${aggregate.currencyCode}; the ledger is $currency.",
+                    "The sub-ledger reported ${aggregate.currencyCode}; " +
+                        "the ledger is ${query.currencyCode}.",
             )
         }
         aggregate?.let { SubledgerDetailPolicy.requireWithinContract(it.detail) }
@@ -370,29 +460,40 @@ class ControlAccountReconciliationService(
         }
     }
 
-    private fun requireTolerance(tolerance: BigDecimal) {
-        if (tolerance.signum() < 0) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.RECONCILIATION_TOLERANCE_INVALID,
-                safeDetail = "A reconciliation tolerance cannot be negative.",
-            )
-        }
-    }
-
     private companion object {
         const val RESOURCE_TYPE = "CONTROL_ACCOUNT_RECONCILIATION_RUN"
         const val PAGE_SIZE_OUT_OF_RANGE = "accounting.page_size_out_of_range"
+        const val POSITION_COUNT = "positionCount"
+        const val SNAPSHOT_ID = "snapshotId"
+        const val TOLERANCE_SOURCE = "toleranceSource"
+        const val GL_CHECKPOINT_DATE = "glCheckpointDate"
+        const val GL_PROJECTION_WATERMARK = "glProjectionWatermark"
+
+        /** The keys accounting writes itself; a provider's entry under one is dropped. */
+        val ACCOUNTING_KEYS =
+            setOf(
+                POSITION_COUNT,
+                SNAPSHOT_ID,
+                TOLERANCE_SOURCE,
+                GL_CHECKPOINT_DATE,
+                GL_PROJECTION_WATERMARK,
+            )
     }
 }
 
-/** Runs one proof for a control account, optionally within one branch, as of a business date. */
+/**
+ * Runs one proof for a control account, optionally within one branch, as of a business date.
+ *
+ * There is **no tolerance here, on purpose** (#362, SEC-01): the tolerance a run applies is the
+ * deployment's policy ([ReconciliationTolerancePolicy]), so no caller can choose how large a break
+ * is forgiven.
+ */
 data class RunReconciliationCommand(
     val organisationId: UUID,
     val actorId: UUID,
     val accountId: UUID,
     val asOfDate: LocalDate,
     val branchId: UUID? = null,
-    val tolerance: BigDecimal = BigDecimal.ZERO,
 )
 
 /** Signs off a break. */
