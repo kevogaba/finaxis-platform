@@ -27,15 +27,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.support.TransactionTemplate
-import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -47,9 +40,11 @@ import kotlin.test.assertTrue
  *
  * The rules here are enforced in three different places and this suite is what keeps them agreeing:
  * `V6` rejects a postable parent and a self-parent at the database, [ChartHierarchyPolicy] rejects
- * a longer cycle and an over-deep placement in the domain, and [ChartOfAccountsService] is what
- * reads the ancestry those domain rules need. A test that exercised only the service would pass
- * against a schema with no constraints at all.
+ * a parent that is not a header and an over-deep placement in the domain, and
+ * [ChartOfAccountsService] is what reads the ancestry those domain rules need. A test that
+ * exercised only the service would pass against a schema with no constraints at all. The rules
+ * about *where* an account may sit and when it may move (#368) are
+ * `ChartOfAccountsLifecycleRulesIntegrationTests`'s.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -59,7 +54,6 @@ class ChartOfAccountsIntegrationTests(
     private val accounts: GlAccountStore,
     private val writes: GlAccountWriteStore,
     private val dsl: DSLContext,
-    private val transactionManager: PlatformTransactionManager,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
@@ -70,12 +64,15 @@ class ChartOfAccountsIntegrationTests(
         val organisationId = tenants.createActiveOrganisation("coa-create", ACTOR_ID)
 
         val header = withRequestContext { chart.create(headerCommand(organisationId, "1000")) }
+        assertEquals(GlAccountStatus.DRAFT, header.status, "create always lands in DRAFT")
+        // A parent has to be approved before anything is placed under it (#368).
+        activate(organisationId, header.id)
         val cash =
             withRequestContext {
                 chart.create(postableCommand(organisationId, "1010", parent = header.id))
             }
 
-        assertEquals(GlAccountStatus.DRAFT, header.status, "create always lands in DRAFT")
+        assertEquals(GlAccountStatus.DRAFT, cash.status)
         assertEquals(header.id, cash.parentAccountId)
         assertEquals(
             NormalBalance.DEBIT,
@@ -104,15 +101,17 @@ class ChartOfAccountsIntegrationTests(
     }
 
     @Test
-    fun `a cycle longer than one hop is rejected, which no row constraint can see`() {
-        // chk_gl_account_not_own_parent covers the one-hop case. This is the one it cannot: making
-        // a root the child of its own grandchild detaches the subtree from every rollup while
-        // every individual row still satisfies its constraints.
+    fun `an approved root cannot be moved under its own grandchild`() {
+        // chk_gl_account_not_own_parent covers the one-hop case, and ChartHierarchyPolicy covers
+        // the longer cycle it cannot see (ChartHierarchyPolicyTests exercises it directly). Since
+        // #368 no service path can reach that rule: a position is fixed once an account leaves
+        // DRAFT, a DRAFT account has no children because a child needs an ACTIVE parent, and an
+        // ACTIVE parent's ancestors are all ACTIVE. The attempt is refused earlier, and by name.
         val organisationId = tenants.createActiveOrganisation("coa-cycle", ACTOR_ID)
         val chain = headerChain(organisationId, depth = 3)
 
         val failure =
-            assertFailsWith<ApplicationException> {
+            assertFailsWith<ConflictException> {
                 withRequestContext {
                     chart.update(
                         UpdateGlAccountCommand(
@@ -125,7 +124,8 @@ class ChartOfAccountsIntegrationTests(
                 }
             }
 
-        assertEquals(ChartHierarchyPolicy.CYCLE, failure.code)
+        assertEquals(ChartHierarchyPolicy.POSITION_FROZEN, failure.code)
+        assertNull(accounts.findById(organisationId, chain.first().id)?.parentAccountId)
     }
 
     @Test
@@ -177,7 +177,7 @@ class ChartOfAccountsIntegrationTests(
     @Test
     fun `a structural change is refused once the account has children`() {
         val organisationId = tenants.createActiveOrganisation("coa-immutable", ACTOR_ID)
-        val header = withRequestContext { chart.create(headerCommand(organisationId, "1000")) }
+        val header = activeHeader(organisationId, "1000")
         withRequestContext {
             chart.create(postableCommand(organisationId, "1010", parent = header.id))
         }
@@ -315,35 +315,27 @@ class ChartOfAccountsIntegrationTests(
     }
 
     @Test
-    fun `moving a subtree counts its own height against the depth bound`() {
-        // The half of the bound an earlier revision did not measure. Re-parenting a three-level
-        // subtree under a four-level chain would leave its leaf at depth 7, and because the
-        // recursive descent is itself capped at MAX_DEPTH the result is not an error but an
-        // ancestry that silently stops short of the root.
-        val organisationId = tenants.createActiveOrganisation("coa-move-depth", ACTOR_ID)
-        val deepChain = headerChain(organisationId, depth = ChartHierarchyPolicy.MAX_DEPTH - 2)
-        val movable = headerChain(organisationId, depth = 3, prefix = "9")
+    fun `a child below the deepest level the chart allows is refused`() {
+        // The depth bound is measured over both sides of a placement. Only the parent's side is
+        // reachable through the service now that a draft has no subtree to carry with it;
+        // ChartHierarchyPolicyTests measures the subtree's side directly.
+        val organisationId = tenants.createActiveOrganisation("coa-depth", ACTOR_ID)
+        val full = headerChain(organisationId, depth = ChartHierarchyPolicy.MAX_DEPTH)
 
         val failure =
             assertFailsWith<ApplicationException> {
                 withRequestContext {
-                    chart.update(
-                        UpdateGlAccountCommand(
-                            organisationId = organisationId,
-                            actorId = ACTOR_ID,
-                            accountId = movable.first().id,
-                            parentAccountId = Patch.Set(deepChain.last().id),
-                        ),
-                    )
+                    chart.create(postableCommand(organisationId, "9999", parent = full.last().id))
                 }
             }
 
         assertEquals(ChartHierarchyPolicy.TOO_DEEP, failure.code)
+        assertNull(accounts.findByCode(organisationId, AccountCode("9999")))
     }
 
     @Test
-    fun `a leaf still moves under the same parent, so the bound is not simply stricter`() {
-        // Guards the rule above against being satisfied by refusing every move.
+    fun `a draft still moves under an approved parent, so the rules are not simply stricter`() {
+        // Guards the rules above against being satisfied by refusing every move.
         val organisationId = tenants.createActiveOrganisation("coa-move-ok", ACTOR_ID)
         val chain = headerChain(organisationId, depth = ChartHierarchyPolicy.MAX_DEPTH - 2)
         val leaf = withRequestContext { chart.create(headerCommand(organisationId, "9000")) }
@@ -417,7 +409,7 @@ class ChartOfAccountsIntegrationTests(
         // a child could never become a root. Patch.Set(null) is the assignment; Patch.Unchanged is
         // the omission.
         val organisationId = tenants.createActiveOrganisation("coa-unparent", ACTOR_ID)
-        val header = withRequestContext { chart.create(headerCommand(organisationId, "1000")) }
+        val header = activeHeader(organisationId, "1000")
         val child =
             withRequestContext {
                 chart.create(postableCommand(organisationId, "1010", parent = header.id))
@@ -473,113 +465,6 @@ class ChartOfAccountsIntegrationTests(
         assertEquals("accounting.gl_account_invalid_page_size", failure.code)
     }
 
-    /** Creates [depth] nested header accounts, root first, each the child of the previous. */
-    @Test
-    fun `two concurrent re-parentings cannot both commit a cycle`() {
-        // The multi-hop cycle rule reads the chart and then writes to it, and at READ COMMITTED
-        // those are two snapshots. Without serialisation, one transaction moving A under B and
-        // another moving B under A each validate against a chart that predates the other's write,
-        // both pass, and the cycle lands - chk_gl_account_not_own_parent sees only the one hop.
-        //
-        // The interleaving is forced rather than hoped for, because the first version of this test
-        // was only a probabilistic detector: with the lock removed it sometimes still passed,
-        // because thread A had committed before thread B read and B then correctly saw the cycle.
-        // The protocol below pins the one ordering that distinguishes the two implementations -
-        // B reads while A's write is still uncommitted:
-        //
-        //   A: update(first -> second), then announce, then wait for B to reach its update
-        //   B: wait for A's announcement, announce itself, then update(second -> first)
-        //
-        // With the lock, B blocks on it before reading, A commits, and B then reads a chart where
-        // the cycle is visible and is refused. Without it, B reads a snapshot that predates A's
-        // still-uncommitted write, sees nothing wrong, and both commit.
-        val organisationId = tenants.createActiveOrganisation("coa-cycle-race", ACTOR_ID)
-        val first = withRequestContext { chart.create(headerCommand(organisationId, "1000")) }
-        val second = withRequestContext { chart.create(headerCommand(organisationId, "2000")) }
-
-        val firstWrote = CountDownLatch(1)
-        val secondReachedUpdate = CountDownLatch(1)
-        val failures = CopyOnWriteArrayList<Throwable>()
-
-        fun move(
-            childId: UUID,
-            parentId: UUID,
-            before: () -> Unit,
-            after: () -> Unit,
-        ) = Runnable {
-            try {
-                TransactionTemplate(transactionManager).executeWithoutResult {
-                    before()
-                    withRequestContext {
-                        chart.update(
-                            UpdateGlAccountCommand(
-                                organisationId = organisationId,
-                                actorId = ACTOR_ID,
-                                accountId = childId,
-                                parentAccountId = Patch.Set(parentId),
-                            ),
-                        )
-                    }
-                    after()
-                }
-            } catch (ex: RuntimeException) {
-                failures += ex
-            }
-        }
-
-        Executors.newVirtualThreadPerTaskExecutor().use { pool ->
-            listOf(
-                pool.submit(
-                    move(
-                        childId = first.id,
-                        parentId = second.id,
-                        before = {},
-                        after = {
-                            firstWrote.countDown()
-                            secondReachedUpdate.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            // The one window a latch cannot express: the second thread is blocked
-                            // inside jOOQ taking the advisory lock, which is not observable from
-                            // here. Bounded and one-directional - if this settle were too short the
-                            // test would pass under both implementations rather than fail under the
-                            // correct one.
-                            Thread.sleep(SETTLE.toMillis())
-                        },
-                    ),
-                ),
-                pool.submit(
-                    move(
-                        childId = second.id,
-                        parentId = first.id,
-                        before = {
-                            firstWrote.await(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            secondReachedUpdate.countDown()
-                        },
-                        after = {},
-                    ),
-                ),
-            ).forEach { it.get(LATCH_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-        }
-
-        // The invariant, asserted on the committed chart: a two-hop cycle must not exist. Which of
-        // the two moves survives is not specified - the lock decides the order - but both cannot.
-        val firstParent = accounts.findById(organisationId, first.id)?.parentAccountId
-        val secondParent = accounts.findById(organisationId, second.id)?.parentAccountId
-        assertFalse(
-            firstParent == second.id && secondParent == first.id,
-            "both re-parentings committed, so the chart contains a cycle no row constraint can see",
-        )
-        assertEquals(
-            1,
-            failures.size,
-            "exactly one move must be refused once the other is visible, got: $failures",
-        )
-        assertEquals(
-            ChartHierarchyPolicy.CYCLE,
-            (failures.single() as ApplicationException).code,
-            "the refusal must be the cycle rule, not a lock timeout or a stale-version conflict",
-        )
-    }
-
     @Test
     fun `a duplicate code loses at the unique index with the published conflict, not a 500`() {
         // The findByCode precheck is a courtesy. Two requests can both see the code as free, and
@@ -610,6 +495,10 @@ class ChartOfAccountsIntegrationTests(
         assertEquals("accounting.gl_account_duplicate_code", failure.code)
     }
 
+    /**
+     * Creates [depth] nested header accounts, root first, each the child of the previous, and
+     * approves each before the next is placed under it: a parent has to be `ACTIVE` (#368).
+     */
     private fun headerChain(
         organisationId: UUID,
         depth: Int,
@@ -617,16 +506,28 @@ class ChartOfAccountsIntegrationTests(
     ): List<GlAccount> =
         (1..depth).fold(emptyList()) { chain, level ->
             chain +
-                withRequestContext {
-                    chart.create(
-                        headerCommand(
-                            organisationId,
-                            "$prefix${level}000",
-                            parent = chain.lastOrNull()?.id,
-                        ),
-                    )
-                }
+                activeHeader(
+                    organisationId,
+                    "$prefix${level}000",
+                    parent = chain.lastOrNull()?.id,
+                )
         }
+
+    /** A header created through the service and then approved, so it can be a parent. */
+    private fun activeHeader(
+        organisationId: UUID,
+        code: String,
+        parent: UUID? = null,
+    ): GlAccount {
+        val created =
+            withRequestContext {
+                chart.create(
+                    headerCommand(organisationId, code, parent = parent),
+                )
+            }
+        activate(organisationId, created.id)
+        return created.copy(status = GlAccountStatus.ACTIVE)
+    }
 
     /**
      * Marks an account active by writing the status directly.
@@ -682,11 +583,5 @@ class ChartOfAccountsIntegrationTests(
 
         /** A second bootstrap actor holding no role in the organisations created here. */
         val STRANGER: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")
-
-        /** Bounds every latch and future in this suite, so a lost race fails instead of hanging. */
-        const val LATCH_TIMEOUT_SECONDS = 20L
-
-        /** How long the winning transaction stays open after its rival reaches its own write. */
-        val SETTLE: Duration = Duration.ofMillis(300)
     }
 }

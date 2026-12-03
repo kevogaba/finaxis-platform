@@ -358,6 +358,16 @@ internal class FakeGlAccountStore(
         accountId: UUID,
     ) = false
 
+    override fun hasLiveChildren(
+        organisationId: UUID,
+        accountId: UUID,
+    ) = false
+
+    override fun hasOpenManualJournalLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ) = false
+
     override fun hasJournalLines(
         organisationId: UUID,
         accountId: UUID,

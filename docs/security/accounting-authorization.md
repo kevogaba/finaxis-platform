@@ -292,6 +292,25 @@ reverser is a second person against both the poster and, for a manual journal, i
 closes the one-actor path PST-15 found. A `journal.reverse_request` pair needs a catalogue code and
 a pending state, and is deferred to #43.
 
+### Chart lifecycle rules (#368)
+
+The chart's structure rules are conflicts and not permissions: none depends on what a role holds,
+and `TENANT_ADMIN` is refused each of them. The full statement, with the locks, is in
+[the accounting ERD](../database/accounting-erd.md#gl_account).
+
+| Rule | Where | Refusal |
+| --- | --- | --- |
+| A child needs an `ACTIVE` parent | Creating an account beneath a parent, and moving a `DRAFT` | `accounting.gl_account_parent_not_active` (422) |
+| A position is fixed once an account leaves `DRAFT` | `gl_account.update` of the parent of a pending, approved or withdrawn account; an approved account is never re-parented, because reports nest by the live parent chain | `accounting.gl_account_position_frozen` (409) |
+| An account with a live child cannot be deactivated | `gl_account.deactivate`, under the account's lock | `accounting.gl_account_has_children` (409) |
+| An account named by a manual-journal draft that could still post cannot be deactivated | the same, `DRAFT` and `PENDING_APPROVAL` drafts | `accounting.gl_account_has_open_drafts` (409) |
+| An account with a balance in any `(branch, currency)` series cannot be deactivated | the same, per series and not the net, read through the daily-balance checkpoint plus a bounded delta | `accounting.gl_account_has_open_position` (409) |
+
+Creating and amending an account are audited (`gl_account.create`, `gl_account.update`), and an
+amendment of an account past `DRAFT`, a rename of an approved one above all, at `HIGH`. That rename
+is still a single-actor act: `gl_account.update` has no checker, and the control is the audit row,
+which records who renamed which account and when and never the name (#366).
+
 ## Default Role Bundles
 
 Organisation approval creates the organisation-local system roles in **Kotlin**, not in any

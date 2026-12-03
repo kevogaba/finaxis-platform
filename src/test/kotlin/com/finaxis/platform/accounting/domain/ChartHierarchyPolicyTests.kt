@@ -115,6 +115,70 @@ class ChartHierarchyPolicyTests {
     }
 
     @Test
+    fun `a parent that is not active is refused whatever it is otherwise`() {
+        // #368 (COA-09): an unapproved header has not been reviewed, and a withdrawn one is out of
+        // service, so neither may shape the statement nesting of an account placed under it.
+        listOf(
+            GlAccountStatus.DRAFT,
+            GlAccountStatus.PENDING_APPROVAL,
+            GlAccountStatus.INACTIVE,
+        ).forEach { status ->
+            val failure =
+                assertFailsWith<InvalidOperationException>("a $status parent must be refused") {
+                    ChartHierarchyPolicy.requireAssignableParent(
+                        child(),
+                        header().copy(status = status),
+                        emptyList(),
+                    )
+                }
+
+            assertEquals(ChartHierarchyPolicy.PARENT_NOT_ACTIVE, failure.code, "$status")
+        }
+    }
+
+    @Test
+    fun `the parent's status is judged after its usage`() {
+        // The order of the checks is part of the contract: the caller sees the first rule a
+        // placement breaks, and "only a header can be a parent" is the more basic of the two.
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                ChartHierarchyPolicy.requireAssignableParent(
+                    child(),
+                    child(code = "1011").copy(status = GlAccountStatus.DRAFT),
+                    emptyList(),
+                )
+            }
+
+        assertEquals(ChartHierarchyPolicy.INVALID_PARENT, failure.code)
+    }
+
+    @Test
+    fun `moving a subtree counts its own height against the depth bound`() {
+        // Half of the bound is the subtree being moved: re-parenting a three-level subtree under a
+        // chain that leaves room for two would leave its leaf past MAX_DEPTH, and the recursive
+        // descent is itself capped there, so the ancestry would silently stop short of the root.
+        val parentChain = List(ChartHierarchyPolicy.MAX_DEPTH - 4) { header(code = "h$it") }
+
+        ChartHierarchyPolicy.requireAssignableParent(
+            header(code = "9000"),
+            header(),
+            parentChain,
+            subtreeHeightOfChild = 3,
+        )
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                ChartHierarchyPolicy.requireAssignableParent(
+                    header(code = "9000"),
+                    header(),
+                    parentChain,
+                    subtreeHeightOfChild = 4,
+                )
+            }
+
+        assertEquals(ChartHierarchyPolicy.TOO_DEEP, failure.code)
+    }
+
+    @Test
     fun `a structural change is refused once the account has children`() {
         val current = header()
         val renamed = current.copy(code = AccountCode("1001"))
@@ -147,12 +211,12 @@ class ChartHierarchyPolicyTests {
     }
 
     @Test
-    fun `re-parenting is not an identity change, so the cycle rule can actually fire`() {
-        // The reason the parent is deliberately outside the immutability rule. A cycle requires
-        // descendants, so if re-parenting an account with children were blocked here, the cycle
-        // branch of requireAssignableParent could never be reached by any caller - a guard that
-        // cannot fire. Moving a subtree is also legitimate: a posted line references its account,
-        // not the account's position.
+    fun `the parent is not part of an account's identity`() {
+        // Position is frozen by the account's state - ChartOfAccountsService.requireAmendable,
+        // POSITION_FROZEN, once it leaves DRAFT (#368) - and not by whether it has children, so
+        // this rule must not refuse a move as well: the identity triple is code, class and usage.
+        // It also keeps requireAssignableParent's cycle branch reachable by any caller that does
+        // move an account with a subtree, which the service no longer does but an import might.
         val current = header()
 
         ChartHierarchyPolicy.requireStructurallyMutable(

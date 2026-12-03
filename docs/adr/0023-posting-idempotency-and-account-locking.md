@@ -195,6 +195,25 @@ transaction locks the account first is the one whose outcome the other observes.
 amendment do not lock, because a `DRAFT`/`PENDING_APPROVAL` version is not yet reachable by the
 resolver and deactivating its account breaks nothing.
 
+**Deactivation reads four more preconditions under the same exclusive lock (#368).**
+`GlAccountDeactivationPolicy` also refuses a live (not `INACTIVE`) child, a manual-journal draft in
+`DRAFT`/`PENDING_APPROVAL` with a line on the account, and a balance in any `(branch, currency)`
+series (per series, not the net), the last read through the daily-balance checkpoint plus a bounded
+delta grouped by series (`LedgerPositionQuery`) and taking no lock of its own: the exclusive lock
+already holds off every posting to the account, and a posting in flight is waited for and then seen.
+Two additions to the lock protocol make that sound, and neither adds a cycle. Deactivation takes the
+tenant's chart-hierarchy advisory lock **before** the account row lock - the order
+`ChartOfAccountsService.update` already used, so a child's creation, which takes the hierarchy lock
+before it reads its parent, is serialised against the parent's deactivation. And
+`ManualJournalService` creation and amendment take each account their lines name `FOR SHARE`, in
+ascending id order like the engine, so a draft cannot pass the deactivation's draft probe by reading
+the account as postable just before it was withdrawn. The draft takes those shares after its own
+header lock (amendment) or before any row exists (creation), takes no hierarchy lock, and the
+deactivation takes no `manual_journal` lock, so no cycle exists between them; the engine's order
+(period, then accounts) is unchanged, because submission and approval only re-read the lines and
+still read the accounts unlocked, approval's posting taking the engine's own locks. Posting-rule
+version drafts stay unlocked, as above.
+
 ## Consequences
 
 **Widening the fingerprint turns some current replays into conflicts.** A caller that retries the

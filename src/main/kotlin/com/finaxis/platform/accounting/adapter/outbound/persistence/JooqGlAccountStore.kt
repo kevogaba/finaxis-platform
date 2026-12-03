@@ -11,9 +11,12 @@ import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
+import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
+import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_LEG
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
 import org.jooq.DSLContext
@@ -194,6 +197,40 @@ class JooqGlAccountStore(
                 .from(GL_ACCOUNT)
                 .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
                 .and(GL_ACCOUNT.PARENT_ACCOUNT_ID.eq(accountId)),
+        )
+
+    override fun hasLiveChildren(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean =
+        dsl.fetchExists(
+            DSL
+                .selectOne()
+                .from(GL_ACCOUNT)
+                .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                .and(GL_ACCOUNT.PARENT_ACCOUNT_ID.eq(accountId))
+                .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.INACTIVE.name)),
+        )
+
+    /**
+     * `manual_journal_line` joined to its header on the tenant-scoped composite key, filtered to
+     * the two open statuses: the line side is served by `idx_manual_journal_line_account`, the
+     * header side by `uq_manual_journal_organisation_id`.
+     */
+    override fun hasOpenManualJournalLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean =
+        dsl.fetchExists(
+            DSL
+                .selectOne()
+                .from(MANUAL_JOURNAL_LINE)
+                .join(MANUAL_JOURNAL)
+                .on(MANUAL_JOURNAL.ORGANISATION_ID.eq(MANUAL_JOURNAL_LINE.ORGANISATION_ID))
+                .and(MANUAL_JOURNAL.ID.eq(MANUAL_JOURNAL_LINE.MANUAL_JOURNAL_ID))
+                .where(MANUAL_JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
+                .and(MANUAL_JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId))
+                .and(MANUAL_JOURNAL.STATUS.`in`(OPEN_DRAFT_STATUS_NAMES)),
         )
 
     override fun hasJournalLines(
@@ -417,5 +454,9 @@ class JooqGlAccountStore(
     private companion object {
         val APPROVED_STATUS_NAMES: List<String> =
             PostingRuleVersionStatus.entries.filter { it.isApproved }.map { it.name }
+
+        /** The manual-journal states in which a draft can still be approved and so still post. */
+        val OPEN_DRAFT_STATUS_NAMES: List<String> =
+            listOf(ManualJournalStatus.DRAFT, ManualJournalStatus.PENDING_APPROVAL).map { it.name }
     }
 }

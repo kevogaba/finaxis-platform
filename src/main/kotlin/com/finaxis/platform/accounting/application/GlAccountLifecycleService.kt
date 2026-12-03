@@ -44,6 +44,12 @@ import java.util.UUID
  * Every entry point first reconciles the command's actor and organisation with the ambient request
  * ([AccountingControls.reconcile]); approval and deactivation refuse the system-actor sentinel; a
  * refused approval or deactivation and a deactivation without a reason are audited `DENIED`.
+ *
+ * **Deactivation is refused while anything is attached to the account** (#368): a live child, a
+ * manual-journal draft that could still post, a non-zero balance, or an approved posting rule - see
+ * [GlAccountDeactivationPolicy], which asks under the account's lock. Taking the tenant's
+ * chart-hierarchy lock first, before that lock, is what serialises a deactivation with the creation
+ * of a child beneath the account.
  */
 @Service
 class GlAccountLifecycleService(
@@ -54,6 +60,8 @@ class GlAccountLifecycleService(
     private val transitions: TransitionExecutor,
     private val auditService: AuditService,
     private val controls: AccountingControls,
+    private val hierarchyLock: ChartHierarchyLock,
+    private val deactivation: GlAccountDeactivationPolicy,
 ) {
     /** Submits a draft account for approval: the author's act alone. */
     @Transactional
@@ -124,6 +132,10 @@ class GlAccountLifecycleService(
      * There is no delete anywhere in this design: an account that has ever been referenced must
      * stay resolvable, so `INACTIVE` is the only withdrawal. Before this it was a status write on
      * [ChartOfAccountsService]; it is a transition now, so it leaves history like every other move.
+     *
+     * Refused while the account has a live child, a manual-journal draft or a balance, or is
+     * named by an approved posting rule ([GlAccountDeactivationPolicy]): withdrawing it would
+     * strand them, since nothing but a reversal posts to an inactive account.
      */
     @Transactional
     fun deactivate(command: GlAccountTransitionCommand): GlAccount {
@@ -147,13 +159,20 @@ class GlAccountLifecycleService(
         // `gl_account.deactivate_request` code to build a submit/approve pair from, and the
         // catalogue is frozen; actor identity from the transition log is how the fiscal-period
         // service satisfies the same invariant with the codes `V5` seeded.
+        //
+        // The chart's hierarchy lock, taken before the account's own: creating a child beneath this
+        // account takes the same lock, so either the child is committed when the preconditions
+        // below look (and refuses the deactivation) or it waits and finds a parent that is no
+        // longer ACTIVE. Taken after the row lock, this would invert the order every other chart
+        // writer uses (hierarchy lock, then account lock).
+        hierarchyLock.lockChartOfAccounts(command.organisationId)
         return move(
             command,
             GlAccountTransition.DEACTIVATE,
             permissionAlreadyChecked = true,
             underLock = {
                 requireDifferentActorFrom(command, attempt, GlAccountTransition.APPROVE)
-                requireNotReferencedByActiveRule(command)
+                deactivation.requireDeactivatable(command.organisationId, command.accountId)
             },
         )
     }
@@ -317,34 +336,6 @@ class GlAccountLifecycleService(
         resourceId = command.accountId,
     )
 
-    /**
-     * Refuses deactivation while the account is named by a leg of an approved (`ACTIVE`,
-     * `SUPERSEDED` or `RETIRED`) posting-rule version.
-     *
-     * Run under the account's exclusive [GlAccountStore.lockForStateChange] lock, the same lock
-     * [com.finaxis.platform.accounting.application.ledger.PostingEngine] takes in shared mode
-     * before it validates a posting's accounts, and posting-rule approval also takes before it
-     * validates a version's accounts. That serialises this check against both: a version cannot be
-     * approved to reference this account while it is being deactivated, and this account cannot be
-     * deactivated out from under a version that just became `ACTIVE`, because whichever transaction
-     * gets there first is the one the other waits for.
-     *
-     * Without the guard the resolver would keep selecting the version for any posting date its
-     * effective window still covers - including a `SUPERSEDED` or `RETIRED` one resolving a
-     * backdated posting - and every posting through it would fail at the engine's account
-     * eligibility check instead, far from the change that caused it.
-     */
-    private fun requireNotReferencedByActiveRule(command: GlAccountTransitionCommand) {
-        if (accounts.hasActivePostingRuleLegs(command.organisationId, command.accountId)) {
-            throw ConflictException(
-                code = REFERENCED_BY_ACTIVE_RULE,
-                safeDetail =
-                    "The account is used by an in-force posting rule and cannot be deactivated " +
-                        "until that rule is retired or amended.",
-            )
-        }
-    }
-
     private fun requireReason(command: GlAccountTransitionCommand) {
         if (command.reason.isNullOrBlank()) {
             throw reasonRequired()
@@ -393,7 +384,6 @@ class GlAccountLifecycleService(
         const val REASON_REQUIRED = "accounting.gl_account_reason_required"
         const val TRANSITION_NOT_ALLOWED = "accounting.gl_account_transition_not_allowed"
         const val CONCURRENT_CHANGE = "accounting.gl_account_concurrent_change"
-        const val REFERENCED_BY_ACTIVE_RULE = "accounting.gl_account_referenced_by_active_rule"
 
         /**
          * The audit action a rejection records.

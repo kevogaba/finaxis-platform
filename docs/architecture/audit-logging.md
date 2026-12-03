@@ -188,7 +188,7 @@ change to the class, to its pinning test and to this table):
 
 | Key | Holds |
 | --- | --- |
-| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId` | a UUID |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId` | a UUID |
 | `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting) |
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference |
 | `sourceModule`, `sourceReference` | the posting's source module and idempotency key: an opaque key a product module generates, never a person's text (see below) |
@@ -196,7 +196,8 @@ change to the class, to its pinning test and to this table):
 | `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason |
 | `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date |
 | `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count |
-| `reasonLength`, `narrativeLength`, `externalReferenceLength` | the length of typed text in characters, present only when the text was |
+| `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was |
+| `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`): which fields an amendment changed, never what they held (#368) |
 | `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence |
 | `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) |
 
@@ -212,6 +213,8 @@ change to the class, to its pinning test and to this table):
 | `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
 | `fiscal_period.open`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
 | `fiscal_period.close` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength`, `periodEndOverridden` |
+| `gl_account.create` (`MEDIUM`; #368) | `GL_ACCOUNT` | `accountCode`, `status`, `nameLength`, `parentAccountId` (when placed) |
+| `gl_account.update` (`HIGH` once the account has left `DRAFT`: an approved account's name is on every report and its rename has no checker; `MEDIUM` for a `DRAFT`; #368) | `GL_ACCOUNT` | `accountCode` (after the change), `status`, `amendedFromRowVersion`, `changedFields`, `nameLength` (when the name changed), `parentAccountId` (when moved) |
 | `gl_account.submit`, `.approve`, `.reject`, `.deactivate` | `GL_ACCOUNT` | `accountCode`, `status`, `reasonLength` |
 | `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
 | `posting_rule.approve` | `POSTING_RULE` (the version) | `reasonLength`, `effectiveFrom`, `postingRuleId`, `versionNumber` |

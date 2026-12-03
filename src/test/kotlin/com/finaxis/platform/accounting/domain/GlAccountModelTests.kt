@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.domain
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -93,6 +94,55 @@ class GlAccountModelTests {
         assertFalse(account(GlAccountStatus.PENDING_APPROVAL, AccountUsage.POSTABLE).isPostable)
         assertFalse(account(GlAccountStatus.INACTIVE, AccountUsage.POSTABLE).isPostable)
         assertFalse(account(GlAccountStatus.ACTIVE, AccountUsage.HEADER).isPostable)
+    }
+
+    @Test
+    fun `an amendment names exactly the fields it changed, in the vocabulary's order`() {
+        val current = account(GlAccountStatus.DRAFT, AccountUsage.POSTABLE)
+
+        assertEquals(emptyList(), current.changedFieldsTo(current), "an identical account")
+        assertEquals(
+            listOf(GlAccountField.NAME),
+            current.changedFieldsTo(current.copy(name = "Cash at bank")),
+        )
+        assertEquals(
+            listOf(GlAccountField.NAME, GlAccountField.DESCRIPTION),
+            current.changedFieldsTo(current.copy(name = "Cash at bank", description = "Till")),
+        )
+        assertEquals(
+            listOf(GlAccountField.CODE, GlAccountField.USAGE, GlAccountField.PARENT),
+            current.changedFieldsTo(
+                current.copy(
+                    code = AccountCode("1011"),
+                    usage = AccountUsage.HEADER,
+                    parentAccountId = UUID.randomUUID(),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(GlAccountField.MANUAL_POSTING, GlAccountField.CONTROL_CLASSIFICATION),
+            current.changedFieldsTo(
+                current.copy(
+                    manualPostingAllowed = true,
+                    isControlAccount = true,
+                    controlSubledgerKind = ControlSubledgerKind.SAVINGS_DEPOSITS,
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `a change of the status or the row version is not a field of the amendment`() {
+        // The amendment path never writes the status, and the version is bookkeeping: neither may
+        // appear in an audit row as something the actor changed.
+        val current = account(GlAccountStatus.DRAFT, AccountUsage.POSTABLE)
+
+        assertEquals(
+            emptyList(),
+            current.changedFieldsTo(
+                current.copy(status = GlAccountStatus.ACTIVE, rowVersion = current.rowVersion + 1),
+            ),
+        )
     }
 
     private fun account(

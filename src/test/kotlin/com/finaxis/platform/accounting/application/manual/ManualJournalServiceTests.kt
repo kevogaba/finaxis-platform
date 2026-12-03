@@ -169,7 +169,11 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
     }
 
     @Test
-    fun `an account named by several lines is looked up once`() {
+    fun `an account named by several lines is locked once, in ascending id order`() {
+        // A draft takes each account's shared lock before it names the account, in the order the
+        // posting engine takes them, so a deactivation cannot land between the account being read
+        // as postable and the draft that names it committing (#368). An unlocked read would let
+        // the draft in beside a deactivation that already looked for drafts and found none.
         val fourLines =
             listOf(
                 line(1, DEBIT_ACCOUNT, PostingSide.DEBIT, "6.00"),
@@ -180,7 +184,25 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
 
         service.create(CreateManualJournalCommand(actingAs(MAKER), content(lines = fourLines)))
 
-        assertEquals(listOf(DEBIT_ACCOUNT, CREDIT_ACCOUNT), accounts.lookups)
+        assertEquals(listOf(DEBIT_ACCOUNT, CREDIT_ACCOUNT).sorted(), accounts.locks)
+        assertTrue(accounts.lookups.isEmpty(), "no unlocked read: ${accounts.lookups}")
+    }
+
+    @Test
+    fun `an amendment locks the accounts its new lines name`() {
+        val journal = seed(rowVersion = 2)
+
+        service.amend(
+            AmendManualJournalCommand(
+                context = actingAs(MAKER),
+                journalId = journal.id,
+                expectedRowVersion = 2,
+                content = content(lines = balancedLines(debit = "25.00")),
+            ),
+        )
+
+        assertEquals(listOf(DEBIT_ACCOUNT, CREDIT_ACCOUNT).sorted(), accounts.locks)
+        assertTrue(accounts.lookups.isEmpty(), "no unlocked read: ${accounts.lookups}")
     }
 
     // ---- amend ------------------------------------------------------------------------------

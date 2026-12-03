@@ -169,3 +169,55 @@ data class GlAccount(
                 else -> NormalBalance.DEBIT
             }
 }
+
+/**
+ * The editable fields of a [GlAccount], as the audit row names them.
+ *
+ * A closed vocabulary of constants and never data, which is what lets an audit row say *which*
+ * fields an amendment changed without carrying a value: `audit_event` holds identifiers,
+ * enumerations, dates, counts and lengths only (#366), and an account's name and description are
+ * typed text.
+ */
+enum class GlAccountField {
+    /** The tenant-unique account code. */
+    CODE,
+
+    /** The display name. Typed text, so an audit row carries its length and never the name. */
+    NAME,
+
+    /** The free-text description. */
+    DESCRIPTION,
+
+    /** `HEADER` or `POSTABLE`. */
+    USAGE,
+
+    /** The place in the chart: the parent account. */
+    PARENT,
+
+    /** Whether a manual journal may name the account. */
+    MANUAL_POSTING,
+
+    /** The control-account flag and its sub-ledger kind. */
+    CONTROL_CLASSIFICATION,
+}
+
+/**
+ * The fields [other] changes relative to this account, in [GlAccountField]'s order.
+ *
+ * Only what an amendment can touch: the status and the row version are never an amendment's, and
+ * the class and the contra flag have no mutation API, so none of them is a field here.
+ */
+fun GlAccount.changedFieldsTo(other: GlAccount): List<GlAccountField> =
+    buildList {
+        if (code != other.code) add(GlAccountField.CODE)
+        if (name != other.name) add(GlAccountField.NAME)
+        if (description != other.description) add(GlAccountField.DESCRIPTION)
+        if (usage != other.usage) add(GlAccountField.USAGE)
+        if (parentAccountId != other.parentAccountId) add(GlAccountField.PARENT)
+        if (manualPostingAllowed != other.manualPostingAllowed) add(GlAccountField.MANUAL_POSTING)
+        if (isControlAccount != other.isControlAccount ||
+            controlSubledgerKind != other.controlSubledgerKind
+        ) {
+            add(GlAccountField.CONTROL_CLASSIFICATION)
+        }
+    }

@@ -783,7 +783,7 @@ alongside the actor.
 | Index | Definition | Justifying query |
 | --- | --- | --- |
 | `idx_gl_account_organisation_status` | `(organisation_id, status)` | *"List this tenant's active accounts"* — the chart screen and every posting-eligibility read |
-| `idx_gl_account_parent` | `(organisation_id, parent_account_id)` | The parent foreign key, and the recursive descent below |
+| `idx_gl_account_parent` | `(organisation_id, parent_account_id)` | The parent foreign key, the recursive descent below, and *"does this header still have a live child"* before deactivation (#368) |
 
 The chart is **listed by keyset over `account_code`**, bounded by
 `finaxis.pagination.max-page-size` — the platform-wide ceiling every other listing endpoint
@@ -820,39 +820,143 @@ There is **no delete path and no soft-delete flag.** `INACTIVE` is deactivation,
 `REVOKE DELETE ON gl_account` from the application role covers the physical guarantee (`UPDATE`
 stays: the lifecycle writes it and the engine row-locks it).
 
-**Identity is frozen; position is not.** Once an account has structure beneath it, its
-`account_code`, `account_class` and `account_usage` cannot change: every posted line was recorded
-against that code, under that class, on an account that was postable. Its **parent** deliberately
-can change, for two reasons. A posted journal line references its account, not the account's place
-in the chart, so a move reinterprets no history — reorganising a chart is ordinary work. And
-blocking it would make the cycle rule unreachable: a cycle requires descendants, so a rule that
-froze the parent of any account with children would leave `ChartHierarchyPolicy`'s cycle branch
-unable to fire for any caller.
+**Identity is frozen with use; position is frozen with approval (#368).** Once an account has
+structure beneath it, or a journal line posted to it, its `account_code`, `account_class` and
+`account_usage` cannot change: every posted line was recorded against that code, under that class,
+on an account that was postable. Its **parent** is part of what the checker approves, and it stops
+moving when the account leaves `DRAFT`: a `DRAFT` may be moved under any `ACTIVE` header, and
+nothing submitted, approved or withdrawn may be moved at all
+(`accounting.gl_account_position_frozen`, a 409).
 
-Both halves are enforced by `ChartHierarchyPolicy` (#37) against the accounts an account already
-has beneath it. That is the knowable half of *"has been used"*: the full rule also freezes identity
-once a journal line references the account, and `journal_line` is issue #40's.
+An earlier revision of this section said the opposite, and so did the code's comments: that a
+posted line references its account and not the account's place in the chart, so a move reinterprets
+no history, and that freezing the parent would leave the cycle rule unable to fire. The first half
+is true of the *line* and false of every *report*. A roll-up, a trial balance and a statement nest
+by the live `parent_account_id` chain (the hierarchy read walks the chart as it is now; there is no
+effective-dated parent, and statements are derived live), so moving an approved account silently
+re-nests the report of every period already closed and delivered. Class compatibility keeps a
+section's total constant, but the subtotal under each header is what a trial balance is read for. A
+safe move needs a checker (a transition and a permission, so a migration) and either an
+effective-dated hierarchy or an accepted restatement; none exists, and a change of structure is done
+as the rest of this section already says a change of identity is: deactivate the account and create
+its replacement beneath the new parent. That recourse for a mis-parented `ACTIVE` account is not
+free: the replacement needs a **new** code (an `INACTIVE` account keeps its own), any balance must
+first be cleared by a manual-journal transfer or by reversals (deactivation refuses a balance in
+any series), and approved posting-rule legs naming the account must be re-versioned (it refuses
+those too). An approved account's name and description still change (`requireAmendable`).
 
-**And a position change is serialised per tenant, because the cycle rule is not a row constraint.**
-Validating a re-parenting means reading the ancestry and then writing the parent, and at the
+The second half is accepted rather than argued away. A child needs an `ACTIVE` parent (below) and a
+`DRAFT` has no children, so no service path can build the cycle `ChartHierarchyPolicy` guards
+against; the check stays as defence in depth for a chart written outside the service (an import, an
+operator fix), and is exercised directly by `ChartHierarchyPolicyTests` and by nothing that goes
+through the service.
+
+Identity is frozen by `ChartHierarchyPolicy` (#37) against the accounts an account already has
+beneath it and, since `journal_line` exists, against a journal line that names it. Position is
+frozen by `ChartOfAccountsService.requireAmendable`, by the account's state.
+
+**A parent must be `ACTIVE` (#368).** A child is created, and a draft is moved, only beneath an
+`ACTIVE` header: a draft or pending header has not been reviewed and a withdrawn one is out of
+service, so neither may shape the nesting of what sits under it
+(`accounting.gl_account_parent_not_active`, judged after "only a header can be a parent"). The
+invariant that follows, *an account that is not `INACTIVE` has an `ACTIVE` parent*, needs no check
+when the child is approved, because the only three writers of a parent or of a parent's status
+refuse to break it and are serialised by the tenant's hierarchy lock: creating beneath a parent,
+moving a draft, and deactivating a header, which refuses while it has a live child. An update that
+does not move the account does not re-judge its parent, or a withdrawn control account could not
+release its class beneath a withdrawn header.
+
+**And a structure change is serialised per tenant, because the placement rules are not row
+constraints.** Validating a placement means reading the chart and then writing it, and at the
 repository's READ COMMITTED isolation those are two snapshots. Two moves can each validate against
 a chart that predates the other's write — reparent A under B while reparenting B under A — and
-both commit, because `chk_gl_account_not_own_parent` sees only the one-hop case. Issue #37 therefore
+both commit, because `chk_gl_account_not_own_parent` sees only the one-hop case; and a child can
+read its parent as `ACTIVE` while that parent's deactivation is committing. Issue #37 therefore
 takes a tenant-scoped advisory lock (`AdvisoryLockNamespace.ACCOUNTING_CHART_HIERARCHY`) before the
-read that validation depends on, and holds it for the transaction. It is keyed on the organisation
-rather than on an account, because a cycle is a property of a *pair* of moves and locking the two
-accounts a caller names would not exclude the move that closes the cycle from the other end. Chart
-edits are rare administrative operations, not the posting path, so serialising them per tenant
-costs nothing measurable — this is the one place in accounting where a coarse lock is right.
+read that validation depends on, and holds it for the transaction; since #368 deactivation takes it
+too, **before** the account's row lock, which is the order every writer of the chart uses (hierarchy
+lock, then account lock). It is keyed on the organisation rather than on an account, because a cycle
+is a property of a *pair* of moves and locking the two accounts a caller names would not exclude the
+move that closes the cycle from the other end. Chart edits are rare administrative operations, not
+the posting path, so serialising them per tenant costs nothing measurable — this is the one place in
+accounting where a coarse lock is right.
+
+### Deactivation has preconditions, and they are read under the account's lock (#368)
+
+`INACTIVE` is terminal and nothing posts to an inactive account except a reversal (#357), so
+deactivating an account that still has something attached strands it. `GlAccountLifecycleService`
+therefore refuses, with a named 409 each and in this order (`GlAccountDeactivationPolicy`):
+
+| Refusal | Code | What it asks | Served by |
+| --- | --- | --- | --- |
+| Named by a leg of an approved rule version (`ACTIVE`, `SUPERSEDED`, `RETIRED`) | `accounting.gl_account_referenced_by_active_rule` | `GlAccountStore.hasActivePostingRuleLegs` | `idx_posting_rule_leg_account` |
+| A child that is not `INACTIVE`: a `DRAFT`, `PENDING_APPROVAL` or `ACTIVE` one | `accounting.gl_account_has_children` | `hasLiveChildren` | `idx_gl_account_parent` |
+| A manual-journal draft in `DRAFT` or `PENDING_APPROVAL` with a line on it | `accounting.gl_account_has_open_drafts` | `hasOpenManualJournalLines` | `idx_manual_journal_line_account` |
+| A balance in any `(branch, currency)` series: an open position | `accounting.gl_account_has_open_position` | `LedgerPositionQuery.openSeriesAsOf`, asked last | the checkpoint and bounded delta of `gl_account_daily_balance` |
+
+**An open position is any `(branch, currency)` series of the account having a closing signed
+functional balance other than zero, over every posting date: per series, never the account's net.**
+Deactivation is irreversible, and an account withdrawn with `+x` at one branch and `-x` at another
+totals zero while every branch-scoped trial balance (`idx_journal_line_branch_account_date`) still
+shows a balance on it, which only reversing the journals that left it can clear. A debit and a
+credit balance both count, and the refusal names how many series are open and never an amount.
+
+A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head office)
+and the **functional** currency, which `V14` says is never the transaction currency. A tenant has
+one functional currency, frozen once it posts, and the engine refuses a line outside it (#122 is
+deferred), so today an account has one series per branch, and a second currency in the same branch
+would be a second series. What no bounded read can see is an offset *within* one functional series
+between lines of different transaction currencies: the projection does not carry that dimension and
+the engine cannot post such lines, so it is outside this rule until #122 gives the projection one.
+
+It is read like a reconciliation's balance, bounded and tenant-scoped, but per series: the projected
+series are enumerated (`seriesOf`), each takes its latest trusted checkpoint, and the journal lines
+recorded after the checkpoint are grouped by the same `(branch, functional currency)` key
+(`signedMovementBySeries`), so a series projected at `+x` and moved by `-x` since is zero and not
+two. It costs the days a posting can be backdated by and not the account's whole history. An account
+whose journals were reversed, or that nets to zero within every series, keeps its lines and is
+withdrawable.
+
+**The locks.** Deactivation takes the tenant's hierarchy lock, then the account's `FOR UPDATE`, and
+reads every precondition after it is granted. The posting engine takes the same account `FOR SHARE`
+before it writes a line, so no posting can land between the balance being read and the deactivation
+committing; one already in flight is waited for, and its lines are seen. A manual journal draft
+takes each account it names `FOR SHARE`, in ascending id order as the engine does, when it is
+created or amended, so a draft either lands before the deactivation looks, and is refused for, or
+waits for the deactivation and is refused as naming an inactive account. The balance read itself
+takes no lock: a second lock on the posting chain would add nothing the account's own lock does not
+already give. Draft posting-rule versions are not a precondition: approving one re-reads its
+accounts under the same shared lock and refuses an inactive one, and a draft version can be
+cancelled.
+
+**It does not contradict #357.** A reversal may still name an account deactivated since, so an
+account withdrawn with unreversed journals whose series each net to zero can have one of them
+reversed onto it afterwards: the position that reopens is the correction's, and the account stays
+inactive.
+
+### Chart create and update are audited (#368)
+
+`gl_account.create` and `gl_account.update` each write one `audit_event` row in the transaction of
+the write, so a refused or rolled-back change leaves none. Creation records the account's code, its
+status (`DRAFT`), the length of its name and, when it has one, its parent. An update records the
+code after the change, the status, the row version it started from and `changedFields`, a list from
+a closed vocabulary (`CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`,
+`CONTROL_CLASSIFICATION`); a name change adds the new name's length, a move its new parent. An
+update of an account that has left `DRAFT` is `HIGH` (an approved account's name is on every report
+and a rename has no checker), of a `DRAFT` `MEDIUM`. **No row carries a name or a description**:
+both are typed text, and `audit_event` keeps its rows for at least seven years and shows them to
+every `audit.view` holder (#366, [audit logging](../architecture/audit-logging.md)). The consequence
+is stated rather than hidden: an audit row proves who renamed which account, when and how long the
+new name is, and not what it was called before; the previous text is not retained anywhere.
 
 ### The GL-account lifecycle is two-actor at both ends, and an amendment is not a third way
 
 `gl_account` has `submit`/`approve` codes where the fiscal period has none, so the maker-checker
 control here is the conventional pair: approval requires `gl_account.approve` and an actor who is
-not the account's **most recent** submitter, resolved from `gl_account_transition_log`. Most recent,
-not the creator: an account submitted, rejected, corrected by someone else and resubmitted has a
-different maker from its creator, and reading `gl_account.created_by` would let the resubmitter
-approve their own submission.
+neither the account's **author** (`gl_account.created_by`) nor its **most recent** submitter,
+resolved from `gl_account_transition_log`, and a recorded submission. Both, since #364: a `DRAFT` is
+amended and submitted by its author alone, so the content a checker reviews was written by one
+person, and only someone who wrote none of it may approve.
 
 Two consequences of that shape are recorded here because neither is obvious and both were wrong in
 an earlier revision.
@@ -873,8 +977,9 @@ approved would no longer be what the ledger has. A maker could do the same to th
 while it sat in `PENDING_APPROVAL`, so the checker would approve a record that had changed
 underneath them. So amendment is bounded by state: everything in `DRAFT`, nothing in
 `PENDING_APPROVAL` or `INACTIVE`, and in `ACTIVE` only the name and description — neither of which
-changes what posts to the account or where it rolls up. A structural change to a live account is
-`DEACTIVATE` plus a replacement, which is also what keeps history readable.
+changes what posts to the account or where it rolls up. A structural change to a live account, its
+position in the chart included (#368), is `DEACTIVATE` plus a replacement, which is also what keeps
+history readable.
 
 **Both actor-identity lookups run under the account's row lock.** They read the transition log, not
 the account row, so they look independent of any lock — the trap. Resolved before the lock, an

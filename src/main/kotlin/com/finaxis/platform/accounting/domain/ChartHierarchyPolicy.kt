@@ -15,8 +15,13 @@ import java.util.UUID
  * an account that is its own parent are all rejected by `V6` — the first three by
  * `fk_gl_account_parent_same_organisation`, the last by `chk_gl_account_not_own_parent`. This class
  * rejects them *earlier*, with a stable error code instead of a constraint-violation stack trace,
- * and adds the two rules a row-local constraint cannot express: a cycle longer than one hop, and a
- * depth bound.
+ * and adds the rules a row-local constraint cannot express: a cycle longer than one hop, a depth
+ * bound, and that a parent is `ACTIVE` (#368).
+ *
+ * **Where an account may sit is decided here; whether it may move is not.** An account's position
+ * is frozen when it leaves `DRAFT` - `ChartOfAccountsService.requireAmendable` refuses the move
+ * with [POSITION_FROZEN] - so these rules judge a *new* account or a *draft*, and never an approved
+ * account that is being reorganised. See [requireStructurallyMutable] for why.
  */
 object ChartHierarchyPolicy {
     /**
@@ -46,7 +51,16 @@ object ChartHierarchyPolicy {
     const val IMMUTABLE = "accounting.gl_account_structurally_immutable"
 
     /**
-     * Validates a proposed parent for [child].
+     * A child was placed under a parent that is not `ACTIVE`: a draft or pending header has not
+     * been approved, and a deactivated one is out of service, so neither may shape the chart.
+     */
+    const val PARENT_NOT_ACTIVE = "accounting.gl_account_parent_not_active"
+
+    /** An account that has left `DRAFT` was asked to change its place in the chart. */
+    const val POSITION_FROZEN = "accounting.gl_account_position_frozen"
+
+    /**
+     * Validates a proposed parent for [child], for a creation or for the move of a `DRAFT`.
      *
      * [ancestorsOfParent] must be the parent's own ancestor chain, nearest first, as
      * `GlAccountStore.ancestorsOf` returns it. Passing an incomplete chain weakens the cycle check
@@ -79,6 +93,15 @@ object ChartHierarchyPolicy {
                     INVALID_PARENT to "Only a header account can be a parent."
                 }
 
+                // After "is it a header" because that is the more basic question, and before the
+                // chart-shape rules because a parent that is not in service has no shape to judge.
+                // An account that is not INACTIVE therefore always has an ACTIVE parent, which is
+                // what lets the child's own approval skip the check (see the ERD).
+                parent.status != GlAccountStatus.ACTIVE -> {
+                    PARENT_NOT_ACTIVE to
+                        "A parent account must be ACTIVE; ${parent.code} is ${parent.status}."
+                }
+
                 parent.accountClass != child.accountClass -> {
                     CLASS_MISMATCH to
                         "A child account must have the same account class as its parent."
@@ -109,24 +132,24 @@ object ChartHierarchyPolicy {
     /**
      * Rejects a change to an account's **identity** once it has structure beneath it.
      *
-     * Identity here is the `code`, `accountClass` and `usage` triple, and the reason those three
-     * and not the parent is worth stating, because an earlier revision included the parent and the
-     * consequence was subtle. A cycle can only exist if the account has descendants, so blocking
-     * every re-parenting of an account with children made [requireAssignableParent]'s cycle branch
-     * **unreachable** — a guard that could never fire, which is the failure this codebase has been
-     * burned by before. It also forbade something legitimate: reorganising a chart moves subtrees,
-     * and a posted journal line references its account, not the account's position, so a move
-     * reinterprets no history. Re-parenting is therefore governed by [requireAssignableParent]'s
-     * cycle, depth, class and header rules instead.
+     * Identity here is the `code`, `accountClass` and `usage` triple: every posted line was
+     * recorded against that code, under that class, on an account that was postable, so changing
+     * any of the three reinterprets history.
      *
-     * A code, class or usage change does reinterpret history: every posted line was recorded
-     * against that code, under that class, on an account that was postable.
+     * The parent is deliberately not part of it, and the reason has changed since an earlier
+     * revision. That revision argued that a move reinterprets no history, because a posted line
+     * references its account and not its place in the chart, and that blocking a move of an account
+     * with children would make [requireAssignableParent]'s cycle branch unreachable. The first half
+     * is true of a *line* and false of every *report*: a roll-up nests by the live parent chain, so
+     * moving an approved account re-nests the report of periods already closed. Position is
+     * therefore frozen by the account's **state**, once it leaves `DRAFT` ([POSITION_FROZEN], in
+     * `ChartOfAccountsService.requireAmendable`), and not by whether it has children. The second
+     * half is accepted: a `DRAFT` has no children, because a child needs an `ACTIVE` parent, so no
+     * service path reaches the cycle branch and it stands as defence in depth for a chart written
+     * outside the service (an import, an operator fix), where the schema catches only one hop.
      *
-     * [hasChildren] is the half of *"has been used"* that is knowable before issue #40 creates
-     * `journal_line`. It is not the whole rule and this KDoc says so rather than implying an
-     * account with no children is safe to re-key: once a journal line references one, its code and
-     * class are frozen, and #40 is where that predicate becomes answerable. Enforcing the knowable
-     * half now is worth more than enforcing nothing, and less than the rule will eventually be.
+     * [hasChildren] is *"has been used"*: a child beneath the account or, as
+     * `ChartOfAccountsService` passes it, a journal line posted to it too.
      */
     fun requireStructurallyMutable(
         current: GlAccount,
