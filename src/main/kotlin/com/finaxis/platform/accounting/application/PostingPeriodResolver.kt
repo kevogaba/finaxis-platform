@@ -94,20 +94,23 @@ class PostingPeriodResolver(
     }
 
     /**
-     * Resolves the accounting dates only: no lock, no period lookup, no permission gate.
+     * Resolves the accounting dates only: no lock, no period lookup, no permission gate, and no
+     * open-day gate.
      *
      * Pure with respect to everything but the business-date read: given the same business date and
      * the same caller-supplied dates, it always answers the same [AccountingDates]. That is what
-     * lets the posting engine compute the idempotency fingerprint, and attempt the claim, before
-     * anything about the period's current state is consulted - a faithful retry must not fail here
-     * merely because the period has since closed.
+     * lets the posting engine attempt the claim before anything about the period's or the day's
+     * current state is consulted - a faithful retry must not fail here merely because the period
+     * has since closed or close-of-business has since started (#357). The dates it answers are the
+     * ones a *new* posting records; the idempotency fingerprint is of the caller's asserted dates,
+     * not of these, so a retry on a later day still matches.
      */
     fun resolveDates(
         organisationId: UUID,
         dates: PostingDateRequest,
     ): AccountingDates {
         val businessDate = requireBusinessDate(organisationId)
-        return PostingDatePolicy.resolve(dates, businessDate, clock.instant())
+        return PostingDatePolicy.derive(dates, businessDate, clock.instant())
     }
 
     /**
@@ -241,8 +244,10 @@ class PostingPeriodResolver(
      * The window this closes is the one ADR 0026 was written for. `PostingEngine.post` pins the
      * transaction's snapshot at its second statement and resolves the dates from a plain read of
      * `business_date`; a `startCob` committing after that pin is invisible to every later plain
-     * read, so the gate `PostingDatePolicy` applies before the claim can only ever re-confirm what
-     * the snapshot already said. Measured on the pinned PostgreSQL, a current-dated journal
+     * read, so a gate decided from that read could only ever re-confirm what the snapshot already
+     * said. This is now the only place the open-day gate is applied at all: deriving the dates
+     * before the claim no longer applies it, so a replay is answered while the day is closing
+     * (#357). Measured on the pinned PostgreSQL, a current-dated journal
      * committed into a day whose close-of-business had already started.
      *
      * A locking read is the whole repair, and it repairs by *failing*: above `READ COMMITTED` a row

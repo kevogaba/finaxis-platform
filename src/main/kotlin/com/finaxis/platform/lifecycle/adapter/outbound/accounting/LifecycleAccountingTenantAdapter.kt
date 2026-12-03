@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.accounting
 
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.lifecycle.application.BranchPostingLock
 import com.finaxis.platform.lifecycle.application.FoundationLifecycleReader
 import com.finaxis.platform.lifecycle.application.OrganisationBootstrapStore
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
@@ -19,6 +20,7 @@ import java.util.UUID
 class LifecycleAccountingTenantAdapter(
     private val lifecycleReader: FoundationLifecycleReader,
     private val bootstrapStore: OrganisationBootstrapStore,
+    private val branchLock: BranchPostingLock,
 ) : AccountingTenantLookup {
     override fun isOrganisationPostable(organisationId: UUID): Boolean =
         lifecycleReader.findOrganisation(organisationId)?.state == OrganisationLifecycleState.ACTIVE
@@ -28,6 +30,16 @@ class LifecycleAccountingTenantAdapter(
         branchId: UUID,
     ): Boolean =
         lifecycleReader.findBranch(organisationId, branchId)?.state == BranchLifecycleState.ACTIVE
+
+    /**
+     * The locking read accounting decides a branch's postability from, collapsed to the same
+     * boolean as [isBranchPostable]. A second port method rather than a flag, for the reason
+     * [functionalCurrencyForPosting] gives.
+     */
+    override fun isBranchPostableForPosting(
+        organisationId: UUID,
+        branchId: UUID,
+    ): Boolean = branchLock.lockBranchState(organisationId, branchId) == BranchLifecycleState.ACTIVE
 
     /**
      * Existence within the tenant, whatever the branch's state.

@@ -21,6 +21,26 @@ interface AccountingTenantLookup {
     ): Boolean
 
     /**
+     * The same answer as [isBranchPostable], read under a shared lock on the branch row, for the
+     * one caller that commits a journal into the branch: `PostingEngine.postNew` (#357).
+     *
+     * A locking read for the reason [functionalCurrencyForPosting] is one. The posting path runs
+     * at `SERIALIZABLE`, so a plain read answers from the snapshot the posting pinned at its first
+     * statement, and a suspension or closure committed after that pin is invisible to it - one
+     * rw-dependency edge, no cycle, nothing for SSI to abort - and the journal commits into a
+     * branch that was no longer postable when it committed. A read that locks either answers from
+     * a row this transaction holds, and makes a later suspension wait for the posting, or fails
+     * with a serialization error when the row changed after the snapshot, and the retry reads the
+     * new state. This is the fifth real-time gate of ADR 0026.
+     *
+     * Requires an active transaction; the lock is held to its end. A replay never takes it.
+     */
+    fun isBranchPostableForPosting(
+        organisationId: UUID,
+        branchId: UUID,
+    ): Boolean
+
+    /**
      * Returns whether [branchId] is a branch of [organisationId] at all, whatever its state.
      *
      * Existence, deliberately not postability. Reconciliation is historical: a branch closed last

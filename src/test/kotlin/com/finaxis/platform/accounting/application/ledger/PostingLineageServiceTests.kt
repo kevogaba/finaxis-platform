@@ -660,6 +660,14 @@ private class RecordingJournalReadStore : JournalReadStore {
         return store.findPostingRequest(organisationId, postingRequestId)
     }
 
+    override fun findReplacementOf(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): PostingRequestView? {
+        reads += StoreRead("findReplacementOf", organisationId)
+        return store.findReplacementOf(organisationId, postingRequestId)
+    }
+
     override fun findPostingRequestBySource(
         organisationId: UUID,
         sourceModule: String,

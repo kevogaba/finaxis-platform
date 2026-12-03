@@ -194,6 +194,11 @@ internal class FakePostableTenants(
         branchId: UUID,
     ) = true
 
+    override fun isBranchPostableForPosting(
+        organisationId: UUID,
+        branchId: UUID,
+    ) = true
+
     override fun branchBelongsTo(
         organisationId: UUID,
         branchId: UUID,

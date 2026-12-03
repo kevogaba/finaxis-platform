@@ -344,6 +344,22 @@ class JooqJournalStore(
             .fetchOne()
             ?.let(::toRequestView)
 
+    /**
+     * Served by `uq_posting_request_corrects`, which is also what makes the answer at most one row.
+     * Plain, not locking: the engine asks before its claim, and the claim's own insert into that
+     * unique index is what decides a race the read could not see.
+     */
+    override fun findReplacementOf(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): PostingRequestView? =
+        dsl
+            .selectFrom(POSTING_REQUEST)
+            .where(POSTING_REQUEST.ORGANISATION_ID.eq(organisationId))
+            .and(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID.eq(postingRequestId))
+            .fetchOne()
+            ?.let(::toRequestView)
+
     override fun findPostingRequestBySource(
         organisationId: UUID,
         sourceModule: String,

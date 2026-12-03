@@ -16,8 +16,11 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -40,6 +43,7 @@ class LifecycleAccountingAdapterIntegrationTests(
     private val businessDateService: BusinessDateService,
     private val businessDateLookup: AccountingBusinessDateLookup,
     private val tenantLookup: AccountingTenantLookup,
+    private val transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
@@ -93,6 +97,42 @@ class LifecycleAccountingAdapterIntegrationTests(
         val organisationId = fixture.createActiveOrganisation("accounting-branch", ACTOR_ID)
 
         assertFalse(tenantLookup.isBranchPostable(organisationId, uuidV7()))
+    }
+
+    @Test
+    fun `the locking branch read answers as the plain one does, and only inside a transaction`() {
+        // #357: the posting path decides branch postability from a FOR SHARE read. It must agree
+        // with the plain read on every state, be tenant-scoped, and refuse to run outside a
+        // transaction, where the lock would be released by the statement that took it.
+        val organisationId = fixture.createActiveOrganisation("accounting-branch-lock", ACTOR_ID)
+        val elsewhere = fixture.createActiveOrganisation("accounting-branch-lock-other", ACTOR_ID)
+        val branchId =
+            requireNotNull(
+                dsl
+                    .select(BRANCH.ID)
+                    .from(BRANCH)
+                    .where(BRANCH.ORGANISATION_ID.eq(organisationId))
+                    .and(BRANCH.BRANCH_CODE.eq("HEAD_OFFICE"))
+                    .fetchOne(BRANCH.ID),
+            )
+        val transactions = TransactionTemplate(transactionManager)
+        val lockedRead = { organisation: UUID ->
+            transactions.execute { tenantLookup.isBranchPostableForPosting(organisation, branchId) }
+        }
+
+        assertEquals(true, lockedRead(organisationId))
+        assertEquals(false, lockedRead(elsewhere), "another tenant's branch is never postable")
+
+        dsl
+            .update(BRANCH)
+            .set(BRANCH.STATUS, BranchLifecycleState.SUSPENDED.name)
+            .where(BRANCH.ID.eq(branchId))
+            .execute()
+        assertEquals(false, lockedRead(organisationId))
+
+        assertFailsWith<IllegalStateException> {
+            tenantLookup.isBranchPostableForPosting(organisationId, branchId)
+        }
     }
 
     /**

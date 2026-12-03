@@ -56,6 +56,28 @@ class GlAccountPostingPolicyTests {
     }
 
     @Test
+    fun `a reversal may take back lines from an account deactivated since`() {
+        // #357: a reversal mirrors lines that already exist, so INACTIVE is admitted for it alone.
+        GlAccountPostingPolicy.requireReversible(account())
+        GlAccountPostingPolicy.requireReversible(account().copy(status = GlAccountStatus.INACTIVE))
+    }
+
+    @Test
+    fun `a reversal still refuses a header account and one that was never approved`() {
+        listOf(
+            account().copy(usage = AccountUsage.HEADER),
+            account().copy(status = GlAccountStatus.DRAFT),
+            account().copy(status = GlAccountStatus.PENDING_APPROVAL),
+        ).forEach { candidate ->
+            val failure =
+                assertFailsWith<InvalidOperationException>("$candidate must not be reversible") {
+                    GlAccountPostingPolicy.requireReversible(candidate)
+                }
+            assertEquals(PostingErrorCodes.ACCOUNT_NOT_POSTABLE, failure.code)
+        }
+    }
+
+    @Test
     fun `a manual entry needs the account to have opted in`() {
         // manual_posting_allowed defaults to false in the schema, so this is the ordinary case for
         // an account fed by a posting rule or a subsidiary ledger rather than an unusual one.

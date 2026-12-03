@@ -22,9 +22,26 @@ interface PostingService {
     fun post(command: PostFinancialFactsCommand): PostingReceipt
 
     /**
-     * Reverses a posted journal entry by writing a compensating entry. Posted financial history is
-     * never updated or deleted; reversal is the only legal correction path, per
+     * Reverses a posted journal entry by writing a compensating entry, in a `SERIALIZABLE`
+     * transaction this call opens. Posted financial history is never updated or deleted; reversal
+     * is the only legal correction path, per
      * `docs/adr/0020-immutable-ledger-and-reversal-only-correction.md`.
+     *
+     * The accountant's entry: there is no business mutation to commit with, so it owns its
+     * transaction and refuses to run inside one. A product module reversing its own posting uses
+     * [reverseInTransaction] instead.
      */
     fun reverse(command: ReversePostingCommand): PostingReceipt
+
+    /**
+     * The same reversal, joining the caller's transaction - the reversal's counterpart of [post].
+     *
+     * For a product module whose own position must move with the reversal (`INV-12`): it runs
+     * inside the `PostingTransactions.execute` block that also holds the product's mutation, so the
+     * two commit or roll back together, and a serialization failure re-runs both (#357).
+     * `MANDATORY`, like [post]: called with no transaction open it is refused rather than wrapped
+     * in a transaction of its own. Every control of [reverse] applies unchanged - permission,
+     * reason, separation of duties, branch, date order.
+     */
+    fun reverseInTransaction(command: ReversePostingCommand): PostingReceipt
 }

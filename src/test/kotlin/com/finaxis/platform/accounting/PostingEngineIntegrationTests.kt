@@ -29,7 +29,7 @@ import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
-import com.finaxis.platform.accounting.support.AtomicityProbe
+import com.finaxis.platform.accounting.support.FakeProductSubledger
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
 import com.finaxis.platform.accounting.support.PostingTenantFixture
@@ -41,7 +41,6 @@ import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
-import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
@@ -54,7 +53,6 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.Clock
-import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -112,6 +110,8 @@ class PostingEngineIntegrationTests(
         PostingTenantFixture(dsl, organisationProvisioningService, engine, ACTOR)
 
     private val schema = JournalSchemaFixture(dsl)
+
+    private val subledger = FakeProductSubledger(dsl)
 
     @Test
     fun `a balanced posting is written once, invisibly until commit, with a gapless number`() {
@@ -218,12 +218,12 @@ class PostingEngineIntegrationTests(
         // so its position is stood in for by a reference_sequence row the "product" increments in
         // the same transaction as the posting. A failure after both leaves neither.
         val tenant = posting.provisionTenant("engine-subledger")
-        seedFakeSubledger(tenant)
+        subledger.seed(tenant.organisationId)
         val harness =
             FinancialTransactionAtomicityFixture(
                 dsl,
                 transactionManager,
-                ledgerProbes(tenant) + fakeSubledgerPosition(tenant),
+                ledgerProbes(tenant) + subledger.probe(tenant.organisationId),
                 TransactionDefinition.ISOLATION_SERIALIZABLE,
             )
         val before = harness.snapshot()
@@ -231,7 +231,7 @@ class PostingEngineIntegrationTests(
         harness.assertRollsBackAtomically(IllegalStateException::class) {
             posting.inContext(tenant) {
                 posting.post(tenant)
-                moveFakeSubledger(tenant)
+                subledger.move(tenant.organisationId)
                 error("simulated failure after the sub-ledger and the journal were both written")
             }
         }
@@ -245,12 +245,12 @@ class PostingEngineIntegrationTests(
                     "journal_entry" to 1L,
                     "journal_line" to 2L,
                     "reference_sequence[JOURNAL]" to 1L,
-                    "reference_sequence[TEST_SUBLEDGER]" to 1L,
+                    FakeProductSubledger.PROBE_NAME to 1L,
                 ),
         ) {
             posting.inContext(tenant) {
                 posting.post(tenant, reference = "dep-ok")
-                moveFakeSubledger(tenant)
+                subledger.move(tenant.organisationId)
             }
         }
     }
@@ -320,7 +320,11 @@ class PostingEngineIntegrationTests(
                     posting.post(tenant, reference = "dep-7")
                 }
             }
-        assertEquals(first, replay, "a retry returns the receipt of the journal already posted")
+        assertEquals(
+            first.copy(replayed = true),
+            replay,
+            "a retry returns the receipt of the journal already posted, marked replayed",
+        )
         assertEquals(after, harness.snapshot(), "a retry writes nothing and burns no number")
 
         // The same reference for a different request.
@@ -507,38 +511,6 @@ class PostingEngineIntegrationTests(
             .execute()
     }
 
-    private fun seedFakeSubledger(tenant: Tenant) {
-        val now = OffsetDateTime.now()
-        dsl
-            .insertInto(REFERENCE_SEQUENCE)
-            .set(REFERENCE_SEQUENCE.ORGANISATION_ID, tenant.organisationId)
-            .set(REFERENCE_SEQUENCE.SEQUENCE_CODE, FAKE_SUBLEDGER_CODE)
-            .set(REFERENCE_SEQUENCE.NEXT_VALUE, 1L)
-            .set(REFERENCE_SEQUENCE.CREATED_AT, now)
-            .set(REFERENCE_SEQUENCE.UPDATED_AT, now)
-            .execute()
-    }
-
-    /** The "product module" moving its position in the same transaction as the posting. */
-    private fun moveFakeSubledger(tenant: Tenant) {
-        dsl
-            .update(REFERENCE_SEQUENCE)
-            .set(REFERENCE_SEQUENCE.NEXT_VALUE, REFERENCE_SEQUENCE.NEXT_VALUE.plus(1))
-            .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(tenant.organisationId))
-            .and(REFERENCE_SEQUENCE.SEQUENCE_CODE.eq(FAKE_SUBLEDGER_CODE))
-            .execute()
-    }
-
-    private fun fakeSubledgerPosition(tenant: Tenant) =
-        AtomicityProbe("reference_sequence[$FAKE_SUBLEDGER_CODE]") { dsl ->
-            dsl
-                .select(REFERENCE_SEQUENCE.NEXT_VALUE)
-                .from(REFERENCE_SEQUENCE)
-                .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(tenant.organisationId))
-                .and(REFERENCE_SEQUENCE.SEQUENCE_CODE.eq(FAKE_SUBLEDGER_CODE))
-                .fetchOne(REFERENCE_SEQUENCE.NEXT_VALUE) ?: 0L
-        }
-
     /**
      * Writes the lines [corrupt] returns instead of the ones the engine prepared, standing in for a
      * defect between the engine's in-memory set and what reaches `journal_line`.
@@ -597,7 +569,6 @@ class PostingEngineIntegrationTests(
     private companion object {
         /** The `V3` bootstrap administrator; `audit_event.actor_user_id` is a real foreign key. */
         val ACTOR: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
-        const val FAKE_SUBLEDGER_CODE = "TEST_SUBLEDGER"
 
         @Suppress("unused")
         val UNUSED_TABLES = listOf(JOURNAL_ENTRY, JOURNAL_LINE)

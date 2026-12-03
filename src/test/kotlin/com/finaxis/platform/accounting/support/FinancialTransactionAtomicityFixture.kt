@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.support
 
+import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import org.jooq.DSLContext
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
@@ -12,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -142,6 +144,41 @@ class FinancialTransactionAtomicityFixture(
             )
         }
         outcome.getOrThrow()
+    }
+
+    /**
+     * Runs [operation] twice, as a client that lost the first response would, and asserts the
+     * second attempt had no durable effect at all: every probe moves by [expectedDeltas] across the
+     * first attempt and by nothing across the second.
+     *
+     * The duplicate-request half of the atomicity gate, and the scenario every product module's
+     * suite inherits by registering its own sub-ledger probe here (issue #357). `INV-7` makes the
+     * general ledger exactly-once by itself: the claim on the source reference turns the retry into
+     * a replay. The product's own mutation is the half accounting cannot see, and it runs again on
+     * every retry unless the product makes it conditional - on its own durable source reference,
+     * or on [PostingReceipt.replayed]. A product that does neither moves its position twice for one
+     * journal, and this assertion is what reports it, as a probe that moved on the second attempt.
+     *
+     * [operation] owns its transaction - it enters through `PostingTransactions.execute`, as a
+     * product does - so each attempt is checked by [assertLeavesNoTrace]. The receipts are asserted
+     * too: the first is fresh, the second is the same receipt marked replayed. Returns both.
+     */
+    fun assertDuplicateAppliesOnce(
+        expectedDeltas: Map<String, Long>,
+        operation: () -> PostingReceipt,
+    ): Pair<PostingReceipt, PostingReceipt> {
+        lateinit var first: PostingReceipt
+        assertLeavesNoTrace(expectedDeltas) { first = operation() }
+        lateinit var second: PostingReceipt
+        assertLeavesNoTrace(emptyMap()) { second = operation() }
+        assertFalse(first.replayed, "the first attempt recorded a journal and is not a replay")
+        assertTrue(second.replayed, "the retry must say it replayed, or a product cannot tell")
+        assertEquals(
+            first.copy(replayed = true),
+            second,
+            "the retry must return the original journal's receipt, marked replayed",
+        )
+        return first to second
     }
 
     /**

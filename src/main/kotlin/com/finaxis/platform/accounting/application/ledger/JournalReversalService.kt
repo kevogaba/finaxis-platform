@@ -23,6 +23,7 @@ import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -41,7 +42,12 @@ import java.util.UUID
  * ambient one; the `CRITICAL` permission; a mandatory, bounded reason; the per-journal
  * serialisation lock; the original exists, is not itself a reversal and is not already reversed -
  * all decided **under** that lock; the caller is operating in the branch the original was booked
- * to; and separation of duties against the actor who posted the original.
+ * to; separation of duties against the actor who posted the original; and a posting date no
+ * earlier than the original's (#357). A reversal may name an account deactivated since the
+ * original was posted - the engine holds a `REVERSAL` to
+ * [com.finaxis.platform.accounting.application.GlAccountPostingPolicy.requireReversible] rather
+ * than to `requirePostable` - because otherwise deactivating an account would make every error
+ * booked to it uncorrectable.
  *
  * **The context is reconciled first, before the permission check and before any journal is read.**
  * [PostingService] is a cross-module port and its command context is not a trust boundary, so a
@@ -105,6 +111,7 @@ class JournalReversalService(
         locks.lockForReversal(organisationId, command.originalJournalEntryId)
         val original = requireReversible(organisationId, command)
         requireDifferentActorFromThePoster(original, command)
+        requireNotDatedBeforeOriginal(original, command.dates.postingDate)
         val reversalContext = reversalContextFor(command.context, ambient, original)
 
         val lines = journals.findJournalLines(organisationId, original.id)
@@ -119,7 +126,13 @@ class JournalReversalService(
                     narrative = command.reason,
                     reversesJournalEntryId = original.id,
                 ),
-            ) { ResolvedLegs(lines.map(::mirror), postingRuleVersionId = null) }
+            ) { dates ->
+                // The resolved date, for the one case the check above cannot see: an omitted date
+                // defaults to the business date, which never precedes a journal already posted -
+                // so this cannot fire, and says so rather than trusting it.
+                requireNotDatedBeforeOriginal(original, dates.postingDate)
+                ResolvedLegs(lines.map(::mirror), postingRuleVersionId = null)
+            }
 
         recordAudit(command, reversalContext, original.id, receipt)
         return receipt
@@ -234,6 +247,28 @@ class JournalReversalService(
         }
     }
 
+    /**
+     * A reversal is never dated before the journal it reverses (#357).
+     *
+     * On every day between the two dates the ledger would hold the correction without the error it
+     * corrects: an as-of balance, a trial balance and the daily projection would all show the
+     * account moved the wrong way on days nothing had happened yet. The same date is allowed - a
+     * same-day reversal is the ordinary one. Checked here, before the engine, for an explicit date,
+     * so the refusal precedes the break-glass gate a backdated date also meets and leaves no
+     * break-glass audit row behind; checked again on the resolved date inside the leg provider.
+     */
+    private fun requireNotDatedBeforeOriginal(
+        original: JournalEntryView,
+        postingDate: LocalDate?,
+    ) {
+        if (postingDate != null && postingDate.isBefore(original.postingDate)) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.REVERSAL_DATE_BEFORE_ORIGINAL,
+                safeDetail = "A reversal cannot be dated before the journal it reverses.",
+            )
+        }
+    }
+
     private fun requireDifferentActorFromThePoster(
         original: JournalEntryView,
         command: ReversePostingCommand,
@@ -315,7 +350,7 @@ class JournalReversalService(
 
         const val RESOURCE_TYPE_JOURNAL_ENTRY = "JOURNAL_ENTRY"
         const val REVERSAL_EVENT = "JOURNAL_REVERSAL"
-        const val REVERSAL_SOURCE_MODULE = "accounting"
+        const val REVERSAL_SOURCE_MODULE = AccountingSourceReference.ACCOUNTING_MODULE
         const val REVERSAL_SOURCE_TYPE = "JOURNAL_REVERSAL"
 
         /**

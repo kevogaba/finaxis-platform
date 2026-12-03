@@ -30,6 +30,7 @@ import com.finaxis.platform.lifecycle.application.BranchAssignmentType
 import com.finaxis.platform.lifecycle.application.BranchAssignmentWrite
 import com.finaxis.platform.lifecycle.application.BranchLifecycleSnapshot
 import com.finaxis.platform.lifecycle.application.BranchLifecycleStore
+import com.finaxis.platform.lifecycle.application.BranchPostingLock
 import com.finaxis.platform.lifecycle.application.BranchTimezoneDefaults
 import com.finaxis.platform.lifecycle.application.CreateBranchCommand
 import com.finaxis.platform.lifecycle.application.CreateOrganisationDraftCommand
@@ -530,7 +531,8 @@ class JooqOrganisationBranchProvisioningStore(
 class JooqOrganisationBootstrapStore(
     private val dsl: DSLContext,
     private val clock: Clock,
-) : OrganisationBootstrapStore {
+) : OrganisationBootstrapStore,
+    BranchPostingLock {
     override fun ensureBusinessDate(
         organisationId: UUID,
         date: LocalDate,
@@ -593,6 +595,26 @@ class JooqOrganisationBootstrapStore(
             .where(ORGANISATION.ID.eq(organisationId))
             .forShare()
             .fetchOne(ORGANISATION.BASE_CURRENCY_CODE)
+    }
+
+    /**
+     * `FOR SHARE` on the one branch row, tenant-scoped, asserted inside a transaction for the
+     * reason [lockBaseCurrencyCode] gives. Above `READ COMMITTED` a change committed after this
+     * transaction's snapshot makes the statement raise `40001` rather than return the stale state.
+     */
+    override fun lockBranchState(
+        organisationId: UUID,
+        branchId: UUID,
+    ): BranchLifecycleState? {
+        requireActiveTransaction("Locking a branch for posting")
+        return dsl
+            .select(BRANCH.STATUS)
+            .from(BRANCH)
+            .where(BRANCH.ORGANISATION_ID.eq(organisationId))
+            .and(BRANCH.ID.eq(branchId))
+            .forShare()
+            .fetchOne(BRANCH.STATUS)
+            ?.let(BranchLifecycleState::valueOf)
     }
 
     override fun ensureHeadOfficeDraft(organisationId: UUID): HeadOfficeDraftResult {

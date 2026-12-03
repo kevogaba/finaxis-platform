@@ -947,6 +947,11 @@ private class FakeReconciliationTenantLookup : AccountingTenantLookup {
         branchId: UUID,
     ): Boolean = true
 
+    override fun isBranchPostableForPosting(
+        organisationId: UUID,
+        branchId: UUID,
+    ): Boolean = error("reconciliation never posts")
+
     override fun branchBelongsTo(
         organisationId: UUID,
         branchId: UUID,

@@ -23,6 +23,10 @@ principle this record states in bold below was right and its application here wa
 named two cases and should have named four. Nothing below is withdrawn; the Consequences gain the
 paragraph at the end saying so.
 
+Amended by issue [#357](https://github.com/kevogaba/finaxis-platform/issues/357): the one opener
+now rolls back for every `Throwable`, and the product-facing port gains a reversal that joins the
+opener's transaction. See "Amendment (#357)" at the end.
+
 This record shipped with a stated forward dependency — the isolation raise landed first, with no
 retry — and the branch that follows discharges it. The Spring Retry boundary, the
 `accounting.posting_retries_exhausted` code and the two integration assertions that were weakened
@@ -520,3 +524,25 @@ the others. [ADR 0026](0026-real-time-gates-on-the-serializable-posting-path.md)
 them, repairs the two that needed it, and writes down the answer for every authorization check
 reachable from this transaction, including where the answer is "unchanged". The lock chain those
 repairs extend is in [ADR 0023](0023-posting-idempotency-and-account-locking.md), as this one's is.
+
+## Amendment (#357): the opener rolls back for every throwable, and reversal can join it
+
+**`SerializablePostingTransaction.run` is `rollbackFor = [Throwable::class]`**, and so is every
+declaration on `DefaultPostingService`. Spring's default rule rolls back only on a `RuntimeException`
+or an `Error` and commits on a checked exception. Every accounting refusal is unchecked, so the
+engine's own failures always rolled back; but the unit of work is a product's lambda, and Kotlin lets
+a lambda throw `IOException` or a bare `Exception` without declaring it. Under the default the
+transaction committed the journal and the product's partial writes, and the boundary's `@Recover`
+then rethrew into a caller that believed nothing had happened - the partial financial write `INV-12`
+forbids. The one-opener decision above is what makes the fix one attribute: there is exactly one
+declaration to correct. `ProductPostingContractIntegrationTests` throws a checked exception from the
+unit of work and asserts every atomicity probe unchanged.
+
+**`PostingService.reverseInTransaction` is `MANDATORY`, beside `post`.** `reverse` hands its work to
+the boundary, which refuses to run inside an open transaction - correctly, for the reasons above - so
+a product calling it inside `PostingTransactions.execute` was refused before any reversal existed,
+and a product-driven reversal could only run in a transaction of its own, apart from the product's
+position. `reverseInTransaction` joins the opener's transaction instead, so the product's mutation
+and the reversal commit or roll back together and a serialization failure re-runs both. The
+isolation it joins is still verified, by the engine's snapshot guard. `reverse` stays as the
+accountant's self-opening entry.
