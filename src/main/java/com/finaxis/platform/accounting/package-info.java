@@ -21,6 +21,7 @@
       "common::context",
       "common::persistence",
       "common::transitions",
+      "common::web-idempotency",
       "common::web-pagination",
       "jooq"
     })

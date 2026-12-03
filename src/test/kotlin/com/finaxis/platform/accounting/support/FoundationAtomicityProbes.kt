@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.support
 
+import com.finaxis.platform.jooq.tables.references.API_IDEMPOTENCY_RECORD
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
@@ -131,6 +132,19 @@ object FoundationAtomicityProbes {
                 ).fetchOne()
                 ?.value1()
                 ?.toLong() ?: 0L
+        }
+
+    /**
+     * HTTP idempotency records scoped to one organisation: the `Idempotency-Key` row an
+     * `@IdempotentMutation` writes in the same transaction as the mutation's effects (#358).
+     */
+    fun idempotencyRecordRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("api_idempotency_record") { dsl ->
+            dsl
+                .fetchCount(
+                    API_IDEMPOTENCY_RECORD,
+                    API_IDEMPOTENCY_RECORD.SCOPE_ORGANISATION_ID.eq(organisationId),
+                ).toLong()
         }
 
     /** Posting requests for one organisation. */

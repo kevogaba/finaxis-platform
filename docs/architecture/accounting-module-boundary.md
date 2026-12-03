@@ -574,7 +574,16 @@ event, the dates, the currency and the sorted legs, never the raw payload:
 | Request not `POSTED` | `IllegalStateException` - unrepresentable, because the status flips in the same transaction as the journal |
 
 The HTTP `Idempotency-Key` handled by `api_idempotency_record` is a different layer with a
-different key, and the two are never conflated.
+different key, and the two are never conflated. An accounting route (#52) declares
+`@IdempotentMutation(transaction = IdempotencyTransactionMode.SERIALIZABLE)` (#358): accounting's
+`PostingIdempotencyTransactionBoundary` implements `common`'s `IdempotencyTransactionBoundary` SPI
+over `PostingTransactionBoundary`, so the order is boundary (retry, then `SERIALIZABLE`) ->
+idempotency executor joins and acquires the key -> controller body, and the key's row commits with
+the journal. The body must call the joining entries - `PostingService.post`,
+`PostingService.reverseInTransaction`, `ManualJournalService.approveInTransaction`,
+`ControlAccountReconciliationService.run` - never a self-opening one. The replay is what answers a
+lost reversal or approval response with the original result instead of
+`journal_already_reversed` or a state refusal. See ADR 0025 (amendment #358).
 
 Lineage is queryable in both directions through `PostingLineageService`, gated on `journal.view`:
 forward from a source module's reference or business entity to the request, journal and lines it

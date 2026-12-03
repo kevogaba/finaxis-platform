@@ -505,6 +505,9 @@ dropped, and the retry would sit inside the transaction it retries. Worse than d
 below the executor re-enters `store.acquire`, sees its own uncommitted `IN_PROGRESS` row, finds it
 not stale against the five-minute in-progress timeout, and answers `409` rather than retrying.
 Failing loudly at the boundary is cheap; discovering that in production is not.
+*Superseded in its prescription by the amendment for #358 below:* "the executor outside" was not
+buildable, because the executor is itself `@Transactional`; the analysis of the failure is right,
+and the fix inverts the nesting instead - the boundary outside, the executor joining it.
 
 **Three documents described the protocol in terms of READ COMMITTED and all three are corrected in
 this change.** ADR 0022 itself, the dates-and-periods guide, and the module boundary. ADR 0024's
@@ -546,3 +549,57 @@ position. `reverseInTransaction` joins the opener's transaction instead, so the 
 and the reversal commit or roll back together and a serialization failure re-runs both. The
 isolation it joins is still verified, by the engine's snapshot guard. `reverse` stays as the
 accountant's self-opening entry.
+
+## Amendment (#358): isolation-aware HTTP idempotency - the boundary outside, the executor inside
+
+The paragraph above on #52's controllers named the defect correctly and prescribed a shape that
+could not be built: `IdempotencyExecutor.execute` opens its own transaction, so it cannot sit
+"outside" a boundary that refuses to nest. Exempting accounting routes from `@IdempotentMutation`
+was not an option either: `ApiVersioningArchitectureTest` requires it on every mutation, and a
+reversal's own retry answers `409 journal_already_reversed`, so the stored HTTP response is the
+only thing that can answer a lost reversal response with the reversal (decision D2).
+
+**Decision.** `@IdempotentMutation` gains `transaction: IdempotencyTransactionMode`, `DEFAULT` or
+`SERIALIZABLE`. `common::web-idempotency` declares a small SPI, `IdempotencyTransactionBoundary`
+(one per mode, non-generic); accounting implements it as `PostingIdempotencyTransactionBoundary`,
+which delegates to `PostingTransactionBoundary.execute`. For a `SERIALIZABLE` route the aspect
+calls the boundary, whose work is `IdempotencyExecutor.executeInBoundaryTransaction` - `MANDATORY`,
+and refusing any joined transaction not declared `SERIALIZABLE` - whose operation is the controller
+body. The order is therefore:
+
+1. `PostingTransactionBoundary` (spring-retry, outermost), then `SerializablePostingTransaction`
+   opening `SERIALIZABLE`;
+2. the executor joins it and acquires the key (advisory lock, `IN_PROGRESS` row);
+3. the controller body, calling only joining entries (`PostingService.post`,
+   `PostingService.reverseInTransaction`, `ManualJournalService.approveInTransaction`, added here,
+   `ControlAccountReconciliationService.run`);
+4. the executor completes the key; the boundary commits.
+
+**Why it holds.** The key's row is written in the transaction that writes the journal, so the two
+commit or roll back together (ADR 0018): `SerializableIdempotentMutationIntegrationTests` fails the
+body after it posted and proves the idempotency row, the journal and a product sub-ledger probe all
+unchanged, and the same key then succeeds. A serialization failure - statement-level, or raised by
+`COMMIT`, which only the strictly outer retry can see - rolls back the attempt's `IN_PROGRESS` row
+and releases its transaction-scoped advisory lock with everything else, so the retry re-runs from
+acquisition: the self-conflict this record warned of (a retry meeting its own uncommitted row and
+answering `409`) cannot arise, because the row it would meet no longer exists. The test injects a
+serialization failure after the body has posted and proves the second attempt acquired the key
+again and committed exactly one journal.
+
+**Concurrent requests with one key, measured.** The store polls `pg_try_advisory_xact_lock`, and
+under `SERIALIZABLE` the first poll fixes the waiting transaction's snapshot. When the holder
+commits, the waiter takes the lock, reads no record (its snapshot predates the commit) and inserts
+the key; PostgreSQL cancels that insert with `40001` (*"Canceled on identification as a pivot,
+during write"*), not `23505`, because the earlier read holds an SSI predicate lock. The boundary
+retries it, the fresh snapshot finds the `COMPLETED` record, and the waiter replays the stored
+response: one financial effect, one stored response. Under `REPEATABLE READ` the same interleaving
+raises `23505` (`DuplicateKeyException`), which nothing retries, so there is deliberately **no**
+`REPEATABLE_READ` mode: a reconciliation run or rule preview, whose snapshot guard asks for
+`REPEATABLE READ`, runs under the `SERIALIZABLE` mode, which that guard ranks above it.
+
+**Costs.** A `SERIALIZABLE` route's read-mostly work (a reconciliation proof) can now lose a
+serialization race and be retried within the boundary's budget. A key held `IN_PROGRESS` by a slow
+holder still answers `409 IDEMPOTENCY_REQUEST_IN_PROGRESS` after the in-progress timeout, as in
+the default mode. A route that declares the mode with no boundary registered for it fails on its
+first request (`IllegalStateException`), not at startup. No migration; no production accounting
+controller is added here (that is #52), and the mechanism is proved through a test-only route.

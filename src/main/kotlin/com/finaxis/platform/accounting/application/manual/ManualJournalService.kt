@@ -41,6 +41,7 @@ import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
@@ -225,9 +226,17 @@ class ManualJournalService(
     fun approve(command: ManualJournalTransitionCommand): ManualJournalApproval =
         boundary.execute("Approving a manual journal") { approveInTransaction(command) }
 
-    private fun approveInTransaction(
-        command: ManualJournalTransitionCommand,
-    ): ManualJournalApproval {
+    /**
+     * The same approval, joining a `SERIALIZABLE` transaction its caller already opened through
+     * [PostingTransactionBoundary] - the shape an `@IdempotentMutation(transaction = SERIALIZABLE)`
+     * route needs, since its idempotency record must commit with the journal and the boundary
+     * refuses to nest (#358). `MANDATORY`, as `PostingService.reverseInTransaction` is: a call with
+     * no transaction open is a wiring defect, and the isolation of the one it joins is still
+     * verified by the engine's snapshot guard, so a caller below `SERIALIZABLE` is refused rather
+     * than downgraded. [approve] reaches it directly, not through the proxy.
+     */
+    @Transactional(propagation = Propagation.MANDATORY, rollbackFor = [Throwable::class])
+    fun approveInTransaction(command: ManualJournalTransitionCommand): ManualJournalApproval {
         permissions.requireTenantPermission(
             command.context.actorId,
             command.context.organisationId,
