@@ -92,6 +92,14 @@ Never rely on redaction to save you from putting a secret in an audit call in th
 bearer tokens, passwords, session cookies, and API keys must never be constructed into an
 `AuditCommand` at all.
 
+Redaction masks by key name and cannot recognise a sentence: it never touches `reason`, and a
+narrative stored under an innocent key passes through. The ledger is the case where that matters,
+because the row is append-only, kept for at least 2,555 days and read by every `audit.view` holder,
+accounting permission or not. Accounting audit rows therefore hold identifiers, enumerations,
+dates, counts and lengths only, and are built by one class that has no `reason`, `before` or
+`after`: see [accounting audit rows](../architecture/audit-logging.md#accounting-audit-rows-366)
+(#366).
+
 ## `AuditService` methods
 
 All seven methods build an `AuditCommand` and delegate to `record(...)`. Each takes an optional

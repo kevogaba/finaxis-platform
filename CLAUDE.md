@@ -688,6 +688,17 @@ Do not invent accounting tables or columns outside those documents.
   row, keyed by the aggregate it acts on. A service row never repeats it; one may only add a
   fact the FSM row cannot carry (a checker marker, an approval intent, cascade counts), under its
   own action name (ADR 0031). See `docs/architecture/audit-logging.md`.
+- **Accounting audit rows hold no free text** (#366, ADR 0007 amendment). `audit_event` is
+  append-only, kept at least 2,555 days and read by every `audit.view` holder, accounting
+  permission or not, so a narrative, reason, external reference, amount or provider detail written
+  to it cannot be redacted and is exposed. Accounting builds every audit command through
+  `AccountingAuditCommands`: no `reason`, `before` or `after`, metadata keys limited to its
+  allow-list (identifiers, enumerations, dates, counts, `...Length`), the text left on the
+  aggregate that owns it. `AccountingAuditFreeTextRuleTests` refuses any other accounting class
+  that constructs an `AuditCommand` or calls an `AuditService` convenience writer, and a test of a
+  new accounting audit row runs `AccountingAuditScan`. Widening the allow-list is a reviewed
+  change to the class, its pinning test and the table in `docs/architecture/audit-logging.md`. A
+  sub-ledger provider's reconciliation `detail` is bounded the same way (`SubledgerDetailPolicy`).
 - The `production` profile (`SPRING_PROFILES_ACTIVE=production`) turns on browser hardening:
   CORS (explicit origins), secure/strict session cookie, HSTS + CSP, and a fail-fast
   active-organisation secret (no default). API-docs (Scalar UI, OpenAPI document) unauthenticated

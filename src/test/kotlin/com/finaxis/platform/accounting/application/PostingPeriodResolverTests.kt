@@ -28,6 +28,7 @@ import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -106,6 +107,9 @@ class PostingPeriodResolverTests {
         assertEquals(ORGANISATION_ID.toString(), recorded.tenantId)
         assertEquals(postingDate.toString(), recorded.metadata["postingDate"])
         assertEquals(TODAY.toString(), recorded.metadata["businessDate"])
+        // Nothing was typed, and the action already says what happened: no prose rides along on
+        // a row that is kept for seven years and read by audit.view holders (#366).
+        assertNull(recorded.reason)
     }
 
     @Test

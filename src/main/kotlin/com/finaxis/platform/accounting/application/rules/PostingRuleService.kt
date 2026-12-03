@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application.rules
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -29,8 +30,6 @@ import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.transitions.TransitionActor
@@ -854,6 +853,11 @@ class PostingRuleService(
             )
         }
 
+    /**
+     * The reason is free text that already sits in the version's transition log, which
+     * `posting_rule.view` gates; the audit row is read by every `audit.view` holder and kept for
+     * seven years, so it carries the reason's length and not its text (#366).
+     */
     private fun audit(
         organisationId: UUID,
         actorId: UUID,
@@ -862,17 +866,15 @@ class PostingRuleService(
         reason: String?,
     ) {
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = actorId.toString(),
-                tenantId = organisationId.toString(),
+            AccountingAuditCommands.success(
+                actorId = actorId,
+                organisationId = organisationId,
                 action = action,
                 resourceType = RESOURCE_TYPE,
-                resourceId = resourceId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = resourceId,
                 severity =
                     if (action in CRITICAL_ACTIONS) AuditSeverity.CRITICAL else AuditSeverity.HIGH,
-                reason = reason,
+                facts = AccountingAuditCommands.reasonLength(reason),
             ),
         )
     }

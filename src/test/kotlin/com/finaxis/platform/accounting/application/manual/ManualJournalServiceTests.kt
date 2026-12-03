@@ -85,7 +85,18 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
         assertEquals(AuditSeverity.HIGH, audited.severity)
         assertEquals(created.id.toString(), audited.resourceId)
         assertEquals(ORGANISATION.toString(), audited.tenantId)
-        assertEquals("ADV-4471", audited.metadata["externalReference"])
+        // The narrative and the external reference are free text that audit.view holders would
+        // read without any accounting permission, in a row that is kept for seven years (#366):
+        // the draft holds them, the audit row says only how long they are.
+        assertNull(audited.reason)
+        assertEquals(NARRATIVE.length, audited.metadata["narrativeLength"])
+        assertEquals("ADV-4471".length, audited.metadata["externalReferenceLength"])
+        assertEquals(
+            setOf("narrativeLength", "externalReferenceLength"),
+            audited.metadata.keys,
+        )
+        assertTrue(!audited.toString().contains(NARRATIVE), "the narrative is audited: $audited")
+        assertTrue(!audited.toString().contains("ADV-4471"), "the reference is audited: $audited")
     }
 
     @Test
@@ -238,6 +249,9 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
         assertEquals(AuditSeverity.HIGH, audited.severity)
         assertEquals(2L, audited.metadata["amendedFromRowVersion"])
         assertEquals(2, audited.metadata["lineCount"])
+        assertNull(audited.reason)
+        assertEquals("MEMO-9".length, audited.metadata["externalReferenceLength"])
+        assertTrue(!audited.toString().contains("MEMO-9"), "the reference is audited: $audited")
     }
 
     @Test

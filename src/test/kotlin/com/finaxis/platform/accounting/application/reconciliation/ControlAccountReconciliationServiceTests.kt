@@ -359,6 +359,74 @@ class ControlAccountReconciliationServiceTests {
     }
 
     @Test
+    fun `provider detail made of references, counts, flags and dates is kept`() {
+        val reference = UUID.fromString("0198f1f2-6a3b-7c4d-8e5f-0a1b2c3d4e5f")
+        provider.answer =
+            SubledgerAggregate(
+                balance = BigDecimal("-1000"),
+                currencyCode = CURRENCY,
+                positionCount = POSITION_COUNT,
+                detail =
+                    mapOf(
+                        "newestPositionId" to reference,
+                        "newestMovedOn" to LocalDate.of(2026, 1, 1),
+                        "dormantCount" to 3,
+                        "hasHolds" to true,
+                        "oldestPosition" to "SAV-000042",
+                        "nothingYet" to null,
+                    ),
+            )
+
+        val run = service.run(runCommand())
+
+        assertEquals(reference, run.detail["newestPositionId"])
+        assertEquals("SAV-000042", run.detail["oldestPosition"])
+        assertEquals(true, run.detail["hasHolds"])
+    }
+
+    @Test
+    fun `provider detail that carries free text is refused and nothing is recorded`() {
+        val text = "Wanjiru Kamau, account 0012345678"
+        provider.answer = answerWithDetail(mapOf("holder" to text))
+
+        val failure = assertFailsWith<InvalidOperationException> { service.run(runCommand()) }
+
+        assertEquals(PostingErrorCodes.SUBLEDGER_DETAIL_INVALID, failure.code)
+        assertTrue(
+            !failure.safeDetail.contains(text),
+            "the refusal must not echo what the provider sent: ${failure.safeDetail}",
+        )
+        assertTrue(runs.created.isEmpty(), "a refused proof writes no evidence row")
+    }
+
+    @Test
+    fun `provider detail outside the reference contract is refused entry by entry`() {
+        val refused =
+            listOf(
+                "a nested object" to mapOf("page" to mapOf("size" to 1)),
+                "a list" to mapOf("ids" to listOf("a", "b")),
+                "a sentence" to mapOf("note" to "needs review"),
+                "an over-long token" to mapOf("code" to "X".repeat(MAX_DETAIL_TOKEN + 1)),
+                "a key that is not an identifier" to mapOf("member name" to "SAV-1"),
+                "a key that is too long" to mapOf("k".repeat(MAX_DETAIL_KEY + 1) to 1),
+                "a fractional binary number" to mapOf("ratio" to 0.5),
+                "too many entries" to (0..MAX_DETAIL_ENTRIES).associate { "k$it" to it },
+            )
+
+        refused.forEach { (what, detail) ->
+            provider.answer = answerWithDetail(detail)
+            val failure =
+                assertFailsWith<InvalidOperationException>(what) { service.run(runCommand()) }
+            assertEquals(PostingErrorCodes.SUBLEDGER_DETAIL_INVALID, failure.code, what)
+        }
+        assertTrue(runs.created.isEmpty(), "a refused proof writes no evidence row")
+
+        // The bound is inclusive: exactly the maximum number of entries is accepted.
+        provider.answer = answerWithDetail((1..MAX_DETAIL_ENTRIES).associate { "k$it" to it })
+        assertEquals(1, service.run(runCommand()).detail["k1"])
+    }
+
+    @Test
     fun `resolving a break records the sign-off and a critical audit`() {
         val broken = runs.seed(BREAK_RUN_ID, ReconciliationStatus.BREAK)
 
@@ -385,10 +453,20 @@ class ControlAccountReconciliationServiceTests {
         assertEquals(BRANCH_ID.toString(), audit.branchId)
         assertEquals("CONTROL_ACCOUNT_RECONCILIATION_RUN", audit.resourceType)
         assertEquals(broken.id.toString(), audit.resourceId)
-        assertEquals(REASON, audit.reason)
+        // The sign-off reason lives on the run row, where reconciliation.view reads it. The audit
+        // row is read by audit.view holders who hold no accounting permission, is append-only and
+        // is kept for at least seven years, so it names the run and carries neither the reason
+        // nor the break's amount (#366).
+        assertNull(audit.reason)
         assertEquals(ACCOUNT_ID.toString(), audit.metadata["accountId"])
         assertEquals(TODAY.toString(), audit.metadata["asOfDate"])
-        assertEquals(broken.difference.toPlainString(), audit.metadata["difference"])
+        assertEquals(REASON.length, audit.metadata["reasonLength"])
+        assertEquals(
+            setOf("accountId", "asOfDate", "reasonLength"),
+            audit.metadata.keys,
+            "the resolve row holds identifiers, a date and a length: $audit",
+        )
+        assertTrue(!audit.toString().contains(REASON), "the reason must not be audited: $audit")
     }
 
     @Test
@@ -574,6 +652,9 @@ class ControlAccountReconciliationServiceTests {
         return service.run(runCommand(tolerance = BigDecimal(tolerance))).status
     }
 
+    private fun answerWithDetail(detail: Map<String, Any?>) =
+        SubledgerAggregate(BigDecimal("-1000"), CURRENCY, POSITION_COUNT, detail)
+
     private fun runCommand(
         asOfDate: LocalDate = TODAY,
         branchId: UUID? = null,
@@ -698,6 +779,9 @@ class ControlAccountReconciliationServiceTests {
         const val SNAPSHOT_ID = "00000003-0000001B-1"
         const val REASON = "Break cleared by reversal JV-000123, evidenced in ticket OPS-4417."
         const val POSITION_COUNT = 42L
+        const val MAX_DETAIL_ENTRIES = 16
+        const val MAX_DETAIL_KEY = 64
+        const val MAX_DETAIL_TOKEN = 64
         const val DEFAULT_PAGE_SIZE = 25
         const val MAX_PAGE_SIZE = 100
 

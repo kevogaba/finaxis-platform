@@ -13,8 +13,6 @@ import com.finaxis.platform.accounting.domain.PostingDateClassification
 import com.finaxis.platform.accounting.domain.PostingDatePolicy
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.common.application.ConflictException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -73,7 +71,6 @@ class PostingPeriodResolver(
         const val PERIOD_CLOSED = PostingErrorCodes.PERIOD_CLOSED
         const val BUSINESS_DATE_UNAVAILABLE = PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE
 
-        const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE_FISCAL_PERIOD = "FISCAL_PERIOD"
     }
 
@@ -183,9 +180,11 @@ class PostingPeriodResolver(
      * successful `journal.post_prior_period` with no journal behind it.
      *
      * Recorded with `recordIndependently` so it survives a rollback of the posting that follows.
-     * That is intentional and the reason string says so: this row means *authority was exercised
-     * on a posting the ledger accepted as admissible*, not *a journal was committed*. The journal's
-     * own outcome is issue #41's to audit, which is the only place the journal id exists.
+     * That is intentional, and it is why the row carries no `reason`: this row means *authority was
+     * exercised on a posting the ledger accepted as admissible*, not *a journal was committed*, and
+     * the action name says so. An earlier revision stored a constant sentence saying it; no
+     * accounting audit row carries prose any more (#366). The journal's own outcome is issue #41's
+     * to audit, which is the only place the journal id exists.
      *
      * A serialization failure re-runs the whole posting, and with it this write, so one logical
      * backdated posting can leave one row per attempt — bounded by the retry budget. Each row is
@@ -217,24 +216,19 @@ class PostingPeriodResolver(
         source: AccountingSourceReference,
     ) {
         auditService.recordIndependently(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = actorId.toString(),
-                tenantId = organisationId.toString(),
+            AccountingAuditCommands.success(
+                actorId = actorId,
+                organisationId = organisationId,
                 action = AccountingAuditActions.JOURNAL_POST_PRIOR_PERIOD,
                 resourceType = RESOURCE_TYPE_FISCAL_PERIOD,
-                resourceId = period.key.fiscalPeriodId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = period.key.fiscalPeriodId,
                 severity = AuditSeverity.HIGH,
-                reason =
-                    "Prior-period posting authority exercised on an admissible posting; " +
-                        "recorded once per attempt for a posting that is retried.",
-                metadata =
+                facts =
                     mapOf(
-                        "postingDate" to dates.postingDate.toString(),
-                        "businessDate" to dates.businessDate.toString(),
-                        "sourceModule" to source.sourceModule,
-                        "sourceReference" to source.idempotencyKey,
+                        AccountingAuditCommands.POSTING_DATE to dates.postingDate.toString(),
+                        AccountingAuditCommands.BUSINESS_DATE to dates.businessDate.toString(),
+                        AccountingAuditCommands.SOURCE_MODULE to source.sourceModule,
+                        AccountingAuditCommands.SOURCE_REFERENCE to source.idempotencyKey,
                     ),
             ),
         )

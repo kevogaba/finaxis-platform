@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
@@ -17,8 +18,6 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.stereotype.Service
@@ -274,8 +273,12 @@ class JournalReversalService(
 
     /**
      * Records the reversal in the same transaction as the journal, so the audit and the ledger
-     * stand or fall together. The reason is the reversal's, and the metadata carries both ids so an
-     * auditor can walk from either journal to the other without joining the ledger.
+     * stand or fall together. The metadata carries both ids so an auditor can walk from either
+     * journal to the other without joining the ledger.
+     *
+     * The reason is not copied (#366): it is free text, and it is already the reversal journal's
+     * narrative, which `journal.view` gates, while the audit row is read by every `audit.view`
+     * holder and kept for seven years. The row says only how long it was.
      */
     private fun recordAudit(
         command: ReversePostingCommand,
@@ -284,23 +287,24 @@ class JournalReversalService(
         receipt: PostingReceipt,
     ) {
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = command.context.actorId.toString(),
-                tenantId = command.context.organisationId.toString(),
-                branchId = reversalContext.branchId?.toString(),
+            AccountingAuditCommands.success(
+                actorId = command.context.actorId,
+                organisationId = command.context.organisationId,
+                branchId = reversalContext.branchId,
                 action = AccountingAuditActions.JOURNAL_REVERSE,
                 resourceType = RESOURCE_TYPE_JOURNAL_ENTRY,
-                resourceId = originalId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = originalId,
                 severity = AuditSeverity.CRITICAL,
-                reason = command.reason,
-                metadata =
-                    mapOf(
-                        "reversalJournalEntryId" to receipt.journalEntryId.toString(),
-                        "reversalEntryNumber" to receipt.journalReference,
-                        "postingDate" to command.dates.postingDate?.toString(),
-                    ),
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.REVERSAL_JOURNAL_ENTRY_ID to
+                                receipt.journalEntryId.toString(),
+                            AccountingAuditCommands.REVERSAL_ENTRY_NUMBER to
+                                receipt.journalReference,
+                            AccountingAuditCommands.POSTING_DATE to
+                                command.dates.postingDate?.toString(),
+                        ),
             ),
         )
     }
@@ -309,7 +313,6 @@ class JournalReversalService(
         /** `chk_posting_request_narrative` and `chk_journal_entry_narrative`, both from `V7`. */
         const val MAX_REASON_LENGTH = 500
 
-        const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE_JOURNAL_ENTRY = "JOURNAL_ENTRY"
         const val REVERSAL_EVENT = "JOURNAL_REVERSAL"
         const val REVERSAL_SOURCE_MODULE = "accounting"

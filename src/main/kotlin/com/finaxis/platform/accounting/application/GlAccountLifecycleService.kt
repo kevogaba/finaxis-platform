@@ -12,8 +12,6 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.transitions.TransitionActor
@@ -297,18 +295,23 @@ class GlAccountLifecycleService(
         moved: GlAccount,
     ) {
         val (action, severity) = AUDIT_ACTIONS.getValue(transition)
+        // The reason is on the account row and its transition log, which accounting permissions
+        // gate; the audit row is read by every audit.view holder and kept for seven years, so it
+        // carries the reason's length and not its text (#366).
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = command.actorId.toString(),
-                tenantId = command.organisationId.toString(),
+            AccountingAuditCommands.success(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
                 action = action,
                 resourceType = RESOURCE_TYPE_GL_ACCOUNT,
-                resourceId = command.accountId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = command.accountId,
                 severity = severity,
-                reason = command.reason,
-                metadata = mapOf("accountCode" to moved.code.value, "status" to moved.status.name),
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.ACCOUNT_CODE to moved.code.value,
+                            AccountingAuditCommands.STATUS to moved.status.name,
+                        ),
             ),
         )
     }

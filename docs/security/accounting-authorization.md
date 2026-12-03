@@ -23,6 +23,14 @@ Two Kotlin constants objects name what the migration seeds:
 - `com.finaxis.platform.accounting.domain.AccountingAuditActions` — the audit action name each
   privileged accounting operation will emit.
 
+What those audit rows may hold is a security boundary of its own (#366): `audit.view` is held by
+roles with no accounting permission (`IAM_ADMIN`, `PLATFORM_SUPPORT`), and `audit_event` is
+append-only and kept for at least seven years. Accounting audit rows therefore carry identifiers,
+enumerations, dates, counts and lengths, never a narrative, a reason body, an external reference or
+an amount, so an `audit.view` holder without `journal.view` or `reconciliation.view` learns that
+an operation happened and which record it concerned, not what it said. See
+[audit logging](../architecture/audit-logging.md#accounting-audit-rows-366).
+
 Nothing enforces these codes yet, because the behaviour they gate does not exist yet. What ships
 with issue #34 is the vocabulary, the default bundles, and the tests that keep them honest.
 

@@ -3,13 +3,12 @@ package com.finaxis.platform.accounting.application.balances
 import com.finaxis.platform.accounting.AccountingDayRollover
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ConflictException
-import com.finaxis.platform.common.audit.AuditCommand
-import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.stereotype.Service
@@ -214,24 +213,26 @@ class DailyBalanceProjectionService(
                 }
         val stamp = repairStamp(command)
         series.forEach { rebuildSeries(AffectedSeries(it, command.fromDate), stamp) }
+        // The operator's reason is free text, and the audit row is read by every audit.view holder
+        // and kept for seven years, so the row carries its length and not its text (#366). The
+        // projection is derived and keeps no operator note, so the reason is not persisted anywhere
+        // else: it stays mandatory, and the operator's change record carries what it said.
         auditService.record(
-            AuditCommand(
-                actorType = ACTOR_TYPE_USER,
-                actorId = command.actorId.toString(),
-                tenantId = command.organisationId.toString(),
-                branchId = command.branchId?.toString(),
+            AccountingAuditCommands.success(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                branchId = command.branchId,
                 action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
                 resourceType = RESOURCE_TYPE,
-                resourceId = command.accountId.toString(),
-                outcome = AuditOutcome.SUCCESS,
+                resourceId = command.accountId,
                 severity = AuditSeverity.CRITICAL,
-                reason = command.reason,
-                metadata =
-                    mapOf(
-                        "fromDate" to command.fromDate.toString(),
-                        "seriesRebuilt" to series.size.toString(),
-                        "builtForBusinessDate" to stamp.toString(),
-                    ),
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.FROM_DATE to command.fromDate.toString(),
+                            AccountingAuditCommands.SERIES_REBUILT to series.size.toString(),
+                            AccountingAuditCommands.BUILT_FOR_BUSINESS_DATE to stamp.toString(),
+                        ),
             ),
         )
         return series.size
@@ -417,7 +418,6 @@ class DailyBalanceProjectionService(
             )
 
     private companion object {
-        const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE = "GL_ACCOUNT_DAILY_BALANCE"
     }
 
@@ -437,10 +437,12 @@ class DailyBalanceProjectionService(
 /**
  * Repairs one account's projection from a date forward, on an operator's authority.
  *
- * [reason] is mandatory and is recorded on the audit trail. A rebuild discards derived financial
- * rows and recomputes them, so the question an auditor asks afterwards is never *"was this person
- * allowed to"* — the permission check settles that — but *"why did they"*, and a field that may be
- * omitted is one that is omitted.
+ * [reason] is mandatory, and the audit trail records that one was given and how long it was. A
+ * rebuild discards derived financial rows and recomputes them, so the question an auditor asks
+ * afterwards is never *"was this person allowed to"* — the permission check settles that — but
+ * *"why did they"*, and a field that may be omitted is one that is omitted. The text itself is not
+ * stored on the audit row (#366): it is free text, `audit.view` holders read it with no accounting
+ * permission and the row is kept for seven years, so the operator's change record carries it.
  */
 data class RebuildDailyBalancesCommand(
     val organisationId: UUID,

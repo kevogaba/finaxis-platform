@@ -28,6 +28,17 @@ their outcome.
 > path that deletes from `audit_event`, and only rows a tenant's `audit_retention_days` has expired
 > under that ADR's rules. Nothing updates a row.
 
+> **Amended by #366 (accounting free text).** Key-name redaction cannot recognise a sentence, and
+> the log is append-only with a seven-year retention floor, so free text written to it cannot be
+> redacted later and is read by every `audit.view` holder, accounting permission or not. Accounting
+> audit rows therefore hold identifiers, enumerations, dates, counts and lengths only: never a
+> narrative, a reason body, an external reference, an amount or a provider's detail. The text stays
+> on the aggregate that owns it, behind accounting permissions. `AccountingAuditCommands` is the one
+> builder of accounting audit commands and has no `reason`, `before` or `after`; the classification
+> and the metadata allow-list are in
+> [audit logging](../architecture/audit-logging.md#accounting-audit-rows-366). This does not change
+> the redaction mechanism for any other module.
+
 `audit_event` remains insert-only. No code path issues `UPDATE` or `DELETE` against it, and the
 table has no `updated_at`/`updated_by` columns to make that mistake easy to introduce by copy.
 `JooqAuditEventRepository.save` only inserts. A tenant-less audit command no longer disappears

@@ -25,6 +25,7 @@ import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -230,6 +231,35 @@ class ControlAccountReconciliationIntegrationTests(
             }
         assertEquals(3, page.items.size)
         assertNotNull(page.nextCursor)
+    }
+
+    @Test
+    fun `provider detail that is free text is refused and no evidence row is written`() {
+        val tenant = provisionTenant("control-detail")
+        post(tenant, "dep-1", "600.00")
+        savings.balance = BigDecimal("-600.00")
+        savings.detail = mapOf("newestHolder" to "Wanjiru Kamau, plot 77")
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                withRequestContext { reconciliation.run(runCommand(tenant)) }
+            }
+
+        assertEquals(PostingErrorCodes.SUBLEDGER_DETAIL_INVALID, refused.code)
+        assertEquals(
+            0,
+            dsl.fetchCount(
+                CONTROL_ACCOUNT_RECONCILIATION_RUN,
+                CONTROL_ACCOUNT_RECONCILIATION_RUN.ORGANISATION_ID.eq(tenant.organisationId),
+            ),
+            "a proof whose provider broke the detail contract is evidence of nothing",
+        )
+
+        // The same proof with detail inside the contract is recorded, detail and all.
+        savings.detail = mapOf("newestPosition" to "SAV-0002", "dormantCount" to 3)
+        val run = withRequestContext { reconciliation.run(runCommand(tenant)) }
+        assertEquals("SAV-0002", run.detail["newestPosition"])
+        assertEquals(3, (run.detail["dormantCount"] as Number).toInt())
     }
 
     @Test
@@ -478,7 +508,15 @@ class ControlAccountReconciliationIntegrationTests(
                 .fetchOne()
         assertNotNull(audit)
         assertEquals(tenant.checker, audit.actorUserId)
-        assertEquals("Timing: deposit posted after cut-off", audit.reason)
+        // The sign-off reason is on the run row (reconciliation.view reads it there). The audit row
+        // names the run and keeps neither the reason nor the break's amount (#366).
+        assertNull(audit.reason)
+        AccountingAuditScan.assertCarriesNoFreeText(
+            dsl,
+            tenant.organisationId,
+            "Timing: deposit posted after cut-off",
+            broken.difference.toPlainString(),
+        )
     }
 
     @Test
@@ -571,6 +609,9 @@ class ControlAccountReconciliationIntegrationTests(
          */
         var mirrorsAccount: UUID? = null
 
+        /** The drill-down detail the provider reports: references, counts and dates only (#366). */
+        var detail: Map<String, Any?> = DEFAULT_DETAIL
+
         override val providerName = "savings-fake"
 
         override fun supports(kind: ControlSubledgerKind) =
@@ -588,7 +629,7 @@ class ControlAccountReconciliationIntegrationTests(
                 if (account == null) balance else mirroredBalance(query.organisationId, account),
                 query.currencyCode,
                 positionCount = 2,
-                detail = mapOf("newestPosition" to "SAV-0002"),
+                detail = detail,
             )
         }
 
@@ -597,6 +638,11 @@ class ControlAccountReconciliationIntegrationTests(
             balance = BigDecimal.ZERO
             duringAggregate = null
             mirrorsAccount = null
+            detail = DEFAULT_DETAIL
+        }
+
+        private companion object {
+            val DEFAULT_DETAIL: Map<String, Any?> = mapOf("newestPosition" to "SAV-0002")
         }
 
         private fun mirroredBalance(

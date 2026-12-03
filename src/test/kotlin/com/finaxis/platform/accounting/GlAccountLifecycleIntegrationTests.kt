@@ -21,6 +21,7 @@ import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -235,6 +236,9 @@ class GlAccountLifecycleIntegrationTests(
             ),
             "and must not be recorded as an amendment",
         )
+        // The rejection reason is on the account row and its transition log. The audit row names
+        // the transition and the account and carries no reason (#366).
+        AccountingAuditScan.assertCarriesNoFreeText(dsl, organisationId, "Wrong class")
     }
 
     @Test
