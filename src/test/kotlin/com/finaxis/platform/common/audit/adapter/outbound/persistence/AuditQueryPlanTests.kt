@@ -1,6 +1,7 @@
 package com.finaxis.platform.common.audit.adapter.outbound.persistence
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.common.audit.AuditEventFilter
 import com.finaxis.platform.common.audit.AuditExportCursor
 import com.finaxis.platform.common.audit.AuditOutcome
@@ -46,6 +47,7 @@ import kotlin.test.assertTrue
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuditQueryPlanTests(
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
     private val queries: JooqAuditEventQueries,
 ) {
     private val mapper = ObjectMapper()
@@ -102,7 +104,8 @@ class AuditQueryPlanTests(
             organisationId,
             branchId,
         )
-        dsl.execute("VACUUM ANALYZE audit_event")
+        // VACUUM needs the owner; the application role is refused it (V42).
+        database.ownerDsl.execute("VACUUM ANALYZE audit_event")
     }
 
     @Test

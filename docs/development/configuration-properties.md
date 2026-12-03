@@ -63,6 +63,7 @@ column says what was checked.
 | `*AmqpConfiguration` topology classes | Exchanges, queues and bindings | Spring AMQP declares topology from beans; there is no property form |
 | `FoundationOpenApiConfiguration`, `PermissionRequirementOpenApiConfiguration` | Schemas, header parameters and permission notes computed from code | `springdoc.open-api.*` could hold the static title and description, but they stay beside the computed parts of the same document |
 | `NativeImageProxyConfiguration` and the `*Hints` registrars | GraalVM reachability metadata | Runtime hints are code by design |
+| `DatabaseApplicationRoleCheck` (`config`) | Refuses to start while the pool's role owns `journal_line`, is a member of its owner, is a superuser or holds `UPDATE` on it (#359, `V42`); `finaxis.database.application-role-check` (`FAIL`, `WARN`, `OFF`) | `spring.datasource.*` and `spring.flyway.*` name the two roles, but no key in Spring Boot's, Flyway's or HikariCP's metadata compares the pool's role with a table's owner; Hikari's `connection-test-query`/`connection-init-sql` cannot fail the start with an explanation. The pool's search path itself is a property (`spring.datasource.hikari.data-source-properties[currentSchema]`) |
 | `JdbcAuditingConfiguration`, `AccountingModuleConfiguration`, `AuditConfiguration` | Auditor, clock and use-case wiring | Application wiring, not framework settings |
 
 ## Replaced by properties

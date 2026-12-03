@@ -12,11 +12,14 @@ import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
 import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
+import org.springframework.dao.DataAccessException
 import org.springframework.dao.DataIntegrityViolationException
 import java.math.BigDecimal
+import java.sql.SQLException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -385,6 +388,36 @@ class JournalSchemaFixture(
         /** Sixty-four lower-case hex characters, as `chk_posting_request_fingerprint` demands. */
         const val VALID_FINGERPRINT =
             "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        /**
+         * Asserts that [block], run on the application's own connection, is refused by
+         * PostgreSQL for want of a privilege: `V42` withholds `UPDATE`, `DELETE` and `TRUNCATE`
+         * on the ledger from the application role. A statement outside a transaction, so the
+         * refusal leaves nothing behind.
+         */
+        fun assertPrivilegeRefused(
+            what: String,
+            block: () -> Unit,
+        ) {
+            val failure =
+                try {
+                    block()
+                    fail("$what succeeded as the application role")
+                } catch (ex: DataAccessException) {
+                    ex
+                }
+            assertEquals(
+                INSUFFICIENT_PRIVILEGE,
+                generateSequence<Throwable>(failure) { it.cause }
+                    .filterIsInstance<SQLException>()
+                    .firstNotNullOfOrNull { it.sqlState },
+                "$what must be refused by privilege (V42), but the failure was: " +
+                    failure.mostSpecificCause.message,
+            )
+        }
+
+        /** SQLSTATE `42501`, `insufficient_privilege`. */
+        const val INSUFFICIENT_PRIVILEGE = "42501"
 
         /**
          * Asserts that [block] is rejected by the named database constraint.

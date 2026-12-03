@@ -1,6 +1,7 @@
 package com.finaxis.platform.iam.adapter.inbound.startup
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
@@ -33,6 +34,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class EffectivePermissionCacheStartupClearerIntegrationTests(
     private val jdbcTemplate: JdbcTemplate,
+    private val database: IsolatedPostgresDatabase,
     transactionManager: PlatformTransactionManager,
     private val resolver: EffectivePermissionResolver,
     private val cacheManager: CacheManager,
@@ -42,6 +44,26 @@ class EffectivePermissionCacheStartupClearerIntegrationTests(
 
     @Test
     fun `a pre-warmed entry is gone after the clear and the next answer follows the database`() {
+        // V22 made permission.kind and grant_scope NOT NULL and V19's frozen insert predates them,
+        // so they are relaxed for the re-run. That is DDL, which only the owner may run (V42), and
+        // it cannot share the application's transaction, so it is committed on the owner's
+        // connection around it and restored afterwards: the re-run inserts no row (its permission
+        // already exists), so every row still satisfies NOT NULL when it is put back.
+        database.ownerDsl.execute(
+            "ALTER TABLE permission ALTER COLUMN kind DROP NOT NULL, " +
+                "ALTER COLUMN grant_scope DROP NOT NULL",
+        )
+        try {
+            rerunV19UnderAWarmCache()
+        } finally {
+            database.ownerDsl.execute(
+                "ALTER TABLE permission ALTER COLUMN kind SET NOT NULL, " +
+                    "ALTER COLUMN grant_scope SET NOT NULL",
+            )
+        }
+    }
+
+    private fun rerunV19UnderAWarmCache() {
         transactionTemplate.execute { transaction ->
             try {
                 val membershipId = membershipWithDirectBranchCreate()
@@ -55,13 +77,8 @@ class EffectivePermissionCacheStartupClearerIntegrationTests(
 
                 // Flyway already ran V19; re-running it (idempotent) copies the override that
                 // this membership gained after it, which is what a real migration does to rows
-                // that were cached before it. V22 made permission.kind and grant_scope NOT NULL
-                // and V19's frozen insert predates them, so they are relaxed for the re-run; the
-                // transaction is rolled back below, which restores them.
-                jdbcTemplate.execute(
-                    "ALTER TABLE permission ALTER COLUMN kind DROP NOT NULL, " +
-                        "ALTER COLUMN grant_scope DROP NOT NULL",
-                )
+                // that were cached before it. Its rows are DML the application role may write,
+                // inside this transaction, which is rolled back below.
                 jdbcTemplate.execute(
                     ClassPathResource("db/migration/V19__branch_update_permission.sql")
                         .inputStream

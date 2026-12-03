@@ -1,6 +1,7 @@
 package com.finaxis.platform.foundation
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.common.id.uuidV7
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
@@ -8,7 +9,6 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.core.io.ClassPathResource
 import org.springframework.dao.DataIntegrityViolationException
-import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.TestConstructor
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -29,8 +29,11 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class RoleArchiveMigrationTests(
-    private val jdbcTemplate: JdbcTemplate,
+    database: IsolatedPostgresDatabase,
 ) {
+    /** As the owner, the role Flyway runs `V33` as: it creates a table if absent (`V42`). */
+    private val jdbcTemplate = database.ownerJdbcTemplate
+
     private val organisations = mutableListOf<UUID>()
 
     @AfterEach

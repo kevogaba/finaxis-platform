@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.PERIOD_DAY
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Tenant
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
@@ -12,8 +13,6 @@ import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.test.context.TestConstructor
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
@@ -39,12 +38,11 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class JournalProofQueriesIntegrationTests(
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
     jdbcTemplate: JdbcTemplate,
-    transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
     private val proofs = JournalProofQueries(NamedParameterJdbcTemplate(jdbcTemplate))
-    private val transactions = TransactionTemplate(transactionManager)
 
     @Test
     fun `a sound ledger returns nothing from any of the three proofs`() {
@@ -284,26 +282,28 @@ class JournalProofQueriesIntegrationTests(
      */
     private fun plantDisagreeingLine(tenant: Tenant): UUID {
         val nextPeriod = fixture.insertNextPeriod(tenant)
-        return requireNotNull(
-            transactions.execute {
-                dsl.execute("SET LOCAL session_replication_role = replica")
-                val journalId = fixture.insertJournalEntry(tenant)
-                fixture.insertJournalLine(
-                    tenant,
-                    journalId,
-                    lineNumber = 1,
-                    fiscalPeriodId = nextPeriod,
-                )
-                fixture.insertJournalLine(
-                    tenant,
-                    journalId,
-                    lineNumber = 2,
-                    glAccountId = tenant.creditAccountId,
-                    direction = "CREDIT",
-                )
-                journalId
-            },
-        )
+        // On the owner's connection: `session_replication_role` is a superuser's setting, which
+        // the application role (V42) may not change. Committed, so the proof below sees it.
+        return database.ownerDsl.transactionResult { configuration ->
+            val owner = configuration.dsl()
+            val planter = JournalSchemaFixture(owner)
+            owner.execute("SET LOCAL session_replication_role = replica")
+            val journalId = planter.insertJournalEntry(tenant)
+            planter.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 1,
+                fiscalPeriodId = nextPeriod,
+            )
+            planter.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+            )
+            journalId
+        }
     }
 
     private companion object {

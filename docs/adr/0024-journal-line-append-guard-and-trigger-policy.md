@@ -18,6 +18,16 @@ consequence reasoned *"under `READ COMMITTED`"* about a posting path that now ru
 down wherever the guarantee is claimed* — applies to this record's own limits too, so the paragraph
 is amended here rather than left to be read against a protocol that has changed.
 
+**Amended by `V42` (issue #359), which delivers #54's privilege model.** The application now
+connects as a non-owner role that holds only `SELECT` and `INSERT` on `journal_entry` and
+`journal_line`, so `line_count` cannot be raised by the application and the guard is complete
+against it: the "complete only together with #54" consequence below is met for the application
+role. It is **not** met for the owner, which PostgreSQL never binds by a `REVOKE`; the owner's
+credentials are Flyway's alone (`docs/operations/coolify-deployment.md`, "Database roles"). The
+`SECURITY INVOKER` decision stands: the function reads only tables the application role may read.
+Where the text below says "no revoke has landed yet" or "the application connects as the owner",
+read it as the state before `V42`.
+
 ## Context
 
 Issue #54 will `REVOKE UPDATE, DELETE ON journal_entry, journal_line` from a least-privilege

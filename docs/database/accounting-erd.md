@@ -364,7 +364,7 @@ only by a correction's `corrects_posting_request_id` pointing *at* it, never by 
 `journal_entry_id` on `posting_request` pointing forward, or the `posting_request_id` that
 `journal_entry` must carry anyway, made unique. The forward pointer creates a circular foreign key
 between the two tables — insertable only in a fixed order with a trailing `UPDATE`, and an
-`UPDATE` is exactly the statement issue #54's privilege model is designed to make rare.
+`UPDATE` is exactly the statement issue #54's privilege model (`V42`) is designed to make rare.
 
 Adopted: **`UNIQUE (organisation_id, posting_request_id)` on `journal_entry`**, and no
 `journal_entry_id` column on `posting_request`. "Which journal did this request produce" is one
@@ -392,10 +392,10 @@ been reversed"* a one-index question.
 ### Serialisation never relies on a row lock over the immutable tables
 
 `SELECT … FOR UPDATE` and `SELECT … FOR SHARE` require the `UPDATE` privilege on the table.
-Issue #54 revokes `UPDATE` and `DELETE` on `journal_entry` and `journal_line` from the application
-role, so a design that took a row lock on a journal — to guard against a concurrent second
-reversal, say — would work in every test and fail on the day the privilege model it exists for is
-switched on.
+`V42` (issue #359, the privilege model #54 asked for) revokes `UPDATE` and `DELETE` on
+`journal_entry` and `journal_line` from the application role, so a design that took a row lock on a
+journal — to guard against a concurrent second reversal, say — is refused with `42501`
+(`LedgerPrivilegeIntegrationTests` proves it).
 
 `V13`'s append guard inherits that constraint. It cannot take `SELECT … FOR UPDATE` on the header it
 counts against, so its count is evaluated with no lock at all — limit (b) under
@@ -816,8 +816,9 @@ There is **no currency column.** Currency lives on the money-bearing row, not on
 one account can carry balances in several currencies and the functional-amount invariant holds
 across all of them.
 
-There is **no delete path and no soft-delete flag.** `INACTIVE` is deactivation, and issue #54's
-`REVOKE DELETE` covers the physical guarantee.
+There is **no delete path and no soft-delete flag.** `INACTIVE` is deactivation, and `V42`'s
+`REVOKE DELETE ON gl_account` from the application role covers the physical guarantee (`UPDATE`
+stays: the lifecycle writes it and the engine row-locks it).
 
 **Identity is frozen; position is not.** Once an account has structure beneath it, its
 `account_code`, `account_class` and `account_usage` cannot change: every posted line was recorded
@@ -1019,9 +1020,9 @@ rule version"* first has an answer. This table receives one row per financial tr
 ### `journal_entry`
 
 The balanced header. Never updated and never deleted once committed: no `updated_at`, no
-`updated_by`, no `row_version`, and `REVOKE UPDATE, DELETE` under issue #54. `line_count` is
-nonetheless a plain mutable column until that revoke lands, which is precisely what bounds `V13`'s
-append guard — see limit (a) under
+`updated_by`, no `row_version`, and `REVOKE UPDATE, DELETE` from the application role by `V42`.
+`line_count` is still a plain column, so only the owner can raise it; that is what completes `V13`'s
+append guard against the application — see limit (a) under
 [`trg_journal_line_append_guard`](#trg_journal_line_append_guard).
 
 | Column | Type | Null | Meaning |
@@ -1214,7 +1215,8 @@ rather than a paragraph.
 
 ### `trg_journal_line_append_guard`
 
-Issue #54's `REVOKE UPDATE, DELETE` stops a committed journal being altered or removed. It does not
+`V42`'s `REVOKE UPDATE, DELETE` (issue #359, closing #54) stops a committed journal being altered or
+removed by the application role. It does not
 stop one being **appended to**. A transaction holding only `INSERT` on `journal_line` can add a
 third line to a journal that committed yesterday with two: the header is never written, so no
 protected row is touched, and the journal's balance and its line count change anyway.
@@ -1384,24 +1386,25 @@ exists and states what a trigger has to meet to be admitted here.
 **Four limits, stated because a guard described as closing more than it closes is worse than no
 guard.**
 
-**(a) `line_count` is mutable, so `V13` is complete only with #54.** `journal_entry.line_count` is a
-plain column, and deliberately has no `updated_at` to betray a write. A role that can `INSERT` a
-`journal_line` **and** `UPDATE journal_entry` can set `line_count = 3` first and then append, and
-the guard sees 3 ≤ 3 and permits it. What `V13` closes is the append an actor holding only
-**`INSERT`** can perform — an append every actor can perform today, because no revoke has landed
-yet. Issue #54's `REVOKE UPDATE, DELETE ON journal_entry` closes the rest. The two are
-complementary, neither is sufficient alone, and `V13` is **not** independent of #54.
+**(a) `line_count` is mutable to the owner only, so `V13` is complete against the application
+role from `V42`.** `journal_entry.line_count` is a plain column, and deliberately has no
+`updated_at` to betray a write. A role that can `INSERT` a `journal_line` **and**
+`UPDATE journal_entry` can set `line_count = 3` first and then append, and the guard sees 3 ≤ 3
+and permits it. What `V13` closes is the append an actor holding only **`INSERT`** can perform;
+`V42`'s `REVOKE UPDATE, DELETE ON journal_entry` (issue #359, which delivers #54's privilege model)
+closes the rest for the application role. The two are complementary and neither is sufficient
+alone. `V13`'s own header says the guard is complete only once #54 lands; `V42`'s header supersedes
+it, as `V16` superseded a `V7` comment.
 
-And a `REVOKE` alone will not be enough for #54 either. PostgreSQL does not consult privileges for
-a table's owner, and a superuser bypasses them outright, so revoking `UPDATE` from the role that
-owns `journal_entry` changes nothing — and that is the role the application connects as today.
-**#54 has to move the application off the owning role, or its revoke is inert.** Until it does, the
-same connection that can raise `line_count` can also `ALTER TABLE journal_line DISABLE TRIGGER` and
-remove this guard outright, which is why nothing here describes the committed journal as immutable.
+The `REVOKE` binds only because the application no longer connects as the owner. PostgreSQL does
+not consult privileges for a table's owner, and a superuser bypasses them outright, so the owner
+(Flyway's role) can still raise `line_count`, `ALTER TABLE journal_line DISABLE TRIGGER`, or
+rewrite any row. That residual is operational: the owner's credentials are Flyway's, never the
+application's (`docs/operations/coolify-deployment.md`, "Database roles").
 
 **(d) The guard fires on `INSERT` only.** `UPDATE journal_line SET journal_entry_id = …` moves a
 line from one journal to another and trips nothing; `DELETE` removes one silently. Neither is an
-append and both are squarely what #54's `REVOKE UPDATE, DELETE` is for, but a reader taking "a
+append and both are what `V42`'s `REVOKE UPDATE, DELETE` refuses the application role, but a reader taking "a
 committed journal cannot grow a line" as an unqualified claim should know where the sentence
 stops.
 
@@ -1534,8 +1537,8 @@ The key is checked from the parent's side too. `UPDATE journal_entry` of any of 
 (or of `branch_id`, which moves `branch_key`) while the journal has lines is refused, because the
 old key value would be left referenced, and an `UPDATE journal_line` of its own copies is refused by
 the same key. That is a **consequence**, not the immutability claim: totals, `line_count`,
-`entry_number` and the rest of both rows stay rewritable until #359's `REVOKE UPDATE, DELETE` and
-role split land, and nothing here says otherwise.
+`entry_number` and the rest of both rows are protected from the application role by `V42`'s
+`REVOKE UPDATE, DELETE` and role split (#359), not by this key, and stay rewritable by the owner.
 
 **Partition-friendly, precisely.** The key leads with `organisation_id`, includes `posting_date`,
 and is what a `journal_line` foreign key to a range-partitioned `journal_entry` would need as a
@@ -1585,7 +1588,7 @@ the proof reports.
 | --- | --- | --- | --- |
 | Debits equal credits over a journal's lines, and the lines sum to the header's totals (`INV-4`) | **Not enforced.** Two debit lines under a balanced header commit; so does a header declaring 100 over lines summing to 5. The engine's verification read refuses them at write time | The header-versus-lines proof | #361 (commit-time enforcement, after #119's cost measurement) |
 | A journal holds exactly `line_count` lines | Over-count refused by `V13`. **Under-count, including a header with no lines, is accepted**, and a later transaction may complete it | The header-versus-lines proof, until the journal is completed | #361 |
-| Posted rows are never updated or deleted | **Not enforced.** `line_count`, the totals and `entry_number` can be rewritten, and lines moved or deleted, by the connecting role, which owns the tables | Both proofs | #359 (`REVOKE UPDATE, DELETE` and the role split), #54 |
+| Posted rows are never updated or deleted | **Enforced for the application role** by `V42` (`42501`); the owner, which only Flyway uses, can still rewrite, move or delete them | Both proofs | `V42` (#359, #54); the owner's credentials are operational |
 | Gapless entry numbering | Unique and positive only; any positive number is accepted and a number can be rewritten | The numbering proofs | Nothing prevents it; the proofs detect it |
 | `posting_date` lies inside the period's dates, and the period was open | **Not enforced.** A journal can be bound to a locked period, or to one that excludes its date | Nothing | An engine rule (`PostingPeriodResolver`); not planned as a constraint |
 | A posting's date lies inside the window of the rule version it cites, and that version is approved | Not enforced (a window is closed by an `UPDATE` of the version, not of the posting). `PostingRuleService` refuses the approvals that would break it (#365) | The posting-rule window proof | The approval guards (a successor strictly after the business date); nothing at the database level |
@@ -2481,8 +2484,9 @@ itself says the row is append-only.
 
 Application-level no-update and no-delete are backed physically by
 `REVOKE UPDATE, DELETE ON journal_entry, journal_line FROM <application role>`, which is
-declarative and visible in `\dp`. The least-privilege role is an operations prerequisite tracked
-by issue #54; until it exists that half of the guarantee is application-level plus tests.
+declarative and visible in `\dp`. `V42` (issue #359, delivering #54) creates that least-privilege
+role, the application connects as a member of it, and the full privilege set is below under
+[Database privileges](#database-privileges).
 
 `REVOKE UPDATE, DELETE` does not close **append**. It constrains what may happen to a row that
 exists and says nothing about new rows. A transaction holding only `INSERT` can add a third line
@@ -2504,6 +2508,45 @@ says the same thing declaratively and reads out of `\dp` without anyone opening 
 Neither mechanism makes the ledger physically immutable, and this document does not claim that it
 does. A **new** `journal_entry` remains insertable by design — a reversal is exactly that. What is
 closed is update, delete and late append to a journal that already exists.
+
+## Database privileges
+
+`V42` (issue #359). Flyway migrates as the schema **owner**; the application's pool connects as a
+login member of the NOLOGIN group role named by `spring.flyway.placeholders.app-role` (default
+`finaxis_app`). PostgreSQL never applies a `REVOKE` to the owner, so the split is what makes every
+row below bind.
+
+| Table | Application role holds | Why |
+| --- | --- | --- |
+| `journal_entry`, `journal_line` | `SELECT`, `INSERT` | The ledger: written once by the engine, never updated or deleted |
+| `posting_request` | `SELECT`, `INSERT`, `UPDATE (status, posted_at, posting_rule_version_id, updated_at, updated_by, row_version)` | `markPosted` writes those six; the identity (`source_reference`, `request_fingerprint`, ...) cannot be rewritten. The column grant also satisfies the idempotency claim's `FOR UPDATE` |
+| `control_account_reconciliation_run` | `SELECT`, `INSERT`, `UPDATE (status, resolution_reason, resolved_by, resolved_at, updated_at, updated_by, row_version)` | Resolving a break writes those seven; the evidence (balances, difference, provider detail) cannot change |
+| `gl_account_transition_log`, `fiscal_period_transition_log`, `posting_rule_version_transition_log`, `manual_journal_transition_log` | `SELECT`, `INSERT` | Append-only FSM logs |
+| `gl_account` | `SELECT`, `INSERT`, `UPDATE` | No delete path; `UPDATE` stays for the lifecycle and the engine's row locks |
+| `audit_event` | `SELECT`, `INSERT`, `DELETE` | No `UPDATE`; `DELETE` is the retention job's (ADR 0042), which runs in the application. Residual: the privilege covers **any** row, not only the `INFO`/`SUCCESS` rows past `max(stored, 2555)` days the job selects; that bound is application code. A separate deletion role is later work |
+| `flyway_schema_history` | `SELECT` | Read for the permission cache's namespace; only Flyway writes it |
+| every other table in `public` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` | Includes every table the engine row-locks (`fiscal_period`, `organisation`, `business_date`, `reference_sequence`, `branch`, ...) |
+
+No table grants `TRUNCATE`, `REFERENCES` or `TRIGGER`. Two PostgreSQL facts bound the design, and
+`LedgerPrivilegeIntegrationTests` re-proves them on each run: a locking read (`FOR UPDATE`,
+`FOR NO KEY UPDATE`, `FOR SHARE`, `FOR KEY SHARE`) needs `UPDATE` on at least one column of the
+table it locks, so `UPDATE` cannot be revoked from a table the engine row-locks; and a foreign-key
+check needs no privilege on the parent.
+
+**Schemas.** The application role holds `USAGE` on `public` and **no `CREATE`** (neither does
+`PUBLIC`): anything it could create there would sit on the owner's search path, where a planted
+overload such as `public.lower(varchar)` beats `pg_catalog`'s coercible match and runs with the
+owner's rights when Flyway calls it, and a table it pre-created under a later migration's
+`CREATE TABLE IF NOT EXISTS` would be its own, beyond any `REVOKE`. The starter-managed tables
+(JobRunr, the Namastack outbox, Spring Modulith's `event_publication`) live in the owner-owned
+schema `platform_runtime` instead, where the application role holds `USAGE, CREATE` and so owns
+what its starters create; the pool's search path is `platform_runtime, public`, and no owner
+search path names it. `DatabaseApplicationRoleCheck` refuses to start a pool connected as a role
+that can modify the ledger.
+
+**A new table** gets full DML by `ALTER DEFAULT PRIVILEGES`, and `ApplicationRolePrivilegesTests`
+fails until the migration's author adds it to its expected map, deciding what the application may
+do to it. A table that must be narrower revokes in its own migration.
 
 ## Indexing
 
@@ -2568,6 +2611,7 @@ Deferred from #40, with the issue and migration that created each:
 | #47 | `gl_account_daily_balance`, its documented rebuild query and its drift proof |
 | #49 | `idx_journal_line_branch_account_date`, and the trial-balance, GL-ledger and drill-down read models over it |
 | #50, #51 | The remaining read models, using the query patterns and the pagination contract |
-| #54 | The `REVOKE UPDATE, DELETE` operational prerequisite; also what completes `V13`'s append guard, because `line_count` is mutable until it lands |
+| #54 | The `REVOKE UPDATE, DELETE` operational prerequisite, delivered by #359's `V42`; also what completes `V13`'s append guard against the application role |
+| #359 | `V42`: the non-owner application role, the ledger `REVOKE`s, the column-level `UPDATE` grants, and the Flyway/datasource role split |
 | #95 | `V13`: `trg_journal_line_append_guard` and `fn_journal_line_append_guard`, and ADR 0024's standard for admitting a trigger at all |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |

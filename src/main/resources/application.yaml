@@ -71,22 +71,44 @@ spring:
       # LOCAL DEVELOPMENT ONLY. `spring-boot-docker-compose` is a developmentOnly dependency, so
       # this block does nothing in staging or production.
       #
-      # While compose.yaml's postgres/rabbitmq/redis containers are running, Spring Boot derives
-      # connection details from them and those DERIVED VALUES WIN over the datasource, rabbitmq,
-      # and redis properties below. The FINAXIS_* variables are therefore effectively no-ops
-      # locally, and fully authoritative everywhere else. compose.yaml's POSTGRES_DB is kept equal
-      # to the database in FINAXIS_DATASOURCE_URL so both paths resolve to the same database.
+      # While compose.yaml's rabbitmq/redis containers are running, Spring Boot derives connection
+      # details from them and those DERIVED VALUES WIN over the rabbitmq and redis properties
+      # below. Those FINAXIS_* variables are therefore effectively no-ops locally, and fully
+      # authoritative everywhere else. postgres is the exception: compose.yaml labels it
+      # `org.springframework.boot.ignore`, because the derived details would connect as the
+      # image's superuser, which owns the schema, instead of the application role (V42). The
+      # datasource and Flyway properties below already point at it (localhost:5433/platform).
       #
       # To point local development somewhere else, change compose.yaml (or stop the container and
       # set the FINAXIS_* variable).
       enabled: true
   datasource:
-    # Authoritative in staging and production; see the docker.compose note above for local.
+    # Authoritative everywhere, local development included: compose.yaml's postgres is ignored by
+    # the docker.compose support above, so its superuser is never what the application uses.
     url: ${FINAXIS_DATASOURCE_URL:jdbc:postgresql://localhost:5433/platform}
-    username: ${FINAXIS_DATASOURCE_USERNAME:finaxis}
-    password: ${FINAXIS_DATASOURCE_PASSWORD:finaxis}
+    # The application's LOGIN role: a member of the non-owner group role V42 grants
+    # (spring.flyway.placeholders.app-role), never the schema owner. PostgreSQL does not apply a
+    # REVOKE to a table's owner, so connecting as the owner would make the ledger's REVOKEs moot.
+    username: ${FINAXIS_DATASOURCE_USERNAME:finaxis_app_login}
+    password: ${FINAXIS_DATASOURCE_PASSWORD:finaxis_app_login}
+    hikari:
+      data-source-properties:
+        # The pool's search_path: platform_runtime first, so the starter-managed tables (JobRunr,
+        # the Namastack outbox, Spring Modulith's event_publication), which their starters create
+        # and query unqualified, live there (V42), and public for the application's own tables,
+        # which jOOQ qualifies anyway. The application role may CREATE only in platform_runtime,
+        # never in public, the owner's search_path. Flyway's connection does not inherit this.
+        "[currentSchema]": platform_runtime,public
   flyway:
     enabled: true
+    # Flyway migrates as the schema OWNER on the datasource's URL: the role that creates (and so
+    # owns) every table and grants the application role its privileges (V42).
+    user: ${FINAXIS_FLYWAY_USERNAME:finaxis}
+    password: ${FINAXIS_FLYWAY_PASSWORD:finaxis}
+    placeholders:
+      # The NOLOGIN group role V42 creates when absent and grants; the datasource's login role is
+      # made a member of it by the operator (docs/operations/coolify-deployment.md).
+      app-role: ${FINAXIS_DATABASE_APP_ROLE:finaxis_app}
     postgresql:
       # Session-level advisory lock, not a transactional one: the audit index migrations (V25-V28,
       # V30) build CONCURRENTLY outside a transaction, and a concurrent build waits for every open
@@ -330,6 +352,12 @@ sentry:
   dsn: ""
 
 finaxis:
+  database:
+    # DatabaseApplicationRoleCheck: at startup, refuse a pool connected as a role that can modify
+    # the ledger (the owner, a member of it, a superuser, or anything holding UPDATE on
+    # journal_line), because PostgreSQL never applies V42's REVOKEs to such a role. FAIL (default)
+    # stops the start; WARN logs and starts; OFF skips the check (local experiments only).
+    application-role-check: ${FINAXIS_DATABASE_APPLICATION_ROLE_CHECK:FAIL}
   api:
     idempotency:
       retention: ${FINAXIS_API_IDEMPOTENCY_RETENTION:24h}

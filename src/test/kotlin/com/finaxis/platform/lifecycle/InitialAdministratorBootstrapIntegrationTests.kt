@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle
 
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
@@ -58,6 +59,7 @@ class InitialAdministratorBootstrapIntegrationTests(
     private val keycloakJobHandler: KeycloakUserProvisioningJobRequestHandler,
     private val outboxRecords: OutboxRecordRepository,
     private val dsl: DSLContext,
+    private val database: IsolatedPostgresDatabase,
 ) {
     @MockitoBean
     private lateinit var identityProvisioningGateway: IdentityProvisioningGateway
@@ -146,7 +148,8 @@ class InitialAdministratorBootstrapIntegrationTests(
         // this organisation refuses the SUCCEEDED dispatch write, so that last step fails after
         // the bootstrap is already COMPLETED, while recordFailure's FAILED write is allowed.
         val refuseSuccess = "chk_refuse_succeeded_${organisationId.toString().takeLast(12)}"
-        dsl.execute(
+        // DDL, so on the owner's connection: the application role may not alter a table (V42).
+        database.ownerDsl.execute(
             "ALTER TABLE identity_dispatch_log ADD CONSTRAINT $refuseSuccess " +
                 "CHECK (status <> 'SUCCEEDED' OR organisation_id <> '$organisationId') NOT VALID",
         )
@@ -167,7 +170,9 @@ class InitialAdministratorBootstrapIntegrationTests(
                 )
             }
         } finally {
-            dsl.execute("ALTER TABLE identity_dispatch_log DROP CONSTRAINT $refuseSuccess")
+            database.ownerDsl.execute(
+                "ALTER TABLE identity_dispatch_log DROP CONSTRAINT $refuseSuccess",
+            )
         }
 
         val after = adminBootstrapStore.find(organisationId)!!

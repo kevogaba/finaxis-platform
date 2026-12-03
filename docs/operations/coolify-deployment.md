@@ -46,7 +46,9 @@ deployment and are not provisioned by it:
 | Variable | Notes |
 | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `production` |
-| `FINAXIS_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | |
+| `FINAXIS_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | The **application** login role, never the schema owner [^db-roles] |
+| `FINAXIS_FLYWAY_USERNAME` / `_PASSWORD` | The schema **owner** Flyway migrates as (defaults `finaxis`) [^db-roles] |
+| `FINAXIS_DATABASE_APP_ROLE` | Optional: the group role V42 grants (default `finaxis_app`) [^db-roles] |
 | `FINAXIS_REDIS_HOST` / `_PORT` | Optional: `FINAXIS_REDIS_TIMEOUT` (default `60s`, cache and session) and `FINAXIS_RATE_LIMIT_REDIS_TIMEOUT` (default `5s`, the rate limiter, which fails open after it) |
 | `FINAXIS_RABBITMQ_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | RabbitMQ 4.0+; startup fails fast while it is unreachable [^amqp] |
 | `FINAXIS_KEYCLOAK_ISSUER_URI` | **Must be the public URL** [^issuer] |
@@ -71,6 +73,8 @@ deployment and are not provisioned by it:
   publishes the request's origin instead. Recommended before merging the release that introduces
   it (every merge deploys). A set but invalid value fails startup. See production-hardening.md
   ("Protected-resource metadata").
+[^db-roles]: Two roles, see "Database roles" below. Flyway uses the datasource URL with the
+  owner's credentials; the application's pool uses the login role.
 [^issuer]: Reachable both by the app container and by whatever URL clients use to obtain tokens.
   Keycloak stamps each token with the issuer URL the caller used; an internal-only hostname here
   401s every request — the same trap `compose.yaml` documents for local host networking.
@@ -80,6 +84,97 @@ deployment and are not provisioned by it:
   reached keeps the application from starting and Coolify restarts it; the outbox keeps every
   event in PostgreSQL meanwhile. See
   [ADR 0045](../adr/0045-consume-integration-events-over-amqp-1-0.md).
+
+## Database roles
+
+The application does **not** connect as the role that owns the schema (issue #359, `V42`).
+PostgreSQL never applies a `REVOKE` to a table's owner, so an application connected as the owner
+could update, delete or truncate committed journal rows whatever the migrations revoke.
+
+| Role | Kind | Used by | Holds |
+| --- | --- | --- | --- |
+| `finaxis` (`FINAXIS_FLYWAY_USERNAME`) | LOGIN, owns database and schemas | Flyway only | Everything: it creates every table |
+| `finaxis_app` (`FINAXIS_DATABASE_APP_ROLE`) | NOLOGIN group role | — | What `V42` grants: DML on application tables, `SELECT, INSERT` only on the ledger, `USAGE` on `public` (no `CREATE`), `USAGE, CREATE` on `platform_runtime` |
+| e.g. `finaxis_app_login` (`FINAXIS_DATASOURCE_USERNAME`) | LOGIN, member of `finaxis_app` | The application's pool | What it inherits, and the starter tables it creates |
+
+**Upgrade warning.** Before this release `FINAXIS_DATASOURCE_USERNAME` was the owner. Adding
+`FINAXIS_FLYWAY_USERNAME`/`_PASSWORD` while leaving the datasource variable as the owner is
+**refused at startup**: `DatabaseApplicationRoleCheck` stops the application when its pool's role
+owns `journal_line`, is a member of its owner, is a superuser, or holds `UPDATE` on it, and the
+log names this section. Point `FINAXIS_DATASOURCE_USERNAME`/`_PASSWORD` at the login role below.
+`FINAXIS_DATABASE_APPLICATION_ROLE_CHECK` (`FAIL` by default, `WARN`, `OFF`) exists for local
+experiments only; never set it in a deployment.
+
+One-time operator steps, before the first deploy of the release that carries `V42`, as a role with
+`CREATEROLE` (the owner may be it):
+
+```sql
+CREATE ROLE finaxis_app NOLOGIN;  -- V42 creates it when absent and the owner may
+CREATE ROLE finaxis_app_login LOGIN PASSWORD '<secret>' IN ROLE finaxis_app;
+```
+
+- The owner must own the application database's `public` schema, because `V42` revokes `CREATE`
+  on it from `PUBLIC` and the application role, and must be able to create the schema
+  `platform_runtime` (it owns the database).
+- If `finaxis_app` does not exist and the owner lacks `CREATEROLE`, `V42` fails naming this step;
+  create the role and restart: Flyway runs `V42` again.
+- The login role must be an ordinary role: no `SUPERUSER`, `BYPASSRLS`, `CREATEROLE` and no
+  membership of the owner role, or every `REVOKE` is moot (and the startup check refuses it).
+- **`spring.flyway.postgresql.transactional-lock: false` stays** whichever role migrates: under a
+  transactional lock Flyway hangs at the first `CREATE INDEX CONCURRENTLY` migration (`V25`).
+- **The starter-managed tables live in `platform_runtime`.** JobRunr, the Namastack outbox and
+  Spring Modulith's `event_publication` create their tables at application start through the pool,
+  unqualified; the pool's search path is `platform_runtime, public`
+  (`spring.datasource.hikari.data-source-properties[currentSchema]`), so they land in
+  `platform_runtime` and the login role owns them. The application role may create nowhere else:
+  anything it could create in `public` would sit on the owner's search path, where a planted
+  overload (`public.lower(varchar)`) runs with the owner's rights when Flyway calls it. Never add
+  `platform_runtime` to the owner's search path, and never name the owner `platform_runtime`.
+- **A database whose owner created the starter tables in `public` before this release** (a
+  greenfield deployment has none) moves them once, with the application stopped, before the
+  release's first start. `ALTER ... OWNER TO` a role needs the right to `SET ROLE` to it, which a
+  non-superuser owner does not have, so step 1 grants it and step 3 takes it back; it also needs
+  the new owner to hold `CREATE` on the destination schema, which `V42`'s own grant has not yet
+  given because the release has not started, so step 2 makes that grant (the one `V42` makes,
+  repeated harmlessly) before it moves anything:
+
+  ```sql
+  -- 1. As a role with ADMIN OPTION on the login role (the role that created it, or a superuser):
+  GRANT finaxis_app_login TO finaxis;
+  -- 2. As finaxis, the owner:
+  CREATE SCHEMA IF NOT EXISTS platform_runtime;
+  GRANT USAGE, CREATE ON SCHEMA platform_runtime TO finaxis_app;
+  DO $$
+  DECLARE
+      r record;
+  BEGIN
+      FOR r IN
+          SELECT c.relname, CASE c.relkind WHEN 'v' THEN 'VIEW' ELSE 'TABLE' END AS kind
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v')
+            AND (c.relname LIKE 'jobrunr\_%' OR c.relname LIKE 'outbox\_%'
+                 OR c.relname LIKE 'event\_publication%')
+      LOOP
+          EXECUTE format('ALTER %s public.%I SET SCHEMA platform_runtime', r.kind, r.relname);
+          EXECUTE format('ALTER %s platform_runtime.%I OWNER TO finaxis_app_login', r.kind,
+              r.relname);
+      END LOOP;
+  END $$;
+  -- 3. As the role of step 1:
+  REVOKE finaxis_app_login FROM finaxis;
+  ```
+
+  The starters run `CREATE ... IF NOT EXISTS` at every start, which needs ownership; left in
+  `public`, they would be shadowed by new, empty tables in `platform_runtime`.
+- `audit_event` keeps `DELETE` for the application role, because the retention job
+  (`finaxis.audit.retention.mode`, ADR 0042) runs in the application. **The privilege is the whole
+  table's**: the application role can delete *any* audit row, not only the `INFO`/`SUCCESS` rows
+  older than `max(stored, 2555)` days the job deletes. That limit is application code
+  (`JooqAuditRetentionStore.deleteBatch`), not the database; a separate deletion role is later
+  work. It has no `UPDATE`.
+
+What the application role holds is pinned table by table, and its schema privileges, by
+`ApplicationRolePrivilegesTests`; see `docs/database/accounting-erd.md` ("Database privileges").
 
 ## The operational switches
 

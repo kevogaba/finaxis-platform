@@ -161,7 +161,9 @@ guesses.
 ## Tables deliberately outside Flyway
 
 `outbox_record` (Namastack), `event_publication` (Spring Modulith), and the JobRunr tables are
-created by their own starters at runtime. They are not in these migrations, do **not** carry
+created by their own starters at runtime, in the schema `platform_runtime` (`V42`: the pool's
+search path puts it first, and it is the only schema the application role may create in). They
+are not in these migrations, do **not** carry
 `guid`, and their schema is owned by the library version. `OutboxSchemaAndRetryIntegrationTests`
 asserts the columns the application depends on, acting as a canary for a starter upgrade that
 changes the contract. See

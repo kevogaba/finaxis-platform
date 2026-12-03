@@ -137,7 +137,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `AFTER INSERT … FOR EACH STATEMENT` guard on `journal_line` refusing any statement that leaves a
   journal holding more lines than its header's `line_count` declares. It closes the late append
   `REVOKE UPDATE, DELETE` cannot reach; because `line_count` is itself mutable, it is complete only
-  once #54 lands. A trigger is admitted here only against the five conditions in
+  against a role that cannot `UPDATE journal_entry`, which `V42` makes the application role (the
+  owner stays unbound; `V42`'s header supersedes `V13`'s "once #54 lands"). A trigger is admitted here only against the five conditions in
   `docs/adr/0024-journal-line-append-guard-and-trigger-policy.md` — the old "this repository has
   zero triggers" rule is withdrawn, and `V7`'s frozen header comment saying otherwise is superseded
   by `V13`'s own header
@@ -518,6 +519,45 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `grant_scope` and the view requirement in the same file, asserts its pre- and post-conditions
   in-file (including that no seeded `ACCOUNTING_APPROVER` holds it), and is idempotent. No trigger.
   The catalogue is now 87 codes, 86 `ACTIVE`; the accounting block is `…01`–`…27`.
+- `V42__accounting_application_role_and_ledger_privileges.sql` — **roles and grants, no table, no
+  data, no trigger** (#359, delivering #54): the application no longer connects as the schema
+  owner, whom PostgreSQL never binds by a `REVOKE`. It creates the NOLOGIN group role named by the
+  Flyway placeholder `app-role` (`spring.flyway.placeholders.app-role`,
+  `FINAXIS_DATABASE_APP_ROLE`, default `finaxis_app`) when absent (an owner without `CREATEROLE`
+  fails with the operator step), grants it `USAGE` but **no `CREATE`** on `public` (revoked from
+  `PUBLIC` too: an object it could create there would sit on the owner's search path, where a
+  planted overload runs with the owner's rights) and `USAGE, CREATE` on the owner-owned schema
+  `platform_runtime`, where the starters (JobRunr, the Namastack outbox, Modulith's
+  `event_publication`) create their tables through the pool, whose search path is
+  `platform_runtime, public` (`spring.datasource.hikari.data-source-properties[currentSchema]`); and
+  `SELECT, INSERT, UPDATE, DELETE` on every owner table in `public`, by `ALTER DEFAULT PRIVILEGES` on
+  every later one too, and then narrows:
+  `journal_entry`/`journal_line` `SELECT, INSERT` only; `posting_request` and
+  `control_account_reconciliation_run` `SELECT, INSERT` plus a **column-level** `UPDATE` on exactly
+  the columns `markPosted` (six) and resolving a break (seven) write, so the identity
+  (`source_reference`, `request_fingerprint`) and the evidence cannot be rewritten; the four
+  accounting transition logs `SELECT, INSERT`; `gl_account` no `DELETE`; `audit_event` no `UPDATE`
+  (it keeps `DELETE` for the retention job, ADR 0042); `flyway_schema_history` `SELECT`. No
+  `TRUNCATE`, `REFERENCES` or `TRIGGER` anywhere. `UPDATE` stays on every table the engine
+  row-locks, because a locking read needs it. Flyway migrates as the owner (`spring.flyway.user`,
+  `FINAXIS_FLYWAY_USERNAME`) and the pool connects as a LOGIN member of the group role
+  (`FINAXIS_DATASOURCE_USERNAME`, default `finaxis_app_login`; `compose.yaml` ignores its postgres
+  for connection details and `docker/postgres/initdb` creates both roles), still with
+  `transactional-lock: false`. `DatabaseApplicationRoleCheck` refuses to start a pool whose role
+  owns `journal_line`, is a member of its owner, is a superuser or holds `UPDATE` on it
+  (`finaxis.database.application-role-check`: `FAIL` default, `WARN`, `OFF`). The application
+  role may still `DELETE` any `audit_event` row (the retention bound is code). Supersedes `V13`'s
+  "complete only once #54 lands"; asserts pre- and
+  post-conditions in-file; idempotent. See `docs/database/accounting-erd.md` ("Database
+  privileges") and `docs/operations/coolify-deployment.md` ("Database roles").
+
+**A migration that adds a table decides what the application role may do to it.**
+`ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
+DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
+and add it to `ApplicationRolePrivilegesTests`' expected map, which fails the build for any table in
+`public` it does not list. Never revoke `UPDATE` from a table the engine row-locks: a locking read
+needs it. Never connect the application as the owner, never grant it `CREATE` on `public` (or any
+schema on the owner's search path), and never put `platform_runtime` on the owner's search path.
 
 Identifier rules, enforced by `IdentifierGenerationRuleTests`:
 
@@ -556,7 +596,8 @@ transition log and `role.archive`, `V34` the `audit.export` permission, `V35` th
 membership's member number, `V36` the audit table's retention comment, `V37` the
 normalised offset time zones, `V38` the member-number CHECK, and `V39` the `user.assign_self`
 permission; none of `V18`-`V39` is accounting. `V40` is: the journal line-to-header agreement key.
-`V41` is the `fiscal_period.lock` permission (reference data, no schema).
+`V41` is the `fiscal_period.lock` permission (reference data, no schema). `V42` is the application
+role and the ledger's privileges (grants, no table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -829,7 +870,12 @@ Do not invent accounting tables or columns outside those documents.
   `PostingReceipt.replayed`, and a product reversal uses `PostingService.reverseInTransaction`.
 - Integration tests share one PostgreSQL, RabbitMQ and Grafana LGTM server per test JVM
   (`SharedTestContainers`); each Spring context still gets an empty database and a RabbitMQ
-  virtual host of its own. Never declare one of those as a container `@Bean` - that boots a server
+  virtual host of its own. Each context's Flyway migrates as the server's superuser (the owner)
+  and **the application under test connects as the non-owner `finaxis_app_login`** (`V42`), so the
+  suite runs with production's privileges. A fixture that needs what the application may not do
+  (rewrite or delete a journal row, DDL, `session_replication_role`, a scratch database) takes the
+  context's `IsolatedPostgresDatabase.ownerDsl`/`ownerDataSource` or
+  `SharedTestContainers.executeAsSuperuser`, never the application's `DSLContext`. Never declare one of those as a container `@Bean` - that boots a server
   per context - and give a new backing service the same shape. See
   `docs/development/test-performance.md`.
 - An ArchUnit rule over production code reads `ProductionClasses.all`, imported once per test JVM,

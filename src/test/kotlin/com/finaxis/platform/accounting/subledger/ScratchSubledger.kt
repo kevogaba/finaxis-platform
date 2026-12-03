@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.subledger
 
+import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerAggregate
 import com.finaxis.platform.accounting.SubledgerProofProvider
@@ -27,6 +28,12 @@ import javax.sql.DataSource
 class ScratchSubledger(
     private val dataSource: DataSource,
     transactionManager: PlatformTransactionManager,
+    /**
+     * The schema owner's connection, which creates the scratch schema and grants the application
+     * role what it uses of it, as a product module's own migration would: the application role
+     * may not create a schema (`V42`).
+     */
+    owner: DataSource,
 ) {
     private val jdbc = JdbcTemplate(dataSource)
     private val independent =
@@ -35,8 +42,9 @@ class ScratchSubledger(
         }
 
     init {
-        jdbc.execute("CREATE SCHEMA IF NOT EXISTS conformance_subledger")
-        jdbc.execute(
+        val ownerJdbc = JdbcTemplate(owner)
+        ownerJdbc.execute("CREATE SCHEMA IF NOT EXISTS conformance_subledger")
+        ownerJdbc.execute(
             """
             CREATE TABLE IF NOT EXISTS conformance_subledger.movement (
                 id UUID PRIMARY KEY DEFAULT uuidv7(),
@@ -46,6 +54,13 @@ class ScratchSubledger(
                 signed_amount NUMERIC(23, 6) NOT NULL
             )
             """.trimIndent(),
+        )
+        ownerJdbc.execute(
+            "GRANT USAGE ON SCHEMA conformance_subledger TO ${SharedTestContainers.APP_ROLE}",
+        )
+        ownerJdbc.execute(
+            "GRANT SELECT, INSERT ON conformance_subledger.movement " +
+                "TO ${SharedTestContainers.APP_ROLE}",
         )
     }
 

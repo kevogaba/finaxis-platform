@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.FunctionalCurrencyLock
 import com.finaxis.platform.accounting.application.GlAccountStore
@@ -567,13 +568,20 @@ class PostingEngineIntegrationTests(
             }
             // The way a bulk loader or a repair script gets a row past a foreign key. Local to the
             // posting transaction and put back straight after, so the rest of the posting - the
-            // verification read, `markPosted` - runs under the ordinary role.
-            dsl.execute("SET LOCAL session_replication_role = replica")
-            try {
-                delegate.insertJournalLines(corrupt(lines))
-            } finally {
-                dsl.execute("SET LOCAL session_replication_role = origin")
-            }
+            // verification read, `markPosted` - runs under the ordinary setting. The application
+            // role may not change the setting (it is a superuser's); the test-only switch role
+            // may, so it is taken for the two SETs and dropped again, and the insert itself runs
+            // as the application role. Put back only on success: on a failure the transaction is
+            // aborted and rolls back, setting included, and a reset there would mask the cause.
+            switchReplicationRole("replica")
+            delegate.insertJournalLines(corrupt(lines))
+            switchReplicationRole("origin")
+        }
+
+        private fun switchReplicationRole(value: String) {
+            dsl.execute("SET LOCAL ROLE ${SharedTestContainers.REPLICA_SWITCH_ROLE}")
+            dsl.execute("SET LOCAL session_replication_role = $value")
+            dsl.execute("SET LOCAL ROLE NONE")
         }
     }
 

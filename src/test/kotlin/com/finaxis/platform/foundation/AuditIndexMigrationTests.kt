@@ -1,8 +1,8 @@
 package com.finaxis.platform.foundation
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.common.id.uuidV7
-import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.FlywayException
 import org.junit.jupiter.api.Test
@@ -20,7 +20,6 @@ import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -51,7 +50,6 @@ import kotlin.test.assertTrue
 class AuditIndexMigrationTests(
     private val jdbcTemplate: JdbcTemplate,
     private val flyway: Flyway,
-    private val dataSource: DataSource,
 ) {
     @Test
     fun `the four audit indexes are valid and their migrations succeeded`() {
@@ -315,11 +313,13 @@ class AuditIndexMigrationTests(
         version: String,
         block: (JdbcTemplate, Flyway) -> Unit,
     ) {
-        val hikari = dataSource.unwrap(HikariDataSource::class.java)
         val name = "audit_index_${uuidV7().toString().replace("-", "")}"
-        jdbcTemplate.execute("CREATE DATABASE $name")
-        val url = hikari.jdbcUrl.replaceAfterLast('/', name)
-        val scratchSource = DriverManagerDataSource(url, hikari.username, hikari.password)
+        // As the server's superuser, the owner Flyway migrates as: the application role (V42)
+        // may neither create a database nor migrate one.
+        SharedTestContainers.executeAsSuperuser("CREATE DATABASE $name")
+        val (user, password) = SharedTestContainers.superuser
+        val scratchSource =
+            DriverManagerDataSource(SharedTestContainers.jdbcUrl(name), user, password)
         try {
             val configured =
                 Flyway
@@ -332,7 +332,7 @@ class AuditIndexMigrationTests(
             configured.target(version).load().migrate()
             block(JdbcTemplate(scratchSource), configured.target("latest").load())
         } finally {
-            jdbcTemplate.execute("DROP DATABASE $name WITH (FORCE)")
+            SharedTestContainers.executeAsSuperuser("DROP DATABASE $name WITH (FORCE)")
         }
     }
 

@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.subledger
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.application.reconciliation.ProofSnapshot
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -25,10 +26,11 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class ScratchSubledgerProofContractTests(
     dataSource: DataSource,
+    database: IsolatedPostgresDatabase,
     transactionManager: PlatformTransactionManager,
     snapshots: ProofSnapshot,
 ) : ScratchProofContract(
-        ScratchSubledger(dataSource, transactionManager),
+        ScratchSubledger(dataSource, transactionManager, database.ownerDataSource),
         transactionManager,
         snapshots,
         ScratchProofProvider.Defect.NONE,
@@ -47,12 +49,13 @@ class ScratchSubledgerProofContractTests(
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class SubledgerProofContractDetectsDefectsTests(
     private val dataSource: DataSource,
+    private val database: IsolatedPostgresDatabase,
     private val transactionManager: PlatformTransactionManager,
     private val snapshots: ProofSnapshot,
 ) {
     private fun suiteWith(defect: ScratchProofProvider.Defect): ScratchProofContract =
         object : ScratchProofContract(
-            ScratchSubledger(dataSource, transactionManager),
+            ScratchSubledger(dataSource, transactionManager, database.ownerDataSource),
             transactionManager,
             snapshots,
             defect,

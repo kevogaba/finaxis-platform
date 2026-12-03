@@ -133,10 +133,14 @@ Reversal-only correction means the ledger grows on every mistake and never shrin
 intended trade: an auditor can reconstruct what was believed at every point in time, which a
 mutable ledger cannot offer at any price.
 
-The `REVOKE UPDATE, DELETE` guarantee depends on a dedicated least-privilege database role. The
-application currently connects as `postgres` locally, so that role is an operations prerequisite
-tracked by issue #54. Until it exists, immutability is enforced at the application layer plus
-tests — which is weaker, and is stated here rather than glossed.
+The `REVOKE UPDATE, DELETE` guarantee depends on a dedicated least-privilege database role.
+**Amended by `V42` (issue #359, delivering #54):** that role exists. Flyway migrates as the schema
+owner and the application connects as a login member of a NOLOGIN group role holding `SELECT` and
+`INSERT` only on `journal_entry` and `journal_line`, so an `UPDATE`, `DELETE` or `TRUNCATE` of a
+posted row by the application is refused with SQLSTATE `42501`
+(`LedgerPrivilegeIntegrationTests`, and `ApplicationRolePrivilegesTests` for every table). The
+owner is never bound by a `REVOKE`, so immutability holds against the application and anyone with
+its credentials, not against the owner's: those are an operational secret Flyway alone uses.
 
 Denormalising `branch_id`, `business_date`, `fiscal_period_id` and the currency codes onto
 `journal_line` is safe **only because** the table is append-only with a hard no-update rule: the
