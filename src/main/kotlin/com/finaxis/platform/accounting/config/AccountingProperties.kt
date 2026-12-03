@@ -19,6 +19,11 @@ import java.time.Duration
  * recorded as `MATCHED`, so it is set by a deployment, through its reviewed configuration, and is
  * never an input of a request (#362, SEC-01). It is bounded in code by
  * [MAXIMUM_RECONCILIATION_TOLERANCE], so a mistyped value cannot launder a real break.
+ *
+ * [closeRequiresNoReconciliationBreak] is a control too (#363): when true, a fiscal period cannot
+ * be closed while any control account's latest reconciliation run is a `BREAK`. Off by default,
+ * because close-of-business readiness (ADR 0038) treats a break as a finding to resolve and not as
+ * a condition on closing the books, and a deployment that wants the stricter rule says so.
  */
 @ConfigurationProperties(prefix = "finaxis.accounting")
 data class AccountingProperties(
@@ -26,6 +31,7 @@ data class AccountingProperties(
     val functionalCurrencyLockTimeout: Duration = DEFAULT_CURRENCY_LOCK_TIMEOUT,
     val dailyBalanceTrailingDays: Int = DEFAULT_DAILY_BALANCE_TRAILING_DAYS,
     val reconciliationTolerance: BigDecimal = BigDecimal.ZERO,
+    val closeRequiresNoReconciliationBreak: Boolean = false,
 ) {
     init {
         require(

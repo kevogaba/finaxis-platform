@@ -654,8 +654,10 @@ verification read remains the only thing that proves equality.
   `EXCLUDE USING gist` constraint. **Gaplessness** is not expressible as a row constraint — it is
   a property of a whole calendar, and no table constraint can see the neighbouring rows it would
   need — so it is enforced by #39's `FiscalCalendarService`, the only path that creates a year or
-  a period, which materialises a year as one contiguous set. A gap arising any other way is not
-  silent corruption: a posting into it is rejected with `accounting.fiscal_period_not_found`.
+  a period, which builds a year as one contiguous set (from a calendar-month, week-pattern or
+  validated explicit layout) or appends to it one contiguous period at a time (#363). A gap arising
+  any other way is not silent corruption: a posting into it is rejected with
+  `accounting.fiscal_period_not_found`.
 - **A journal may only be created while its period is open.** The check happens inside the posting
   transaction, against the period row, not against a cached value.
 - **A closed period may be reopened; a locked period may not.** Reopening is a privileged
@@ -741,6 +743,11 @@ This also matches the platform's own precedent rather than departing from it. `u
 `user.approve` puts maker-checker on the step that *commits* the outcome, not on every step leading
 to it, and migration `V4` seeds a second bootstrap actor precisely so the committing step has a
 distinct checker.
+
+Since #363 a close is also **guarded on the books**, under the period's lock: the business date must
+have passed the period's last day (or the caller overrides, with a reason), the previous period must
+be closed, no manual journal awaiting approval may post into it and its journals must balance (see
+[the dates and periods guide](accounting-dates-and-periods.md#closing-a-period-363)).
 
 The residual gap is stated rather than hidden: a single actor holding `fiscal_period.close` can stop
 posting into a period without a second pair of eyes, and every close is audited at `CRITICAL` with

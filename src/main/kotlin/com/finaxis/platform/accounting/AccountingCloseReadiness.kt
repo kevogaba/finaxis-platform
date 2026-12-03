@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting
 
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -18,7 +19,87 @@ import java.util.UUID
 interface AccountingCloseReadiness {
     /** The tenant's open accounting work. Read-only, non-locking, tenant-scoped. */
     fun snapshot(organisationId: UUID): CloseReadinessSnapshot
+
+    /**
+     * What stands between one fiscal period and its close (#363, COA-02): the manual journals that
+     * would post into `[startDate, endDate]` and are still waiting for a checker, and the control
+     * accounts whose latest reconciliation run is a `BREAK`.
+     *
+     * Non-locking and tenant-scoped, like [snapshot]. Accounting's own close policy calls it while
+     * it holds the period's exclusive lock, which is what makes the answer the one the close
+     * decides on: an approval that was in flight has committed by then, because it posts through
+     * the same period and the close waited for it.
+     *
+     * A journal with no posting date posts on the business date at approval, so it counts when
+     * [businessDate] falls inside the period and not otherwise: a period closed before its end,
+     * with the business date still in it, would otherwise strand every undated draft.
+     */
+    fun periodCloseSnapshot(
+        organisationId: UUID,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        businessDate: LocalDate,
+    ): PeriodCloseReadinessSnapshot
+
+    /**
+     * Whether a posting dated [date] would find an open fiscal period, for the module that owns the
+     * business date to ask before it moves the date there (#363, COA-14). Read-only, non-locking
+     * and tenant-scoped; advice for the scheduled advance, never a gate a posting relies on (the
+     * posting's own locking read decides that).
+     *
+     * A tenant with **no fiscal year at all** is [PostingPeriodAvailability.NO_CALENDAR], not
+     * `MISSING`: its calendar is not in use, so there is nothing for the advance to protect. That
+     * is one bounded, tenant-scoped existence read made only when no period covers [date], and it
+     * takes no lock: a tenant creating its first year at the same moment is simply protected from
+     * the next question on.
+     */
+    fun postingPeriodAvailability(
+        organisationId: UUID,
+        date: LocalDate,
+    ): PostingPeriodAvailability
 }
+
+/**
+ * Whether the fiscal calendar can take a posting on one date.
+ *
+ * Collapses the period lifecycle to the five answers the business-date module needs, so it never
+ * reasons about accounting's status vocabulary (the restraint [AccountingBusinessDate] applies in
+ * the other direction).
+ */
+enum class PostingPeriodAvailability {
+    /** A period covers the date and is `OPEN`: a posting can land. */
+    OPEN,
+
+    /** A period covers the date but is `FUTURE`: provisioned, not yet opened. */
+    NOT_YET_OPEN,
+
+    /** A period covers the date and is `CLOSED` or `LOCKED`: nothing can post into it. */
+    CLOSED,
+
+    /** No period covers the date, though the tenant has a calendar: it has a gap or has ended. */
+    MISSING,
+
+    /**
+     * The tenant has no fiscal year at all: its accounting calendar is not in use (it has not
+     * adopted accounting, or has not set it up yet), so the question does not apply to it. Not a
+     * gap, and never a reason to hold a business date back.
+     */
+    NO_CALENDAR,
+}
+
+/**
+ * What accounting still has open against one fiscal period.
+ *
+ * @property pendingApprovalManualJournals manual journals awaiting a checker that would post into
+ * the period. They block a close: once the period is closed their approval fails with
+ * `accounting.fiscal_period_closed` and they are stranded until rejected or the period is reopened.
+ * @property latestBreakRuns control accounts whose latest reconciliation run, in any scope, is a
+ * `BREAK`: the same count [CloseReadinessSnapshot.latestBreakRuns] reports for the tenant.
+ */
+data class PeriodCloseReadinessSnapshot(
+    val pendingApprovalManualJournals: Long,
+    val latestBreakRuns: Long,
+)
 
 /**
  * What accounting still has open for one tenant.

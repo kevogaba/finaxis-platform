@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.accounting.AccountingCloseReadiness
+import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -15,6 +16,8 @@ import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import org.springframework.dao.CannotAcquireLockException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -103,6 +106,7 @@ class BusinessDateService(
         conflictUnless(current.status == OPEN)
         invalidOperationUnless(command.newBusinessDate.isAfter(current.currentBusinessDate))
         conflictUnless(applyAdvance(command, current, USER_ACTOR))
+        warnWhileNoOpenPeriod(command.organisationId, command.newBusinessDate)
         return BusinessDateAdvanceResult(
             command.organisationId,
             current.currentBusinessDate,
@@ -184,12 +188,50 @@ class BusinessDateService(
                 ScheduledAdvanceOutcome.MOVED
             }
 
+            else -> {
+                periodOrReadinessSkip(organisationId, current, organisationState)
+            }
+        }
+    }
+
+    /**
+     * Whether the day the advance would arrive at can be posted on, and then whether a BLOCKING
+     * readiness check fails. The period comes first and has its own outcomes (#363, COA-14): an
+     * unattended advance onto a day with no open period is a tenant-wide posting outage that
+     * nobody is present to see, and the outcome says which of the three it is so an alert can. A
+     * tenant with **no fiscal calendar** is not held back: its calendar is not in use, so there is
+     * no period to protect, and it falls through to the readiness checks as it did before.
+     */
+    private fun periodOrReadinessSkip(
+        organisationId: UUID,
+        current: BusinessDateSnapshot,
+        organisationState: OrganisationLifecycleState?,
+    ): ScheduledAdvanceOutcome? {
+        val availability =
+            closeReadiness.postingPeriodAvailability(
+                organisationId,
+                current.currentBusinessDate.plusDays(1),
+            )
+        return when {
+            availability == PostingPeriodAvailability.MISSING -> {
+                ScheduledAdvanceOutcome.NEXT_PERIOD_MISSING
+            }
+
+            availability == PostingPeriodAvailability.NOT_YET_OPEN -> {
+                ScheduledAdvanceOutcome.NEXT_PERIOD_NOT_YET_OPEN
+            }
+
+            availability == PostingPeriodAvailability.CLOSED -> {
+                ScheduledAdvanceOutcome.NEXT_PERIOD_CLOSED
+            }
+
             !CobReadinessChecks
                 .evaluate(
                     current.currentBusinessDate,
                     current.status,
                     organisationState,
                     closeReadiness.snapshot(organisationId),
+                    availability,
                 ).ready -> {
                 ScheduledAdvanceOutcome.NOT_READY
             }
@@ -254,6 +296,32 @@ class BusinessDateService(
         )
         scheduleDailyBalanceBuild(command.organisationId, current.currentBusinessDate)
         return true
+    }
+
+    /**
+     * A person's advance is never refused for want of an open period (ADR 0038: a person can choose
+     * to advance past a readiness finding), but it is not silent either (#363, COA-14): a date with
+     * no open period means every current-dated posting is refused from now on, so the advance logs
+     * a `WARN` naming the organisation, the date and what accounting said, for an alert to read.
+     * The readiness check `next_business_date_period_open` is what an operator reads beforehand. A
+     * tenant with no fiscal calendar is not warned: its calendar is not in use.
+     */
+    private fun warnWhileNoOpenPeriod(
+        organisationId: UUID,
+        newBusinessDate: LocalDate,
+    ) {
+        val availability = closeReadiness.postingPeriodAvailability(organisationId, newBusinessDate)
+        if (availability != PostingPeriodAvailability.OPEN &&
+            availability != PostingPeriodAvailability.NO_CALENDAR
+        ) {
+            log.warn(
+                "Business date of organisation {} advanced to {}, but no fiscal period is open " +
+                    "for it ({}); current-dated postings will be refused",
+                organisationId,
+                newBusinessDate,
+                availability,
+            )
+        }
     }
 
     /** Moves an open business date into CLOSING and captures its COB date. */
@@ -416,6 +484,10 @@ class BusinessDateService(
             current.status,
             lifecycleStore.lifecycleState(query.organisationId),
             closeReadiness.snapshot(query.organisationId),
+            closeReadiness.postingPeriodAvailability(
+                query.organisationId,
+                current.currentBusinessDate.plusDays(1),
+            ),
         )
     }
 
@@ -549,6 +621,7 @@ class BusinessDateService(
     ): Map<String, Any?> = mapOf("status" to status, "businessDate" to businessDate?.toString())
 
     private companion object {
+        val log: Logger = LoggerFactory.getLogger(BusinessDateService::class.java)
         const val BUSINESS_DATE = "BUSINESS_DATE"
         const val USER_ACTOR = "USER"
         const val SYSTEM_ACTOR = "SYSTEM"

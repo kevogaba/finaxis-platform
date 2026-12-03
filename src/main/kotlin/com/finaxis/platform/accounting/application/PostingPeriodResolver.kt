@@ -69,6 +69,7 @@ class PostingPeriodResolver(
         // have matched what was actually thrown.
         const val PERIOD_NOT_FOUND = PostingErrorCodes.PERIOD_NOT_FOUND
         const val PERIOD_CLOSED = PostingErrorCodes.PERIOD_CLOSED
+        const val PERIOD_NOT_YET_OPEN = PostingErrorCodes.PERIOD_NOT_YET_OPEN
         const val BUSINESS_DATE_UNAVAILABLE = PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE
 
         const val RESOURCE_TYPE_FISCAL_PERIOD = "FISCAL_PERIOD"
@@ -333,12 +334,30 @@ class PostingPeriodResolver(
         }
     }
 
+    /**
+     * A `FUTURE` period gets its own code (#363, COA-14): it is provisioned and not yet opened,
+     * which is the opposite situation from a closed one, and the remedy is to open it. Answering
+     * `fiscal_period_closed` sent a tenant looking for a reopen that does not apply.
+     */
     private fun requireOpen(locked: FiscalPeriodSnapshot) {
-        if (locked.status != FiscalPeriodStatus.OPEN) {
-            throw ConflictException(
-                code = PERIOD_CLOSED,
-                safeDetail = "The fiscal period covering the posting date is not open.",
-            )
+        when (locked.status) {
+            FiscalPeriodStatus.OPEN -> {
+                Unit
+            }
+
+            FiscalPeriodStatus.FUTURE -> {
+                throw ConflictException(
+                    code = PERIOD_NOT_YET_OPEN,
+                    safeDetail = "The fiscal period covering the posting date has not been opened.",
+                )
+            }
+
+            else -> {
+                throw ConflictException(
+                    code = PERIOD_CLOSED,
+                    safeDetail = "The fiscal period covering the posting date is not open.",
+                )
+            }
         }
     }
 

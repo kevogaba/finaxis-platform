@@ -193,6 +193,7 @@ change to the class, to its pinning test and to this table):
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference |
 | `sourceModule`, `sourceReference` | the posting's source module and idempotency key: an opaque key a product module generates, never a person's text (see below) |
 | `status`, `from`, `to`, `toleranceSource` | an enumeration name |
+| `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason |
 | `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date |
 | `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength` | the length of typed text in characters, present only when the text was |
@@ -207,7 +208,8 @@ change to the class, to its pinning test and to this table):
 | `journal.reject` | `MANUAL_JOURNAL` | `reasonLength` |
 | `journal.reverse` | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
 | `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
-| `fiscal_period.open`, `.close`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
+| `fiscal_period.open`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
+| `fiscal_period.close` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength`, `periodEndOverridden` |
 | `gl_account.submit`, `.approve`, `.reject`, `.deactivate` | `GL_ACCOUNT` | `accountCode`, `status`, `reasonLength` |
 | `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
 | `posting_rule.approve` | `POSTING_RULE` (the version) | `reasonLength`, `effectiveFrom`, `postingRuleId`, `versionNumber` |
@@ -221,6 +223,12 @@ change to the class, to its pinning test and to this table):
 - **Lengths, not hashes.** An unsalted hash of a short reason is a confirmation oracle: anyone who
   can guess "Duplicate deposit" can check it against the row. A length reveals nothing and still
   proves a reason was given.
+- **A close's trial-balance proof is not audited either, for the same reason** (#363). The totals
+  the close proved (debits, credits, accounts moved) are amounts, which the allow-list forbids, so
+  they are recorded on the `CLOSE` row of `fiscal_period_transition_log` (`metadata_jsonb`, key
+  `closeProof`), the period's own history, which accounting permissions gate. The audit row names
+  the period and carries the one fact that fits the rule, `periodEndOverridden`. A reopen reads
+  what was reported through `FiscalCalendarQueryService.closeEvidence` (`fiscal_period.view`).
 - **A reconciliation's difference is not audited.** It is an amount, and the run row (which
   `reconciliation.view` reads) carries it; the audit row names the run through `entity_id`. A run is
   audited only when a configured tolerance, and not equality, made it `MATCHED`

@@ -722,11 +722,16 @@ ambiguous — precisely the failure the constraint exists to prevent.
 `ex_…_no_overlap` bans overlaps; nothing at the database level bans **gaps**, and nothing forces a
 period to lie inside its year's bounds. Both are cross-row properties of a whole calendar rather
 than of a row, so both are enforced by issue #39's `FiscalCalendarService`, which is the only path
-that creates a year or a period: it rejects a period outside its year's bounds, and materialises a
-year's periods as one contiguous, gapless set. A gap that arises some other way is not a silent
-corruption — a posting into it is rejected with `accounting.fiscal_period_not_found` — but a
-period outside its year would be, because a year's closure is defined as *"all of its periods are
-closed"* and a stray period makes that answer meaningless.
+that creates a year or a period: it rejects a period outside its year's bounds, and builds a
+year's periods as one contiguous, gapless set. Since #363 that set comes from a layout (calendar
+months from any start month, 4-4-5 or 13 x 4-week patterns, or caller-supplied boundaries that are
+validated for contiguity), and a year created empty is divided one contiguous period at a time, so
+"no gap" holds for a year that is not yet fully divided too. A year's closure is derived from its
+periods and never stored. No schema changes: the generator, not the tables, was wrong. A gap that
+arises some other way is not a silent corruption — a posting into it is rejected with
+`accounting.fiscal_period_not_found` — but a period outside its year would be, because a year's
+closure is defined as *"all of its periods are closed"* and a stray period makes that answer
+meaningless.
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |

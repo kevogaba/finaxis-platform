@@ -29,6 +29,18 @@ enum class ScheduledAdvanceOutcome {
     /** A BLOCKING close-of-business readiness check fails (ADR 0038). */
     NOT_READY,
 
+    /**
+     * No fiscal period covers the next business date though the tenant has a calendar: it has a
+     * gap, or its last year has ended. A tenant with no fiscal year at all is not held back.
+     */
+    NEXT_PERIOD_MISSING,
+
+    /** The fiscal period covering the next business date is provisioned but not yet opened. */
+    NEXT_PERIOD_NOT_YET_OPEN,
+
+    /** The fiscal period covering the next business date is closed. */
+    NEXT_PERIOD_CLOSED,
+
     /** The tenant no longer stores `business_date_auto_advance_enabled = true`. */
     NOT_OPTED_IN,
 }
@@ -198,7 +210,30 @@ class BusinessDateAutoAdvance(
         return when (val outcome = advanceOneDay(organisationId, from)) {
             null -> FAILED
             ScheduledAdvanceOutcome.ADVANCED -> null
-            else -> outcome.name
+            else -> outcome.name.also { alertWhenPeriodBlocked(organisationId, from, outcome) }
+        }
+    }
+
+    /**
+     * The alert hook for #53 (COA-14): an advance stopped because accounting has no open period for
+     * the next date is a posting outage waiting for the date to arrive, so it is a `WARN` naming
+     * the organisation, the date left and the outcome, every run it persists, and the run's
+     * `skipped` map counts it by outcome. No metrics infrastructure is added; a log rule or the
+     * count is what an alert reads, as for the proof sweep.
+     */
+    private fun alertWhenPeriodBlocked(
+        organisationId: UUID,
+        from: LocalDate,
+        outcome: ScheduledAdvanceOutcome,
+    ) {
+        if (outcome in PERIOD_BLOCKS) {
+            log.warn(
+                "Scheduled advance of organisation {} from {} is blocked: {} for {}",
+                organisationId,
+                from,
+                outcome,
+                from.plusDays(1),
+            )
         }
     }
 
@@ -250,6 +285,14 @@ class BusinessDateAutoAdvance(
     private companion object {
         val log: Logger = LoggerFactory.getLogger(BusinessDateAutoAdvance::class.java)
         const val SECONDS_PER_HOUR = 3600L
+
+        /** The outcomes that mean the calendar, not the tenant's state, is what stopped the day. */
+        val PERIOD_BLOCKS =
+            setOf(
+                ScheduledAdvanceOutcome.NEXT_PERIOD_MISSING,
+                ScheduledAdvanceOutcome.NEXT_PERIOD_NOT_YET_OPEN,
+                ScheduledAdvanceOutcome.NEXT_PERIOD_CLOSED,
+            )
 
         /** The reason every scheduled advance records in its history and audit row. */
         const val REASON = "Scheduled advance (business_date_auto_advance_enabled)"

@@ -288,6 +288,19 @@ The accounting codes each default role receives:
 and financial operations are separate concerns, and an IAM administrator who needs ledger access
 should be granted an accounting role rather than have one silently folded into theirs.
 
+## Period close, its override and the calendar reads (#363)
+
+Closing a period needs `fiscal_period.close` and, since #363, the books must be ready to close (see
+[accounting dates and periods](../architecture/accounting-dates-and-periods.md#closing-a-period-363)).
+Closing **before the period's last day** is an explicit override (`closeBeforePeriodEnd`) that
+needs the same `fiscal_period.close` and a non-blank reason, and it is audited: the `CLOSE` row
+carries `periodEndOverridden`. No new permission code and no migration: the override reuses the
+close code because the catalogue is frozen (see the recommended `fiscal_period.lock` and
+close-request follow-ups in the foundation document). Creating years and periods needs
+`fiscal_period.open`. Listing years and periods, a year's derived status and a close's recorded
+proof need `fiscal_period.view`; the proof holds amounts, so it is read through accounting
+permissions and never through `audit.view`.
+
 ## Break-Glass Permissions
 
 Break-glass codes are enforced through a separate port method,

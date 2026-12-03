@@ -342,6 +342,38 @@ object PostingErrorCodes {
     /** The requested state change is not a legal transition from the period's current state. */
     const val PERIOD_TRANSITION_NOT_ALLOWED = "accounting.fiscal_period_transition_not_allowed"
 
+    /**
+     * The fiscal period covering the posting date is provisioned but has not been opened.
+     *
+     * Its own code since #363 (COA-14): the period is `FUTURE`, not closed, and the remedy is the
+     * opposite one. A caller told "closed" would look for a reopen that does not apply.
+     */
+    const val PERIOD_NOT_YET_OPEN = "accounting.fiscal_period_not_yet_open"
+
+    /** A period cannot be closed while the business date is still inside it (#363, COA-02). */
+    const val PERIOD_NOT_ENDED = "accounting.fiscal_period_not_ended"
+
+    /** The fiscal period before this one is not yet closed, so this one may not be (#363). */
+    const val PERIOD_PREVIOUS_NOT_CLOSED = "accounting.fiscal_period_previous_not_closed"
+
+    /** Manual journals dated into the period are still waiting for approval (#363). */
+    const val PERIOD_PENDING_MANUAL_JOURNALS = "accounting.fiscal_period_pending_manual_journals"
+
+    /**
+     * A control account's latest reconciliation run is a `BREAK`, and the deployment requires none
+     * to close (`finaxis.accounting.close-requires-no-reconciliation-break`, #363).
+     */
+    const val PERIOD_RECONCILIATION_BREAK = "accounting.fiscal_period_reconciliation_break"
+
+    /**
+     * The period's journals do not balance, so the books it would freeze are unsound (#363).
+     * Not the report's `accounting.trial_balance_unbalanced`: this refuses a close.
+     */
+    const val PERIOD_TRIAL_BALANCE_UNBALANCED = "accounting.fiscal_period_trial_balance_unbalanced"
+
+    /** A calendar list was asked for a page outside the platform's page bounds. */
+    const val FISCAL_CALENDAR_PAGE_INVALID = "accounting.fiscal_calendar_page_invalid"
+
     /** A daily-balance proof or rebuild was asked for a range that ends before it starts. */
     const val PROJECTION_RANGE_INVALID = "accounting.projection_range_invalid"
 

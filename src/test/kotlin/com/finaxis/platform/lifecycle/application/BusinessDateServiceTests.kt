@@ -2,6 +2,8 @@ package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
+import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
+import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditEvent
@@ -31,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 /** Deliberately not [BusinessDateProperties.DEFAULT_BUSINESS_DATE_LOCK_TIMEOUT]. */
 private val CONFIGURED_LOCK_TIMEOUT: Duration = Duration.ofSeconds(3)
@@ -270,6 +273,80 @@ class BusinessDateServiceTests {
     }
 
     @Test
+    fun `a tenant with no fiscal calendar passes the period check and is advanced as before`() {
+        // Its calendar is not in use, so there is nothing to protect (#363): readiness says the
+        // check is not applied, and the scheduled advance proceeds exactly as it did before.
+        val organisationId = openTenant()
+        closeReadiness.availability = PostingPeriodAvailability.NO_CALENDAR
+
+        val check =
+            service
+                .cobReadiness(GetBusinessDateQuery(organisationId, uuidV7()))
+                .checks
+                .single { it.code == "next_business_date_period_open" }
+        val from = LocalDate.parse("2026-07-15")
+
+        assertEquals(CobCheckStatus.PASS, check.status)
+        assertTrue(check.detail.contains("not in use"), check.detail)
+        assertEquals(
+            ScheduledAdvanceOutcome.ADVANCED,
+            service.advanceAsSystem(organisationId, from, "r"),
+        )
+    }
+
+    @Test
+    fun `a system advance stops, by name, when the next date has no open period`() {
+        val from = LocalDate.parse("2026-07-15")
+        val outcomes =
+            mapOf(
+                PostingPeriodAvailability.MISSING to ScheduledAdvanceOutcome.NEXT_PERIOD_MISSING,
+                PostingPeriodAvailability.NOT_YET_OPEN to
+                    ScheduledAdvanceOutcome.NEXT_PERIOD_NOT_YET_OPEN,
+                PostingPeriodAvailability.CLOSED to ScheduledAdvanceOutcome.NEXT_PERIOD_CLOSED,
+            )
+
+        outcomes.forEach { (availability, expected) ->
+            val organisationId = activeOrganisation()
+            businessDateStore.snapshots[organisationId] = BusinessDateSnapshot(from, "OPEN", 0)
+            closeReadiness.availability = availability
+
+            assertEquals(expected, service.advanceAsSystem(organisationId, from, "r"))
+            assertEquals(null, businessDateStore.advancedTo[organisationId])
+        }
+
+        assertEquals(emptyList(), events.published)
+        assertEquals(emptyList(), dailyBalanceBuilds.scheduled)
+        assertEquals(
+            List(3) { from.plusDays(1) },
+            closeReadiness.availabilityAsked,
+            "the period asked about is the day the advance would arrive at",
+        )
+    }
+
+    @Test
+    fun `a person's advance onto a date with no open period still succeeds`() {
+        // ADR 0038: a person may choose to advance past a readiness finding. The advance is not
+        // silent (it warns, and the readiness check names it beforehand) but it is not refused.
+        val organisationId = activeOrganisation()
+        businessDateStore.snapshots[organisationId] =
+            BusinessDateSnapshot(LocalDate.parse("2026-07-15"), "OPEN", 0)
+        closeReadiness.availability = PostingPeriodAvailability.MISSING
+
+        val result =
+            service.advance(
+                AdvanceBusinessDateCommand(
+                    organisationId,
+                    LocalDate.parse("2026-07-16"),
+                    uuidV7(),
+                    "Next day",
+                ),
+            )
+
+        assertEquals(LocalDate.parse("2026-07-16"), result.newBusinessDate)
+        assertEquals(listOf(LocalDate.parse("2026-07-16")), closeReadiness.availabilityAsked)
+    }
+
+    @Test
     fun `a refused advance schedules no daily-balance build`() {
         val organisationId = activeOrganisation()
         businessDateStore.snapshots[organisationId] =
@@ -466,6 +543,7 @@ class BusinessDateServiceTests {
                 "manual_journals_draft",
                 "reconciliation_breaks",
                 "reconciliation_tolerance_matches",
+                "next_business_date_period_open",
             ),
             view.checks.map { it.code },
         )
@@ -478,8 +556,34 @@ class BusinessDateServiceTests {
                 CobCheckSeverity.ADVISORY,
                 CobCheckSeverity.ADVISORY,
                 CobCheckSeverity.ADVISORY,
+                CobCheckSeverity.BLOCKING,
             ),
             view.checks.map { it.severity },
+        )
+    }
+
+    @Test
+    fun `readiness blocks when the next business date has no open period, and names which`() {
+        val organisationId = openTenant()
+
+        PostingPeriodAvailability.entries
+            .filter {
+                it != PostingPeriodAvailability.OPEN && it != PostingPeriodAvailability.NO_CALENDAR
+            }.forEach { availability ->
+                closeReadiness.availability = availability
+
+                val view = service.cobReadiness(GetBusinessDateQuery(organisationId, uuidV7()))
+
+                assertEquals(false, view.ready, "$availability must block readiness")
+                val check = view.checks.single { it.code == "next_business_date_period_open" }
+                assertEquals(CobCheckSeverity.BLOCKING, check.severity)
+                assertEquals(CobCheckStatus.FAIL, check.status)
+            }
+        // The day after the business date is what is asked, not the business date itself.
+        assertTrue(
+            closeReadiness.availabilityAsked.all {
+                it == LocalDate.parse("2026-07-15").plusDays(1)
+            },
         )
     }
 
@@ -711,9 +815,28 @@ private class FakeCloseReadiness : AccountingCloseReadiness {
     var snapshot = CloseReadinessSnapshot(0, 0, 0)
     var calls = 0
 
+    /** What accounting says about the period of every date asked for; the date asked is kept. */
+    var availability = PostingPeriodAvailability.OPEN
+    val availabilityAsked = mutableListOf<LocalDate>()
+
     override fun snapshot(organisationId: UUID): CloseReadinessSnapshot {
         calls++
         return snapshot
+    }
+
+    override fun periodCloseSnapshot(
+        organisationId: UUID,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        businessDate: LocalDate,
+    ) = PeriodCloseReadinessSnapshot(0, 0)
+
+    override fun postingPeriodAvailability(
+        organisationId: UUID,
+        date: LocalDate,
+    ): PostingPeriodAvailability {
+        availabilityAsked += date
+        return availability
     }
 }
 

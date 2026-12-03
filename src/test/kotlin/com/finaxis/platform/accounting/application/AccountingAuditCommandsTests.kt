@@ -37,6 +37,7 @@ class AccountingAuditCommandsTests {
                 "journalEntryId",
                 "lineCount",
                 "narrativeLength",
+                "periodEndOverridden",
                 "postingDate",
                 "postingRuleId",
                 "reasonLength",

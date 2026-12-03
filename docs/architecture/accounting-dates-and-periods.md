@@ -4,8 +4,9 @@
 > metadata. See [ADR 0022](../adr/0022-accounting-date-and-fiscal-period-concurrency.md).
 
 This is the implementer's guide to accounting-date semantics and the posting-versus-close
-concurrency protocol (GitHub issue #35). The fiscal-period tables arrive with issue #36; the
-semantics are fixed here first so that issue implements a decided design rather than inventing one.
+concurrency protocol (GitHub issue #35), and, since issue #363, to how a fiscal calendar is built
+and how a period is closed. The semantics were fixed here first so that the tables (issue #36) and
+the lifecycle (issue #39) implemented a decided design rather than inventing one.
 
 ## The five values
 
@@ -33,6 +34,7 @@ Two rules that catch people out:
 | Posting date equals the business date | `CURRENT`, no extra permission | — |
 | Posting date before the business date | `BACKDATED`, requires `journal.post_prior_period` | — |
 | Covering period is closed | Rejected **regardless of permission** | `accounting.fiscal_period_closed` |
+| Covering period is provisioned but not yet opened (`FUTURE`) | Rejected; the remedy is to open it | `accounting.fiscal_period_not_yet_open` |
 | No covering period | Rejected | `accounting.fiscal_period_not_found` |
 | Business date not open, current-dated posting | Rejected | `accounting.business_date_not_open` |
 | Business date not open, backdated posting | **Allowed** | — |
@@ -136,6 +138,10 @@ passes or fails on machine speed rather than on the property under test.
 | S7 | An unrelated write does not block behind a held period lock |
 | S8 | Locking outside a transaction fails loudly |
 
+`FiscalPeriodCloseRaceIntegrationTests` adds the two interleavings of the close guards (a reopen in
+flight, a posting in flight) under the same lock-wait probe, and
+`FiscalPeriodCloseGuardsIntegrationTests` each guard's refusal with its named code.
+
 S2 is the one that matters, and it earns that only because both of its reads happen inside **one**
 posting transaction with a close committing between them. Written as three sequential transactions
 — as an earlier revision was — it passes with both locks deleted and at any isolation level, since
@@ -237,6 +243,122 @@ other authorization check reachable from this transaction.
 The consequence is intended: a background job that legitimately needs to post into a prior period
 must be given a real service identity holding the code, which is auditable. Opening that path is a
 deliberate act, not an inherited default.
+
+## Building a calendar (#363)
+
+`FiscalCalendarService` is the only path that creates a fiscal year or a period. Its first
+generator cut a year into equal day blocks, the remainder going to the last: twelve "monthly"
+periods of a 365-day year came out as 30-day blocks (period 2 of FY2027 ran 31 January to 1 March)
+and a 35-day last period, and because it tiled the whole year, `addPeriod` could never succeed on a
+year it had made. A calendar month is not a fixed number of days, so no count of equal blocks can be
+one. It was replaced outright rather than repaired: the platform had no calendar caller and no
+accounting REST adapter, so no year had been built with it (owner decision Q1), and there is no
+repair path.
+
+A year's bounds are **derived from a layout** and never supplied beside it, so the two cannot
+disagree:
+
+| Layout | Periods | Year |
+| --- | --- | --- |
+| `CalendarMonths(startYear, startMonth)` | twelve calendar months, each from the 1st to the month's last day (a leap February included) | from the first of `startMonth` to the last day of the eleventh month after: January to December, July to June, or any other start month |
+| `WeekPattern(startDate, FOUR_FOUR_FIVE)` | twelve periods of 4, 4 and 5 weeks, four times over | 52 weeks (364 days) from `startDate`; `fiftyThirdWeek` gives the extra week to the last period (371 days) |
+| `WeekPattern(startDate, THIRTEEN_FOUR_WEEK)` | thirteen periods of 4 weeks | the same 52 or 53 weeks |
+| `Explicit(periods)` | exactly the boundaries given, validated: each starts the day after the one before ends, none inverted, at most 53, each at most 366 days | from the first period's start to the last period's end |
+
+The fiscal start month is the layout's `startMonth`, chosen per tenant when a year is created, and
+not a deployment setting: tenants of one platform have different year ends. A tenant going live
+part-way through a year builds a short first year with `Explicit` from the go-live month, or opens
+and closes the months it did not use, because a period cannot be closed while the one before it is
+open.
+
+`createYear` makes a year with no periods and `addPeriod` divides it **one period at a time**. A
+period must carry the next number, begin the day after the year's last period ends (or on the
+year's first day when it has none) and end inside the year, so a partially divided year is gapless
+too. It may not be the 54th: a year appended to holds at most the 53 periods a layout may carry
+(`accounting.fiscal_calendar_period_count_invalid`), the number the year's reads list in full. The
+year row is locked `FOR UPDATE` first, so two callers appending at once serialise and the
+second is refused with `accounting.fiscal_period_not_contiguous`. A duplicate year code
+(`accounting.fiscal_year_code_taken`) and an overlapping year (`accounting.fiscal_year_overlaps`)
+are named conflicts; the exclusion constraints stay the backstop for a race the checks cannot see,
+reported as `accounting.fiscal_calendar_conflict`.
+
+Whether a year is closed is **derived**, never stored: it is fully divided (its periods cover every
+day) and each period is `CLOSED` or `LOCKED`. A year with days nobody divided is not closed however
+its existing periods stand, because those days can still be posted into the moment a period is
+added for them. `FiscalCalendarQueryService` serves years and periods in bounded pages
+(`finaxis.pagination.max-page-size`), behind `fiscal_period.view`.
+
+## Closing a period (#363)
+
+A close used to have a permission and a lock timeout and nothing else, so one holder of
+`fiscal_period.close` could close the period containing today's business date (stopping every
+current-dated posting for the tenant), close period N while N-1 was open, or close with manual
+journals waiting to post into it. `FiscalPeriodCloseReadinessPolicy` now decides, **after the
+period's exclusive lock is held and against the snapshot read under it**:
+
+| Guard | Refusal (all `409`) |
+| --- | --- |
+| the business date is after the period's last day, unless the caller passes `closeBeforePeriodEnd` (which needs a reason) | `accounting.fiscal_period_not_ended` |
+| the period before it, by date and across years, is `CLOSED` or `LOCKED` | `accounting.fiscal_period_previous_not_closed` |
+| no manual journal awaiting approval would post into the period (an undated one posts on the business date) | `accounting.fiscal_period_pending_manual_journals` |
+| no control account's latest reconciliation run is a `BREAK`, **only when** `finaxis.accounting.close-requires-no-reconciliation-break` is `true` (default `false`) | `accounting.fiscal_period_reconciliation_break` |
+| the period's debits equal its credits (`INV-4`: a failure is evidence of a fault, and closing would freeze it) | `accounting.fiscal_period_trial_balance_unbalanced` |
+
+A tenant with no business date cannot close, override or not
+(`accounting.business_date_unavailable`). The override reaches the first guard only. An illegal
+transition (closing a `FUTURE` period) is refused first, as before.
+
+**Why under the lock.** The previous period is read with `FOR SHARE`, so a reopen of it either
+commits first (and the close is refused) or waits for this close. A close takes that lock after its
+own and a reopen takes only its own, so the two cannot wait on each other. The pending count and the
+proof are read after every posting into the period has finished, because the close queued behind
+their shared locks. `FiscalPeriodCloseRaceIntegrationTests` holds a reopen and a posting in flight,
+waits until PostgreSQL reports the close blocked behind them, and shows the close deciding on what
+they committed: refused because the previous period was reopened, and proving totals that include
+the posting. Deleting the `FOR SHARE` makes the first fail by timeout instead of passing.
+
+One race stays open and is accepted: submitting a manual journal takes no lock on its period, so one
+submitted after the count is pending against a closed period. Its approval is refused with
+`accounting.fiscal_period_closed`, and its maker rejects it or a reopen releases it.
+
+**The proof is recorded, so a reopen can show what was reported.** The totals the close proved
+(`debitTotal`, `creditTotal`, `accountsMoved`, the period's bounds and the business date) are stored
+as metadata on the `CLOSE` row of `fiscal_period_transition_log`, key `closeProof`, and read back
+through `FiscalCalendarQueryService.closeEvidence`. They are the period's *movement*, summed from
+`journal_line.functional_amount`. They are amounts, so they are **not** in `audit_event`, whose rows
+hold identifiers, enumerations, dates, counts and lengths only (#366): the audit row names the
+period and carries `periodEndOverridden`. After a close, a reopen and a second close the latest row
+is the second close's and the first stays on its own row. It is not a snapshot of the statements:
+those are still derived live, and a reopen followed by a prior-period posting changes them.
+
+## The business date meets the calendar (#363)
+
+Advancing the business date onto a day that no open period covers is a tenant-wide posting outage:
+every current-dated posting fails, at local midnight for a scheduled advance, with nobody present.
+Nothing used to predict it. Now:
+
+- **Readiness.** `GET /api/v1/tenant/business-date/cob/readiness` gains the `BLOCKING` check
+  `next_business_date_period_open`, which, for a tenant that has a fiscal calendar, fails unless
+  the period covering the day after the business date is `OPEN`.
+- **The scheduled advance holds back.** `BusinessDateAutoAdvance` does not advance a date whose
+  next day has no open period, and the outcome says which: `NEXT_PERIOD_MISSING`,
+  `NEXT_PERIOD_NOT_YET_OPEN` or `NEXT_PERIOD_CLOSED`.
+- **A tenant with no calendar is not protected.** One with no fiscal year at all has an accounting
+  calendar that is not in use, so the check is not applicable to it: readiness reports it as
+  passing with a detail saying so, the scheduled advance proceeds exactly as before, and nothing is
+  logged. The test is one bounded, tenant-scoped existence read with no lock, so a first year
+  created at the same moment only starts the protection at the next run. From then on the check
+  blocks: a calendar that stops short of the next day, a `FUTURE` or a `CLOSED` period holds the
+  tenant back. The calendar routes are #52; revisit this exemption when a calendar is creatable.
+- **The alert hook for #53.** Each blocked day logs a `WARN` naming the organisation, the date left
+  and the outcome, on every run it persists, and the run's `skipped` map counts it by outcome. No
+  metrics infrastructure is added, as for the proof sweep
+  ([operations](../operations/accounting-proof-sweep.md)).
+- **A person's advance is not refused** (ADR 0038: a person may advance past a readiness finding)
+  but logs the same `WARN` when the date it arrives at has no open period.
+
+`FUTURE` has its own posting error, `accounting.fiscal_period_not_yet_open`: it is not closed, and
+answering `fiscal_period_closed` sent a tenant looking for a reopen that does not apply.
 
 ## Advisory locks
 

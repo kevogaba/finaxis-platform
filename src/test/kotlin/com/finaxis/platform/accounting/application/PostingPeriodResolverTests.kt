@@ -275,6 +275,19 @@ class PostingPeriodResolverTests {
     }
 
     @Test
+    fun `a period that is provisioned but not yet opened has its own code, not the closed one`() {
+        // COA-14: a FUTURE period is not closed, and the remedy is the opposite one (open it).
+        // Answering "closed" sent a tenant looking for a reopen that does not apply.
+        inTransaction()
+        periods.covering = snapshot(FiscalPeriodStatus.FUTURE)
+        periods.locked = snapshot(FiscalPeriodStatus.FUTURE)
+
+        val failure = assertFailsWith<ConflictException> { resolver.resolveForPosting(command()) }
+
+        assertEquals("accounting.fiscal_period_not_yet_open", failure.code)
+    }
+
+    @Test
     fun `a closed period is rejected even for an actor holding the prior-period permission`() {
         inTransaction()
         periods.covering = snapshot(FiscalPeriodStatus.CLOSED)
