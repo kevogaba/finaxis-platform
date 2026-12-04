@@ -127,7 +127,10 @@ data class AccountingProperties(
          * what a tolerance is for, a rounding or timing difference of a unit or less, and is
          * deliberately not a per-tenant number: a per-tenant tolerance is a maker-checker tenant
          * setting that is not built yet (#362 follow-up), and until it is the only tolerance is
-         * this deployment-wide one, default zero (exact equality).
+         * this deployment-wide one, default zero (exact equality). A run then applies it in its own
+         * currency, truncated to the minor unit and capped at 100 minor units
+         * (`ReconciliationTolerancePolicy`, #392), so this ceiling binds a two-decimal or
+         * zero-decimal currency and the minor-unit cap a three-decimal one.
          */
         val MAXIMUM_RECONCILIATION_TOLERANCE: BigDecimal = BigDecimal.ONE
     }

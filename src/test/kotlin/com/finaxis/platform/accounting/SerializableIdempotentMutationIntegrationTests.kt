@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountReconciliationService
 import com.finaxis.platform.accounting.application.reconciliation.RunReconciliationCommand
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.AtomicityProbe
 import com.finaxis.platform.accounting.support.FakeProductSubledger
@@ -302,9 +303,11 @@ class SerializableIdempotentMutationIntegrationTests(
     }
 
     /**
-     * A reversal is not naturally idempotent - its own retry is refused `journal_already_reversed`
-     * - so the stored HTTP response is the only thing that can answer a lost response with the
-     * reversal it made. A new key for the same reversal still gets the refusal.
+     * The stored HTTP response answers a lost response with the reversal it made, before the
+     * service runs. A new key for the same reversal reaches the service, which since PST-20
+     * (#398) answers a retry of the same reversal with its receipt too, as the engine does for any
+     * posting; a new key for a different reversal of the same journal (another asserted posting
+     * date) is still refused `journal_already_reversed`.
      */
     @Test
     fun `a replayed reversal returns the original response, not journal_already_reversed`() {
@@ -325,10 +328,28 @@ class SerializableIdempotentMutationIntegrationTests(
         val second = send(tenant.organisationId, key)
         assertReplayed(first, second)
         val freshKey = send(tenant.organisationId, uuidV7())
+        assertEquals(HttpStatus.CREATED.value(), freshKey.response.status)
+        assertNull(freshKey.response.getHeader(IdempotencyKeyFilter.IDEMPOTENCY_REPLAYED_HEADER))
+        assertEquals(first.response.contentAsString, freshKey.response.contentAsString)
+        SerializableIdempotencyTestController.handler = {
+            reversals.inContext(tenant, tenant.checker) {
+                receiptValues(
+                    postingService.reverseInTransaction(
+                        reversals.command(
+                            tenant,
+                            original.journalEntryId,
+                            reason = "Mis-keyed",
+                            dates = PostingDateRequest(postingDate = tenant.businessDate),
+                        ),
+                    ),
+                )
+            }
+        }
+        val different = send(tenant.organisationId, uuidV7())
         assertEquals(1, reversals.reversalsOf(tenant, original.journalEntryId))
-        assertEquals(HttpStatus.CONFLICT.value(), freshKey.response.status)
+        assertEquals(HttpStatus.CONFLICT.value(), different.response.status)
         assertTrue(
-            freshKey.response.contentAsString.contains(PostingErrorCodes.JOURNAL_ALREADY_REVERSED),
+            different.response.contentAsString.contains(PostingErrorCodes.JOURNAL_ALREADY_REVERSED),
         )
     }
 

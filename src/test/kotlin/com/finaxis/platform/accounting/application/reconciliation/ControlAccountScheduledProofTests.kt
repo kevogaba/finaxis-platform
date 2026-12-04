@@ -24,6 +24,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * One account's scheduled proof, decision by decision (#362), with the two services it drives
@@ -110,6 +112,24 @@ class ControlAccountScheduledProofTests {
         assertEquals(ScheduledProofOutcome.NO_PROVIDER, result.outcome)
         verify(projection).proveAsSystem(ORGANISATION, ACCOUNT, TODAY.minusDays(30), TODAY)
         verify(reconciliation, never()).runAsSystem(any(), any(), any())
+    }
+
+    @Test
+    fun `a projection never built is carried on the result, whatever the outcome`() {
+        whenever(projection.proveAsSystem(ORGANISATION, ACCOUNT, TODAY.minusDays(30), TODAY))
+            .thenReturn(ProjectionProof(emptyList(), emptyList(), projectionNotBuilt = true))
+        matchedRun(difference = "0")
+
+        val reconciled = proof().prove(candidate())
+        val unanswered = proof(providers = emptyList()).prove(candidate())
+
+        assertEquals(ScheduledProofOutcome.MATCHED, reconciled.outcome)
+        assertTrue(reconciled.projectionNotBuilt)
+        assertEquals(ScheduledProofOutcome.NO_PROVIDER, unanswered.outcome)
+        assertTrue(unanswered.projectionNotBuilt)
+
+        soundProjection()
+        assertFalse(proof().prove(candidate()).projectionNotBuilt, "a built one is not flagged")
     }
 
     @Test

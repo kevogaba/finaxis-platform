@@ -38,6 +38,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionException
@@ -653,7 +654,7 @@ class ManualJournalService(
     ) {
         ManualJournalPolicy.requireContiguous(lines)
         ManualJournalPolicy.requireSettledAmounts(lines)
-        lines.map { it.accountId }.distinct().sorted().forEach { accountId ->
+        UuidLockOrder.sorted(lines.map { it.accountId }).forEach { accountId ->
             val account =
                 (
                     if (lockAccounts) {

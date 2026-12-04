@@ -74,6 +74,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
+// LargeClass: #398's reversal-replay scenarios (sequential, racing and the different-date refusal)
+// took the class over the limit. Splitting it means moving the tenant, posting and reversal helpers
+// into a shared fixture, which was not done in this change; it is a follow-up, not a constraint.
+
 /**
  * Reversal against PostgreSQL through the production wiring (issue #43).
  *
@@ -81,6 +85,7 @@ import kotlin.test.assertTrue
  * `journal.reverse`, because the control under test is that the poster cannot reverse their own
  * journal. Every reversal is proved to leave the original rows byte-for-byte unchanged.
  */
+@Suppress("LargeClass")
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
@@ -222,26 +227,58 @@ class JournalReversalIntegrationTests(
         AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId, "Duplicate deposit")
     }
 
+    /**
+     * PST-20 (#398): a reversal retried after a lost response gets the reversal it made back, as
+     * any posting's retry does, instead of `journal_already_reversed`; it was refused before. A
+     * retry is the same reversal by the engine's fingerprint rule (ADR 0023), which never sees the
+     * reason, so a reworded reason is still a retry. A reversal asserting other inputs (here an
+     * explicit posting date where the first gave none) is a second reversal and is still refused
+     * by name. Either way exactly one reversal exists and its audit row is the only one.
+     */
     @Test
-    fun `a journal is reversed at most once, sequentially`() {
+    fun `a journal is reversed at most once, sequentially, and its retry gets the receipt back`() {
         val tenant = fx.provisionTenant("reversal-once")
         val original = fx.postOriginal(tenant)
-        fx.inContext(tenant, tenant.checker) {
-            postingService.reverse(
-                fx.command(tenant, original.journalEntryId, reason = "First"),
-            )
-        }
+        val first =
+            fx.inContext(tenant, tenant.checker) {
+                postingService.reverse(
+                    fx.command(tenant, original.journalEntryId, reason = "First"),
+                )
+            }
 
-        val sequential =
+        val retry =
+            fx.inContext(tenant, tenant.checker) {
+                postingService.reverse(
+                    fx.command(tenant, original.journalEntryId, reason = "Second"),
+                )
+            }
+        assertEquals(first.copy(replayed = true), retry, "the retry is answered with the receipt")
+
+        val second =
             assertFailsWith<ConflictException> {
                 fx.inContext(tenant, tenant.checker) {
                     postingService.reverse(
-                        fx.command(tenant, original.journalEntryId, reason = "Second"),
+                        fx.command(
+                            tenant,
+                            original.journalEntryId,
+                            reason = "Second",
+                            dates = PostingDateRequest(postingDate = tenant.businessDate),
+                        ),
                     )
                 }
             }
-        assertEquals(PostingErrorCodes.JOURNAL_ALREADY_REVERSED, sequential.code)
+        assertEquals(PostingErrorCodes.JOURNAL_ALREADY_REVERSED, second.code)
         assertEquals(1, fx.reversalsOf(tenant, original.journalEntryId))
+        assertEquals(
+            1,
+            dsl.fetchCount(
+                AUDIT_EVENT,
+                AUDIT_EVENT.ORGANISATION_ID
+                    .eq(tenant.organisationId)
+                    .and(AUDIT_EVENT.ACTION.eq("journal.reverse")),
+            ),
+            "a replay writes no second audit row",
+        )
     }
 
     /**
@@ -262,11 +299,11 @@ class JournalReversalIntegrationTests(
      * see the reversal the winner committed; it proceeds until the tenant's gapless
      * `reference_sequence` row, which the winner has since updated, and PostgreSQL aborts it with
      * `40001`. `PostingService.reverse` goes through the retry boundary, and the retried attempt
-     * opens on a fresh snapshot that contains the winner's reversal and is refused as
-     * `accounting.journal_already_reversed`. The raw serialization failure is unreachable from this
-     * entry point (the boundary translates an exhausted budget into its own named conflict), so
-     * this asserts the named refusal alone; a different outcome is a regression, not a variant
-     * (PST-16).
+     * opens on a fresh snapshot that contains the winner's reversal. The two reversals assert the
+     * same inputs, so the retried attempt is a replay of the winner (PST-20, #398): both answers
+     * carry the one receipt, one of them `replayed`. The raw serialization failure is unreachable
+     * from this entry point (the boundary translates an exhausted budget into its own named
+     * conflict), so a refusal of either racer is a regression, not a variant (PST-16).
      */
     @Test
     fun `a journal is reversed at most once by two overlapping reversers`() {
@@ -297,14 +334,13 @@ class JournalReversalIntegrationTests(
                 holder.get(FUTURE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 racers.map { it.outcome() }
             }
-        assertEquals(1, outcomes.count { it.isSuccess }, "exactly one reversal wins: $outcomes")
-        val loser = outcomes.single { it.isFailure }.exceptionOrNull()
-        assertTrue(
-            loser is ConflictException && loser.code == PostingErrorCodes.JOURNAL_ALREADY_REVERSED,
-            "the loser is refused as ${PostingErrorCodes.JOURNAL_ALREADY_REVERSED}: never " +
-                "admitted, never a unique violation and never a raw serialization failure, but " +
-                "got $loser",
+        val receipts = outcomes.map { it.getOrThrow() }
+        assertEquals(
+            listOf(false, true),
+            receipts.map { it.replayed }.sorted(),
+            "one racer writes the reversal, the other replays it: $receipts",
         )
+        assertEquals(1, receipts.map { it.copy(replayed = false) }.distinct().size, "$receipts")
         assertEquals(1, fx.reversalsOf(tenant, racedOriginal.journalEntryId))
     }
 

@@ -69,7 +69,8 @@ interface PostingRuleCatalogStore {
      *
      * What approval needs to compare a version with its rivals: two approvals of tied rules cannot
      * then each read the other's rule as not yet in force. The fixed order is what keeps two
-     * approvals of one event from deadlocking.
+     * approvals of one event from deadlocking. `FOR NO KEY UPDATE`, as [lockRule] is: exclusive
+     * against every other rule lock, never against a foreign-key check (ADR 0026, #393).
      */
     fun lockRulesForEvent(
         organisationId: UUID,
@@ -80,7 +81,8 @@ interface PostingRuleCatalogStore {
     fun createRule(rule: NewPostingRule): PostingRule
 
     /**
-     * Takes an exclusive row lock on the rule and returns it as read under that lock.
+     * Takes an exclusive row lock (`FOR NO KEY UPDATE`) on the rule and returns it as read under
+     * that lock.
      *
      * Every version state change of a rule runs under this lock, so "the rule's current head" and
      * "the most recent submitter of this version" are stable answers for the rest of the

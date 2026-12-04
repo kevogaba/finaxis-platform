@@ -31,6 +31,7 @@ import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionException
@@ -818,7 +819,7 @@ class PostingRuleService(
         legs: List<PostingRuleLeg>,
         lockAccounts: Boolean = false,
     ) {
-        legs.map { it.accountId }.distinct().sorted().forEach { accountId ->
+        UuidLockOrder.sorted(legs.map { it.accountId }).forEach { accountId ->
             val account =
                 if (lockAccounts) {
                     accounts.lockForPosting(organisationId, accountId)

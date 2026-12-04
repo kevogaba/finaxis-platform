@@ -297,6 +297,22 @@ internal class FakeJournalReadStore : JournalReadStore {
         journalEntryIds
             .associateWith { findJournalLines(organisationId, it) }
             .filterValues { it.isNotEmpty() }
+
+    override fun findReplacementIds(
+        organisationId: UUID,
+        postingRequestIds: Collection<UUID>,
+    ): Map<UUID, UUID> =
+        postingRequestIds
+            .mapNotNull { id -> findReplacementOf(organisationId, id)?.let { id to it.id } }
+            .toMap()
+
+    override fun findReversalIds(
+        organisationId: UUID,
+        journalEntryIds: Collection<UUID>,
+    ): Map<UUID, UUID> =
+        journalEntryIds
+            .mapNotNull { id -> findReversalOf(organisationId, id)?.let { id to it.id } }
+            .toMap()
 }
 
 /** Whether a reconciliation row was read plainly or under the row lock. */

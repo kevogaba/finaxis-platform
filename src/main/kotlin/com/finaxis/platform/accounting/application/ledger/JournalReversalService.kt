@@ -42,10 +42,12 @@ import java.util.UUID
  * verification read all apply unchanged. What this service adds is the controls a reversal needs
  * over an ordinary posting, in this order: the caller's claimed context reconciled against the
  * ambient one; the `CRITICAL` permission; a mandatory, bounded reason; the per-journal
- * serialisation lock; the original exists, is not itself a reversal and is not already reversed -
- * all decided **under** that lock; the caller is operating in the branch the original was booked
- * to; separation of duties against the actor who posted the original; and a posting date no
- * earlier than the original's (#357). A reversal may name an account deactivated since the
+ * serialisation lock; the original exists and is not itself a reversal, decided **under** that
+ * lock; the caller is operating in the branch the original was booked to; separation of duties
+ * against the actor who posted the original; a posting date no earlier than the original's
+ * (#357); and, still under the lock, an original already reversed answers a retry of that same
+ * reversal with its receipt and any other reversal with `journal_already_reversed` (PST-20). A
+ * reversal may name an account deactivated since the
  * original was posted - the engine holds a `REVERSAL` to
  * [com.finaxis.platform.accounting.application.GlAccountPostingPolicy.requireReversible] rather
  * than to `requirePostable` - because otherwise deactivating an account would make every error
@@ -129,20 +131,23 @@ class JournalReversalService(
         requireDifferentActorFromTheMakers(original, attempt)
         requireNotDatedBeforeOriginal(original, command.dates.postingDate)
         val reversalContext = reversalContextFor(command.context, ambient, original)
+        val request =
+            LedgerPostingRequest(
+                context = reversalContext,
+                source = reversalSource(original.id),
+                eventCode = REVERSAL_EVENT,
+                entryType = JournalEntryType.REVERSAL,
+                dates = command.dates,
+                narrative = command.reason,
+                reversesJournalEntryId = original.id,
+            )
+        if (journals.findReversalOf(organisationId, original.id) != null) {
+            return replayReversal(request)
+        }
 
         val lines = journals.findJournalLines(organisationId, original.id)
         val receipt =
-            engine.post(
-                LedgerPostingRequest(
-                    context = reversalContext,
-                    source = reversalSource(original.id),
-                    eventCode = REVERSAL_EVENT,
-                    entryType = JournalEntryType.REVERSAL,
-                    dates = command.dates,
-                    narrative = command.reason,
-                    reversesJournalEntryId = original.id,
-                ),
-            ) { dates ->
+            engine.post(request) { dates ->
                 // The resolved date, for the one case the check above cannot see: an omitted date
                 // defaults to the business date, which never precedes a journal already posted -
                 // so this cannot fire, and says so rather than trusting it.
@@ -153,6 +158,29 @@ class JournalReversalService(
         recordAudit(command, reversalContext, original.id, receipt)
         return receipt
     }
+
+    /**
+     * Answers a reversal of an already-reversed journal (PST-20, #398): the original receipt, with
+     * `replayed = true`, when this is the same reversal, and `journal_already_reversed` when it is
+     * another one.
+     *
+     * "The same" is the engine's own rule for every posting (ADR 0023): the reversal's source
+     * reference derives from the original journal, so the engine's claim finds the reversal's
+     * request, and its fingerprint over the asserted inputs (the dates as the caller gave them,
+     * the branch, the lineage; never the reason, which is narrative) decides between a replay and
+     * a conflicting reuse, which is reported as the reversal-specific refusal it is. Every control
+     * above has already run under the advisory lock, so a retry is held to exactly what the
+     * original was; the leg provider is never asked for legs on a replay, and refuses if it is,
+     * because a reversal that exists under another key is not one this call may add to. Nothing is
+     * written and no audit row is added: the reversal's row was recorded when it was made.
+     */
+    private fun replayReversal(request: LedgerPostingRequest): PostingReceipt =
+        try {
+            engine.post(request) { throw alreadyReversed() }
+        } catch (conflict: ConflictException) {
+            if (conflict.code != PostingErrorCodes.POSTING_REQUEST_CONFLICT) throw conflict
+            throw alreadyReversed()
+        }
 
     /**
      * A reason is mandatory, and bounded by what the ledger can store.
@@ -226,10 +254,11 @@ class JournalReversalService(
     }
 
     /**
-     * The original exists in this tenant, is not itself a reversal, and has no reversal yet.
+     * The original exists in this tenant and is not itself a reversal.
      *
      * Decided under the advisory lock, so a concurrent second reversal waits here and then finds
-     * the first one's row rather than racing it to the unique index.
+     * the first one's row rather than racing it to the unique index; whether it already has a
+     * reversal is decided by [reverse] next, still under the lock.
      */
     private fun requireReversible(
         organisationId: UUID,
@@ -241,15 +270,12 @@ class JournalReversalService(
                     code = PostingErrorCodes.JOURNAL_NOT_FOUND,
                     safeDetail = "The journal entry does not exist.",
                 )
-        requireNotAlreadyCorrected(organisationId, original)
+        requireNotAReversal(original)
         return original
     }
 
-    /** A reversal is never reversed, and a journal is reversed at most once. */
-    private fun requireNotAlreadyCorrected(
-        organisationId: UUID,
-        original: JournalEntryView,
-    ) {
+    /** A reversal is never reversed; a journal already reversed is answered by [replayReversal]. */
+    private fun requireNotAReversal(original: JournalEntryView) {
         if (original.entryType == JournalEntryType.REVERSAL) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.REVERSAL_NOT_REVERSIBLE,
@@ -258,13 +284,13 @@ class JournalReversalService(
                         "original request it corrects.",
             )
         }
-        if (journals.findReversalOf(organisationId, original.id) != null) {
-            throw ConflictException(
-                code = PostingErrorCodes.JOURNAL_ALREADY_REVERSED,
-                safeDetail = "The journal entry has already been reversed.",
-            )
-        }
     }
+
+    private fun alreadyReversed() =
+        ConflictException(
+            code = PostingErrorCodes.JOURNAL_ALREADY_REVERSED,
+            safeDetail = "The journal entry has already been reversed.",
+        )
 
     /**
      * A reversal is never dated before the journal it reverses (#357).

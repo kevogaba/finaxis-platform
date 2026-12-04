@@ -563,8 +563,11 @@ The paragraph above on #52's controllers named the defect correctly and prescrib
 could not be built: `IdempotencyExecutor.execute` opens its own transaction, so it cannot sit
 "outside" a boundary that refuses to nest. Exempting accounting routes from `@IdempotentMutation`
 was not an option either: `ApiVersioningArchitectureTest` requires it on every mutation, and a
-reversal's own retry answers `409 journal_already_reversed`, so the stored HTTP response is the
-only thing that can answer a lost reversal response with the reversal (decision D2).
+reversal's own retry then answered `409 journal_already_reversed`, so the stored HTTP response was
+the only thing that could answer a lost reversal response with the reversal (decision D2). Since
+#398 (PST-20) the service answers the same reversal, by fingerprint, with its original receipt
+(`replayed = true`) too, so a retry under a fresh key no longer gets the 409; a different reversal
+of a reversed journal still does.
 
 **Decision.** `@IdempotentMutation` gains `transaction: IdempotencyTransactionMode`, `DEFAULT` or
 `SERIALIZABLE`. `common::web-idempotency` declares a small SPI, `IdempotencyTransactionBoundary`

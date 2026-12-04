@@ -41,7 +41,10 @@ interface PostingService {
      * two commit or roll back together, and a serialization failure re-runs both (#357).
      * `MANDATORY`, like [post]: called with no transaction open it is refused rather than wrapped
      * in a transaction of its own. Every control of [reverse] applies unchanged - permission,
-     * reason, separation of duties, branch, date order.
+     * reason, separation of duties, branch, date order. A retried reversal returns the original
+     * receipt with `replayed = true` rather than failing with `journal_already_reversed` (#398),
+     * so a product gates its own position change on `!replayed` or its durable reference exactly
+     * as it does for a posting (#357).
      */
     fun reverseInTransaction(command: ReversePostingCommand): PostingReceipt
 }

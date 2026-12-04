@@ -27,7 +27,10 @@ fun interface AccountingProofSweep {
  * [breaks], [projectionUnsound], [noProvider], [notEligible] or [failed], so the seven add up to
  * [controlAccounts]. [driftRows] and [openingChainBreaks] are the findings behind
  * [projectionUnsound]: how many projection rows disagreed with the journal, and how many did not
- * continue their series.
+ * continue their series. [projectionNotBuilt] cuts across the seven: how many of the accounts
+ * belonged to a tenant with no daily-balance projection at all, whose projection proofs therefore
+ * checked nothing (#392). It is a signal for #53, not a finding: such an account still reconciles,
+ * from the journal, so it does not make [needsAttention] true on its own.
  *
  * @property controlAccounts how many control accounts this run considered.
  * @property matched reconciled and equal.
@@ -38,6 +41,7 @@ fun interface AccountingProofSweep {
  * @property noProvider no module answers for the account's sub-ledger class yet.
  * @property notEligible the tenant is not active or has no business date.
  * @property failed anything else; the cause is in the log by exception class, never its message.
+ * @property projectionNotBuilt accounts whose tenant has never built its daily-balance projection.
  */
 data class ProofSweepRun(
     val controlAccounts: Int,
@@ -50,6 +54,7 @@ data class ProofSweepRun(
     val failed: Int,
     val driftRows: Int,
     val openingChainBreaks: Int,
+    val projectionNotBuilt: Int,
 ) {
     /** Whether anything needs a person: a break, an unsound projection or a failed proof. */
     val needsAttention: Boolean
@@ -58,6 +63,6 @@ data class ProofSweepRun(
     /** Constants. */
     companion object {
         /** A sweep that considered nothing, which is also what a disabled one reports. */
-        val NONE = ProofSweepRun(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        val NONE = ProofSweepRun(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
     }
 }

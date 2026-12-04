@@ -288,15 +288,23 @@ posting date and currency codes - the `INV-4` enforcement point; mark the reques
 Every failure before the claim leaves nothing behind. Every failure after it rolls the claim back
 with the caller's transaction, so a rejected request never occupies its source reference.
 
-**Two bounds are the schema's, not a named refusal** (PST-18, PST-22). The source module, source
-type, reference (1-200 non-blank characters), event code and narrative (500 characters) of a
-request, and a leg's narrative, are bounded by `V7`'s `CHECK`s alone; a breach reaches PostgreSQL
-after the claim and surfaces as a `DataIntegrityViolationException` (a 500), where the reversal
-reason is pre-checked and refused by name (`accounting.reversal_reason_too_long`). Likewise
-`MoneyPolicy.requireStorable` bounds each leg to the 17 integer digits of `NUMERIC(23, 6)`, so a
-balanced journal whose individually legal lines sum past that on the header side fails on insert.
-Both roll back with the caller's transaction and leave nothing behind. A product validates its own
-reference and narrative lengths; a named pre-claim refusal for each is a follow-up, not shipped.
+**The schema's bounds are named refusals** (PST-18, PST-22, #398). `PostingRequestBounds`
+transcribes `V7`'s `CHECK`s exactly - the source module (`^[a-z][a-z0-9_]{0,63}$`), the source type
+and event code (`^[A-Z][A-Z0-9_]{0,63}$`), the reference (1-200 code points, not only spaces, as
+`btrim` reads it) and the narrative (500 code points) - and refuses a breach with 400
+`accounting.posting_request_field_invalid`, naming the field and its rule, never the value. The
+request's fields are checked in the engine **before the claim**, so a breach never occupies its
+reference and a faithful replay is never refused (a value that breaches a column can never have
+posted). A leg's narrative, and the header total, are checked in `PostingLegsPolicy` where the legs
+exist, which is after the claim for **every** posting, explicit legs included: the legs are
+produced inside the claim, and a replay must not be re-validated against the rules in force now
+(ADR 0023). Both run before any journal row; the claim is itself a write, so a refusal rolls it
+back with the caller's transaction like every post-claim refusal. `MoneyPolicy.requireStorable`
+bounds each leg to the 17 integer digits of `NUMERIC(23, 6)`, and a balanced set whose total would
+not fit the header's column is refused with 422 `accounting.journal_total_too_large` instead of
+failing on insert. The idempotency key gets no shape rule beyond the column's: the contract has
+always admitted any 1-200 character non-blank key. The `accounting` source module stays reserved
+to the module's own reversals (`accounting.source_module_reserved`).
 
 **A product module enters through `PostingTransactions`, not through a transaction of its
 own.** It lives in `accounting.application.posting` - the module's only non-domain
@@ -633,12 +641,14 @@ A reversal cannot be reversed. Undoing one is a fresh posting that names the ori
 `corrects_posting_request_id`, which keeps the correction lineage on the mutable request and *"has
 this journal been reversed"* a one-index answer.
 
-A reversal is answered by `journal_already_reversed` when it is retried, never by the receipt
-(PST-20). `requireReversible` runs before the engine's claim, under the advisory lock, so a
-lost-response retry of a reversal that did commit finds the reversal and is refused with that 409.
-The retry is safe (nothing is posted twice); a caller that needs the original receipt reads the
-reversal through the lineage query, or goes through an `Idempotency-Key` route, whose replay is
-answered before the service runs.
+A retried reversal gets its receipt back (PST-20, #398). Under the advisory lock the service finds
+the existing reversal and hands the same request to the engine, whose claim answers it by
+fingerprint (ADR 0023): the same reversal - the same original, the same asserted dates - returns the
+original receipt with `replayed = true` and writes nothing, not even an audit row; a different one
+(another posting date, say) conflicts and is refused `journal_already_reversed` (409), as before.
+The reason is the reversal's narrative and is not in the fingerprint, so a retry with a reworded
+reason, or by another permitted actor, is the same reversal and replays. Two identical reversals
+racing produce one journal and the same receipt (`JournalReversalIntegrationTests`).
 
 ## Idempotency and lineage
 
@@ -670,8 +680,8 @@ event, the dates, the currency and the sorted legs, never the raw payload:
 | Different fingerprint | `accounting.posting_request_conflict`; nothing is written |
 | Request not `POSTED` | `IllegalStateException` - unrepresentable, because the status flips in the same transaction as the journal |
 
-The HTTP `Idempotency-Key` handled by `api_idempotency_record` is a different layer with a
-different key, and the two are never conflated. An accounting route (#52) declares
+The HTTP `Idempotency-Key` handled by `api_idempotency_record` is a different layer with a different
+key, and the two are never conflated. An accounting route (#52) declares
 `@IdempotentMutation(transaction = IdempotencyTransactionMode.SERIALIZABLE)` (#358): accounting's
 `PostingIdempotencyTransactionBoundary` implements `common`'s `IdempotencyTransactionBoundary` SPI
 over `PostingTransactionBoundary`, so the order is boundary (retry, then `SERIALIZABLE`) ->
@@ -679,20 +689,23 @@ idempotency executor joins and acquires the key -> controller body, and the key'
 the journal. The body must call the joining entries - `PostingService.post`,
 `PostingService.reverseInTransaction`, `ManualJournalService.approveInTransaction`,
 `ControlAccountReconciliationService.run` - never a self-opening one. The replay is what answers a
-lost reversal or approval response with the original result instead of
-`journal_already_reversed` or a state refusal. See ADR 0025 (amendment #358).
+lost approval response with the original result instead of a state refusal; a lost reversal response
+is answered with its receipt by the service itself (PST-20) as well. See ADR 0025 (amendment #358).
 
 Lineage is queryable through `PostingLineageService`, gated on `journal.view`: from a source
 module's reference or business entity to the request, journal and lines it produced; from a journal
-back to the request that caused it; and from a request to the one it corrects. **There is no forward
-link from a corrected request to its replacement** (PST-21): `PostingLineage` and
-`PostingRequestView` carry `correctsPostingRequestId` (backward) only, and the by-entity listing
-shows the requests a product recorded, not the reversal request accounting itself owns under its
-reserved source module. The journal detail read model's `reversedByJournalEntryId` is the one
-forward pointer there is. The entity listing is keyset paginated over the time-ordered request id
-and capped at the platform page-size ceiling. Every answer stops at the descriptive
-`source_entity_id`: accounting holds no foreign key into a product module (`INV-16`), so the last
-hop into the product's own records is the product module's to make.
+back to the request that caused it; and from a request to the one it corrects, and forward (PST-21,
+#398): `PostingLineage` carries `reversedByJournalEntryId` (the journal that reversed this one's)
+and `correctedByPostingRequestId` (the request that names this one in
+`corrects_posting_request_id`). Both are batch reads of the **backward** columns, one per page,
+answered by probes of the unique partial indexes `uq_journal_entry_reversal_once` and
+`uq_posting_request_corrects` (`AccountingQueryPlanTests`), so no new column or index was needed.
+The by-entity listing still shows the requests a product recorded, not the reversal request
+accounting owns under its reserved source module; the forward pointer is how a reader reaches it.
+The entity listing is keyset paginated over the time-ordered request id and capped at the platform
+page-size ceiling. Every answer stops at the descriptive `source_entity_id`: accounting holds no
+foreign key into a product module (`INV-16`), so the last hop into the product's own records is the
+product module's to make.
 
 ## Audit rows hold no free text (#366)
 

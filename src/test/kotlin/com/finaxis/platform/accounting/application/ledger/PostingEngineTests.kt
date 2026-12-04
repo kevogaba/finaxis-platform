@@ -38,6 +38,7 @@ import com.finaxis.platform.accounting.support.RecordingFunctionalCurrencyLock
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
@@ -59,6 +60,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+// LargeClass: #398's bound, total and lock-order cases took the class over the limit. Splitting it
+// means moving the fake stores and request builders into a shared harness, which was not done in
+// this change; it is a follow-up, not a constraint of the engine.
+
 /**
  * Engine decision logic, driven with fakes so every refusal is testable without a database.
  *
@@ -72,6 +77,7 @@ import kotlin.test.assertTrue
  * exactly as a real `posting_request` insert would exist until the surrounding transaction rolls
  * back. The fake cannot model the rollback itself, only its outcome.
  */
+@Suppress("LargeClass")
 class PostingEngineTests {
     private val context = AccountingContext(ORGANISATION_ID, BRANCH_ID, ACTOR_ID, "corr-1")
     private val contextLookup = FakeContextLookup(context)
@@ -331,6 +337,28 @@ class PostingEngineTests {
     }
 
     @Test
+    fun `accounts are locked in PostgreSQL's uuid order, which java's signed compareTo is not`() {
+        val high = UUID.fromString("80000000-0000-7000-8000-000000000000")
+        val low = UUID.fromString("7fffffff-ffff-7fff-bfff-ffffffffffff")
+        accounts.put(high, GlAccountStatus.ACTIVE)
+        accounts.put(low, GlAccountStatus.ACTIVE)
+        val legs =
+            listOf(
+                PostingLeg(high, PostingSide.DEBIT, MonetaryAmount(BigDecimal("1.00"), "KES")),
+                PostingLeg(low, PostingSide.CREDIT, MonetaryAmount(BigDecimal("1.00"), "KES")),
+            )
+
+        engine.post(request(), explicit(legs))
+
+        assertEquals(listOf(high, low), listOf(high, low).sorted(), "java puts the high id first")
+        assertEquals(
+            listOf(low, high),
+            accounts.postingLockOrder,
+            "unsigned, as PostgreSQL's ORDER BY id (PST-19)",
+        )
+    }
+
+    @Test
     fun `a closed period commits nothing`() {
         periods.locked = snapshot(FiscalPeriodStatus.CLOSED)
 
@@ -409,6 +437,67 @@ class PostingEngineTests {
 
         assertEquals(PostingErrorCodes.JOURNAL_SEQUENCE_MISSING, failure.code)
         assertTrue(journals.entries.isEmpty(), "no header may be written without a number")
+    }
+
+    @Test
+    fun `request text its columns cannot store is refused by name before the claim`() {
+        val emoji = "\uD83D\uDE00"
+        val oversized =
+            listOf(
+                "source module" to request(source = SOURCE_1.copy(sourceModule = "Savings")),
+                "source type" to request(source = SOURCE_1.copy(sourceType = "savings deposit")),
+                "source reference" to
+                    request(source = SOURCE_1.copy(idempotencyKey = emoji.repeat(201))),
+                "source reference" to request(source = SOURCE_1.copy(idempotencyKey = "")),
+                "source reference" to request(source = SOURCE_1.copy(idempotencyKey = "   ")),
+                "event code" to request(eventCode = "E".repeat(65)),
+                "narrative" to request(narrative = emoji.repeat(501)),
+            )
+        oversized.forEach { (field, request) ->
+            val failure =
+                assertFailsWith<InvalidRequestException>(field) {
+                    engine.post(request, explicit(legs()))
+                }
+            assertEquals(PostingErrorCodes.POSTING_REQUEST_FIELD_INVALID, failure.code, field)
+            assertTrue(failure.message.orEmpty().contains(field), "${failure.message}")
+        }
+        assertTrue(journals.requests.isEmpty(), "no refused request reaches the claim")
+    }
+
+    @Test
+    fun `text at its column bounds still posts, measured in characters as PostgreSQL does`() {
+        val emoji = "\uD83D\uDE00"
+        val atBounds =
+            listOf(
+                request(source = SOURCE_1.copy(idempotencyKey = emoji.repeat(200))),
+                request(source = SOURCE_2.copy(idempotencyKey = "\t"), eventCode = "E".repeat(64)),
+                request(
+                    source = SOURCE_1.copy(idempotencyKey = "x", sourceModule = "m".repeat(64)),
+                    narrative = emoji.repeat(500),
+                ),
+            )
+
+        atBounds.forEach { engine.post(it, explicit(legs())) }
+
+        assertEquals(3, journals.entries.size)
+    }
+
+    @Test
+    fun `balanced legs whose total the header cannot store are refused before any row`() {
+        val half = "60000000000000000.00"
+        val legs =
+            listOf(DEBIT_ACCOUNT to PostingSide.DEBIT, CREDIT_ACCOUNT to PostingSide.CREDIT)
+                .flatMap { (account, side) ->
+                    List(2) { PostingLeg(account, side, MonetaryAmount(BigDecimal(half), "KES")) }
+                }
+
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                engine.post(request(), explicit(legs))
+            }
+
+        assertEquals(PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE, failure.code)
+        assertNothingWritten()
     }
 
     @Test
@@ -1205,6 +1294,16 @@ class PostingEngineTests {
             organisationId: UUID,
             journalEntryIds: Collection<UUID>,
         ): Map<UUID, List<JournalLineView>> = emptyMap()
+
+        override fun findReplacementIds(
+            organisationId: UUID,
+            postingRequestIds: Collection<UUID>,
+        ): Map<UUID, UUID> = emptyMap()
+
+        override fun findReversalIds(
+            organisationId: UUID,
+            journalEntryIds: Collection<UUID>,
+        ): Map<UUID, UUID> = emptyMap()
 
         private fun toRequestView(stored: StoredRequest) =
             PostingRequestView(

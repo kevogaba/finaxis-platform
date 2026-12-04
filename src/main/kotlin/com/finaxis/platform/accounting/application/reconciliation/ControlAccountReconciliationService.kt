@@ -129,7 +129,7 @@ class ControlAccountReconciliationService(
         val kind = requireNotNull(account.controlSubledgerKind)
         val currency = requireFunctionalCurrency(organisationId)
         val provider = providers.providerFor(kind)
-        val tolerance = tolerances.current()
+        val tolerance = tolerances.current(currency)
 
         val snapshotId = snapshots.currentSnapshotId()
         val reading = ledger.readingAsOf(organisationId, account.id, branchId, asOfDate)

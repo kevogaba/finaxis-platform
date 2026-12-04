@@ -90,6 +90,11 @@ class PostingRuleGovernance(
      * which needs the row; [requireMayCancel] decides that under the lock. A caller holding
      * neither is refused here with the named 403 for `posting_rule.approve`, so learns nothing
      * about the version, its existence or the reason rule, and takes no lock.
+     *
+     * Only a refusal of `posting_rule.update` **itself** falls through to `posting_rule.approve`
+     * (#393). A refusal naming anything else - the view the guard couples with the mutation (ADR
+     * 0030) - is the caller's real gap: approve needs the same view, so falling through could only
+     * replace the true answer with `Missing permission: posting_rule.approve`.
      */
     fun requireMayCancelSomeVersion(command: PostingRuleVersionTransitionCommand) {
         try {
@@ -98,7 +103,8 @@ class PostingRuleGovernance(
                 command.organisationId,
                 AccountingPermissions.POSTING_RULE_UPDATE,
             )
-        } catch (ignored: MissingPermissionException) {
+        } catch (refused: MissingPermissionException) {
+            if (refused.permissionCode != AccountingPermissions.POSTING_RULE_UPDATE) throw refused
             permissions.requireTenantPermission(
                 command.actorId,
                 command.organisationId,
@@ -366,7 +372,13 @@ class PostingRuleGovernance(
         version: PostingRuleVersion,
         rulesOfTheEvent: List<PostingRule>,
     ) {
-        val rule = rulesOfTheEvent.firstOrNull { it.id == version.ruleId } ?: return
+        // Fails closed (#393): approval locks the event of this version's own rule, so the rule is
+        // always in the set. Missing, it is a caller defect, and returning would approve unchecked.
+        val rule =
+            checkNotNull(rulesOfTheEvent.firstOrNull { it.id == version.ruleId }) {
+                "rule ${version.ruleId} of version ${version.id} is not among the rules locked " +
+                    "for its event; the selector-overlap check cannot run"
+            }
         PostingRulePolicy.sameSpecificityRivals(rule, rulesOfTheEvent).forEach { rival ->
             val inForce =
                 rules

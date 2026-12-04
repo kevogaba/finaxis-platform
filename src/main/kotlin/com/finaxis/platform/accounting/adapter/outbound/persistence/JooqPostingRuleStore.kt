@@ -85,7 +85,7 @@ class JooqPostingRuleStore(
             .where(POSTING_RULE.ORGANISATION_ID.eq(organisationId))
             .and(POSTING_RULE.EVENT_CODE.eq(eventCode))
             .orderBy(POSTING_RULE.ID)
-            .forUpdate()
+            .forNoKeyUpdate()
             .fetch(::toRule)
     }
 
@@ -118,7 +118,7 @@ class JooqPostingRuleStore(
             .selectFrom(POSTING_RULE)
             .where(POSTING_RULE.ORGANISATION_ID.eq(organisationId))
             .and(POSTING_RULE.ID.eq(ruleId))
-            .forUpdate()
+            .forNoKeyUpdate()
             .fetchOne()
             ?.let(::toRule)
     }

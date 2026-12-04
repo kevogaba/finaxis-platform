@@ -544,7 +544,7 @@ sequenceDiagram
     C->>V: ReversePostingCommand (original journal, reason, optional date)
     V->>V: Reconcile context, check journal.reverse, require a reason
     V->>K: pg_advisory_xact_lock(original id)
-    V->>J: Read the original and its lines (not a reversal, not yet reversed)
+    V->>J: Read the original and its lines (not a reversal), and any reversal of it
     V->>V: Refuse the original's makers, a date before the original, a branch mismatch
     V->>E: post(entry_type REVERSAL, reverses = original, mirrored legs)
     E->>J: Claim the posting_request under source_module accounting
@@ -552,7 +552,7 @@ sequenceDiagram
     E-->>V: PostingReceipt
     V->>J: Audit journal.reverse
     V-->>C: PostingReceipt
-    Note over C,J: The original is never touched. A second reversal finds the lock, then the<br/>reversal row, and is refused by name as already reversed
+    Note over C,J: The original is never touched. A second reversal finds the lock, then the<br/>reversal row, and goes to the engine's claim: the same reversal by fingerprint<br/>gets the original receipt (replayed), a different one is refused as already reversed
 ```
 
 **Never negative amounts.** Negative-amount storno makes turnover reporting wrong: a reversed
@@ -1086,6 +1086,14 @@ to page. Two properties follow, both added for BAL-04:
   to the 64-bit id it had, where the earlier `xmin::text::xid8` cast gave every row epoch 0 and
   failed open once the cluster had used 2^32 transactions (BAL-05; reproduced on PostgreSQL 18.4
   with `pg_resetwal -e`). The same helper serves the sub-ledger statement's stale-cursor check.
+
+  **The sub-ledger statement walk follows the same contract** (#396): its page token is sealed by
+  the same code (`LedgerPageCursors`, under its own purpose label, with the same key, lifetime and
+  4,096-character cap), carries the balance and the page's own watermark, and is refused when a
+  caller rewrites it or presents it for another position or window; the caller's request has no
+  balance field. See
+  [subsidiary-ledger statements and balances](subledger-statements-and-balances.md) (6a), which
+  also records the same accepted window-start limit.
 
 **The application-layer half of this contract already exists**, and a Phase E read model inherits
 it rather than inventing one. `ChartOfAccountsService`, `PostingLineageService` and

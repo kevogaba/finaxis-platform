@@ -62,6 +62,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -122,6 +123,7 @@ class ControlAccountProofSweepIntegrationTests(
         val result = scheduledProof.prove(candidate(tenant))
 
         assertEquals(ScheduledProofOutcome.MATCHED, result.outcome)
+        assertFalse(result.projectionNotBuilt, "a built projection was proven")
         val run = onlyRun(tenant)
         assertEquals(ReconciliationStatus.MATCHED, run.status)
         assertEquals(SystemActor.ID, run.runBy)
@@ -143,8 +145,10 @@ class ControlAccountProofSweepIntegrationTests(
 
         val result = scheduledProof.prove(candidate(tenant))
 
-        // Nothing is projected, so there is nothing for the drift proof to call missing.
+        // Nothing is projected, so there is nothing for the drift proof to call missing, and the
+        // result says so rather than looking like a projection that was checked (#392).
         assertEquals(ScheduledProofOutcome.MATCHED, result.outcome)
+        assertTrue(result.projectionNotBuilt)
         val run = onlyRun(tenant)
         assertNotNull(run.detail["glCheckpointDate"])
         assertNull(run.detail["glProjectionWatermark"], "no projection, so no watermark to name")
@@ -340,7 +344,7 @@ class ControlAccountProofSweepIntegrationTests(
     }
 
     @Test
-    fun `the store enumerates control accounts in a stable, bounded, tenant-ordered window`() {
+    fun `the store's window order is stable and bounded, and a new account joins last`() {
         val first = provisionTenant("sweep-store-a")
         val second = provisionTenant("sweep-store-b")
         schema.insertControlAccount(
@@ -361,12 +365,21 @@ class ControlAccountProofSweepIntegrationTests(
             assertEquals(candidate, sweepStore.controlAccounts(1, index).single())
         }
         assertEquals(emptyList(), sweepStore.controlAccounts(5, total))
-        // Tenant order: one tenant's accounts are adjacent, so a window splits few tenants.
-        val tenantsInOrder = all.map { it.organisationId }
-        assertEquals(
-            tenantsInOrder.distinct().size,
-            tenantsInOrder.zipWithNext().count { it.first != it.second } + 1,
-        )
+
+        // #392: a control account added to a tenant that sorts before others (the first one
+        // provisioned here) joins the end, so no account already listed changes position and the
+        // day's window offset still points where it did. In tenant order it landed before the
+        // second tenant's accounts and pushed each of them one place back.
+        val added =
+            schema.insertControlAccount(
+                first.organisationId,
+                "1300",
+                "ASSET",
+                ControlSubledgerKind.LOAN_PRINCIPAL,
+            )
+        val after = sweepStore.controlAccounts(total + 1, 0)
+        assertEquals(all, after.take(total), "no account already enumerated may move")
+        assertEquals(added, after.last().accountId)
     }
 
     @Test

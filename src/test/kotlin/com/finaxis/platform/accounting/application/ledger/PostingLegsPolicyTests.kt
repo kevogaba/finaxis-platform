@@ -12,12 +12,14 @@ import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.id.uuidV7
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * The eligibility pass the posting engine and the administrator's dry run now share (issue #95).
@@ -320,6 +322,62 @@ class PostingLegsPolicyTests {
             ) { control(it) }
 
         assertEquals(2, settled.legs.size)
+    }
+
+    /**
+     * PST-18 (#398): a leg narrative `chk_journal_line_narrative` cannot store is refused by name
+     * here, by the dry run and the engine alike, not as a constraint violation on the line insert.
+     * Measured in code points, as PostgreSQL's `char_length` measures it.
+     */
+    @Test
+    fun `a leg narrative longer than its column is refused by name, the bound itself settles`() {
+        val emoji = "\uD83D\uDE00"
+        val failure =
+            assertFailsWith<InvalidRequestException> {
+                PostingLegsPolicy.settle(
+                    listOf(debit("100.00"), credit("100.00").copy(narrative = "n".repeat(501))),
+                    FUNCTIONAL,
+                    accounts(),
+                )
+            }
+        assertEquals(PostingErrorCodes.POSTING_REQUEST_FIELD_INVALID, failure.code)
+        assertTrue(failure.message.orEmpty().contains("leg narrative"), "${failure.message}")
+
+        val settled =
+            PostingLegsPolicy.settle(
+                listOf(debit("100.00"), credit("100.00").copy(narrative = emoji.repeat(500))),
+                FUNCTIONAL,
+                accounts(),
+            )
+        assertEquals(2, settled.legs.size)
+    }
+
+    /**
+     * PST-22 (#398): every leg is storable on its own (17 integer digits), but the header's total
+     * column is `NUMERIC(23, 6)` too, so a balanced journal whose side sums past it is refused by
+     * name; one at the bound still settles.
+     */
+    @Test
+    fun `a balanced total the header cannot store is refused, one at the bound settles`() {
+        val largest = "99999999999999999"
+        val half = "50000000000000000"
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                PostingLegsPolicy.settle(
+                    listOf(debit(half), debit(half), credit(half), credit(half)),
+                    FUNCTIONAL,
+                    accounts(),
+                )
+            }
+        assertEquals(PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE, failure.code)
+
+        val settled =
+            PostingLegsPolicy.settle(
+                listOf(debit("49999999999999999"), debit(half), credit(largest)),
+                FUNCTIONAL,
+                accounts(),
+            )
+        assertEquals(0, BigDecimal(largest).compareTo(settled.totalDebit))
     }
 
     private fun control(id: UUID) =

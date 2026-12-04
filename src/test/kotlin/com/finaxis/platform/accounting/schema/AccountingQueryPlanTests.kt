@@ -194,6 +194,50 @@ class AccountingQueryPlanTests(
         assertBlocksUnder(plan, Q6_BUDGET)
     }
 
+    /**
+     * PST-21 (#398): a lineage's forward pointers are read through the unique indexes on the
+     * backward columns, `uq_posting_request_corrects` and `uq_journal_entry_reversal_once`, whose
+     * partial `IS NOT NULL` predicates the planner proves from `= ANY(...)`. That is why the
+     * forward lookup needed no index - and no migration - of its own.
+     */
+    @Test
+    fun `a lineage's forward pointers are probes of the unique indexes on the backward columns`() {
+        val requests =
+            dsl
+                .fetch(
+                    "SELECT id FROM posting_request WHERE organisation_id = ? ORDER BY id LIMIT 2",
+                    organisationId,
+                ).map { it.get(0, UUID::class.java) }
+        val journals =
+            dsl
+                .fetch(
+                    "SELECT id FROM journal_entry WHERE organisation_id = ? ORDER BY id LIMIT 2",
+                    organisationId,
+                ).map { it.get(0, UUID::class.java) }
+        val replacements =
+            explain(
+                """
+                SELECT corrects_posting_request_id, id FROM posting_request
+                WHERE organisation_id = ? AND corrects_posting_request_id IN (?, ?)
+                """.trimIndent(),
+                organisationId,
+                *requests.toTypedArray(),
+            )
+        val reversals =
+            explain(
+                """
+                SELECT reverses_journal_entry_id, id FROM journal_entry
+                WHERE organisation_id = ? AND reverses_journal_entry_id IN (?, ?)
+                """.trimIndent(),
+                organisationId,
+                *journals.toTypedArray(),
+            )
+
+        assertUsesIndex(replacements, "uq_posting_request_corrects")
+        assertUsesIndex(reversals, "uq_journal_entry_reversal_once")
+        assertNoSeqScan(reversals)
+    }
+
     @Test
     fun `the header-versus-lines proof stays inside its period bound`() {
         // Not a foundation budget line of its own - it is the operational check, bounded by

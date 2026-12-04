@@ -102,10 +102,13 @@ checkpoint: a movement backdated onto a day a page has already served, recorded 
 began. `(posting_date, id)` ascending means that movement sorts *before* the cursor, so no later
 page can ever reach it — true even for a provider with no checkpoint at all, since it is a
 pagination-ordering problem, not a caching one. `SubledgerStatementCursor` carries a third field,
-`recordedThrough` — a watermark fixed once on the walk's first page and carried forward unchanged
-— and `SubledgerStatementProvider.recordedBehindConsumedRange` asks, before each later page is
-served, whether the ledger recorded anything at or before the cursor's own `(postingDate,
-movementId)` position after that watermark. The comparison is against the **whole cursor**, not
+`recordedThrough` — the watermark the **previous page** read in, minted on every page and sealed
+into its page token (#396; it used to be fixed once on the first page and carried through the
+walk) — and `SubledgerStatementProvider.recordedBehindConsumedRange` asks, before each later page
+is served, whether the ledger recorded anything at or before the cursor's own `(postingDate,
+movementId)` position after that watermark. Checking against the previous page and not the first
+is what keeps a movement recorded mid-walk *ahead* of the cursor, which the next page serves, from
+refusing the page after it. The comparison is against the **whole cursor**, not
 just its date, because an ordinary same-day posting recorded after the cursor — one the very next
 page would reach on its own — must not be refused as if it were the unreachable case. A `true`
 answer refuses the page (`StatementWindowPolicy.CURSOR_STALE`) rather than silently serving a
@@ -157,8 +160,33 @@ it is correct on ten movements and unusable on ten thousand.
 
 A module does not write this loop.
 [`SubledgerStatementAssembler`](../../src/main/kotlin/com/finaxis/platform/accounting/application/subledger/SubledgerStatements.kt)
-does it, and takes a carried balance so that walking a long window never needs a second as-of read:
+does it, and carries the balance so that walking a long window never needs a second as-of read:
 each page opens where the previous one closed.
+
+### 6a. The caller never supplies the balance: the page token is sealed (#396)
+
+A caller asks with a `SubledgerStatementRequest`: a position, a window, a page size and the previous
+page's `nextPageToken` or none. There is no balance and no keyset cursor in it. A balance a caller
+hands back is a number the statement would have to believe, added to every movement of the page,
+which then comes back plausible and wrong; so the previous page's cursor, its closing balance and
+its watermark travel only inside the token, sealed by `SubledgerStatementCursors` with the general
+ledger's own sealing code (`LedgerPageCursors`, BAL-04, #384): one implementation, one key
+(`finaxis.accounting.ledger-cursor.secret`), one lifetime and the same 4,096-character cap, under a
+purpose label of its own, so a ledger token never opens as a statement token. A token is resumed
+only for the position (tenant, owner module, class, reference), branch and window it was issued for,
+and a forged, rewritten, foreign or expired one is refused `accounting.statement_cursor_invalid`
+with a message that echoes nothing of it. The token is integrity-protected, not encrypted: it
+carries nothing the caller cannot already read. A provider never sees it: it is given the opened
+keyset cursor, and the previous page's watermark on that cursor's `recordedThrough`.
+
+**The accepted window-start limit.** The stale check looks behind the cursor, inside the window. A
+movement dated **before the window opens** and recorded mid-walk sorts before the window, not
+behind the cursor, so no page refuses: the walk's opening was read on its first page and the
+movement is in neither that opening nor any page, and the walk's closing balance then differs from
+a fresh as-of read of the window's end by exactly that movement. This is accepted, as #367 accepted
+it for the general ledger's walk: catching it would mean re-reading the opening on every page (the
+as-of read the carried balance exists to avoid) or checking the position's whole history behind the
+window, which is unbounded. A fresh walk sees it; and each page's arithmetic still holds.
 
 ### 7. The window is mandatory and bounded
 
@@ -215,6 +243,8 @@ writes, and inherits every obligation above as an executable assertion.
 | `settling a checkpoint changes no answer` | 2 — a checkpoint is an optimisation, never a change of answer |
 | `a page is refused once the ledger has recorded behind its cursor` | 2 |
 | `an ordinary same-day posting after the cursor does not refuse the next page` | 2 |
+| `a movement a later page served is not then taken for one recorded behind the cursor` | 2 — each page is checked against the page before it (#396) |
+| `a walk cannot be given a balance by its caller` | 6a — a rewritten, forged or foreign token is refused (#396) |
 | `a reversal nets out rather than being hidden` | 3 |
 
 A contract stated only in a document is one each module interprets slightly differently, and the
@@ -228,6 +258,11 @@ suite against `CheckpointingStatementProvider`, an in-memory sub-ledger that tak
 checkpoint in `settle()` and answers a balance as checkpoint plus delta, and
 `SubledgerStatementContractDetectsDefectsTests` proves the suite fails a provider that takes the
 checkpoint at the latest day it covers (BAL-09), the way the proof contract's own meta-test does.
+It also fails the two cursor rules' planted defects (#396): a provider that never reports a
+movement recorded behind the cursor (`IGNORES_STALE`) fails the stale case, and one that keeps the
+walk's first watermark for every page (`FIRST_WATERMARK`) refuses a walk that missed nothing. The
+balance rule has no provider-level defect to plant: the provider is never given a balance, so the
+suite asserts it against the assembler and sealer every provider is walked through.
 
 ### It is run against a real implementation
 

@@ -35,14 +35,14 @@ data class SettledLegs(
  * and the balance - so no caller can run half of it and believe it ran all of it.
  *
  * **The per-leg order is contract, not incident**: the amount is settled, then its currency is
- * checked, then its account's postability, then - for a control account - that the line names the
- * sub-ledger position it moved (#365, `INV-14`), one leg at a time in leg order. A leg defective
- * in more than one way therefore reports the same code whichever caller found it, which is the
- * whole point of there being one validator. What this does *not* decide is where and when a
- * posting happens - tenant and branch postability, fiscal-period status and posting-date
- * admissibility are the engine's, because a dry run is asked about a configuration and must stay
- * answerable during tenant setup, at close of business, and for a rule that takes effect
- * tomorrow.
+ * checked, then its narrative's length (PST-18), then its account's postability, then - for a
+ * control account - that the line names the sub-ledger position it moved (#365, `INV-14`), one leg
+ * at a time in leg order. A leg defective in more than one way therefore reports the same code
+ * whichever caller found it, which is the whole point of there being one validator. What this does
+ * *not* decide is where and when a posting happens - tenant and branch postability, fiscal-period
+ * status and posting-date admissibility are the engine's, because a dry run is asked about a
+ * configuration and must stay answerable during tenant setup, at close of business, and for a rule
+ * that takes effect tomorrow.
  */
 object PostingLegsPolicy {
     /** A journal needs a debit and a credit, so fewer than two legs cannot balance. */
@@ -125,6 +125,7 @@ object PostingLegsPolicy {
     ): PostingLeg {
         val amount = MoneyPolicy.requireSettled(leg.amount)
         requireFunctionalCurrency(amount.currency, functionalCurrency)
+        PostingRequestBounds.requireLegNarrative(leg.narrative)
         val account =
             accountOf(leg.accountId)
                 ?: throw InvalidOperationException(
@@ -171,6 +172,12 @@ object PostingLegsPolicy {
         }
     }
 
+    /**
+     * Equal, positive totals, and storable ones: the header's totals are `NUMERIC(23, 6)` like each
+     * line, so a balanced journal of storable lines can still sum past what the header holds
+     * (PST-22, #398). Refused here by name, before any journal row is written, rather than failing
+     * the header insert; checked on one side only, because the two have just been proved equal.
+     */
     private fun requireBalanced(legs: List<PostingLeg>): SettledLegs {
         val debit = legs.filter { it.side == PostingSide.DEBIT }.sumOf { it.amount.amount }
         val credit = legs.filter { it.side == PostingSide.CREDIT }.sumOf { it.amount.amount }
@@ -178,6 +185,14 @@ object PostingLegsPolicy {
             throw InvalidOperationException(
                 code = PostingErrorCodes.UNBALANCED_POSTING,
                 safeDetail = "Debit and credit totals must be equal and positive.",
+            )
+        }
+        if (debit.precision() - debit.scale() > MoneyPolicy.MAX_INTEGER_DIGITS) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE,
+                safeDetail =
+                    "A journal's debit and credit totals may carry at most " +
+                        "${MoneyPolicy.MAX_INTEGER_DIGITS} integer digits.",
             )
         }
         return SettledLegs(legs, debit, credit)

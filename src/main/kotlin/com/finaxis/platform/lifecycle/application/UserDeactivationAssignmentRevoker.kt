@@ -3,12 +3,12 @@ package com.finaxis.platform.lifecycle.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.util.UUID
 
 /**
  * Revokes every active branch and role assignment left behind by a completed user deactivation.
@@ -26,9 +26,9 @@ class UserDeactivationAssignmentRevoker(
 ) {
     /** Revokes and audits every active assignment left behind by [command]'s deactivated user. */
     fun revoke(command: DeactivateUserCommand) {
-        reader
-            .findOrganisationIdsForActiveUserAccess(command.userId)
-            .sortedBy(UUID::toString)
+        // Tenants in PostgreSQL's id order (UuidLockOrder), the one lock order every path shares.
+        UuidLockOrder
+            .sorted(reader.findOrganisationIdsForActiveUserAccess(command.userId))
             .flatMap { organisationId ->
                 writer.revokeActiveAssignments(organisationId, command.userId).map { assignment ->
                     organisationId to assignment

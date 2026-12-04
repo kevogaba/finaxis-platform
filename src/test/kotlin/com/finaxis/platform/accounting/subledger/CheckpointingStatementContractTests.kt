@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.subledger
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.SubledgerPosition
 import com.finaxis.platform.accounting.SubledgerStatementProvider
+import com.finaxis.platform.common.application.InvalidOperationException
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -95,6 +96,39 @@ class SubledgerStatementContractDetectsDefectsTests {
             "counted once" in failure.message.orEmpty(),
             "failed for the wrong reason: ${failure.message}",
         )
+    }
+
+    @Test
+    fun `a provider that ignores the stale rule fails it, for the stale reason`() {
+        val suite = suiteWith(CheckpointingStatementProvider.Defect.IGNORES_STALE)
+
+        val failure = assertFailsWith<AssertionError> { suite.checkStaleCursorRefused() }
+
+        assertTrue(
+            "expected the stale cursor to be refused" in failure.message.orEmpty(),
+            "failed for the wrong reason: ${failure.message}",
+        )
+    }
+
+    @Test
+    fun `a provider that keeps the walk's first watermark fails the per-page snapshot rule`() {
+        val suite = suiteWith(CheckpointingStatementProvider.Defect.FIRST_WATERMARK)
+
+        val failure = assertFailsWith<Exception> { suite.checkServedMovementNotStale() }
+
+        assertTrue(
+            "statement_cursor_stale" in (failure as? InvalidOperationException)?.code.orEmpty(),
+            "failed for the wrong reason: $failure",
+        )
+    }
+
+    @Test
+    fun `a correct provider passes the cursor rules, so those failures are the defects'`() {
+        val suite = suiteWith(CheckpointingStatementProvider.Defect.NONE)
+
+        suite.checkStaleCursorRefused()
+        suite.checkServedMovementNotStale()
+        suite.checkBalanceIsSealed()
     }
 
     @Test

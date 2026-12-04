@@ -69,6 +69,45 @@ class JooqJournalStoreIntegrationTests(
         )
     }
 
+    /**
+     * PST-21 (#398): the forward lineage reads answer from the backward columns, by tenant: the
+     * replacement of a corrected request and the reversal of a journal, nothing for an untouched
+     * one, and nothing for another tenant. `AccountingQueryPlanTests` proves the plans use the
+     * unique indexes on those columns.
+     */
+    @Test
+    fun `the forward lineage reads answer from the backward columns, within the tenant`() {
+        val tenant = fixture.createTenant("forward-lineage")
+        val other = fixture.createTenant("forward-lineage-other")
+        val corrected = fixture.insertPostingRequest(tenant.organisationId, sourceReference = "C-1")
+        val original = fixture.insertJournalEntry(tenant, postingRequestId = corrected)
+        val reversal =
+            fixture.insertJournalEntry(
+                tenant,
+                entryType = "REVERSAL",
+                reversesJournalEntryId = original,
+            )
+        val replacement =
+            fixture.insertPostingRequest(
+                tenant.organisationId,
+                sourceReference = "C-1-fixed",
+                correctsPostingRequestId = corrected,
+            )
+        val untouched = fixture.insertPostingRequest(tenant.organisationId, sourceReference = "U")
+        val untouchedJournal = fixture.insertJournalEntry(tenant, postingRequestId = untouched)
+
+        assertEquals(
+            mapOf(corrected to replacement),
+            journals.findReplacementIds(tenant.organisationId, listOf(corrected, untouched)),
+        )
+        assertEquals(
+            mapOf(original to reversal),
+            journals.findReversalIds(tenant.organisationId, listOf(original, untouchedJournal)),
+        )
+        assertTrue(journals.findReplacementIds(other.organisationId, listOf(corrected)).isEmpty())
+        assertTrue(journals.findReversalIds(other.organisationId, listOf(original)).isEmpty())
+    }
+
     @Test
     fun `the batched line read groups by journal in line order and omits an empty journal`() {
         val tenant = fixture.createTenant("batch-lines")

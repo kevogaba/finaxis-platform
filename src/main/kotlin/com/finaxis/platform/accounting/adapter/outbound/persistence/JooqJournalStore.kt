@@ -465,6 +465,44 @@ class JooqJournalStore(
             }
     }
 
+    /**
+     * `corrects_posting_request_id IN (...)` implies the column is not null, so the planner
+     * proves `uq_posting_request_corrects`' partial predicate and the read is one index probe per
+     * id (`AccountingQueryPlanTests` asserts the plan): no index of its own is needed.
+     */
+    override fun findReplacementIds(
+        organisationId: UUID,
+        postingRequestIds: Collection<UUID>,
+    ): Map<UUID, UUID> {
+        if (postingRequestIds.isEmpty()) {
+            return emptyMap()
+        }
+        return dsl
+            .select(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID, POSTING_REQUEST.ID)
+            .from(POSTING_REQUEST)
+            .where(POSTING_REQUEST.ORGANISATION_ID.eq(organisationId))
+            .and(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID.`in`(postingRequestIds))
+            .fetch()
+            .associate { row -> row.value1()!! to row.value2()!! }
+    }
+
+    /** The same shape over `uq_journal_entry_reversal_once`. */
+    override fun findReversalIds(
+        organisationId: UUID,
+        journalEntryIds: Collection<UUID>,
+    ): Map<UUID, UUID> {
+        if (journalEntryIds.isEmpty()) {
+            return emptyMap()
+        }
+        return dsl
+            .select(JOURNAL_ENTRY.REVERSES_JOURNAL_ENTRY_ID, JOURNAL_ENTRY.ID)
+            .from(JOURNAL_ENTRY)
+            .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.REVERSES_JOURNAL_ENTRY_ID.`in`(journalEntryIds))
+            .fetch()
+            .associate { row -> row.value1()!! to row.value2()!! }
+    }
+
     private fun toRequestView(record: PostingRequestRecord) =
         PostingRequestView(
             id = record.id!!,

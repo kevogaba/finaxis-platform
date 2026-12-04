@@ -174,15 +174,16 @@ other caller that locks a `gl_account` row locks exactly one. A total order over
 resource plus "never hold more than one class of it" is what rules out a cycle; see the
 consequences below for the resulting lock class ordering.
 
-"Ascending" means `java.util.UUID.compareTo`, which compares the two 64-bit halves as signed
-numbers, and not PostgreSQL's `uuid` order, which is unsigned and bytewise (PST-19). The three
-lockers (`PostingEngine`, `PostingRuleService`, `ManualJournalService`) all sort with Kotlin's
-`sorted()`, so they agree with each other, and the two orders coincide for every UUIDv7 id this
-platform generates (the leading 48 bits are a Unix-millisecond timestamp, so the sign bit of the
-first half, bit 47 of the millisecond count, is clear until about the year 6429; the 48-bit field
-itself overflows only in 10889). A flow that locks several accounts by `ORDER BY id` in SQL over ids
-that did not come from `uuidV7()` would invert the order against them: sort in the application, as
-they do.
+"Ascending" means PostgreSQL's `uuid` order, which is unsigned and bytewise (PST-19, #398). The
+three lockers (`PostingEngine`, `PostingRuleService`, `ManualJournalService`) used to sort with
+Kotlin's `sorted()`, that is `java.util.UUID.compareTo`, which compares the two 64-bit halves as
+signed numbers; the two orders coincide for every UUIDv7 id this platform generates (the sign bit of
+the first half is bit 47 of the millisecond timestamp, clear until about the year 6429), but an id
+that did not come from `uuidV7()` would have inverted the order against a locker that sorts with
+`ORDER BY id` in SQL. All of them, and lifecycle's role-lock sort, now sort through one helper,
+`common.persistence.UuidLockOrder`, whose comparator is PostgreSQL's order;
+`UuidLockOrderIntegrationTests` proves it against `ORDER BY id` on ids that tell the two orders
+apart.
 
 **The same exclusive lock now guards `ChartOfAccountsService.update`'s structural-change path.**
 It replaces the plain, unlocked read of the account being edited, taken after the chart-hierarchy

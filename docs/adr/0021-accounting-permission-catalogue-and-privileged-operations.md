@@ -154,10 +154,12 @@ is stated plainly here rather than presented as no weakening at all.
 
 **Discharged.** Every entry has since been wired: `pendingEnforcement` is empty and
 `MAXIMUM_PENDING_ENFORCEMENT` is 0, so the paragraph above describes a state the accounting phases
-passed through, not the present one. Of the accounting codes, the ratchet covers only the 14 HIGH
+passed through, not the present one. Of the accounting codes, the ratchet covers only the 15 HIGH
 and CRITICAL ones (it spans every HIGH and CRITICAL code of the catalogue); the MEDIUM
 `accounting_report.export` is outside it and is still checked by no route or service, since no
-accounting export route exists (ADR 0039).
+accounting export route exists (ADR 0039). `AccountingPermissionEnforcementCoverageTests` (#398)
+holds that gap to an allow-list: it fails for any accounting code with neither a check nor an entry,
+and for an entry whose code has gained one.
 
 A second gap is recorded rather than fixed. `AuthorizationService.can(principal, code, resourceRef)`
 checks only that the principal's organisation equals the resource's organisation;

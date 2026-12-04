@@ -319,6 +319,33 @@ and `BreakGlassRevocationRaceIntegrationTests` each assert the abort-when-the-wr
 direction *and* prove, out of `pg_locks` and `pg_stat_activity` rather than from thread timing, that
 a writer arriving second genuinely waits behind the posting's shared lock.
 
+**Posting-rule approval is the other holder of a `business_date` share lock, and it stays outside
+the chain above (#393).** `PostingRuleService.approve` takes, in this order: every `posting_rule`
+row of the version's event, ascending id, now `FOR NO KEY UPDATE` (`lockRulesForEvent`; it was `FOR
+UPDATE`); the version's own rule again (`lockRule`, likewise now `FOR NO KEY UPDATE`, already held
+in that mode, so it waits on nothing); every `gl_account` row the legs name, `FOR SHARE`, ascending
+id; then the `business_date` row `FOR SHARE`, read by `requireSuccessionNotRetroactive` or
+`requireNoGovernedDateReassigned`. No posting locks a `posting_rule` row - the resolver reads rules
+without locking - and the only writer of `business_date`, `BusinessDateService`, locks no accounting
+row (above), so neither can hold what approval waits for while waiting for what approval holds: the
+chain stays acyclic, and an approval racing an advance simply waits for it and is judged against the
+date that won (`PostingRuleLifecycleIntegrationTests` proves it for approval as it does for
+retirement).
+
+`FOR NO KEY UPDATE` is enough for the approval's purpose and excludes less. It still conflicts with
+`FOR UPDATE`, `FOR NO KEY UPDATE` and `FOR SHARE`, so two approvals of one event, an approval and
+any version transition (`lockRule`) and an approval and `createVersion` (also `lockRule` first)
+still take turns exactly as before. Both rule locks change together on purpose: had `lockRule`
+stayed `FOR UPDATE`, the approval would upgrade its own `NO KEY UPDATE` on the version's rule to
+`FOR UPDATE`, and that upgrade waits for any key-share holder - an edge a transaction inserting a
+rule's child before locking the rule could close into a cycle. What it no longer excludes is `FOR
+KEY SHARE`, the lock a foreign-key check takes on the referenced `posting_rule` row when a
+`posting_rule_version` (or any other row naming the rule) is inserted. `createVersion` takes that
+check only after its own `lockRule`, in the same transaction, so today nothing changes in which
+transactions wait; a key-share lock is never taken *before* a rule lock in any transaction, so the
+weaker mode cannot add an edge to the wait-for graph, only remove one. Neither `posting_rule.id` nor
+`event_code` is ever updated, which is what `NO KEY UPDATE` asserts.
+
 ### Every business-date mutation is now bounded, because every one of them is now a waiter
 
 This is the operational consequence of class 5 and it is not optional. `startCob`, `advance`,

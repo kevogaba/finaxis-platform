@@ -5,9 +5,138 @@ import com.finaxis.platform.accounting.SubledgerPosition
 import com.finaxis.platform.accounting.SubledgerStatementCursor
 import com.finaxis.platform.accounting.SubledgerStatementProvider
 import com.finaxis.platform.accounting.SubledgerStatementQuery
+import com.finaxis.platform.accounting.application.reporting.LedgerPageCursors
 import com.finaxis.platform.common.application.InvalidOperationException
+import org.springframework.stereotype.Component
 import java.math.BigDecimal
+import java.nio.charset.StandardCharsets
 import java.time.LocalDate
+import java.util.Base64
+import java.util.UUID
+
+/**
+ * A statement request as a caller makes it: one position, one closed window, one page, and the
+ * sealed [pageToken] of the previous page or none (#396).
+ *
+ * There is **no balance and no keyset cursor here**, on purpose. A page's running balance is the
+ * previous page's closing balance, and a balance the caller hands back is a number the statement
+ * would have to believe: it is added to every movement of the page, which then comes back
+ * plausible and wrong. The previous page's position, its closing balance and the snapshot it
+ * read in travel only inside [pageToken], sealed by [SubledgerStatementCursors], so the only place
+ * a walk can resume from is one this module wrote for exactly this position, branch and window.
+ */
+data class SubledgerStatementRequest(
+    val position: SubledgerPosition,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+    val branchId: UUID? = null,
+    val pageToken: String? = null,
+    val pageSize: Int? = null,
+)
+
+/** What a statement page token is for: the walk it was issued to, the only one it resumes. */
+data class SubledgerStatementScope(
+    val position: SubledgerPosition,
+    val branchId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+)
+
+/**
+ * Where a statement walk resumes: the last movement the previous page served ([after], whose own
+ * `recordedThrough` is not used), the balance after it, and the watermark the previous page read
+ * in.
+ *
+ * [recordedThrough] is **replaced by every page** with its own, as the general ledger's cursor is
+ * (#384): the stale check asks what the ledger recorded behind the cursor since that page read, so
+ * a movement a later page served is already in the watermark the following page is checked against.
+ */
+data class SubledgerStatementResume(
+    val after: SubledgerStatementCursor,
+    val runningBalance: BigDecimal,
+    val recordedThrough: String,
+)
+
+/**
+ * Seals and opens a statement page token (#396): the general ledger's sealed cursor
+ * ([LedgerPageCursors], BAL-04), under a purpose of its own.
+ *
+ * One sealing implementation and one key (`finaxis.accounting.ledger-cursor.secret`), lifetime and
+ * 4,096-character cap; the purpose label differs, so a ledger token never opens as a statement
+ * token or the reverse. The owner module and reference are base64url-encoded, because a reference
+ * is a product's free text and could contain the separator. Every refusal is
+ * [StatementWindowPolicy.CURSOR_INVALID] with a fixed message that echoes nothing of the token.
+ */
+@Component
+class SubledgerStatementCursors(
+    private val sealer: LedgerPageCursors,
+) {
+    /** The token a page hands back so the walk can resume at [resume], for [scope] only. */
+    fun seal(
+        scope: SubledgerStatementScope,
+        resume: SubledgerStatementResume,
+    ): String =
+        sealer.sealFields(
+            PURPOSE,
+            scopeFields(scope) +
+                listOf(
+                    resume.after.postingDate.toString(),
+                    resume.after.movementId.toString(),
+                    resume.runningBalance.toPlainString(),
+                ),
+            sealer.watermarkField(resume.recordedThrough),
+        )
+
+    /**
+     * The position a sealed [token] resumes at, if it is genuine, current and [scope]'s own.
+     *
+     * @throws InvalidOperationException with [StatementWindowPolicy.CURSOR_INVALID] otherwise
+     */
+    fun open(
+        token: String,
+        scope: SubledgerStatementScope,
+    ): SubledgerStatementResume =
+        sealer
+            .openFields(PURPOSE, token, FIELDS)
+            ?.takeIf { it.take(SCOPE_FIELDS) == scopeFields(scope) }
+            ?.let {
+                SubledgerStatementResume(
+                    after =
+                        SubledgerStatementCursor(
+                            LocalDate.parse(it[SCOPE_FIELDS]),
+                            UUID.fromString(it[SCOPE_FIELDS + 1]),
+                        ),
+                    runningBalance = BigDecimal(it[SCOPE_FIELDS + 2]),
+                    recordedThrough = sealer.watermarkOf(it[FIELDS]),
+                )
+            } ?: throw InvalidOperationException(
+            code = StatementWindowPolicy.CURSOR_INVALID,
+            safeDetail =
+                "This page token was not issued for this statement walk, or it has expired; " +
+                    "restart from the first page.",
+        )
+
+    private fun scopeFields(scope: SubledgerStatementScope): List<String> =
+        listOf(
+            scope.position.organisationId.toString(),
+            text(scope.position.ownerModule),
+            scope.position.kind.name,
+            text(scope.position.reference),
+            scope.branchId?.toString() ?: NO_BRANCH,
+            scope.fromDate.toString(),
+            scope.toDate.toString(),
+        )
+
+    private fun text(value: String): String =
+        encoder.encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+
+    private val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
+}
+
+private const val PURPOSE = "finaxis.accounting.statement-cursor.v1"
+private const val NO_BRANCH = "-"
+private const val SCOPE_FIELDS = 7
+private const val FIELDS = SCOPE_FIELDS + 3
 
 /**
  * One page of a subsidiary-ledger statement: what the position started from, what moved, and what
@@ -15,21 +144,21 @@ import java.time.LocalDate
  *
  * [openingSigned] is the balance at the close of the day before [fromDate]; [closingSigned] is that
  * plus every movement on the page. On a walk through a long window, the closing balance of one page
- * is the opening balance of the next, which is why [SubledgerStatementAssembler] takes a carried
- * balance and a caller never needs a second as-of read.
+ * is the opening balance of the next: it travels sealed inside [nextPageToken] (#396), so a caller
+ * never needs a second as-of read and can never supply the balance itself.
  *
  * Both are signed in the general ledger's convention — debits positive, credits negative — so a
  * statement's closing balance is directly comparable with the control account it rolls into.
  */
 data class SubledgerStatement(
     val position: SubledgerPosition,
-    val branchId: java.util.UUID?,
+    val branchId: UUID?,
     val fromDate: LocalDate,
     val toDate: LocalDate,
     val openingSigned: BigDecimal,
     val movements: List<SubledgerMovement>,
     val closingSigned: BigDecimal,
-    val nextCursor: SubledgerStatementCursor?,
+    val nextPageToken: String?,
 ) {
     /**
      * True when the arithmetic holds: opening plus the page's movements is the closing balance.
@@ -69,7 +198,7 @@ object StatementWindowPolicy {
     /** A page size outside `1..finaxis.pagination.max-page-size`. */
     const val PAGE_SIZE_INVALID = "accounting.statement_page_size_invalid"
 
-    /** A cursor without its carried balance, or a carried balance without its cursor. */
+    /** A page token this module did not seal for this walk, or one that has expired. */
     const val CURSOR_INVALID = "accounting.statement_cursor_invalid"
 
     /** The ledger recorded a movement behind a statement's cursor mid-walk. */
@@ -78,45 +207,16 @@ object StatementWindowPolicy {
     /**
      * Refuses a query a provider should never be asked to answer.
      *
-     * Called by [SubledgerStatementAssembler.assemble], which is the one path every statement goes
-     * through, so an implementation genuinely never has to defend itself against an unbounded page
-     * — a claim worth making only because something enforces it.
+     * Called by [SubledgerStatementAssembler.statementOf], the one path every statement goes
+     * through, before any provider read, so an implementation genuinely never has to defend itself
+     * against an unbounded page — a claim worth making only because something enforces it.
      */
     fun require(
-        query: SubledgerStatementQuery,
+        request: SubledgerStatementRequest,
         maxPageSize: Int,
-        carriedBalance: BigDecimal? = null,
     ) {
-        requireWindow(query.fromDate, query.toDate)
-        requirePageSize(query.pageSize, maxPageSize)
-        requirePaginationState(query, carriedBalance)
-    }
-
-    /**
-     * A cursor and the balance the previous page closed at are one pagination state, or neither.
-     *
-     * Accepting them independently is how a statement comes back plausible and wrong. A cursor with
-     * no carried balance skips the earlier pages' movements and then reopens from the window's
-     * opening, so every running balance on the page is short by exactly what those pages moved; a
-     * carried balance with no cursor applies a mid-walk opening to the first page. Neither produces
-     * anything a reader could tell was broken, which is why this refuses rather than guesses.
-     *
-     * The general-ledger equivalent is `LedgerReportingService.requirePaginationState`; the two
-     * exist separately because the ports are separate, and a product module implementing this
-     * contract gets the check from here rather than having to remember it.
-     */
-    private fun requirePaginationState(
-        query: SubledgerStatementQuery,
-        carriedBalance: BigDecimal?,
-    ) {
-        if ((query.cursor == null) != (carriedBalance == null)) {
-            throw InvalidOperationException(
-                code = CURSOR_INVALID,
-                safeDetail =
-                    "A statement page takes a cursor and the balance the previous page closed " +
-                        "at, or neither.",
-            )
-        }
+        requireWindow(request.fromDate, request.toDate)
+        requirePageSize(request.pageSize, maxPageSize)
     }
 
     private fun requireWindow(
@@ -158,8 +258,8 @@ object StatementWindowPolicy {
 }
 
 /**
- * Turns a provider's two reads into a statement, computing the running balance in **one pass over
- * the page**.
+ * Turns a provider's reads into a statement, computing the running balance in **one pass over the
+ * page**.
  *
  * This exists so that no product module writes the loop itself. The rule it enforces — *"the
  * running balance is opening plus the movements so far, never a query per row"* — is the one a
@@ -167,120 +267,67 @@ object StatementWindowPolicy {
  * a per-row balance query returns the same numbers and costs one round trip per line, so it is
  * correct on ten movements and unusable on ten thousand.
  *
- * It is a pure function of its inputs and touches no database, which is what lets a product module
- * test its provider against [SubledgerStatementContract] without a Spring context.
+ * It touches no database itself, which is what lets a product module test its provider against
+ * [SubledgerStatementContract] without a Spring context; [SubledgerStatementCursors] is plain code.
  */
 object SubledgerStatementAssembler {
     /**
-     * Reads a statement from [provider], **validating the query before either read runs**.
+     * Reads one statement page from [provider], **validating the request before any read runs**.
      *
-     * This is the entry point a caller should use, and [assemble] is the pure half it delegates
-     * to. The distinction is not stylistic: [assemble] receives an already-fetched page, and
-     * Kotlin evaluates those arguments before its body runs, so bounds checked there are checked
-     * *after* the database has already answered the very query the policy exists to forbid. An
-     * oversized page or a decade-wide window would be refused only once it had been served.
+     * On a page after the first, [request]'s token is opened by [cursors] (refused
+     * [StatementWindowPolicy.CURSOR_INVALID] unless this module sealed it for this position,
+     * branch and window and it has not expired), and
+     * [SubledgerStatementProvider.recordedBehindConsumedRange] is asked whether the ledger recorded
+     * a movement behind the cursor since **the previous page** read; if so the page is refused
+     * [StatementWindowPolicy.CURSOR_STALE] rather than served short by that movement. The opening
+     * of such a page is the balance sealed in the token, never one the caller supplied.
      *
-     * Validating here, before [provider] is touched, is what makes the port's promise that a
-     * provider never sees an unbounded request true rather than merely intended.
+     * Every page then mints its own watermark with [SubledgerStatementProvider.currentWatermark]
+     * before it reads its movements, and seals it into its [SubledgerStatement.nextPageToken] with
+     * the cursor and the closing balance (#396): the same per-page snapshot the general ledger's
+     * walk uses (#384), so a movement recorded mid-walk ahead of the cursor, which a later page
+     * serves, is never then refused as stale.
      *
-     * On a mid-walk page, this also asks [SubledgerStatementProvider.recordedBehindConsumedRange]
-     * whether the ledger has recorded a movement behind [query]'s cursor since the walk began, and
-     * refuses the page with [StatementWindowPolicy.CURSOR_STALE] rather than serving one that
-     * would silently be short by that movement. That check does I/O — it is a provider call —
-     * which is why it lives here rather than in [StatementWindowPolicy.require]: that function
-     * stays pure, exactly as its own KDoc promises, and this is the one path with the database
-     * access to ask the question at all.
-     *
-     * [SubledgerStatementCursor.recordedThrough] is the walk's watermark: fixed once, on the first
-     * page, where `query.cursor` is still null and a fresh one is minted with
-     * [SubledgerStatementProvider.currentWatermark]; carried forward unchanged from `query.cursor`
-     * on every later page of the same walk, because a cursor that already has one built it from
-     * exactly this same expression on an earlier call. It is threaded through to [assemble] so the
-     * statement's own `nextCursor` carries it onward.
-     *
-     * Every call to this method makes **two separate calls** to [provider] — on the first page,
-     * [SubledgerStatementProvider.currentWatermark] here, then
-     * [SubledgerStatementProvider.movements] inside [assemble]; on a later page,
-     * [SubledgerStatementProvider.recordedBehindConsumedRange] here, then the same [movements] —
-     * and, being a pure function that touches no database itself, opens no transaction around
-     * either. A caller must therefore run this whole call inside one transaction at
-     * `REPEATABLE_READ` isolation or stronger, so the two provider calls read one consistent
-     * snapshot rather than two independent `READ COMMITTED` ones with a commit window open between
-     * them. `ManualJournalService.get` composes its own read pair under the identical obligation,
-     * for the identical reason. See
-     * [SubledgerStatementProvider.recordedBehindConsumedRange]'s KDoc for what a caller that skips
-     * this can miss.
+     * A caller must run this whole call inside one transaction at `REPEATABLE_READ` isolation or
+     * stronger, so the provider's calls read one consistent snapshot rather than independent
+     * `READ COMMITTED` ones with a commit window open between them; see
+     * [SubledgerStatementProvider.recordedBehindConsumedRange].
      */
     fun statementOf(
         provider: SubledgerStatementProvider,
-        query: SubledgerStatementQuery,
+        cursors: SubledgerStatementCursors,
+        request: SubledgerStatementRequest,
         maxPageSize: Int,
-        carriedBalance: BigDecimal? = null,
     ): SubledgerStatement {
-        StatementWindowPolicy.require(query, maxPageSize, carriedBalance)
-        val cursor = query.cursor
-        val recordedThrough = cursor?.recordedThrough ?: provider.currentWatermark()
-        val stale =
-            cursor != null &&
-                provider.recordedBehindConsumedRange(query.position, query.branchId, cursor)
-        if (stale) {
-            throw InvalidOperationException(
-                code = StatementWindowPolicy.CURSOR_STALE,
-                safeDetail =
-                    "The ledger recorded a movement behind this statement's cursor; restart the " +
-                        "walk.",
+        StatementWindowPolicy.require(request, maxPageSize)
+        val scope =
+            SubledgerStatementScope(
+                request.position,
+                request.branchId,
+                request.fromDate,
+                request.toDate,
             )
-        }
+        val resume = request.pageToken?.let { cursors.open(it, scope) }
+        resume?.let { requireNothingRecordedBehind(provider, request, it) }
+        val watermark = provider.currentWatermark()
         val opening =
-            carriedBalance
+            resume?.runningBalance
                 ?: provider.openingBalanceAt(
-                    query.position,
-                    query.branchId,
-                    query.fromDate.minusDays(1),
+                    request.position,
+                    request.branchId,
+                    request.fromDate.minusDays(1),
                 )
-        return assemble(
-            query,
-            opening,
-            provider.movements(query),
-            maxPageSize,
-            carriedBalance,
-            recordedThrough,
-        )
-    }
-
-    /**
-     * Assembles an already-read page, carrying [carriedBalance] forward when mid-walk.
-     *
-     * [carriedBalance] is the previous page's [SubledgerStatement.closingSigned]. Absent on the
-     * first page, where the provider's opening balance is the start.
-     *
-     * [recordedThrough] is the walk's watermark (see [SubledgerStatementCursor.recordedThrough]):
-     * a fixed fence generated once when a walk's first page has no cursor yet, and carried forward
-     * unchanged on every later page of the same walk. This function has no [provider] to mint a
-     * fresh one from, unlike [statementOf], so its default is the same empty placeholder a
-     * provider's own cursor construction uses rather than a real watermark; a direct caller of this
-     * function reaching a first page - none exists in this codebase today, but the signature stays
-     * source-compatible for one that might - gets a statement with no watermark to carry forward
-     * rather than a call this function cannot make. It is written onto [page]'s own `nextCursor`
-     * rather than left as-is, overwriting whatever placeholder value the provider's cursor
-     * construction used - a provider never has to know about the watermark to build a pagination
-     * cursor, only to answer [SubledgerStatementProvider.recordedBehindConsumedRange].
-     *
-     * The bounds are re-checked here so a caller reaching this directly is still refused, but the
-     * check cannot protect the reads that produced [page] — it runs after them. [statementOf] is
-     * the path that does, and it is also the only path that can ask a provider whether it recorded
-     * behind the cursor, since that check needs the provider this function never sees.
-     */
-    fun assemble(
-        query: SubledgerStatementQuery,
-        openingSigned: BigDecimal,
-        page: com.finaxis.platform.accounting.SubledgerMovementPage,
-        maxPageSize: Int,
-        carriedBalance: BigDecimal? = null,
-        recordedThrough: String = query.cursor?.recordedThrough ?: "",
-    ): SubledgerStatement {
-        StatementWindowPolicy.require(query, maxPageSize, carriedBalance)
-        val opening = carriedBalance ?: openingSigned
+        val page =
+            provider.movements(
+                SubledgerStatementQuery(
+                    position = request.position,
+                    fromDate = request.fromDate,
+                    toDate = request.toDate,
+                    branchId = request.branchId,
+                    cursor = resume?.after,
+                    pageSize = request.pageSize,
+                ),
+            )
         var running = opening
         val movements =
             page.movements.map { movement ->
@@ -288,14 +335,42 @@ object SubledgerStatementAssembler {
                 movement.copy(runningBalanceSigned = running)
             }
         return SubledgerStatement(
-            position = query.position,
-            branchId = query.branchId,
-            fromDate = query.fromDate,
-            toDate = query.toDate,
+            position = request.position,
+            branchId = request.branchId,
+            fromDate = request.fromDate,
+            toDate = request.toDate,
             openingSigned = opening,
             movements = movements,
             closingSigned = running,
-            nextCursor = page.nextCursor?.copy(recordedThrough = recordedThrough),
+            nextPageToken =
+                page.nextCursor?.let {
+                    cursors.seal(
+                        scope,
+                        SubledgerStatementResume(it.copy(recordedThrough = ""), running, watermark),
+                    )
+                },
         )
+    }
+
+    /** Refuses a page when a movement was recorded behind [resume]'s cursor since it was sealed. */
+    private fun requireNothingRecordedBehind(
+        provider: SubledgerStatementProvider,
+        request: SubledgerStatementRequest,
+        resume: SubledgerStatementResume,
+    ) {
+        val behind =
+            provider.recordedBehindConsumedRange(
+                request.position,
+                request.branchId,
+                resume.after.copy(recordedThrough = resume.recordedThrough),
+            )
+        if (behind) {
+            throw InvalidOperationException(
+                code = StatementWindowPolicy.CURSOR_STALE,
+                safeDetail =
+                    "The ledger recorded a movement behind this statement's cursor; restart the " +
+                        "walk.",
+            )
+        }
     }
 }
