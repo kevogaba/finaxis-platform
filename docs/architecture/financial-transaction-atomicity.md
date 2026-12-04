@@ -111,7 +111,10 @@ class FinancialTransactionAtomicityFixture(
 and asserts the probes move by `expectedDeltas` on the first attempt and not at all on the second,
 with the second receipt the first one marked `replayed`. A product module registers its sub-ledger
 probe and inherits the duplicate-request scenario: its own mutation must be conditional on its
-durable source reference or on `!replayed`, or the second attempt moves it.
+durable source reference or on `!replayed`, or the second attempt moves it. The same holds for a
+reversal (#398): a retried `reverseInTransaction` now returns the original receipt with
+`replayed = true` instead of failing with `journal_already_reversed`, so a product gates its own
+position change on `!replayed` or its durable reference exactly as it does for a posting.
 
 `countRows` must run a single bounded query and must never open its own transaction: the fixture
 evaluates it both inside the transaction under test and from a second, independent connection.

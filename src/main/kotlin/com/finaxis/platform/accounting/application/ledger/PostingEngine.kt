@@ -24,6 +24,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
@@ -171,6 +172,10 @@ class PostingEngine(
         // the transaction snapshot, and moving it changes what every read after it sees.
         snapshots.requireStableSnapshot(RequiredSnapshotIsolation.SERIALIZABLE, "A posting")
         val context = reconcileContext(request.context)
+        // Before the claim (PST-18): a value its column cannot store is a named 400 here, where it
+        // used to fail the claim's insert or the header's as a 500. Pure, and a request that broke
+        // a bound never posted, so no replay can be refused by it.
+        PostingRequestBounds.requireRequest(request)
         requireValidCorrectionTarget(context.organisationId, request)
         val dates = periods.resolveDates(context.organisationId, request.dates)
         val functionalCurrency = requireFunctionalCurrency(context.organisationId)
@@ -484,18 +489,16 @@ class PostingEngine(
      * deactivated - or have its code, class or usage changed - between this call and the journal
      * line that follows it (`docs/adr/0023-posting-idempotency-and-account-locking.md`).
      *
-     * "Ascending" is `UUID.compareTo` (signed 64-bit halves), the order every locker of several
-     * accounts uses; it is not PostgreSQL's unsigned bytewise `uuid` order, which it matches for
-     * UUIDv7 ids only (PST-19). Sort in the application, never by SQL `ORDER BY id`.
+     * "Ascending" is [UuidLockOrder], PostgreSQL's unsigned bytewise `uuid` order, which every
+     * locker of several rows by id uses, so an application-side sort and a SQL `ORDER BY id` agree
+     * for any id, UUIDv7 or not (PST-19, #398).
      */
     private fun lockAccounts(
         organisationId: UUID,
         legs: List<PostingLeg>,
     ): Map<UUID, GlAccount> =
-        legs
-            .map { it.accountId }
-            .distinct()
-            .sorted()
+        UuidLockOrder
+            .sorted(legs.map { it.accountId })
             .associateWith { accountId ->
                 accounts.lockForPosting(organisationId, accountId)
                     ?: throw InvalidOperationException(

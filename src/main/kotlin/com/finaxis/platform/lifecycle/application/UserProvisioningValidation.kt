@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle.application
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
@@ -38,10 +39,11 @@ internal fun UserProvisioningStore.validateInvitation(command: InviteUserCommand
     command.branchAssignments.forEach { assignment ->
         requireActiveBranch(command.organisationId, assignment.branchId)
     }
-    // Lock every named role in id order before any check: two invitations naming the same roles
-    // in different orders would otherwise take the row locks in opposite orders and deadlock. The
-    // locks are held until commit, past the assignments the invitation inserts (ADR 0035).
-    command.roleAssignments.map { it.roleId }.distinct().sorted().forEach {
+    // Lock every named role in id order (PostgreSQL's, through UuidLockOrder) before any check: two
+    // invitations naming the same roles in different orders would otherwise take the row locks in
+    // opposite orders and deadlock. The locks are held until commit, past the assignments the
+    // invitation inserts (ADR 0035).
+    UuidLockOrder.sorted(command.roleAssignments.map { it.roleId }).forEach {
         roleExists(command.organisationId, it)
     }
     command.roleAssignments.forEach { assignment ->

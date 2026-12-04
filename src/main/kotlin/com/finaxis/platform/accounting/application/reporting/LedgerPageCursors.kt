@@ -82,6 +82,13 @@ data class LedgerPageResume(
  *
  * Every refusal is the same [PostingErrorCodes.REPORT_CURSOR_INVALID] with a fixed message that
  * echoes nothing of the token, and the MAC is compared in constant time.
+ *
+ * ## The one sealing implementation
+ *
+ * [sealFields] and [openFields] are the sealing itself, keyed by a purpose label; [seal] and [open]
+ * are the ledger's fields over them, and the sub-ledger statement walk's
+ * `SubledgerStatementCursors` is the other user (#396), so both cursors share this key, lifetime,
+ * format and cap, and neither's token verifies as the other's.
  */
 @Component
 class LedgerPageCursors(
@@ -94,28 +101,21 @@ class LedgerPageCursors(
         resume: LedgerPageResume,
     ): String {
         require(SNAPSHOT.matches(resume.recordedThrough)) { "not a pg_snapshot token" }
-        val expiresAt = clock.instant().plus(properties.ttl).epochSecond
-        val payload =
+        return sealFields(
+            PURPOSE,
             listOf(
-                scope.organisationId,
-                scope.actorId,
-                scope.accountId,
-                scope.branchId ?: NO_BRANCH,
-                scope.fromDate,
-                scope.toDate,
-                resume.after.postingDate,
-                resume.after.lineId,
+                scope.organisationId.toString(),
+                scope.actorId.toString(),
+                scope.accountId.toString(),
+                scope.branchId?.toString() ?: NO_BRANCH,
+                scope.fromDate.toString(),
+                scope.toDate.toString(),
+                resume.after.postingDate.toString(),
+                resume.after.lineId.toString(),
                 resume.runningBalance.toPlainString(),
-                expiresAt,
-                SnapshotText.compact(resume.recordedThrough),
-            ).joinToString(SEPARATOR)
-        val encoded = encoder.encodeToString(payload.toByteArray(StandardCharsets.UTF_8))
-        val token = "$VERSION.$encoded.${mac(encoded)}"
-        check(token.length <= MAXIMUM_TOKEN_LENGTH) {
-            "A ledger cursor of ${token.length} characters is longer than the " +
-                "$MAXIMUM_TOKEN_LENGTH that open() accepts."
-        }
-        return token
+            ),
+            SnapshotText.compact(resume.recordedThrough),
+        )
     }
 
     /**
@@ -127,45 +127,111 @@ class LedgerPageCursors(
         token: String,
         scope: LedgerPageScope,
     ): LedgerPageResume =
-        parse(token, scope) ?: throw InvalidOperationException(
-            code = PostingErrorCodes.REPORT_CURSOR_INVALID,
-            safeDetail =
-                "This cursor was not issued for this ledger walk, or it has expired; " +
-                    "restart from the first page.",
-        )
+        openFields(PURPOSE, token, LEDGER_FIELDS)?.let { resumeOf(it, scope) }
+            ?: throw InvalidOperationException(
+                code = PostingErrorCodes.REPORT_CURSOR_INVALID,
+                safeDetail =
+                    "This cursor was not issued for this ledger walk, or it has expired; " +
+                        "restart from the first page.",
+            )
 
-    private fun parse(
+    /**
+     * Seals [fields] and a [tail] after the expiry, under [purpose]: the one sealing
+     * implementation, shared by the general-ledger page cursor and the sub-ledger statement cursor
+     * (#396), so both use one key (`finaxis.accounting.ledger-cursor.secret`), one lifetime, one
+     * format and one length cap. A different [purpose] makes a token of one kind fail to verify as
+     * the other. No field may contain `|`; a caller encodes free text first.
+     */
+    fun sealFields(
+        purpose: String,
+        fields: List<String>,
+        tail: String,
+    ): String {
+        require((fields + tail).none { SEPARATOR in it }) { "a cursor field may not contain |" }
+        val expiresAt = clock.instant().plus(properties.ttl).epochSecond
+        val payload = (fields + expiresAt.toString() + tail).joinToString(SEPARATOR)
+        val encoded = encoder.encodeToString(payload.toByteArray(StandardCharsets.UTF_8))
+        val token = "$VERSION.$encoded.${mac(purpose, encoded)}"
+        check(token.length <= MAXIMUM_TOKEN_LENGTH) {
+            "A ledger cursor of ${token.length} characters is longer than the " +
+                "$MAXIMUM_TOKEN_LENGTH that open() accepts."
+        }
+        return token
+    }
+
+    /**
+     * The [fieldCount] fields and the tail [sealFields] sealed under [purpose], or null when
+     * [token] is malformed, too long, forged, of another purpose or expired. The expiry is checked
+     * here and not returned.
+     */
+    fun openFields(
+        purpose: String,
         token: String,
-        scope: LedgerPageScope,
-    ): LedgerPageResume? {
+        fieldCount: Int,
+    ): List<String>? {
         val parts = token.split(".")
         val wellFormed =
             token.length <= MAXIMUM_TOKEN_LENGTH && parts.size == TOKEN_PARTS && parts[0] == VERSION
         val genuine =
             wellFormed &&
-                MessageDigest.isEqual(mac(parts[1]).toByteArray(), parts[TOKEN_MAC].toByteArray())
-        return if (genuine) runCatching { resumeOf(parts[1], scope) }.getOrNull() else null
+                MessageDigest.isEqual(
+                    mac(purpose, parts[1]).toByteArray(),
+                    parts[TOKEN_MAC].toByteArray(),
+                )
+        if (!genuine) {
+            return null
+        }
+        return runCatching {
+            val fields = String(decoder.decode(parts[1]), StandardCharsets.UTF_8).split(SEPARATOR)
+            val current = { expiresAt: String -> clock.instant().epochSecond <= expiresAt.toLong() }
+            fields
+                .takeIf { it.size == fieldCount + 2 && current(it[fieldCount]) }
+                ?.let { it.take(fieldCount) + it.last() }
+        }.getOrNull()
     }
 
-    /** The sealed fields as a resume, or null when they are another scope's or have expired. */
+    /**
+     * [watermark] as one cursor field: a `pg_snapshot` compacted as the ledger's own is, any other
+     * provider-defined text base64url-encoded, so it can hold anything and still never a `|`.
+     *
+     * The watermark is the provider's, opaque here: it is compacted only when the compact form
+     * expands back to exactly the same text, so one that merely looks like a snapshot (a leading
+     * zero, a descending or empty in-flight entry, an id past 64 bits) is carried as text, and
+     * [watermarkOf] always gives back what the provider minted. It never throws.
+     */
+    fun watermarkField(watermark: String): String {
+        val compact =
+            watermark
+                .takeIf { SNAPSHOT.matches(it) }
+                ?.let { runCatching { SnapshotText.compact(it) }.getOrNull() }
+                ?.takeIf { runCatching { SnapshotText.expand(it) }.getOrNull() == watermark }
+        return if (compact != null) {
+            SNAPSHOT_MARK + compact
+        } else {
+            TEXT_MARK + encoder.encodeToString(watermark.toByteArray(StandardCharsets.UTF_8))
+        }
+    }
+
+    /** The watermark [watermarkField] wrote. */
+    fun watermarkOf(field: String): String =
+        if (field.startsWith(SNAPSHOT_MARK)) {
+            SnapshotText.expand(field.drop(1))
+        } else {
+            String(decoder.decode(field.drop(1)), StandardCharsets.UTF_8)
+        }
+
+    /** The sealed fields as a resume, or null when they are another scope's. */
     private fun resumeOf(
-        encoded: String,
+        fields: List<String>,
         scope: LedgerPageScope,
-    ): LedgerPageResume? {
-        val fields = String(decoder.decode(encoded), StandardCharsets.UTF_8).split(SEPARATOR)
-        val sealedFor =
-            fields.takeIf { it.size == FIELD_COUNT }?.let { scopeOf(it) }
-        val current = clock.instant().epochSecond <= fields[EXPIRES_AT].toLong()
-        return if (sealedFor == scope && current) {
+    ): LedgerPageResume? =
+        runCatching {
             LedgerPageResume(
                 after = LedgerCursor(LocalDate.parse(fields[DATE]), UUID.fromString(fields[LINE])),
                 runningBalance = BigDecimal(fields[BALANCE]),
-                recordedThrough = SnapshotText.expand(fields[SNAPSHOT_FIELD]),
-            )
-        } else {
-            null
-        }
-    }
+                recordedThrough = SnapshotText.expand(fields[LEDGER_FIELDS]),
+            ).takeIf { scopeOf(fields) == scope }
+        }.getOrNull()
 
     private fun scopeOf(fields: List<String>) =
         LedgerPageScope(
@@ -177,11 +243,14 @@ class LedgerPageCursors(
             toDate = LocalDate.parse(fields[TO]),
         )
 
-    private fun mac(encoded: String): String {
+    private fun mac(
+        purpose: String,
+        encoded: String,
+    ): String {
         val mac = Mac.getInstance(ALGORITHM)
         mac.init(SecretKeySpec(properties.secret.toByteArray(StandardCharsets.UTF_8), ALGORITHM))
         return encoder.encodeToString(
-            mac.doFinal("$PURPOSE.$encoded".toByteArray(StandardCharsets.UTF_8)),
+            mac.doFinal("$purpose.$encoded".toByteArray(StandardCharsets.UTF_8)),
         )
     }
 
@@ -191,6 +260,8 @@ class LedgerPageCursors(
         const val ALGORITHM = "HmacSHA256"
         const val SEPARATOR = "|"
         const val NO_BRANCH = "-"
+        const val SNAPSHOT_MARK = "p"
+        const val TEXT_MARK = "t"
         const val TOKEN_PARTS = 3
         const val TOKEN_MAC = 2
 
@@ -211,9 +282,7 @@ class LedgerPageCursors(
         const val DATE = 6
         const val LINE = 7
         const val BALANCE = 8
-        const val EXPIRES_AT = 9
-        const val SNAPSHOT_FIELD = 10
-        const val FIELD_COUNT = 11
+        const val LEDGER_FIELDS = 9
 
         /**
          * `xmin:xmax:xip,xip,...`: digits, colons and commas, as `pg_current_snapshot()` prints.

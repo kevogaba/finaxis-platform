@@ -24,7 +24,7 @@ data class AccountingProofSweepProperties(
     val windowDays: Int = DEFAULT_WINDOW_DAYS,
     /**
      * The most control accounts one run proves. When more exist, each UTC day's run takes the next
-     * window of this many, in tenant order, so every account is reached within
+     * window of this many, in creation (`id`) order, so every account is reached within
      * `ceil(total / limit)` days and none is starved by the ones ahead of it.
      */
     val maxControlAccountsPerRun: Int = DEFAULT_MAX_CONTROL_ACCOUNTS,

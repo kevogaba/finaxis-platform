@@ -23,14 +23,15 @@ data class SweepCandidate(
  *
  * Deliberately cross-tenant: the sweep is the platform's own job, like the scheduled advance and
  * the audit retention job, and every proof it starts from a candidate is tenant-scoped. Bounded by
- * `limit` and ordered by tenant, then class (the order of `idx_gl_account_control`), so a window is
- * stable from one run to the next.
+ * `limit` and ordered so that a new control account joins at the end and never moves one already
+ * there (#392): the window is an offset, so an order that inserted in the middle would push the
+ * account at a window's edge into the window already proven and skip it for a rotation.
  */
 interface ControlAccountSweepStore {
     /** How many control accounts exist across every tenant. */
     fun countControlAccounts(): Int
 
-    /** The control accounts in tenant order, skipping the first [offset], at most [limit]. */
+    /** The control accounts in creation (id) order, skipping [offset], at most [limit]. */
     fun controlAccounts(
         limit: Int,
         offset: Int,
@@ -104,7 +105,7 @@ class ControlAccountProofSweep(
         val format =
             "Accounting proof sweep: {} of {} control account(s): matched {}, tolerance-matched " +
                 "{}, breaks {}, projection unsound {} ({} drift row(s), {} opening-chain " +
-                "break(s)), no provider {}, not eligible {}, failed {}"
+                "break(s)), no provider {}, not eligible {}, failed {}; projection not built {}"
         val arguments =
             arrayOf<Any>(
                 run.controlAccounts,
@@ -118,6 +119,7 @@ class ControlAccountProofSweep(
                 run.noProvider,
                 run.notEligible,
                 run.failed,
+                run.projectionNotBuilt,
             )
         if (run.needsAttention) {
             log.warn(format, *arguments)
@@ -148,11 +150,15 @@ class ControlAccountProofSweep(
         private val counts = mutableMapOf<ScheduledProofOutcome, Int>()
         private var drift = 0
         private var chain = 0
+        private var notBuilt = 0
 
         fun add(result: ScheduledProof) {
             counts.merge(result.outcome, 1, Int::plus)
             drift += result.driftRows
             chain += result.openingChainBreaks
+            if (result.projectionNotBuilt) {
+                notBuilt++
+            }
         }
 
         fun toRun(considered: Int) =
@@ -167,6 +173,7 @@ class ControlAccountProofSweep(
                 failed = count(ScheduledProofOutcome.FAILED),
                 driftRows = drift,
                 openingChainBreaks = chain,
+                projectionNotBuilt = notBuilt,
             )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0

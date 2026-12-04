@@ -277,10 +277,10 @@ interface JournalStore {
  * read models. Separate from [JournalStore] so the write port stays small enough to reason about
  * and a reader can be handed nothing that writes.
  *
- * Ten reads against Detekt's eight-per-interface ceiling, suppressed rather than split: the last
- * two are the batched forms of two of the others, and a port that separated "read one" from "read
- * a page of the same thing" would hand an adapter two interfaces over one table for no reason a
- * caller could act on.
+ * Twelve reads against Detekt's eight-per-interface ceiling, suppressed rather than split: the
+ * last four are the batched forms of four of the others, and a port that separated "read one" from
+ * "read a page of the same thing" would hand an adapter two interfaces over one table for no reason
+ * a caller could act on.
  */
 @Suppress("TooManyFunctions")
 interface JournalReadStore {
@@ -370,6 +370,27 @@ interface JournalReadStore {
         organisationId: UUID,
         journalEntryIds: Collection<UUID>,
     ): Map<UUID, List<JournalLineView>>
+
+    /**
+     * The forward half of [findReplacementOf], batched (PST-21, #398): each of
+     * [postingRequestIds] that another request names in `corrects_posting_request_id`, mapped to
+     * that replacement's id. Served by `uq_posting_request_corrects`, which also makes each answer
+     * at most one row; a request nothing replaces is absent.
+     */
+    fun findReplacementIds(
+        organisationId: UUID,
+        postingRequestIds: Collection<UUID>,
+    ): Map<UUID, UUID>
+
+    /**
+     * The forward half of [findReversalOf], batched (PST-21, #398): each of [journalEntryIds] that
+     * has been reversed, mapped to its reversal's id. Served by `uq_journal_entry_reversal_once`,
+     * which also makes each answer at most one row; a journal not reversed is absent.
+     */
+    fun findReversalIds(
+        organisationId: UUID,
+        journalEntryIds: Collection<UUID>,
+    ): Map<UUID, UUID>
 }
 
 /**

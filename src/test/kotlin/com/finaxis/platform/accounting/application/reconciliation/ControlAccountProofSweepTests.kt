@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
 import java.time.Clock
@@ -66,6 +67,48 @@ class ControlAccountProofSweepTests {
         assertEquals(3, run.driftRows)
         assertEquals(2, run.openingChainBreaks)
         assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `projections never built are counted across outcomes and alone need no attention`() {
+        store.accounts = candidates(3)
+        whenever(proof.prove(store.accounts[0])).thenReturn(
+            ScheduledProof(ScheduledProofOutcome.MATCHED, projectionNotBuilt = true),
+        )
+        whenever(proof.prove(store.accounts[1])).thenReturn(
+            ScheduledProof(ScheduledProofOutcome.NO_PROVIDER, projectionNotBuilt = true),
+        )
+        whenever(proof.prove(store.accounts[2]))
+            .thenReturn(ScheduledProof(ScheduledProofOutcome.MATCHED))
+
+        val run = sweepWith().run()
+
+        assertEquals(2, run.projectionNotBuilt)
+        assertEquals(2, run.matched)
+        assertEquals(1, run.noProvider)
+        assertFalse(run.needsAttention, "a reconciled account is not a finding: $run")
+    }
+
+    @Test
+    fun `a growing set is covered within one rotation of its new size`() {
+        val limit = 2
+        val proven = mutableSetOf<SweepCandidate>()
+        whenever(proof.prove(any())).thenAnswer {
+            proven += it.getArgument<SweepCandidate>(0)
+            ScheduledProof(ScheduledProofOutcome.MATCHED)
+        }
+        store.accounts = candidates(5)
+        val properties = AccountingProofSweepProperties(maxControlAccountsPerRun = limit)
+        sweepWith(properties, day = 0).run()
+
+        // Appended accounts change the count, and so the number of windows, between runs.
+        store.accounts = candidates(7)
+        val start = 1L
+        val rotation = (store.accounts.size + limit - 1) / limit
+        proven.clear()
+        (start until start + rotation).forEach { sweepWith(properties, day = it).run() }
+
+        assertEquals(store.accounts.toSet(), proven, "every account, in one rotation")
     }
 
     @Test

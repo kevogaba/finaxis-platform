@@ -6,12 +6,20 @@ import com.finaxis.platform.accounting.SubledgerPosition
 import com.finaxis.platform.accounting.SubledgerStatementCursor
 import com.finaxis.platform.accounting.SubledgerStatementProvider
 import com.finaxis.platform.accounting.SubledgerStatementQuery
+import com.finaxis.platform.accounting.application.reporting.LedgerPageCursors
+import com.finaxis.platform.accounting.application.subledger.StatementWindowPolicy
 import com.finaxis.platform.accounting.application.subledger.SubledgerStatement
 import com.finaxis.platform.accounting.application.subledger.SubledgerStatementAssembler
+import com.finaxis.platform.accounting.application.subledger.SubledgerStatementCursors
+import com.finaxis.platform.accounting.application.subledger.SubledgerStatementRequest
+import com.finaxis.platform.accounting.config.LedgerCursorProperties
 import com.finaxis.platform.common.application.InvalidOperationException
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.nio.charset.StandardCharsets
+import java.time.Clock
 import java.time.LocalDate
+import java.util.Base64
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -116,6 +124,15 @@ abstract class SubledgerStatementContract {
      */
     protected open fun <T> statementRead(block: () -> T): T = block()
 
+    /**
+     * The sealer of the walk's page tokens: the production one, keyed by a test secret. A module
+     * extending the suite inherits it; it needs no Spring context.
+     */
+    protected open val cursors: SubledgerStatementCursors =
+        SubledgerStatementCursors(
+            LedgerPageCursors(LedgerCursorProperties(TEST_SECRET), Clock.systemUTC()),
+        )
+
     @Test
     fun `an opening balance is everything dated on or before the day the window opens`() {
         val position =
@@ -177,9 +194,9 @@ abstract class SubledgerStatementContract {
         var pages = 1
         assertEquals(BigDecimal.ZERO.stripTrailingZeros(), page.openingSigned.stripTrailingZeros())
         seen += page.movements.map { it.movementId }
-        while (page.nextCursor != null && pages < PAGE_LIMIT) {
+        while (page.nextPageToken != null && pages < PAGE_LIMIT) {
             val carried = page.closingSigned
-            page = statement(position, DAY_1, DAY_5, page.nextCursor, carried)
+            page = statement(position, DAY_1, DAY_5, page.nextPageToken)
             assertEquals(
                 carried.stripTrailingZeros(),
                 page.openingSigned.stripTrailingZeros(),
@@ -190,7 +207,7 @@ abstract class SubledgerStatementContract {
             pages++
         }
 
-        assertNull(page.nextCursor, "the walk terminates rather than asking forever")
+        assertNull(page.nextPageToken, "the walk terminates rather than asking forever")
         assertEquals(seen.size, seen.distinct().size, "the keyset never repeats a movement")
         assertEquals(5, seen.size, "and never drops one")
         assertEquals(
@@ -277,7 +294,15 @@ abstract class SubledgerStatementContract {
     ): BigDecimal = provider().openingBalanceAt(position, null, asOf).stripTrailingZeros()
 
     @Test
-    fun `a page is refused once the ledger has recorded behind its cursor`() {
+    fun `a page is refused once the ledger has recorded behind its cursor`() =
+        checkStaleCursorRefused()
+
+    /**
+     * A movement backdated onto a day the walk already served, recorded after the previous page
+     * read, refuses the next page by name (#142, #396). Public so a meta-test can run it against a
+     * provider that ignores the rule and prove the suite fails it.
+     */
+    fun checkStaleCursorRefused() {
         val position = newPosition()
         record(
             position,
@@ -286,7 +311,7 @@ abstract class SubledgerStatementContract {
         settle(position)
 
         val firstPage = statement(position, DAY_1, DAY_5)
-        assertTrue(firstPage.nextCursor != null, "must produce a next page to page through")
+        assertTrue(firstPage.nextPageToken != null, "must produce a next page to page through")
 
         // Backdated onto a day this walk already served, recorded after the walk began: no later
         // page's keyset predicate could ever reach it, so serving one would be short by this.
@@ -294,12 +319,109 @@ abstract class SubledgerStatementContract {
 
         val failure =
             runCatching {
-                statement(position, DAY_1, DAY_5, firstPage.nextCursor, firstPage.closingSigned)
+                statement(position, DAY_1, DAY_5, firstPage.nextPageToken)
             }.exceptionOrNull()
-        assertTrue(
-            failure is InvalidOperationException,
+        assertEquals(
+            StatementWindowPolicy.CURSOR_STALE,
+            (failure as? InvalidOperationException)?.code,
             "expected the stale cursor to be refused, got ${failure ?: "a statement"}",
         )
+    }
+
+    @Test
+    fun `a movement a later page served is not then taken for one recorded behind the cursor`() =
+        checkServedMovementNotStale()
+
+    /**
+     * Each page is checked against the watermark of the page **before it**, not the walk's first
+     * (#396, as the general ledger's walk is since #384). A movement recorded mid-walk ahead of the
+     * cursor is served by the next page; by the page after that it sits behind the cursor, and a
+     * check against the first page's watermark would refuse a walk that missed nothing. Public so a
+     * meta-test can prove the suite fails a provider that keeps one watermark for the walk.
+     */
+    fun checkServedMovementNotStale() {
+        val position = newPosition()
+        record(
+            position,
+            listOf(
+                movement(DAY_1, "-10.00"),
+                movement(DAY_2, "-20.00"),
+                movement(DAY_3, "-30.00"),
+                movement(DAY_5, "-50.00"),
+            ),
+        )
+        settle(position)
+
+        val first = statement(position, DAY_1, DAY_5)
+        record(position, listOf(movement(DAY_3, "-3.00")))
+        val second = statement(position, DAY_1, DAY_5, first.nextPageToken)
+        val third = statement(position, DAY_1, DAY_5, second.nextPageToken)
+
+        assertEquals(
+            BigDecimal("-113.00").stripTrailingZeros(),
+            third.closingSigned.stripTrailingZeros(),
+            "a movement the second page served is in the walk, and the third page is not refused",
+        )
+        assertNull(third.nextPageToken)
+    }
+
+    @Test
+    fun `a walk cannot be given a balance by its caller`() = checkBalanceIsSealed()
+
+    /**
+     * The only balance a page resumes from is the one the previous page sealed for this walk
+     * (#396): a token whose balance is rewritten, or that was issued for another position or
+     * another window, is refused by name, and the request type has no balance to supply.
+     */
+    fun checkBalanceIsSealed() {
+        val position =
+            seed(
+                listOf(movement(DAY_1, "-10.00"), movement(DAY_2, "-20.00"), movement(DAY_3, "-1")),
+            )
+        val token = requireNotNull(statement(position, DAY_1, DAY_5).nextPageToken)
+        val other = seed(listOf(movement(DAY_1, "-10.00")))
+
+        val forged =
+            listOf(
+                rewriteBalance(token, "-1000000"),
+                token.dropLast(1) + (if (token.last() == 'A') "B" else "A"),
+            )
+        forged.forEach { assertInvalidToken { statement(position, DAY_1, DAY_5, it) } }
+        assertInvalidToken { statement(other, DAY_1, DAY_5, token) }
+        assertInvalidToken { statement(position, DAY_1, DAY_4, token) }
+        assertEquals(
+            BigDecimal("-31").stripTrailingZeros(),
+            statement(position, DAY_1, DAY_5, token).closingSigned.stripTrailingZeros(),
+            "the genuine token still resumes, from the balance it sealed",
+        )
+    }
+
+    private fun assertInvalidToken(read: () -> SubledgerStatement) {
+        val failure = runCatching(read).exceptionOrNull()
+        assertEquals(
+            StatementWindowPolicy.CURSOR_INVALID,
+            (failure as? InvalidOperationException)?.code,
+            "expected the token to be refused, got ${failure ?: "a statement"}",
+        )
+    }
+
+    /** [token] with its sealed balance replaced and the original seal kept. */
+    private fun rewriteBalance(
+        token: String,
+        balance: String,
+    ): String {
+        val (version, payload, mac) = token.split(".")
+        val fields =
+            String(Base64.getUrlDecoder().decode(payload), StandardCharsets.UTF_8)
+                .split("|")
+                .toMutableList()
+        fields[BALANCE_FIELD] = balance
+        val rewritten =
+            Base64
+                .getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(fields.joinToString("|").toByteArray(StandardCharsets.UTF_8))
+        return "$version.$rewritten.$mac"
     }
 
     @Test
@@ -315,14 +437,13 @@ abstract class SubledgerStatementContract {
         settle(position)
 
         val firstPage = statement(position, DAY_1, DAY_5)
-        assertTrue(firstPage.nextCursor != null, "must produce a next page to page through")
+        assertTrue(firstPage.nextPageToken != null, "must produce a next page to page through")
 
         // Same day as the cursor, but recorded after it and therefore ordered after it in the
         // keyset too - an ordinary posting the very next page reaches on its own, not a defect.
         record(position, listOf(movement(DAY_2, "-30.00")))
 
-        val secondPage =
-            statement(position, DAY_1, DAY_5, firstPage.nextCursor, firstPage.closingSigned)
+        val secondPage = statement(position, DAY_1, DAY_5, firstPage.nextPageToken)
 
         assertEquals(
             BigDecimal("-65.00").stripTrailingZeros(),
@@ -390,8 +511,8 @@ abstract class SubledgerStatementContract {
         toDate: LocalDate,
         pageSize: Int,
     ) {
-        val query =
-            SubledgerStatementQuery(
+        val request =
+            SubledgerStatementRequest(
                 position = position,
                 fromDate = fromDate,
                 toDate = toDate,
@@ -432,7 +553,8 @@ abstract class SubledgerStatementContract {
             runCatching {
                 SubledgerStatementAssembler.statementOf(
                     provider = mustNotBeAsked,
-                    query = query,
+                    cursors = cursors,
+                    request = request,
                     maxPageSize = maxPageSize,
                 )
             }.exceptionOrNull()
@@ -451,15 +573,14 @@ abstract class SubledgerStatementContract {
         position: SubledgerPosition,
         fromDate: LocalDate,
         toDate: LocalDate,
-        cursor: SubledgerStatementCursor? = null,
-        carried: BigDecimal? = null,
+        pageToken: String? = null,
     ): SubledgerStatement {
-        val query =
-            SubledgerStatementQuery(
+        val request =
+            SubledgerStatementRequest(
                 position = position,
                 fromDate = fromDate,
                 toDate = toDate,
-                cursor = cursor,
+                pageToken = pageToken,
                 pageSize = pageSize,
             )
         // Through the orchestration rather than assembling two reads by hand, so every conformance
@@ -468,9 +589,9 @@ abstract class SubledgerStatementContract {
         return statementRead {
             SubledgerStatementAssembler.statementOf(
                 provider = provider(),
-                query = query,
+                cursors = cursors,
+                request = request,
                 maxPageSize = maxPageSize,
-                carriedBalance = carried,
             )
         }
     }
@@ -484,5 +605,11 @@ abstract class SubledgerStatementContract {
 
         /** A walk that has not terminated by here is not paging, it is looping. */
         const val PAGE_LIMIT = 10
+
+        /** A local key for the suite's own sealer: 32 characters, like the shipped minimum. */
+        const val TEST_SECRET = "statement-contract-test-secret-0123456789"
+
+        /** The sealed balance's place in a token: after seven scope fields, a date and an id. */
+        const val BALANCE_FIELD = 9
     }
 }

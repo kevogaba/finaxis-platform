@@ -75,6 +75,22 @@ object PostingErrorCodes {
     /** A product caller named a source module accounting reserves for its own postings. */
     const val SOURCE_MODULE_RESERVED = "accounting.source_module_reserved"
 
+    /**
+     * A text field of the request - source module, source type, source reference, event code or
+     * narrative - or a leg's narrative is outside the bound its `V7` column enforces (PST-18,
+     * #398). Refused by name, the request's fields before the claim, so an oversized value is a
+     * 400 rather than a constraint violation surfacing as a 500 after it. The detail names the
+     * field, never its value.
+     */
+    const val POSTING_REQUEST_FIELD_INVALID = "accounting.posting_request_field_invalid"
+
+    /**
+     * A balanced journal whose legs, each storable on its own, sum past the 17 integer digits the
+     * header's `NUMERIC(23, 6)` totals hold (PST-22, #398). Refused before any journal row is
+     * written, rather than failing on the header insert as a 500.
+     */
+    const val JOURNAL_TOTAL_TOO_LARGE = "accounting.journal_total_too_large"
+
     /** A reversal's posting date is earlier than the posting date of the journal it reverses. */
     const val REVERSAL_DATE_BEFORE_ORIGINAL = "accounting.reversal_date_before_original"
 

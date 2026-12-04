@@ -415,7 +415,10 @@ class DailyBalanceProjectionService(
      * sound: with no watermark there is no frontier to clamp the drift proof to, so the proof would
      * call every journal line of the window missing from a projection nobody has started. The
      * business-date advance builds it, and the reconciliation then reads the whole balance from the
-     * journal, which is correct and no slower than before.
+     * journal, which is correct and no slower than before. Sound is not the same as proven,
+     * though, so the answer says so: [ProjectionProof.projectionNotBuilt] is set, and the sweep
+     * counts it (#392), so a projection that never got built is visible to an alert (#53) instead
+     * of looking exactly like one that was built and checked.
      */
     @Transactional(readOnly = true)
     fun proveAsSystem(
@@ -426,7 +429,7 @@ class DailyBalanceProjectionService(
     ): ProjectionProof {
         requireBoundedRange(fromDate, toDate)
         if (store.projectionWatermark(organisationId) == null) {
-            return ProjectionProof(emptyList(), emptyList())
+            return ProjectionProof(emptyList(), emptyList(), projectionNotBuilt = true)
         }
         return ProjectionProof(
             drift = driftOver(organisationId, accountId, fromDate, toDate),
@@ -607,10 +610,16 @@ data class RebuildDailyBalancesCommand(
     val reason: String,
 )
 
-/** What the two projection proofs found over one range; both lists are empty when it is sound. */
+/**
+ * What the two projection proofs found over one range; both lists are empty when it is sound.
+ *
+ * [projectionNotBuilt] is true when the tenant has no projection at all, so there was nothing to
+ * compare and the two empty lists mean "not checked", not "checked and clean" (#392).
+ */
 data class ProjectionProof(
     val drift: List<ProjectionDrift>,
     val openingChainBreaks: List<OpeningChainBreak>,
+    val projectionNotBuilt: Boolean = false,
 ) {
     /** Whether the projection agreed with the journal and with itself. */
     val sound: Boolean

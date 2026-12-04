@@ -13,7 +13,8 @@ import java.util.UUID
  *
  * `xact`, not `session`, so a failed reversal releases it with its transaction; blocking rather
  * than `try`, because a second reversal that arrives while the first is in flight should wait and
- * then be told the journal is already reversed, not fail with a spurious lock error. Keyed on the
+ * then be answered from the first one's reversal (its receipt for a retry of it, PST-20, or
+ * `journal_already_reversed`), not fail with a spurious lock error. Keyed on the
  * journal, not the tenant: reversals of different journals never contend.
  */
 @Component

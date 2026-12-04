@@ -37,7 +37,9 @@ data class SubledgerPosition(
  * most likely to be written without a bound — *"show me everything"* is what a member asks for and
  * what a support tool offers. At the design envelope that is a scan toward a billion rows.
  *
- * [cursor] resumes a walk; [pageSize] is capped by the platform's
+ * This is the provider's view: [cursor] is set by the assembler from a sealed page token (a caller
+ * asks with `SubledgerStatementRequest`, which carries no cursor and no balance, #396) and resumes
+ * a walk; [pageSize] is capped by the platform's
  * `finaxis.pagination.max-page-size` and validated by
  * [com.finaxis.platform.accounting.application.subledger.StatementWindowPolicy] before a provider
  * is called, so an implementation never has to defend itself against an unbounded page.
@@ -60,8 +62,9 @@ data class SubledgerStatementQuery(
  * the reader has walked. The pair is a total order because the id is unique, which is what keeps
  * the next page exact on a day carrying many movements.
  *
- * [recordedThrough] is a **third, independent field**: a watermark fixed once when a walk's first
- * page has no cursor yet, and carried forward unchanged on every later page of the *same* walk. It
+ * [recordedThrough] is a **third, independent field**: the watermark the **previous page** read in,
+ * minted by [SubledgerStatementProvider.currentWatermark] on every page and sealed into that page's
+ * token (#396; it used to be minted once, on the first page, and carried through the walk). It
  * is not part of the keyset order and never moves the walk itself — `(postingDate, movementId)`
  * still does that. Its job is to let a later page detect that the ledger recorded something
  * *behind* what the walk has already consumed: `(posting_date, id) > cursor` can only move forward
@@ -88,9 +91,9 @@ data class SubledgerStatementQuery(
  * The default `= ""` exists only so a provider constructing a cursor for its own
  * [SubledgerMovementPage.nextCursor] — which does not know about the watermark — compiles without
  * naming a third argument; it is a harmless placeholder there because
- * [com.finaxis.platform.accounting.application.subledger.SubledgerStatementAssembler] always
- * overwrites it with the walk's real watermark before the cursor reaches a caller. A provider must
- * never read this field for its own purposes.
+ * [com.finaxis.platform.accounting.application.subledger.SubledgerStatementAssembler] seals the
+ * page's own watermark with the cursor, and never hands a cursor to a caller at all. A provider
+ * reads this field only in [SubledgerStatementProvider.recordedBehindConsumedRange].
  */
 data class SubledgerStatementCursor(
     val postingDate: LocalDate,
@@ -222,22 +225,23 @@ interface SubledgerStatementProvider {
 
     /**
      * An opaque token standing for everything this provider's current transaction can see, right
-     * now — the walk's watermark, minted once.
+     * now — the page's watermark.
      *
-     * Asked **once, on a walk's first page**, before [movements] is called for it, exactly the way
-     * [recordedBehindConsumedRange] is asked before [movements] on every later page. The assembler
-     * carries the returned token forward unchanged, on every subsequent page's
-     * [SubledgerStatementCursor.recordedThrough], for [recordedBehindConsumedRange] to compare
-     * against.
+     * Asked **on every page**, before [movements] is called for it (and after
+     * [recordedBehindConsumedRange] on a page after the first). The assembler seals the returned
+     * token into the page's token, and the **next** page hands it back on
+     * [SubledgerStatementCursor.recordedThrough] for [recordedBehindConsumedRange] to compare
+     * against (#396): each page is checked against what the page before it read, so a movement a
+     * page served is never later taken for one recorded behind the cursor.
      *
-     * This method and [movements]' own first-page read must run inside the **same transaction**,
+     * This method and the page's own [movements] read must run inside the **same transaction**,
      * at `REPEATABLE_READ` isolation or stronger, for the same reason given on
      * [recordedBehindConsumedRange]: PostgreSQL fixes a `REPEATABLE READ` transaction's snapshot at
      * its first statement and holds it for the transaction's whole life, so calling both from
-     * inside one transaction is what makes the token mean *exactly* "what the first page's own
-     * movements read saw" — no more, no less. A token minted from a snapshot the first page's own
+     * inside one transaction is what makes the token mean *exactly* "what the page's own
+     * movements read saw" — no more, no less. A token minted from a snapshot the page's own
      * read does not share would be wrong in either direction: an earlier snapshot would later flag
-     * movements the first page legitimately served, and a later one would let through exactly the
+     * movements the page legitimately served, and a later one would let through exactly the
      * omission this mechanism exists to catch.
      *
      * An implementation may enforce the isolation requirement itself — as this module's own
@@ -276,7 +280,7 @@ interface SubledgerStatementProvider {
      * same comparison [movements]' own keyset predicate makes, simply inverted.
      *
      * [SubledgerStatementCursor.recordedThrough] on [cursor] is [currentWatermark]'s token from the
-     * walk's first page: "recorded after the watermark" means **not visible under that token**,
+     * previous page: "recorded after the watermark" means **not visible under that token**,
      * checked against **commit visibility**, never against id order. An earlier version of this
      * method compared `id > watermark` directly, reasoning that `uuidv7()` ids are time-ordered so
      * generation order stands in for commit order. It does not: `uuidv7()` orders by when

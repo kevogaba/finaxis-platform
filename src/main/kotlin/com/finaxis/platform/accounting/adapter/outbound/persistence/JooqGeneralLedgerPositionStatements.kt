@@ -147,8 +147,8 @@ class JooqGeneralLedgerPositionStatements(
      * can be stored, parsed back on an unrelated later connection, and compared.
      *
      * [snapshots] guards this the same way it guards [recordedBehindConsumedRange]: this call and
-     * the first page's own [movements] call must share one snapshot for the token to mean what
-     * [SubledgerStatementProvider.currentWatermark]'s KDoc promises — exactly what the first page's
+     * the page's own [movements] call must share one snapshot for the token to mean what
+     * [SubledgerStatementProvider.currentWatermark]'s KDoc promises — exactly what the page's
      * own movements read saw, no more, no less.
      */
     override fun currentWatermark(): String {

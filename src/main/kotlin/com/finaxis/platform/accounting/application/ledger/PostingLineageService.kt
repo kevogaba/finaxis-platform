@@ -14,11 +14,20 @@ import java.util.UUID
  * [journal] is null only for a request that is `PENDING` inside another, still-open transaction -
  * which a reader outside that transaction never observes - so in practice a lineage always
  * carries its journal. The type keeps the null because the store cannot promise otherwise.
+ *
+ * The two forward pointers (PST-21, #398) answer "what happened to this posting since":
+ * [reversedByJournalEntryId] is the reversal of [journal], and [correctedByPostingRequestId] is the
+ * request that replaced [request] after that reversal (the one naming it in
+ * `corrects_posting_request_id`). Each is null until it happens, and each is read through the
+ * unique index on its backward column, so a lineage is complete in both directions without a
+ * scan. [PostingRequestView.correctsPostingRequestId] remains the backward pointer.
  */
 data class PostingLineage(
     val request: PostingRequestView,
     val journal: JournalEntryView?,
     val lines: List<JournalLineView>,
+    val reversedByJournalEntryId: UUID? = null,
+    val correctedByPostingRequestId: UUID? = null,
 )
 
 /** One bounded page of lineages for a business entity, newest request first. */
@@ -72,10 +81,13 @@ class PostingLineageService(
                 "journal_entry ${journal.id} references posting_request " +
                     "${journal.postingRequestId}, which does not exist; the foreign key forbids this"
             }
-        return PostingLineage(
-            request = request,
-            journal = journal,
-            lines = journals.findJournalLines(query.organisationId, journal.id),
+        return forward(
+            query.organisationId,
+            PostingLineage(
+                request = request,
+                journal = journal,
+                lines = journals.findJournalLines(query.organisationId, journal.id),
+            ),
         )
     }
 
@@ -124,14 +136,34 @@ class PostingLineageService(
         val entries = journals.findJournalEntriesForRequests(organisationId, requests.map { it.id })
         val lines =
             journals.findJournalLinesForEntries(organisationId, entries.values.map { it.id })
+        val replacements = journals.findReplacementIds(organisationId, requests.map { it.id })
+        val reversals = journals.findReversalIds(organisationId, entries.values.map { it.id })
         return requests.map { request ->
             val journal = entries[request.id]
             PostingLineage(
                 request = request,
                 journal = journal,
                 lines = journal?.let { lines[it.id] }.orEmpty(),
+                reversedByJournalEntryId = journal?.let { reversals[it.id] },
+                correctedByPostingRequestId = replacements[request.id],
             )
         }
+    }
+
+    /** One lineage's forward pointers, through the same two batched reads a page uses. */
+    private fun forward(
+        organisationId: UUID,
+        lineage: PostingLineage,
+    ): PostingLineage {
+        val journalId = lineage.journal?.id
+        return lineage.copy(
+            reversedByJournalEntryId =
+                journalId?.let { journals.findReversalIds(organisationId, listOf(it))[it] },
+            correctedByPostingRequestId =
+                lineage.request.id.let {
+                    journals.findReplacementIds(organisationId, listOf(it))[it]
+                },
+        )
     }
 
     private fun lineage(
@@ -139,10 +171,14 @@ class PostingLineageService(
         request: PostingRequestView,
     ): PostingLineage {
         val journal = journals.findJournalEntryForRequest(organisationId, request.id)
-        return PostingLineage(
-            request = request,
-            journal = journal,
-            lines = journal?.let { journals.findJournalLines(organisationId, it.id) }.orEmpty(),
+        return forward(
+            organisationId,
+            PostingLineage(
+                request = request,
+                journal = journal,
+                lines =
+                    journal?.let { journals.findJournalLines(organisationId, it.id) }.orEmpty(),
+            ),
         )
     }
 

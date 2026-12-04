@@ -3,7 +3,8 @@
 ## Status
 
 Accepted, **implemented** in the release containing this change (issue #362: RUL-02, SEC-01, RUL-10,
-RUL-11, RUL-12, BAL-06). The per-tenant tolerance is **deferred** and named as such below.
+RUL-11, RUL-12, BAL-06), amended by #392 (at the end). The per-tenant tolerance is **deferred**
+and named as such below.
 
 Date: 2026-11-29
 
@@ -99,3 +100,44 @@ its ledger side had leaned on.
   resolve a break the sweep records.
 - A tenant's first business day is proved from the journal alone; the projection starts at the first
   advance.
+
+## Amendment (#392): the tolerance in the run's currency, the warning, and the rotation
+
+- **The tolerance is read in the run's currency.** One deployment value serves tenants whose
+  functional currencies have different minor units, and a cap of one whole unit is wrong for any
+  currency that does not have two decimals: in a three-decimal currency it forgives a thousand minor
+  units. `ReconciliationTolerancePolicy.current(currency)` therefore applies the configured value in
+  two steps that can only make it stricter: truncated (`DOWN`) to the currency's minor unit, so
+  `0.005` in a two-decimal currency is applied as zero and named `EXACT` (a difference finer than
+  the minor unit cannot arise between two settled balances, so forgiving it meant nothing), and
+  capped at 100 minor units (`MAXIMUM_MINOR_UNITS`): `1.00` in a two-decimal currency as before,
+  `0.100` in a three-decimal one. The deployment bound of decision 1 (0 to 1, at most six decimals)
+  is unchanged, so no configuration that started before stops starting, and a zero-decimal currency
+  forgives at most one unit (not 100, which would loosen what decision 1 allows). The evidence row's
+  `tolerance` is the value applied, not the value configured. Rejected: the property in minor units
+  (a breaking configuration change), and a per-currency map (configuration surface for a value the
+  deferred per-tenant setting will replace). `ReconciliationTolerancePolicyTests` pins the 0-, 2-
+  and 3-decimal boundaries.
+- **A non-zero tolerance is announced.** The policy logs one `WARN` when it is constructed (once per
+  start), naming the configured value and the property, so an operator sees that runs may record a
+  difference as `MATCHED`. It names configuration only.
+- **A projection never built is now visible.** The ruling above stands - such a tenant passes the
+  projection proofs and is reconciled from the journal - but passing no longer looks like proving:
+  `ProjectionProof.projectionNotBuilt`, `ScheduledProof.projectionNotBuilt` and the sweep's
+  `projectionNotBuilt` count say so, for #53 to alert on. It is not in `needsAttention`, because the
+  account was still reconciled correctly; a monitoring rule decides how long a tenant may stay
+  unbuilt.
+- **The rotation no longer skips an account when the set grows.** The window is an offset into the
+  enumerated control accounts, and they were ordered by tenant and class, so a control account added
+  to an earlier tenant pushed every later account one place back and the one at a window's edge into
+  the window already proven: skipped until the next rotation. They are now ordered by `id` (UUIDv7,
+  creation order), so a new account joins at the end and none moves, and after any change of count
+  the next `ceil(total / limit)` days cover every account. Residual: an existing account
+  reclassified as a control account, or a draft's classification released by a cancellation, still
+  enters or leaves mid-order and can delay one account by one rotation per such event.
+- **The per-tenant approved tolerance stays deferred**, for three reasons. Tenant settings are
+  single-step today, so a maker-checker tolerance needs a two-step setting mechanism that does not
+  exist, a feature of its own. `reconciliation.run` is `MEDIUM`, so a tenant-level value must not be
+  settable by its holder alone, which a single-step setting would allow. And the deployment
+  tolerance, default zero and now currency-aware, already closes the P1 this ADR was for.
+  **Resolving a break still needs no proving run**; that stays #54.

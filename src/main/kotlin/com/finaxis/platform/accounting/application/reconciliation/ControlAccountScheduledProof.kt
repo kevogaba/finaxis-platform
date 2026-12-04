@@ -36,11 +36,18 @@ enum class ScheduledProofOutcome {
     FAILED,
 }
 
-/** One account's outcome and the findings behind it. */
+/**
+ * One account's outcome and the findings behind it.
+ *
+ * [projectionNotBuilt] is orthogonal to [outcome]: the tenant had no daily-balance projection, so
+ * the projection proofs had nothing to check and the account went on to its reconciliation, which
+ * then read the balance wholly from the journal (#392).
+ */
 data class ScheduledProof(
     val outcome: ScheduledProofOutcome,
     val driftRows: Int = 0,
     val openingChainBreaks: Int = 0,
+    val projectionNotBuilt: Boolean = false,
 ) {
     /** Constants. */
     companion object {
@@ -106,11 +113,13 @@ class ControlAccountScheduledProof(
                 findings.openingChainBreaks.size,
             )
         }
-        return if (providers.hasProviderFor(candidate.kind)) {
-            reconcile(candidate, businessDate)
-        } else {
-            ScheduledProof(ScheduledProofOutcome.NO_PROVIDER)
-        }
+        val proved =
+            if (providers.hasProviderFor(candidate.kind)) {
+                reconcile(candidate, businessDate)
+            } else {
+                ScheduledProof(ScheduledProofOutcome.NO_PROVIDER)
+            }
+        return proved.copy(projectionNotBuilt = findings.projectionNotBuilt)
     }
 
     /** The tenant's business date, or null when it cannot transact or has none to prove as of. */

@@ -70,10 +70,57 @@ class PostingLineageServiceTests {
             "one tenant-scoped journal-view check, made with the query's own actor and tenant",
         )
         assertEquals(
-            listOf("findPostingRequestBySource", "findJournalEntryForRequest", "findJournalLines"),
+            listOf(
+                "findPostingRequestBySource",
+                "findJournalEntryForRequest",
+                "findJournalLines",
+                "findReversalIds",
+                "findReplacementIds",
+            ),
             journals.methods,
-            "the forward read walks request to journal to lines, and stops there",
+            "the forward read walks request to journal to lines, then asks what reversed the " +
+                "journal and what replaced the request (PST-21), and stops there",
         )
+    }
+
+    /**
+     * PST-21 (#398): a lineage says what happened to its posting since - the journal that reversed
+     * it and the request that replaced it - on every read, the paged one included, and says
+     * nothing while neither has happened.
+     */
+    @Test
+    fun `a lineage carries the reversal of its journal and the request that replaced it`() {
+        val request = seedRequest(requestId(1))
+        val journal = seedJournal(journalId(1), request)
+        val untouched = seedRequest(requestId(4), sourceReference = "LN-4")
+        seedJournal(journalId(4), untouched)
+        val reversalRequest =
+            seedRequest(requestId(2), sourceReference = "reversal", sourceModule = "accounting")
+        val reversal =
+            seedJournal(journalId(2), reversalRequest).copy(
+                entryType = JournalEntryType.REVERSAL,
+                reversesJournalEntryId = journal.id,
+            )
+        journals.store.journals.removeIf { it.id == reversal.id }
+        journals.store.addJournal(reversal)
+        val replacement =
+            seedRequest(requestId(3), sourceReference = "LN-1-fixed")
+                .copy(correctsPostingRequestId = request.id)
+        journals.store.requests.removeIf { it.id == replacement.id }
+        journals.store.addRequest(replacement)
+
+        val bySource = assertNotNull(service.findBySource(sourceQuery()))
+        val byJournal = assertNotNull(service.findByJournal(journalQuery(journal.id)))
+        val page = platform.listForSourceEntity(entityQuery()).items.associateBy { it.request.id }
+
+        listOf(bySource, byJournal, page.getValue(request.id)).forEach {
+            assertEquals(reversal.id, it.reversedByJournalEntryId)
+            assertEquals(replacement.id, it.correctedByPostingRequestId)
+        }
+        val unchanged = page.getValue(untouched.id)
+        assertNull(unchanged.reversedByJournalEntryId)
+        assertNull(unchanged.correctedByPostingRequestId)
+        assertEquals(request.id, page.getValue(replacement.id).request.correctsPostingRequestId)
     }
 
     @Test
@@ -104,9 +151,14 @@ class PostingLineageServiceTests {
         assertNull(lineage.journal)
         assertTrue(lineage.lines.isEmpty(), "no journal means no lines, not an empty-journal read")
         assertEquals(
-            listOf("findPostingRequestBySource", "findJournalEntryForRequest"),
+            listOf(
+                "findPostingRequestBySource",
+                "findJournalEntryForRequest",
+                "findReplacementIds",
+            ),
             journals.methods,
-            "findJournalLines is never called without a journal id to call it with",
+            "findJournalLines and findReversalIds are never called without a journal id to call " +
+                "them with",
         )
     }
 
@@ -150,10 +202,16 @@ class PostingLineageServiceTests {
         assertEquals(listOf(1, 2), lineage.lines.map { it.lineNumber })
         assertEquals(listOf(AccountingPermissions.JOURNAL_VIEW), permissions.checkedCodes)
         assertEquals(
-            listOf("findJournalEntry", "findPostingRequest", "findJournalLines"),
+            listOf(
+                "findJournalEntry",
+                "findPostingRequest",
+                "findJournalLines",
+                "findReversalIds",
+                "findReplacementIds",
+            ),
             journals.methods,
             "the backward read walks journal to request, and reads the lines of the journal it " +
-                "already holds rather than looking it up again",
+                "already holds rather than looking it up again, then its forward pointers",
         )
     }
 
@@ -316,7 +374,7 @@ class PostingLineageServiceTests {
     }
 
     @Test
-    fun `a page of lineages costs three store reads however many items it carries`() {
+    fun `a page of lineages costs five store reads however many items it carries`() {
         // Issue #96: hydrating item by item cost 1 + 2N round trips, so a page at the platform
         // ceiling of a hundred was two hundred and one. The count is the behaviour, not an
         // implementation detail - it is the only thing that changed and the only thing that can
@@ -334,9 +392,12 @@ class PostingLineageServiceTests {
                 "listPostingRequestsForEntity",
                 "findJournalEntriesForRequests",
                 "findJournalLinesForEntries",
+                "findReplacementIds",
+                "findReversalIds",
             ),
             journals.methods,
-            "a page of $HYDRATED_REQUESTS lineages must cost exactly three store reads; a " +
+            "a page of $HYDRATED_REQUESTS lineages must cost exactly five store reads (the two " +
+                "forward pointers of PST-21 are batched like the rest); a " +
                 "findJournalEntryForRequest or findJournalLines in this list is the per-item " +
                 "hydration of issue #96 reintroduced, and it grows with the page size",
         )
@@ -719,6 +780,22 @@ private class RecordingJournalReadStore : JournalReadStore {
     ): Map<UUID, List<JournalLineView>> {
         reads += StoreRead("findJournalLinesForEntries", organisationId)
         return store.findJournalLinesForEntries(organisationId, journalEntryIds)
+    }
+
+    override fun findReplacementIds(
+        organisationId: UUID,
+        postingRequestIds: Collection<UUID>,
+    ): Map<UUID, UUID> {
+        reads += StoreRead("findReplacementIds", organisationId)
+        return store.findReplacementIds(organisationId, postingRequestIds)
+    }
+
+    override fun findReversalIds(
+        organisationId: UUID,
+        journalEntryIds: Collection<UUID>,
+    ): Map<UUID, UUID> {
+        reads += StoreRead("findReversalIds", organisationId)
+        return store.findReversalIds(organisationId, journalEntryIds)
     }
 }
 

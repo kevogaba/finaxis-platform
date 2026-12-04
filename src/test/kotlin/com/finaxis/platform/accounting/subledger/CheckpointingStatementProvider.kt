@@ -37,6 +37,15 @@ class CheckpointingStatementProvider(
 
         /** The checkpoint is taken at the latest day it covers, never behind a late arrival. */
         NAIVE_CHECKPOINT,
+
+        /** Never reports a movement recorded behind the cursor: the stale rule ignored (#396). */
+        IGNORES_STALE,
+
+        /**
+         * Keeps the first watermark it minted for every later page, so a movement a page served
+         * is later taken for one recorded behind the cursor: the per-page snapshot ignored (#396).
+         */
+        FIRST_WATERMARK,
     }
 
     private class Entry(
@@ -145,8 +154,16 @@ class CheckpointingStatementProvider(
         )
     }
 
-    /** `seq:N`: how many movements had been recorded when the walk began. */
-    override fun currentWatermark(): String = "seq:${entries.size}"
+    private var firstWatermark: String? = null
+
+    /** `seq:N`: how many movements had been recorded when the page read. */
+    override fun currentWatermark(): String {
+        val now = "seq:${entries.size}"
+        if (defect != Defect.FIRST_WATERMARK) {
+            return now
+        }
+        return firstWatermark ?: now.also { firstWatermark = it }
+    }
 
     override fun recordedBehindConsumedRange(
         position: SubledgerPosition,
@@ -154,11 +171,12 @@ class CheckpointingStatementProvider(
         cursor: SubledgerStatementCursor,
     ): Boolean {
         val through = cursor.recordedThrough.removePrefix("seq:").toLong()
-        return entries.any {
-            it.reference == position.reference &&
-                it.sequence > through &&
-                !after(it, cursor)
-        }
+        return defect != Defect.IGNORES_STALE &&
+            entries.any {
+                it.reference == position.reference &&
+                    it.sequence > through &&
+                    !after(it, cursor)
+            }
     }
 
     /** Whether [entry] sorts strictly after [cursor] in `(posting_date, id)` order. */
