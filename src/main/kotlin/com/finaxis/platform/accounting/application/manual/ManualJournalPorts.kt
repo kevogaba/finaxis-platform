@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.ManualJournalTransition
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -36,6 +37,33 @@ data class ManualJournalDraftContent(
     val valueDate: LocalDate?,
     val postingDate: LocalDate?,
     val lines: List<ManualJournalLine>,
+)
+
+/**
+ * One version of a manual-journal draft that an amendment replaced, as `manual_journal_revision`
+ * holds it (#387): every field an amendment can change, as it stood before the amendment.
+ *
+ * [revisionNumber] is `1` for the version the first amendment replaced; [replacedRowVersion] is the
+ * draft's row version at that moment, the value the `journal.amend_manual` audit row names as
+ * `amendedFromRowVersion`. [amendedBy] and [amendedAt] are who replaced it and when. The free text
+ * here (title, narrative, reference, line narratives) is kept on this accounting table and never on
+ * the audit row (#366).
+ */
+data class ManualJournalRevision(
+    val organisationId: UUID,
+    val journalId: UUID,
+    val revisionNumber: Int,
+    val replacedRowVersion: Long,
+    val title: String,
+    val externalReference: String?,
+    val narrative: String,
+    val branchId: UUID?,
+    val transactionDate: LocalDate?,
+    val valueDate: LocalDate?,
+    val postingDate: LocalDate?,
+    val lines: List<ManualJournalLine>,
+    val amendedBy: UUID,
+    val amendedAt: Instant,
 )
 
 /**
@@ -96,6 +124,36 @@ interface ManualJournalStore {
         lines: List<ManualJournalLine>,
         actorId: UUID,
     )
+}
+
+/**
+ * Persistence port over `manual_journal_revision` (#387), append-only (`V43` grants the application
+ * `SELECT, INSERT`). Every method is organisation-scoped and every read bounded.
+ */
+interface ManualJournalRevisionStore {
+    /**
+     * Appends [replaced] and its [lines] as the draft's next revision and returns its number; the
+     * caller holds the header's row lock, which is what makes "one more than the highest" safe.
+     */
+    fun recordRevision(
+        replaced: ManualJournal,
+        lines: List<ManualJournalLine>,
+        actorId: UUID,
+    ): Int
+
+    /** One page of a draft's replaced versions, oldest first. */
+    fun findRevisions(
+        organisationId: UUID,
+        journalId: UUID,
+        offset: Long,
+        limit: Int,
+    ): List<ManualJournalRevision>
+
+    /** How many versions of the draft amendments have replaced. */
+    fun countRevisions(
+        organisationId: UUID,
+        journalId: UUID,
+    ): Long
 }
 
 /** Who performed a given transition on a manual journal last, from its transition log. */

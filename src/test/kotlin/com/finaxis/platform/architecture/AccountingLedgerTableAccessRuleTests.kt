@@ -272,6 +272,9 @@ class AccountingLedgerTableAccessRuleTests {
                 "ManualJournal",
                 "ManualJournalLine",
                 "ManualJournalTransitionLog",
+                // Issue #387's operator evidence: rebuild reasons and replaced draft versions.
+                "GlAccountDailyBalanceRebuild",
+                "ManualJournalRevision",
             )
     }
 }

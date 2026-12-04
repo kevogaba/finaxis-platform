@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
+import com.finaxis.platform.accounting.application.HistoryPage
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.ledger.LedgerPostingRequest
@@ -32,6 +33,7 @@ import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
@@ -41,6 +43,7 @@ import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionException
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
+import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
@@ -72,6 +75,7 @@ import java.util.UUID
 @Suppress("TooManyFunctions", "LongParameterList")
 class ManualJournalService(
     private val journals: ManualJournalStore,
+    private val revisionStore: ManualJournalRevisionStore,
     private val accounts: GlAccountStore,
     private val makers: ManualJournalMakerResolver,
     private val engine: PostingEngine,
@@ -81,6 +85,7 @@ class ManualJournalService(
     private val snapshots: SnapshotIsolationGuard,
     private val boundary: PostingTransactionBoundary,
     private val controls: AccountingControls,
+    private val pagination: PaginationProperties,
 ) {
     /** Creates a draft with its lines. */
     @Transactional
@@ -90,6 +95,15 @@ class ManualJournalService(
             command.context.actorId,
             command.context.organisationId,
             AccountingPermissions.JOURNAL_CREATE_MANUAL,
+        )
+        requireNarrated(
+            attempt(
+                command.context,
+                AccountingAuditActions.JOURNAL_CREATE_MANUAL,
+                journalId = null,
+                branchId = command.content.branchId ?: command.context.branchId,
+            ),
+            command.content,
         )
         validateContent(command.context.organisationId, command.content)
         val journal =
@@ -133,6 +147,10 @@ class ManualJournalService(
      *
      * The comparison runs before [validateContent] and before any line is touched, so a refused
      * amendment leaves the draft and its `row_version` exactly as they were.
+     *
+     * The version being replaced, header and lines as read under the lock, is appended to
+     * `manual_journal_revision` before anything is overwritten (#387), in this transaction, so an
+     * amendment and the record of what it replaced commit together. [revisions] reads them back.
      */
     @Transactional
     fun amend(command: AmendManualJournalCommand): ManualJournal {
@@ -143,16 +161,13 @@ class ManualJournalService(
             AccountingPermissions.JOURNAL_CREATE_MANUAL,
         )
         val current = lock(command.context.organisationId, command.journalId)
-        requireMaker(current, command.context.actorId)
-        if (current.status != ManualJournalStatus.DRAFT) {
-            throw ConflictException(
-                code = PostingErrorCodes.MANUAL_JOURNAL_NOT_EDITABLE,
-                safeDetail =
-                    "Only a DRAFT manual journal can be amended; this one is ${current.status}.",
-            )
-        }
-        ManualJournalPolicy.requireCurrentVersion(current, command.expectedRowVersion)
+        requireAmendable(current, command)
         validateContent(command.context.organisationId, command.content)
+        revisionStore.recordRevision(
+            current,
+            journals.findLines(command.context.organisationId, current.id),
+            command.context.actorId,
+        )
         journals.replaceLines(
             command.context.organisationId,
             current.id,
@@ -188,6 +203,35 @@ class ManualJournalService(
                 ),
         )
         return amended
+    }
+
+    /**
+     * The checks an amendment passes under the header lock, in order: the maker, a `DRAFT`, the
+     * version the caller read, and a title and narrative that say something (a refusal of the last
+     * is recorded `DENIED` against the draft and its branch, #389).
+     */
+    private fun requireAmendable(
+        current: ManualJournal,
+        command: AmendManualJournalCommand,
+    ) {
+        requireMaker(current, command.context.actorId)
+        if (current.status != ManualJournalStatus.DRAFT) {
+            throw ConflictException(
+                code = PostingErrorCodes.MANUAL_JOURNAL_NOT_EDITABLE,
+                safeDetail =
+                    "Only a DRAFT manual journal can be amended; this one is ${current.status}.",
+            )
+        }
+        ManualJournalPolicy.requireCurrentVersion(current, command.expectedRowVersion)
+        requireNarrated(
+            attempt(
+                command.context,
+                AccountingAuditActions.JOURNAL_AMEND_MANUAL,
+                current.id,
+                current.branchId,
+            ),
+            command.content,
+        )
     }
 
     /** Submits a draft for approval. The maker's act. */
@@ -251,13 +295,7 @@ class ManualJournalService(
             AccountingPermissions.JOURNAL_APPROVE,
         )
         val attempt =
-            ControlAttempt(
-                actorId = command.context.actorId,
-                organisationId = command.context.organisationId,
-                action = AccountingAuditActions.JOURNAL_APPROVE,
-                resourceType = RESOURCE_TYPE,
-                resourceId = command.journalId,
-            )
+            attempt(command.context, AccountingAuditActions.JOURNAL_APPROVE, command.journalId)
         controls.requireAccountableActor(attempt)
         lateinit var receipt: PostingReceipt
         val posted =
@@ -294,7 +332,11 @@ class ManualJournalService(
             command.context.organisationId,
             AccountingPermissions.JOURNAL_APPROVE,
         )
-        requireReason(command)
+        controls.requireReason(
+            attempt(command.context, AccountingAuditActions.JOURNAL_REJECT, command.journalId),
+            command.reason,
+            ManualJournalPolicy::reasonRequired,
+        )
         val rejected = move(command, ManualJournalTransition.REJECT)
         audit(
             command.context.copy(branchId = rejected.branchId),
@@ -353,6 +395,42 @@ class ManualJournalService(
         )
         val journal = journals.find(organisationId, journalId) ?: throw notFound()
         return ManualJournalDetail(journal, journals.findLines(organisationId, journalId))
+    }
+
+    /**
+     * One bounded page of the versions amendments replaced, oldest first (#387): what the draft
+     * said before, which [get] cannot show because an amendment overwrites it.
+     *
+     * The permission and scope [get] reads the current version under (`journal.view`,
+     * tenant-wide), and the same `REPEATABLE READ` snapshot, so the page and its total agree. A
+     * draft that does not exist is a 404, not an empty page; one never amended is an empty page.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun revisions(query: ListManualJournalRevisionsQuery): HistoryPage<ManualJournalRevision> {
+        permissions.requireTenantPermission(
+            query.actorId,
+            query.organisationId,
+            AccountingPermissions.JOURNAL_VIEW,
+        )
+        val size = HistoryPage.requireBounded(query.page, query.pageSize, pagination)
+        snapshots.requireStableSnapshot(
+            RequiredSnapshotIsolation.REPEATABLE_READ,
+            "Reading a manual journal's revisions",
+        )
+        journals.find(query.organisationId, query.journalId) ?: throw notFound()
+        return HistoryPage(
+            items =
+                revisionStore.findRevisions(
+                    query.organisationId,
+                    query.journalId,
+                    query.page.toLong() * size,
+                    size,
+                ),
+            page = query.page,
+            pageSize = size,
+            totalItems = revisionStore.countRevisions(query.organisationId, query.journalId),
+        )
     }
 
     // ---- mechanics --------------------------------------------------------------------------
@@ -516,7 +594,6 @@ class ManualJournalService(
         organisationId: UUID,
         content: ManualJournalDraftContent,
     ) {
-        ManualJournalPolicy.requireNarrated(content.title, content.narrative)
         ManualJournalPolicy.requireStorableExternalReference(content.externalReference)
         validateLines(organisationId, content.lines, lockAccounts = true)
     }
@@ -560,14 +637,37 @@ class ManualJournalService(
         ManualJournalPolicy.requireBalanced(lines)
     }
 
-    private fun requireReason(command: ManualJournalTransitionCommand) {
-        if (command.reason.isNullOrBlank()) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
-                safeDetail = "This manual-journal operation requires a reason.",
-            )
-        }
+    /**
+     * A draft carries a title and a narrative (its reason), and neither may be blank. Each is
+     * checked through [AccountingControls.requireReason], so a refused draft or amendment is
+     * recorded `DENIED` with the refusal code and no text (#389); the first blank field refuses.
+     */
+    private fun requireNarrated(
+        attempt: ControlAttempt,
+        content: ManualJournalDraftContent,
+    ) {
+        controls.requireReason(attempt, content.title, ManualJournalPolicy::notNarrated)
+        controls.requireReason(attempt, content.narrative, ManualJournalPolicy::notNarrated)
     }
+
+    /**
+     * A controlled act on a manual journal, or on a draft not yet created ([journalId] null).
+     * [branchId] is the branch the act is about (the draft's, or the one a new draft would take),
+     * never the caller's selection (ADR 0031); null for a tenant-level draft or when not known.
+     */
+    private fun attempt(
+        context: AccountingContext,
+        action: String,
+        journalId: UUID?,
+        branchId: UUID? = null,
+    ) = ControlAttempt(
+        actorId = context.actorId,
+        organisationId = context.organisationId,
+        action = action,
+        resourceType = RESOURCE_TYPE,
+        resourceId = journalId,
+        branchId = branchId,
+    )
 
     /**
      * Records the event with identifiers, enumerations and lengths only (#366). The narrative, the
@@ -671,6 +771,15 @@ data class ManualJournalTransitionCommand(
 data class ManualJournalApproval(
     val journal: ManualJournal,
     val receipt: PostingReceipt,
+)
+
+/** A request for one page of a draft's replaced versions. [pageSize] null takes the default. */
+data class ListManualJournalRevisionsQuery(
+    val organisationId: UUID,
+    val journalId: UUID,
+    val actorId: UUID,
+    val page: Int = 0,
+    val pageSize: Int? = null,
 )
 
 /** A manual journal with its lines. */

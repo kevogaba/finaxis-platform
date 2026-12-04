@@ -20,8 +20,11 @@ Two Kotlin constants objects name what the migration seeds:
   the grouped subsets (`CHART_OF_ACCOUNTS`, `FISCAL_PERIOD`, `JOURNAL`, `POSTING_RULE`,
   `RECONCILIATION`, `REPORTING`, `BREAK_GLASS`, `ALL`). This is the repository's first central
   permission-code constants object; foundation code still uses inline string literals.
-- `com.finaxis.platform.accounting.domain.AccountingAuditActions` — the audit action name each
-  privileged accounting operation emits.
+- `com.finaxis.platform.accounting.domain.AccountingAuditActions` — the registry of every audit
+  action accounting emits: each privileged operation's, and since #386 the routine ones too
+  (`gl_account.create`, `gl_account.update`, `gl_account.submit`, `gl_account.reject`,
+  `posting_rule.reject`). `AccountingAuditCommands` refuses an action outside its `ALL`, and the
+  free-text scan derives its families from it.
 
 What those audit rows may hold is a security boundary of its own (#366): `audit.view` is held by
 roles with no accounting permission (`IAM_ADMIN`, `PLATFORM_SUPPORT`), and `audit_event` is
@@ -29,7 +32,10 @@ append-only and kept for at least seven years. Accounting audit rows therefore c
 enumerations, dates, counts and lengths, never a narrative, a reason body, an external reference or
 an amount, so an `audit.view` holder without `journal.view` or `reconciliation.view` learns that
 an operation happened and which record it concerned, not what it said. See
-[audit logging](../architecture/audit-logging.md#accounting-audit-rows-366).
+[audit logging](../architecture/audit-logging.md#accounting-audit-rows-366). What it said is kept on
+the accounting record it belongs to and read under that record's own view (#387): a daily-balance
+rebuild's reason on `gl_account_daily_balance_rebuild` (`reconciliation.view`), and the versions a
+manual-journal amendment replaced on `manual_journal_revision` (`journal.view`).
 
 Every code except `accounting_report.export` is enforced: each accounting service checks its code
 through `AccountingPermissionGuard`, together with every view the catalogue pairs with it (ADR
@@ -274,8 +280,8 @@ change before the write (`FiscalPeriodSeparationOfDutiesIntegrationTests` proves
 waits on a re-close).
 
 **Refusals are audited.** A refused self-approval (reconciliation self-resolution included), a
-refused break-glass attempt (reopen, lock, prior-period posting) and a missing reason on period
-close, reopen and lock, GL deactivation, reversal and the daily-balance rebuild each write a
+refused break-glass attempt (reopen, lock, prior-period posting) and a missing reason on any act
+that requires one (listed below) each write a
 `DENIED` `audit_event` row through `AuditService.recordIndependently`, before the refusal is raised,
 so the rollback it causes does not take the row with it (COA-11). The row is built by
 `AccountingAuditCommands.denied`: the attempted act's own action, the record's id, the refusal's
@@ -287,14 +293,22 @@ is logged at `ERROR` with the exception's class name and the refusal code only. 
 system-actor sentinels have no `user_account` row and need none: their rows are `SYSTEM` rows
 with no `actor_user_id`.
 
-**A missing reason is audited on those six acts only** (period close, reopen and lock, GL
-deactivation, reversal and the daily-balance rebuild: `AccountingControls.requireReason`). The other
-reason checks are plain validation refusals that name the failure and write no audit row: GL account
-reject (`accounting.gl_account_reason_required`), manual-journal reject
-(`accounting.manual_journal_reason_required`, which a blank draft title or narrative raises too),
-posting-rule version reject, cancel and retire (`accounting.posting_rule_reason_required`) and
-reconciliation resolve (`accounting.reconciliation_reason_required`). A new reason check chooses
-between the two deliberately.
+**A missing reason is audited on every act that requires one** (#389), all through
+`AccountingControls.requireReason`: period close, reopen and lock
+(`accounting.fiscal_period_reason_required`), GL account reject and deactivation
+(`accounting.gl_account_reason_required`), manual-journal create and amend with a blank title or
+narrative, and manual-journal reject (`accounting.manual_journal_reason_required`), posting-rule
+version reject, cancel and retire (`accounting.posting_rule_reason_required`), reversal
+(`accounting.reversal_reason_required`), reconciliation resolve
+(`accounting.reconciliation_reason_required`) and the daily-balance rebuild
+(`accounting.daily_balance_rebuild_reason_required`). Each refusal writes one `DENIED` row under the
+attempted act's own action (`gl_account.reject`, `journal.create_manual`, `journal.amend_manual`,
+`journal.reject`, `posting_rule.reject`, `posting_rule.cancel_version`, `posting_rule.retire`,
+`reconciliation.resolve`, ...), naming the record (none for a draft refused before it existed) and
+carrying the refusal code and no text. The prior-period break-glass refusal in
+`PostingPeriodResolver` is written by the same `AccountingControls`, so there is one `DENIED`
+writer and one lost-record log line. A new reason check uses `requireReason`; a plain refusal
+that leaves no row is no longer an option.
 
 **Period close is single-actor, with a mandatory reason; reopen and lock are the two-actor acts**
 (Q4, an accepted and recorded deferral). A close is reversible by a

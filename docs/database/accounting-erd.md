@@ -5,14 +5,14 @@ implement it: if implementation proves a change is required, change this documen
 why, then write the forward-only migration.
 
 The five tables issue #36 created, the three tables issue #40 created, the four tables issue #44
-created, the evidence table issue #46 created, the three manual-journal tables issue #48 created
-and issue #47's projection are all specified below to column, constraint and index level, so each
-migration is a transcription rather than a design exercise. An earlier revision of this
-document promised that an implementing agent *"never has to invent a table, a column or a
-constraint"* while carrying no column definitions for any table, which made the promise false for
-the first issue that tried to keep it. A later revision kept issue #47's projection at relationship
-level only; the Phase E design change brought it to column level before its migration was written,
-which is the order this document asks for everywhere else.
+created, the evidence table issue #46 created, the three manual-journal tables issue #48 created,
+issue #47's projection and the two operator-evidence tables issue #387 created are all specified
+below to column, constraint and index level, so each migration is a transcription rather than a
+design exercise. An earlier revision of this document promised that an implementing agent *"never
+has to invent a table, a column or a constraint"* while carrying no column definitions for any
+table, which made the promise false for the first issue that tried to keep it. A later revision kept
+issue #47's projection at relationship level only; the Phase E design change brought it to column
+level before its migration was written, which is the order this document asks for everywhere else.
 
 Read it with [the accounting foundation](../architecture/accounting-foundation.md), which holds the
 invariants and the benchmark reasoning, and with
@@ -37,6 +37,7 @@ sentence.
 | `V16` | `COMMENT ON COLUMN posting_request.request_fingerprint`, superseding `V7`'s comment, which listed the resolved legs | #128 |
 | `V17` | `chk_posting_rule_version_status` widened for `CANCELLED` | #127 |
 | `V40` | `journal_entry.branch_key` and `journal_line.branch_key`, `uq_journal_entry_line_agreement`, `fk_journal_line_entry_agreement` (replacing `fk_journal_line_entry`), `chk_journal_line_same_currency_identity` and the two `*_branch_not_nil` checks — see [header agreement](#header-agreement-and-the-journal-proofs-v40) | #360 |
+| `V43` | `gl_account_daily_balance_rebuild` and `manual_journal_revision`, both append-only to the application role — see [the issue #387 tables](#column-definitions-for-the-issue-387-tables) | #387 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
 described in `CLAUDE.md`.
@@ -81,6 +82,8 @@ erDiagram
     GL_ACCOUNT ||--o{ MANUAL_JOURNAL_LINE : targets
     MANUAL_JOURNAL ||--o| JOURNAL_ENTRY : posts_as
     MANUAL_JOURNAL ||--o{ MANUAL_JOURNAL_TRANSITION_LOG : changes
+    MANUAL_JOURNAL ||--o{ MANUAL_JOURNAL_REVISION : supersedes
+    GL_ACCOUNT ||--o{ GL_ACCOUNT_DAILY_BALANCE_REBUILD : repairs
 ```
 
 ## Table classification
@@ -109,6 +112,8 @@ exist yet, and accounting holds no foreign key into them.
 | `manual_journal_line` | Authoritative | Accounting | #48 |
 | `manual_journal_transition_log` | Authoritative, append-only | Accounting | #48 |
 | `gl_account_daily_balance` | **Projection**, rebuildable | Accounting | #47 |
+| `gl_account_daily_balance_rebuild` | Authoritative evidence, append-only | Accounting | #387 |
+| `manual_journal_revision` | Authoritative, append-only | Accounting | #387 |
 | savings, loan, share and teller positions | Authoritative | **Product-owned-future** | Out of Phase B |
 
 *"No update, no delete"* is the accurate claim about the journal tables, not *"immutable"*. A
@@ -2546,6 +2551,120 @@ byte-identical rows: the rebuild deletes and reinserts, so `id`, `guid` and `bui
 construction. Identity churns and the derived values do not, and it is the values the assertion is
 about.
 
+## Column definitions for the issue #387 tables
+
+Two facts an operator types had nowhere to live once #366 took free text off `audit_event`: why a
+daily-balance rebuild was run, and what a manual-journal draft said before an amendment replaced
+it. The audit rows keep the length of the one and the row version of the other, which proves that
+something was said and not what. Both are free text, so neither may go back to `audit_event`
+(append-only, kept at least 2,555 days, read by every `audit.view` holder whatever their
+accounting permissions). Each goes to an accounting table of its own instead, read through the
+accounting permission that already governs the act, and append-only to the application role
+(`V43` grants `SELECT, INSERT` and nothing else).
+
+### `gl_account_daily_balance_rebuild`
+
+One row per accepted `DailyBalanceProjectionService.rebuild`, written in the rebuild's own
+transaction after the series are recomputed, so a rebuild that rolls back leaves no evidence and
+evidence never describes a rebuild that did not happen. A refused rebuild writes nothing here. A
+blank reason's `DENIED` audit row is its record; a reason over 500 characters, an account the
+tenant does not have (`accounting.gl_account_not_found`) and a named branch that is not the
+tenant's (`accounting.branch_not_in_organisation`) are refused before the tenant's build lock with
+no row anywhere, and another tenant's id reads exactly as an unknown one. The two foreign keys
+below are therefore the backstop, not the refusal.
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `gl_account_id` | `UUID` | no | The account rebuilt |
+| `branch_id` | `UUID` | yes | The one branch the rebuild was scoped to; null when it rebuilt every series of the account (the command's meaning, which is not head office) |
+| `from_date` | `DATE` | no | The posting date the series were recomputed from |
+| `reason` | `TEXT` | no | The operator's reason, 1-500 characters and not blank: the text the audit row carries only the length of |
+| `series_rebuilt` | `INTEGER` | no | How many `(branch, currency)` series the rebuild recomputed; `0` when the account had none |
+| `built_for_business_date` | `DATE` | no | The `built_for_business_date` the rebuild stamped on the rows it wrote (the preserved watermark) |
+| `created_at` | `TIMESTAMPTZ` | no | When the rebuild ran |
+| `created_by` | `UUID` | no | The operator who ran it. Not null: a rebuild always has an actor |
+
+Plus `id` and `guid`. **No `updated_at`, `updated_by` or `row_version`**, following `journal_entry`:
+nothing updates a row, so the schema carries no column for an update to maintain.
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_gl_account_daily_balance_rebuild_guid` | `UNIQUE (guid)` | Alternate key |
+| `fk_gl_account_daily_balance_rebuild_account` | `FOREIGN KEY (organisation_id, gl_account_id)` | Tenant-safe account |
+| `fk_gl_account_daily_balance_rebuild_branch` | `FOREIGN KEY (organisation_id, branch_id)` | Tenant-safe branch |
+| `chk_gl_account_daily_balance_rebuild_reason` | `CHECK (char_length(reason) BETWEEN 1 AND 500 AND reason ~ '[^[:space:]]')` | Mandatory, bounded and genuinely non-blank, the `manual_journal.external_reference` regular expression. The service refuses a blank reason (`DENIED`, #389) and an over-long one (`accounting.daily_balance_rebuild_reason_too_long`) first, so the check is the backstop |
+| `chk_gl_account_daily_balance_rebuild_series` | `CHECK (series_rebuilt >= 0)` | A count |
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `idx_gl_account_daily_balance_rebuild_account` | `(organisation_id, gl_account_id, created_at DESC, id DESC)` | *"Why was this account's projection rebuilt"*: `DailyBalanceRebuildHistoryService.list`, one bounded page newest first; also the account foreign key's index |
+
+Read by `DailyBalanceRebuildHistoryService.list` under `reconciliation.view`, the view the
+rebuild's own `reconciliation.run` is paired with and the authority `proveAccount` already reads
+the projection under. Tenant-wide, as the rebuild is.
+
+### `manual_journal_revision`
+
+One row per accepted `ManualJournalService.amend`, holding the version the amendment **replaced**:
+every field an amendment can change, as it stood under the header's row lock. Written in the
+amendment's transaction, before the draft and its lines are overwritten, so the two commit or roll
+back together. The current version stays on `manual_journal` and `manual_journal_line`; this table
+holds only what came before it, so a draft amended twice has two rows.
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `manual_journal_id` | `UUID` | no | The draft |
+| `revision_number` | `INTEGER` | no | `1` for the version the first amendment replaced, then `2`, ...; taken under the header's row lock as one more than the draft's highest |
+| `replaced_row_version` | `BIGINT` | no | The draft's `row_version` when it was replaced: the value the audit row's `amendedFromRowVersion` names, which is how an investigator joins the two |
+| `title` | `TEXT` | no | The replaced title, 1-200 characters |
+| `external_reference` | `TEXT` | yes | The replaced document reference, as `manual_journal` bounds it |
+| `narrative` | `TEXT` | no | The replaced narrative, 1-500 characters |
+| `branch_id` | `UUID` | yes | The replaced branch |
+| `transaction_date`, `value_date`, `posting_date` | `DATE` | yes | The replaced dates |
+| `line_count` | `INTEGER` | no | How many lines the replaced version had |
+| `lines_jsonb` | `JSONB` | no | The replaced lines, an array in line order, each `{"lineNumber", "glAccountId", "direction", "amount", "currencyCode", "narrative"}`; `amount` is the `NUMERIC(23, 6)` value as a decimal string, never a JSON number, so no reader parses it into binary floating point |
+| `created_at` | `TIMESTAMPTZ` | no | When the amendment replaced it |
+| `created_by` | `UUID` | no | Who amended it (the maker: only the author amends a draft) |
+
+Plus `id` and `guid`; no update set, as above.
+
+**The lines are a JSON array, not a child table.** A replaced line set is read only whole, in order,
+beside its header, and never queried by account or amount; a child table would add a second
+append-only table, a second composite key and a second privilege decision for no query that needs
+them. The shape is constrained to an array whose length is `line_count`; what each element holds
+is written by one adapter (`JooqManualJournalStore.recordRevision`) from the typed lines, and is
+not otherwise constrained, which is the accepted cost.
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_manual_journal_revision_guid` | `UNIQUE (guid)` | Alternate key |
+| `uq_manual_journal_revision_number` | `UNIQUE (organisation_id, manual_journal_id, revision_number)` | One row per replaced version, and the listing's index |
+| `fk_manual_journal_revision_journal` | `FOREIGN KEY (organisation_id, manual_journal_id)` | Tenant-safe draft |
+| `fk_manual_journal_revision_branch` | `FOREIGN KEY (organisation_id, branch_id)` | Tenant-safe branch |
+| `chk_manual_journal_revision_number` | `CHECK (revision_number > 0)` | 1-based |
+| `chk_manual_journal_revision_replaced_version` | `CHECK (replaced_row_version >= 0)` | A row version |
+| `chk_manual_journal_revision_title` | `CHECK (char_length(title) BETWEEN 1 AND 200)` | As `manual_journal` |
+| `chk_manual_journal_revision_narrative` | `CHECK (char_length(narrative) BETWEEN 1 AND 500)` | As `manual_journal` |
+| `chk_manual_journal_revision_external_reference` | as `chk_manual_journal_external_reference` | As `manual_journal` |
+| `chk_manual_journal_revision_lines` | `CHECK (jsonb_typeof(lines_jsonb) = 'array' AND jsonb_array_length(lines_jsonb) = line_count)` | The lines are an array, and the count agrees with it |
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_manual_journal_revision_number` | as above | *"What did this draft say before"*: `ManualJournalService.revisions`, one bounded page in revision order; also the draft foreign key's index and the `MAX(revision_number)` the amendment takes |
+
+Read by `ManualJournalService.revisions` under `journal.view`, the permission and scope
+`ManualJournalService.get` reads the current version under (tenant-wide; that read is not
+target-aware), in the same `REPEATABLE READ` snapshot discipline.
+
+### What `V43` proves before it merges
+
+`OperatorEvidenceSchemaIntegrationTests` exercises every constraint above by name.
+`ApplicationRolePrivilegesTests` holds both tables at `SELECT, INSERT`, and `V43` asserts the same
+in-file. `DailyBalanceOperatorIntegrationTests` reads a rebuild's reason back under
+`reconciliation.view` and scans `audit_event` for it; `ManualJournalRevisionIntegrationTests`
+amends a draft twice and reads both earlier versions back. Both prove, with
+`FinancialTransactionAtomicityFixture`, that the new row commits and rolls back with its act.
+
 ## The period selector
 
 `journal_entry` and `journal_line` both carry `posting_date DATE NOT NULL`. **It is the only column
@@ -2642,6 +2761,7 @@ row below bind.
 | `posting_request` | `SELECT`, `INSERT`, `UPDATE (status, posted_at, posting_rule_version_id, updated_at, updated_by, row_version)` | `markPosted` writes those six; the identity (`source_reference`, `request_fingerprint`, ...) cannot be rewritten. The column grant also satisfies the idempotency claim's `FOR UPDATE` |
 | `control_account_reconciliation_run` | `SELECT`, `INSERT`, `UPDATE (status, resolution_reason, resolved_by, resolved_at, updated_at, updated_by, row_version)` | Resolving a break writes those seven; the evidence (balances, difference, provider detail) cannot change |
 | `gl_account_transition_log`, `fiscal_period_transition_log`, `posting_rule_version_transition_log`, `manual_journal_transition_log` | `SELECT`, `INSERT` | Append-only FSM logs |
+| `gl_account_daily_balance_rebuild`, `manual_journal_revision` | `SELECT`, `INSERT` | `V43` (#387): operator evidence and replaced draft versions, written once and never changed. Granted explicitly by `V43` rather than left to `V42`'s default privileges, so the grant holds whichever owner role runs it |
 | `gl_account` | `SELECT`, `INSERT`, `UPDATE` | No delete path; `UPDATE` stays for the lifecycle and the engine's row locks |
 | `audit_event` | `SELECT`, `INSERT`, `DELETE` | No `UPDATE`; `DELETE` is the retention job's (ADR 0042), which runs in the application. Residual: the privilege covers **any** row, not only the `INFO`/`SUCCESS` rows past `max(stored, 2555)` days the job selects; that bound is application code. A separate deletion role is later work |
 | `flyway_schema_history` | `SELECT` | Read for the permission cache's namespace; only Flyway writes it |
@@ -2736,4 +2856,5 @@ Deferred from #40, with the issue and migration that created each:
 | #128 | `V16`: the corrected `posting_request.request_fingerprint` comment (the ADR 0023 digest of the caller's asserted inputs, never the resolved legs) |
 | #127 | `V17`: `chk_posting_rule_version_status` widened for `CANCELLED`, the terminal state of a withdrawn draft. Added in review of #127, which expected no migration and had no acceptance criterion for cancelling; recorded here as accepted drift, not as scope #127 set |
 | #95 | `V13`: `trg_journal_line_append_guard` and `fn_journal_line_append_guard`, and ADR 0024's standard for admitting a trigger at all |
+| #387 | `V43`: `gl_account_daily_balance_rebuild` (a rebuild's reason and parameters) and `manual_journal_revision` (every replaced draft version), so neither is lost and neither reaches `audit_event` |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |

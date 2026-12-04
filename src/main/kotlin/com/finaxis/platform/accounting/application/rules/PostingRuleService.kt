@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.rules
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -12,6 +13,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.GlAccount
@@ -311,7 +313,7 @@ class PostingRuleService(
             command.organisationId,
             AccountingPermissions.POSTING_RULE_APPROVE,
         )
-        requireReason(command)
+        requireReason(command, AccountingAuditActions.POSTING_RULE_REJECT)
         return move(command, PostingRuleVersionTransition.REJECT, permissionCode = null)
     }
 
@@ -326,7 +328,7 @@ class PostingRuleService(
         // Permission before the reason, the lookup and the lock (SEC-08): which of the two codes
         // this version needs is decided under the lock, but holding neither is refused here.
         governance.requireMayCancelSomeVersion(command)
-        requireReason(command)
+        requireReason(command, AccountingAuditActions.POSTING_RULE_CANCEL_VERSION)
         return move(
             command,
             PostingRuleVersionTransition.CANCEL,
@@ -353,7 +355,7 @@ class PostingRuleService(
             command.organisationId,
             AccountingPermissions.POSTING_RULE_APPROVE,
         )
-        requireReason(command)
+        requireReason(command, AccountingAuditActions.POSTING_RULE_RETIRE)
         val closeOn =
             command.effectiveTo
                 ?: throw InvalidOperationException(
@@ -830,9 +832,25 @@ class PostingRuleService(
         }
     }
 
-    private fun requireReason(command: PostingRuleVersionTransitionCommand) {
-        if (command.reason.isNullOrBlank()) {
-            throw InvalidOperationException(
+    /**
+     * Refuses a blank or missing reason for [action] on the version, recording the refusal as a
+     * `DENIED` row with its code and no text (#389).
+     */
+    private fun requireReason(
+        command: PostingRuleVersionTransitionCommand,
+        action: String,
+    ) {
+        controls.requireReason(
+            ControlAttempt(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                action = action,
+                resourceType = PostingRuleAuditWriter.RESOURCE_TYPE,
+                resourceId = command.versionId,
+            ),
+            command.reason,
+        ) {
+            InvalidOperationException(
                 code = PostingErrorCodes.POSTING_RULE_REASON_REQUIRED,
                 safeDetail = "This posting-rule operation requires a reason.",
             )

@@ -27,6 +27,8 @@ import com.finaxis.platform.accounting.application.ledger.JournalReadStore
 import com.finaxis.platform.accounting.application.ledger.PostingRequestView
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalMakerResolver
+import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
+import com.finaxis.platform.accounting.application.manual.ManualJournalRevisionStore
 import com.finaxis.platform.accounting.application.manual.ManualJournalStore
 import com.finaxis.platform.accounting.application.manual.NewManualJournal
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
@@ -459,6 +461,12 @@ internal enum class ManualJournalAccessKind {
 
     /** [ManualJournalStore.replaceLines]. */
     REPLACE_LINES,
+
+    /** [ManualJournalRevisionStore.recordRevision]. */
+    RECORD_REVISION,
+
+    /** A revision read: [ManualJournalRevisionStore.findRevisions] or `countRevisions`. */
+    FIND_REVISIONS,
 }
 
 /** One call into the manual-journal store, recorded so the lock's position is assertable. */
@@ -493,7 +501,9 @@ internal data class ManualJournalStatusMove(
  * `content.lines`: the header statement does not touch the line table, and the service replaces
  * lines through [replaceLines] under the same lock.
  */
-internal class FakeManualJournalStore : ManualJournalStore {
+internal class FakeManualJournalStore :
+    ManualJournalStore,
+    ManualJournalRevisionStore {
     /** Every stored header by id, in insertion order. Seed with [put] or build with [create]. */
     val journals = linkedMapOf<UUID, ManualJournal>()
 
@@ -646,6 +656,64 @@ internal class FakeManualJournalStore : ManualJournalStore {
         }
         this.lines[journalId] = lines.toList()
     }
+
+    /** Every revision recorded, in order, as the adapter would append them. */
+    val revisions = mutableListOf<ManualJournalRevision>()
+
+    override fun recordRevision(
+        replaced: ManualJournal,
+        lines: List<ManualJournalLine>,
+        actorId: UUID,
+    ): Int {
+        accesses += ManualJournalAccess(ManualJournalAccessKind.RECORD_REVISION, replaced.id)
+        val number =
+            revisions.count {
+                it.organisationId == replaced.organisationId && it.journalId == replaced.id
+            } + 1
+        revisions +=
+            ManualJournalRevision(
+                organisationId = replaced.organisationId,
+                journalId = replaced.id,
+                revisionNumber = number,
+                replacedRowVersion = replaced.rowVersion,
+                title = replaced.title,
+                externalReference = replaced.externalReference,
+                narrative = replaced.narrative,
+                branchId = replaced.branchId,
+                transactionDate = replaced.transactionDate,
+                valueDate = replaced.valueDate,
+                postingDate = replaced.postingDate,
+                lines = lines.toList(),
+                amendedBy = actorId,
+                amendedAt = Instant.EPOCH,
+            )
+        return number
+    }
+
+    override fun findRevisions(
+        organisationId: UUID,
+        journalId: UUID,
+        offset: Long,
+        limit: Int,
+    ): List<ManualJournalRevision> {
+        accesses += ManualJournalAccess(ManualJournalAccessKind.FIND_REVISIONS, journalId)
+        return revisionsOf(organisationId, journalId).drop(offset.toInt()).take(limit)
+    }
+
+    override fun countRevisions(
+        organisationId: UUID,
+        journalId: UUID,
+    ): Long {
+        accesses += ManualJournalAccess(ManualJournalAccessKind.FIND_REVISIONS, journalId)
+        return revisionsOf(organisationId, journalId).size.toLong()
+    }
+
+    private fun revisionsOf(
+        organisationId: UUID,
+        journalId: UUID,
+    ) = revisions
+        .filter { it.organisationId == organisationId && it.journalId == journalId }
+        .sortedBy { it.revisionNumber }
 
     private fun tenantRow(
         organisationId: UUID,

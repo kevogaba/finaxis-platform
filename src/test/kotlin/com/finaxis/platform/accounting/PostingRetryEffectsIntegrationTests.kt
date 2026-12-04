@@ -280,6 +280,33 @@ class PostingRetryEffectsIntegrationTests(
         )
     }
 
+    @Test
+    fun `a backdated posting whose idempotency key holds spaces posts and records its authority`() {
+        // The posting contract admits any 1-200 character key that is not blank
+        // (chk_posting_request_source_reference). The audit row's sourceReference shape must admit
+        // the same keys, or the real factory throws inside the posting transaction and a valid
+        // backdated posting becomes a 500 (#386 review).
+        val tenant = backdatingTenant()
+        val postingDate = tenant.businessDate.minusDays(1)
+        val spacedKey = "INV 2026/001"
+
+        val receipt =
+            fx.inContext(tenant, tenant.checker) {
+                boundary.execute("A backdated posting keyed by a document number with a space") {
+                    engine.post(backdatedRequest(tenant, postingDate, spacedKey)) {
+                        balancedLegs(tenant)
+                    }
+                }
+            }
+
+        assertFalse(receipt.replayed, "the posting recorded a journal")
+        assertEquals(
+            listOf(spacedKey),
+            priorPeriodAuthorities(tenant.organisationId).map { it.sourceReference },
+            "one journal.post_prior_period SUCCESS row naming the key as the caller sent it",
+        )
+    }
+
     /** A tenant whose checker may backdate, into a period that reaches back past yesterday. */
     private fun backdatingTenant(): JournalReversalFixture.Tenant {
         val tenant = fx.provisionTenant("retry-audit")

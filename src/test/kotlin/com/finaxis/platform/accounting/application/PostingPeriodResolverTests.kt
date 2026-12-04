@@ -13,9 +13,12 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.PostingDateClassification
 import com.finaxis.platform.accounting.domain.PostingDatePolicy
 import com.finaxis.platform.accounting.domain.PostingDateRequest
+import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
+import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
 import org.junit.jupiter.api.AfterEach
@@ -46,13 +49,15 @@ class PostingPeriodResolverTests {
     private val audits = RecordingAuditRepositoryForPostingPeriod()
     private val clock = Clock.fixed(RECORDED_AT, ZoneOffset.UTC)
     private val resolver =
-        PostingPeriodResolver(
-            periods,
-            businessDates,
-            permissions,
-            AuditService(audits, clock),
-            clock,
-        )
+        AuditService(audits, clock).let { auditService ->
+            PostingPeriodResolver(
+                periods,
+                businessDates,
+                AccountingControls(permissions, NoAmbientContext, auditService),
+                auditService,
+                clock,
+            )
+        }
 
     @AfterEach
     fun clearTransaction() {
@@ -87,6 +92,40 @@ class PostingPeriodResolverTests {
             "the break-glass path must be used, not the ordinary tenant check - the ordinary one " +
                 "short-circuits to allow for system actors",
         )
+    }
+
+    @Test
+    fun `a refused backdated posting leaves one DENIED row through the shared controls`() {
+        // #389: the resolver used to keep its own DENIED writer and its own lost-record logger.
+        // It now asks AccountingControls, so the row is the same shape as every other refusal:
+        // the attempted act's action, the posting's source as the resource, the codes and no text.
+        inTransaction()
+        periods.covering = snapshot(FiscalPeriodStatus.OPEN)
+        periods.locked = snapshot(FiscalPeriodStatus.OPEN)
+        permissions.refuseBreakGlass = true
+
+        val refused =
+            assertFailsWith<MissingPermissionException> {
+                resolver.resolveForPosting(
+                    command(PostingDateRequest(postingDate = TODAY.minusDays(3))),
+                )
+            }
+
+        assertEquals(AccountingPermissions.JOURNAL_POST_PRIOR_PERIOD, refused.permissionCode)
+        val denied = audits.saved.single()
+        assertEquals(AuditOutcome.DENIED, denied.outcome)
+        assertEquals(AccountingAuditActions.JOURNAL_POST_PRIOR_PERIOD, denied.action)
+        assertEquals(SOURCE.sourceType, denied.resourceType)
+        assertEquals(SOURCE.sourceId.toString(), denied.resourceId)
+        assertEquals(
+            mapOf(
+                "refusalCode" to refused.code,
+                "permissionCode" to AccountingPermissions.JOURNAL_POST_PRIOR_PERIOD,
+            ),
+            denied.metadata,
+        )
+        assertNull(denied.reason)
+        assertEquals(0, periods.lockedCalls, "the period is not locked after the refusal")
     }
 
     @Test
@@ -131,6 +170,29 @@ class PostingPeriodResolverTests {
             "the idempotency key is what posting_request.source_reference holds, so the audit " +
                 "row and the claim it was exercised against name the same posting",
         )
+    }
+
+    @Test
+    fun `a backdated posting keyed by a spaced document number records its authority`() {
+        // The key is caller-supplied and the posting contract admits spaces; the real audit
+        // factory must too, or this resolution throws inside the posting transaction (#386).
+        inTransaction()
+        periods.covering = snapshot(FiscalPeriodStatus.OPEN)
+        periods.locked = snapshot(FiscalPeriodStatus.OPEN)
+        val spaced = SOURCE.copy(idempotencyKey = "INV 2026/001")
+
+        resolver.resolveForPosting(
+            ResolvePostingPeriodCommand(
+                ORGANISATION_ID,
+                ACTOR_ID,
+                spaced,
+                PostingDateRequest(postingDate = TODAY.minusDays(3)),
+            ),
+        )
+
+        val recorded = audits.saved.single()
+        assertEquals(AuditOutcome.SUCCESS, recorded.outcome)
+        assertEquals("INV 2026/001", recorded.metadata["sourceReference"])
     }
 
     @Test
@@ -439,6 +501,7 @@ class PostingPeriodResolverTests {
     private class RecordingPermissionGuard : AccountingPermissionGuard {
         val required = mutableListOf<String>()
         val breakGlass = mutableListOf<String>()
+        var refuseBreakGlass = false
 
         override fun requireTenantPermission(
             actorId: UUID,
@@ -455,6 +518,9 @@ class PostingPeriodResolverTests {
         ) {
             required += permissionCode
             breakGlass += permissionCode
+            if (refuseBreakGlass) {
+                throw MissingPermissionException(permissionCode)
+            }
         }
 
         override fun requireBranchPermission(

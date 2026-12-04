@@ -6,12 +6,14 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
+import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.stereotype.Service
@@ -95,6 +97,8 @@ class DailyBalanceProjectionService(
     private val clock: Clock,
     private val auditService: AuditService,
     private val controls: AccountingControls,
+    private val rebuilds: DailyBalanceRebuildLog,
+    private val accounts: GlAccountStore,
 ) : AccountingDayRollover {
     /**
      * Settles the projection for the journals [organisationId] recorded on [businessDate].
@@ -205,7 +209,23 @@ class DailyBalanceProjectionService(
      * The command's reason is mandatory. A blank one is refused with
      * [PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED] and recorded as a `DENIED` audit
      * row, after the permission check (so a stranger learns nothing about the rule) and before the
-     * tenant's build lock is taken or anything is read or written.
+     * tenant's build lock is taken or anything is read or written. A reason longer than
+     * [MAX_REASON_LENGTH] characters (code points, as the column's `char_length` counts) is refused
+     * with [PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG] at the same point, unaudited,
+     * as a reversal's is: it is a malformed request, not a missing justification.
+     *
+     * The target is checked next, still before the lock and before anything is read or written:
+     * an account the tenant does not have is refused with [PostingErrorCodes.GL_ACCOUNT_NOT_FOUND],
+     * and a named branch that is not one of the tenant's with
+     * [PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION]. Both lookups are tenant-filtered, so another
+     * tenant's id reads exactly as an unknown one. Neither refusal is audited and neither writes an
+     * evidence row: a malformed target is a bad request, not a missing control, and without the
+     * check it would end in a foreign-key violation on the evidence row instead (#387). A
+     * branch-less rebuild (a null branch) covers every series of the account and is not checked.
+     *
+     * An accepted rebuild appends its evidence to `gl_account_daily_balance_rebuild` in the same
+     * transaction (#387): who, why, over which account, branch and date, and what it rebuilt. The
+     * reason's text lives there and only there; [DailyBalanceRebuildHistoryService] reads it back.
      */
     @Transactional
     fun rebuild(command: RebuildDailyBalancesCommand): Int {
@@ -216,6 +236,7 @@ class DailyBalanceProjectionService(
             AccountingPermissions.RECONCILIATION_RUN,
         )
         requireReason(command)
+        requireTarget(command)
         lock.lockForBuild(command.organisationId)
         val currency = requireFunctionalCurrency(command.organisationId)
         val series =
@@ -233,8 +254,20 @@ class DailyBalanceProjectionService(
         series.forEach { rebuildSeries(AffectedSeries(it, command.fromDate), stamp) }
         // The operator's reason is free text, and the audit row is read by every audit.view holder
         // and kept for seven years, so the row carries its length and not its text (#366). The
-        // projection is derived and keeps no operator note, so the reason is not persisted anywhere
-        // else: it stays mandatory, and the operator's change record carries what it said.
+        // text goes to the rebuild's own evidence row, read under reconciliation.view (#387).
+        rebuilds.record(
+            DailyBalanceRebuild(
+                organisationId = command.organisationId,
+                accountId = command.accountId,
+                branchId = command.branchId,
+                fromDate = command.fromDate,
+                reason = command.reason,
+                seriesRebuilt = series.size,
+                builtForBusinessDate = stamp,
+                actorId = command.actorId,
+                rebuiltAt = clock.instant(),
+            ),
+        )
         auditService.record(
             AccountingAuditCommands.success(
                 actorId = command.actorId,
@@ -270,6 +303,35 @@ class DailyBalanceProjectionService(
             InvalidOperationException(
                 code = PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED,
                 safeDetail = "A daily-balance rebuild requires a reason.",
+            )
+        }
+        if (command.reason.codePointCount(0, command.reason.length) > MAX_REASON_LENGTH) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG,
+                safeDetail =
+                    "A daily-balance rebuild reason is at most $MAX_REASON_LENGTH characters.",
+            )
+        }
+    }
+
+    /**
+     * Refuses a rebuild whose account or branch is not the tenant's, before anything is locked.
+     *
+     * Both reads are tenant-filtered, so an id that exists in another tenant is refused exactly as
+     * an unknown one, and the codes are the ones the ledger reports use for the same mistake.
+     */
+    private fun requireTarget(command: RebuildDailyBalancesCommand) {
+        if (accounts.findById(command.organisationId, command.accountId) == null) {
+            throw ResourceNotFoundException(
+                code = PostingErrorCodes.GL_ACCOUNT_NOT_FOUND,
+                safeDetail = "No such account exists for this organisation.",
+            )
+        }
+        val branchId = command.branchId ?: return
+        if (!tenants.branchBelongsTo(command.organisationId, branchId)) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION,
+                safeDetail = "The branch does not belong to this organisation.",
             )
         }
     }
@@ -498,6 +560,9 @@ class DailyBalanceProjectionService(
 
     private companion object {
         const val RESOURCE_TYPE = "GL_ACCOUNT_DAILY_BALANCE"
+
+        /** What `chk_gl_account_daily_balance_rebuild_reason` stores (`V43`). */
+        const val MAX_REASON_LENGTH = 500
     }
 
     private fun requireBoundedRange(
@@ -529,8 +594,9 @@ class DailyBalanceProjectionService(
  * the question an auditor asks afterwards is never *"was this person allowed to"* — the permission
  * check settles that — but *"why did they"*, and a field that may be omitted is one that is
  * omitted. The text itself is not stored on the audit row (#366): it is free text, `audit.view`
- * holders read it with no accounting permission and the row is kept for seven years, so the
- * operator's change record carries it.
+ * holders read it with no accounting permission and the row is kept for seven years. It is kept on
+ * the rebuild's evidence row instead (`gl_account_daily_balance_rebuild`, #387), at most 500
+ * characters, read under `reconciliation.view`.
  */
 data class RebuildDailyBalancesCommand(
     val organisationId: UUID,

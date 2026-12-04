@@ -1,9 +1,11 @@
 package com.finaxis.platform.accounting.application
 
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.persistence.SystemActor
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -22,6 +24,15 @@ import java.util.UUID
  * - the metadata is [facts], and a key outside [ALLOWED_FACT_KEYS] is refused with an
  *   [IllegalArgumentException]. Keys are code constants and never data, so this fails the first
  *   test that exercises the writer, never a customer's request;
+ * - each key's **value** must fit the key's [FactShape] in [FACT_SHAPES] (#386): an identifier, an
+ *   enumeration name, an ISO date, a bounded count or a length. A key alone proves nothing about
+ *   what it carries, and a sentence in `refusalCode` or a narrative in `sourceReference` would
+ *   otherwise pass. A misfit is an [IllegalArgumentException] naming the key and its shape, never
+ *   the value, since the value is what must not be echoed;
+ * - the action must be one [AccountingAuditActions.ALL] registers, the set the free-text scan
+ *   derives its families from, so no action escapes the scan (#386);
+ * - nothing here, nor anywhere else in accounting, copies a finished [AuditCommand]
+ *   (`AccountingAuditFreeTextRuleTests`): a `copy` could put back the fields this class omits;
  * - typed text is represented by its length only, through [lengthOf]: a `CRITICAL` row with no
  *   reason is still visible as one, and the text stays on the aggregate that owns it (the draft,
  *   the transition log, the period's `status_reason`, the reconciliation run), where accounting
@@ -149,50 +160,60 @@ object AccountingAuditCommands {
     const val VERSION_NUMBER = "versionNumber"
 
     /**
-     * Every metadata key an accounting audit row may carry: identifiers, enumerations, dates,
-     * counts and lengths. See the table in `docs/architecture/audit-logging.md`.
+     * The shape of every metadata value an accounting audit row may carry, by key (#386): the one
+     * place the classification in `docs/architecture/audit-logging.md` is enforced. Widening it,
+     * by a new key or a looser shape, is a reviewed change to this map, its pinning test and that
+     * table.
      */
-    val ALLOWED_FACT_KEYS: Set<String> =
-        setOf(
-            ACCOUNT_CODE,
-            ACCOUNT_ID,
-            AMENDED_FROM_ROW_VERSION,
-            AS_OF_DATE,
-            BUILT_FOR_BUSINESS_DATE,
-            BUSINESS_DATE,
-            CHANGED_FIELDS,
-            EFFECTIVE_FROM,
-            ENTRY_NUMBER,
-            EXTERNAL_REFERENCE_LENGTH,
-            FROM,
-            FROM_DATE,
-            JOURNAL_ENTRY_ID,
-            LINE_COUNT,
-            NAME_LENGTH,
-            NARRATIVE_LENGTH,
-            PARENT_ACCOUNT_ID,
-            PERIOD_END_OVERRIDDEN,
-            PERMISSION_CODE,
-            POSTING_DATE,
-            POSTING_RULE_ID,
-            REASON_LENGTH,
-            REFUSAL_CODE,
-            REVERSAL_ENTRY_NUMBER,
-            REVERSAL_JOURNAL_ENTRY_ID,
-            SERIES_REBUILT,
-            SOURCE_MODULE,
-            SOURCE_REFERENCE,
-            STATUS,
-            TO,
-            TOLERANCE_SOURCE,
-            VERSION_NUMBER,
+    val FACT_SHAPES: Map<String, FactShape> =
+        mapOf(
+            ACCOUNT_CODE to FactShape.ACCOUNT_CODE,
+            ACCOUNT_ID to FactShape.UUID,
+            AMENDED_FROM_ROW_VERSION to FactShape.COUNT,
+            AS_OF_DATE to FactShape.ISO_DATE,
+            BUILT_FOR_BUSINESS_DATE to FactShape.ISO_DATE,
+            BUSINESS_DATE to FactShape.ISO_DATE,
+            CHANGED_FIELDS to FactShape.ENUMERATION_NAMES,
+            EFFECTIVE_FROM to FactShape.ISO_DATE,
+            ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
+            EXTERNAL_REFERENCE_LENGTH to FactShape.LENGTH,
+            FROM to FactShape.ENUMERATION_NAME,
+            FROM_DATE to FactShape.ISO_DATE,
+            JOURNAL_ENTRY_ID to FactShape.UUID,
+            LINE_COUNT to FactShape.COUNT,
+            NAME_LENGTH to FactShape.LENGTH,
+            NARRATIVE_LENGTH to FactShape.LENGTH,
+            PARENT_ACCOUNT_ID to FactShape.UUID,
+            PERIOD_END_OVERRIDDEN to FactShape.FLAG,
+            PERMISSION_CODE to FactShape.CODE,
+            POSTING_DATE to FactShape.ISO_DATE,
+            POSTING_RULE_ID to FactShape.UUID,
+            REASON_LENGTH to FactShape.LENGTH,
+            REFUSAL_CODE to FactShape.CODE,
+            REVERSAL_ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
+            REVERSAL_JOURNAL_ENTRY_ID to FactShape.UUID,
+            SERIES_REBUILT to FactShape.COUNT,
+            SOURCE_MODULE to FactShape.SOURCE_MODULE,
+            SOURCE_REFERENCE to FactShape.SOURCE_REFERENCE,
+            STATUS to FactShape.ENUMERATION_NAME,
+            TO to FactShape.ENUMERATION_NAME,
+            TOLERANCE_SOURCE to FactShape.ENUMERATION_NAME,
+            VERSION_NUMBER to FactShape.COUNT,
         )
+
+    /**
+     * Every metadata key an accounting audit row may carry: identifiers, enumerations, dates,
+     * counts and lengths, the keys of [FACT_SHAPES]. See the table in
+     * `docs/architecture/audit-logging.md`.
+     */
+    val ALLOWED_FACT_KEYS: Set<String> = FACT_SHAPES.keys
 
     /**
      * A successful, user-attributed accounting event about [resourceId].
      *
      * [branchId] is the branch the event is about, never the caller's selected branch (ADR 0031).
-     * [facts] holds only [ALLOWED_FACT_KEYS]; any other key is an [IllegalArgumentException].
+     * [facts] holds only [ALLOWED_FACT_KEYS], each value of its key's [FactShape], and [action] is
+     * one [AccountingAuditActions.ALL] registers; anything else is an [IllegalArgumentException].
      * The command carries no `reason`, no before or after summary and no subject user.
      *
      * `LongParameterList` is suppressed deliberately: the eight parameters are the eight
@@ -210,25 +231,19 @@ object AccountingAuditCommands {
         severity: AuditSeverity,
         branchId: UUID? = null,
         facts: Map<String, Any?> = emptyMap(),
-    ): AuditCommand {
-        val refused = facts.keys - ALLOWED_FACT_KEYS
-        require(refused.isEmpty()) {
-            "Accounting audit rows hold identifiers, enumerations, dates, counts and lengths " +
-                "only (#366); $refused is not on the allow-list in AccountingAuditCommands."
-        }
-        return AuditCommand(
+    ): AuditCommand =
+        build(
             actorType = ACTOR_TYPE_USER,
-            actorId = actorId.toString(),
-            tenantId = organisationId.toString(),
-            branchId = branchId?.toString(),
+            actorId = actorId,
+            organisationId = organisationId,
             action = action,
             resourceType = resourceType,
-            resourceId = resourceId.toString(),
+            resourceId = resourceId,
             outcome = AuditOutcome.SUCCESS,
             severity = severity,
-            metadata = facts,
+            branchId = branchId,
+            facts = facts,
         )
-    }
 
     /**
      * A successful accounting event the platform itself caused, with no person behind it: a
@@ -249,16 +264,18 @@ object AccountingAuditCommands {
         branchId: UUID? = null,
         facts: Map<String, Any?> = emptyMap(),
     ): AuditCommand =
-        success(
+        build(
+            actorType = ACTOR_TYPE_SYSTEM,
             actorId = SystemActor.ID,
             organisationId = organisationId,
             action = action,
             resourceType = resourceType,
             resourceId = resourceId,
+            outcome = AuditOutcome.SUCCESS,
             severity = severity,
             branchId = branchId,
             facts = facts,
-        ).copy(actorType = ACTOR_TYPE_SYSTEM)
+        )
 
     /**
      * A **refused** attempt at a controlled accounting act (#364): a self-approval, a break-glass
@@ -267,15 +284,14 @@ object AccountingAuditCommands {
      * system-actor attempt is recorded as `SYSTEM`). [action] is the attempted act's own audit
      * action, so a search for one finds its refusals beside its successes; [refusalCode] is the
      * stable error code the caller received, never its detail sentence; [permissionCode] is the
-     * catalogue code a permission refusal lacked. Everything else is as for [success], including
-     * that [facts] holds only [ALLOWED_FACT_KEYS].
+     * catalogue code a permission refusal lacked; [resourceId] is null only when the refused act
+     * would have created the record, so none exists yet (a draft refused for a blank title, #389).
+     * Everything else is as for [success], including that the codes must fit [FactShape.CODE].
      *
      * `LongParameterList` is suppressed for the reason [success] gives: the parameters are the
      * independent facts of one refused attempt (who, which tenant and branch, which act on which
-     * record, which code refused it and which permission it lacked), passed by name at the two call
-     * sites, `AccountingControls` and `PostingPeriodResolver` (the prior-period break-glass
-     * refusal, which has no `ControlAttempt`); a holder type would only move the same list one
-     * level out.
+     * record, which code refused it and which permission it lacked), passed by name at its one
+     * call site, `AccountingControls`; a holder type would only move the same list one level out.
      */
     @Suppress("LongParameterList")
     fun denied(
@@ -283,33 +299,33 @@ object AccountingAuditCommands {
         organisationId: UUID,
         action: String,
         resourceType: String,
-        resourceId: UUID,
+        resourceId: UUID?,
         refusalCode: String,
         permissionCode: String? = null,
         branchId: UUID? = null,
-    ): AuditCommand {
-        val actorType =
-            if (SystemActor.isSystemActor(
-                    actorId,
-                )
-            ) {
-                ACTOR_TYPE_SYSTEM
-            } else {
-                ACTOR_TYPE_USER
-            }
-        return success(
+    ): AuditCommand =
+        build(
+            actorType =
+                if (SystemActor.isSystemActor(
+                        actorId,
+                    )
+                ) {
+                    ACTOR_TYPE_SYSTEM
+                } else {
+                    ACTOR_TYPE_USER
+                },
             actorId = actorId,
             organisationId = organisationId,
             action = action,
             resourceType = resourceType,
             resourceId = resourceId,
+            outcome = AuditOutcome.DENIED,
             severity = AuditSeverity.HIGH,
             branchId = branchId,
             facts =
                 mapOf(REFUSAL_CODE to refusalCode) +
                     (permissionCode?.let { mapOf(PERMISSION_CODE to it) } ?: emptyMap()),
-        ).copy(actorType = actorType, outcome = AuditOutcome.DENIED)
-    }
+        )
 
     /**
      * The fact that typed text of the given length exists, under [key] (one of the `...Length`
@@ -325,6 +341,189 @@ object AccountingAuditCommands {
     /** [lengthOf] for a typed reason. */
     fun reasonLength(reason: String?): Map<String, Any?> = lengthOf(REASON_LENGTH, reason)
 
+    /**
+     * The one constructor call: every public builder ends here, so the action and every fact are
+     * checked in one place and no builder needs to `copy` a finished command.
+     */
+    @Suppress("LongParameterList")
+    private fun build(
+        actorType: String,
+        actorId: UUID,
+        organisationId: UUID,
+        action: String,
+        resourceType: String,
+        resourceId: UUID?,
+        outcome: AuditOutcome,
+        severity: AuditSeverity,
+        branchId: UUID?,
+        facts: Map<String, Any?>,
+    ): AuditCommand {
+        require(action in AccountingAuditActions.ALL) {
+            "Accounting audit action '$action' is not registered in AccountingAuditActions.ALL, " +
+                "which the free-text scan derives its families from (#386)."
+        }
+        requireShapedFacts(facts)
+        return AuditCommand(
+            actorType = actorType,
+            actorId = actorId.toString(),
+            tenantId = organisationId.toString(),
+            branchId = branchId?.toString(),
+            action = action,
+            resourceType = resourceType,
+            resourceId = resourceId?.toString(),
+            outcome = outcome,
+            severity = severity,
+            metadata = facts,
+        )
+    }
+
+    private fun requireShapedFacts(facts: Map<String, Any?>) {
+        val refused = facts.keys - ALLOWED_FACT_KEYS
+        require(refused.isEmpty()) {
+            "Accounting audit rows hold identifiers, enumerations, dates, counts and lengths " +
+                "only (#366); $refused is not on the allow-list in AccountingAuditCommands."
+        }
+        facts.forEach { (key, value) ->
+            val shape = FACT_SHAPES.getValue(key)
+            // The message names the key and the shape and never the value: the value is the
+            // very thing that may be free text, and an exception message reaches logs.
+            require(value == null || shape.fits(value)) {
+                "Accounting audit fact '$key' must be ${shape.description}; the value given " +
+                    "does not fit (#386)."
+            }
+        }
+    }
+
+    /**
+     * What a metadata value may look like (#386). Each is either an **identifier** (a UUID or a
+     * bounded, whitespace-free code), an **enumeration** (constant names, or a flag), an
+     * **ISO date**, a **count** or a **length**: never a value that can hold a sentence. A null
+     * value fits every shape, since it carries nothing.
+     */
+    enum class FactShape(
+        /** How the shape reads in a refusal message. */
+        val description: String,
+    ) {
+        /** An identifier: a UUID, as text or as a [java.util.UUID]. */
+        UUID("a UUID") {
+            override fun fits(value: Any): Boolean =
+                value is java.util.UUID || (value is String && CANONICAL_UUID.matches(value))
+        },
+
+        /**
+         * An identifier: a chart code, `chk_gl_account_code`'s pattern. It proves the value is 1-32
+         * characters of `A-Z a-z 0-9 . _ -` with no space; it does NOT prove the code is free of
+         * words. A code is tenant configuration chosen by an administrator, so `RENT.PAYABLE` is
+         * admitted; a code is never a place for a narrative.
+         */
+        ACCOUNT_CODE("an account code (1-32 of A-Z a-z 0-9 . _ -)") {
+            override fun fits(value: Any): Boolean =
+                value is String && ACCOUNT_CODE_PATTERN.matches(value)
+        },
+
+        /** An identifier: the gapless journal number, a positive whole number as text. */
+        JOURNAL_NUMBER("a journal number (a positive whole number)") {
+            override fun fits(value: Any): Boolean =
+                value is String && JOURNAL_NUMBER_PATTERN.matches(value)
+        },
+
+        /** An identifier: a stable error or permission code, lower-case words joined by dots. */
+        CODE("a code (lower-case words of a-z 0-9 _ joined by dots, at most 100 characters)") {
+            override fun fits(value: Any): Boolean =
+                value is String && value.length <= MAXIMUM_CODE && CODE_PATTERN.matches(value)
+        },
+
+        /** An identifier: a posting's source module, `chk_posting_request_source_module`'s. */
+        SOURCE_MODULE("a source module (a-z then up to 63 of a-z 0-9 _)") {
+            override fun fits(value: Any): Boolean =
+                value is String && SOURCE_MODULE_PATTERN.matches(value)
+        },
+
+        /**
+         * An identifier: a posting's idempotency key, caller-supplied and opaque, bounded as
+         * `chk_posting_request_source_reference` bounds it: 1-200 characters (code points), not
+         * blank, and with no ISO control character and no format (`Cf`) character, so no zero-width
+         * character can hide text. Ordinary spaces are allowed, because the posting contract
+         * admits them (`INV 2026/001`). It is bounded by the column and is NOT proven to be free of
+         * words: a product module must never put a narrative in its idempotency key.
+         */
+        SOURCE_REFERENCE("a source reference (1-200 characters, no control or format character)") {
+            override fun fits(value: Any): Boolean =
+                value is String &&
+                    value.isNotBlank() &&
+                    value.codePointCount(0, value.length) in 1..MAXIMUM_SOURCE_REFERENCE &&
+                    value.codePoints().noneMatch {
+                        Character.isISOControl(it) || Character.getType(it) == FORMAT_TYPE
+                    }
+        },
+
+        /** An enumeration: one constant's name, upper case. */
+        ENUMERATION_NAME("an enumeration name (A-Z then up to 63 of A-Z 0-9 _)") {
+            override fun fits(value: Any): Boolean = value is String && ENUMERATION.matches(value)
+        },
+
+        /** An enumeration: a list of constant names from a closed vocabulary. */
+        ENUMERATION_NAMES("a list of enumeration names") {
+            override fun fits(value: Any): Boolean =
+                value is List<*> &&
+                    value.size <= MAXIMUM_NAMES &&
+                    value.all { it is String && ENUMERATION.matches(it) }
+        },
+
+        /** An enumeration of two values: a flag. */
+        FLAG("a flag (true or false)") {
+            override fun fits(value: Any): Boolean = value is Boolean
+        },
+
+        /** An ISO-8601 calendar date as `LocalDate.toString` writes it (`2026-08-31`). */
+        ISO_DATE("an ISO date (yyyy-MM-dd)") {
+            override fun fits(value: Any): Boolean =
+                value is String &&
+                    ISO_DATE_PATTERN.matches(value) &&
+                    runCatching { LocalDate.parse(value) }.isSuccess
+        },
+
+        /**
+         * A count: a whole number from zero to [Int.MAX_VALUE] as a number, or a string of 1-18
+         * decimal digits, the form `seriesRebuilt` has always been stored in. A digit string
+         * cannot carry words.
+         */
+        COUNT("a count (a whole number from 0, or 1-18 decimal digits)") {
+            override fun fits(value: Any): Boolean =
+                isBoundedWholeNumber(value) || (value is String && DIGITS.matches(value))
+        },
+
+        /** The length of typed text in characters: as [COUNT], under its own name. */
+        LENGTH("a length (a whole number from 0)") {
+            override fun fits(value: Any): Boolean = isBoundedWholeNumber(value)
+        },
+        ;
+
+        /** Whether [value], which is not null, fits this shape. */
+        abstract fun fits(value: Any): Boolean
+    }
+
+    private fun isBoundedWholeNumber(value: Any): Boolean =
+        when (value) {
+            is Int -> value >= 0
+            is Long -> value in 0..Int.MAX_VALUE.toLong()
+            is Short -> value >= 0
+            else -> false
+        }
+
     private const val ACTOR_TYPE_USER = "USER"
     private const val ACTOR_TYPE_SYSTEM = "SYSTEM"
+    private const val MAXIMUM_CODE = 100
+    private const val MAXIMUM_SOURCE_REFERENCE = 200
+    private const val MAXIMUM_NAMES = 64
+    private val CANONICAL_UUID =
+        Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    private val ACCOUNT_CODE_PATTERN = Regex("^[A-Za-z0-9._-]{1,32}$")
+    private val JOURNAL_NUMBER_PATTERN = Regex("^[1-9][0-9]{0,18}$")
+    private val CODE_PATTERN = Regex("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$")
+    private val SOURCE_MODULE_PATTERN = Regex("^[a-z][a-z0-9_]{0,63}$")
+    private val DIGITS = Regex("^[0-9]{1,18}$")
+    private val FORMAT_TYPE = Character.FORMAT.toInt()
+    private val ENUMERATION = Regex("^[A-Z][A-Z0-9_]{0,63}$")
+    private val ISO_DATE_PATTERN = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 }

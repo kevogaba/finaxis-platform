@@ -109,7 +109,10 @@ class GlAccountLifecycleService(
         )
     }
 
-    /** Rejects a submitted account back to `DRAFT`, with a mandatory reason. */
+    /**
+     * Rejects a submitted account back to `DRAFT`, with a mandatory reason; a missing one is
+     * recorded `DENIED` (#389).
+     */
     @Transactional
     fun reject(command: GlAccountTransitionCommand): GlAccount {
         controls.reconcile(command.actorId, command.organisationId)
@@ -122,7 +125,11 @@ class GlAccountLifecycleService(
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_APPROVE,
         )
-        requireReason(command)
+        controls.requireReason(
+            attempt(command, AccountingAuditActions.GL_ACCOUNT_REJECT),
+            command.reason,
+            ::reasonRequired,
+        )
         return move(command, GlAccountTransition.REJECT, permissionAlreadyChecked = true)
     }
 
@@ -336,12 +343,6 @@ class GlAccountLifecycleService(
         resourceId = command.accountId,
     )
 
-    private fun requireReason(command: GlAccountTransitionCommand) {
-        if (command.reason.isNullOrBlank()) {
-            throw reasonRequired()
-        }
-    }
-
     private fun reasonRequired() =
         InvalidOperationException(
             code = REASON_REQUIRED,
@@ -385,18 +386,6 @@ class GlAccountLifecycleService(
         const val TRANSITION_NOT_ALLOWED = "accounting.gl_account_transition_not_allowed"
         const val CONCURRENT_CHANGE = "accounting.gl_account_concurrent_change"
 
-        /**
-         * The audit action a rejection records.
-         *
-         * Not a permission code: rejection is authorised by `gl_account.approve`, because the
-         * checker who can approve is exactly who can refuse. It still needs an action of its own.
-         * An earlier revision recorded a rejection as `gl_account.update`, and the audit query API
-         * filters on an exact action, so a rejection was unsearchable and indistinguishable from an
-         * ordinary amendment — while the only thing in its metadata that hinted otherwise was the
-         * resulting status.
-         */
-        const val REJECT_ACTION = "gl_account.reject"
-
         /** Which act the different-actor rule is protecting, phrased for the caller. */
         val MAKER_DETAIL =
             mapOf(
@@ -410,20 +399,20 @@ class GlAccountLifecycleService(
         /**
          * The audit action each transition records, and the severity it carries.
          *
-         * `APPROVE` and `DEACTIVATE` come from [AccountingAuditActions], which is the registry of
-         * **high-risk** actions the audit-coverage ratchet tracks; these two are what it was
-         * waiting on. `SUBMIT` and `REJECT` are not high-risk operations — a submission changes
-         * nothing a report can see and a rejection returns an account to `DRAFT` — so they take
-         * their names from the permission codes instead and are recorded at `MEDIUM`. Putting
-         * them in the high-risk registry would say something about them that is not true.
+         * `APPROVE` and `DEACTIVATE` are **high-risk** actions the audit-coverage ratchet tracks.
+         * `SUBMIT` and `REJECT` are not — a submission changes nothing a report can see and a
+         * rejection returns an account to `DRAFT` — so they are recorded at `MEDIUM` and sit among
+         * the registry's routine actions (#386). `gl_account.reject` is not a permission code:
+         * rejection is authorised by `gl_account.approve`, and needs an action of its own.
          */
         val AUDIT_ACTIONS =
             mapOf(
                 GlAccountTransition.SUBMIT to
-                    (AccountingPermissions.GL_ACCOUNT_SUBMIT to AuditSeverity.MEDIUM),
+                    (AccountingAuditActions.GL_ACCOUNT_SUBMIT to AuditSeverity.MEDIUM),
                 GlAccountTransition.APPROVE to
                     (AccountingAuditActions.GL_ACCOUNT_APPROVE to AuditSeverity.HIGH),
-                GlAccountTransition.REJECT to (REJECT_ACTION to AuditSeverity.MEDIUM),
+                GlAccountTransition.REJECT to
+                    (AccountingAuditActions.GL_ACCOUNT_REJECT to AuditSeverity.MEDIUM),
                 GlAccountTransition.DEACTIVATE to
                     (AccountingAuditActions.GL_ACCOUNT_DEACTIVATE to AuditSeverity.HIGH),
             )

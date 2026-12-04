@@ -350,6 +350,19 @@ class ManualJournalApprovalServiceTests : ManualJournalServiceTestFixture() {
         }
         assertTrue(journals.accesses.isEmpty())
         assertTrue(journals.statusMoves.isEmpty())
+        // #389: each refusal is one independent DENIED row with the code and no text.
+        assertEquals(3, auditEvents.size)
+        auditEvents.forEach { denied ->
+            assertEquals(AuditOutcome.DENIED, denied.outcome)
+            assertEquals(AccountingAuditActions.JOURNAL_REJECT, denied.action)
+            assertEquals(journal.id.toString(), denied.resourceId)
+            assertEquals(CHECKER.toString(), denied.actorId)
+            assertEquals(
+                mapOf("refusalCode" to PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED),
+                denied.metadata,
+            )
+            assertNull(denied.reason)
+        }
     }
 
     @Test

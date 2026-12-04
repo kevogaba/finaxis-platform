@@ -25,12 +25,14 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
+import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.common.transitions.TransitionLog
 import com.finaxis.platform.common.transitions.TransitionLogRepository
+import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -275,6 +277,109 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
         assertNull(audited.reason)
         assertEquals("MEMO-9".length, audited.metadata["externalReferenceLength"])
         assertTrue(!audited.toString().contains("MEMO-9"), "the reference is audited: $audited")
+
+        // #387: what the amendment replaced is kept, header and lines, before they are overwritten.
+        val revision = journals.revisions.single()
+        assertEquals(1, revision.revisionNumber)
+        assertEquals(2L, revision.replacedRowVersion)
+        assertEquals(journal.title, revision.title)
+        assertEquals(journal.narrative, revision.narrative)
+        assertEquals(balancedLines(), revision.lines, "the replaced lines, not the new ones")
+        assertEquals(MAKER, revision.amendedBy)
+        val kinds = journals.accesses.map { it.kind }
+        assertTrue(
+            kinds.indexOf(ManualJournalAccessKind.RECORD_REVISION) <
+                kinds.indexOf(ManualJournalAccessKind.REPLACE_LINES),
+            "the revision is recorded before the lines are replaced: $kinds",
+        )
+    }
+
+    @Test
+    fun `a refused amendment records no revision`() {
+        val journal = seed(rowVersion = 4)
+
+        assertFailsWith<ConflictException> {
+            service.amend(
+                AmendManualJournalCommand(actingAs(MAKER), journal.id, 3, content()),
+            )
+        }
+
+        assertTrue(journals.revisions.isEmpty())
+    }
+
+    @Test
+    fun `a draft with a blank title or narrative is refused and recorded DENIED`() {
+        // #389: the refusal used to leave no row at all, so a refused draft was invisible.
+        val blanks =
+            listOf(
+                content(title = " "),
+                content().copy(narrative = ""),
+                content(title = "\t").copy(narrative = "\n"),
+            )
+        blanks.forEach { blank ->
+            val refused =
+                assertFailsWith<InvalidOperationException> {
+                    service.create(CreateManualJournalCommand(actingAs(MAKER), blank))
+                }
+            assertEquals(PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED, refused.code)
+        }
+
+        assertTrue(journals.journals.isEmpty(), "nothing is drafted")
+        assertEquals(blanks.size, auditEvents.size, "one row per refused attempt")
+        auditEvents.forEach { denied ->
+            assertEquals(AuditOutcome.DENIED, denied.outcome)
+            assertEquals(AccountingAuditActions.JOURNAL_CREATE_MANUAL, denied.action)
+            assertEquals("MANUAL_JOURNAL", denied.resourceType)
+            assertNull(denied.resourceId, "no draft exists yet to name")
+            assertEquals(
+                mapOf("refusalCode" to PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED),
+                denied.metadata,
+            )
+            assertNull(denied.reason)
+        }
+    }
+
+    @Test
+    fun `a refused branch draft's DENIED row names the branch it was for`() {
+        // ADR 0031: a row's branch is the branch the event is about. A refused draft for a branch
+        // must be findable by that branch's audit search like the drafts that were accepted.
+        val branch = UUID.fromString("44444444-4444-4444-4444-444444444444")
+
+        val blank = content(title = " ", branchId = branch)
+
+        assertFailsWith<InvalidOperationException> {
+            service.create(CreateManualJournalCommand(actingAs(MAKER), blank))
+        }
+
+        assertEquals(branch.toString(), auditEvents.single().branchId)
+    }
+
+    @Test
+    fun `an amendment to a blank title or narrative is refused, recorded and changes nothing`() {
+        val journal = seed(rowVersion = 2)
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                service.amend(
+                    AmendManualJournalCommand(
+                        context = actingAs(MAKER),
+                        journalId = journal.id,
+                        expectedRowVersion = 2,
+                        content = content().copy(narrative = "   "),
+                    ),
+                )
+            }
+
+        assertEquals(PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED, refused.code)
+        assertTrue(journals.draftUpdates.isEmpty())
+        val denied = auditEvents.single()
+        assertEquals(AuditOutcome.DENIED, denied.outcome)
+        assertEquals(AccountingAuditActions.JOURNAL_AMEND_MANUAL, denied.action)
+        assertEquals(journal.id.toString(), denied.resourceId)
+        assertEquals(
+            mapOf("refusalCode" to PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED),
+            denied.metadata,
+        )
     }
 
     @Test
@@ -382,6 +487,69 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
         assertEquals(journal, detail.journal)
         assertEquals(balancedLines(), detail.lines)
         assertEquals(3, permissions.checkedCodes.count { it == AccountingPermissions.JOURNAL_VIEW })
+    }
+
+    // ---- revisions --------------------------------------------------------------------------
+
+    @Test
+    fun `reading revisions gates on the permission and the page before any row is read`() {
+        val journal = seed()
+        permissions.refuse(AccountingPermissions.JOURNAL_VIEW)
+
+        assertFailsWith<ForbiddenOperationException> {
+            service.revisions(ListManualJournalRevisionsQuery(ORGANISATION, journal.id, CHECKER))
+        }
+        assertTrue(journals.accesses.isEmpty())
+
+        permissions.allow(AccountingPermissions.JOURNAL_VIEW)
+        val tooLarge = PaginationProperties().maxPageSize + 1
+        listOf(-1 to null, 0 to 0, 0 to tooLarge).forEach { (page, size) ->
+            val invalid =
+                assertFailsWith<InvalidOperationException> {
+                    service.revisions(
+                        ListManualJournalRevisionsQuery(
+                            ORGANISATION,
+                            journal.id,
+                            CHECKER,
+                            page,
+                            size,
+                        ),
+                    )
+                }
+            assertEquals(PostingErrorCodes.HISTORY_PAGE_INVALID, invalid.code)
+        }
+        assertTrue(journals.accesses.isEmpty())
+        assertTrue(snapshotReads.isEmpty())
+    }
+
+    @Test
+    fun `revisions are read in order, paged, and a missing journal is not found`() {
+        val journal = seed(rowVersion = 0)
+        listOf("First", "Second", "Third").forEachIndexed { version, title ->
+            service.amend(
+                AmendManualJournalCommand(
+                    actingAs(MAKER),
+                    journal.id,
+                    version.toLong(),
+                    content(title = title),
+                ),
+            )
+        }
+
+        val page =
+            service.revisions(
+                ListManualJournalRevisionsQuery(ORGANISATION, journal.id, CHECKER, 1, 2),
+            )
+
+        assertEquals(3, page.totalItems)
+        assertEquals(listOf(3), page.items.map { it.revisionNumber })
+        assertEquals("Second", page.items.single().title, "revision 3 is what the third replaced")
+        assertEquals(1, snapshotReads.count { it.contains("revisions") })
+        val missing =
+            assertFailsWith<ResourceNotFoundException> {
+                service.revisions(ListManualJournalRevisionsQuery(ORGANISATION, uuidV7(), CHECKER))
+            }
+        assertEquals(PostingErrorCodes.MANUAL_JOURNAL_NOT_FOUND, missing.code)
     }
 
     @Test
@@ -552,6 +720,7 @@ abstract class ManualJournalServiceTestFixture {
     internal fun serviceOver(store: ManualJournalStore) =
         ManualJournalService(
             journals = store,
+            revisionStore = journals,
             accounts = accounts,
             makers = makers,
             engine = harness.engine,
@@ -561,6 +730,7 @@ abstract class ManualJournalServiceTestFixture {
             snapshots = snapshots,
             boundary = boundary,
             controls = AccountingControls(permissions, contextLookup, auditService),
+            pagination = PaginationProperties(),
         )
 
     /**

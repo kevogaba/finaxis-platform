@@ -168,6 +168,13 @@ Derived balances, added by issue #47:
 | --- | --- |
 | `glAccountDailyBalanceRows(org)` | Daily-balance projection rows — present so a test can assert the projection **does not move** inside a posting transaction, which is what keeps `INV-12` and the write-hotspot refusal honest |
 
+Operator evidence, added by issue #387:
+
+| Probe | Covers |
+| --- | --- |
+| `glAccountDailyBalanceRebuildRows(org)` | `gl_account_daily_balance_rebuild` rows, written in the rebuild's transaction beside the recomputed projection rows and the `daily_balance.rebuild` audit row (`DailyBalanceOperatorIntegrationTests`) |
+| `manualJournalRevisionRows(org)` | `manual_journal_revision` rows, written in the amendment's transaction beside the replaced lines and the `journal.amend_manual` audit row (`ManualJournalRevisionIntegrationTests`) |
+
 `openOrganisationSettingRows` exists for a specific reason: a settings update **closes** the
 previous time-effective row and inserts a replacement. Counting all rows for the key sees the
 INSERT rolling back but cannot see the UPDATE rolling back. Both halves need a probe.

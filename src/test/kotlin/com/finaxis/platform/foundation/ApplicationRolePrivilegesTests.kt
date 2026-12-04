@@ -316,6 +316,9 @@ class ApplicationRolePrivilegesTests(
                     "fiscal_period_transition_log" to APPEND_ONLY,
                     "posting_rule_version_transition_log" to APPEND_ONLY,
                     "manual_journal_transition_log" to APPEND_ONLY,
+                    // V43 (#387): operator evidence and replaced draft versions, never rewritten.
+                    "gl_account_daily_balance_rebuild" to APPEND_ONLY,
+                    "manual_journal_revision" to APPEND_ONLY,
                     "gl_account" to setOf("SELECT", "INSERT", "UPDATE"),
                     "audit_event" to setOf("SELECT", "INSERT", "DELETE"),
                     "flyway_schema_history" to setOf("SELECT"),
@@ -353,6 +356,8 @@ class ApplicationRolePrivilegesTests(
                 "fiscal_period_transition_log",
                 "posting_rule_version_transition_log",
                 "manual_journal_transition_log",
+                "gl_account_daily_balance_rebuild",
+                "manual_journal_revision",
                 "journal_entry",
                 "journal_line",
                 "audit_event",
