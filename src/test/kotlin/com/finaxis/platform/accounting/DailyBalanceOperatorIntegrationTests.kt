@@ -5,8 +5,10 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.accounting.application.balances.BalanceKey
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
+import com.finaxis.platform.accounting.application.balances.DailyBalanceRebuildHistoryService
 import com.finaxis.platform.accounting.application.balances.DailyBalanceStore
 import com.finaxis.platform.accounting.application.balances.DriftKind
+import com.finaxis.platform.accounting.application.balances.ListDailyBalanceRebuildsQuery
 import com.finaxis.platform.accounting.application.balances.ProveDailyBalancesQuery
 import com.finaxis.platform.accounting.application.balances.RebuildDailyBalancesCommand
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -14,19 +16,24 @@ import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.AccountingAuditScan
+import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
+import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.foundation.ViewCoupledGrants
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE_REBUILD
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
+import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
+import org.springframework.transaction.PlatformTransactionManager
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -55,8 +62,157 @@ class DailyBalanceOperatorIntegrationTests(
     private val dsl: DSLContext,
     private val projection: DailyBalanceProjectionService,
     private val store: DailyBalanceStore,
+    private val history: DailyBalanceRebuildHistoryService,
+    private val transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
+
+    @Test
+    fun `a rebuild's reason is read back by a viewer and never reaches audit_event`() {
+        val tenant = fixture.createTenant("projection-rebuild-evidence")
+        val day = LocalDate.of(2026, 8, 10)
+        val operator =
+            actorWith(tenant.organisationId, "evidence", AccountingPermissions.RECONCILIATION_RUN)
+        val viewer =
+            actorWith(tenant.organisationId, "viewer", AccountingPermissions.RECONCILIATION_VIEW)
+        postJournal(tenant, businessDate = day, postingDate = day, amount = "100.000000")
+        projection.settleDay(tenant.organisationId, day)
+        val first = "Drift proof DP-77 flagged Wanjiru Kamau's teller till, repairing"
+        val second = "Second pass after the branch confirmed the till count"
+
+        projection.rebuild(rebuildOf(tenant, day, operator, first))
+        projection.rebuild(rebuildOf(tenant, day, operator, second))
+
+        val page =
+            history.list(
+                ListDailyBalanceRebuildsQuery(
+                    organisationId = tenant.organisationId,
+                    accountId = tenant.debitAccountId,
+                    actorId = viewer,
+                    pageSize = 1,
+                ),
+            )
+        assertEquals(2, page.totalItems, "one evidence row per accepted rebuild")
+        val latest = page.items.single()
+        assertEquals(second, latest.reason, "newest first, and the reason is the operator's text")
+        assertEquals(operator, latest.actorId)
+        assertEquals(day, latest.fromDate)
+        assertEquals(1, latest.seriesRebuilt)
+        assertEquals(null, latest.branchId, "the rebuild covered every series of the account")
+        assertEquals(
+            listOf(first),
+            history
+                .list(
+                    ListDailyBalanceRebuildsQuery(
+                        tenant.organisationId,
+                        tenant.debitAccountId,
+                        viewer,
+                        page = 1,
+                        pageSize = 1,
+                    ),
+                ).items
+                .map { it.reason },
+        )
+        assertEquals(
+            2,
+            rebuildAuditMetadata(tenant.organisationId, "SUCCESS").size,
+            "each rebuild is still audited, by its length",
+        )
+        assertEquals(
+            listOf("\"1\"", "\"1\""),
+            storedSeriesRebuilt(tenant.organisationId),
+            "seriesRebuilt keeps the stored form it had before #386: a JSON string of digits",
+        )
+        AccountingAuditScan.assertCarriesNoFreeText(dsl, tenant.organisationId, first, second)
+    }
+
+    @Test
+    fun `rebuild evidence is refused without reconciliation view and read only in bounded pages`() {
+        val tenant = fixture.createTenant("projection-rebuild-evidence-gate")
+        val viewer =
+            actorWith(
+                tenant.organisationId,
+                "gate-viewer",
+                AccountingPermissions.RECONCILIATION_VIEW,
+            )
+        val stranger = actorWith(tenant.organisationId, "evidence-stranger", permissionCode = null)
+
+        assertFailsWith<ForbiddenOperationException> {
+            history.list(
+                ListDailyBalanceRebuildsQuery(
+                    tenant.organisationId,
+                    tenant.debitAccountId,
+                    stranger,
+                ),
+            )
+        }
+        assertFailsWith<InvalidOperationException> {
+            history.list(
+                ListDailyBalanceRebuildsQuery(
+                    tenant.organisationId,
+                    tenant.debitAccountId,
+                    viewer,
+                    page = -1,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `a rebuild's evidence, projection rows and audit row commit or roll back together`() {
+        val tenant = fixture.createTenant("projection-rebuild-atomic")
+        val day = LocalDate.of(2026, 8, 10)
+        val operator =
+            actorWith(tenant.organisationId, "atomic", AccountingPermissions.RECONCILIATION_RUN)
+        postJournal(tenant, businessDate = day, postingDate = day, amount = "100.000000")
+        projection.settleDay(tenant.organisationId, day)
+        corrupt(tenant.organisationId, tenant.debitAccountId)
+        val harness =
+            FinancialTransactionAtomicityFixture(
+                dsl,
+                transactionManager,
+                listOf(
+                    FoundationAtomicityProbes.glAccountDailyBalanceRebuildRows(
+                        tenant.organisationId,
+                    ),
+                    FoundationAtomicityProbes.glAccountDailyBalanceRows(tenant.organisationId),
+                    FoundationAtomicityProbes.auditEventRows(
+                        tenant.organisationId,
+                        AccountingAuditActions.DAILY_BALANCE_REBUILD,
+                        "SUCCESS",
+                    ),
+                ),
+            )
+
+        harness.assertRollsBackAtomically(IllegalStateException::class) {
+            projection.rebuild(rebuildOf(tenant, day, operator, "repair that fails afterwards"))
+            check(
+                dsl.fetchCount(
+                    GL_ACCOUNT_DAILY_BALANCE_REBUILD,
+                    GL_ACCOUNT_DAILY_BALANCE_REBUILD.ORGANISATION_ID.eq(tenant.organisationId),
+                ) == 1,
+            ) { "the evidence row is written inside the rebuild's transaction" }
+            error("a failure after the rebuild has written everything")
+        }
+        assertEquals(
+            1,
+            store.drift(tenant.organisationId, tenant.debitAccountId, day, day).size,
+            "the projection rows rolled back with the evidence: the series is still corrupt",
+        )
+
+        harness.assertVisibleOnlyAfterCommit(
+            mapOf(
+                "gl_account_daily_balance_rebuild" to 1L,
+                "audit_event[daily_balance.rebuild, SUCCESS]" to 1L,
+            ),
+        ) {
+            // The fixture commits on a thread of its own, which needs the request scope the
+            // permission cache lives in.
+            withRequestContext {
+                projection.rebuild(rebuildOf(tenant, day, operator, "repair that commits"))
+            }
+        }
+    }
 
     @Test
     fun `an operator rebuild repairs a corrupted series through the same code path`() {
@@ -131,6 +287,14 @@ class DailyBalanceOperatorIntegrationTests(
             "one DENIED row, written through the independent path, carrying only the code",
         )
         assertTrue(rebuildAuditMetadata(tenant.organisationId, "SUCCESS").isEmpty())
+        assertEquals(
+            0,
+            dsl.fetchCount(
+                GL_ACCOUNT_DAILY_BALANCE_REBUILD,
+                GL_ACCOUNT_DAILY_BALANCE_REBUILD.ORGANISATION_ID.eq(tenant.organisationId),
+            ),
+            "a refused rebuild leaves no evidence of a rebuild",
+        )
 
         val reason = "Operator repair after drift proof $label"
         assertEquals(1, projection.rebuild(rebuildOf(tenant, day, actor, reason)))
@@ -151,6 +315,17 @@ class DailyBalanceOperatorIntegrationTests(
         actorId = actorId,
         reason = reason,
     )
+
+    /** Each successful rebuild row's `seriesRebuilt` exactly as stored, as JSON text. */
+    private fun storedSeriesRebuilt(organisationId: UUID): List<String> =
+        dsl
+            .select(AUDIT_EVENT.METADATA_JSONB)
+            .from(AUDIT_EVENT)
+            .where(AUDIT_EVENT.ORGANISATION_ID.eq(organisationId))
+            .and(AUDIT_EVENT.ACTION.eq(AccountingAuditActions.DAILY_BALANCE_REBUILD))
+            .and(AUDIT_EVENT.OUTCOME.eq("SUCCESS"))
+            .fetch(AUDIT_EVENT.METADATA_JSONB)
+            .map { ObjectMapper().readTree(it!!.data()).get("seriesRebuilt").toString() }
 
     /** The metadata of the tenant's `daily_balance.rebuild` rows with [outcome]. */
     private fun rebuildAuditMetadata(

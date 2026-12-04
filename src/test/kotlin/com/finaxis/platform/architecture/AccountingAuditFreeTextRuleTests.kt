@@ -1,6 +1,8 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.architecture.fixtures.auditcopy.AuditCommandCopyFixture
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.importer.ClassFileImporter
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,7 +22,11 @@ import kotlin.test.assertTrue
  *   `reason = ...` around it, and
  * - the only `AuditService` methods accounting calls are `record` and `recordIndependently`, which
  *   take a finished command. The convenience writers (`recordSuccess`, `recordFailure`, and the
- *   rest) take `reason`, `before` and `after` directly.
+ *   rest) take `reason`, `before` and `after` directly, and
+ * - no accounting class, the factory included, calls `AuditCommand.copy` (#386): a copy of a
+ *   finished command can re-add the `reason`, `before` or `after` the factory has no parameter
+ *   for, which the first rule does not see because `copy` is a method call, not a constructor call
+ *   from the accounting class.
  *
  * Both are bytecode rules: a call is a call however the source spells it, so a named argument, a
  * default or a helper function cannot hide one. Each is paired with a check that it sees the calls
@@ -75,6 +81,38 @@ class AccountingAuditFreeTextRuleTests {
     }
 
     @Test
+    fun `no accounting class copies an audit command`() {
+        val offenders = copyCalls(accounting)
+
+        assertEquals(
+            emptyList(),
+            offenders,
+            "a copy of an AuditCommand can put back the reason, before or after that " +
+                "AccountingAuditCommands has no parameter for, and the row would keep it for " +
+                "seven years in front of every audit.view holder. Build the command with the " +
+                "factory and pass it on unchanged (#386): $offenders",
+        )
+    }
+
+    @Test
+    fun `the copy rule sees a copy that adds free text, and the copies outside accounting`() {
+        // Non-vacuity, both ways round. The fixture is the defect the rule exists for, outside the
+        // production import; AuditService's own convenience writers copy commands, so the detector
+        // must see them there too, or an empty accounting list proves nothing.
+        val fixture = ClassFileImporter().importClasses(AuditCommandCopyFixture::class.java)
+        assertTrue(
+            copyCalls(
+                fixture.toList(),
+            ).any { it.startsWith(AuditCommandCopyFixture::class.java.name) },
+            "the copy rule did not see the fixture's copy",
+        )
+        assertTrue(
+            copyCalls(ProductionClasses.all.toList()).any { it.startsWith(AUDIT_SERVICE) },
+            "the copy rule did not see AuditService's own copies",
+        )
+    }
+
+    @Test
     fun `the rules see the factory's constructor call and the services' record calls`() {
         // Non-vacuity. Were the factory renamed or moved, the first rule would flag every writer
         // and the second would still pass over code that no longer goes through it; were the
@@ -103,6 +141,16 @@ class AccountingAuditFreeTextRuleTests {
         )
     }
 
+    /** Every call to `AuditCommand.copy`, its default-argument bridge included, by caller. */
+    private fun copyCalls(classes: List<JavaClass>): List<String> =
+        classes
+            .flatMap { owner ->
+                owner.methodCallsFromSelf
+                    .filter { it.targetOwner.name == AUDIT_COMMAND }
+                    .filter { it.target.name == COPY || it.target.name == COPY_DEFAULT }
+                    .map { "${owner.name} line ${it.lineNumber}" }
+            }.sorted()
+
     private fun JavaClass.isFactory(): Boolean = name == FACTORY || name.startsWith("$FACTORY$")
 
     private companion object {
@@ -110,6 +158,9 @@ class AccountingAuditFreeTextRuleTests {
         const val FACTORY = "com.finaxis.platform.accounting.application.AccountingAuditCommands"
         const val AUDIT_COMMAND = "com.finaxis.platform.common.audit.AuditCommand"
         const val AUDIT_SERVICE = "com.finaxis.platform.common.audit.AuditService"
+
+        const val COPY = "copy"
+        const val COPY_DEFAULT = "copy${'$'}default"
 
         val FINISHED_COMMAND_METHODS = setOf("record", "recordIndependently")
 

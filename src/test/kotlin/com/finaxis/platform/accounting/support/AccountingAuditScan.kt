@@ -1,7 +1,9 @@
 package com.finaxis.platform.accounting.support
 
+import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -20,22 +22,20 @@ import kotlin.test.assertTrue
  * read side would and fails if any holds a `reason`, a before or after summary, or any of the
  * [freeText] strings a test fed into the operation it ran - in any column, not only the ones that
  * hold free text today. It also fails on a metadata key outside
- * [AccountingAuditCommands.ALLOWED_FACT_KEYS], which no writer can produce through the factory but
- * a row written some other way could carry.
+ * [AccountingAuditCommands.ALLOWED_FACT_KEYS], or on a value that does not fit its key's
+ * [AccountingAuditCommands.FactShape] (#386), which no writer can produce through the factory but a
+ * row written some other way could carry. The action families it reads are derived from
+ * `AccountingAuditActions`, so a new accounting action is scanned by default.
  */
 internal object AccountingAuditScan {
     private val MAPPER = ObjectMapper()
 
-    /** The action families `AccountingAuditActions` names. */
-    private val ACCOUNTING_ACTION_PREFIXES =
-        listOf(
-            "journal.",
-            "gl_account.",
-            "fiscal_period.",
-            "posting_rule.",
-            "reconciliation.",
-            "daily_balance.",
-        )
+    /**
+     * The action families the scan reads, derived from the registry (#386): a hand-kept list let a
+     * new family escape the scan, and `AccountingAuditCommands` refuses any action the registry
+     * does not hold, so every accounting row falls in one of these.
+     */
+    val ACCOUNTING_ACTION_PREFIXES: List<String> = AccountingAuditActions.FAMILIES.sorted()
 
     /** The tenant's accounting audit rows: each as its action and its whole row as JSON text. */
     fun rows(
@@ -62,12 +62,11 @@ internal object AccountingAuditScan {
                     action = record.value1()!!,
                     reason = record.value2(),
                     hasBeforeOrAfter = record.value3() != null || record.value4() != null,
-                    metadataKeys =
-                        MAPPER
-                            .readTree(record.value5()!!.data())
-                            .fieldNames()
-                            .asSequence()
-                            .toSet(),
+                    metadata =
+                        MAPPER.readValue(
+                            record.value5()!!.data(),
+                            object : TypeReference<Map<String, Any?>>() {},
+                        ),
                     wholeRow = record.value6()!!,
                 )
             }
@@ -94,6 +93,14 @@ internal object AccountingAuditScan {
                 "${row.action} carries metadata keys outside the allow-list: " +
                     "${row.metadataKeys - AccountingAuditCommands.ALLOWED_FACT_KEYS}",
             )
+            row.metadata.forEach { (key, value) ->
+                val shape = AccountingAuditCommands.FACT_SHAPES[key]
+                assertTrue(
+                    shape == null || value == null || shape.fits(value),
+                    "${row.action} stores a $key that is not ${shape?.description}: " +
+                        row.wholeRow,
+                )
+            }
             freeText.forEach { text ->
                 assertTrue(
                     !row.wholeRow.contains(text),
@@ -108,7 +115,11 @@ internal object AccountingAuditScan {
         val action: String,
         val reason: String?,
         val hasBeforeOrAfter: Boolean,
-        val metadataKeys: Set<String>,
+        val metadata: Map<String, Any?>,
         val wholeRow: String,
-    )
+    ) {
+        /** The metadata keys the row carries. */
+        val metadataKeys: Set<String>
+            get() = metadata.keys
+    }
 }

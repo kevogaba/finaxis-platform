@@ -1,0 +1,66 @@
+package com.finaxis.platform.accounting.support
+
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
+import org.junit.jupiter.api.Test
+import java.lang.reflect.Modifier
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The registry the free-text scan derives its families from is complete, and the families are the
+ * ones intended (#386).
+ *
+ * [AccountingAuditScan] used to keep its own list of action prefixes, so an action added under a
+ * new family was written to `audit_event` and never scanned. The prefixes are now derived from
+ * [AccountingAuditActions.ALL], and `AccountingAuditCommands` refuses an action outside it, so
+ * "every registered action falls in a scanned family" holds by construction and is not what these
+ * tests prove. What has teeth: the declared constants equal [AccountingAuditActions.ALL] (a
+ * constant added without its entry fails), and the derived family set is pinned (a new family, or
+ * a typo that widens or narrows the scan, fails until this list is changed on review).
+ */
+class AccountingAuditScanCoverageTests {
+    private val declared: Set<String> =
+        AccountingAuditActions::class.java.declaredFields
+            .filter { Modifier.isStatic(it.modifiers) && it.type == String::class.java }
+            .map { it.get(null) as String }
+            .toSet()
+
+    @Test
+    fun `the registry's set names every action constant it declares`() {
+        assertTrue(declared.size >= MINIMUM_ACTIONS, "the reflection found only $declared")
+        assertEquals(
+            emptySet(),
+            declared - AccountingAuditActions.ALL,
+            "these accounting audit actions are declared but not in AccountingAuditActions.ALL, " +
+                "so AccountingAuditCommands refuses them and the scan's families may miss them",
+        )
+        assertEquals(emptySet(), AccountingAuditActions.ALL - declared)
+    }
+
+    @Test
+    fun `every accounting audit action falls in a family the scan reads`() {
+        val unscanned =
+            declared.filterNot { action ->
+                AccountingAuditScan.ACCOUNTING_ACTION_PREFIXES.any { action.startsWith(it) }
+            }
+
+        assertEquals(emptyList(), unscanned, "accounting actions no scan prefix covers")
+        assertEquals(
+            setOf(
+                "daily_balance.",
+                "fiscal_period.",
+                "gl_account.",
+                "journal.",
+                "posting_rule.",
+                "reconciliation.",
+            ),
+            AccountingAuditScan.ACCOUNTING_ACTION_PREFIXES.toSet(),
+            "the derived families are the ones the scan read before #386, and no wider",
+        )
+    }
+
+    private companion object {
+        /** The registry held eighteen actions before #386 added the routine ones. */
+        const val MINIMUM_ACTIONS = 18
+    }
+}

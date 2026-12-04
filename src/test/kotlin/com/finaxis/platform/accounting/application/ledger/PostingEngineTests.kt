@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
@@ -30,6 +31,7 @@ import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRequestStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.CurrencyLockMode
+import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.accounting.support.PermissiveSnapshots
 import com.finaxis.platform.accounting.support.PostingLockJournal
 import com.finaxis.platform.accounting.support.RecordingFunctionalCurrencyLock
@@ -95,7 +97,11 @@ class PostingEngineTests {
             PostingPeriodResolver(
                 periods,
                 FakeBusinessDateLookup(),
-                PermissiveGuard(),
+                AccountingControls(
+                    PermissiveGuard(),
+                    NoAmbientContext,
+                    AuditService(NoAuditRepository(), clock),
+                ),
                 AuditService(NoAuditRepository(), clock),
                 clock,
             ),

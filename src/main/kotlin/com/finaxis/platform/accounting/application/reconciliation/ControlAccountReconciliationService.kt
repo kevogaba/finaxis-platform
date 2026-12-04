@@ -252,7 +252,7 @@ class ControlAccountReconciliationService(
             command.organisationId,
             AccountingPermissions.RECONCILIATION_RESOLVE,
         )
-        requireReason(command.reason)
+        requireReason(command)
         val run =
             runs.lock(command.organisationId, command.runId)
                 ?: throw ResourceNotFoundException(
@@ -296,9 +296,23 @@ class ControlAccountReconciliationService(
         return requireNotNull(runs.find(command.organisationId, run.id))
     }
 
-    private fun requireReason(reason: String) {
-        if (reason.isBlank()) {
-            throw InvalidOperationException(
+    /**
+     * Refuses a blank sign-off reason, recording the refusal as a `DENIED` row with its code and
+     * no text (#389). Checked before the run is read, so the row names the run the caller asked
+     * for and no branch.
+     */
+    private fun requireReason(command: ResolveReconciliationCommand) {
+        controls.requireReason(
+            ControlAttempt(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                action = AccountingAuditActions.RECONCILIATION_RESOLVE,
+                resourceType = RESOURCE_TYPE,
+                resourceId = command.runId,
+            ),
+            command.reason,
+        ) {
+            InvalidOperationException(
                 code = PostingErrorCodes.RECONCILIATION_REASON_REQUIRED,
                 safeDetail = "Resolving a reconciliation break requires a reason.",
             )

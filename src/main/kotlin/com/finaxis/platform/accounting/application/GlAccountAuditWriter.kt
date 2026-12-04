@@ -1,6 +1,6 @@
 package com.finaxis.platform.accounting.application
 
-import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountField
 import com.finaxis.platform.accounting.domain.GlAccountStatus
@@ -26,12 +26,12 @@ import java.util.UUID
  * ([GlAccountField]). The consequence is real and accepted: the row proves who renamed which
  * account and when, and not what it was called before, which is kept nowhere.
  *
- * The action names are the permission codes (`gl_account.create`, `gl_account.update`), as for
- * submit and reject: neither is in the high-risk registry, whose entries the audit-coverage ratchet
- * tracks. An amendment is nonetheless `HIGH` once the account has left `DRAFT`, because an
- * approved account's name and description are on every report (and a withdrawn account's
- * control classification is what a reconciliation proof is keyed on), and nobody approves a
- * change to them.
+ * The action names spell the permission codes (`gl_account.create`, `gl_account.update`), as for
+ * submit, and are registered among the routine actions of [AccountingAuditActions]: neither is a
+ * high-risk operation the audit-coverage ratchet tracks. An amendment is nonetheless `HIGH` once
+ * the account has left `DRAFT`, because an approved account's name and description are on every
+ * report (and a withdrawn account's control classification is what a reconciliation proof is
+ * keyed on), and nobody approves a change to them.
  */
 @Component
 class GlAccountAuditWriter(
@@ -43,7 +43,7 @@ class GlAccountAuditWriter(
         account: GlAccount,
     ) = record(
         actorId = actorId,
-        action = AccountingPermissions.GL_ACCOUNT_CREATE,
+        action = AccountingAuditActions.GL_ACCOUNT_CREATE,
         account = account,
         severity = AuditSeverity.MEDIUM,
         facts =
@@ -66,7 +66,7 @@ class GlAccountAuditWriter(
         val changed = before.changedFieldsTo(after)
         record(
             actorId = actorId,
-            action = AccountingPermissions.GL_ACCOUNT_UPDATE,
+            action = AccountingAuditActions.GL_ACCOUNT_UPDATE,
             account = after,
             severity =
                 if (before.status == GlAccountStatus.DRAFT) {

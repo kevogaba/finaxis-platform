@@ -2,14 +2,17 @@ package com.finaxis.platform.accounting.application.balances
 
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.support.FakeAccountingPermissionGuard
 import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditOutcome
@@ -17,6 +20,8 @@ import com.finaxis.platform.common.audit.AuditService
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
 import java.time.Clock
@@ -30,12 +35,13 @@ import kotlin.test.assertTrue
 /**
  * The reason an operator rebuild of the daily-balance projection must give.
  *
- * `daily_balance.rebuild` is a CRITICAL operator repair of derived state and keeps no operator
- * note, so its reason is recorded nowhere but the operator's own change record - the documents
- * (`docs/architecture/audit-logging.md`) say a blank one is refused, and the command's own KDoc
- * says it is required. These pin that: the refusal is a named application failure and a `DENIED`
- * audit row, raised before the tenant's build lock is taken and before any projection row is read
- * or written, and the row carries the refusal's code and no text.
+ * `daily_balance.rebuild` is a CRITICAL operator repair of derived state, and its reason is kept on
+ * the rebuild's evidence row (`gl_account_daily_balance_rebuild`, #387), never on the audit row.
+ * The documents (`docs/architecture/audit-logging.md`) say a blank one is refused, and the
+ * command's own KDoc says it is required and at most 500 characters. These pin that: the refusal
+ * is a named application failure and a `DENIED` audit row, raised before the tenant's build lock
+ * is taken and before any projection row is read or written, and the row carries the refusal's
+ * code and no text.
  *
  * Fakes for the ports whose behaviour matters here (the permission guard, the audit repository,
  * the lock) and bare mocks, asserted untouched, for the ones that must not be reached at all.
@@ -48,6 +54,9 @@ class DailyBalanceRebuildReasonTests {
     private val store: DailyBalanceStore = mock()
     private val journal: LedgerMovementSource = mock()
     private val tenants: AccountingTenantLookup = mock()
+    private val rebuilds: DailyBalanceRebuildLog = mock()
+    private val accounts: GlAccountStore =
+        mock { on { findById(any(), any()) } doReturn mock<GlAccount>() }
 
     @ParameterizedTest
     @ValueSource(strings = ["", " ", "   ", "\t", "\n", " \t\r\n "])
@@ -57,7 +66,7 @@ class DailyBalanceRebuildReasonTests {
 
         assertEquals(PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED, failure.code)
         assertTrue(locked.isEmpty(), "the tenant's build lock is not taken for a refused repair")
-        verifyNoInteractions(store, journal, tenants)
+        verifyNoInteractions(store, journal, tenants, rebuilds, accounts)
         val denied = audits.saved.single()
         assertEquals(AuditOutcome.DENIED, denied.outcome)
         assertEquals(AccountingAuditActions.DAILY_BALANCE_REBUILD, denied.action)
@@ -69,6 +78,49 @@ class DailyBalanceRebuildReasonTests {
             "the row carries the refusal's code and no text",
         )
         assertNull(denied.reason)
+    }
+
+    @Test
+    fun `a reason longer than its evidence row stores is refused before anything is locked`() {
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                service().rebuild(command("r".repeat(MAX_REASON_LENGTH + 1)))
+            }
+
+        assertEquals(PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG, failure.code)
+        assertTrue(locked.isEmpty(), "the tenant's build lock is not taken for a refused repair")
+        verifyNoInteractions(store, journal, tenants, rebuilds, accounts)
+        assertTrue(audits.saved.isEmpty(), "a malformed reason is refused, not audited")
+    }
+
+    @Test
+    fun `a reason of exactly the stored bound passes the guard and reaches the lock`() {
+        val reached = IllegalStateException("stopped at the lock")
+
+        val raised =
+            assertFailsWith<IllegalStateException> {
+                service { throw reached }.rebuild(command("r".repeat(MAX_REASON_LENGTH)))
+            }
+
+        assertEquals(reached, raised)
+    }
+
+    @Test
+    fun `the bound counts characters as the column does, not UTF-16 units`() {
+        val reached = IllegalStateException("stopped at the lock")
+        val emoji = "\uD83D\uDE00"
+
+        val raised =
+            assertFailsWith<IllegalStateException> {
+                service { throw reached }.rebuild(command(emoji.repeat(MAX_REASON_LENGTH)))
+            }
+        assertEquals(reached, raised, "500 code points is 1,000 UTF-16 units and still fits")
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                service().rebuild(command(emoji.repeat(MAX_REASON_LENGTH + 1)))
+            }
+        assertEquals(PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG, refused.code)
     }
 
     @Test
@@ -96,7 +148,23 @@ class DailyBalanceRebuildReasonTests {
         assertTrue(audits.saved.isEmpty(), "an accepted reason writes no refusal row")
     }
 
+    @Test
+    fun `an account the tenant does not have is refused after the reason and before the lock`() {
+        val unknown: GlAccountStore = mock()
+
+        val failure =
+            assertFailsWith<ResourceNotFoundException> {
+                service(accounts = unknown).rebuild(command("repairing drift found by the proof"))
+            }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_NOT_FOUND, failure.code)
+        assertTrue(locked.isEmpty(), "the tenant's build lock is not taken for an unknown target")
+        verifyNoInteractions(store, journal, rebuilds)
+        assertTrue(audits.saved.isEmpty(), "a malformed target is refused, not audited")
+    }
+
     private fun service(
+        accounts: GlAccountStore = this.accounts,
         lock: DailyBalanceProjectionLock = DailyBalanceProjectionLock { locked += it },
     ) = DailyBalanceProjectionService(
         store,
@@ -108,6 +176,8 @@ class DailyBalanceRebuildReasonTests {
         Clock.systemUTC(),
         auditService,
         AccountingControls(permissions, NoAmbientContext, auditService),
+        rebuilds,
+        accounts,
     )
 
     private fun command(reason: String) =
@@ -132,5 +202,8 @@ class DailyBalanceRebuildReasonTests {
         val ORGANISATION_ID: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")
         val ACCOUNT_ID: UUID = UUID.fromString("33333333-3333-3333-3333-333333333333")
         val ACTOR_ID: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
+
+        /** `chk_gl_account_daily_balance_rebuild_reason`'s bound (`V43`). */
+        const val MAX_REASON_LENGTH = 500
     }
 }

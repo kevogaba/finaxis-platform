@@ -1,7 +1,6 @@
 package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
-import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingDates
@@ -13,12 +12,8 @@ import com.finaxis.platform.accounting.domain.PostingDateClassification
 import com.finaxis.platform.accounting.domain.PostingDatePolicy
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.common.application.ConflictException
-import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
-import org.slf4j.LoggerFactory
-import org.springframework.dao.DataAccessException
-import org.springframework.transaction.TransactionException
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
 import java.util.UUID
@@ -60,7 +55,7 @@ import java.util.UUID
 class PostingPeriodResolver(
     private val periods: FiscalPeriodStateStore,
     private val businessDates: AccountingBusinessDateLookup,
-    private val permissions: AccountingPermissionGuard,
+    private val controls: AccountingControls,
     private val auditService: AuditService,
     private val clock: Clock,
 ) {
@@ -73,7 +68,6 @@ class PostingPeriodResolver(
         // have matched what was actually thrown.
         const val PERIOD_NOT_FOUND = PostingErrorCodes.PERIOD_NOT_FOUND
 
-        val log = LoggerFactory.getLogger(PostingPeriodResolver::class.java)
         const val PERIOD_CLOSED = PostingErrorCodes.PERIOD_CLOSED
         const val PERIOD_NOT_YET_OPEN = PostingErrorCodes.PERIOD_NOT_YET_OPEN
         const val BUSINESS_DATE_UNAVAILABLE = PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE
@@ -155,16 +149,19 @@ class PostingPeriodResolver(
             requireDayStillOpen(organisationId, dates)
         }
         if (classification == PostingDateClassification.BACKDATED) {
-            try {
-                permissions.requireBreakGlassPermission(
-                    actorId,
-                    organisationId,
-                    AccountingPermissions.JOURNAL_POST_PRIOR_PERIOD,
-                )
-            } catch (ex: MissingPermissionException) {
-                recordRefusedPriorPeriodAuthority(organisationId, actorId, source, ex)
-                throw ex
-            }
+            // A refusal is recorded DENIED by the shared controls, independently of the rollback
+            // it causes (#364, #389). The resource is the posting's source, since no period has
+            // been located yet.
+            controls.requireBreakGlass(
+                ControlAttempt(
+                    actorId = actorId,
+                    organisationId = organisationId,
+                    action = AccountingAuditActions.JOURNAL_POST_PRIOR_PERIOD,
+                    resourceType = source.sourceType,
+                    resourceId = source.sourceId,
+                ),
+                AccountingPermissions.JOURNAL_POST_PRIOR_PERIOD,
+            )
         }
 
         val period = periods.lockCoveringForPosting(organisationId, dates.postingDate)
@@ -246,49 +243,6 @@ class PostingPeriodResolver(
                         AccountingAuditCommands.SOURCE_REFERENCE to source.idempotencyKey,
                     ),
             ),
-        )
-    }
-
-    /**
-     * Records a refused break-glass attempt as `DENIED` (#364), independently, so it survives the
-     * rollback the refusal causes. The resource is the posting's source, since no period has been
-     * located yet; the row names the missing code and carries no text. Best effort, as in
-     * `AccountingControls`: a write failure or a transaction that cannot be opened is logged at
-     * `ERROR` (class name and refusal code only) and never replaces the refusal with a 500.
-     */
-    private fun recordRefusedPriorPeriodAuthority(
-        organisationId: UUID,
-        actorId: UUID,
-        source: AccountingSourceReference,
-        refusal: MissingPermissionException,
-    ) {
-        try {
-            auditService.recordIndependently(
-                AccountingAuditCommands.denied(
-                    actorId = actorId,
-                    organisationId = organisationId,
-                    action = AccountingAuditActions.JOURNAL_POST_PRIOR_PERIOD,
-                    resourceType = source.sourceType,
-                    resourceId = source.sourceId,
-                    refusalCode = refusal.code,
-                    permissionCode = refusal.permissionCode,
-                ),
-            )
-        } catch (ex: DataAccessException) {
-            logLostRecord(refusal, ex)
-        } catch (ex: TransactionException) {
-            logLostRecord(refusal, ex)
-        }
-    }
-
-    private fun logLostRecord(
-        refusal: MissingPermissionException,
-        cause: RuntimeException,
-    ) {
-        log.error(
-            "DENIED accounting audit row not recorded for refusal {}: {}",
-            refusal.code,
-            cause.javaClass.name,
         )
     }
 

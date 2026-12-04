@@ -402,6 +402,16 @@ object PostingErrorCodes {
     const val DAILY_BALANCE_REBUILD_REASON_REQUIRED =
         "accounting.daily_balance_rebuild_reason_required"
 
+    /** A daily-balance rebuild's reason is longer than its evidence row stores (500, #387). */
+    const val DAILY_BALANCE_REBUILD_REASON_TOO_LONG =
+        "accounting.daily_balance_rebuild_reason_too_long"
+
+    /**
+     * A rebuild-evidence or manual-journal revision listing was asked for a page outside the
+     * platform's page bounds (#387).
+     */
+    const val HISTORY_PAGE_INVALID = "accounting.history_page_invalid"
+
     /** A report named neither a fiscal period nor a date range, or named both of them. */
     const val REPORT_SCOPE_INVALID = "accounting.report_scope_invalid"
 

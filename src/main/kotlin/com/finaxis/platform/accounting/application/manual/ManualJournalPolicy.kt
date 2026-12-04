@@ -99,18 +99,23 @@ object ManualJournalPolicy {
         }
     }
 
-    /** A draft carries a reason and a title; neither is optional and neither may be blank. */
-    fun requireNarrated(
-        title: String,
-        narrative: String,
-    ) {
-        if (narrative.isBlank() || title.isBlank()) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
-                safeDetail = "A manual journal needs a title and a reason.",
-            )
-        }
-    }
+    /**
+     * The refusal of a draft whose title or narrative is blank: a draft carries a reason and a
+     * title, and neither is optional. The service raises it through `AccountingControls`, so the
+     * refused attempt is recorded `DENIED` (#389).
+     */
+    fun notNarrated(): InvalidOperationException =
+        InvalidOperationException(
+            code = PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
+            safeDetail = "A manual journal needs a title and a reason.",
+        )
+
+    /** The refusal of a reject with no reason (#389). */
+    fun reasonRequired(): InvalidOperationException =
+        InvalidOperationException(
+            code = PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
+            safeDetail = "This manual-journal operation requires a reason.",
+        )
 
     /** Between [MINIMUM_LINES] and [MAXIMUM_LINES] lines, numbered `1..n` without gaps. */
     fun requireContiguous(lines: List<ManualJournalLine>) {

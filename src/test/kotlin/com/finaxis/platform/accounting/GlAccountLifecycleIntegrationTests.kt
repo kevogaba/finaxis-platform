@@ -16,6 +16,7 @@ import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
@@ -23,6 +24,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.AccountingAuditScan
+import com.finaxis.platform.accounting.support.AccountingReasonRefusals
 import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
@@ -409,6 +411,28 @@ class GlAccountLifecycleIntegrationTests(
         assertEquals(
             GlAccountStatus.PENDING_APPROVAL,
             accounts.findById(organisationId, account.id)?.status,
+        )
+    }
+
+    @Test
+    fun `a rejection without a reason leaves one independent DENIED row and no text`() {
+        // #389: the refusal used to be a plain validation failure that left nothing behind.
+        val organisationId = organisation("reject-denied")
+        val account = draft(organisationId, "1010")
+        withRequestContext { lifecycle.submit(command(organisationId, account.id, MAKER)) }
+
+        assertFailsWith<ApplicationException> {
+            withRequestContext {
+                lifecycle.reject(command(organisationId, account.id, checker(), "  "))
+            }
+        }
+
+        AccountingReasonRefusals.assertOneDeniedRow(
+            dsl,
+            organisationId,
+            AccountingAuditActions.GL_ACCOUNT_REJECT,
+            "accounting.gl_account_reason_required",
+            account.id,
         )
     }
 

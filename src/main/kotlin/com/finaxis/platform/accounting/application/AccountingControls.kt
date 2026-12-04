@@ -29,7 +29,9 @@ import java.util.UUID
  * - [requireNotMaker] / [requireRecordedMakerOtherThan]: a checker is a person, and not one of the
  *   makers of the record; the second form fails **closed** when the record names no maker.
  * - [requireBreakGlass]: the break-glass permission check, its refusal audited.
- * - [requireReason]: a mandatory reason, its absence audited.
+ * - [requireReason]: a mandatory reason (or other mandatory typed text), its absence audited.
+ *   Every accounting act that requires a reason checks it here (#389), so a refused attempt is
+ *   never invisible.
  *
  * Every refusal here is recorded as a `DENIED` audit row through
  * [AuditService.recordIndependently] before it is raised, so it survives the rollback the refusal
@@ -183,13 +185,15 @@ class AccountingControls(
 
 /**
  * One attempt at a controlled accounting act: who, in which tenant, which act (its audit action)
- * and on which record. The identity a `DENIED` row is written under.
+ * and on which record. The identity a `DENIED` row is written under. [resourceId] is null only
+ * for an act that would have created the record, refused before it existed (a manual-journal
+ * draft with a blank title or narrative, #389).
  */
 data class ControlAttempt(
     val actorId: UUID,
     val organisationId: UUID,
     val action: String,
     val resourceType: String,
-    val resourceId: UUID,
+    val resourceId: UUID?,
     val branchId: UUID? = null,
 )

@@ -6,10 +6,12 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_HISTORY
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE_REBUILD
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
+import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_REVISION
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_INITIAL_ADMINISTRATOR_BOOTSTRAP
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
@@ -240,6 +242,32 @@ object FoundationAtomicityProbes {
                 .fetchCount(
                     GL_ACCOUNT_DAILY_BALANCE,
                     GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(organisationId),
+                ).toLong()
+        }
+
+    /**
+     * Rebuild evidence rows for one organisation (#387): written in the rebuild's transaction, so
+     * a failed rebuild leaves neither recomputed projection rows nor evidence of a rebuild.
+     */
+    fun glAccountDailyBalanceRebuildRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("gl_account_daily_balance_rebuild") { dsl ->
+            dsl
+                .fetchCount(
+                    GL_ACCOUNT_DAILY_BALANCE_REBUILD,
+                    GL_ACCOUNT_DAILY_BALANCE_REBUILD.ORGANISATION_ID.eq(organisationId),
+                ).toLong()
+        }
+
+    /**
+     * Replaced manual-journal versions for one organisation (#387): written in the amendment's
+     * transaction, so a failed amendment leaves neither the new content nor a revision.
+     */
+    fun manualJournalRevisionRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("manual_journal_revision") { dsl ->
+            dsl
+                .fetchCount(
+                    MANUAL_JOURNAL_REVISION,
+                    MANUAL_JOURNAL_REVISION.ORGANISATION_ID.eq(organisationId),
                 ).toLong()
         }
 

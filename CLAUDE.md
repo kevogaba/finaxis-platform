@@ -558,6 +558,26 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   "complete only once #54 lands"; asserts pre- and
   post-conditions in-file; idempotent. See `docs/database/accounting-erd.md` ("Database
   privileges") and `docs/operations/coolify-deployment.md` ("Database roles").
+- `V43__accounting_rebuild_evidence_and_manual_journal_revisions.sql` — **two append-only tables,
+  no data, no trigger** (#387): the free text #366 took off `audit_event` gets an accounting home.
+  `gl_account_daily_balance_rebuild` holds one row per accepted `DailyBalanceProjectionService
+  .rebuild` (actor, account, branch scope, `from_date`, the reason, 1-500 characters and not blank,
+  series rebuilt, the stamped business date), written in the rebuild's transaction and read by
+  `DailyBalanceRebuildHistoryService.list` under `reconciliation.view`; a reason over 500
+  characters is refused (`accounting.daily_balance_rebuild_reason_too_long`, unaudited), and so,
+  before the build lock, is an account or branch the tenant does not have
+  (`accounting.gl_account_not_found`, `accounting.branch_not_in_organisation`; another tenant's id
+  reads as unknown), which would otherwise fail the evidence row's foreign keys.
+  `manual_journal_revision` holds each draft version an amendment **replaced** (revision number,
+  the replaced `row_version`, title, narrative, external reference, branch, dates, and the lines as
+  a `lines_jsonb` array with decimal-string amounts), written by `ManualJournalService.amend` under
+  the header lock before it overwrites the draft, and read by `ManualJournalService.revisions`
+  under `journal.view`. The audit rows keep only lengths and `amendedFromRowVersion`. **The
+  application role holds `SELECT, INSERT` on both**, granted explicitly after a `REVOKE ALL` (so
+  the grant holds whichever owner runs it), asserted in-file; both are in
+  `ApplicationRolePrivilegesTests`' map. `CREATE TABLE` without `IF NOT EXISTS`, on purpose: a
+  pre-existing table of either name fails the precondition. See `docs/database/accounting-erd.md`
+  ("Column definitions for the issue #387 tables").
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -607,7 +627,8 @@ membership's member number, `V36` the audit table's retention comment, `V37` the
 normalised offset time zones, `V38` the member-number CHECK, and `V39` the `user.assign_self`
 permission; none of `V18`-`V39` is accounting. `V40` is: the journal line-to-header agreement key.
 `V41` is the `fiscal_period.lock` permission (reference data, no schema). `V42` is the application
-role and the ledger's privileges (grants, no table).
+role and the ledger's privileges (grants, no table). `V43` is the rebuild evidence and the
+manual-journal revision tables (append-only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -724,12 +745,13 @@ Do not invent accounting tables or columns outside those documents.
   takes a reason and stays single-actor (reopen and lock are the two-actor acts; a per-tenant second
   actor on close is a deferred follow-up). Refused self-approvals and break-glass refusals are
   recorded `DENIED` through `AuditService.recordIndependently`, carrying the refusal code and never
-  text. A missing reason is recorded the same way only for period close, reopen and lock, GL account
-  deactivation, reversal and the daily-balance rebuild (`AccountingControls.requireReason`); on GL
-  reject, manual-journal reject (and a blank draft title or narrative), posting-rule reject, cancel
-  and retire, and reconciliation resolve it is a plain refusal with no audit row, so a new reason
-  check chooses one deliberately. See `docs/security/accounting-authorization.md`
-  ("Separation of duties").
+  text. A missing reason is recorded the same way on **every** accounting act that requires one
+  (#389, `AccountingControls.requireReason`): period close, reopen and lock, GL account reject and
+  deactivation, manual-journal create and amend (a blank title or narrative) and reject,
+  posting-rule version reject, cancel and retire, reversal, reconciliation resolve and the
+  daily-balance rebuild; `PostingPeriodResolver`'s prior-period refusal goes through the same
+  `AccountingControls`. A new reason check uses `requireReason` too. See
+  `docs/security/accounting-authorization.md` ("Separation of duties").
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

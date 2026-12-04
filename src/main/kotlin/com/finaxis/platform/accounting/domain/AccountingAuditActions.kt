@@ -1,18 +1,20 @@
 package com.finaxis.platform.accounting.domain
 
 /**
- * Audit action names for privileged accounting operations.
+ * Every audit action name accounting writes: the single source the audit factory and the
+ * free-text scan read (#386).
  *
- * `HighRiskOperationAuditCoverageTests` requires every HIGH and CRITICAL accounting permission
- * to have a mapped audit action, so adding a high-risk permission without deciding how it is
- * audited fails the build. That test keeps its own copy of the mapping and does not read this
- * object; these constants are what production call sites reference.
+ * `AccountingAuditCommands` refuses an action that is not in [ALL], and `AccountingAuditScan`
+ * derives the action families it reads from [ALL] ([FAMILIES]), so an action added here is scanned
+ * by default and an action not added here cannot be written. `AccountingAuditScanCoverageTests`
+ * fails when a constant declared here is missing from [ALL].
  *
- * None of these has a production call site yet: issue #34 seeds the permission catalogue and this
- * registry, while the behaviour that emits them arrives with the chart-of-accounts FSM (#38),
- * fiscal-period lifecycle (#39), reversal semantics (#43), posting-rule lifecycle (#45) and manual
- * journals (#48). That gap is tracked explicitly by the `pendingEnforcement` ratchet in that test
- * rather than left implicit, and the ratchet can only shrink.
+ * Most are the **high-risk** actions: `HighRiskOperationAuditCoverageTests` requires every HIGH and
+ * CRITICAL accounting permission to have a mapped audit action, so adding a high-risk permission
+ * without deciding how it is audited fails the build. That test keeps its own copy of the mapping
+ * and does not read this object; these constants are what production call sites reference. The
+ * routine actions under "Routine actions" below are here for the factory and the scan only: they
+ * are not high-risk operations, and that test does not track them.
  */
 object AccountingAuditActions {
     /** A general-ledger account was approved, which activates it. */
@@ -110,4 +112,68 @@ object AccountingAuditActions {
      * allowed to; only this records that they did, over what range, and to what effect.
      */
     const val DAILY_BALANCE_REBUILD = "daily_balance.rebuild"
+
+    // ---- Routine actions: not high-risk, registered for the factory and the scan (#386) -------
+
+    /** A general-ledger account was created, as a `DRAFT` (#368). */
+    const val GL_ACCOUNT_CREATE = "gl_account.create"
+
+    /** A general-ledger account's fields were amended (#368). */
+    const val GL_ACCOUNT_UPDATE = "gl_account.update"
+
+    /** A general-ledger account was submitted for approval. */
+    const val GL_ACCOUNT_SUBMIT = "gl_account.submit"
+
+    /**
+     * A checker refused a submitted general-ledger account, returning it to `DRAFT`.
+     *
+     * Not a permission code: rejection is authorised by `gl_account.approve`, because the checker
+     * who can approve is exactly who can refuse. It still needs an action of its own: an earlier
+     * revision recorded a rejection as `gl_account.update`, and the audit query API filters on an
+     * exact action, so a rejection was unsearchable.
+     */
+    const val GL_ACCOUNT_REJECT = "gl_account.reject"
+
+    /**
+     * A checker refused a submitted posting-rule version. A successful rejection writes no audit
+     * row (the version's transition log holds it, and it never governed anything); a refused
+     * attempt, such as one with no reason, is recorded `DENIED` under this action (#389).
+     */
+    const val POSTING_RULE_REJECT = "posting_rule.reject"
+
+    /** Every accounting audit action: the set the factory admits and the scan's source. */
+    val ALL: Set<String> =
+        setOf(
+            GL_ACCOUNT_APPROVE,
+            GL_ACCOUNT_DEACTIVATE,
+            FISCAL_PERIOD_OPEN,
+            FISCAL_PERIOD_CLOSE,
+            FISCAL_PERIOD_REOPEN,
+            FISCAL_PERIOD_LOCK,
+            JOURNAL_CREATE_MANUAL,
+            JOURNAL_AMEND_MANUAL,
+            JOURNAL_APPROVE,
+            JOURNAL_REJECT,
+            JOURNAL_REVERSE,
+            JOURNAL_POST_PRIOR_PERIOD,
+            POSTING_RULE_CREATE,
+            POSTING_RULE_CREATE_VERSION,
+            POSTING_RULE_APPROVE,
+            POSTING_RULE_RETIRE,
+            POSTING_RULE_CANCEL_VERSION,
+            RECONCILIATION_RESOLVE,
+            RECONCILIATION_TOLERANCE_MATCH,
+            DAILY_BALANCE_REBUILD,
+            GL_ACCOUNT_CREATE,
+            GL_ACCOUNT_UPDATE,
+            GL_ACCOUNT_SUBMIT,
+            GL_ACCOUNT_REJECT,
+            POSTING_RULE_REJECT,
+        )
+
+    /**
+     * The action families of [ALL], each as its prefix with the dot (`journal.`): what a reader of
+     * `audit_event` filters on to find every accounting row, derived so it cannot fall behind.
+     */
+    val FAMILIES: Set<String> = ALL.map { it.substringBefore('.') + "." }.toSet()
 }

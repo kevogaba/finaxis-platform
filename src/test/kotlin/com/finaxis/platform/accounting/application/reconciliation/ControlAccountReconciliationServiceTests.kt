@@ -476,7 +476,18 @@ class ControlAccountReconciliationServiceTests {
         // A sign-off with nothing to say is not a sign-off, so the row is never even read.
         assertTrue(runs.accesses.isEmpty())
         assertEquals(ReconciliationStatus.BREAK, runs.runs.getValue(BREAK_RUN_ID).status)
-        assertTrue(audits.saved.isEmpty())
+        // #389: each refused sign-off is one independent DENIED row, the code and no text.
+        assertEquals(2, audits.saved.size)
+        audits.saved.forEach { denied ->
+            assertEquals(AuditOutcome.DENIED, denied.outcome)
+            assertEquals(AccountingAuditActions.RECONCILIATION_RESOLVE, denied.action)
+            assertEquals(BREAK_RUN_ID.toString(), denied.resourceId)
+            assertEquals(
+                mapOf("refusalCode" to PostingErrorCodes.RECONCILIATION_REASON_REQUIRED),
+                denied.metadata,
+            )
+            assertNull(denied.reason)
+        }
     }
 
     @Test

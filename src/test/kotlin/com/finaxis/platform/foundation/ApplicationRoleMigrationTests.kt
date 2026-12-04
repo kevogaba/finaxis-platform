@@ -48,7 +48,7 @@ class ApplicationRoleMigrationTests {
             SharedTestContainers.executeAsSuperuser("CREATE ROLE $appRole NOLOGIN")
             flyway(source, appRole).migrate()
 
-            assertEquals("42", latestVersion(jdbc))
+            assertEquals(LATEST_VERSION, latestVersion(jdbc), "V42 and every later migration")
             assertFalse(privilege(jdbc, appRole, "journal_line", "UPDATE"))
             assertFalse(privilege(jdbc, appRole, "journal_entry", "DELETE"))
             assertTrue(privilege(jdbc, appRole, "journal_line", "INSERT"))
@@ -171,5 +171,8 @@ class ApplicationRoleMigrationTests {
     private companion object {
         const val SUFFIX_LENGTH = 12
         const val RUNTIME = "platform_runtime"
+
+        /** The highest migration; a later one raises it (V43, #387, is the first after V42). */
+        const val LATEST_VERSION = "43"
     }
 }

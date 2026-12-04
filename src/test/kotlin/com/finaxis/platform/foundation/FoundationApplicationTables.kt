@@ -6,7 +6,8 @@ package com.finaxis.platform.foundation
  * `V1` created the first 23; `V6` added the five fiscal-calendar and chart-of-accounts tables; `V7`
  * added the three journal tables; `V8` added the four posting-rule tables; `V9` the reconciliation
  * evidence table; `V10` the three manual-journal tables; `V14` the daily-balance projection; `V22`
- * the permission view-requirement join table; `V33` the role transition log.
+ * the permission view-requirement join table; `V33` the role transition log; `V43` the
+ * daily-balance rebuild evidence and the manual-journal revisions.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -29,6 +30,7 @@ val APPLICATION_TABLES =
         "fiscal_period_transition_log",
         "gl_account",
         "gl_account_daily_balance",
+        "gl_account_daily_balance_rebuild",
         "gl_account_transition_log",
         "identity_dispatch_log",
         "journal_entry",
@@ -36,6 +38,7 @@ val APPLICATION_TABLES =
         "keycloak_identity_link",
         "manual_journal",
         "manual_journal_line",
+        "manual_journal_revision",
         "manual_journal_transition_log",
         "membership_permission",
         "organisation",

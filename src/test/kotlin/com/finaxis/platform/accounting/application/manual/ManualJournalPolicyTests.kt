@@ -110,17 +110,17 @@ class ManualJournalPolicyTests {
     }
 
     @Test
-    fun `a draft needs a title and a reason`() {
-        ManualJournalPolicy.requireNarrated("Adjustment", "Correct a mis-posting")
-
-        listOf("" to "reason", "title" to "", " " to "reason", "title" to "\t").forEach { pair ->
-            assertEquals(
-                PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
-                assertFailsWith<InvalidOperationException> {
-                    ManualJournalPolicy.requireNarrated(pair.first, pair.second)
-                }.code,
-            )
-        }
+    fun `a missing title, narrative or reason is refused with the one reason code`() {
+        // The checks themselves run through AccountingControls in the service, which records the
+        // refusal DENIED (#389, ManualJournalServiceTests); these are the refusals it raises.
+        assertEquals(
+            PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
+            ManualJournalPolicy.notNarrated().code,
+        )
+        assertEquals(
+            PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED,
+            ManualJournalPolicy.reasonRequired().code,
+        )
     }
 
     @Test

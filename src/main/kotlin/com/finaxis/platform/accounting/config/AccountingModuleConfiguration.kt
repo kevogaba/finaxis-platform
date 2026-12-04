@@ -1,10 +1,10 @@
 package com.finaxis.platform.accounting.config
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
-import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.adapter.outbound.context.RequestContextAccountingLookup
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.FiscalPeriodStateChangeGuard
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.FunctionalCurrencyLock
@@ -90,10 +90,10 @@ class AccountingModuleConfiguration {
     fun postingPeriodResolver(
         periods: FiscalPeriodStateStore,
         businessDates: AccountingBusinessDateLookup,
-        permissions: AccountingPermissionGuard,
+        controls: AccountingControls,
         auditService: AuditService,
         clock: Clock,
-    ) = PostingPeriodResolver(periods, businessDates, permissions, auditService, clock)
+    ) = PostingPeriodResolver(periods, businessDates, controls, auditService, clock)
 
     /** Serialization point issue #39's period close and reopen must go through. */
     @Bean

@@ -20,6 +20,7 @@ import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
@@ -121,7 +122,11 @@ internal class PostingEngineHarness(
             PostingPeriodResolver(
                 periods,
                 FixedBusinessDates(businessDate),
-                PermissiveAccountingGuard(),
+                AccountingControls(
+                    PermissiveAccountingGuard(),
+                    NoAmbientContext,
+                    AuditService(NoAuditEvents(), clock),
+                ),
                 AuditService(NoAuditEvents(), clock),
                 clock,
             ),

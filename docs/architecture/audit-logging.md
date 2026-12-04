@@ -174,32 +174,44 @@ long it is (`reasonLength`, `narrativeLength`, `externalReferenceLength`): a mis
 **Enforcement.** One class, `AccountingAuditCommands`, builds every accounting audit command. It has
 no `reason`, `before` or `after` parameter, hard-codes the actor type and outcome, and rejects (with
 `IllegalArgumentException`, at the writer's first run, since keys are code constants and never data)
-a metadata key outside its allow-list, `AccountingAuditCommands.ALLOWED_FACT_KEYS`.
-`AccountingAuditFreeTextRuleTests` makes it the only door: no other accounting class may
-construct an `AuditCommand` or call an `AuditService` convenience writer. `AccountingAuditScan` is
-the behavioural half, used by the manual-journal, reversal, period, chart, rule, reconciliation and
-rebuild suites: it reads every accounting row of a tenant back and fails on a `reason`, a before or
-after summary, a metadata key off the allow-list, or any text a test fed into the operation, in any
-column. `AccountingAuditFreeTextIntegrationTests` additionally reads the rows as an
-`audit.view`-only user with no accounting permission.
+a metadata key outside its allow-list, `AccountingAuditCommands.ALLOWED_FACT_KEYS`, and (#386) a
+value that does not fit its key's shape, `AccountingAuditCommands.FACT_SHAPES` (the "Shape" column
+below), naming the key and the shape and never the value. It also refuses an action that
+`AccountingAuditActions.ALL` does not register: that object is the single source of accounting
+action names, including the routine ones (`gl_account.create`, `.update`, `.submit`, `.reject`,
+`posting_rule.reject`). `AccountingAuditFreeTextRuleTests` makes it the only door: no other
+accounting class may construct an `AuditCommand` or call an `AuditService` convenience writer, and
+no accounting class, the factory included, may call `AuditCommand.copy` (a copy could put back the
+`reason`, `before` or `after` the factory omits). `AccountingAuditScan` is the behavioural half,
+used by the manual-journal, reversal, period, chart, rule, reconciliation and rebuild suites: it
+reads every accounting row of a tenant back and fails on a `reason`, a before or after summary, a
+metadata key off the allow-list, a value off its key's shape, or any text a test fed into the
+operation, in any column. The action families it reads are derived from `AccountingAuditActions`
+(`AccountingAuditScanCoverageTests`), so a new action is scanned by default.
+`AccountingAuditFreeTextIntegrationTests` additionally reads the rows as an `audit.view`-only user
+with no accounting permission.
 
-**The allow-list** (metadata keys, camelCase as the writers spell them; widening it is a reviewed
-change to the class, to its pinning test and to this table):
+**The allow-list** (metadata keys, camelCase as the writers spell them, and the shape each value
+must have; widening it, by a key or a looser shape, is a reviewed change to the class, to its
+pinning test and to this table):
 
-| Key | Holds |
-| --- | --- |
-| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId` | a UUID |
-| `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting) |
-| `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference |
-| `sourceModule`, `sourceReference` | the posting's source module and idempotency key: an opaque key a product module generates, never a person's text (see below) |
-| `status`, `from`, `to`, `toleranceSource` | an enumeration name |
-| `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason |
-| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date |
-| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count |
-| `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was |
-| `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`): which fields an amendment changed, never what they held (#368) |
-| `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence |
-| `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) |
+| Key | Holds | Shape (`FactShape`) |
+| --- | --- | --- |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId` | a UUID | `UUID`: canonical lower-case UUID text |
+| `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting). The shape proves 1-32 characters of `A-Z a-z 0-9 . _ -` with no space; it does NOT prove the code is free of words (`RENT.PAYABLE` fits) | `ACCOUNT_CODE`: `chk_gl_account_code`'s `^[A-Za-z0-9._-]{1,32}$` |
+| `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference | `JOURNAL_NUMBER`: a positive whole number as text |
+| `sourceModule` | the posting's source module | `SOURCE_MODULE`: `chk_posting_request_source_module`'s `^[a-z][a-z0-9_]{0,63}$` |
+| `sourceReference` | the posting's idempotency key: a caller-supplied identifier, 1-200 characters, no control or format characters (see below). It is bounded by the column and is NOT proven to be free of words: a product module must never put a narrative in its idempotency key | `SOURCE_REFERENCE`: 1-200 code points, not blank, no ISO control or `Cf` format character; spaces allowed (`INV 2026/001`) |
+| `status`, `from`, `to`, `toleranceSource` | an enumeration name | `ENUMERATION_NAME`: `^[A-Z][A-Z0-9_]{0,63}$` |
+| `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason | `FLAG`: a boolean |
+| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date | `ISO_DATE`: `yyyy-MM-dd`, a real date |
+| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
+| `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was | `LENGTH`: as `COUNT` |
+| `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`): which fields an amendment changed, never what they held (#368) | `ENUMERATION_NAMES`: a list of at most 64 enumeration names |
+| `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence | `CODE`: lower-case words of `a-z0-9_` joined by dots, at most 100 characters |
+| `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) | `CODE` |
+
+A null value fits every shape (a reversal with no explicit posting date writes `postingDate: null`).
 
 **What each action carries today.**
 
@@ -219,6 +231,7 @@ change to the class, to its pinning test and to this table):
 | `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
 | `posting_rule.approve` | `POSTING_RULE` (the version) | `reasonLength`, `effectiveFrom`, `postingRuleId`, `versionNumber` |
 | `posting_rule.retire`, `.cancel_version` | `POSTING_RULE` (the version) | `reasonLength` |
+| `posting_rule.reject` (`DENIED` only, #389: a successful rejection is in the version's transition log) | `POSTING_RULE` (the version) | `refusalCode` |
 | `reconciliation.resolve` | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `reasonLength` |
 | `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
@@ -226,8 +239,8 @@ change to the class, to its pinning test and to this table):
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
 lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve), a
-refused break-glass attempt (reopen, lock, prior-period posting), a missing reason on period close,
-reopen and lock, GL deactivation, reversal and the daily-balance rebuild, and a system-actor attempt
+refused break-glass attempt (reopen, lock, prior-period posting), a missing reason on any act that
+requires one (below), and a system-actor attempt
 at a person's act each write one `DENIED` row, built by `AccountingAuditCommands.denied` and written
 through `AuditService.recordIndependently` before the refusal is raised, so the rollback the refusal
 causes does not take it. Its action is the attempted act's own, so a search for an action finds its
@@ -236,10 +249,13 @@ an actor with no `user_account` row cannot be recorded, and an exhausted pool ca
 transaction; neither may replace the caller's refusal with a 500, and each is logged at `ERROR` with
 the exception's class name and the refusal code only.
 
-A missing reason is audited on those six acts only (`AccountingControls.requireReason`). The reason
-checks on GL account reject, manual-journal reject (and a blank draft title or narrative),
-posting-rule version reject, cancel and retire, and reconciliation resolve are plain validation
-refusals that name the failure and write no row.
+A missing reason is audited on every act that requires one (#389,
+`AccountingControls.requireReason`): period close, reopen and lock, GL account reject and
+deactivation, manual-journal create and amend (a blank title or narrative) and reject, posting-rule
+version reject, cancel and retire, reversal, reconciliation resolve and the daily-balance rebuild. A
+refused manual-journal draft names no resource (`entity_id` is null), because the draft was never
+created, but carries the branch it was for (ADR 0031); `posting_rule.reject` appears only as a
+`DENIED` row, since a successful rejection is recorded in the version's transition log.
 
 **Decisions worth knowing.**
 
@@ -265,15 +281,33 @@ refusals that name the failure and write no row.
   verdict. It carries the run, the account, the date and the tolerance's source, never an amount.
   `AccountingAuditCommands.system` builds the scheduled sweep's version, attributed to the system
   actor, under the same allow-list.
-- **The daily-balance rebuild's reason has no other home**, because the projection is derived and
-  rebuildable and keeps no operator note. It is still required (a blank one is refused with
-  `accounting.daily_balance_rebuild_reason_required` and recorded `DENIED`, before the tenant's
-  build lock is taken) and its length is audited, but its text is no longer persisted anywhere. If
-  an operator rationale must be retained, that needs a gated column in a later migration, not
-  `audit_event`. Until then the operator's change ticket carries it.
+- **The daily-balance rebuild's reason lives on its evidence row** (#387). It is still required (a
+  blank one is refused with `accounting.daily_balance_rebuild_reason_required` and recorded
+  `DENIED`, before the tenant's build lock is taken; one over 500 characters is refused with
+  `accounting.daily_balance_rebuild_reason_too_long`) and the audit row carries its length. An
+  account or branch the tenant does not have is refused next, still before the lock and unaudited
+  (`accounting.gl_account_not_found`, `accounting.branch_not_in_organisation`): a malformed
+  target, not a missing control. The
+  text goes to `gl_account_daily_balance_rebuild` (`V43`), written in the rebuild's transaction with
+  the actor, the account, the branch scope, `fromDate` and the counts, append-only to the
+  application role, and read back by `DailyBalanceRebuildHistoryService.list` under
+  `reconciliation.view`, never through `audit.view`.
+- **A manual-journal amendment's replaced content lives on its revision row** (#387). The
+  `journal.amend_manual` row names the row version it replaced (`amendedFromRowVersion`) and the
+  lengths; the version itself (title, narrative, external reference, branch, dates and lines) is
+  appended to `manual_journal_revision` (`V43`) in the amendment's transaction, before the draft is
+  overwritten, and read back by `ManualJournalService.revisions` under `journal.view`. An
+  investigator joins the two on `replaced_row_version`.
 - **`sourceReference`** is the posting's idempotency key (`posting_request.source_reference`), which
-  lets an auditor group the prior-period rows by posting. By contract it is an opaque key, never
-  personal data; a product module that builds keys from names breaks that contract, not this rule.
+  lets an auditor group the prior-period rows by posting. It is a caller-supplied identifier,
+  1-200 characters with no control or format characters, admitted with spaces because the posting
+  contract admits them (`INV 2026/001`). It is bounded by the column and is NOT proven to be free
+  of words: a product module must never put a narrative or personal data in its idempotency key; a
+  module that does breaks that contract, and this shape cannot catch it. Validating the key at the
+  posting entry point is a contract change left to #398. The posting column's own CHECK trims only
+  ASCII spaces, so a key made of other control or format characters is admitted by the contract
+  and refused by this shape; no current writer produces one, and #398 decides whether the posting
+  entry point validates the key.
 - **The prior-period row has no `reason`.** It used to carry a constant sentence; the action name
   already says what happened, and a factory without a `reason` parameter is the stronger guarantee.
 - **Provider detail never reached `audit_event`**; it is stored on the run row. It is bounded and

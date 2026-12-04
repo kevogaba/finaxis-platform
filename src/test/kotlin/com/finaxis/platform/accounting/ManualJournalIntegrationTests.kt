@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalTransitio
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.JournalEntryType

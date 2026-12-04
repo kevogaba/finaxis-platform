@@ -3,9 +3,11 @@ package com.finaxis.platform.accounting
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.adapter.outbound.persistence.PostgresDailyBalanceProjectionLock
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.balances.BalanceKey
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionLock
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
+import com.finaxis.platform.accounting.application.balances.DailyBalanceRebuildLog
 import com.finaxis.platform.accounting.application.balances.DailyBalanceStore
 import com.finaxis.platform.accounting.application.balances.LedgerMovementSource
 import com.finaxis.platform.accounting.config.AccountingProperties
@@ -55,6 +57,8 @@ class DailyBalanceTrailingDaysIntegrationTests(
     private val permissions: AccountingPermissionGuard,
     private val clock: Clock,
     private val auditService: AuditService,
+    private val rebuilds: DailyBalanceRebuildLog,
+    private val accounts: GlAccountStore,
     transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
@@ -88,6 +92,8 @@ class DailyBalanceTrailingDaysIntegrationTests(
             clock,
             auditService,
             AccountingControls(permissions, NoAmbientContext, auditService),
+            rebuilds,
+            accounts,
         )
 
     /**

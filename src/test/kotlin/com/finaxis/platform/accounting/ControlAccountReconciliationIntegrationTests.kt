@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.application.reconciliation.RunReconciliat
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
@@ -26,6 +27,7 @@ import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.AccountingAuditScan
+import com.finaxis.platform.accounting.support.AccountingReasonRefusals
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -90,6 +92,10 @@ import kotlin.test.assertTrue
 )
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// LargeClass: #389's sign-off refusal test took the class over the limit. Splitting it means moving
+// TestProviders' fake sub-ledger and the private tenant, posting and run helpers into a shared
+// fixture, which was not done in this change; it is a follow-up, not a constraint of the context.
+@Suppress("LargeClass")
 class ControlAccountReconciliationIntegrationTests(
     private val reconciliation: ControlAccountReconciliationService,
     private val chart: ChartOfAccountsService,
@@ -515,6 +521,30 @@ class ControlAccountReconciliationIntegrationTests(
             dsl,
             tenant.organisationId,
             "Timing: deposit posted after cut-off",
+            broken.difference.toPlainString(),
+        )
+    }
+
+    @Test
+    fun `a sign-off without a reason leaves one independent DENIED row and no text`() {
+        // #389: a blank sign-off reason was a plain refusal that left nothing behind.
+        val tenant = provisionTenant("control-resolve-denied")
+        post(tenant, "dep-1", "100.00")
+        savings.balance = BigDecimal("-90.00")
+        val broken = withRequestContext { reconciliation.run(runCommand(tenant)) }
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                withRequestContext { resolve(tenant, tenant.checker, broken.id, "   ") }
+            }
+
+        assertEquals(PostingErrorCodes.RECONCILIATION_REASON_REQUIRED, refused.code)
+        AccountingReasonRefusals.assertOneDeniedRow(
+            dsl,
+            tenant.organisationId,
+            AccountingAuditActions.RECONCILIATION_RESOLVE,
+            PostingErrorCodes.RECONCILIATION_REASON_REQUIRED,
+            broken.id,
             broken.difference.toPlainString(),
         )
     }
