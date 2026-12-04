@@ -2781,8 +2781,19 @@ owner's rights when Flyway calls it, and a table it pre-created under a later mi
 (JobRunr, the Namastack outbox, Spring Modulith's `event_publication`) live in the owner-owned
 schema `platform_runtime` instead, where the application role holds `USAGE, CREATE` and so owns
 what its starters create; the pool's search path is `platform_runtime, public`, and no owner
-search path names it. `DatabaseApplicationRoleCheck` refuses to start a pool connected as a role
-that can modify the ledger.
+search path names it. `V44` asserts in-file that the migrating role owns `platform_runtime` (#391):
+a schema's owner can grant on it and drop what is in it. The hand-written SQL in the GL account
+store, the reporting adapters and the daily-balance store qualifies its tables with `public.`, so a
+relation planted in `platform_runtime`, which leads the pool's search path, cannot shadow them.
+The qualification covers relations only: an unqualified function call (`hashtextextended(..., 0)`
+in `JooqIdempotencyStore`, for one) can still be shadowed by an exact-match overload there, a
+recorded follow-up.
+`DatabaseApplicationRoleCheck` refuses to start a pool connected as a role that can modify the
+ledger: the owner of `journal_line`, a member of it, a superuser, or a role holding on any table
+above more than this table gives it (`UPDATE`, `DELETE`, `TRUNCATE`, or a column-level `UPDATE`
+beyond the two documented column sets; `NarrowedTablePrivileges` is the one list, which
+`ApplicationRolePrivilegesTests` reads too); starter tables still in `public` are logged at
+`ERROR` and never stop the start (#391).
 
 **A new table** gets full DML by `ALTER DEFAULT PRIVILEGES`, and `ApplicationRolePrivilegesTests`
 fails until the migration's author adds it to its expected map, deciding what the application may

@@ -808,6 +808,8 @@ class PostingEngineTests {
         override fun current() = context
 
         override fun require() = context
+
+        override fun hasPartialIdentity() = false
     }
 
     private class FakeTenantLookup : AccountingTenantLookup {

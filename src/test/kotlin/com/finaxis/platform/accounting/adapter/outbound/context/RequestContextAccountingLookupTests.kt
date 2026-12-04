@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.outbound.context
 
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.BranchContext
@@ -100,6 +101,57 @@ class RequestContextAccountingLookupTests {
         }
 
         assertNull(lookup.current(), "the scoped context must not leak past its block")
+    }
+
+    @Test
+    fun `reconcile refuses an actor without a tenant instead of trusting the command`() {
+        // #388: a context that names only one half of the identity is not "no context". The
+        // command's own identity must not stand in for the half the request did not establish.
+        RequestContexts.with(RequestContext(actor = actor(ACTOR_ID))) {
+            val failure =
+                assertFailsWith<ForbiddenOperationException> {
+                    lookup.reconcile(ACTOR_ID, ORGANISATION_ID)
+                }
+            assertEquals(PostingErrorCodes.CONTEXT_MISMATCH, failure.code)
+        }
+    }
+
+    @Test
+    fun `reconcile refuses a tenant without an actor instead of trusting the command`() {
+        RequestContexts.with(RequestContext(tenant = TenantContext(ORGANISATION_ID))) {
+            val failure =
+                assertFailsWith<ForbiddenOperationException> {
+                    lookup.reconcile(ACTOR_ID, ORGANISATION_ID)
+                }
+            assertEquals(PostingErrorCodes.CONTEXT_MISMATCH, failure.code)
+        }
+    }
+
+    @Test
+    fun `reconcile lets the command stand with no context or a metadata-only one`() {
+        // A background job installs nothing; the security filter installs request metadata alone
+        // (no tenant, no actor) while it loads a principal. Neither names an identity to compare.
+        RequestContexts.clear()
+        lookup.reconcile(ACTOR_ID, ORGANISATION_ID)
+
+        RequestContexts.with(
+            RequestContext(correlation = CorrelationContext("req-1", "corr-1")),
+        ) {
+            lookup.reconcile(ACTOR_ID, ORGANISATION_ID)
+        }
+    }
+
+    @Test
+    fun `reconcile accepts a full matching context and refuses a mismatched one`() {
+        val context =
+            RequestContext(tenant = TenantContext(ORGANISATION_ID), actor = actor(ACTOR_ID))
+
+        RequestContexts.with(context) {
+            lookup.reconcile(ACTOR_ID, ORGANISATION_ID)
+            assertFailsWith<ForbiddenOperationException> {
+                lookup.reconcile(uuidV7(), ORGANISATION_ID)
+            }
+        }
     }
 
     private fun actor(userId: UUID) =

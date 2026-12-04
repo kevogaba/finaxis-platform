@@ -22,6 +22,12 @@ interface IdempotencyTransactionBoundary {
     /** The [IdempotencyTransactionMode] this boundary serves; at most one boundary per mode. */
     val mode: IdempotencyTransactionMode
 
+    /**
+     * The root package of the module that owns this boundary, whose every [IdempotentMutation]
+     * must declare [mode]: `IdempotentMutationDeclarationCheck` refuses to start otherwise (#388).
+     */
+    val modulePackage: String
+
     /** Runs [work] in a transaction this call opens; [operation] names it in refusals and logs. */
     fun execute(
         operation: String,

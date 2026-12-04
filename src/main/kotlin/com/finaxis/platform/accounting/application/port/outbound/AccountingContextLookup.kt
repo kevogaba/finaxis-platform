@@ -25,21 +25,36 @@ interface AccountingContextLookup {
     fun require(): AccountingContext
 
     /**
+     * True when the ambient context names exactly one of an actor and an organisation (#388): an
+     * identity the request only half established, which [current] reports as no context at all.
+     */
+    fun hasPartialIdentity(): Boolean
+
+    /**
      * Refuses a command whose [actorId] or [organisationId] is not the ambient request's, with
      * [PostingErrorCodes.CONTEXT_MISMATCH] (#364, SEC-06). A command is not a trust boundary: a
      * state-changing accounting service calls this first, before its permission check, so a
      * caller naming another actor or tenant learns nothing.
      *
-     * With no ambient context (a background job, an in-process caller with no request) there is
-     * nothing to reconcile against and the command's own identity stands; the system-actor and
-     * permission checks still apply to it.
+     * With no ambient identity at all (a background job, an in-process caller with no request, or
+     * the request metadata alone) there is nothing to reconcile against and the command's own
+     * identity stands; the system-actor and permission checks still apply to it. A **partial**
+     * identity (an actor without an organisation, or an organisation without an actor) fails
+     * closed with the same refusal (#388): the command must not supply the half the request did
+     * not establish.
      */
     fun reconcile(
         actorId: UUID,
         organisationId: UUID,
     ) {
-        val ambient = current() ?: return
-        if (ambient.actorId != actorId || ambient.organisationId != organisationId) {
+        val ambient = current()
+        val matches =
+            if (ambient == null) {
+                !hasPartialIdentity()
+            } else {
+                ambient.actorId == actorId && ambient.organisationId == organisationId
+            }
+        if (!matches) {
             throw ForbiddenOperationException(
                 code = PostingErrorCodes.CONTEXT_MISMATCH,
                 safeDetail = "The command's actor or organisation does not match the request.",

@@ -32,6 +32,11 @@ class RequestContextAccountingLookup :
         }
     }
 
+    override fun hasPartialIdentity(): Boolean {
+        val context = RequestContexts.current() ?: return false
+        return (context.tenant == null) != (context.actor == null)
+    }
+
     override fun require(): AccountingContext =
         current()
             ?: throw InvalidOperationException(

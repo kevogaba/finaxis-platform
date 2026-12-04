@@ -397,7 +397,8 @@ of #52) declares `@IdempotentMutation(transaction = SERIALIZABLE)`: the module's
 `IdempotencyTransactionBoundary` opens that transaction and retries a serialization failure by
 re-running the whole attempt, key acquisition included. To the client this is invisible except that
 two overlapping requests with one key both answer with the one stored response; exhausted retries
-answer `409 accounting.posting_retries_exhausted`.
+answer `409 accounting.posting_retries_exhausted`, whose detail says only that the request lost a
+serialization race on every attempt (it names no controller or method, #388).
 
 Ordinary mutations use `EXACT_RESPONSE` replay. Organisation and branch selection use
 `REISSUE_CONTEXT_TOKEN`, because context tokens are sensitive and time-bound. Durable replay

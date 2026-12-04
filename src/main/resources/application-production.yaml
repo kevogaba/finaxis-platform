@@ -12,6 +12,18 @@ spring:
   docker:
     compose:
       enabled: false
+  # No defaults (#397): application.yaml defaults these to the local compose.yaml database and its
+  # well-known passwords, so production names each variable and nothing after it: a start without
+  # one fails fast (the datasource or migration is refused). The pool connects as the application
+  # role's LOGIN member, Flyway as the schema owner (V42; docs/operations/coolify-deployment.md,
+  # "Database roles").
+  datasource:
+    url: ${FINAXIS_DATASOURCE_URL}
+    username: ${FINAXIS_DATASOURCE_USERNAME}
+    password: ${FINAXIS_DATASOURCE_PASSWORD}
+  flyway:
+    user: ${FINAXIS_FLYWAY_USERNAME}
+    password: ${FINAXIS_FLYWAY_PASSWORD}
   data:
     redis:
       username: ${FINAXIS_REDIS_USERNAME}

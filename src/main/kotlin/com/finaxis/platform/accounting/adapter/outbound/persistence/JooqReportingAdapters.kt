@@ -74,11 +74,12 @@ class JooqChartReportingQueries(
         rootAccountId: UUID?,
     ): List<ReportingAccountNode> =
         dsl
+            // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
                 WITH RECURSIVE walk (id, depth) AS (
                     SELECT id, 1
-                    FROM gl_account
+                    FROM public.gl_account
                     WHERE organisation_id = ?
                       AND (
                           CAST(? AS UUID) IS NULL AND parent_account_id IS NULL
@@ -86,14 +87,14 @@ class JooqChartReportingQueries(
                       )
                     UNION ALL
                     SELECT a.id, w.depth + 1
-                    FROM gl_account a
+                    FROM public.gl_account a
                     JOIN walk w ON a.parent_account_id = w.id
                     WHERE a.organisation_id = ? AND w.depth < ?
                 )
                 SELECT a.id, a.account_code, a.account_name, a.account_class, a.account_usage,
                        a.is_contra_account, a.parent_account_id, w.depth
                 FROM walk w
-                JOIN gl_account a ON a.organisation_id = ? AND a.id = w.id
+                JOIN public.gl_account a ON a.organisation_id = ? AND a.id = w.id
                 ORDER BY a.account_code
                 """.trimIndent(),
                 organisationId,
@@ -180,19 +181,20 @@ class JooqBalanceCheckpointQueries(
         checkpointDate: LocalDate,
     ): List<Pair<UUID, BigDecimal>> =
         dsl
+            // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
                 SELECT s.gl_account_id, c.closing_signed_functional
                 FROM (
                     SELECT a.id AS gl_account_id, b.id AS branch_id
-                    FROM gl_account a
-                    JOIN branch b ON b.organisation_id = a.organisation_id
+                    FROM public.gl_account a
+                    JOIN public.branch b ON b.organisation_id = a.organisation_id
                     WHERE a.organisation_id = ?
                       AND (CAST(? AS UUID) IS NULL OR b.id = CAST(? AS UUID))
                 ) s
                 JOIN LATERAL (
                     SELECT d.closing_signed_functional
-                    FROM gl_account_daily_balance d
+                    FROM public.gl_account_daily_balance d
                     WHERE d.organisation_id = ?
                       AND d.gl_account_id = s.gl_account_id
                       AND d.branch_id = s.branch_id
@@ -217,13 +219,14 @@ class JooqBalanceCheckpointQueries(
         checkpointDate: LocalDate,
     ): List<Pair<UUID, BigDecimal>> =
         dsl
+            // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
                 SELECT a.id, c.closing_signed_functional
-                FROM gl_account a
+                FROM public.gl_account a
                 JOIN LATERAL (
                     SELECT d.closing_signed_functional
-                    FROM gl_account_daily_balance d
+                    FROM public.gl_account_daily_balance d
                     WHERE d.organisation_id = ?
                       AND d.gl_account_id = a.id
                       AND d.branch_id IS NULL

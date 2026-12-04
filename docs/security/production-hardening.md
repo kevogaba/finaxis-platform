@@ -189,12 +189,20 @@ needs the demo tenant should suspend or deprovision it.
 The application does not connect as the role that owns the schema (`V42`, #359): PostgreSQL never
 applies a `REVOKE` to a table's owner, so an owner-connected application could rewrite committed
 journal rows whatever the migrations revoke. The pool connects as an ordinary LOGIN member of the
-NOLOGIN group role `finaxis_app` (`FINAXIS_DATASOURCE_USERNAME` and `FINAXIS_DATASOURCE_PASSWORD`),
-and Flyway migrates as the owner (`FINAXIS_FLYWAY_USERNAME` and `FINAXIS_FLYWAY_PASSWORD`). The
-defaults in `application.yaml` are local-development values: set all four in a deployment.
+NOLOGIN group role `finaxis_app` (`FINAXIS_DATASOURCE_USERNAME` and `FINAXIS_DATASOURCE_PASSWORD`;
+the group role's name can be changed through `FINAXIS_DATABASE_APP_ROLE`), and Flyway migrates as
+the owner (`FINAXIS_FLYWAY_USERNAME` and `FINAXIS_FLYWAY_PASSWORD`), both on
+`FINAXIS_DATASOURCE_URL`. The defaults in `application.yaml` are local-development values, so the
+`production` profile gives all five no default (#397): a production start without any of them,
+or with one blank, fails fast at startup (the datasource or migration is refused;
+`ProductionDatabaseStartupTests`).
 `DatabaseApplicationRoleCheck` refuses to start a pool whose role owns `journal_line`, is a member
-of its owner, is a superuser or holds `UPDATE` on it (`finaxis.database.application-role-check`,
-`FINAXIS_DATABASE_APPLICATION_ROLE_CHECK`: `FAIL` by default; never relax it in a deployment). The
+of its owner, is a superuser, or holds on a table `V42` narrows more than `V42` leaves it (`UPDATE`,
+`DELETE` or `TRUNCATE`, or a column-level `UPDATE` beyond the documented columns)
+(`finaxis.database.application-role-check`, `FINAXIS_DATABASE_APPLICATION_ROLE_CHECK`: `FAIL` by
+default; never relax it in a deployment). Starter-managed tables still in `public` (#391) never
+stop the start: the same check logs them at `ERROR`, with the operator step, in every mode but
+`OFF`. The
 tables the starters create themselves (JobRunr, the Namastack outbox, Spring Modulith's
 `event_publication`) live in the `platform_runtime` schema, first on the pool's search path. The
 one-time operator steps and the upgrade warning are in

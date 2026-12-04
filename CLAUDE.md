@@ -552,11 +552,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`FINAXIS_DATASOURCE_USERNAME`, default `finaxis_app_login`; `compose.yaml` ignores its postgres
   for connection details and `docker/postgres/initdb` creates both roles), still with
   `transactional-lock: false`. `DatabaseApplicationRoleCheck` refuses to start a pool whose role
-  owns `journal_line`, is a member of its owner, is a superuser or holds `UPDATE` on it
-  (`finaxis.database.application-role-check`: `FAIL` default, `WARN`, `OFF`). The application
-  role may still `DELETE` any `audit_event` row (the retention bound is code). Supersedes `V13`'s
-  "complete only once #54 lands"; asserts pre- and
-  post-conditions in-file; idempotent. See `docs/database/accounting-erd.md` ("Database
+  owns `journal_line`, is a member of its owner, is a superuser, or holds on a narrowed table more
+  than `V42` leaves it (`UPDATE`, `DELETE` or `TRUNCATE`, `journal_entry` included, or a
+  column-level `UPDATE` beyond the two documented column sets; one list, `NarrowedTablePrivileges`,
+  which `ApplicationRolePrivilegesTests` also reads; #391,
+  `finaxis.database.application-role-check`: `FAIL` default, `WARN`, `OFF`), and logs at `ERROR`,
+  never refusing, starter-managed tables left in `public`. The application role may still `DELETE`
+  any `audit_event` row (the retention bound is code).
+  Supersedes `V13`'s "complete only once #54 lands"; asserts pre- and post-conditions in-file;
+  idempotent. See `docs/database/accounting-erd.md` ("Database
   privileges") and `docs/operations/coolify-deployment.md` ("Database roles").
 - `V43__accounting_rebuild_evidence_and_manual_journal_revisions.sql` — **two append-only tables,
   no data, no trigger** (#387): the free text #366 took off `audit_event` gets an accounting home.
@@ -578,6 +582,21 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `ApplicationRolePrivilegesTests`' map. `CREATE TABLE` without `IF NOT EXISTS`, on purpose: a
   pre-existing table of either name fails the precondition. See `docs/database/accounting-erd.md`
   ("Column definitions for the issue #387 tables").
+- `V44__platform_runtime_owned_by_migrating_role.sql` — **one in-file assertion, no table, no data,
+  no grant, no trigger** (#391): schema `platform_runtime` exists and is owned by the role Flyway
+  migrates as, or it raises with the operator step (`ALTER SCHEMA platform_runtime OWNER TO` that
+  role). A schema's owner may grant on it and drop what is in it, so `V42`'s protection holds only
+  while the owner owns it, and `V42`'s `IF NOT EXISTS` accepts a schema someone else created first;
+  until now only a test pinned it. Read-only, so idempotent
+  (`PlatformRuntimeOwnershipMigrationTests` runs the file). Not accounting. The hand-written SQL
+  that reads application tables
+  (`JooqGlAccountStore`, `JooqReportingAdapters`, `JooqDailyBalanceStore`) names `public.` for the
+  same reason: `platform_runtime` leads the pool's search path, so an unqualified name could be
+  shadowed from there (`RawSqlSchemaQualificationIntegrationTests`). **New hand-written SQL
+  qualifies every application table with `public.`** The rule covers relations (tables and views)
+  only: an unqualified function call (for example `hashtextextended(..., 0)` in
+  `JooqIdempotencyStore`) can still be shadowed by an exact-match overload in `platform_runtime`,
+  a recorded follow-up.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -628,7 +647,8 @@ normalised offset time zones, `V38` the member-number CHECK, and `V39` the `user
 permission; none of `V18`-`V39` is accounting. `V40` is: the journal line-to-header agreement key.
 `V41` is the `fiscal_period.lock` permission (reference data, no schema). `V42` is the application
 role and the ledger's privileges (grants, no table). `V43` is the rebuild evidence and the
-manual-journal revision tables (append-only).
+manual-journal revision tables (append-only). `V44` asserts that the migrating role owns
+`platform_runtime` (no schema change).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -736,9 +756,11 @@ Do not invent accounting tables or columns outside those documents.
 - **Accounting separation of duties is uniform** (#364, `AccountingControls`): every
   state-changing accounting service first reconciles the command's actor and organisation with the
   ambient request (`AccountingContextLookup.reconcile`; no ambient context, as in a background job,
-  leaves the command's identity standing), and an accounting inbound adapter builds commands only
-  from that context (`AccountingCallerContextRuleTests`). A checker is a person (the system-actor
-  sentinels are refused for close, GL approve and deactivate and in every maker-checker comparison)
+  leaves the command's identity standing, and a partial one, an actor without a tenant or the
+  reverse, is refused `accounting.context_mismatch`, #388), and an accounting inbound adapter
+  builds commands only from that context (`AccountingCallerContextRuleTests`). A checker is a
+  person (the system-actor sentinels are refused for close, GL approve and deactivate and in every
+  maker-checker comparison)
   and wrote none of what they approve: a `DRAFT` GL account or manual journal is amended and
   submitted by its author only, the author and the latest submitter never approve, an approval with
   no recorded submission is refused, and a manual journal's maker never reverses it. Every close
@@ -854,7 +876,12 @@ Do not invent accounting tables or columns outside those documents.
   approval, reconciliation run) declares `@IdempotentMutation(transaction = SERIALIZABLE)`, never
   the default: the module's `IdempotencyTransactionBoundary` (accounting's wraps
   `PostingTransactionBoundary`) opens the transaction and retries it, the executor joins it, and
-  the body calls only joining (`MANDATORY`) entries. See ADR 0025 (amendment #358).
+  the body calls only joining (`MANDATORY`) entries. Every accounting `@IdempotentMutation` is
+  `SERIALIZABLE` (`AccountingIdempotentMutationRuleTests`), and the application refuses to start
+  while a route declares a mode no boundary serves, or a mode other than its module's boundary's
+  (`IdempotentMutationDeclarationCheck`, each boundary naming its `modulePackage`). An exhausted
+  retry answers `409` with a generic detail that names no controller or method. See ADR 0025
+  (amendments #358 and #388).
 - Tenant and branch context must be enforced before returning or mutating tenant data.
 - Public JSON is `snake_case`; business dates use `dd-MM-yyyy`, times use `HH:mm:ss`, and
   datetimes use ISO-8601 offset format.

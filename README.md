@@ -147,8 +147,10 @@ Foundation REST rules:
 The base configuration is for local development. Activate production settings with
 `SPRING_PROFILES_ACTIVE=production`. Production enables secure, strict session cookies, explicit
 CORS origins, HSTS and CSP, disables development tooling and API documentation, and requires the
-active-organisation HMAC secret without a default. `FINAXIS_PROTECTED_RESOURCE_URL` (the public
-origin in the OAuth protected-resource metadata) is recommended; unset, startup logs a warning. See
+active-organisation HMAC secret and the five database connection variables
+(`FINAXIS_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD`, `FINAXIS_FLYWAY_USERNAME`, `_PASSWORD`) without
+a default. `FINAXIS_PROTECTED_RESOURCE_URL` (the public origin in the OAuth protected-resource
+metadata) is recommended; unset, startup logs a warning. See
 [production hardening](docs/security/production-hardening.md).
 
 ## Deployment image

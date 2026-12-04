@@ -46,8 +46,8 @@ deployment and are not provisioned by it:
 | Variable | Notes |
 | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `production` |
-| `FINAXIS_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | The **application** login role, never the schema owner [^db-roles] |
-| `FINAXIS_FLYWAY_USERNAME` / `_PASSWORD` | The schema **owner** Flyway migrates as (defaults `finaxis`) [^db-roles] |
+| `FINAXIS_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | No default — startup fails fast without any of the three. The **application** login role, never the schema owner [^db-roles] |
+| `FINAXIS_FLYWAY_USERNAME` / `_PASSWORD` | No default — startup fails fast without either. The schema **owner** Flyway migrates as [^db-roles] |
 | `FINAXIS_DATABASE_APP_ROLE` | Optional: the group role V42 grants (default `finaxis_app`) [^db-roles] |
 | `FINAXIS_REDIS_HOST` / `_PORT` | Optional: `FINAXIS_REDIS_TIMEOUT` (default `60s`, cache and session) and `FINAXIS_RATE_LIMIT_REDIS_TIMEOUT` (default `5s`, the rate limiter, which fails open after it) |
 | `FINAXIS_RABBITMQ_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | RabbitMQ 4.0+; startup fails fast while it is unreachable [^amqp] |
@@ -98,11 +98,24 @@ could update, delete or truncate committed journal rows whatever the migrations 
 | `finaxis_app` (`FINAXIS_DATABASE_APP_ROLE`) | NOLOGIN group role | — | What `V42` grants: DML on application tables, `SELECT, INSERT` only on the ledger, `USAGE` on `public` (no `CREATE`), `USAGE, CREATE` on `platform_runtime` |
 | e.g. `finaxis_app_login` (`FINAXIS_DATASOURCE_USERNAME`) | LOGIN, member of `finaxis_app` | The application's pool | What it inherits, and the starter tables it creates |
 
+**All five connection variables are required.** `FINAXIS_DATASOURCE_URL`,
+`FINAXIS_DATASOURCE_USERNAME`, `FINAXIS_DATASOURCE_PASSWORD`, `FINAXIS_FLYWAY_USERNAME` and
+`FINAXIS_FLYWAY_PASSWORD` have no default in the `production` profile (#397): the defaults in
+`application.yaml` are the local `compose.yaml` database's, and a production start without any of
+the five, or with one set but empty, fails fast at startup (the datasource or migration is
+refused). The failure is the driver's or PostgreSQL's, so it does not always name the variable:
+check all five. A blank `FINAXIS_DATASOURCE_URL` makes Spring Boot fall back to an embedded
+database, so that start fails with an H2 error on `V1` instead of naming the variable.
+
 **Upgrade warning.** Before this release `FINAXIS_DATASOURCE_USERNAME` was the owner. Adding
 `FINAXIS_FLYWAY_USERNAME`/`_PASSWORD` while leaving the datasource variable as the owner is
 **refused at startup**: `DatabaseApplicationRoleCheck` stops the application when its pool's role
-owns `journal_line`, is a member of its owner, is a superuser, or holds `UPDATE` on it, and the
-log names this section. Point `FINAXIS_DATASOURCE_USERNAME`/`_PASSWORD` at the login role below.
+owns `journal_line`, is a member of its owner, is a superuser, or holds on a table `V42` narrows
+more than `V42` leaves it (`UPDATE`, `DELETE` or `TRUNCATE`, `journal_entry` included, or a
+column-level `UPDATE` beyond `posting_request`'s and the reconciliation evidence's documented
+columns), and the log names this section. Starter-managed tables still in `public` do not stop
+the start: they are logged at `ERROR` with the step below. Point
+`FINAXIS_DATASOURCE_USERNAME`/`_PASSWORD` at the login role below.
 `FINAXIS_DATABASE_APPLICATION_ROLE_CHECK` (`FAIL` by default, `WARN`, `OFF`) exists for local
 experiments only; never set it in a deployment.
 
@@ -166,7 +179,33 @@ CREATE ROLE finaxis_app_login LOGIN PASSWORD '<secret>' IN ROLE finaxis_app;
   ```
 
   The starters run `CREATE ... IF NOT EXISTS` at every start, which needs ownership; left in
-  `public`, they would be shadowed by new, empty tables in `platform_runtime`.
+  `public`, they are shadowed by new, empty tables in `platform_runtime`, and the jobs, outbox
+  records and events in `public` are not processed. `DatabaseApplicationRoleCheck` therefore logs
+  at `ERROR`, at every start while a `jobrunr_*`, `outbox_*` or `event_publication*` table is in
+  `public` (#391), naming them and this section. It never stops the start (in `OFF` it logs
+  nothing): the application runs on its shadows. To repair a deployment that started without the
+  move, stop the application. Step 2's `SET SCHEMA` would fail on the shadows' names, so deal with
+  each shadow in `platform_runtime` first, as the owner, which may drop it because it owns the
+  schema (`V44`):
+
+  - **It holds only bookkeeping**, which the starters write themselves and rewrite at the next
+    start: JobRunr's `jobrunr_migrations`, `jobrunr_backgroundjobservers` and
+    `jobrunr_metadata` rows, and the Namastack outbox's instance rows. The same holds for
+    `jobrunr_recurring_jobs`: the application registers its recurring jobs again at every start,
+    so copying them into `public` would collide on every id. Drop it
+    (`DROP TABLE platform_runtime.<name> CASCADE`). Nothing is lost: it is re-created at the next
+    start.
+  - **It holds real rows**: jobs in `jobrunr_jobs`, records in
+    `outbox_record`, or events in `event_publication`. These were written while the application
+    ran on the shadows. Dropping the table loses them: the jobs never run, and the integration
+    events and outbox messages are never published. So move or copy them deliberately first. For
+    example, `INSERT INTO public.<name> SELECT * FROM platform_runtime.<name>` when the columns
+    match, after checking that no key collides with a row already in `public`. Then drop the
+    shadow.
+
+  Check each table with `SELECT count(*) FROM platform_runtime.<name>`, then run the three steps
+  above. Do not start the application between the drops and step 3, or the starters create the
+  shadows again.
 - **Recovering from a start the check refused.** `DatabaseApplicationRoleCheck` runs once every
   singleton exists, which is *after* the starters have created their tables. A pool that was
   connected as the owner therefore leaves behind, in `platform_runtime`, tables the **owner** owns:

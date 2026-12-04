@@ -910,4 +910,6 @@ internal object NoAmbientContext : AccountingContextLookup {
     override fun current(): AccountingContext? = null
 
     override fun require(): AccountingContext = error("no ambient context in this test")
+
+    override fun hasPartialIdentity(): Boolean = false
 }

@@ -1,0 +1,71 @@
+package com.finaxis.platform.config
+
+/**
+ * The tables in schema `public` on which the migrations leave the application role less than full
+ * DML (`V42`, and `V43` for its two append-only tables), and what it keeps on each: the one list
+ * [DatabaseApplicationRoleCheck] refuses a wider privilege against at startup (#391) and
+ * `ApplicationRolePrivilegesTests` pins against the migrated database, so the two cannot drift.
+ *
+ * A migration that narrows another table adds it here in the same change; the privileges test
+ * fails until the database and this map agree.
+ */
+object NarrowedTablePrivileges {
+    /** What the application role keeps on one narrowed table. */
+    data class Narrowed(
+        /** Table-level privileges it holds: a subset of `SELECT, INSERT, UPDATE, DELETE`. */
+        val tablePrivileges: Set<String>,
+        /** Columns it may `UPDATE` by a column-level grant, when [tablePrivileges] has none. */
+        val updatableColumns: Set<String> = emptySet(),
+    )
+
+    private val appendOnly = Narrowed(setOf("SELECT", "INSERT"))
+
+    /** Every narrowed table, by name, and what the application role keeps on it. */
+    val TABLES: Map<String, Narrowed> =
+        mapOf(
+            "journal_entry" to appendOnly,
+            "journal_line" to appendOnly,
+            "posting_request" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "posted_at",
+                            "posting_rule_version_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "control_account_reconciliation_run" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "resolution_reason",
+                            "resolved_by",
+                            "resolved_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "gl_account_transition_log" to appendOnly,
+            "fiscal_period_transition_log" to appendOnly,
+            "posting_rule_version_transition_log" to appendOnly,
+            "manual_journal_transition_log" to appendOnly,
+            // V43 (#387): operator evidence and replaced draft versions, never rewritten.
+            "gl_account_daily_balance_rebuild" to appendOnly,
+            "manual_journal_revision" to appendOnly,
+            "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
+            "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
+            "flyway_schema_history" to Narrowed(setOf("SELECT")),
+        )
+
+    /**
+     * Name prefixes of the tables the starters (JobRunr, the Namastack outbox, Spring Modulith's
+     * `event_publication`) create through the pool, which belong in `platform_runtime`, never in
+     * `public` (`V42`).
+     */
+    val STARTER_TABLE_PREFIXES: List<String> = listOf("jobrunr_", "outbox_", "event_publication")
+}

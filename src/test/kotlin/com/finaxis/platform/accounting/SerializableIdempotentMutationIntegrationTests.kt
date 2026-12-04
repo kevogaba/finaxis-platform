@@ -218,6 +218,32 @@ class SerializableIdempotentMutationIntegrationTests(
     }
 
     /**
+     * A route that loses every serialization race is answered `409` with the named code, and its
+     * body names no controller or method (#388): the operation the boundary reports is generic,
+     * since a class and method name are implementation detail a client has no use for.
+     */
+    @Test
+    fun `an exhausted retry budget answers 409 without naming the controller or method`() {
+        val tenant = productTenant("h2-exhausted")
+        SerializableIdempotencyTestController.handler = {
+            throw PessimisticLockingFailureException("simulated 40001 on every attempt")
+        }
+
+        val result = send(tenant.organisationId, uuidV7())
+
+        assertEquals(HttpStatus.CONFLICT.value(), result.response.status)
+        val body = result.response.contentAsString
+        assertTrue(PostingErrorCodes.POSTING_RETRIES_EXHAUSTED in body, body)
+        val method =
+            SerializableIdempotencyTestController::class.java.getMethod(
+                "mutate",
+                SerializableRouteRequest::class.java,
+            )
+        listOf(method.declaringClass.simpleName, method.declaringClass.name, ".${method.name}")
+            .forEach { name -> assertFalse(name in body, "the 409 body names $name: $body") }
+    }
+
+    /**
      * Two requests with one key, genuinely overlapping: the second is held polling the key's
      * advisory lock - with its `SERIALIZABLE` snapshot already taken - while the first has posted
      * and not committed. Once the first commits, the second's snapshot still shows no record, its
