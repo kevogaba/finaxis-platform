@@ -126,6 +126,9 @@ object FiscalCalendarPlanner {
     /** A period name is blank or too long. */
     const val PERIOD_NAME_INVALID = "accounting.fiscal_period_name_invalid"
 
+    /** A year spans more than [MAX_YEAR_DAYS] days (COA-17). */
+    const val YEAR_TOO_LONG = "accounting.fiscal_year_too_long"
+
     /** A period must be at least a day, and no calendar needs finer division than weekly. */
     const val MAX_PERIODS_PER_YEAR = 53
 
@@ -134,6 +137,16 @@ object FiscalCalendarPlanner {
      * a longer period could be closed and could never be reported.
      */
     const val MAX_PERIOD_DAYS = 366
+
+    /**
+     * The widest a year may be (COA-17): the 53-week year of a week pattern, 371 days, the longest
+     * any layout generates (a calendar-month year is at most 366). A year's periods are each
+     * bounded by [MAX_PERIOD_DAYS] and their count by [MAX_PERIODS_PER_YEAR], but not their sum,
+     * so without this an explicit layout or a caller-bounded year could span decades. The least is
+     * one day: a short stub or transition year is legitimate, and an inverted year is
+     * [CALENDAR_BOUNDS].
+     */
+    const val MAX_YEAR_DAYS = 371
 
     /** The longest period name the calendar stores. */
     const val MAX_PERIOD_NAME_LENGTH = 100
@@ -153,7 +166,20 @@ object FiscalCalendarPlanner {
             is FiscalYearLayout.CalendarMonths -> calendarMonths(layout)
             is FiscalYearLayout.WeekPattern -> weekPattern(yearCode, layout)
             is FiscalYearLayout.Explicit -> explicit(yearCode, layout)
-        }
+        }.also { PeriodRules.requireYearLength(it.startDate, it.endDate) }
+
+    /**
+     * Refuses a year's caller-supplied bounds (`FiscalCalendarService.createYear`): inverted
+     * ([CALENDAR_BOUNDS]) or wider than [MAX_YEAR_DAYS] ([YEAR_TOO_LONG]). A planned year is
+     * bounded by [plan] itself.
+     */
+    fun requireYearBounds(
+        start: LocalDate,
+        end: LocalDate,
+    ) {
+        PeriodRules.requireOrdered(start, end)
+        PeriodRules.requireYearLength(start, end)
+    }
 
     private fun calendarMonths(layout: FiscalYearLayout.CalendarMonths): FiscalYearPlan {
         if (layout.startYear !in SUPPORTED_YEARS) {
@@ -271,6 +297,20 @@ internal object PeriodRules {
             throw InvalidOperationException(
                 code = FiscalCalendarPlanner.PERIOD_TOO_LONG,
                 safeDetail = "A fiscal period may span at most $longest days.",
+            )
+        }
+    }
+
+    /** A year (its first to its last day, both included) wider than the 53-week year. */
+    fun requireYearLength(
+        start: LocalDate,
+        end: LocalDate,
+    ) {
+        val longest = FiscalCalendarPlanner.MAX_YEAR_DAYS
+        if (end.toEpochDay() - start.toEpochDay() + 1 > longest) {
+            throw InvalidOperationException(
+                code = FiscalCalendarPlanner.YEAR_TOO_LONG,
+                safeDetail = "A fiscal year may span at most $longest days.",
             )
         }
     }

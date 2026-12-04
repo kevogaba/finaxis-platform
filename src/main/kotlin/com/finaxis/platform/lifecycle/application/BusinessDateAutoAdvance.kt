@@ -51,7 +51,11 @@ enum class ScheduledAdvanceOutcome {
  */
 @ConfigurationProperties(prefix = "finaxis.lifecycle.business-date.auto-advance")
 data class BusinessDateAutoAdvanceProperties(
-    /** `OFF` (nothing advances), `DRY_RUN` (logs what it would advance) or `ON`. */
+    /**
+     * `OFF` (nothing advances), `DRY_RUN` (asks every question the real run asks, the next day's
+     * fiscal period included, and logs and counts what it would do, writing nothing; #394) or
+     * `ON`.
+     */
     val mode: Mode = Mode.OFF,
     /** The most days one organisation advances in one run, so a long gap catches up in steps. */
     val maxStepsPerRun: Int = DEFAULT_MAX_STEPS,
@@ -198,16 +202,24 @@ class BusinessDateAutoAdvance(
         from: LocalDate,
         mode: BusinessDateAutoAdvanceProperties.Mode,
     ): String? {
-        if (mode == BusinessDateAutoAdvanceProperties.Mode.DRY_RUN) {
+        val dryRun = mode == BusinessDateAutoAdvanceProperties.Mode.DRY_RUN
+        val outcome =
+            guarded(organisationId, from) {
+                if (dryRun) {
+                    businessDates.previewAdvanceAsSystem(organisationId, from)
+                } else {
+                    businessDates.advanceAsSystem(organisationId, from, REASON)
+                }
+            }
+        if (dryRun && outcome == ScheduledAdvanceOutcome.ADVANCED) {
             log.info(
                 "Dry run: would advance organisation {} from {} to {}",
                 organisationId,
                 from,
                 from.plusDays(1),
             )
-            return null
         }
-        return when (val outcome = advanceOneDay(organisationId, from)) {
+        return when (outcome) {
             null -> FAILED
             ScheduledAdvanceOutcome.ADVANCED -> null
             else -> outcome.name.also { alertWhenPeriodBlocked(organisationId, from, outcome) }
@@ -238,17 +250,18 @@ class BusinessDateAutoAdvance(
     }
 
     /**
-     * One day's advance; null when it failed. One organisation's failure must not stop the others,
-     * so any runtime failure is caught here and the run moves on, logged by its class: the message
-     * can carry SQL or data (the V24 rule).
+     * One day's advance, or its dry run ([attempt]); null when it failed. One organisation's
+     * failure must not stop the others, so any runtime failure is caught here and the run moves
+     * on, logged by its class: the message can carry SQL or data (the V24 rule).
      */
     @Suppress("TooGenericExceptionCaught")
-    private fun advanceOneDay(
+    private fun guarded(
         organisationId: UUID,
         from: LocalDate,
+        attempt: () -> ScheduledAdvanceOutcome,
     ): ScheduledAdvanceOutcome? =
         try {
-            businessDates.advanceAsSystem(organisationId, from, REASON)
+            attempt()
         } catch (ex: ConflictException) {
             log.info(
                 "Scheduled advance of organisation {} from {} deferred: {}",

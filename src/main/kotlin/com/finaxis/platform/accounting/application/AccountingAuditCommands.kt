@@ -84,15 +84,28 @@ object AccountingAuditCommands {
     /** The first posting date a rebuild covered (an ISO date). */
     const val FROM_DATE = "fromDate"
 
+    /** The last day of a fiscal year or period (an ISO date; #394). */
+    const val END_DATE = "endDate"
+
+    /** The id of the fiscal year a period belongs to (a UUID; #394). */
+    const val FISCAL_YEAR_ID = "fiscalYearId"
+
     /** The id of the journal an approval produced (a UUID). */
     const val JOURNAL_ENTRY_ID = "journalEntryId"
+
+    /**
+     * How a fiscal year was divided (#394): `CALENDAR_MONTHS`, a `WeekPatternKind` name or
+     * `EXPLICIT`, an enumeration name.
+     */
+    const val LAYOUT = "layout"
 
     /** How many lines a draft holds (a count). */
     const val LINE_COUNT = "lineCount"
 
     /**
-     * The length, in characters, of an account's name after the event (#368): typed text, so the
-     * row carries how long it is and never what it says.
+     * The length, in characters, of an account's name after the event (#368), or of a fiscal year's
+     * or period's name (#394): typed text, so the row carries how long it is and never what it
+     * says.
      */
     const val NAME_LENGTH = "nameLength"
 
@@ -107,6 +120,12 @@ object AccountingAuditCommands {
      * flag, never an amount or a reason.
      */
     const val PERIOD_END_OVERRIDDEN = "periodEndOverridden"
+
+    /** How many periods a fiscal year was created with (a count; #394). */
+    const val PERIOD_COUNT = "periodCount"
+
+    /** The ordinal of a fiscal period within its year (a count; #394). */
+    const val PERIOD_NUMBER = "periodNumber"
 
     /**
      * The catalogue code a refused attempt lacked (a `DENIED` row only, #364): a permission code
@@ -147,6 +166,9 @@ object AccountingAuditCommands {
      */
     const val SOURCE_REFERENCE = "sourceReference"
 
+    /** The first day of a fiscal year or period (an ISO date; #394). */
+    const val START_DATE = "startDate"
+
     /** The state an entity is in after the event (an enumeration name). */
     const val STATUS = "status"
 
@@ -175,16 +197,21 @@ object AccountingAuditCommands {
             BUSINESS_DATE to FactShape.ISO_DATE,
             CHANGED_FIELDS to FactShape.ENUMERATION_NAMES,
             EFFECTIVE_FROM to FactShape.ISO_DATE,
+            END_DATE to FactShape.ISO_DATE,
             ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
             EXTERNAL_REFERENCE_LENGTH to FactShape.LENGTH,
+            FISCAL_YEAR_ID to FactShape.UUID,
             FROM to FactShape.ENUMERATION_NAME,
             FROM_DATE to FactShape.ISO_DATE,
             JOURNAL_ENTRY_ID to FactShape.UUID,
+            LAYOUT to FactShape.ENUMERATION_NAME,
             LINE_COUNT to FactShape.COUNT,
             NAME_LENGTH to FactShape.LENGTH,
             NARRATIVE_LENGTH to FactShape.LENGTH,
             PARENT_ACCOUNT_ID to FactShape.UUID,
+            PERIOD_COUNT to FactShape.COUNT,
             PERIOD_END_OVERRIDDEN to FactShape.FLAG,
+            PERIOD_NUMBER to FactShape.COUNT,
             PERMISSION_CODE to FactShape.CODE,
             POSTING_DATE to FactShape.ISO_DATE,
             POSTING_RULE_ID to FactShape.UUID,
@@ -195,6 +222,7 @@ object AccountingAuditCommands {
             SERIES_REBUILT to FactShape.COUNT,
             SOURCE_MODULE to FactShape.SOURCE_MODULE,
             SOURCE_REFERENCE to FactShape.SOURCE_REFERENCE,
+            START_DATE to FactShape.ISO_DATE,
             STATUS to FactShape.ENUMERATION_NAME,
             TO to FactShape.ENUMERATION_NAME,
             TOLERANCE_SOURCE to FactShape.ENUMERATION_NAME,

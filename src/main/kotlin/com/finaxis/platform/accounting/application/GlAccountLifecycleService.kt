@@ -185,6 +185,32 @@ class GlAccountLifecycleService(
     }
 
     /**
+     * Cancels a `DRAFT` whose author can no longer act (#390): an administrator's act alone.
+     *
+     * A draft is amended and submitted by its author only, so an author who has left would strand
+     * it for good, holding its code and blocking its parent's deactivation. This is the recovery,
+     * and it is deliberately narrow: [AccountingPermissions.ACCOUNTING_DRAFT_CANCEL] through the
+     * break-glass path (no system-actor exemption, a refusal audited `DENIED`), a person, and a
+     * mandatory reason ([AccountingControls.requireStrandedDraftCancellation]). The author has no
+     * cancel of their own, and their rules are unchanged. A stranded `PENDING_APPROVAL` account
+     * is first rejected back to `DRAFT` by a checker.
+     *
+     * `CANCELLED` frees the code (`uq_gl_account_organisation_code` does not count it) and the
+     * same write releases any control classification. No hierarchy lock: a cancellation only ever
+     * makes a child not live, so a concurrent deactivation of its parent can at worst be refused
+     * by a child it saw as `DRAFT`, never admitted wrongly.
+     */
+    @Transactional
+    fun cancelStranded(command: GlAccountTransitionCommand): GlAccount {
+        controls.reconcile(command.actorId, command.organisationId)
+        controls.requireStrandedDraftCancellation(
+            attempt(command, AccountingAuditActions.GL_ACCOUNT_CANCEL_STRANDED),
+            command.reason,
+        )
+        return move(command, GlAccountTransition.CANCEL, permissionAlreadyChecked = true)
+    }
+
+    /**
      * Locks the account, validates against the snapshot read under it, and runs the transition.
      *
      * The order is the same every time and each step is where it is for a reason: check the
@@ -221,7 +247,15 @@ class GlAccountLifecycleService(
         // transaction observed also makes two concurrent approvals of one account fail rather than
         // both succeeding - an earlier revision read, copied and wrote the whole row, so the later
         // write simply overwrote the earlier one.
-        val moved = current.copy(status = definition.to, statusReason = command.reason)
+        val moved =
+            current.copy(status = definition.to, statusReason = command.reason).let {
+                // The store releases a cancelled draft's control class in the same write.
+                if (definition.to == GlAccountStatus.CANCELLED) {
+                    it.copy(isControlAccount = false, controlSubledgerKind = null)
+                } else {
+                    it
+                }
+            }
         if (!writes.updateStatus(
                 organisationId = command.organisationId,
                 accountId = command.accountId,
@@ -399,7 +433,8 @@ class GlAccountLifecycleService(
         /**
          * The audit action each transition records, and the severity it carries.
          *
-         * `APPROVE` and `DEACTIVATE` are **high-risk** actions the audit-coverage ratchet tracks.
+         * `APPROVE`, `DEACTIVATE` and `CANCEL` (#390) are **high-risk** actions the audit-coverage
+         * ratchet tracks.
          * `SUBMIT` and `REJECT` are not — a submission changes nothing a report can see and a
          * rejection returns an account to `DRAFT` — so they are recorded at `MEDIUM` and sit among
          * the registry's routine actions (#386). `gl_account.reject` is not a permission code:
@@ -415,6 +450,8 @@ class GlAccountLifecycleService(
                     (AccountingAuditActions.GL_ACCOUNT_REJECT to AuditSeverity.MEDIUM),
                 GlAccountTransition.DEACTIVATE to
                     (AccountingAuditActions.GL_ACCOUNT_DEACTIVATE to AuditSeverity.HIGH),
+                GlAccountTransition.CANCEL to
+                    (AccountingAuditActions.GL_ACCOUNT_CANCEL_STRANDED to AuditSeverity.HIGH),
             )
     }
 }

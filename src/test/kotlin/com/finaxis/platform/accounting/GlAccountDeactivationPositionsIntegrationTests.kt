@@ -197,7 +197,49 @@ class GlAccountDeactivationPositionsIntegrationTests(
         assertTrue("1 " in refusal.safeDetail, "one series carries it: ${refusal.safeDetail}")
     }
 
+    @Test
+    fun `a checkpoint retreated behind a backdated line is zero and the delta carries it`() {
+        // Step 4 of ProjectionCheckpointRule: the checkpoint is `min(asOfDate, P - 1)`, P being the
+        // earliest posting date of a journal recorded since the build's re-scan start. Here that
+        // journal is backdated before the series' only projected row, so the checkpoint retreats
+        // to a day the series has no row on: a zero checkpoint, and the whole series (the
+        // projected +100 and the backdated -100) in the non-zero journal delta. Taken at the
+        // latest projected row instead, the checkpoint would hold +100 and the delta would miss
+        // the backdated line, so the account would be refused for a balance it does not carry.
+        // What this pins is the checkpoint-retreat rule: a checkpoint on a day the series has no
+        // row at all. A row projected at zero and moved since is the other zero checkpoint, and
+        // #385's `a series projected at zero and moved since is open` above pins that one.
+        val tenant = fx.provisionTenant("positions-retreated-checkpoint")
+        plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00")
+        settle(tenant, DAY)
+        advanceWatermark(tenant, DAY.plusDays(1))
+        val backdated = DAY.minusDays(2)
+        plant(tenant, tenant.branchId, backdated, "CREDIT", "100.00", recordedOn = FAR_RECORDED)
+
+        val reading =
+            balances.readingAsOf(tenant.organisationId, tenant.debitAccountId, null, FAR)
+        assertEquals(backdated.minusDays(1), reading.checkpointDate, "the checkpoint retreats")
+        assertEquals(0, projectedRows(tenant, backdated.minusDays(1)), "no row of any closing")
+        deactivate(tenant)
+
+        assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant))
+    }
+
     // ---- helpers ------------------------------------------------------------------------------
+
+    /** Every projection row of the account on [day], whatever it closes at. */
+    private fun projectedRows(
+        tenant: JournalReversalFixture.Tenant,
+        day: LocalDate,
+    ): Int? =
+        dsl
+            .fetchOne(
+                "SELECT count(*) FROM gl_account_daily_balance WHERE organisation_id = ? " +
+                    "AND gl_account_id = ? AND posting_date = ?",
+                tenant.organisationId,
+                tenant.debitAccountId,
+                day,
+            )?.get(0, Int::class.java)
 
     /** The projection rows of the account on [day] that close at exactly zero. */
     private fun zeroClosingRows(
@@ -264,7 +306,8 @@ class GlAccountDeactivationPositionsIntegrationTests(
     /**
      * One journal against the tenant's `1010` on [side], with the counter-leg on `2010`, in
      * [branchId] (null is head office), dated [day], in [currency] as both the transaction and the
-     * functional currency of the journal.
+     * functional currency of the journal, recorded on business date [recordedOn] (a later one is
+     * a backdated posting).
      */
     @Suppress("LongParameterList")
     private fun plant(
@@ -275,6 +318,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
         amount: String,
         currency: String = "KES",
         account: UUID = tenant.debitAccountId,
+        recordedOn: LocalDate = day,
     ) {
         val money = BigDecimal(amount)
         val fixtureTenant =
@@ -292,7 +336,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
                 totalDebit = money,
                 totalCredit = money,
                 branchId = branchId,
-                businessDate = day,
+                businessDate = recordedOn,
                 postingDate = day,
                 currencyCode = currency,
                 functionalCurrencyCode = currency,
@@ -354,6 +398,9 @@ class GlAccountDeactivationPositionsIntegrationTests(
         val MAKER: UUID = JournalReversalFixture.MAKER
 
         val DAY: LocalDate = LocalDate.of(2026, 8, 10)
+
+        /** A business date after every watermark a scenario builds: a journal recorded late. */
+        val FAR_RECORDED: LocalDate = DAY.plusDays(30)
 
         /** Beyond any posting date: every line of the account. */
         val FAR: LocalDate = LocalDate.of(9999, 12, 31)

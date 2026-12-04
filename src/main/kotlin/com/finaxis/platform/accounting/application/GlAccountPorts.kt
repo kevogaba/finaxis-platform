@@ -37,7 +37,10 @@ interface GlAccountStore {
         accountId: UUID,
     ): GlAccount?
 
-    /** Finds one account by its tenant-unique code, or null. */
+    /**
+     * Finds the account a tenant-unique code names, or null. A `CANCELLED` draft has freed its code
+     * (#390) and is never the answer.
+     */
     fun findByCode(
         organisationId: UUID,
         code: AccountCode,
@@ -147,8 +150,9 @@ interface GlAccountStore {
     ): Boolean
 
     /**
-     * True when the account has at least one child that is **not** `INACTIVE`: a `DRAFT`,
-     * `PENDING_APPROVAL` or `ACTIVE` child, which still has a place in the chart to lose (#368).
+     * True when the account has at least one child that is neither `INACTIVE` nor `CANCELLED`: a
+     * `DRAFT`, `PENDING_APPROVAL` or `ACTIVE` child, which still has a place in the chart to lose
+     * (#368). A cancelled draft (#390) is as terminal as a withdrawn account.
      *
      * The question deactivation asks, where [hasChildren] is the one the identity freeze asks: an
      * `INACTIVE` child is terminal and out of use, so a header whose children have all been
@@ -189,6 +193,8 @@ interface GlAccountStore {
 
     /**
      * Lists a tenant's chart in code order, from [afterCode] exclusive, at most [pageSize] rows.
+     * A `CANCELLED` draft is not part of the chart and is not listed (#390); it stays readable by
+     * id.
      *
      * There is no unpaginated variant on purpose: `INV-15` requires every accounting query to be
      * bounded, and an "all accounts" method is how that gets quietly broken.
@@ -223,7 +229,9 @@ interface GlAccountWriteStore {
     ): Boolean
 
     /**
-     * Moves an account's status, and only its status, as a compare-and-set on [from].
+     * Moves an account's status, and only its status, as a compare-and-set on [from]. The one
+     * exception: a move to `CANCELLED` also releases a control classification (#390), so a
+     * cancelled draft never holds a sub-ledger class.
      *
      * Conditioning the write on the status the caller observed makes a concurrent double transition
      * fail instead of both succeeding — two approvals of the same account, or an approval racing a

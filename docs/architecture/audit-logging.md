@@ -197,15 +197,15 @@ pinning test and to this table):
 
 | Key | Holds | Shape (`FactShape`) |
 | --- | --- | --- |
-| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId` | a UUID | `UUID`: canonical lower-case UUID text |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId`, `fiscalYearId` | a UUID | `UUID`: canonical lower-case UUID text |
 | `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting). The shape proves 1-32 characters of `A-Z a-z 0-9 . _ -` with no space; it does NOT prove the code is free of words (`RENT.PAYABLE` fits) | `ACCOUNT_CODE`: `chk_gl_account_code`'s `^[A-Za-z0-9._-]{1,32}$` |
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference | `JOURNAL_NUMBER`: a positive whole number as text |
 | `sourceModule` | the posting's source module | `SOURCE_MODULE`: `chk_posting_request_source_module`'s `^[a-z][a-z0-9_]{0,63}$` |
 | `sourceReference` | the posting's idempotency key: a caller-supplied identifier, 1-200 characters, no control or format characters (see below). It is bounded by the column and is NOT proven to be free of words: a product module must never put a narrative in its idempotency key | `SOURCE_REFERENCE`: 1-200 code points, not blank, no ISO control or `Cf` format character; spaces allowed (`INV 2026/001`) |
-| `status`, `from`, `to`, `toleranceSource` | an enumeration name | `ENUMERATION_NAME`: `^[A-Z][A-Z0-9_]{0,63}$` |
+| `status`, `from`, `to`, `toleranceSource`, `layout` | an enumeration name (`layout`: the fiscal-year layout a year was built from, `CALENDAR_MONTHS`, `FOUR_FOUR_FIVE`, `THIRTEEN_FOUR_WEEK` or `EXPLICIT`, #394) | `ENUMERATION_NAME`: `^[A-Z][A-Z0-9_]{0,63}$` |
 | `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason | `FLAG`: a boolean |
-| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom` | an ISO date | `ISO_DATE`: `yyyy-MM-dd`, a real date |
-| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
+| `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom`, `startDate`, `endDate` | an ISO date | `ISO_DATE`: `yyyy-MM-dd`, a real date |
+| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `periodNumber` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was | `LENGTH`: as `COUNT` |
 | `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`): which fields an amendment changed, never what they held (#368) | `ENUMERATION_NAMES`: a list of at most 64 enumeration names |
 | `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence | `CODE`: lower-case words of `a-z0-9_` joined by dots, at most 100 characters |
@@ -221,13 +221,18 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `journal.amend_manual` | `MANUAL_JOURNAL` | `narrativeLength`, `externalReferenceLength`, `amendedFromRowVersion`, `lineCount` |
 | `journal.approve` | `MANUAL_JOURNAL` | `reasonLength`, `externalReferenceLength`, `journalEntryId`, `entryNumber` |
 | `journal.reject` | `MANUAL_JOURNAL` | `reasonLength` |
+| `journal.cancel_stranded` (`HIGH`; #390: an administrator cancelled a `DRAFT` whose maker can no longer act; the maker's own cancel writes only its transition-log row) | `MANUAL_JOURNAL` | `reasonLength` |
 | `journal.reverse` | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
 | `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
 | `fiscal_period.open`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
 | `fiscal_period.close` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength`, `periodEndOverridden` |
+| `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |
+| `fiscal_year.create` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength` |
+| `fiscal_period.add` (`MEDIUM`; #394) | `FISCAL_PERIOD` (the new period) | `fiscalYearId`, `periodNumber`, `startDate`, `endDate`, `nameLength` |
 | `gl_account.create` (`MEDIUM`; #368) | `GL_ACCOUNT` | `accountCode`, `status`, `nameLength`, `parentAccountId` (when placed) |
-| `gl_account.update` (`HIGH` once the account has left `DRAFT`: an approved account's name is on every report and its rename has no checker; `MEDIUM` for a `DRAFT`; #368) | `GL_ACCOUNT` | `accountCode` (after the change), `status`, `amendedFromRowVersion`, `changedFields`, `nameLength` (when the name changed), `parentAccountId` (when moved) |
+| `gl_account.update` (`HIGH` once the account has left `DRAFT`: an approved account's name is on every report and its rename has no checker; `MEDIUM` for a `DRAFT`; #368). **Not written for a no-op** (#395): an amendment whose `changedFields` would be empty, that is one that changes no `GlAccountField` (`CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`) against the stored account, is authorised and validated, then writes nothing (no row, no `row_version` bump) and records no row | `GL_ACCOUNT` | `accountCode` (after the change), `status`, `amendedFromRowVersion`, `changedFields`, `nameLength` (when the name changed), `parentAccountId` (when moved) |
 | `gl_account.submit`, `.approve`, `.reject`, `.deactivate` | `GL_ACCOUNT` | `accountCode`, `status`, `reasonLength` |
+| `gl_account.cancel_stranded` (`HIGH`; #390: an administrator cancelled a `DRAFT` whose author can no longer act) | `GL_ACCOUNT` | `accountCode`, `status` (`CANCELLED`), `reasonLength` |
 | `posting_rule.create`, `.create_version` | `POSTING_RULE` | none |
 | `posting_rule.approve` | `POSTING_RULE` (the version) | `reasonLength`, `effectiveFrom`, `postingRuleId`, `versionNumber` |
 | `posting_rule.retire`, `.cancel_version` | `POSTING_RULE` (the version) | `reasonLength` |
@@ -239,8 +244,8 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
 lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve), a
-refused break-glass attempt (reopen, lock, prior-period posting), a missing reason on any act that
-requires one (below), and a system-actor attempt
+refused break-glass attempt (reopen, lock, prior-period posting, a stranded draft's cancellation),
+a missing reason on any act that requires one (below), and a system-actor attempt
 at a person's act each write one `DENIED` row, built by `AccountingAuditCommands.denied` and written
 through `AuditService.recordIndependently` before the refusal is raised, so the rollback the refusal
 causes does not take it. Its action is the attempted act's own, so a search for an action finds its

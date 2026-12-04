@@ -74,6 +74,12 @@ enum class GlAccountStatus {
 
     /** Withdrawn from use without being deleted. History that references it stays valid. */
     INACTIVE,
+
+    /**
+     * A draft an administrator cancelled because its author could no longer act (#390). Terminal,
+     * never posted to, and it frees its code: `uq_gl_account_organisation_code` does not count it.
+     */
+    CANCELLED,
 }
 
 /**

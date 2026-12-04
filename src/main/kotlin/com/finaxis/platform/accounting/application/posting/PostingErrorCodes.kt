@@ -467,4 +467,13 @@ object PostingErrorCodes {
      * broken would be reporting a formatting problem where there is an integrity one.
      */
     const val BALANCE_SHEET_UNBALANCED = "accounting.balance_sheet_unbalanced"
+
+    /** An administrator's cancellation of a stranded draft requires a reason (#390). */
+    const val DRAFT_CANCEL_REASON_REQUIRED = "accounting.draft_cancel_reason_required"
+
+    /**
+     * A stranded draft's cancellation reason is longer than 500 characters, the bound the reversal
+     * and rebuild reasons share (#390).
+     */
+    const val DRAFT_CANCEL_REASON_TOO_LONG = "accounting.draft_cancel_reason_too_long"
 }

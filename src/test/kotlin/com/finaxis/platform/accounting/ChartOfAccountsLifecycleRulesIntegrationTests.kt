@@ -369,6 +369,52 @@ class ChartOfAccountsLifecycleRulesIntegrationTests(
     }
 
     @Test
+    fun `an amendment that changes no field writes nothing and leaves no audit row`() {
+        // #395: "no-op" is an amendment whose changedFields would be empty - every field restated
+        // with the value it already holds, or none named at all. It is still authorised and
+        // validated, but it neither writes the row (no row_version or updated_by moves) nor
+        // records a gl_account.update row that would say an approved account changed when it did
+        // not.
+        val organisationId = tenants.createActiveOrganisation("rules-audit-no-op", ACTOR)
+        val account = withRequestContext { chart.create(postable(organisationId, "1010")) }
+        setStatus(account.id, GlAccountStatus.ACTIVE)
+        val before = assertNotNull(accounts.findById(organisationId, account.id))
+
+        val restated =
+            withRequestContext {
+                chart.update(
+                    UpdateGlAccountCommand(
+                        organisationId = organisationId,
+                        actorId = ACTOR,
+                        accountId = account.id,
+                        code = before.code,
+                        name = before.name,
+                        description = Patch.Set(before.description),
+                        parentAccountId = Patch.Set(before.parentAccountId),
+                        manualPostingAllowed = before.manualPostingAllowed,
+                    ),
+                )
+            }
+        withRequestContext {
+            chart.update(
+                UpdateGlAccountCommand(
+                    organisationId = organisationId,
+                    actorId = ACTOR,
+                    accountId = account.id,
+                ),
+            )
+        }
+
+        assertEquals(0, auditRows(organisationId, "gl_account.update").size)
+        assertEquals(before.rowVersion, restated.rowVersion, "the returned row is the stored one")
+        assertEquals(
+            before.rowVersion,
+            accounts.findById(organisationId, account.id)?.rowVersion,
+            "a no-op amendment does not write the row",
+        )
+    }
+
+    @Test
     fun `a refused amendment or creation leaves no audit row`() {
         val organisationId = tenants.createActiveOrganisation("rules-audit-refused", ACTOR)
         val account = withRequestContext { chart.create(postable(organisationId, "1010")) }

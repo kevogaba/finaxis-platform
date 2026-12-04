@@ -40,7 +40,7 @@ class FiscalCalendarQueryService(
     fun listYears(query: ListFiscalYearsQuery): FiscalCalendarPage<FiscalYearSummary> {
         requireView(query.actorId, query.organisationId)
         val size = requirePage(query.page, query.pageSize)
-        val years = queries.listYears(query.organisationId, query.page * size, size)
+        val years = queries.listYears(query.organisationId, offsetOf(query.page, size), size)
         return FiscalCalendarPage(
             items = years,
             page = query.page,
@@ -88,7 +88,7 @@ class FiscalCalendarQueryService(
                     query.organisationId,
                     query.fiscalYearId,
                     query.status,
-                    query.page * size,
+                    offsetOf(query.page, size),
                     size,
                 ),
             page = query.page,
@@ -127,6 +127,16 @@ class FiscalCalendarQueryService(
         organisationId,
         AccountingPermissions.FISCAL_PERIOD_VIEW,
     )
+
+    /**
+     * The first row of [page], in `Long` (#394): in `Int` a page past `Int.MAX_VALUE / size`
+     * wrapped to a negative offset, which PostgreSQL refuses (a 500), or to an unrelated page. In
+     * `Long` it is a real offset past every row, so the answer is an empty page.
+     */
+    private fun offsetOf(
+        page: Int,
+        size: Int,
+    ): Long = page.toLong() * size
 
     private fun requirePage(
         page: Int,
@@ -201,7 +211,7 @@ interface FiscalCalendarQueries {
     /** A page of the tenant's years, newest first, with the status derived from their periods. */
     fun listYears(
         organisationId: UUID,
-        offset: Int,
+        offset: Long,
         limit: Int,
     ): List<FiscalYearSummary>
 
@@ -219,7 +229,7 @@ interface FiscalCalendarQueries {
         organisationId: UUID,
         fiscalYearId: UUID?,
         status: FiscalPeriodStatus?,
-        offset: Int,
+        offset: Long,
         limit: Int,
     ): List<FiscalPeriodView>
 

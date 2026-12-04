@@ -41,6 +41,18 @@ object AccountingAuditActions {
      */
     const val FISCAL_PERIOD_LOCK = "fiscal_period.lock"
 
+    /**
+     * An administrator cancelled a GL account `DRAFT` whose author can no longer act (#390),
+     * freeing its code. `HIGH`: it overrides the author-only rule on a draft.
+     */
+    const val GL_ACCOUNT_CANCEL_STRANDED = "gl_account.cancel_stranded"
+
+    /**
+     * An administrator cancelled a manual-journal `DRAFT` whose maker can no longer act (#390).
+     * Distinct from the maker's own cancel, which leaves only its transition-log row.
+     */
+    const val JOURNAL_CANCEL_STRANDED = "journal.cancel_stranded"
+
     /** A manual journal was prepared. */
     const val JOURNAL_CREATE_MANUAL = "journal.create_manual"
 
@@ -135,6 +147,18 @@ object AccountingAuditActions {
     const val GL_ACCOUNT_REJECT = "gl_account.reject"
 
     /**
+     * A fiscal year and all of its periods were created from a layout (#394). Routine: every period
+     * starts `FUTURE`, so nothing can post until an audited `fiscal_period.open`.
+     */
+    const val FISCAL_YEAR_MATERIALISE = "fiscal_year.materialise"
+
+    /** A fiscal year was created with no periods, to be divided one period at a time (#394). */
+    const val FISCAL_YEAR_CREATE = "fiscal_year.create"
+
+    /** A period was appended to a fiscal year that was not yet fully divided (#394). */
+    const val FISCAL_PERIOD_ADD = "fiscal_period.add"
+
+    /**
      * A checker refused a submitted posting-rule version. A successful rejection writes no audit
      * row (the version's transition log holds it, and it never governed anything); a refused
      * attempt, such as one with no reason, is recorded `DENIED` under this action (#389).
@@ -146,6 +170,8 @@ object AccountingAuditActions {
         setOf(
             GL_ACCOUNT_APPROVE,
             GL_ACCOUNT_DEACTIVATE,
+            GL_ACCOUNT_CANCEL_STRANDED,
+            JOURNAL_CANCEL_STRANDED,
             FISCAL_PERIOD_OPEN,
             FISCAL_PERIOD_CLOSE,
             FISCAL_PERIOD_REOPEN,
@@ -169,6 +195,9 @@ object AccountingAuditActions {
             GL_ACCOUNT_SUBMIT,
             GL_ACCOUNT_REJECT,
             POSTING_RULE_REJECT,
+            FISCAL_YEAR_MATERIALISE,
+            FISCAL_YEAR_CREATE,
+            FISCAL_PERIOD_ADD,
         )
 
     /**

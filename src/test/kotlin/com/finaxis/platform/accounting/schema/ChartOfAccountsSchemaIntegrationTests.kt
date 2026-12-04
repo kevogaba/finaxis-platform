@@ -74,6 +74,21 @@ class ChartOfAccountsSchemaIntegrationTests(
     }
 
     @Test
+    fun `a cancelled account does not hold its code, and two live ones still cannot share it`() {
+        // V45 (#390): uq_gl_account_organisation_code is a partial unique index that does not
+        // count a CANCELLED row, so a cancelled draft frees its code - once, and only for one
+        // account that is not cancelled.
+        val organisationId = fixture.createOrganisation("coa-codes-cancelled")
+        fixture.insertAccount(organisationId, "2000", status = "CANCELLED")
+        fixture.insertAccount(organisationId, "2000", status = "CANCELLED")
+        fixture.insertAccount(organisationId, "2000", status = "DRAFT")
+
+        assertViolates("uq_gl_account_organisation_code") {
+            fixture.insertAccount(organisationId, "2000", status = "ACTIVE")
+        }
+    }
+
+    @Test
     fun `a postable account cannot be a parent`() {
         val organisationId = fixture.createOrganisation("coa-parent-usage")
         val postable = fixture.insertAccount(organisationId, "1010")
@@ -216,7 +231,10 @@ class ChartOfAccountsSchemaIntegrationTests(
         assertViolates("chk_gl_account_status") {
             fixture.insertAccount(organisationId, "4000", status = "REJECTED")
         }
-        listOf("DRAFT", "PENDING_APPROVAL", "ACTIVE", "INACTIVE").forEachIndexed { index, status ->
+        listOf("DRAFT", "PENDING_APPROVAL", "ACTIVE", "INACTIVE", "CANCELLED").forEachIndexed {
+            index,
+            status,
+            ->
             fixture.insertAccount(organisationId, "500$index", status = status)
         }
     }

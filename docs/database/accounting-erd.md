@@ -38,6 +38,7 @@ sentence.
 | `V17` | `chk_posting_rule_version_status` widened for `CANCELLED` | #127 |
 | `V40` | `journal_entry.branch_key` and `journal_line.branch_key`, `uq_journal_entry_line_agreement`, `fk_journal_line_entry_agreement` (replacing `fk_journal_line_entry`), `chk_journal_line_same_currency_identity` and the two `*_branch_not_nil` checks — see [header agreement](#header-agreement-and-the-journal-proofs-v40) | #360 |
 | `V43` | `gl_account_daily_balance_rebuild` and `manual_journal_revision`, both append-only to the application role — see [the issue #387 tables](#column-definitions-for-the-issue-387-tables) | #387 |
+| `V45` | `chk_gl_account_status` widened for `CANCELLED`; `uq_gl_account_organisation_code` rebuilt as a partial unique index excluding `CANCELLED`; the `accounting_draft.cancel` permission — see [stranded drafts](#a-stranded-draft-is-cancelled-by-an-administrator-390) | #390 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
 described in `CLAUDE.md`.
@@ -224,6 +225,58 @@ belongs. The foundation FSMs set the precedent: `branch` and `organisation` both
 `PENDING_APPROVAL` and neither has a rejected state.
 
 Issue #38 implements the transition graph over this set.
+
+### A stranded draft is cancelled by an administrator (#390)
+
+#364 made a `DRAFT` GL account and a `DRAFT` manual journal their author's alone: only the author
+amends or submits either. That left a draft whose author can no longer act (gone from the tenant,
+suspended, revoked) stranded for good, and for a GL account worse than stranded: it keeps its
+`account_code` under the tenant-unique key, and a draft child keeps its `ACTIVE` parent from being
+deactivated (`hasLiveChildren`). The owner's decision on #390: **only an administrator may cancel
+such a draft**, never another maker and never an ordinary checker.
+
+- **One permission, `accounting_draft.cancel`** (`V45`, id `41000000-…-028`, `MUTATION`, `TENANT`
+  scope, `HIGH`, requiring `gl_account.view` **and** `journal.view`), in
+  `AccountingPermissions.BREAK_GLASS` and checked through the break-glass path, so no non-admin
+  default bundle may hold it and a refusal is audited `DENIED`. `PLATFORM_SUPER_ADMIN`, every
+  tenant's seeded `TENANT_ADMIN` and the bootstrap `local-admin` hold it (the `V23` rule); nobody
+  else does.
+- **A person, with a reason.** The system-actor sentinels are refused by the break-glass check,
+  which runs first and has no system-actor exemption: a `MissingPermissionException` (403
+  `forbidden`, `permissionCode = accounting_draft.cancel`) with a `DENIED` row.
+  `AccountingControls.requireAccountableActor` (`accounting.system_actor_refused`) runs after it as
+  defence in depth and is reached only if the break-glass check is ever weakened. A missing reason
+  is refused through `AccountingControls.requireReason` (`accounting.draft_cancel_reason_required`),
+  and a reason over 500 characters with `accounting.draft_cancel_reason_too_long`, the bound the
+  reversal and the rebuild reasons share. Each `DENIED` row carries codes only.
+- **`DRAFT` only.** A stranded `PENDING_APPROVAL` draft is first rejected back to `DRAFT` by an
+  ordinary checker (with its own reason), then cancelled; `CANCELLED` is terminal in both graphs.
+- **GL account: a new `CANCEL` transition, `DRAFT` → `CANCELLED`**, the fifth status
+  (`chk_gl_account_status`, widened by `V45`). The account's author has no cancel of their own:
+  their rules are unchanged. The account code is **freed**: `uq_gl_account_organisation_code` is a
+  partial unique index `WHERE status <> 'CANCELLED'`, so the code can be created again, and the
+  chart listing (`GlAccountStore.list`) and the code lookup (`findByCode`) skip `CANCELLED` rows,
+  which keeps the listing's keyset over `account_code` total. The cancel also **releases a control
+  classification** (`is_control_account = FALSE`, `control_subledger_kind = NULL`) in the same
+  write, so `uq_gl_account_control_kind` and every reader that resolves "the control account of a
+  class" never see a cancelled row; a draft has never posted, so the reason the class is otherwise
+  held for the life of the row does not arise. A `CANCELLED` child is not live
+  (`hasLiveChildren`), so it no longer blocks its parent's deactivation.
+- **Nothing can lose a reference.** The row is never deleted, so every foreign key to it stays
+  valid; and nothing that must point at a usable account can point at a draft: a parent must be
+  `ACTIVE` (`accounting.gl_account_parent_not_active`), and a journal line, a posting-rule leg and a
+  manual-journal line all require an `ACTIVE` account (`GlAccountPostingPolicy.requirePostable`). A
+  reconciliation run may name a draft control account; its evidence keeps naming the cancelled row.
+- **Manual journal: the existing `CANCEL` transition** (`DRAFT` → `CANCELLED`, already in
+  `chk_manual_journal_status` since `V10`), now reachable by an administrator as well as by the
+  maker, whose own cancel (`journal.create_manual`, maker only) is unchanged.
+- **Records.** One transition-log row on the aggregate's own log (`CANCEL`, the administrator as
+  `created_by`, the reason in `reason`), the reason also in `status_reason`, and one `HIGH` audit
+  row, `gl_account.cancel_stranded` (`accountCode`, `status`, `reasonLength`) or
+  `journal.cancel_stranded` (`reasonLength`), written in the cancel's transaction with no free text.
+- **No HTTP route yet**: `GlAccountLifecycleService.cancelStranded` and
+  `ManualJournalService.cancelStranded` are service entry points, as the rest of the accounting
+  write side is until #52.
 
 ### `normal_balance` is stored, and constrained against `account_class`
 
@@ -757,14 +810,14 @@ speculative index `V1`'s rule forbids.
 | `manual_posting_allowed` | `BOOLEAN` | no | Whether a manual journal may target the account; defaults **false** |
 | `parent_account_id` | `UUID` | yes | Parent in the chart hierarchy |
 | `parent_account_usage` | `TEXT` | yes | **Generated**; `'HEADER'` when a parent is set, else `NULL` |
-| `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `ACTIVE` or `INACTIVE` |
+| `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `ACTIVE`, `INACTIVE` or `CANCELLED` (`V45`, #390) |
 | `status_reason` | `TEXT` | yes | Why the account is in its current state, including a rejection reason |
 
 | Constraint | Kind | Purpose |
 | --- | --- | --- |
 | `uq_gl_account_guid` | `UNIQUE (guid)` | Alternate key |
 | `chk_gl_account_code` | `CHECK (account_code ~ '^[A-Za-z0-9._-]{1,32}$')` | The same bound `AccountCode` enforces, so a row the database accepted can always be read back into the value object |
-| `uq_gl_account_organisation_code` | `UNIQUE (organisation_id, account_code)` | Account codes are unique per tenant |
+| `uq_gl_account_organisation_code` | `UNIQUE INDEX (organisation_id, account_code) WHERE status <> 'CANCELLED'` | Account codes are unique per tenant among accounts that are not `CANCELLED`; a cancelled draft frees its code (`V45`; a table constraint until then) |
 | `uq_gl_account_organisation_id` | `UNIQUE (organisation_id, id)` | Composite foreign-key target for the transition log, and later for `journal_line` and `posting_rule_leg` |
 | `uq_gl_account_parent_target` | `UNIQUE (organisation_id, id, account_usage)` | Target of the parent foreign key below; its only purpose |
 | `fk_gl_account_parent_same_organisation` | `FOREIGN KEY (organisation_id, parent_account_id, parent_account_usage)` | A parent is in the same tenant **and** is a `HEADER` account |
@@ -772,7 +825,7 @@ speculative index `V1`'s rule forbids.
 | `chk_gl_account_class` | `CHECK (account_class IN (…))` | The five classes |
 | `chk_gl_account_usage` | `CHECK (account_usage IN ('HEADER','POSTABLE'))` | Header and posting accounts are distinguishable |
 | `chk_gl_account_manual_posting` | `CHECK (account_usage = 'POSTABLE' OR NOT manual_posting_allowed)` | A header account can never take a manual entry |
-| `chk_gl_account_status` | `CHECK (status IN (…))` | The four adopted states |
+| `chk_gl_account_status` | `CHECK (status IN (…))` | The five adopted states; `V45` widened it for `CANCELLED` |
 | `chk_gl_account_version` | `CHECK (row_version >= 0)` | Convention |
 
 `row_version` on `gl_account` is **load-bearing rather than decorative**: every update matches on
@@ -897,7 +950,7 @@ therefore refuses, with a named 409 each and in this order (`GlAccountDeactivati
 | Refusal | Code | What it asks | Served by |
 | --- | --- | --- | --- |
 | Named by a leg of an approved rule version (`ACTIVE`, `SUPERSEDED`, `RETIRED`) | `accounting.gl_account_referenced_by_active_rule` | `GlAccountStore.hasActivePostingRuleLegs` | `idx_posting_rule_leg_account` |
-| A child that is not `INACTIVE`: a `DRAFT`, `PENDING_APPROVAL` or `ACTIVE` one | `accounting.gl_account_has_children` | `hasLiveChildren` | `idx_gl_account_parent` |
+| A child that is neither `INACTIVE` nor `CANCELLED`: a `DRAFT`, `PENDING_APPROVAL` or `ACTIVE` one | `accounting.gl_account_has_children` | `hasLiveChildren` | `idx_gl_account_parent` |
 | A manual-journal draft in `DRAFT` or `PENDING_APPROVAL` with a line on it | `accounting.gl_account_has_open_drafts` | `hasOpenManualJournalLines` | `idx_manual_journal_line_account` |
 | A balance in any `(branch, currency)` series: an open position | `accounting.gl_account_has_open_position` | `LedgerPositionQuery.openSeriesAsOf`, asked last | the checkpoint and bounded delta of `gl_account_daily_balance` |
 
@@ -1018,7 +1071,8 @@ composite foreign key is `(organisation_id, entity_id)` against the parent table
 | `fiscal_period_transition_log` | `(organisation_id, entity_id) → accounting_fiscal_period` | `(organisation_id, entity_id, created_at DESC)` |
 
 `created_by` is the actor of the transition, which is what makes the reopen actor-identity check
-above answerable from data.
+above answerable from data. Since #390 `gl_account_transition_log` also records `CANCEL`
+(`DRAFT` → `CANCELLED`), written only by an administrator's cancellation of a stranded draft.
 
 ### A prerequisite issue #36 does not close, and #40 does
 

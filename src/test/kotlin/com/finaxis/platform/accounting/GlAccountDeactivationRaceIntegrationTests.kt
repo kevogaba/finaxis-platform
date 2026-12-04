@@ -6,6 +6,8 @@ import com.finaxis.platform.accounting.application.CreateGlAccountCommand
 import com.finaxis.platform.accounting.application.GlAccountLifecycleService
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
+import com.finaxis.platform.accounting.application.Patch
+import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
@@ -121,6 +123,71 @@ class GlAccountDeactivationRaceIntegrationTests(
         assertNull(
             accounts.findByCode(tenant.organisationId, AccountCode("1100")),
             "no child may exist under a header that was withdrawn first",
+        )
+    }
+
+    @Test
+    fun `a draft cannot be moved under a parent whose deactivation is in flight`() {
+        // The hierarchy lock on the update path (#395). A move validates the new parent with a
+        // plain read, and its foreign-key check only queues behind the deactivation's row lock:
+        // without the tenant's hierarchy lock in `update`, the move reads an ACTIVE parent, waits
+        // at that key check, and commits a live child under a parent that was withdrawn first.
+        val tenant = fx.provisionTenant("race-move-vs-deactivate")
+        val header = activeHeader(tenant, "1000")
+        val draft =
+            fx.inContext(tenant, MAKER) {
+                chart.create(
+                    CreateGlAccountCommand(
+                        organisationId = tenant.organisationId,
+                        actorId = MAKER,
+                        code = AccountCode("1100"),
+                        name = "Account 1100",
+                        accountClass = AccountClass.ASSET,
+                        usage = AccountUsage.POSTABLE,
+                    ),
+                )
+            }
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        val (deactivation, move) =
+            Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+                val deactivation =
+                    executor.submit {
+                        transactions.executeWithoutResult {
+                            fx.inContext(tenant, MAKER) { deactivate(tenant, header) }
+                            held.countDown()
+                            assertTrue(release.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                        }
+                    }
+                assertTrue(held.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+
+                val move =
+                    executor.submit {
+                        fx.inContext(tenant, MAKER) {
+                            chart.update(
+                                UpdateGlAccountCommand(
+                                    organisationId = tenant.organisationId,
+                                    actorId = MAKER,
+                                    accountId = draft.id,
+                                    parentAccountId = Patch.Set(header),
+                                ),
+                            )
+                        }
+                    }
+                probe.awaitBlockedOnAdvisoryKey(
+                    AdvisoryLockNamespace.ACCOUNTING_CHART_HIERARCHY,
+                    AdvisoryLockNamespace.objectId(tenant.organisationId.toString()),
+                )
+                release.countDown()
+                deactivation to move
+            }
+
+        deactivation.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        assertEquals(ChartHierarchyPolicy.PARENT_NOT_ACTIVE, failureOf(move).code)
+        assertNull(
+            accounts.findById(tenant.organisationId, draft.id)?.parentAccountId,
+            "no account may be moved under a header that was withdrawn first",
         )
     }
 

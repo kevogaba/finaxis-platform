@@ -25,7 +25,7 @@ class AccountingPermissionCatalogueTests(
     private val dsl: DSLContext,
 ) {
     @Test
-    fun `the catalogue holds exactly the twenty six accounting codes and all are active`() {
+    fun `the catalogue holds exactly the twenty eight accounting codes and all are active`() {
         val rows =
             dsl
                 .select(PERMISSION.PERMISSION_CODE, PERMISSION.STATUS)

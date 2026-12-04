@@ -195,6 +195,40 @@ class FiscalCalendarQueryIntegrationTests(
     }
 
     @Test
+    fun `the last representable page is an empty page and not an overflowed offset`() {
+        // #394: the offset was `page * size` in Int, so a page this far out wrapped to a negative
+        // OFFSET (PostgreSQL refuses it: a 500) or to an unrelated positive one (the wrong page).
+        // In Long it is a real offset past every row, which is an empty page with the true total.
+        val organisationId = organisation("overflow")
+        materialise(organisationId, 2026)
+
+        listOf(2, 50, 100).forEach { size ->
+            val years =
+                withRequestContext {
+                    queries.listYears(
+                        ListFiscalYearsQuery(organisationId, ADMIN, Int.MAX_VALUE, size),
+                    )
+                }
+            val periods =
+                withRequestContext {
+                    queries.listPeriods(
+                        ListFiscalPeriodsQuery(
+                            organisationId,
+                            ADMIN,
+                            page = Int.MAX_VALUE,
+                            pageSize = size,
+                        ),
+                    )
+                }
+
+            assertEquals(emptyList(), years.items, "page size $size")
+            assertEquals(1L, years.totalItems)
+            assertEquals(emptyList(), periods.items, "page size $size")
+            assertEquals(12L, periods.totalItems)
+        }
+    }
+
+    @Test
     fun `every listing is permission gated and tenant scoped`() {
         val organisationId = organisation("gated")
         val other = organisation("gated-other")

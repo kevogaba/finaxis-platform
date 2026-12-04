@@ -11,19 +11,21 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **86 permission codes**: 54 foundation codes seeded by
-`V2__platform_reference_data.sql`, 26 accounting codes seeded by
-`V5__accounting_permission_catalogue.sql`, `branch.update`, added to the `branch` module by
-`V19__branch_update_permission.sql` (#203), and `user.update` (platform scope) and
+The global catalogue in `permission` holds **88 permission codes**: 54 foundation codes seeded by
+`V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
+`V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
+`V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
+`V45__accounting_stranded_draft_cancellation.sql` (#390)), `branch.update`, added to the `branch`
+module by `V19__branch_update_permission.sql` (#203), and `user.update` (platform scope) and
 `membership.update` (tenant scope), added by `V32__user_and_membership_update_permissions.sql`
-(#161, ADR 0033), and `role.archive` (tenant scope), added by `V33__role_archive.sql` (#297,
-ADR 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167,
-ADR 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql`
-(#342, ADR 0044). One of the 86, `branch.activate`, is **DEPRECATED**
-(see "Branch approval"), so 85 are `ACTIVE`. Each has a stable `permission_code`, `module_code`,
-`risk_level`, `system_permission`, status, and a `kind` and `grant_scope` (see "Catalogue
-metadata"). Module codes are `tenant`, `branch`, `iam`,
-`audit`, `settings`, and `accounting`; risk levels are `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`.
+(#161, ADR 0033), and `role.archive` (tenant scope), added by `V33__role_archive.sql` (#297, ADR
+0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
+0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
+ADR 0044). One of the 88, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so 87 are
+`ACTIVE`. Each has a stable `permission_code`, `module_code`, `risk_level`, `system_permission`,
+status, and a `kind` and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
+`branch`, `iam`, `audit`, `settings`, and `accounting`; risk levels are `LOW`, `MEDIUM`, `HIGH`, and
+`CRITICAL`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
@@ -42,8 +44,9 @@ not in a migration):
 
 - `TENANT_ADMIN`: **every `ACTIVE` permission whose `grant_scope` is `TENANT`**: the
   foundation, audit, settings and business-date codes and every accounting code, maker and checker
-  alike, including the three break-glass codes `fiscal_period.reopen`, `fiscal_period.lock` (`V41`)
-  and `journal.post_prior_period`. It is **derived from the catalogue, not listed**: approval reads
+  alike, including the four break-glass codes `fiscal_period.reopen`, `fiscal_period.lock` (`V41`),
+  `journal.post_prior_period` and `accounting_draft.cancel` (`V45`). It is **derived from the
+  catalogue, not listed**: approval reads
   the `TENANT` codes from `permission` when it seeds the role, and the readiness check behind tenant
   reactivation reads them the same way, so a new `ACTIVE` tenant-scope code reaches the next
   tenant's administrator with no code edit. It holds none of the `PLATFORM`-scope codes (the
@@ -144,7 +147,7 @@ migration, and are published by `GET /api/v1/tenant/permissions` (and `/{permiss
   `tenant_setting.manage_platform`. They gate the caller's own session context, or a platform-only
   setting that is read and written with the same code in the PLATFORM organisation (so no role
   could also hold the tenant `settings.view`). They require nothing and are not views.
-- `MUTATION` (64): everything else. Each requires the view of the resource it writes and returns.
+- `MUTATION` (67): everything else. Each requires the view of the resource it writes and returns.
 
 **`grant_scope`** says where a code is evaluated:
 
@@ -153,7 +156,7 @@ migration, and are published by `GET /api/v1/tenant/permissions` (and `/{permiss
   `update_draft`, `submit_for_approval`, `approve`, `reject`, `activate`, `suspend`, `reactivate`,
   `deprovision`, `bootstrap_retry`), `user.activate`, `user.suspend`, `user.deactivate`,
   `user.update` and `tenant_setting.manage_platform`.
-- `TENANT` (70): evaluated in a tenant organisation. Some of them are **also** evaluated in the
+- `TENANT` (73): evaluated in a tenant organisation. Some of them are **also** evaluated in the
   PLATFORM organisation (at least `tenant.view`, `branch.view`, `user.view`, `membership.view`,
   `branch_assignment.view`, `role.view`, `role_assignment.view`, `permission.view`, `audit.view`,
   `business_date.view`, `branch.create`, `branch.approve`, `branch.activate` and `user.approve`),
@@ -168,19 +171,19 @@ The platform administrator holds every code. The seeded tenant administrator is 
 column ("an admin holds every code of its scope", see "Seeded administrator roles"); `V22` itself
 touched no role, and `V23` applied the rule.
 
-**`permission_view_requirement`** pairs a `MUTATION` with each view it requires: 66 rows for the 65
-mutations, because `user.invite` needs two. A role or a caller that holds the mutation must also
-hold these views (ADR 0030). The runtime enforces it for every mutation ("Mutation-time check"
-below); role composition enforces it for custom roles (see "Role composition"); the catalogue test
-enforces it for the seeded roles.
+**`permission_view_requirement`** pairs a `MUTATION` with each view it requires: 69 rows for the 67
+mutations, because `user.invite` and `accounting_draft.cancel` each need two. A role or a caller
+that holds the mutation must also hold these views (ADR 0030). The runtime enforces it for every
+mutation ("Mutation-time check" below); role composition enforces it for custom roles (see "Role
+composition"); the catalogue test enforces it for the seeded roles.
 
 | Mutation | Required views |
 | --- | --- |
 | `tenant.create`, `update_draft`, `submit_for_approval`, `approve`, `reject`, `activate`, `suspend`, `reactivate`, `deprovision`, `bootstrap_retry` | `tenant.view` |
 | `branch.create`, `update`, `approve`, `activate` (deprecated), `suspend`, `reactivate`, `close` | `branch.view` |
 | `user.invite` | `membership.view` **and** `user.view` |
-| `user.approve`, `membership.suspend`, `membership.reactivate`, `membership.revoke` | `membership.view` |
-| `user.activate`, `user.suspend`, `user.deactivate`, `user.assign_self` | `user.view` |
+| `user.approve`, `membership.suspend`, `membership.reactivate`, `membership.revoke`, `membership.update` | `membership.view` |
+| `user.activate`, `user.suspend`, `user.deactivate`, `user.update`, `user.assign_self` | `user.view` |
 | `user.assign_branch`, `user.revoke_branch` | `branch_assignment.view` |
 | `user.assign_role`, `user.revoke_role` | `role_assignment.view` |
 | `role.create`, `update`, `activate`, `deactivate`, `archive`, `assign_permission`, `remove_permission` | `role.view` |
@@ -193,6 +196,7 @@ enforces it for the seeded roles.
 | `posting_rule.create`, `update`, `submit`, `approve` | `posting_rule.view` |
 | `reconciliation.run`, `resolve` | `reconciliation.view` |
 | `accounting_report.export` | `accounting_report.view` |
+| `accounting_draft.cancel` | `gl_account.view` **and** `journal.view` |
 
 Two choices keep the seeded bundles compliant: `user.assign_branch`, `user.revoke_branch` and the
 role-composition codes need only their own resource's view (not also `branch.view`,

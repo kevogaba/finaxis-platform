@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.domain.changedFieldsTo
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
@@ -133,7 +134,8 @@ class ChartOfAccountsService(
      * The status is carried over from the stored row rather than taken from the caller, for the
      * same reason [create] fixes it: moving between statuses is #38's transition, not an update.
      * One `gl_account.update` audit row is written with the write, at `HIGH` once the account has
-     * left `DRAFT`, because an approved account's rename has no checker.
+     * left `DRAFT`, because an approved account's rename has no checker. An amendment that changes
+     * no field (#395) is authorised and validated, then writes nothing and records no row.
      */
     @Transactional
     fun update(command: UpdateGlAccountCommand): GlAccount {
@@ -174,27 +176,14 @@ class ChartOfAccountsService(
                     command.controlSubledgerKind.orKeep(current.controlSubledgerKind),
             )
 
-        // "Has been used" is both halves now: children beneath it, or a journal line posted to it.
-        // Either freezes the code, class and usage, because either means history was recorded
-        // against them. Posted history is read on its own rather than short-circuited behind
-        // hasChildren, because requireAmendable needs the answer too: it is what decides whether a
-        // withdrawn control account may still give up its class. Position is frozen separately,
-        // by the account's state, in requireAmendable (#368).
-        val posted = accounts.hasJournalLines(command.organisationId, command.accountId)
-        ChartHierarchyPolicy.requireStructurallyMutable(
-            current,
-            proposed,
-            accounts.hasChildren(command.organisationId, command.accountId) || posted,
-        )
-        if (proposed.code != current.code) {
-            requireCodeAvailable(command.organisationId, proposed.code)
-        }
-        requireAmendable(current, proposed, posted)
-        requireManualPostingMatchesUsage(proposed)
-        requireControlClassificationConsistent(proposed)
-        requireControlClassUnclaimed(proposed, currentAccountId = current.id)
-        validateMove(current, proposed)
+        validateAmendment(command.organisationId, current, proposed)
 
+        // A no-op (#395): no field of GlAccountField changes. It has been authorised and validated
+        // like any amendment, but it writes nothing, so no row_version or updated_by moves, and
+        // records no gl_account.update row, which would say an account changed when none did.
+        if (current.changedFieldsTo(proposed).isEmpty()) {
+            return current
+        }
         if (!translatingUniqueViolation { writes.update(proposed, command.actorId) }) {
             // The row version moved, so something else changed this account between the read and
             // the write - most likely an approval. Reporting it as a conflict is what stops the
@@ -206,6 +195,47 @@ class ChartOfAccountsService(
         }
         audits.amended(command.actorId, current, proposed)
         return proposed.copy(rowVersion = proposed.rowVersion + 1)
+    }
+
+    /**
+     * Every rule an amendment of [current] into [proposed] must pass, read under the locks
+     * [update] already holds.
+     */
+    private fun validateAmendment(
+        organisationId: UUID,
+        current: GlAccount,
+        proposed: GlAccount,
+    ) {
+        // A CANCELLED account is closed for good (#390), and refused first, so it is never told
+        // to "deactivate" (requireAmendable's position and status messages) or to free a code.
+        if (current.status == GlAccountStatus.CANCELLED) {
+            throw ConflictException(
+                code = NOT_AMENDABLE,
+                safeDetail =
+                    "A cancelled general-ledger account accepts no change; its code is free, so " +
+                        "create a new account instead.",
+            )
+        }
+        // "Has been used" is both halves now: children beneath it, or a journal line posted to it.
+        // Either freezes the code, class and usage, because either means history was recorded
+        // against them. Posted history is read on its own rather than short-circuited behind
+        // hasChildren, because requireAmendable needs the answer too: it is what decides whether a
+        // withdrawn control account may still give up its class. Position is frozen separately,
+        // by the account's state, in requireAmendable (#368).
+        val posted = accounts.hasJournalLines(organisationId, current.id)
+        ChartHierarchyPolicy.requireStructurallyMutable(
+            current,
+            proposed,
+            accounts.hasChildren(organisationId, current.id) || posted,
+        )
+        if (proposed.code != current.code) {
+            requireCodeAvailable(organisationId, proposed.code)
+        }
+        requireAmendable(current, proposed, posted)
+        requireManualPostingMatchesUsage(proposed)
+        requireControlClassificationConsistent(proposed)
+        requireControlClassUnclaimed(proposed, currentAccountId = current.id)
+        validateMove(current, proposed)
     }
 
     /**

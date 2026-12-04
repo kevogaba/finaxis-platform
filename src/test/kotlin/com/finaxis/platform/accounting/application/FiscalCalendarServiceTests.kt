@@ -12,8 +12,11 @@ import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.audit.AuditEventRepository
+import com.finaxis.platform.common.audit.AuditService
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DuplicateKeyException
+import java.time.Clock
 import java.time.LocalDate
 import java.time.Month
 import java.time.YearMonth
@@ -33,7 +36,8 @@ import kotlin.test.assertTrue
 class FiscalCalendarServiceTests {
     private val store = InMemoryCalendar()
     private val permissions = FakeAccountingPermissionGuard()
-    private val service = FiscalCalendarService(store, permissions, NoAmbientContext)
+    private val audits = AuditService(AuditEventRepository { }, Clock.systemUTC())
+    private val service = FiscalCalendarService(store, permissions, NoAmbientContext, audits)
 
     @Test
     fun `a standard calendar year is twelve calendar months`() {
@@ -263,7 +267,7 @@ class FiscalCalendarServiceTests {
                 override fun createYear(year: NewFiscalYear): UUID =
                     throw DuplicateKeyException("ex_accounting_fiscal_year_no_overlap")
             }
-        val racingService = FiscalCalendarService(racing, permissions, NoAmbientContext)
+        val racingService = FiscalCalendarService(racing, permissions, NoAmbientContext, audits)
 
         val failure =
             assertFailsWith<ConflictException> { racingService.materialiseYear(months(2027)) }

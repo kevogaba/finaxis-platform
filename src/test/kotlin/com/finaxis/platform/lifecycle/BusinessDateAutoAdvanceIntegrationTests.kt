@@ -239,6 +239,39 @@ class BusinessDateAutoAdvanceIntegrationTests(
         assertEquals(START, businessDate(organisationId))
     }
 
+    @Test
+    fun `a dry run consults the periods as the real run does and reports what it would do`() {
+        // #394: a dry run used to report every candidate advancing to its local date, whatever the
+        // calendar said, so it could not warn of the outage a real run would then stop at. It now
+        // asks the same posting-period availability, the no-calendar exemption included, so the
+        // two modes agree day for day and cause for cause; only the real run moves a date.
+        val noCalendar = tenantOn(START, optedIn = true)
+        val covered = tenantOn(START, optedIn = true)
+        period(covered, 1, START, START.plusDays(60), "OPEN")
+        val missing = tenantWithoutPeriodAfter(START.plusDays(1), null)
+        val future = tenantWithoutPeriodAfter(START.plusDays(1), "FUTURE")
+        val closed = tenantWithoutPeriodAfter(START.plusDays(1), "CLOSED")
+        val store = only(noCalendar, covered, missing, future, closed)
+
+        val dryRun = autoAdvance(Mode.DRY_RUN, store = store).run()
+        listOf(noCalendar, covered, missing, future, closed).forEach {
+            assertEquals(START, businessDate(it), "a dry run moves no date")
+        }
+        val real = autoAdvance(Mode.ON, store = store).run()
+
+        assertEquals(
+            mapOf(
+                "NEXT_PERIOD_MISSING" to 1,
+                "NEXT_PERIOD_NOT_YET_OPEN" to 1,
+                "NEXT_PERIOD_CLOSED" to 1,
+            ),
+            real.skipped,
+        )
+        assertEquals(real.skipped, dryRun.skipped, "the dry run stops where the real run stops")
+        assertEquals(real.advanced, dryRun.advanced, "and counts the days the real run moves")
+        assertEquals(LOCAL_TODAY, businessDate(noCalendar), "no calendar: not held back")
+    }
+
     private fun autoAdvance(
         mode: Mode,
         maxSteps: Int = 7,
