@@ -56,9 +56,12 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
 
 - A fiscal year is built from a `FiscalYearLayout` (calendar months from any start month, 4-4-5 or
   13 x 4-week patterns, or validated explicit boundaries), never from a start, an end and a count:
-  its bounds are derived and a month is a calendar month. `addPeriod` appends one contiguous period
-  to a year that is not fully divided, under the year's row lock. A year's closure is **derived**
-  from its periods, never stored; listings are bounded pages (`FiscalCalendarQueryService`).
+  its bounds are derived and a month is a calendar month. A year spans 1 to 371 days whatever its
+  layout (`accounting.fiscal_year_too_long`, #394); each calendar write records one audit row of
+  dates, counts and lengths (`fiscal_year.materialise`, `fiscal_year.create`,
+  `fiscal_period.add`). `addPeriod` appends one contiguous period to a year that is not fully
+  divided, under the year's row lock. A year's closure is **derived** from its periods, never
+  stored; listings are bounded pages (`FiscalCalendarQueryService`).
 - A period close decides whether the books may close in `FiscalPeriodCloseReadinessPolicy`,
   **under the period's exclusive lock** and against the snapshot read under it; the lifecycle
   service keeps the lock protocol and the transition. A new close condition belongs in the policy,
@@ -526,7 +529,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `AccountingPermissions.BREAK_GLASS`, so no non-admin default bundle may name it. It writes `kind`,
   `grant_scope` and the view requirement in the same file, asserts its pre- and post-conditions
   in-file (including that no seeded `ACCOUNTING_APPROVER` holds it), and is idempotent. No trigger.
-  The catalogue is now 87 codes, 86 `ACTIVE`; the accounting block is `…01`–`…27`.
+  The catalogue was then 87 codes, 86 `ACTIVE`; the accounting block was `…01`–`…27`.
 - `V42__accounting_application_role_and_ledger_privileges.sql` — **roles and grants, no table, no
   data, no trigger** (#359, delivering #54): the application no longer connects as the schema
   owner, whom PostgreSQL never binds by a `REVOKE`. It creates the NOLOGIN group role named by the
@@ -597,6 +600,26 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   only: an unqualified function call (for example `hashtextextended(..., 0)` in
   `JooqIdempotencyStore`) can still be shadowed by an exact-match overload in `platform_runtime`,
   a recorded follow-up.
+- `V45__accounting_stranded_draft_cancellation.sql` — **one permission, one widened CHECK and one
+  rebuilt unique index, no data, no table, no trigger** (#390): `accounting_draft.cancel`
+  (`MUTATION`, `TENANT` scope, `HIGH`, module `accounting`, requires `gl_account.view` **and**
+  `journal.view`, id `41000000-…-028`), which `GlAccountLifecycleService.cancelStranded` and
+  `ManualJournalService.cancelStranded` check through the **break-glass** path
+  (`AccountingControls.requireStrandedDraftCancellation`: no system-actor exemption, a person, a
+  mandatory reason of at most 500 characters, each refusal audited `DENIED`) so an administrator
+  can cancel a `DRAFT` whose author can no longer act; `PLATFORM_SUPER_ADMIN`, every tenant's seeded
+  `TENANT_ADMIN` and the bootstrap `local-admin` get it (V23's rule), **no other role does**, and it
+  is in `AccountingPermissions.BREAK_GLASS`. `chk_gl_account_status` admits `CANCELLED` (a new
+  `CANCEL` transition, `DRAFT` only; the manual journal has had `CANCELLED` since `V10`), and
+  `uq_gl_account_organisation_code` becomes a **partial unique index `WHERE status <>
+  'CANCELLED'`** (same name), so a cancelled draft frees its code; the chart listing and
+  `findByCode` skip `CANCELLED` rows, the cancel releases a control classification in the same
+  write, and a `CANCELLED` child is not live for its parent's deactivation. The author's own rules
+  are unchanged. Built in-transaction under a 5 s lock timeout (`gl_account` is a small
+  configuration table, not a hot one). Re-runnable, asserts its pre- and post-conditions in-file
+  (`StrandedDraftCancelPermissionMigrationTests` runs the file). The catalogue is now 88 codes, 87
+  `ACTIVE`; the accounting block is `…01`–`…28`. See `docs/database/accounting-erd.md` ("A stranded
+  draft is cancelled by an administrator").
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -648,7 +671,8 @@ permission; none of `V18`-`V39` is accounting. `V40` is: the journal line-to-hea
 `V41` is the `fiscal_period.lock` permission (reference data, no schema). `V42` is the application
 role and the ledger's privileges (grants, no table). `V43` is the rebuild evidence and the
 manual-journal revision tables (append-only). `V44` asserts that the migrating role owns
-`platform_runtime` (no schema change).
+`platform_runtime` (no schema change). `V45` is the stranded-draft cancellation (the
+`accounting_draft.cancel` permission, the `CANCELLED` GL account status and the partial code index).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -679,7 +703,8 @@ Do not invent accounting tables or columns outside those documents.
   `grant_scope = 'TENANT'`, read from the catalogue at seeding time (and by the readiness check);
   `PLATFORM_SUPER_ADMIN` is every `ACTIVE` code. The non-admin bundles stay purpose-built lists in
   `OrganisationBootstrapDefaults`. No NON-admin default bundle may hold a break-glass code
-  (`fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period`); the administrators
+  (`fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period`,
+  `accounting_draft.cancel`); the administrators
   do, and use stays audited and lock-checked. `V23` applied this to existing tenants.
 - **Role status is an FSM and `ARCHIVED` is terminal** (ADR 0035). Activate, deactivate and archive
   run through `RoleLifecycle` and the shared executor (one `role_transition_log` row and one audit
@@ -763,17 +788,19 @@ Do not invent accounting tables or columns outside those documents.
   maker-checker comparison)
   and wrote none of what they approve: a `DRAFT` GL account or manual journal is amended and
   submitted by its author only, the author and the latest submitter never approve, an approval with
-  no recorded submission is refused, and a manual journal's maker never reverses it. Every close
+  no recorded submission is refused, and a manual journal's maker never reverses it; only an
+  administrator (`accounting_draft.cancel`, break-glass, a reason) cancels a `DRAFT` whose author
+  can no longer act (#390). Every close
   takes a reason and stays single-actor (reopen and lock are the two-actor acts; a per-tenant second
   actor on close is a deferred follow-up). Refused self-approvals and break-glass refusals are
   recorded `DENIED` through `AuditService.recordIndependently`, carrying the refusal code and never
   text. A missing reason is recorded the same way on **every** accounting act that requires one
   (#389, `AccountingControls.requireReason`): period close, reopen and lock, GL account reject and
   deactivation, manual-journal create and amend (a blank title or narrative) and reject,
-  posting-rule version reject, cancel and retire, reversal, reconciliation resolve and the
-  daily-balance rebuild; `PostingPeriodResolver`'s prior-period refusal goes through the same
-  `AccountingControls`. A new reason check uses `requireReason` too. See
-  `docs/security/accounting-authorization.md` ("Separation of duties").
+  posting-rule version reject, cancel and retire, reversal, reconciliation resolve, the
+  daily-balance rebuild and a stranded draft's cancellation; `PostingPeriodResolver`'s
+  prior-period refusal goes through the same `AccountingControls`. A new reason check uses
+  `requireReason` too. See `docs/security/accounting-authorization.md` ("Separation of duties").
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

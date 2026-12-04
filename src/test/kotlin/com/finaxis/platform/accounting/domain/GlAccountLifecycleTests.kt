@@ -10,12 +10,12 @@ import kotlin.test.assertTrue
 /**
  * The chart-of-accounts graph, asserted exhaustively.
  *
- * Four states and four transitions is sixteen pairs, of which four are legal. A test that checked
- * only the four legal ones would pass for a graph that allowed all sixteen.
+ * Five states and five transitions is twenty-five pairs, of which five are legal. A test that
+ * checked only the five legal ones would pass for a graph that allowed all twenty-five.
  */
 class GlAccountLifecycleTests {
     @Test
-    fun `exactly four state and transition pairs are legal`() {
+    fun `exactly five state and transition pairs are legal`() {
         val legal =
             GlAccountStatus.entries
                 .flatMap { state ->
@@ -30,9 +30,10 @@ class GlAccountLifecycleTests {
                 GlAccountStatus.PENDING_APPROVAL to GlAccountTransition.APPROVE,
                 GlAccountStatus.PENDING_APPROVAL to GlAccountTransition.REJECT,
                 GlAccountStatus.ACTIVE to GlAccountTransition.DEACTIVATE,
+                GlAccountStatus.DRAFT to GlAccountTransition.CANCEL,
             ),
             legal,
-            "the other twelve pairs must be rejected",
+            "the other twenty pairs must be rejected",
         )
     }
 
@@ -72,6 +73,25 @@ class GlAccountLifecycleTests {
             "an account is deactivated because it must stop receiving postings; quietly " +
                 "reversing that is what the maker-checker controls exist for",
         )
+    }
+
+    @Test
+    fun `only a draft is cancelled, and CANCELLED is terminal (#390)`() {
+        assertEquals(
+            GlAccountStatus.CANCELLED,
+            GlAccountLifecycle.GRAPH
+                .requireDefinition(GlAccountStatus.DRAFT, GlAccountTransition.CANCEL)
+                .to,
+        )
+        assertTrue(
+            GlAccountLifecycle.GRAPH.allowedTransitionsFrom(GlAccountStatus.CANCELLED).isEmpty(),
+            "a cancelled draft freed its code; reviving it could collide with the code's new owner",
+        )
+        listOf(GlAccountStatus.PENDING_APPROVAL, GlAccountStatus.ACTIVE).forEach {
+            assertFailsWith<TransitionNotAllowedException> {
+                GlAccountLifecycle.GRAPH.requireDefinition(it, GlAccountTransition.CANCEL)
+            }
+        }
     }
 
     @Test

@@ -49,6 +49,70 @@ class FiscalCalendarPlannerTests {
     }
 
     @Test
+    fun `a year spans one to 371 days whatever its layout (COA-17)`() {
+        // Every layout the planner generates stays inside the bound, so it refuses nothing that
+        // was valid before: twelve calendar months from any month of a leap span (at most 366
+        // days) and the 53-week year (exactly 371).
+        Month.entries.forEach { month ->
+            listOf(2023, 2024).forEach { year ->
+                FiscalCalendarPlanner.plan("FY", FiscalYearLayout.CalendarMonths(year, month))
+            }
+        }
+        val longest =
+            FiscalCalendarPlanner.plan(
+                "FY",
+                FiscalYearLayout.WeekPattern(yearStart, WeekPatternKind.FOUR_FOUR_FIVE, true),
+            )
+        assertEquals(371, daysOf(longest.startDate, longest.endDate))
+        // A one-day stub year, and an explicit year of exactly 371 days, are legitimate.
+        explicit(yearStart to yearStart)
+        explicit(
+            yearStart to yearStart.plusDays(184),
+            yearStart.plusDays(185) to yearEnd.plusDays(6),
+        )
+
+        // 372 days: each period is within its own bound (366 days, 53 periods); the sum was not.
+        val refused =
+            assertFailsWith<ApplicationException> {
+                explicit(
+                    yearStart to yearStart.plusDays(185),
+                    yearStart.plusDays(186) to yearEnd.plusDays(7),
+                )
+            }
+        assertEquals(FiscalCalendarPlanner.YEAR_TOO_LONG, refused.code)
+        assertEquals(
+            FiscalCalendarPlanner.YEAR_TOO_LONG,
+            assertFailsWith<ApplicationException> {
+                explicit(yearStart to yearEnd, yearEnd.plusDays(1) to yearEnd.plusDays(366))
+            }.code,
+        )
+        FiscalCalendarPlanner.requireYearBounds(yearStart, yearStart.plusDays(370))
+        assertEquals(
+            FiscalCalendarPlanner.YEAR_TOO_LONG,
+            assertFailsWith<ApplicationException> {
+                FiscalCalendarPlanner.requireYearBounds(yearStart, yearStart.plusDays(371))
+            }.code,
+        )
+        assertEquals(
+            FiscalCalendarPlanner.CALENDAR_BOUNDS,
+            assertFailsWith<ApplicationException> {
+                FiscalCalendarPlanner.requireYearBounds(yearStart, yearStart.minusDays(1))
+            }.code,
+        )
+    }
+
+    private fun explicit(vararg bounds: Pair<LocalDate, LocalDate>) =
+        FiscalCalendarPlanner.plan(
+            "FY",
+            FiscalYearLayout.Explicit(bounds.map { (start, end) -> ExplicitPeriod(start, end) }),
+        )
+
+    private fun daysOf(
+        start: LocalDate,
+        end: LocalDate,
+    ): Long = end.toEpochDay() - start.toEpochDay() + 1
+
+    @Test
     fun `the next slot is the year's first day, then the day after the last period`() {
         val first = FiscalYearTiling.nextSlot(yearStart, yearEnd, null, null)
         val second = FiscalYearTiling.nextSlot(yearStart, yearEnd, 1, LocalDate.of(2027, 1, 31))

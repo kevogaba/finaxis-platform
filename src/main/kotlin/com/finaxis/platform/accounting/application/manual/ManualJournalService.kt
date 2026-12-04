@@ -365,6 +365,39 @@ class ManualJournalService(
     }
 
     /**
+     * Cancels a `DRAFT` whose maker can no longer act (#390): an administrator's act.
+     *
+     * [cancel] is the maker's own and stays theirs alone; this is the recovery when the maker has
+     * left, gated by [AccountingPermissions.ACCOUNTING_DRAFT_CANCEL] through the break-glass path,
+     * refused to a system-actor sentinel and without a reason
+     * ([AccountingControls.requireStrandedDraftCancellation]), each
+     * refusal audited `DENIED`. A stranded `PENDING_APPROVAL` journal is first rejected back to
+     * `DRAFT` by a checker. Records the transition-log row and a `HIGH` audit row holding the
+     * reason's length only.
+     */
+    @Transactional
+    fun cancelStranded(command: ManualJournalTransitionCommand): ManualJournal {
+        controls.reconcile(command.context.actorId, command.context.organisationId)
+        controls.requireStrandedDraftCancellation(
+            attempt(
+                command.context,
+                AccountingAuditActions.JOURNAL_CANCEL_STRANDED,
+                command.journalId,
+            ),
+            command.reason,
+        )
+        val cancelled = move(command, ManualJournalTransition.CANCEL)
+        audit(
+            command.context.copy(branchId = cancelled.branchId),
+            AccountingAuditActions.JOURNAL_CANCEL_STRANDED,
+            cancelled.id,
+            AuditSeverity.HIGH,
+            AccountingAuditCommands.reasonLength(command.reason),
+        )
+        return cancelled
+    }
+
+    /**
      * Reads one manual journal with its lines, permission-gated and tenant-scoped.
      *
      * `REPEATABLE READ`, because the header and the lines are two statements and this is the

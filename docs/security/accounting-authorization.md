@@ -16,10 +16,12 @@ authorization vocabulary instead of adding codes piecemeal, one migration per fe
 
 Two Kotlin constants objects name what the migration seeds:
 
-- `com.finaxis.platform.accounting.domain.AccountingPermissions` — the 26 permission codes, plus
-  the grouped subsets (`CHART_OF_ACCOUNTS`, `FISCAL_PERIOD`, `JOURNAL`, `POSTING_RULE`,
-  `RECONCILIATION`, `REPORTING`, `BREAK_GLASS`, `ALL`). This is the repository's first central
-  permission-code constants object; foundation code still uses inline string literals.
+- `com.finaxis.platform.accounting.domain.AccountingPermissions` — the 28 permission codes (26
+  from `V5`, `fiscal_period.lock` from `V41`, `accounting_draft.cancel` from `V45`), plus the
+  grouped subsets (`CHART_OF_ACCOUNTS`, `FISCAL_PERIOD`, `JOURNAL`, `POSTING_RULE`,
+  `RECONCILIATION`, `REPORTING`, `DRAFT_RECOVERY`, `BREAK_GLASS`, `ALL`). This is the repository's
+  first central permission-code constants object; foundation code still uses inline string
+  literals.
 - `com.finaxis.platform.accounting.domain.AccountingAuditActions` — the registry of every audit
   action accounting emits: each privileged operation's, and since #386 the routine ones too
   (`gl_account.create`, `gl_account.update`, `gl_account.submit`, `gl_account.reject`,
@@ -61,6 +63,7 @@ call site of each code.
 | `fiscal_period.close` | Close fiscal period | `accounting` | CRITICAL | `41000000-0000-0000-0000-000000000009` |
 | `fiscal_period.reopen` | Reopen fiscal period | `accounting` | CRITICAL | `41000000-0000-0000-0000-000000000010` |
 | `fiscal_period.lock` | Lock fiscal period (`V41`, #364) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000027` |
+| `accounting_draft.cancel` | Cancel stranded accounting draft (`V45`, #390) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000028` |
 | `journal.view` | View journals | `accounting` | LOW | `41000000-0000-0000-0000-000000000011` |
 | `journal.create_manual` | Create manual journal | `accounting` | HIGH | `41000000-0000-0000-0000-000000000012` |
 | `journal.submit` | Submit journal for approval | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000013` |
@@ -86,16 +89,16 @@ permission block. It runs from `…01` to `…63` for 53 codes, leaving gaps at 
 `66666666-6666-6666-6666-666666666601` — which is why 53 ids and a 54-code catalogue are both
 correct.
 
-Accounting does **not** fill those gaps. It takes its own block, `41000000-…`, contiguous from
-`…01` through `…26` (`V5`), extended to `…27` by `V41`, and every future domain takes the next
-`4X000000-…` block in turn. Two reasons:
+Accounting does **not** fill those gaps. It takes its own block, `41000000-…`, contiguous from `…01`
+through `…26` (`V5`), extended to `…27` by `V41` and to `…28` by `V45`, and every future domain
+takes the next `4X000000-…` block in turn. Two reasons:
 
 - Interleaving domain codes into the foundation numbering makes `ORDER BY id` unreadable — the
   catalogue stops grouping by owning module the moment a second domain borrows a foundation gap.
 - A block boundary makes the "is this code mine?" question answerable from the identifier alone, in
   a migration, without joining to `module_code`.
 
-`AccountingPermissionCatalogueTests` asserts the block is exactly `…01`–`…27` with no gaps, so a
+`AccountingPermissionCatalogueTests` asserts the block is exactly `…01`–`…28` with no gaps, so a
 code added out of sequence fails the build rather than quietly fragmenting the block.
 
 ## Grouping Decisions
@@ -162,7 +165,7 @@ Risk levels follow the existing `LOW`/`MEDIUM`/`HIGH`/`CRITICAL` scale in `permi
 | --- | --- | --- |
 | LOW | 6 | `gl_account.view`, `fiscal_period.view`, `journal.view`, `posting_rule.view`, `reconciliation.view`, `accounting_report.view` |
 | MEDIUM | 7 | `gl_account.create`, `gl_account.update`, `gl_account.submit`, `journal.submit`, `posting_rule.submit`, `reconciliation.run`, `accounting_report.export` |
-| HIGH | 7 | `gl_account.approve`, `gl_account.deactivate`, `fiscal_period.open`, `fiscal_period.lock`, `journal.create_manual`, `posting_rule.create`, `posting_rule.update` |
+| HIGH | 8 | `gl_account.approve`, `gl_account.deactivate`, `fiscal_period.open`, `fiscal_period.lock`, `journal.create_manual`, `posting_rule.create`, `posting_rule.update`, `accounting_draft.cancel` |
 | CRITICAL | 7 | `fiscal_period.close`, `fiscal_period.reopen`, `journal.approve`, `journal.reverse`, `journal.post_prior_period`, `posting_rule.approve`, `reconciliation.resolve` |
 
 Two classifications are worth explaining:
@@ -175,7 +178,7 @@ Two classifications are worth explaining:
   financial data inside the platform's access controls and audit trail; exporting takes it out of
   them. Nothing checks it yet (no export route exists), so today it grants nothing.
 
-The 14 HIGH and CRITICAL codes each map to an `AccountingAuditActions` entry, and
+The 15 HIGH and CRITICAL codes each map to an `AccountingAuditActions` entry, and
 `HighRiskOperationAuditCoverageTests` fails if a HIGH/CRITICAL permission is ever added without
 deciding how it is audited. Note that `posting_rule.update` maps to the action
 `posting_rule.create_version`, because amending a posting rule creates a new version rather than
@@ -185,7 +188,7 @@ The first 13 of those codes were seeded before the behaviour that emits their au
 existed, and the `pendingEnforcement` ratchet in `HighRiskOperationAuditCoverageTests` named each
 unwired action against the issue that would wire it. That obligation is discharged: the map is empty
 and its ceiling, `MAXIMUM_PENDING_ENFORCEMENT`, is 0, so every HIGH/CRITICAL action has a real call
-site. Of the accounting codes, the ratchet covers only the 14 HIGH and CRITICAL ones (it spans every
+site. Of the accounting codes, the ratchet covers only the 15 HIGH and CRITICAL ones (it spans every
 HIGH and CRITICAL code of the catalogue): `accounting_report.export` is MEDIUM, sits outside it, and
 is the one accounting code with no call site yet. The ratchet stays as a guard, and a new
 HIGH/CRITICAL code shipped ahead of its behaviour would have to name itself there again.
@@ -273,6 +276,7 @@ re-derived per service (D8):
 | A manual journal's maker never reverses it | Reversal refuses the poster (the approver, for a manual journal) **and** the draft's maker (PST-15) | `accounting.journal_self_reversal` (403) |
 | Every close has a reason | Period close, as reopen and lock always had | `accounting.fiscal_period_reason_required` (400) |
 | Lock has its own break-glass code | `fiscal_period.lock` (`V41`), checked with no system-actor exemption, by someone other than the closer | named 403, `accounting.fiscal_period_self_approval` |
+| A stranded draft is cancelled by an administrator only | `accounting_draft.cancel` (`V45`, #390), checked with no system-actor exemption, a person, a reason of 1-500 characters; a GL account or manual-journal `DRAFT` only, whoever its author | named 403 for `accounting_draft.cancel`, `accounting.draft_cancel_reason_required` (400) |
 | Cancelling a rule draft is authorised first | `posting_rule.update` or `posting_rule.approve` before the reason, the lookup and the lock (SEC-08); which one applies is decided under the lock | named 403 for `posting_rule.approve` |
 
 Every actor rule is decided under the row lock the transition takes, so the maker it reads cannot
@@ -280,7 +284,8 @@ change before the write (`FiscalPeriodSeparationOfDutiesIntegrationTests` proves
 waits on a re-close).
 
 **Refusals are audited.** A refused self-approval (reconciliation self-resolution included), a
-refused break-glass attempt (reopen, lock, prior-period posting) and a missing reason on any act
+refused break-glass attempt (reopen, lock, prior-period posting, a stranded draft's cancellation)
+and a missing reason on any act
 that requires one (listed below) each write a
 `DENIED` `audit_event` row through `AuditService.recordIndependently`, before the refusal is raised,
 so the rollback it causes does not take the row with it (COA-11). The row is built by
@@ -354,13 +359,14 @@ everywhere else in the platform — runtime authorization never evaluates one of
 
 The accounting codes each default role receives:
 
-- **`TENANT_ADMIN`** — **every accounting code**, all 27, because an administrator role holds every
+- **`TENANT_ADMIN`** — **every accounting code**, all 28, because an administrator role holds every
   permission of its scope and every accounting code is tenant scope: the 19 configuration and
   oversight codes (`gl_account.*`, `fiscal_period.view`/`open`/`close`, `journal.view`,
   `posting_rule.*`, `reconciliation.view`/`run`, `accounting_report.view`/`export`) **and** the
   maker and checker codes `journal.create_manual`, `journal.submit`, `journal.approve`,
-  `journal.reverse` and `reconciliation.resolve`, **and** the three break-glass codes
-  `fiscal_period.reopen`, `fiscal_period.lock` and `journal.post_prior_period`. Holding both sides
+  `journal.reverse` and `reconciliation.resolve`, **and** the four break-glass codes
+  `fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period` and
+  `accounting_draft.cancel`. Holding both sides
   of an approval is safe because separation of duties is enforced by actor identity at the
   transition, not by splitting permissions (see the class comment of
   `AccountingSeparationOfDutiesPolicyTests`): the administrator cannot approve what it prepared, and
@@ -429,7 +435,7 @@ snapshot. Ordinary `requireTenantPermission` checks are unchanged and keep the c
 is argued in
 [ADR 0026](../adr/0026-real-time-gates-on-the-serializable-posting-path.md).
 
-Three codes are classified break-glass and appear in **no non-admin default tenant role bundle**
+Four codes are classified break-glass and appear in **no non-admin default tenant role bundle**
 (`TENANT_ADMIN`, the bootstrap `local-admin` and `PLATFORM_SUPER_ADMIN` are administrator roles and
 hold every code of their scope, break-glass included):
 
@@ -437,6 +443,18 @@ hold every code of their scope, break-glass included):
 - `fiscal_period.lock` — permanently locking a closed period (`V41`, #364). Nothing transitions out
   of `LOCKED`, so the code that gates it is break-glass even though its risk level is `HIGH`.
 - `journal.post_prior_period` — posting into a period earlier than the business date.
+- `accounting_draft.cancel` — cancelling a GL account or manual-journal `DRAFT` whose author can no
+  longer act (`V45`, #390). A draft is its author's alone (#364), and this is the one act that
+  overrides that rule, so only the administrators hold it. It requires `gl_account.view` and
+  `journal.view`, and is checked by `GlAccountLifecycleService.cancelStranded` and
+  `ManualJournalService.cancelStranded` through
+  `AccountingControls.requireStrandedDraftCancellation` (the break-glass check, the person rule,
+  a mandatory reason of at most 500 characters). A stranded `PENDING_APPROVAL` draft is first
+  rejected back to `DRAFT` by an ordinary checker. A
+  cancelled GL account frees its code and releases any control classification; the record is the
+  aggregate's `CANCEL` transition-log row (with the reason) and one `HIGH` audit row
+  (`gl_account.cancel_stranded` or `journal.cancel_stranded`) without free text. See
+  [the ERD](../database/accounting-erd.md#a-stranded-draft-is-cancelled-by-an-administrator-390).
 
 They are named by `AccountingPermissions.BREAK_GLASS`, and
 `AccountingSeparationOfDutiesPolicyTests` asserts that **no non-admin default bundle**
@@ -567,14 +585,16 @@ branch-scoped route must add the check and its test.
 
 | Test | What it guards |
 | --- | --- |
-| `AccountingPermissionCatalogueTests` | The 27 codes (26 from `V5`, `fiscal_period.lock` from `V41`) exist, are `ACTIVE`, agree with `AccountingPermissions` in both directions, occupy a contiguous `41000000-…01`–`…27` block, collide with no foundation code, are fully held by `PLATFORM_SUPER_ADMIN`, are entirely absent from `PLATFORM_SUPPORT`, and all appear on `local-admin` (`V23`) |
+| `AccountingPermissionCatalogueTests` | The 28 codes (26 from `V5`, `fiscal_period.lock` from `V41`, `accounting_draft.cancel` from `V45`) exist, are `ACTIVE`, agree with `AccountingPermissions` in both directions, occupy a contiguous `41000000-…01`–`…28` block, collide with no foundation code, are fully held by `PLATFORM_SUPER_ADMIN`, are entirely absent from `PLATFORM_SUPPORT`, and all appear on `local-admin` (`V23`) |
 | `AccountingSeparationOfDutiesPolicyTests` | The dedicated maker and checker roles hold opposite sides of every approval pair, no non-admin default bundle carries a break-glass code, `fiscal_period.lock` included (the administrator holds them), both accounting roles are provisioned at organisation approval, and every code named by a default bundle exists and is `ACTIVE` |
+| `StrandedDraftCancelPermissionMigrationTests` | `V45` seeds `accounting_draft.cancel` once with its kind, scope and both views, grants it to every seeded administrator and to nobody else (the seeded accounting maker and checker stay without it), makes `uq_gl_account_organisation_code` a partial index excluding `CANCELLED`, widens `chk_gl_account_status`, and is re-runnable |
+| `StrandedDraftCancellationIntegrationTests` | An administrator cancels a stranded GL account or manual-journal draft (log row, `HIGH` audit row, code, control class and parent freed); the checker, the author and the system actor are refused, a missing reason is refused, each `DENIED`; only a `DRAFT`; the author's own rules are unchanged; the cancel commits with its records or not at all |
 | `FiscalPeriodLockPermissionMigrationTests` | `V41` seeds `fiscal_period.lock` once with its kind, scope and view, grants it to every seeded administrator and to nobody else (a seeded `ACCOUNTING_APPROVER` holding close stays without it), and is idempotent |
 | `ChartOfAccountsSeparationOfDutiesIntegrationTests`, `FiscalPeriodSeparationOfDutiesIntegrationTests` | The #364 controls: author-only drafts, author and submitter refused, fail-closed approval, sentinel refusals, the mandatory close reason, the lock code (and the default checker refused it), the closer refused under the lock against a concurrent re-close, and the `DENIED` rows |
 | `AccountingCallerContextRuleTests` | Accounting inbound adapters build commands only from the ambient context (proved to bite on a fixture), and every state-changing accounting service depends on the reconciliation |
 | `HighRiskOperationAuditCoverageTests` | Every HIGH/CRITICAL catalogue code maps to an audited action, every mapped action is reachable from production, and the `pendingEnforcement` ratchet is empty (ceiling 0), so every mapped HIGH/CRITICAL action has a call site (`accounting_report.export` is MEDIUM and outside the map) |
 | `AccountingMutationViewCouplingIntegrationTests` | An accounting mutation without its view is refused with the view named, the mutation code is named first, nothing is written, a branch-scoped check needs the view at that branch, and a break-glass code is held to the same rule |
-| `FoundationSeedDataTests` | The exact 87-code catalogue, no duplicates, `local-admin` holding every `ACTIVE` tenant-scope code, and the exact `PLATFORM_SUPPORT` set |
+| `FoundationSeedDataTests` | The exact 88-code catalogue, no duplicates, `local-admin` holding every `ACTIVE` tenant-scope code, and the exact `PLATFORM_SUPPORT` set |
 
 The migration also enforces its own invariants in `DO $$` blocks — pre-conditions (the two platform
 roles are `ACTIVE`, the `V3` bootstrap role is `ACTIVE`, `PLATFORM_SUPER_ADMIN` is not already

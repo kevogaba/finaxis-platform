@@ -64,10 +64,10 @@ class GlAccountModelTests {
     @Test
     fun `the status set matches what the schema accepts, and excludes REJECTED`() {
         assertEquals(
-            listOf("DRAFT", "PENDING_APPROVAL", "ACTIVE", "INACTIVE"),
+            listOf("DRAFT", "PENDING_APPROVAL", "ACTIVE", "INACTIVE", "CANCELLED"),
             GlAccountStatus.entries.map { it.name },
-            "chk_gl_account_status names exactly these four; adding one here without a forward " +
-                "migration ships an enum the database will reject",
+            "chk_gl_account_status names exactly these five (V45 added CANCELLED); adding one " +
+                "here without a forward migration ships an enum the database will reject",
         )
     }
 

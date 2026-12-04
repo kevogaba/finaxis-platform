@@ -332,6 +332,7 @@ class HighRiskOperationAuditCoverageTests(
                 // Deprecated by V21 (#208) and checked by no route, but still a HIGH row in the
                 // catalogue, so it stays mapped to the action the approval it used to gate emits.
                 "branch.activate" to "branch.activate",
+                "accounting_draft.cancel" to "gl_account.cancel_stranded",
                 "fiscal_period.close" to "fiscal_period.close",
                 "fiscal_period.lock" to "fiscal_period.lock",
                 "fiscal_period.open" to "fiscal_period.open",

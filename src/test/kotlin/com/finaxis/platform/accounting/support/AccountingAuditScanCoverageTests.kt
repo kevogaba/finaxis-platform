@@ -49,13 +49,15 @@ class AccountingAuditScanCoverageTests {
             setOf(
                 "daily_balance.",
                 "fiscal_period.",
+                "fiscal_year.",
                 "gl_account.",
                 "journal.",
                 "posting_rule.",
                 "reconciliation.",
             ),
             AccountingAuditScan.ACCOUNTING_ACTION_PREFIXES.toSet(),
-            "the derived families are the ones the scan read before #386, and no wider",
+            "the derived families are the ones the scan read before #386, plus #394's " +
+                "fiscal_year., and no wider",
         )
     }
 

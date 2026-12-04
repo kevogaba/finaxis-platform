@@ -3,8 +3,10 @@ package com.finaxis.platform.accounting.application
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.persistence.SystemActor
@@ -29,6 +31,8 @@ import java.util.UUID
  * - [requireNotMaker] / [requireRecordedMakerOtherThan]: a checker is a person, and not one of the
  *   makers of the record; the second form fails **closed** when the record names no maker.
  * - [requireBreakGlass]: the break-glass permission check, its refusal audited.
+ * - [requireStrandedDraftCancellation]: the administrator's recovery of a draft whose author can
+ *   no longer act (#390).
  * - [requireReason]: a mandatory reason (or other mandatory typed text), its absence audited.
  *   Every accounting act that requires a reason checks it here (#389), so a refused attempt is
  *   never invisible.
@@ -89,6 +93,36 @@ class AccountingControls(
     ) {
         if (reason.isNullOrBlank()) {
             refuse(attempt, failure())
+        }
+    }
+
+    /**
+     * The controls an administrator's cancellation of a stranded draft passes (#390), shared by the
+     * GL account and the manual journal so the two cannot drift: the break-glass
+     * [AccountingPermissions.ACCOUNTING_DRAFT_CANCEL], a person and never a system-actor sentinel,
+     * and a mandatory reason of at most [MAX_CANCEL_REASON_LENGTH] code points. Each refusal but
+     * the over-long reason is recorded `DENIED`; an over-long reason is a malformed request,
+     * refused unaudited as the reversal and the rebuild refuse theirs. Run before the draft's lock.
+     */
+    fun requireStrandedDraftCancellation(
+        attempt: ControlAttempt,
+        reason: String?,
+    ) {
+        requireBreakGlass(attempt, AccountingPermissions.ACCOUNTING_DRAFT_CANCEL)
+        requireAccountableActor(attempt)
+        requireReason(attempt, reason) {
+            InvalidOperationException(
+                code = PostingErrorCodes.DRAFT_CANCEL_REASON_REQUIRED,
+                safeDetail = "Cancelling another author's draft requires a reason.",
+            )
+        }
+        val text = requireNotNull(reason)
+        if (text.codePointCount(0, text.length) > MAX_CANCEL_REASON_LENGTH) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG,
+                safeDetail =
+                    "A cancellation reason is at most $MAX_CANCEL_REASON_LENGTH characters.",
+            )
         }
     }
 
@@ -180,6 +214,9 @@ class AccountingControls(
 
     private companion object {
         val log = LoggerFactory.getLogger(AccountingControls::class.java)
+
+        /** The longest stranded-draft cancellation reason: the reversal's and the rebuild's. */
+        const val MAX_CANCEL_REASON_LENGTH = 500
     }
 }
 

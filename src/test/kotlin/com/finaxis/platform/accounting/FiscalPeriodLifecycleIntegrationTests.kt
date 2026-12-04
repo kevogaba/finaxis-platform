@@ -16,6 +16,7 @@ import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.foundation.ViewCoupledGrants
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.MEMBERSHIP_PERMISSION
 import com.finaxis.platform.jooq.tables.references.PERMISSION
@@ -27,8 +28,17 @@ import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
 import org.springframework.test.context.TestConstructor
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -41,18 +51,52 @@ import kotlin.test.assertTrue
  * The concurrency half — that a close waits for in-flight postings and a posting never lands in a
  * period it observed as closed — is proved by `FiscalPeriodConcurrencyIntegrationTests` against the
  * same lock this service takes. What is proved here is the lifecycle on top of it.
+ *
+ * **Time comes from an injected clock, not the wall clock** (#394). A tenant's business date is
+ * seeded from the application's [Clock] when it is provisioned, and whether a close needs the
+ * before-period-end override depends on that date against the fixture's August 2026 period. Read
+ * from the wall clock, the suite's outcome depended on the day it ran; [StartingClock] starts every
+ * run on [CLOCK_START], after the period ends, and keeps ticking so transition rows stay ordered.
  */
-@Import(PostgresTestConfiguration::class)
+@Import(
+    PostgresTestConfiguration::class,
+    FiscalPeriodLifecycleIntegrationTests.StartingClock::class,
+)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class FiscalPeriodLifecycleIntegrationTests(
     private val lifecycle: FiscalPeriodLifecycleService,
     private val periods: FiscalPeriodStateStore,
     private val dsl: DSLContext,
+    private val clock: Clock,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
     private val calendar = FiscalCalendarFixture(dsl)
+
+    /** A clock that starts at [CLOCK_START] and then ticks, replacing the application's. */
+    @TestConfiguration(proxyBeanMethods = false)
+    class StartingClock {
+        /** Primary over the application's `Clock.systemUTC()`, for this suite's context only. */
+        @Bean
+        @Primary
+        fun startingClock(): Clock =
+            Clock.offset(Clock.systemUTC(), Duration.between(Instant.now(), CLOCK_START))
+    }
+
+    @Test
+    fun `the tenant's business date comes from the injected clock, not the wall clock`() {
+        val key = provisionPeriod("clock", FiscalPeriodStatus.FUTURE)
+
+        assertEquals(
+            LocalDate.ofInstant(CLOCK_START, ZoneOffset.UTC),
+            dsl
+                .select(BUSINESS_DATE.CURRENT_BUSINESS_DATE)
+                .from(BUSINESS_DATE)
+                .where(BUSINESS_DATE.ORGANISATION_ID.eq(key.organisationId))
+                .fetchOne(BUSINESS_DATE.CURRENT_BUSINESS_DATE),
+        )
+    }
 
     @Test
     fun `a period opens, closes and locks, and each transition leaves a log row`() {
@@ -306,7 +350,7 @@ class FiscalPeriodLifecycleIntegrationTests(
      */
     private fun newChecker(label: String): UUID {
         val username = "$CHECKER_USERNAME_PREFIX$label"
-        val now = java.time.OffsetDateTime.now()
+        val now = OffsetDateTime.now(clock)
         return dsl
             .insertInto(USER_ACCOUNT)
             .set(USER_ACCOUNT.USERNAME, username)
@@ -378,6 +422,12 @@ class FiscalPeriodLifecycleIntegrationTests(
             .filterNotNull()
 
     private companion object {
+        /**
+         * Mid-September 2026 at 09:00 UTC: after the fixture's August period ends, so a close
+         * needs no override, and the same local date in every zone a tenant is seeded with.
+         */
+        val CLOCK_START: Instant = Instant.parse("2026-09-15T09:00:00Z")
+
         /** The `V3` bootstrap administrator; `audit_event.actor_user_id` is a real foreign key. */
         val MAKER: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
 

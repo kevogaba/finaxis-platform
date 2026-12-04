@@ -97,6 +97,13 @@ object AccountingPermissions {
     /** Export accounting reports out of the platform. */
     const val ACCOUNTING_REPORT_EXPORT = "accounting_report.export"
 
+    /**
+     * Cancel a GL account or manual-journal `DRAFT` whose author can no longer act (`V45`, #390).
+     * Break-glass: held by the administrator roles only, checked with no system-actor exemption,
+     * and requires both [GL_ACCOUNT_VIEW] and [JOURNAL_VIEW].
+     */
+    const val ACCOUNTING_DRAFT_CANCEL = "accounting_draft.cancel"
+
     /** Chart-of-accounts lifecycle codes. */
     val CHART_OF_ACCOUNTS: Set<String> =
         setOf(
@@ -146,20 +153,31 @@ object AccountingPermissions {
     /** Accounting reporting codes. */
     val REPORTING: Set<String> = setOf(ACCOUNTING_REPORT_VIEW, ACCOUNTING_REPORT_EXPORT)
 
+    /** The administrator's recovery of drafts whose author can no longer act (#390). */
+    val DRAFT_RECOVERY: Set<String> = setOf(ACCOUNTING_DRAFT_CANCEL)
+
     /**
      * Codes that must never appear in a NON-ADMIN default role bundle, each checked through the
      * break-glass path (no system-actor exemption, a refusal audited `DENIED`). Reopening a closed
      * period, permanently locking one and posting into a prior one are exceptional operations,
      * granted deliberately per tenant rather than inherited by anyone who happens to hold an
-     * accounting role; the lock is here because nothing reverses it (#364). The administrator
+     * accounting role; the lock is here because nothing reverses it (#364), and the cancellation
+     * of another author's draft because it is the one act that overrides the author-only rule on a
+     * draft (#390). The administrator
      * roles (`TENANT_ADMIN`, the bootstrap `local-admin`, `PLATFORM_SUPER_ADMIN`) hold every
      * permission of their scope and so hold them; use stays audited and lock-checked where it is
      * enforced.
      */
     val BREAK_GLASS: Set<String> =
-        setOf(FISCAL_PERIOD_REOPEN, FISCAL_PERIOD_LOCK, JOURNAL_POST_PRIOR_PERIOD)
+        setOf(
+            FISCAL_PERIOD_REOPEN,
+            FISCAL_PERIOD_LOCK,
+            JOURNAL_POST_PRIOR_PERIOD,
+            ACCOUNTING_DRAFT_CANCEL,
+        )
 
     /** Every accounting permission code. */
     val ALL: Set<String> =
-        CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING
+        CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
+            DRAFT_RECOVERY
 }

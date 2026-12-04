@@ -164,6 +164,35 @@ class BusinessDateService(
             }
         }
 
+    /**
+     * What [advanceAsSystem] would decide for the day after [from], **writing nothing**: the
+     * scheduled advance's `DRY_RUN` (#394), held to the same one caller by the same rule.
+     *
+     * It asks exactly the questions the real advance asks, in the same order and through the same
+     * code: the opt-in (under its lock, as the real run reads it), the organisation's state, the
+     * date's status, then the posting-period availability of the next day
+     * (`AccountingCloseReadiness.postingPeriodAvailability`, the `NO_CALENDAR` exemption included)
+     * and the BLOCKING readiness checks. It returns [ScheduledAdvanceOutcome.ADVANCED] where the
+     * real run would advance. A dry run walks several days without moving the stored date, so a
+     * [from] later than the stored date is judged as if the days before it had been advanced;
+     * every other difference from the stored row is the real run's `MOVED`.
+     */
+    @Transactional
+    fun previewAdvanceAsSystem(
+        organisationId: UUID,
+        from: LocalDate,
+    ): ScheduledAdvanceOutcome =
+        withBoundedLockWait {
+            val stored = businessDateStore.current(organisationId)
+            val current =
+                if (stored != null && stored.currentBusinessDate.isBefore(from)) {
+                    stored.copy(currentBusinessDate = from)
+                } else {
+                    stored
+                }
+            scheduledAdvanceSkip(organisationId, current, from) ?: ScheduledAdvanceOutcome.ADVANCED
+        }
+
     /** Why the scheduled advance leaves this date alone, or null when it may advance it. */
     private fun scheduledAdvanceSkip(
         organisationId: UUID,

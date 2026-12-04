@@ -264,13 +264,25 @@ disagree:
 | `CalendarMonths(startYear, startMonth)` | twelve calendar months, each from the 1st to the month's last day (a leap February included) | from the first of `startMonth` to the last day of the eleventh month after: January to December, July to June, or any other start month |
 | `WeekPattern(startDate, FOUR_FOUR_FIVE)` | twelve periods of 4, 4 and 5 weeks, four times over | 52 weeks (364 days) from `startDate`; `fiftyThirdWeek` gives the extra week to the last period (371 days) |
 | `WeekPattern(startDate, THIRTEEN_FOUR_WEEK)` | thirteen periods of 4 weeks | the same 52 or 53 weeks |
-| `Explicit(periods)` | exactly the boundaries given, validated: each starts the day after the one before ends, none inverted, at most 53, each at most 366 days | from the first period's start to the last period's end |
+| `Explicit(periods)` | exactly the boundaries given, validated: each starts the day after the one before ends, none inverted, at most 53, each at most 366 days, the year at most 371 days | from the first period's start to the last period's end |
 
 The fiscal start month is the layout's `startMonth`, chosen per tenant when a year is created, and
 not a deployment setting: tenants of one platform have different year ends. A tenant going live
 part-way through a year builds a short first year with `Explicit` from the go-live month, or opens
 and closes the months it did not use, because a period cannot be closed while the one before it is
 open.
+
+**A year spans 1 to 371 days, whatever its layout (COA-17, #394).** Each period was bounded (366
+days, 53 periods) but their sum was not, so an `Explicit` year of two long periods, or `createYear`
+given two distant dates, could span years. `FiscalCalendarPlanner` refuses a planned or created
+year longer than 371 days (the 53-week year, the longest a layout generates) with a 400
+`accounting.fiscal_year_too_long`, as it refuses a wrong period count with
+`accounting.fiscal_calendar_period_count_invalid`; inverted bounds stay
+`accounting.fiscal_calendar_bounds_invalid`. Every generated layout already fits, so no year that
+was valid before is refused. `addPeriod` does not re-check the bound: a year's span is fixed when
+it is created, and a period must end inside it. A year created before #394 may therefore be longer
+than 371 days, and periods can still be added to it; refusing them would be a new refusal for a
+year that was valid when it was made.
 
 `createYear` makes a year with no periods and `addPeriod` divides it **one period at a time**. A
 period must carry the next number, begin the day after the year's last period ends (or on the
@@ -287,7 +299,18 @@ Whether a year is closed is **derived**, never stored: it is fully divided (its 
 day) and each period is `CLOSED` or `LOCKED`. A year with days nobody divided is not closed however
 its existing periods stand, because those days can still be posted into the moment a period is
 added for them. `FiscalCalendarQueryService` serves years and periods in bounded pages
-(`finaxis.pagination.max-page-size`), behind `fiscal_period.view`.
+(`finaxis.pagination.max-page-size`), behind `fiscal_period.view`. The offset is computed as a
+`Long`, so the last page a client can name (`page = Int.MAX_VALUE`) is an empty page, never an
+overflowed, negative offset.
+
+**Each calendar write records one audit row (#394)**, holding dates, counts, lengths and an
+enumeration, never the year's or period's name: `materialiseYear` writes `fiscal_year.materialise`
+(`startDate`, `endDate`, `nameLength`, `periodCount`, `layout`: `CALENDAR_MONTHS`, `FOUR_FOUR_FIVE`,
+`THIRTEEN_FOUR_WEEK` or `EXPLICIT`), `createYear` writes `fiscal_year.create` (`startDate`,
+`endDate`, `nameLength`) and `addPeriod` writes `fiscal_period.add` on the new period
+(`fiscalYearId`, `periodNumber`, `startDate`, `endDate`, `nameLength`), each `MEDIUM`, in the
+write's transaction, so a refused write records none. See
+[audit logging](audit-logging.md).
 
 ## Closing a period (#363)
 

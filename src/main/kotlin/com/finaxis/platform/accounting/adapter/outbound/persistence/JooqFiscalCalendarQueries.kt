@@ -34,7 +34,7 @@ class JooqFiscalCalendarQueries(
     @Transactional(readOnly = true)
     override fun listYears(
         organisationId: UUID,
-        offset: Int,
+        offset: Long,
         limit: Int,
     ): List<FiscalYearSummary> {
         val years =
@@ -126,7 +126,7 @@ class JooqFiscalCalendarQueries(
         organisationId: UUID,
         fiscalYearId: UUID?,
         status: FiscalPeriodStatus?,
-        offset: Int,
+        offset: Long,
         limit: Int,
     ): List<FiscalPeriodView> =
         dsl

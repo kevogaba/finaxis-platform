@@ -18,6 +18,12 @@ enum class GlAccountTransition {
 
     /** In use to withdrawn. The only withdrawal there is; nothing deletes an account. */
     DEACTIVATE,
+
+    /**
+     * Draft to cancelled (#390): an administrator's recovery of a draft whose author can no
+     * longer act. Terminal; the author has no cancel of their own.
+     */
+    CANCEL,
 }
 
 /**
@@ -52,10 +58,12 @@ class GlAccountAggregate(
 /**
  * The chart-of-accounts state machine.
  *
- * Four transitions over the four states `chk_gl_account_status` accepts. There is deliberately no
+ * Five transitions over the five states `chk_gl_account_status` accepts. There is deliberately no
  * terminal rejected state: `account_code` is unique per tenant, so a rejected account that kept its
  * code would hold it forever and the second attempt could not reuse it. `REJECT` returns the
- * account to `DRAFT` with a reason, which keeps the code with the work in progress.
+ * account to `DRAFT` with a reason, which keeps the code with the work in progress. `CANCEL`
+ * (#390) is the one terminal exit from `DRAFT`, and `CANCELLED` frees the code because
+ * `uq_gl_account_organisation_code` does not count it.
  *
  * **`INACTIVE` is terminal in this graph, and that is a decision rather than an omission.**
  * Reactivating a withdrawn account would need its own transition and its own control: an account is
@@ -91,6 +99,11 @@ object GlAccountLifecycle {
                     GlAccountTransition.DEACTIVATE,
                     GlAccountStatus.ACTIVE,
                     GlAccountStatus.INACTIVE,
+                ),
+                definition(
+                    GlAccountTransition.CANCEL,
+                    GlAccountStatus.DRAFT,
+                    GlAccountStatus.CANCELLED,
                 ),
             ),
         )

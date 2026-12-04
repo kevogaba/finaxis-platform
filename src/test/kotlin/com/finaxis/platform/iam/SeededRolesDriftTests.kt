@@ -366,7 +366,12 @@ class SeededRolesDriftTests(
                 "ACCOUNTING_APPROVER",
             )
         val BREAK_GLASS =
-            setOf("fiscal_period.reopen", "fiscal_period.lock", "journal.post_prior_period")
+            setOf(
+                "fiscal_period.reopen",
+                "fiscal_period.lock",
+                "journal.post_prior_period",
+                "accounting_draft.cancel",
+            )
         val CHECKER_CODES =
             setOf("journal.approve", "journal.reverse", "reconciliation.resolve", "journal.submit")
     }

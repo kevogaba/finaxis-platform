@@ -1,5 +1,7 @@
 package com.finaxis.platform.accounting
 
+import com.fasterxml.jackson.databind.JsonNode
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.application.AddFiscalPeriodCommand
 import com.finaxis.platform.accounting.application.CreateFiscalYearCommand
@@ -8,16 +10,20 @@ import com.finaxis.platform.accounting.application.FiscalCalendarStore
 import com.finaxis.platform.accounting.application.MaterialiseFiscalYearCommand
 import com.finaxis.platform.accounting.domain.ExplicitPeriod
 import com.finaxis.platform.accounting.domain.FiscalCalendarPlanner
+import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.FiscalYearLayout
 import com.finaxis.platform.accounting.domain.WeekPatternKind
+import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
+import org.jooq.JSONB
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -32,6 +38,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -49,7 +56,7 @@ class FiscalCalendarIntegrationTests(
     private val calendar: FiscalCalendarService,
     private val store: FiscalCalendarStore,
     private val transactions: TransactionTemplate,
-    dsl: DSLContext,
+    private val dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
@@ -330,6 +337,144 @@ class FiscalCalendarIntegrationTests(
     }
 
     @Test
+    fun `a year created empty spans one to 371 days (COA-17)`() {
+        val organisationId = organisation("year-length")
+        val start = LocalDate.of(2027, 1, 1)
+
+        fun create(
+            code: String,
+            end: LocalDate,
+        ) = withRequestContext {
+            calendar.createYear(
+                CreateFiscalYearCommand(organisationId, ACTOR_ID, code, "Year $code", start, end),
+            )
+        }
+
+        val refused =
+            assertFailsWith<ApplicationException> { create("FY-LONG", start.plusDays(371)) }
+        assertEquals("accounting.fiscal_year_too_long", refused.code)
+        assertEquals(null, transactions.execute { store.findYearByCode(organisationId, "FY-LONG") })
+
+        create("FY-53W", start.plusDays(370))
+        val stub = LocalDate.of(2028, 6, 1)
+        withRequestContext {
+            calendar.createYear(
+                CreateFiscalYearCommand(organisationId, ACTOR_ID, "FY-STUB", "Stub", stub, stub),
+            )
+        }
+    }
+
+    @Test
+    fun `every creation writes one audit row of dates, counts and lengths, never its text`() {
+        // #394: the lifecycle transitions were audited and the creations were not. Each now writes
+        // one MEDIUM row through AccountingAuditCommands, in the creation's own transaction.
+        val organisationId = organisation("audit")
+        val planned =
+            withRequestContext {
+                calendar.materialiseYear(
+                    months(organisationId, 2027, code = "FY-AUDIT-PLANNED")
+                        .copy(name = "Planned year of Wanjiru"),
+                )
+            }
+        val (emptyYear, added) = emptyYearWithOneAddedPeriod(organisationId)
+
+        val materialised = auditRow(organisationId, "fiscal_year.materialise")
+        assertEquals(planned.fiscalYearId, materialised.entityId)
+        assertEquals("FISCAL_YEAR", materialised.entityType)
+        assertEquals("MEDIUM", materialised.severity)
+        assertEquals("2027-01-01", materialised.metadata["startDate"].asText())
+        assertEquals("2027-12-31", materialised.metadata["endDate"].asText())
+        assertEquals(12, materialised.metadata["periodCount"].asInt())
+        assertEquals("CALENDAR_MONTHS", materialised.metadata["layout"].asText())
+        assertEquals(23, materialised.metadata["nameLength"].asInt())
+
+        val created = auditRow(organisationId, "fiscal_year.create")
+        assertEquals(emptyYear, created.entityId)
+        assertEquals("2028-01-01", created.metadata["startDate"].asText())
+        assertEquals("2028-12-31", created.metadata["endDate"].asText())
+        assertEquals(
+            setOf("startDate", "endDate", "nameLength"),
+            created.metadata
+                .fieldNames()
+                .asSequence()
+                .toSet(),
+        )
+
+        val period = auditRow(organisationId, "fiscal_period.add")
+        assertEquals(added.key.fiscalPeriodId, period.entityId)
+        assertEquals("FISCAL_PERIOD", period.entityType)
+        assertEquals(emptyYear.toString(), period.metadata["fiscalYearId"].asText())
+        assertEquals(1, period.metadata["periodNumber"].asInt())
+        assertEquals("2028-01-31", period.metadata["endDate"].asText())
+
+        AccountingAuditScan.assertCarriesNoFreeText(
+            dsl,
+            organisationId,
+            "Wanjiru",
+            "Kamau",
+            "Plot 77",
+            "FY-AUDIT",
+        )
+    }
+
+    /** An empty 2028 year created by hand, then one period added to it (#394's audit test). */
+    private fun emptyYearWithOneAddedPeriod(
+        organisationId: UUID,
+    ): Pair<UUID, FiscalPeriodSnapshot> {
+        val emptyYear =
+            withRequestContext {
+                calendar.createYear(
+                    CreateFiscalYearCommand(
+                        organisationId,
+                        ACTOR_ID,
+                        "FY-AUDIT-EMPTY",
+                        "Empty year of Kamau",
+                        LocalDate.of(2028, 1, 1),
+                        LocalDate.of(2028, 12, 31),
+                    ),
+                )
+            }
+        val added =
+            withRequestContext {
+                calendar.addPeriod(
+                    AddFiscalPeriodCommand(
+                        organisationId,
+                        ACTOR_ID,
+                        emptyYear,
+                        "Plot 77 month",
+                        LocalDate.of(2028, 1, 1),
+                        LocalDate.of(2028, 1, 31),
+                    ),
+                )
+            }
+        return emptyYear to added
+    }
+
+    @Test
+    fun `a refused creation writes no audit row`() {
+        val organisationId = organisation("audit-refused")
+        assertFailsWith<ApplicationException> {
+            withRequestContext {
+                calendar.createYear(
+                    CreateFiscalYearCommand(
+                        organisationId,
+                        ACTOR_ID,
+                        "FY-REFUSED",
+                        "Refused",
+                        LocalDate.of(2027, 1, 1),
+                        LocalDate.of(2028, 1, 7),
+                    ),
+                )
+            }
+        }
+
+        assertEquals(
+            0,
+            dsl.fetchCount(AUDIT_EVENT, auditOf(organisationId, "fiscal_year.create")),
+        )
+    }
+
+    @Test
     fun `creating a calendar is permission gated`() {
         val organisationId = organisation("permission")
 
@@ -371,6 +516,43 @@ class FiscalCalendarIntegrationTests(
         )
     }
 
+    private fun auditOf(
+        organisationId: UUID,
+        action: String,
+    ) = AUDIT_EVENT.ORGANISATION_ID.eq(organisationId).and(AUDIT_EVENT.ACTION.eq(action))
+
+    /** The one row of [action] in the tenant. */
+    private fun auditRow(
+        organisationId: UUID,
+        action: String,
+    ): AuditRow =
+        dsl
+            .select(
+                AUDIT_EVENT.ENTITY_ID,
+                AUDIT_EVENT.ENTITY_TYPE,
+                AUDIT_EVENT.SEVERITY,
+                AUDIT_EVENT.METADATA_JSONB,
+            ).from(AUDIT_EVENT)
+            .where(auditOf(organisationId, action))
+            .fetch { record ->
+                AuditRow(
+                    entityId = requireNotNull(record.get(AUDIT_EVENT.ENTITY_ID)),
+                    entityType = requireNotNull(record.get(AUDIT_EVENT.ENTITY_TYPE)),
+                    severity = requireNotNull(record.get(AUDIT_EVENT.SEVERITY)),
+                    metadata =
+                        MAPPER.readTree(
+                            assertNotNull<JSONB>(record.get(AUDIT_EVENT.METADATA_JSONB)).data(),
+                        ),
+                )
+            }.single()
+
+    private data class AuditRow(
+        val entityId: UUID,
+        val entityType: String,
+        val severity: String,
+        val metadata: JsonNode,
+    )
+
     private fun organisation(label: String): UUID =
         tenants.createActiveOrganisation("calendar-$label", ACTOR_ID)
 
@@ -390,5 +572,7 @@ class FiscalCalendarIntegrationTests(
     private companion object {
         val ACTOR_ID: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val STRANGER: UUID = UUID.fromString("33333333-3333-3333-3333-333333333333")
+
+        val MAPPER = ObjectMapper()
     }
 }

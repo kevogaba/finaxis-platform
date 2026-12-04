@@ -134,6 +134,8 @@ class JooqGlAccountStore(
         selectAccount()
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .and(GL_ACCOUNT.ACCOUNT_CODE.eq(code.value))
+            // A cancelled draft frees its code (#390), so it is not the account a code names.
+            .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
             .fetchOne()
             ?.let(::toAccount)
 
@@ -210,7 +212,7 @@ class JooqGlAccountStore(
                 .from(GL_ACCOUNT)
                 .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
                 .and(GL_ACCOUNT.PARENT_ACCOUNT_ID.eq(accountId))
-                .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.INACTIVE.name)),
+                .and(GL_ACCOUNT.STATUS.notIn(NOT_LIVE_STATUS_NAMES)),
         )
 
     /**
@@ -258,6 +260,9 @@ class JooqGlAccountStore(
         val rows =
             selectAccount()
                 .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                // A cancelled draft is not part of the chart (#390), and leaving it out keeps the
+                // code a unique keyset: a cancelled row may share its code with a live one.
+                .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
                 .and(
                     afterCode?.let { GL_ACCOUNT.ACCOUNT_CODE.gt(it.value) } ?: DSL.noCondition(),
                 ).orderBy(GL_ACCOUNT.ACCOUNT_CODE.asc())
@@ -350,12 +355,26 @@ class JooqGlAccountStore(
         to: GlAccountStatus,
         reason: String?,
         actorId: UUID,
-    ): Boolean =
-        dsl
+    ): Boolean {
+        // A cancelled draft gives up any control classification in the same write (#390), so
+        // uq_gl_account_control_kind and every "the control account of this class" read never see
+        // it. A draft has never posted, so nothing proven against the class is lost.
+        val releasesClass = to == GlAccountStatus.CANCELLED
+        return dsl
             .update(GL_ACCOUNT)
             .set(GL_ACCOUNT.STATUS, to.name)
             .set(GL_ACCOUNT.STATUS_REASON, reason)
-            .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now(clock))
+            .set(
+                GL_ACCOUNT.IS_CONTROL_ACCOUNT,
+                if (releasesClass) DSL.inline(false) else GL_ACCOUNT.IS_CONTROL_ACCOUNT,
+            ).set(
+                GL_ACCOUNT.CONTROL_SUBLEDGER_KIND,
+                if (releasesClass) {
+                    DSL.inline(null, GL_ACCOUNT.CONTROL_SUBLEDGER_KIND)
+                } else {
+                    GL_ACCOUNT.CONTROL_SUBLEDGER_KIND
+                },
+            ).set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now(clock))
             .set(GL_ACCOUNT.UPDATED_BY, actorId)
             .set(GL_ACCOUNT.ROW_VERSION, GL_ACCOUNT.ROW_VERSION.plus(1))
             .where(GL_ACCOUNT.ID.eq(accountId))
@@ -363,6 +382,7 @@ class JooqGlAccountStore(
             // The compare-and-set: the row must still be in the status the caller observed.
             .and(GL_ACCOUNT.STATUS.eq(from.name))
             .execute() == 1
+    }
 
     private fun selectAccount() =
         dsl
@@ -460,5 +480,9 @@ class JooqGlAccountStore(
         /** The manual-journal states in which a draft can still be approved and so still post. */
         val OPEN_DRAFT_STATUS_NAMES: List<String> =
             listOf(ManualJournalStatus.DRAFT, ManualJournalStatus.PENDING_APPROVAL).map { it.name }
+
+        /** The terminal account states: a child in one of them has no place left to lose. */
+        val NOT_LIVE_STATUS_NAMES: List<String> =
+            listOf(GlAccountStatus.INACTIVE, GlAccountStatus.CANCELLED).map { it.name }
     }
 }

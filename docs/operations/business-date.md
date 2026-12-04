@@ -107,7 +107,55 @@ takes no fiscal-period lock, so a journal submitted after the readiness count, o
 close read its own, can be left pending against a period that has since closed. Its approval is
 then refused with `accounting.fiscal_period_closed`; the fix is to reopen the period (break-glass,
 two actors) or to reject the draft back to `DRAFT` so its author can re-date it into an open
-period. See ADR 0022 ("One race is left and accepted") and ADR 0038.
+period. See ADR 0022 ("One race is left and accepted") and ADR 0038, and the runbook below.
+
+### Runbook: a manual journal submitted while its period closed (#394)
+
+*Why it happens.* A close locks its period `FOR UPDATE`, then the previous period `FOR SHARE`, and
+counts the period's pending manual journals under those locks
+(`FiscalPeriodCloseReadinessPolicy`). Submitting a manual journal (`DRAFT` to `PENDING_APPROVAL`)
+takes no fiscal-period lock, so a submission that commits after the close read its count is not
+seen: the period closes with a journal pending against it.
+
+*How it shows.* The checker's approval is refused with 409 `accounting.fiscal_period_closed`. To
+list the stranded journals of a tenant, run as a read-only role:
+
+```sql
+SELECT mj.id, mj.posting_date,
+       COALESCE(mj.posting_date, bd.current_business_date) AS effective_posting_date,
+       fp.id AS fiscal_period_id, fp.status
+FROM manual_journal mj
+LEFT JOIN business_date bd
+  ON bd.organisation_id = mj.organisation_id
+JOIN accounting_fiscal_period fp
+  ON fp.organisation_id = mj.organisation_id
+ AND COALESCE(mj.posting_date, bd.current_business_date) BETWEEN fp.start_date AND fp.end_date
+WHERE mj.organisation_id = :organisation_id
+  AND mj.status = 'PENDING_APPROVAL'
+  AND fp.status IN ('CLOSED', 'LOCKED');
+```
+
+A journal with a `NULL` `posting_date` (allowed since `V10`) posts on the business date at approval
+time, so the query places it by today's business date, as the close's own count does
+(`JooqAccountingCloseReadiness.periodCloseSnapshot`); it shows here when the period holding the
+current business date is closed. The `business_date` join is a `LEFT JOIN`, so a dated journal is
+found even for a tenant with no `business_date` row; a `NULL`-dated journal of such a tenant has no
+date to be placed by and is not listed.
+
+*How to fix it.* Choose one, and record why on the act itself (each takes a reason). The journal is
+`PENDING_APPROVAL`, so option 1's rejection comes first whenever the journal is to be cancelled
+rather than posted:
+
+1. The checker **rejects** the journal back to `DRAFT`; its author re-dates it into an open period
+   and submits it again. This is the default: nothing about the closed period changes.
+2. If the journal truly belongs in the closed period, **reopen** the period (break-glass
+   `fiscal_period.reopen`, two actors), approve the journal, then close the period again.
+3. If the author can no longer act on it, the checker first **rejects** it back to `DRAFT` (as in
+   option 1), and then an administrator **cancels** the draft (`accounting_draft.cancel`, which
+   applies to a `DRAFT` only, see
+   [accounting authorization](../security/accounting-authorization.md)).
+
+A `LOCKED` period cannot be reopened; only option 1 or 3 applies.
 
 Making `StartCob` refuse a not-ready tenant is a separate decision (ADR 0038, "Later:
 enforcement"): it would need the count read under the same lock, an audited override and a rule for
@@ -175,7 +223,9 @@ do, the outcomes above are fixed through the same routes. This is the alert hook
 `WARN` line and the outcome counts, no metrics infrastructure. A person's advance is not refused
 for the same reason (a person may advance past a readiness finding) but logs a `WARN` when the date
 it arrives at has no open period (and none for a tenant with no calendar).
-`DRY_RUN` does not ask, so it can still say "would advance" for a date the real run would hold back.
+`DRY_RUN` asks the same question under the same rules (#394: `previewAdvanceAsSystem`, which
+writes nothing), so it reports the outcome the real run would reach, `NO_CALENDAR` exemption
+included, rather than "would advance" for a date the real run would hold back.
 
 The scheduled advance never runs close-of-business: a tenant that closes its days by hand stays
 `CLOSED` until it reopens, and the job skips it until then. It never moves a date past the
@@ -184,9 +234,10 @@ organisation's local date, so it never creates a future business date.
 **Operator switch.** `finaxis.lifecycle.business-date.auto-advance.mode` is `OFF` by default
 (`FINAXIS_LIFECYCLE_BUSINESS_DATE_AUTO_ADVANCE_MODE`): a tenant's opt-in does nothing until the
 platform operator turns it on, and while it is `OFF` and some tenant has opted in, the first run
-after start logs a `WARN` saying so. `DRY_RUN` logs each day it would advance and writes nothing;
-`ON` advances. JobRunr's master server alone schedules recurring jobs and never starts a run while
-the previous one is still in flight, so one run is active across all replicas; a second run finds
+after start logs a `WARN` saying so. `DRY_RUN` logs each day it would advance, and each skip and
+period `WARN` the real run would log, and writes nothing; `ON` advances. JobRunr's master server
+alone schedules recurring jobs and never starts a run while the previous one is still in flight, so
+one run is active across all replicas; a second run finds
 each date already moved. The job has no retries: the next run is the retry.
 
 ## History

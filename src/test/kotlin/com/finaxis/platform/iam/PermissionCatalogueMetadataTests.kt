@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 87 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 88 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds eighteen views, three context codes and sixty six mutations`() {
+    fun `the catalogue holds eighteen views, three context codes and sixty seven mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `fifteen codes are platform scope and seventy two are tenant scope`() {
+    fun `fifteen codes are platform scope and seventy three are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -124,7 +124,7 @@ class PermissionCatalogueMetadataTests(
     fun `the full pairing table is locked, so moving a pairing fails`() {
         assertEquals(EXPECTED_REQUIREMENTS.toSortedMap(), requirements.toSortedMap())
         assertEquals(MUTATION_COUNT, EXPECTED_REQUIREMENTS.size)
-        assertEquals(MUTATION_COUNT + 1, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
+        assertEquals(MUTATION_COUNT + 2, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
     }
 
     @Test
@@ -145,9 +145,14 @@ class PermissionCatalogueMetadataTests(
         assertEquals(setOf("membership.view"), requirements["user.approve"])
         assertEquals(setOf("business_date.view"), requirements["cob.start"])
         assertEquals(
-            MUTATION_COUNT + 1,
+            setOf("gl_account.view", "journal.view"),
+            requirements["accounting_draft.cancel"],
+        )
+        assertEquals(
+            MUTATION_COUNT + 2,
             requirements.values.sumOf { it.size },
-            "one pairing per mutation, plus the second view of user.invite",
+            "one pairing per mutation, plus the second view of user.invite and of " +
+                "accounting_draft.cancel",
         )
     }
 
@@ -276,12 +281,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 87
+        const val CATALOGUE_SIZE = 88
         const val VIEW_COUNT = 18
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 66
+        const val MUTATION_COUNT = 67
         const val PLATFORM_SCOPE_COUNT = 15
-        const val TENANT_SCOPE_COUNT = 72
+        const val TENANT_SCOPE_COUNT = 73
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -352,6 +357,7 @@ class PermissionCatalogueMetadataTests(
                 "reconciliation.run" to setOf("reconciliation.view"),
                 "reconciliation.resolve" to setOf("reconciliation.view"),
                 "accounting_report.export" to setOf("accounting_report.view"),
+                "accounting_draft.cancel" to setOf("gl_account.view", "journal.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")
@@ -362,7 +368,12 @@ class PermissionCatalogueMetadataTests(
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
 
         val BREAK_GLASS =
-            setOf("fiscal_period.reopen", "fiscal_period.lock", "journal.post_prior_period")
+            setOf(
+                "fiscal_period.reopen",
+                "fiscal_period.lock",
+                "journal.post_prior_period",
+                "accounting_draft.cancel",
+            )
 
         val PLATFORM_CODES =
             setOf(
