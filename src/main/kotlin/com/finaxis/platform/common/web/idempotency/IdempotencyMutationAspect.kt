@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
-import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
 import java.util.UUID
 
@@ -75,7 +74,7 @@ class IdempotencyMutationAspect(
             toDurableResponse(joinPoint, result)
         }
         val response =
-            execute(idempotentMutation.transaction, specificMethod) {
+            execute(idempotentMutation.transaction) {
                 if (it) {
                     executor.executeInBoundaryTransaction(scope, key, fingerprint, operation)
                 } else {
@@ -199,10 +198,12 @@ class IdempotencyMutationAspect(
      * Runs [attempt] in the transaction [mode] names: the executor's own for
      * [IdempotencyTransactionMode.DEFAULT] (`attempt(false)`), otherwise inside the registered
      * boundary, which the executor joins (`attempt(true)`) and which may re-run it from the top.
+     *
+     * The boundary names the operation in its refusals, whose detail reaches the client, so it is
+     * [BOUNDARY_OPERATION] and never the controller's class or method (#388).
      */
     private fun execute(
         mode: IdempotencyTransactionMode,
-        method: Method,
         attempt: (joinBoundary: Boolean) -> IdempotencyResponse,
     ): IdempotencyResponse {
         if (mode == IdempotencyTransactionMode.DEFAULT) return attempt(false)
@@ -210,13 +211,14 @@ class IdempotencyMutationAspect(
             checkNotNull(boundaries[mode]) {
                 "No IdempotencyTransactionBoundary is registered for $mode"
             }
-        return boundary.execute(
-            "The ${method.declaringClass.simpleName}.${method.name} request",
-        ) { attempt(true) }
+        return boundary.execute(BOUNDARY_OPERATION) { attempt(true) }
     }
 
     private companion object {
         const val HTTP_OK = 200
+
+        /** What a boundary calls the request in its refusals: generic, by design (#388). */
+        const val BOUNDARY_OPERATION = "The request"
 
         fun boundariesByMode(
             boundaries: List<IdempotencyTransactionBoundary>,

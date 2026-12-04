@@ -264,7 +264,7 @@ re-derived per service (D8):
 
 | Control | Where | Refusal |
 | --- | --- | --- |
-| The command's actor and organisation are the request's | Every state-changing service, first (`AccountingContextLookup.reconcile`); with no ambient context (a background job) the command's identity stands | `accounting.context_mismatch` (403) |
+| The command's actor and organisation are the request's | Every state-changing service, first (`AccountingContextLookup.reconcile`); with no ambient context (a background job) the command's identity stands; a partial one (an actor without a tenant, or a tenant without an actor) is refused (#388) | `accounting.context_mismatch` (403) |
 | Commands are built from the ambient caller context | Every accounting inbound adapter (`AccountingCallerContextRuleTests`, before the first route of #52) | build failure |
 | A checker is a person | Period close, GL approve and deactivate, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve: the system-actor sentinels are refused even though the ordinary permission check authorises them | `accounting.system_actor_refused` (403) |
 | A `DRAFT` is its author's | GL account (`gl_account.created_by`): only the author amends or submits it; manual journals and posting-rule versions already worked this way | `accounting.gl_account_not_the_maker` (403) |

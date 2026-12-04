@@ -2,6 +2,7 @@ package com.finaxis.platform.foundation
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers
+import com.finaxis.platform.config.NarrowedTablePrivileges
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -269,9 +270,11 @@ class ApplicationRolePrivilegesTests(
             listOf("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 
         val DML = setOf("SELECT", "INSERT", "UPDATE", "DELETE")
-        val APPEND_ONLY = setOf("SELECT", "INSERT")
 
-        /** Table-level privileges; column-level `UPDATE` grants are in [COLUMN_UPDATES]. */
+        /**
+         * Table-level privileges; column-level `UPDATE` grants are in [COLUMN_UPDATES]. The
+         * narrowed tables come from [NarrowedTablePrivileges], the list the startup check reads.
+         */
         val EXPECTED: Map<String, Set<String>> =
             listOf(
                 "accounting_fiscal_period",
@@ -307,63 +310,28 @@ class ApplicationRolePrivilegesTests(
                 "user_organisation_membership_transition_log",
                 "user_role_assignment",
             ).associateWith { DML } +
-                mapOf(
-                    "journal_entry" to APPEND_ONLY,
-                    "journal_line" to APPEND_ONLY,
-                    "posting_request" to APPEND_ONLY,
-                    "control_account_reconciliation_run" to APPEND_ONLY,
-                    "gl_account_transition_log" to APPEND_ONLY,
-                    "fiscal_period_transition_log" to APPEND_ONLY,
-                    "posting_rule_version_transition_log" to APPEND_ONLY,
-                    "manual_journal_transition_log" to APPEND_ONLY,
-                    // V43 (#387): operator evidence and replaced draft versions, never rewritten.
-                    "gl_account_daily_balance_rebuild" to APPEND_ONLY,
-                    "manual_journal_revision" to APPEND_ONLY,
-                    "gl_account" to setOf("SELECT", "INSERT", "UPDATE"),
-                    "audit_event" to setOf("SELECT", "INSERT", "DELETE"),
-                    "flyway_schema_history" to setOf("SELECT"),
-                )
+                NarrowedTablePrivileges.TABLES.mapValues { (_, narrowed) ->
+                    narrowed.tablePrivileges
+                }
 
+        /**
+         * Column-level `UPDATE` grants: the documented column sets, and none on the journal. From
+         * the same map `DatabaseApplicationRoleCheck` refuses a wider grant against.
+         */
         val COLUMN_UPDATES: Map<String, Set<String>> =
-            mapOf(
-                "posting_request" to
-                    setOf(
-                        "status",
-                        "posted_at",
-                        "posting_rule_version_id",
-                        "updated_at",
-                        "updated_by",
-                        "row_version",
-                    ),
-                "control_account_reconciliation_run" to
-                    setOf(
-                        "status",
-                        "resolution_reason",
-                        "resolved_by",
-                        "resolved_at",
-                        "updated_at",
-                        "updated_by",
-                        "row_version",
-                    ),
-                "journal_entry" to emptySet(),
-                "journal_line" to emptySet(),
-            )
+            NarrowedTablePrivileges.TABLES
+                .filterValues { it.updatableColumns.isNotEmpty() }
+                .mapValues { (_, narrowed) -> narrowed.updatableColumns } +
+                mapOf("journal_entry" to emptySet(), "journal_line" to emptySet())
 
         /** Every table the application may only append to or delete from, never `UPDATE`. */
         val APPEND_ONLY_TABLES =
-            listOf(
-                "gl_account_transition_log",
-                "fiscal_period_transition_log",
-                "posting_rule_version_transition_log",
-                "manual_journal_transition_log",
-                "gl_account_daily_balance_rebuild",
-                "manual_journal_revision",
-                "journal_entry",
-                "journal_line",
-                "audit_event",
-            )
+            NarrowedTablePrivileges.TABLES
+                .filterValues { "UPDATE" !in it.tablePrivileges && it.updatableColumns.isEmpty() }
+                .keys
+                .toList()
 
-        val STARTER_PREFIXES = listOf("jobrunr_", "outbox_", "event_publication")
+        val STARTER_PREFIXES = NarrowedTablePrivileges.STARTER_TABLE_PREFIXES
 
         /** Where V42 puts the starter-managed tables, off every owner search_path. */
         const val RUNTIME_SCHEMA = "platform_runtime"

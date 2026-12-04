@@ -608,5 +608,30 @@ raises `23505` (`DuplicateKeyException`), which nothing retries, so there is del
 serialization race and be retried within the boundary's budget. A key held `IN_PROGRESS` by a slow
 holder still answers `409 IDEMPOTENCY_REQUEST_IN_PROGRESS` after the in-progress timeout, as in
 the default mode. A route that declares the mode with no boundary registered for it fails on its
-first request (`IllegalStateException`), not at startup. No migration; no production accounting
-controller is added here (that is #52), and the mechanism is proved through a test-only route.
+first request (`IllegalStateException`), not at startup (superseded by the #388 amendment below).
+No migration; no production accounting controller is added here (that is #52), and the mechanism
+is proved through a test-only route.
+
+## Amendment (#388): the declaration is enforced, and the refusal is generic
+
+Three forward rules of the #358 amendment are now checked before the first accounting route (#52)
+exists:
+
+- **At build time**, `AccountingIdempotentMutationRuleTests` refuses any `@IdempotentMutation` in
+  `com.finaxis.platform.accounting` that does not declare `transaction = SERIALIZABLE`; a fixture
+  left on `DEFAULT` proves the rule fails.
+- **At startup**, `IdempotentMutationDeclarationCheck` (`common::web-idempotency`) reads the
+  context's `@RestController` routes and refuses to start while a route declares a mode no
+  `IdempotencyTransactionBoundary` serves (until now that failed on the route's first request), or
+  a route in the package a boundary governs (`IdempotencyTransactionBoundary.modulePackage`,
+  `com.finaxis.platform.accounting` for `PostingIdempotencyTransactionBoundary`) declares any mode
+  but that boundary's. `common` still names no module: the rule comes from the boundaries.
+- **The 409 names no class or method.** It still carries its code
+  (`accounting.posting_retries_exhausted`); only its detail changed. The aspect used to call the
+  boundary's operation `"The <Controller>.<method> request"`, which
+  `accounting.posting_retries_exhausted` returned in its detail. It is now `"The request"`.
+
+And `AccountingContextLookup.reconcile` fails closed on a **partial** ambient identity (an actor
+without an organisation, or the reverse), with `accounting.context_mismatch`, instead of letting the
+command's identity stand as it does with no identity at all (a background job, or the request
+metadata the security filter installs while it loads a principal).

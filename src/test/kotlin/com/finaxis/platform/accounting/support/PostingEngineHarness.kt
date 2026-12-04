@@ -499,4 +499,6 @@ internal class MutableContextLookup(
     override fun current(): AccountingContext = context
 
     override fun require(): AccountingContext = context
+
+    override fun hasPartialIdentity(): Boolean = false
 }

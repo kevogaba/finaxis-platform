@@ -29,8 +29,13 @@ class PostingIdempotencyTransactionBoundary(
 ) : IdempotencyTransactionBoundary {
     override val mode: IdempotencyTransactionMode = IdempotencyTransactionMode.SERIALIZABLE
 
+    /** Every accounting route is a write that owns its isolation (ADR 0025, #388). */
+    override val modulePackage: String = ACCOUNTING_PACKAGE
+
     override fun execute(
         operation: String,
         work: () -> IdempotencyResponse,
     ): IdempotencyResponse = boundary.execute(operation, work)
 }
+
+private const val ACCOUNTING_PACKAGE = "com.finaxis.platform.accounting"

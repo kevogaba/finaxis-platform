@@ -383,6 +383,7 @@ class JooqDailyBalanceStore(
         toDate: LocalDate,
     ): List<OpeningChainBreak> =
         dsl
+            // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
                 WITH chained AS (
@@ -400,7 +401,7 @@ class JooqDailyBalanceStore(
                                -- comparing a genuine zero opening against this would disagree.
                                0::NUMERIC(23, 6)
                            ) AS expected_opening
-                    FROM gl_account_daily_balance
+                    FROM public.gl_account_daily_balance
                     WHERE organisation_id = ?
                       AND gl_account_id = ?
                       AND posting_date <= ?

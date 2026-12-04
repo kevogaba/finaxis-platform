@@ -167,15 +167,16 @@ class JooqGlAccountStore(
         accountId: UUID,
     ): Int =
         dsl
+            // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
                 WITH RECURSIVE walk (id, depth) AS (
                     SELECT id, 1
-                    FROM gl_account
+                    FROM public.gl_account
                     WHERE organisation_id = ? AND id = ?
                     UNION ALL
                     SELECT a.id, w.depth + 1
-                    FROM gl_account a
+                    FROM public.gl_account a
                     JOIN walk w ON a.parent_account_id = w.id
                     WHERE a.organisation_id = ? AND w.depth < ?
                 )
@@ -401,15 +402,16 @@ class JooqGlAccountStore(
         accountId: UUID,
     ): List<GlAccount> =
         dsl
+            // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
                 WITH RECURSIVE walk (id, parent_account_id, depth) AS (
                     SELECT id, parent_account_id, 1
-                    FROM gl_account
+                    FROM public.gl_account
                     WHERE organisation_id = ? AND id = ?
                     UNION ALL
                     SELECT a.id, a.parent_account_id, w.depth + 1
-                    FROM gl_account a
+                    FROM public.gl_account a
                     JOIN walk w ON a.id = w.parent_account_id
                     WHERE a.organisation_id = ? AND w.depth < ?
                 )
@@ -419,7 +421,7 @@ class JooqGlAccountStore(
                        g.status_reason, g.row_version, g.is_control_account,
                        g.control_subledger_kind
                 FROM walk w
-                JOIN gl_account g ON g.id = w.id
+                JOIN public.gl_account g ON g.id = w.id
                 WHERE g.organisation_id = ?
                 ORDER BY w.depth, g.account_code
                 """.trimIndent(),
