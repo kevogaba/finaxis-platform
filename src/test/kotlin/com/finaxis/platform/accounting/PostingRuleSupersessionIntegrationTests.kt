@@ -33,7 +33,8 @@ import kotlin.test.assertNull
  * date. These tests pin the refusal, its boundary (a successor starts after the business date, as
  * a retirement keeps it), and the other way a date is reassigned - a version that closes no head
  * but starts back inside a stretch another rule has been answering;
- * [PostingRuleLifecycleIntegrationTests] owns the rest of the lifecycle and
+ * [PostingRuleLifecycleIntegrationTests], [PostingRuleResolutionIntegrationTests] and
+ * [PostingRuleLockingIntegrationTests] own the rest of the lifecycle and
  * [PostingRuleVersionWindowProofIntegrationTests] the detector for what the guards prevent.
  */
 @Import(PostgresTestConfiguration::class)

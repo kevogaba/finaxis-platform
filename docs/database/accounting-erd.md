@@ -2122,8 +2122,9 @@ Partial, because lines with no position never need it.
 `ControlAccountSchemaIntegrationTests` exercises every constraint above against PostgreSQL by name;
 `ControlAccountReconciliationIntegrationTests` proves the service through a test
 `SubledgerProofProvider` — a matching proof, a break, repeatability, a recorded tolerance, as-of and
-branch scoping, resolution by a different actor with a reason and an audit event, and that no run
-ever touches a journal.
+branch scoping, and that no run ever touches a journal — and
+`ControlAccountReconciliationResolutionIntegrationTests` resolution by a different actor with a
+reason and an audit event.
 
 ## Column definitions for the issue #48 tables
 

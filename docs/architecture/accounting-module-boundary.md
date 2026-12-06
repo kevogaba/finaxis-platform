@@ -652,7 +652,7 @@ reversal writes no audit row; a replay for **another** actor writes one, `journa
 (`HIGH`, identifiers only, in the caller's transaction, #405), because the fingerprint excludes the
 actor and the second person would otherwise leave no trace (`ReversalReplayAuditIntegrationTests`).
 Two identical reversals racing produce one journal and the same receipt
-(`JournalReversalIntegrationTests`).
+(`JournalReversalAtMostOnceIntegrationTests`).
 
 ## Idempotency and lineage
 

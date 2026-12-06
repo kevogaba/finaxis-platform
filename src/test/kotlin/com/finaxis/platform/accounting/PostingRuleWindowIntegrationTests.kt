@@ -29,7 +29,8 @@ import kotlin.test.assertNull
  * `DataIntegrityViolationException` - a 500 - rather than the `POSTING_RULE_WINDOW_INVALID` the
  * service publishes. These tests pin the service, not the constraint, as the thing that answers.
  *
- * [PostingRuleLifecycleIntegrationTests] owns the rest of the lifecycle; both drive the same
+ * [PostingRuleLifecycleIntegrationTests], [PostingRuleResolutionIntegrationTests] and
+ * [PostingRuleLockingIntegrationTests] own the rest of the lifecycle; all drive the same
  * [PostingRuleFixture].
  */
 @Import(PostgresTestConfiguration::class)

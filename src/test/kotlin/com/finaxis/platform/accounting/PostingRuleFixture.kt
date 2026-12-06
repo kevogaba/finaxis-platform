@@ -53,9 +53,9 @@ import java.util.UUID
  * lifecycle: an active organisation with open periods, three accounts, a rule, a checker who may
  * approve, and the maker-checker moves themselves.
  *
- * Extracted from [PostingRuleLifecycleIntegrationTests] rather than duplicated into
- * [PostingRuleWindowIntegrationTests], so the two suites prove different things about one fixture
- * instead of drifting apart - the same reason `JournalReversalFixture` exists.
+ * Extracted from [PostingRuleLifecycleIntegrationTests] rather than duplicated into the other
+ * posting-rule suites, so they prove different things about one fixture instead of drifting
+ * apart - the same reason `JournalReversalFixture` exists.
  *
  * Every call that reaches an application service does so inside [withRequestContext], because the
  * permission guard resolves a request-scoped bean and there is no controller layer driving these
