@@ -73,7 +73,8 @@ interface GlAccountStore {
     ): List<GlAccount>
 
     /**
-     * Returns how many levels [accountId] carries with it, itself counted as one.
+     * Returns how many levels [accountId] carries with it, itself counted as one, not counting a
+     * `CANCELLED` descendant (#405), which is not live and accepts no change.
      *
      * A leaf is 1, a parent of leaves is 2. Bounded by [ChartHierarchyPolicy.MAX_DEPTH], so a
      * corrupted parent chain terminates rather than spinning.
@@ -143,7 +144,13 @@ interface GlAccountStore {
         accountId: UUID,
     ): Boolean
 
-    /** True when the account has at least one child. */
+    /**
+     * True when the account has at least one child that is not `CANCELLED`.
+     *
+     * An `INACTIVE` child counts: it was approved and used, so the parent's identity is frozen by
+     * it. A cancelled draft (#390) does not (#405): it was never approved, never holds a line, and
+     * frees its code, so it records no history against its parent.
+     */
     fun hasChildren(
         organisationId: UUID,
         accountId: UUID,

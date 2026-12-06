@@ -168,7 +168,7 @@ class JooqOrganisationSettingsStore(
         key: String,
     ) {
         dsl.execute(
-            "select pg_advisory_xact_lock(hashtextextended(?, 0))",
+            "select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(?, 0))",
             "$organisationId:$key",
         )
     }

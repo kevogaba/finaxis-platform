@@ -47,11 +47,13 @@ import kotlin.test.assertTrue
  *   before it, the balance is zero, the deactivation then waits for the lock and withdraws an
  *   account that carries a balance;
  * - **a deactivation in flight**: the posting waits for it and then finds the account withdrawn,
- *   so it is refused with `ACCOUNT_NOT_POSTABLE` and writes no line. What is pinned is the
- *   outcome: the engine's eligibility check judges the *committed* status. Two mechanisms each
- *   hold it on their own, the engine's shared account lock (`lockForPosting`) and the posting
- *   transaction's `SERIALIZABLE` retry (with the line's foreign-key key-share wait), so removing
- *   only the shared lock leaves this test green; removing the eligibility check fails it.
+ *   so it is refused with `ACCOUNT_NOT_POSTABLE` and writes no line. The outcome is pinned (the
+ *   engine's eligibility check judges the *committed* status; removing it fails the test), and so,
+ *   since #405, is the first of the two mechanisms that each deliver it on their own: the posting
+ *   is observed parked in the engine's shared account lock (`lockForPosting`, a `gl_account` read
+ *   `FOR SHARE`), so removing only that lock fails the probe. The second, the posting
+ *   transaction's `SERIALIZABLE` retry, is not pinned separately: while the shared lock exists the
+ *   posting never reaches it, and holding the lock out needs a seam in production code.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -135,7 +137,9 @@ class GlAccountPostingDeactivationRaceIntegrationTests(
                     executor.submit {
                         fx.postOriginal(tenant, reference = "race-${uuidV7()}")
                     }
-                probe.awaitBlockedBehind(holderPid.get())
+                // Parked on the engine's shared account lock itself (#405): the read of gl_account
+                // FOR SHARE, the first statement of the posting the deactivation's row lock stops.
+                probe.awaitBlockedInStatementBehind(holderPid.get(), SHARED_ACCOUNT_LOCK)
                 release.countDown()
                 deactivation to posting
             }
@@ -182,6 +186,15 @@ class GlAccountPostingDeactivationRaceIntegrationTests(
 
     private companion object {
         val MAKER: UUID = JournalReversalFixture.MAKER
+
+        /**
+         * The start of `JooqGlAccountStore.lockForPosting`'s statement as jOOQ renders it: a
+         * `SELECT` whose first column is a `gl_account` one. Only its start is matched, because
+         * `pg_stat_activity.query` is cut at 1024 bytes; a plain `SELECT` never waits on a row
+         * lock, so one found waiting is the `FOR SHARE` read (the foreign-key check a posting
+         * without it is stopped in instead is the `INSERT` into `journal_line`).
+         */
+        const val SHARED_ACCOUNT_LOCK = "^\\s*select\\s[^,]*gl_account"
 
         const val LATCH_SECONDS = 20L
         const val FUTURE_SECONDS = 60L

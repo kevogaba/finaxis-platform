@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.web.idempotency
 
+import com.finaxis.platform.accounting.config.AccountingProperties
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
@@ -17,7 +18,8 @@ import kotlin.test.assertTrue
  * Each case refreshes a context holding the check, the routes and the boundaries under test. The
  * routes are nested here, so component scanning in the application's own tests never registers
  * them. "Module" is this package for the boundary that governs it, and accounting's for one that
- * does not.
+ * does not (with one accounting bean registered, since a boundary must name a package that holds
+ * a bean, #405).
  */
 class IdempotentMutationDeclarationCheckTests {
     @Test
@@ -51,7 +53,18 @@ class IdempotentMutationDeclarationCheckTests {
     fun `a DEFAULT route outside every boundary's module starts`() {
         contextWith(DefaultRoute::class.java)
             .withBean(IdempotencyTransactionBoundary::class.java, { boundary(OTHER_MODULE) })
+            .withBean(AccountingProperties::class.java, { AccountingProperties() })
             .run { context -> assertNull(context.startupFailure) }
+    }
+
+    @Test
+    fun `a boundary whose module package holds no bean is refused, naming the package`() {
+        contextWith(PlainRoute::class.java)
+            .withBean(IdempotencyTransactionBoundary::class.java, { boundary(MISSPELT_MODULE) })
+            .run { context ->
+                val message = refusal(context)
+                assertTrue("names $MISSPELT_MODULE, which holds no bean" in message, message)
+            }
     }
 
     @Test
@@ -116,5 +129,6 @@ class IdempotentMutationDeclarationCheckTests {
     private companion object {
         val THIS_MODULE: String = IdempotentMutationDeclarationCheckTests::class.java.packageName
         const val OTHER_MODULE = "com.finaxis.platform.accounting"
+        const val MISSPELT_MODULE = "com.finaxis.platform.acounting"
     }
 }

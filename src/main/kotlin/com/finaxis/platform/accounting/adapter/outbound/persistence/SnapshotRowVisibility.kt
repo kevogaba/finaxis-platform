@@ -58,7 +58,10 @@ object SnapshotRowVisibility {
      * the snapshot can see has an id at or above it.
      */
     val LIVE_NEXT_XID: Field<BigDecimal> =
-        DSL.field("pg_snapshot_xmax(pg_current_snapshot())::text::numeric", BigDecimal::class.java)
+        DSL.field(
+            "pg_catalog.pg_snapshot_xmax(pg_catalog.pg_current_snapshot())::text::numeric",
+            BigDecimal::class.java,
+        )
 
     /** The row's own `xmin` system column, unqualified: the one table of a plain `FROM`. */
     val ROW_XMIN: Field<*> = DSL.field("xmin")
@@ -100,7 +103,7 @@ object SnapshotRowVisibility {
         nextXid: Field<BigDecimal> = LIVE_NEXT_XID,
     ): Condition =
         DSL.condition(
-            "NOT pg_visible_in_snapshot(({0})::text::xid8, ({1})::pg_snapshot)",
+            "NOT pg_catalog.pg_visible_in_snapshot(({0})::text::xid8, ({1})::pg_snapshot)",
             widened(xmin, nextXid),
             DSL.`val`(recordedThrough),
         )

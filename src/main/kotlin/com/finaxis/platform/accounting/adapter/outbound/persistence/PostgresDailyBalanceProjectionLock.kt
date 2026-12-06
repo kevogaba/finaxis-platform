@@ -27,7 +27,7 @@ class PostgresDailyBalanceProjectionLock(
     override fun lockForBuild(organisationId: UUID) {
         requireActiveTransaction("A daily-balance projection lock")
         dsl.execute(
-            "select pg_advisory_xact_lock(?, ?)",
+            "select pg_catalog.pg_advisory_xact_lock(?, ?)",
             AdvisoryLockNamespace.ACCOUNTING_DAILY_BALANCE_PROJECTION,
             AdvisoryLockNamespace.objectId(organisationId.toString()),
         )

@@ -163,6 +163,9 @@ class JooqGlAccountStore(
      * the subtree. The `WHERE id = ?` anchor always matches at least the account itself, so
      * `coalesce` only guards the case where the account does not exist for this tenant - which the
      * caller has already rejected - and returning 1 there is the safe answer anyway.
+     *
+     * A `CANCELLED` descendant is not walked (#405): a cancelled draft is not live (#390), never
+     * holds a line and accepts no change, so it carries no level a move would have to fit.
      */
     override fun subtreeHeightOf(
         organisationId: UUID,
@@ -180,9 +183,9 @@ class JooqGlAccountStore(
                     SELECT a.id, w.depth + 1
                     FROM public.gl_account a
                     JOIN walk w ON a.parent_account_id = w.id
-                    WHERE a.organisation_id = ? AND w.depth < ?
+                    WHERE a.organisation_id = ? AND a.status <> 'CANCELLED' AND w.depth < ?
                 )
-                SELECT coalesce(MAX(depth), 1) FROM walk
+                SELECT coalesce(pg_catalog.max(depth), 1) FROM walk
                 """.trimIndent(),
                 organisationId,
                 accountId,
@@ -199,7 +202,8 @@ class JooqGlAccountStore(
                 .selectOne()
                 .from(GL_ACCOUNT)
                 .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
-                .and(GL_ACCOUNT.PARENT_ACCOUNT_ID.eq(accountId)),
+                .and(GL_ACCOUNT.PARENT_ACCOUNT_ID.eq(accountId))
+                .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name)),
         )
 
     override fun hasLiveChildren(
@@ -416,6 +420,10 @@ class JooqGlAccountStore(
      * The downward direction is [subtreeHeightOf], which aggregates in SQL instead of returning
      * rows; an earlier revision parameterised this one helper over both directions and hydrated a
      * full account per descendant to compute a single depth.
+     *
+     * Unlike the downward walk, this one deliberately does not skip `CANCELLED` rows (#405): it is
+     * the defence in depth for a chart written outside the service, and the cycle check and the
+     * depth bound need the complete chain.
      */
     private fun ancestorWalk(
         organisationId: UUID,

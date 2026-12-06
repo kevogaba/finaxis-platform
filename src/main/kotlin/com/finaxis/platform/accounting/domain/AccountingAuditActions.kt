@@ -81,6 +81,14 @@ object AccountingAuditActions {
     /** A posted journal was reversed by a contra entry. */
     const val JOURNAL_REVERSE = "journal.reverse"
 
+    /**
+     * A reversal was asked for by an actor other than the one who made it, and answered with the
+     * existing reversal's receipt (`replayed = true`, #405). Moves nothing; recorded because the
+     * engine's fingerprint (ADR 0023) excludes the actor, so the second person would otherwise
+     * leave no trace. A retry by the reverser themselves (a lost response) writes nothing.
+     */
+    const val JOURNAL_REVERSE_REPLAYED = "journal.reverse_replayed"
+
     /** A posting was made into a period earlier than the business date. */
     const val JOURNAL_POST_PRIOR_PERIOD = "journal.post_prior_period"
 
@@ -181,6 +189,7 @@ object AccountingAuditActions {
             JOURNAL_APPROVE,
             JOURNAL_REJECT,
             JOURNAL_REVERSE,
+            JOURNAL_REVERSE_REPLAYED,
             JOURNAL_POST_PRIOR_PERIOD,
             POSTING_RULE_CREATE,
             POSTING_RULE_CREATE_VERSION,

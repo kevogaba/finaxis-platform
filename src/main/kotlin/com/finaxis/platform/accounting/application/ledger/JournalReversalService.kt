@@ -46,7 +46,8 @@ import java.util.UUID
  * lock; the caller is operating in the branch the original was booked to; separation of duties
  * against the actor who posted the original; a posting date no earlier than the original's
  * (#357); and, still under the lock, an original already reversed answers a retry of that same
- * reversal with its receipt and any other reversal with `journal_already_reversed` (PST-20). A
+ * reversal with its receipt (audited `journal.reverse_replayed` when the retrying actor is not the
+ * one who made it, #405) and any other reversal with `journal_already_reversed` (PST-20). A
  * reversal may name an account deactivated since the
  * original was posted - the engine holds a `REVERSAL` to
  * [com.finaxis.platform.accounting.application.GlAccountPostingPolicy.requireReversible] rather
@@ -141,8 +142,13 @@ class JournalReversalService(
                 narrative = command.reason,
                 reversesJournalEntryId = original.id,
             )
-        if (journals.findReversalOf(organisationId, original.id) != null) {
-            return replayReversal(request)
+        val existing = journals.findReversalOf(organisationId, original.id)
+        if (existing != null) {
+            return replayReversal(request).also { receipt ->
+                if (existing.postedBy != command.context.actorId) {
+                    recordReplayByAnotherActor(command, reversalContext, original.id, receipt)
+                }
+            }
         }
 
         val lines = journals.findJournalLines(organisationId, original.id)
@@ -172,7 +178,10 @@ class JournalReversalService(
      * above has already run under the advisory lock, so a retry is held to exactly what the
      * original was; the leg provider is never asked for legs on a replay, and refuses if it is,
      * because a reversal that exists under another key is not one this call may add to. Nothing is
-     * written and no audit row is added: the reversal's row was recorded when it was made.
+     * written to the ledger. A retry by the actor who made the reversal (a lost response) adds no
+     * audit row: the reversal's row was recorded when it was made. A replay by **another**
+     * permitted actor adds one, [recordReplayByAnotherActor] (#405), so a second person who asked
+     * for the same reversal is on the record rather than invisible.
      */
     private fun replayReversal(request: LedgerPostingRequest): PostingReceipt =
         try {
@@ -387,6 +396,48 @@ class JournalReversalService(
                 resourceType = RESOURCE_TYPE_JOURNAL_ENTRY,
                 resourceId = originalId,
                 severity = AuditSeverity.CRITICAL,
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.REVERSAL_JOURNAL_ENTRY_ID to
+                                receipt.journalEntryId.toString(),
+                            AccountingAuditCommands.REVERSAL_ENTRY_NUMBER to
+                                receipt.journalReference,
+                            AccountingAuditCommands.POSTING_DATE to
+                                command.dates.postingDate?.toString(),
+                        ),
+            ),
+        )
+    }
+
+    /**
+     * Records that [command]'s actor asked for a reversal another actor had already made, and was
+     * answered with that reversal's receipt (#405). The original reverser is the reversal
+     * journal's `created_by` (`JournalEntryView.postedBy`), which the reversal itself stamped; the
+     * row names the reversal journal, so an auditor walks from it to the original `journal.reverse`
+     * row and its actor.
+     *
+     * `HIGH`, one step below the reversal's `CRITICAL`: the request moved nothing, but it is a
+     * second person exercising `journal.reverse` on a journal, which is what an auditor reviewing
+     * that journal needs to see. Identifiers and enumerations only, like the reversal's row; the
+     * reason is not copied and its length is (#366). Written through the same [AuditService] as
+     * the reversal's row, in the caller's transaction, so it commits or rolls back with it.
+     */
+    private fun recordReplayByAnotherActor(
+        command: ReversePostingCommand,
+        reversalContext: AccountingContext,
+        originalId: UUID,
+        receipt: PostingReceipt,
+    ) {
+        auditService.record(
+            AccountingAuditCommands.success(
+                actorId = command.context.actorId,
+                organisationId = command.context.organisationId,
+                branchId = reversalContext.branchId,
+                action = AccountingAuditActions.JOURNAL_REVERSE_REPLAYED,
+                resourceType = RESOURCE_TYPE_JOURNAL_ENTRY,
+                resourceId = originalId,
+                severity = AuditSeverity.HIGH,
                 facts =
                     AccountingAuditCommands.reasonLength(command.reason) +
                         mapOf(

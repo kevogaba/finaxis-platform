@@ -159,7 +159,7 @@ class JooqLedgerReportingQueries(
 
     override fun snapshotToken(): String =
         requireNotNull(
-            dsl.fetchValue(DSL.field("pg_current_snapshot()::text", String::class.java)),
+            dsl.fetchValue(DSL.field("pg_catalog.pg_current_snapshot()::text", String::class.java)),
         ) {
             "pg_current_snapshot() returned no snapshot identity"
         }

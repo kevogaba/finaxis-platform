@@ -179,6 +179,34 @@ internal class LockOverlapProbe(
     )
 
     /**
+     * Blocks until a backend behind [holderPid] is waiting on a lock in a statement whose text
+     * matches [statement], case-insensitively (a PostgreSQL regular expression).
+     *
+     * For a wait that is neither an advisory key nor a write, such as a `SELECT ... FOR SHARE`:
+     * the statement text is the only fact that says *which* of the holder's locks the waiter is
+     * parked on (a foreign-key check's `FOR KEY SHARE` on the same table holds the same
+     * `RowShareLock`, so `pg_locks` cannot tell them apart). `pg_stat_activity.query` is cut at
+     * `track_activity_query_size` (1024 bytes by default), so match the start of the statement,
+     * never a tail such as `FOR SHARE` that a long statement loses. A plain `SELECT` waits on no
+     * row lock, so a `SELECT` found waiting here is a locking read.
+     */
+    fun awaitBlockedInStatementBehind(
+        holderPid: Int,
+        statement: String,
+    ) = await(
+        query =
+            "select count(*) from pg_stat_activity a " +
+                "where a.datname = current_database() " +
+                "and a.wait_event_type = 'Lock' " +
+                "and ? = any(pg_blocking_pids(a.pid)) " +
+                "and a.query ~* ?",
+        bindings = arrayOf(holderPid, statement),
+        failure =
+            "no backend ever blocked behind pid $holderPid in a statement matching " +
+                "'$statement': the contending transaction was parked somewhere else, or not at all",
+    )
+
+    /**
      * Blocks until *any* backend in this database is waiting on *any* lock.
      *
      * The weakest of the three, and the last resort: it cannot tell this scenario's waiter from an

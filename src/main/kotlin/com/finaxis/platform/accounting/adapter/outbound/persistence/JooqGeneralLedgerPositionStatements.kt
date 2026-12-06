@@ -157,7 +157,7 @@ class JooqGeneralLedgerPositionStatements(
             "A subledger statement's watermark",
         )
         return requireNotNull(
-            dsl.fetchValue(DSL.field("pg_current_snapshot()::text", String::class.java)),
+            dsl.fetchValue(DSL.field("pg_catalog.pg_current_snapshot()::text", String::class.java)),
         ) {
             "pg_current_snapshot() returned no snapshot identity"
         }

@@ -197,7 +197,11 @@ class LedgerPageCursors(
      * The watermark is the provider's, opaque here: it is compacted only when the compact form
      * expands back to exactly the same text, so one that merely looks like a snapshot (a leading
      * zero, a descending or empty in-flight entry, an id past 64 bits) is carried as text, and
-     * [watermarkOf] always gives back what the provider minted. It never throws.
+     * [watermarkOf] gives back what the provider minted for every well-formed string. Text is
+     * carried as UTF-8, so an ill-formed string (an unpaired UTF-16 surrogate, which UTF-8 cannot
+     * encode) comes back with each unpaired surrogate replaced by `?`, the JDK encoder's
+     * replacement; no provider mints one, and a watermark is compared, never parsed. It never
+     * throws.
      */
     fun watermarkField(watermark: String): String {
         val compact =

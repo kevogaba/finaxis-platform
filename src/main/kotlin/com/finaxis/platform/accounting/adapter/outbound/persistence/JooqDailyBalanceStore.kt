@@ -392,7 +392,7 @@ class JooqDailyBalanceStore(
                            posting_date,
                            opening_signed_functional,
                            COALESCE(
-                               LAG(closing_signed_functional) OVER (
+                               pg_catalog.lag(closing_signed_functional) OVER (
                                    PARTITION BY branch_id, currency_code
                                    ORDER BY posting_date
                                ),

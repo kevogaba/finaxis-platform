@@ -29,7 +29,7 @@ class PostgresJournalReversalLock(
             "A journal reversal lock is transaction-scoped and needs an active transaction."
         }
         dsl.execute(
-            "select pg_advisory_xact_lock(?, ?)",
+            "select pg_catalog.pg_advisory_xact_lock(?, ?)",
             AdvisoryLockNamespace.ACCOUNTING_JOURNAL_REVERSAL,
             AdvisoryLockNamespace.objectId("$organisationId:$journalEntryId"),
         )

@@ -16,6 +16,8 @@ import kotlin.test.assertTrue
  * The watermark is opaque to the sealer: a `pg_snapshot` is compacted only when the compact form
  * expands back to the same text, and anything else is carried as text, so a value that merely
  * looks like a snapshot (a leading zero, a descending in-flight list) is neither altered nor a 500.
+ * The guarantee is for well-formed strings: text travels as UTF-8, which has no encoding for an
+ * unpaired surrogate, so the JDK encoder replaces one with `?`.
  */
 class LedgerPageCursorsWatermarkTests {
     private val cursors =
@@ -38,7 +40,7 @@ class LedgerPageCursorsWatermarkTests {
             "4294968063:4294968065:4294968063",
         ],
     )
-    fun `a provider's watermark round-trips through seal and open byte for byte`(
+    fun `a well-formed provider watermark round-trips through seal and open unchanged`(
         watermark: String,
     ) {
         val token = cursors.sealFields(PURPOSE, listOf(cursors.watermarkField(watermark)), "t")
@@ -46,6 +48,11 @@ class LedgerPageCursorsWatermarkTests {
         val opened = checkNotNull(cursors.openFields(PURPOSE, token, 1))
 
         assertEquals(watermark, cursors.watermarkOf(opened.first()))
+    }
+
+    @Test
+    fun `an unpaired surrogate cannot travel as UTF-8 and comes back as the replacement`() {
+        assertEquals("a?b", cursors.watermarkOf(cursors.watermarkField("a\uD800b")))
     }
 
     @Test
