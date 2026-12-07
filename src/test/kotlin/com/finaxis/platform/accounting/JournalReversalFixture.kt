@@ -68,12 +68,12 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Everything [JournalReversalIntegrationTests] and its sibling need to stand a tenant up and post
+ * Everything [JournalReversalIntegrationTests] and its siblings need to stand a tenant up and post
  * into it: an active organisation with an open period and two accounts, a checker who holds
  * `journal.reverse`, the two posting helpers, and the row readers the assertions compare against.
  *
- * Extracted from the test class rather than duplicated into the second one, so the two suites
- * prove different things about one fixture instead of drifting apart.
+ * Extracted from the test class rather than duplicated into the others, so the suites prove
+ * different things about one fixture instead of drifting apart.
  *
  * [postings] is the production [PostingTransactionBoundary], not a `TransactionTemplate` a suite
  * built for itself. The engine refuses any transaction below `SERIALIZABLE`, and a template a

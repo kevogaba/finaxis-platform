@@ -83,7 +83,7 @@ import kotlin.test.assertTrue
  */
 @Import(
     PostgresTestConfiguration::class,
-    ControlAccountReconciliationIntegrationTests.TestProviders::class,
+    ControlAccountReconciliationTestProviders::class,
     SerializableIdempotencyTestController::class,
     PostingAttemptRecorder::class,
 )
@@ -97,7 +97,7 @@ class SerializableIdempotentMutationIntegrationTests(
     private val postingService: PostingService,
     private val manual: ManualJournalService,
     private val reconciliation: ControlAccountReconciliationService,
-    private val savings: ControlAccountReconciliationIntegrationTests.FakeSavingsLedger,
+    private val savings: FakeSavingsLedger,
     postingBoundary: PostingTransactionBoundary,
     engine: PostingEngine,
     organisationProvisioningService: OrganisationProvisioningService,

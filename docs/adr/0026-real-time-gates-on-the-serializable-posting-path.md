@@ -329,7 +329,7 @@ id; then the `business_date` row `FOR SHARE`, read by `requireSuccessionNotRetro
 without locking - and the only writer of `business_date`, `BusinessDateService`, locks no accounting
 row (above), so neither can hold what approval waits for while waiting for what approval holds: the
 chain stays acyclic, and an approval racing an advance simply waits for it and is judged against the
-date that won (`PostingRuleLifecycleIntegrationTests` proves it for approval as it does for
+date that won (`PostingRuleLockingIntegrationTests` proves it for approval as it does for
 retirement).
 
 `FOR NO KEY UPDATE` is enough for the approval's purpose and excludes less. It still conflicts with

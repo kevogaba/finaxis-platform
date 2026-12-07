@@ -51,11 +51,11 @@ import kotlin.test.assertTrue
 /**
  * The detective control's decisions, driven with fakes so every refusal is affordable to state.
  *
- * `ControlAccountReconciliationIntegrationTests` proves the wiring, the `REPEATABLE READ`
- * isolation and the `V9` check constraints against a real database. What is stated here is the
- * part that is pure decision: the order the checks run in, which side is read before which, the
- * arithmetic at the tolerance boundary, and the separation of duties between the actor who ran a
- * proof and the one who signs its break off.
+ * `ControlAccountReconciliationIntegrationTests` and the suites split from it prove the
+ * wiring, the `REPEATABLE READ` isolation and the `V9` check constraints against a real
+ * database. What is stated here is the part that is pure decision: the order the checks run in,
+ * which side is read before which, the arithmetic at the tolerance boundary, and the separation of
+ * duties between the actor who ran a proof and the one who signs its break off.
  *
  * Two of these are easy to get wrong in a way no integration test notices. The tolerance is
  * compared with `<=` on [BigDecimal], so it is `compareTo` and not `equals` that decides a

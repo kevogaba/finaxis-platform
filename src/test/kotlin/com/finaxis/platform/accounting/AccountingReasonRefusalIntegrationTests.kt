@@ -27,7 +27,7 @@ import kotlin.test.assertFailsWith
  * `DENIED` audit row carrying the refusal code and no text (#389), against PostgreSQL through the
  * production wiring. The GL-account and reconciliation refusals are proved beside their own
  * fixtures, in `GlAccountLifecycleIntegrationTests` and
- * `ControlAccountReconciliationIntegrationTests`.
+ * `ControlAccountReconciliationResolutionIntegrationTests`.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
