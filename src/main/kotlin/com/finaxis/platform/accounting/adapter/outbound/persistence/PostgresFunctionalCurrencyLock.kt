@@ -40,7 +40,7 @@ class PostgresFunctionalCurrencyLock(
     override fun lockForPosting(organisationId: UUID) {
         requireActiveTransaction("A functional-currency posting lock")
         dsl.execute(
-            "select pg_advisory_xact_lock_shared(?, ?)",
+            "select pg_catalog.pg_advisory_xact_lock_shared(?, ?)",
             AdvisoryLockNamespace.ACCOUNTING_TENANT_FUNCTIONAL_CURRENCY,
             AdvisoryLockNamespace.objectId(organisationId.toString()),
         )
@@ -49,7 +49,7 @@ class PostgresFunctionalCurrencyLock(
     override fun lockForCurrencyChange(organisationId: UUID) {
         requireActiveTransaction("A functional-currency change lock")
         dsl.execute(
-            "select pg_advisory_xact_lock(?, ?)",
+            "select pg_catalog.pg_advisory_xact_lock(?, ?)",
             AdvisoryLockNamespace.ACCOUNTING_TENANT_FUNCTIONAL_CURRENCY,
             AdvisoryLockNamespace.objectId(organisationId.toString()),
         )

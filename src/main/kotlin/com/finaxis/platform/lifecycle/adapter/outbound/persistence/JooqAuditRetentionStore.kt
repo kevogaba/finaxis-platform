@@ -69,7 +69,7 @@ class JooqAuditRetentionStore(
         return dsl
             .select(
                 DSL.field(
-                    "pg_try_advisory_xact_lock(hashtextextended({0}, 0))",
+                    "pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended({0}, 0))",
                     Boolean::class.java,
                     DSL.value("$ADVISORY_LOCK_PREFIX$organisationId"),
                 ),

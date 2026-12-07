@@ -56,7 +56,10 @@ class PostgresProofSnapshot(
         }
         val isolation =
             dsl.fetchValue(
-                DSL.field("current_setting('transaction_isolation')", String::class.java),
+                DSL.field(
+                    "pg_catalog.current_setting('transaction_isolation')",
+                    String::class.java,
+                ),
             )
         // The comparison is by rank, not by set membership, so a level stronger than the one
         // demanded is accepted while a weaker one is refused. A read pair asking for repeatable
@@ -80,7 +83,7 @@ class PostgresProofSnapshot(
     override fun currentSnapshotId(): String {
         requireStableSnapshot(RequiredSnapshotIsolation.REPEATABLE_READ, "A reconciliation")
         return requireNotNull(
-            dsl.fetchValue(DSL.field("pg_export_snapshot()", String::class.java)),
+            dsl.fetchValue(DSL.field("pg_catalog.pg_export_snapshot()", String::class.java)),
         ) {
             "pg_export_snapshot() returned no snapshot identity"
         }

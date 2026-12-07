@@ -24,6 +24,7 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.whenever
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -42,6 +43,9 @@ import kotlin.test.assertTrue
  * is a named application failure and a `DENIED` audit row, raised before the tenant's build lock
  * is taken and before any projection row is read or written, and the row carries the refusal's
  * code and no text.
+ *
+ * The target (#400) is checked after the reason and before the lock, the account before the
+ * branch, so an unknown account and an unknown branch together answer the account's error.
  *
  * Fakes for the ports whose behaviour matters here (the permission guard, the audit repository,
  * the lock) and bare mocks, asserted untouched, for the ones that must not be reached at all.
@@ -163,6 +167,50 @@ class DailyBalanceRebuildReasonTests {
         assertTrue(audits.saved.isEmpty(), "a malformed target is refused, not audited")
     }
 
+    @Test
+    fun `a branch the tenant does not have is refused before the lock`() {
+        // A bare mock answers false: the branch is unknown, or another tenant's (both lookups are
+        // tenant-filtered, so the two read alike).
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                service().rebuild(command("repairing drift found by the proof", BRANCH_ID))
+            }
+
+        assertEquals(PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION, failure.code)
+        assertTrue(locked.isEmpty(), "the tenant's build lock is not taken for a foreign branch")
+        verifyNoInteractions(store, journal, rebuilds)
+        assertTrue(audits.saved.isEmpty(), "a malformed target is refused, not audited")
+    }
+
+    @Test
+    fun `the account is checked before the branch, so both unknown answer the account error`() {
+        val unknown: GlAccountStore = mock()
+
+        val failure =
+            assertFailsWith<ResourceNotFoundException> {
+                service(accounts = unknown)
+                    .rebuild(command("repairing drift found by the proof", BRANCH_ID))
+            }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_NOT_FOUND, failure.code)
+        assertTrue(locked.isEmpty())
+        verifyNoInteractions(tenants, store, journal, rebuilds)
+    }
+
+    @Test
+    fun `a branch of the tenant passes the target check and reaches the lock`() {
+        val reached = IllegalStateException("stopped at the lock")
+        whenever(tenants.branchBelongsTo(ORGANISATION_ID, BRANCH_ID)) doReturn true
+
+        val raised =
+            assertFailsWith<IllegalStateException> {
+                service { throw reached }
+                    .rebuild(command("repairing drift found by the proof", BRANCH_ID))
+            }
+
+        assertEquals(reached, raised)
+    }
+
     private fun service(
         accounts: GlAccountStore = this.accounts,
         lock: DailyBalanceProjectionLock = DailyBalanceProjectionLock { locked += it },
@@ -180,14 +228,17 @@ class DailyBalanceRebuildReasonTests {
         accounts,
     )
 
-    private fun command(reason: String) =
-        RebuildDailyBalancesCommand(
-            organisationId = ORGANISATION_ID,
-            accountId = ACCOUNT_ID,
-            fromDate = LocalDate.of(2026, 8, 10),
-            actorId = ACTOR_ID,
-            reason = reason,
-        )
+    private fun command(
+        reason: String,
+        branchId: UUID? = null,
+    ) = RebuildDailyBalancesCommand(
+        organisationId = ORGANISATION_ID,
+        accountId = ACCOUNT_ID,
+        branchId = branchId,
+        fromDate = LocalDate.of(2026, 8, 10),
+        actorId = ACTOR_ID,
+        reason = reason,
+    )
 
     /** Collects the audit rows written, the refusal's included. */
     private class RecordingAudits : AuditEventRepository {
@@ -202,6 +253,7 @@ class DailyBalanceRebuildReasonTests {
         val ORGANISATION_ID: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")
         val ACCOUNT_ID: UUID = UUID.fromString("33333333-3333-3333-3333-333333333333")
         val ACTOR_ID: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val BRANCH_ID: UUID = UUID.fromString("44444444-4444-4444-4444-444444444444")
 
         /** `chk_gl_account_daily_balance_rebuild_reason`'s bound (`V43`). */
         const val MAX_REASON_LENGTH = 500

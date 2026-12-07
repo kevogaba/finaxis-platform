@@ -131,8 +131,8 @@ class JooqIdempotencyStore(
     ): Boolean =
         dsl.fetchValue(
             """
-            SELECT pg_try_advisory_xact_lock(
-                hashtextextended(CAST(? AS text) || ':' || CAST(? AS text), 0)
+            SELECT pg_catalog.pg_try_advisory_xact_lock(
+                pg_catalog.hashtextextended(CAST(? AS text) || ':' || CAST(? AS text), 0)
             )
             """.trimIndent(),
             scope.organisationId,

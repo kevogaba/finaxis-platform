@@ -197,8 +197,9 @@ class AccountingQueryPlanTests(
     /**
      * PST-21 (#398): a lineage's forward pointers are read through the unique indexes on the
      * backward columns, `uq_posting_request_corrects` and `uq_journal_entry_reversal_once`, whose
-     * partial `IS NOT NULL` predicates the planner proves from `= ANY(...)`. That is why the
-     * forward lookup needed no index - and no migration - of its own.
+     * partial `IS NOT NULL` predicates the planner proves from the `IN (...)` list (an `IN` list
+     * of non-null values implies the column is not null). That is why the forward lookup needed
+     * no index - and no migration - of its own.
      */
     @Test
     fun `a lineage's forward pointers are probes of the unique indexes on the backward columns`() {

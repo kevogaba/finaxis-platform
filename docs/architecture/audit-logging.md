@@ -223,6 +223,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `journal.reject` | `MANUAL_JOURNAL` | `reasonLength` |
 | `journal.cancel_stranded` (`HIGH`; #390: an administrator cancelled a `DRAFT` whose maker can no longer act; the maker's own cancel writes only its transition-log row) | `MANUAL_JOURNAL` | `reasonLength` |
 | `journal.reverse` | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
+| `journal.reverse_replayed` (`HIGH`; #405: a reversal asked for by an actor other than the one who made it, answered with that reversal's receipt; the reverser's own retry writes nothing) | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
 | `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
 | `fiscal_period.open`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
 | `fiscal_period.close` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength`, `periodEndOverridden` |
@@ -292,11 +293,11 @@ created, but carries the branch it was for (ADR 0031); `posting_rule.reject` app
   `accounting.daily_balance_rebuild_reason_too_long`) and the audit row carries its length. An
   account or branch the tenant does not have is refused next, still before the lock and unaudited
   (`accounting.gl_account_not_found`, `accounting.branch_not_in_organisation`): a malformed
-  target, not a missing control. The
-  text goes to `gl_account_daily_balance_rebuild` (`V43`), written in the rebuild's transaction with
-  the actor, the account, the branch scope, `fromDate` and the counts, append-only to the
-  application role, and read back by `DailyBalanceRebuildHistoryService.list` under
-  `reconciliation.view`, never through `audit.view`.
+  target, not a missing control. The text goes to `gl_account_daily_balance_rebuild` (`V43`),
+  written in the rebuild's transaction with the actor, the account, the branch scope, `fromDate`
+  and the counts, append-only to the application role, and read back by
+  `DailyBalanceRebuildHistoryService.list` under `reconciliation.view`, never through
+  `audit.view`.
 - **A manual-journal amendment's replaced content lives on its revision row** (#387). The
   `journal.amend_manual` row names the row version it replaced (`amendedFromRowVersion`) and the
   lengths; the version itself (title, narrative, external reference, branch, dates and lines) is

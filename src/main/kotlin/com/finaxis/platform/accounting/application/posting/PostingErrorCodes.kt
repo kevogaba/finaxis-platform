@@ -269,7 +269,10 @@ object PostingErrorCodes {
     /** A control account with posted journal lines cannot give up its sub-ledger class. */
     const val CONTROL_ACCOUNT_HAS_HISTORY = "accounting.control_account_has_history"
 
-    /** The branch named by a reconciliation scope does not belong to the organisation. */
+    /**
+     * The branch named by a reconciliation scope, or by a daily-balance rebuild's target, does not
+     * belong to the organisation (another tenant's branch reads as unknown).
+     */
     const val BRANCH_NOT_IN_ORGANISATION = "accounting.branch_not_in_organisation"
 
     /**
@@ -472,7 +475,10 @@ object PostingErrorCodes {
      */
     const val TRIAL_BALANCE_UNBALANCED = "accounting.trial_balance_unbalanced"
 
-    /** A report names a general-ledger account the tenant does not have. */
+    /**
+     * A report, or a daily-balance rebuild's target, names a general-ledger account the tenant does
+     * not have (another tenant's account reads as unknown).
+     */
     const val GL_ACCOUNT_NOT_FOUND = "accounting.gl_account_not_found"
 
     /**

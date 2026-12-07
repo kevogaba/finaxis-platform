@@ -644,11 +644,15 @@ this journal been reversed"* a one-index answer.
 A retried reversal gets its receipt back (PST-20, #398). Under the advisory lock the service finds
 the existing reversal and hands the same request to the engine, whose claim answers it by
 fingerprint (ADR 0023): the same reversal - the same original, the same asserted dates - returns the
-original receipt with `replayed = true` and writes nothing, not even an audit row; a different one
-(another posting date, say) conflicts and is refused `journal_already_reversed` (409), as before.
-The reason is the reversal's narrative and is not in the fingerprint, so a retry with a reworded
-reason, or by another permitted actor, is the same reversal and replays. Two identical reversals
-racing produce one journal and the same receipt (`JournalReversalIntegrationTests`).
+original receipt with `replayed = true` and writes nothing to the ledger; a different one (another
+posting date, say) conflicts and is refused `journal_already_reversed` (409), as before. The reason
+is the reversal's narrative and is not in the fingerprint, so a retry with a reworded reason, or by
+another permitted actor, is the same reversal and replays. A retry by the actor who made the
+reversal writes no audit row; a replay for **another** actor writes one, `journal.reverse_replayed`
+(`HIGH`, identifiers only, in the caller's transaction, #405), because the fingerprint excludes the
+actor and the second person would otherwise leave no trace (`ReversalReplayAuditIntegrationTests`).
+Two identical reversals racing produce one journal and the same receipt
+(`JournalReversalIntegrationTests`).
 
 ## Idempotency and lineage
 

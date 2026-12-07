@@ -2839,9 +2839,12 @@ search path names it. `V44` asserts in-file that the migrating role owns `platfo
 a schema's owner can grant on it and drop what is in it. The hand-written SQL in the GL account
 store, the reporting adapters and the daily-balance store qualifies its tables with `public.`, so a
 relation planted in `platform_runtime`, which leads the pool's search path, cannot shadow them.
-The qualification covers relations only: an unqualified function call (`hashtextextended(..., 0)`
-in `JooqIdempotencyStore`, for one) can still be shadowed by an exact-match overload there, a
-recorded follow-up.
+Every function the hand-written SQL of production code calls is schema-qualified, normally with
+`pg_catalog.` (#405): `pg_catalog` is searched before the search path, but overload resolution
+prefers an exact match wherever it is, so a `platform_runtime.hashtextextended(text, integer)`
+would otherwise run in place of the built-in `(text, bigint)` for `hashtextextended(x, 0)`.
+`RawSqlSchemaQualificationIntegrationTests` scans for an unqualified call and proves the planted
+overload; SQL rendered by jOOQ's DSL is out of its scope.
 `DatabaseApplicationRoleCheck` refuses to start a pool connected as a role that can modify the
 ledger: the owner of `journal_line`, a member of it, a superuser, or a role holding on any table
 above more than this table gives it (`UPDATE`, `DELETE`, `TRUNCATE`, or a column-level `UPDATE`

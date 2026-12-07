@@ -596,10 +596,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`JooqGlAccountStore`, `JooqReportingAdapters`, `JooqDailyBalanceStore`) names `public.` for the
   same reason: `platform_runtime` leads the pool's search path, so an unqualified name could be
   shadowed from there (`RawSqlSchemaQualificationIntegrationTests`). **New hand-written SQL
-  qualifies every application table with `public.`** The rule covers relations (tables and views)
-  only: an unqualified function call (for example `hashtextextended(..., 0)` in
-  `JooqIdempotencyStore`) can still be shadowed by an exact-match overload in `platform_runtime`,
-  a recorded follow-up.
+  qualifies every application table with `public.`, and schema-qualifies every function it calls
+  (normally `pg_catalog.`)** (#405): `pg_catalog` is searched first, but an exact-match overload
+  planted in `platform_runtime` (a `hashtextextended(text, integer)` for `hashtextextended(x, 0)`)
+  still wins over a built-in that needs a cast. `RawSqlSchemaQualificationIntegrationTests` scans
+  production hand-written SQL for an unqualified call and proves the planted overload. The scan is
+  lexical, not a parser: it accepts any schema qualifier, and SQL words that precede a `(`
+  (`COALESCE`, `IN`, a CTE's column list) are allow-listed in the test. SQL jOOQ's DSL renders is
+  out of scope.
 - `V45__accounting_stranded_draft_cancellation.sql` — **one permission, one widened CHECK and one
   rebuilt unique index, no data, no table, no trigger** (#390): `accounting_draft.cancel`
   (`MUTATION`, `TENANT` scope, `HIGH`, module `accounting`, requires `gl_account.view` **and**
@@ -906,7 +910,8 @@ Do not invent accounting tables or columns outside those documents.
   the body calls only joining (`MANDATORY`) entries. Every accounting `@IdempotentMutation` is
   `SERIALIZABLE` (`AccountingIdempotentMutationRuleTests`), and the application refuses to start
   while a route declares a mode no boundary serves, or a mode other than its module's boundary's
-  (`IdempotentMutationDeclarationCheck`, each boundary naming its `modulePackage`). An exhausted
+  (`IdempotentMutationDeclarationCheck`, each boundary naming its `modulePackage`, which must be
+  the package of at least one bean, #405). An exhausted
   retry answers `409` with a generic detail that names no controller or method. See ADR 0025
   (amendments #358 and #388).
 - Tenant and branch context must be enforced before returning or mutating tenant data.

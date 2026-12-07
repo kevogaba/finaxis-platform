@@ -26,7 +26,8 @@ import java.sql.Array as SqlArray
  * with new, empty tables in `platform_runtime`, so the pending jobs, outbox records and events stay
  * unprocessed until an operator moves them. That is never a refusal, in any mode: a refusal would
  * strand a deployment whose shadows already hold live rows, and the escape hatch for it would also
- * relax the ledger refusal (`OFF` skips the whole check, so it logs nothing).
+ * relax the ledger refusal (`OFF` skips the whole check, so it logs nothing and does not even ask
+ * for the [DataSource]).
  *
  * A bean because no property can express it: `spring.datasource.*` and `spring.flyway.*` name the
  * roles but nothing in Spring Boot, Flyway or HikariCP compares the pool's role with the table
@@ -50,9 +51,9 @@ class DatabaseApplicationRoleCheck(
 ) : SmartInitializingSingleton {
     /** Checks the pool's role once per start; see the class KDoc. */
     override fun afterSingletonsInstantiated() {
-        val source =
-            dataSource.ifAvailable?.takeIf { properties.applicationRoleCheck != Mode.OFF }
-                ?: return
+        // The mode first: OFF touches nothing, not even the pool bean (#405).
+        if (properties.applicationRoleCheck == Mode.OFF) return
+        val source = dataSource.ifAvailable ?: return
         val findings = source.connection.use(::findings) ?: return
         // A deployment step left undone, never a refusal: the starters run on regardless.
         findings.starterTables.takeIf { it.isNotEmpty() }?.let { log.error(starterMessage(it)) }
@@ -175,7 +176,7 @@ class DatabaseApplicationRoleCheck(
         val LEDGER_ROLE_QUERY =
             """
             SELECT t.tableowner = current_user AS owns,
-                   pg_has_role(current_user, t.tableowner, 'MEMBER') AS member,
+                   pg_catalog.pg_has_role(current_user, t.tableowner, 'MEMBER') AS member,
                    (SELECT r.rolsuper FROM pg_catalog.pg_roles r
                     WHERE r.rolname = current_user) AS superuser
             FROM pg_catalog.pg_tables t
@@ -190,7 +191,7 @@ class DatabaseApplicationRoleCheck(
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
             CROSS JOIN (VALUES ('UPDATE'), ('DELETE'), ('TRUNCATE')) AS p (privilege)
             WHERE n.nspname = 'public' AND c.relname = ANY (?)
-              AND has_table_privilege(current_user, c.oid, p.privilege)
+              AND pg_catalog.has_table_privilege(current_user, c.oid, p.privilege)
             """.trimIndent()
 
         /** Each column of a narrowed table the pool's role may `UPDATE`, at any level. */
@@ -202,7 +203,7 @@ class DatabaseApplicationRoleCheck(
             JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
             WHERE n.nspname = 'public' AND c.relname = ANY (?)
               AND a.attnum > 0 AND NOT a.attisdropped
-              AND has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE')
+              AND pg_catalog.has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE')
             """.trimIndent()
 
         /** Starter-managed tables (or views) in `public`, by name prefix. */
@@ -212,8 +213,8 @@ class DatabaseApplicationRoleCheck(
             FROM pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v')
-              AND EXISTS (SELECT 1 FROM unnest(?::text[]) AS p (prefix)
-                          WHERE starts_with(c.relname, p.prefix))
+              AND EXISTS (SELECT 1 FROM pg_catalog.unnest(?::text[]) AS p (prefix)
+                          WHERE pg_catalog.starts_with(c.relname, p.prefix))
             ORDER BY c.relname
             """.trimIndent()
     }

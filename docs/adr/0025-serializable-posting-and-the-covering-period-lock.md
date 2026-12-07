@@ -628,7 +628,9 @@ exists:
   `IdempotencyTransactionBoundary` serves (until now that failed on the route's first request), or
   a route in the package a boundary governs (`IdempotencyTransactionBoundary.modulePackage`,
   `com.finaxis.platform.accounting` for `PostingIdempotencyTransactionBoundary`) declares any mode
-  but that boundary's. `common` still names no module: the rule comes from the boundaries.
+  but that boundary's, or (#405) while a boundary's `modulePackage` is the package of no bean, so
+  a misspelt package fails the start instead of silently exempting its module. `common` still
+  names no module: the rule comes from the boundaries.
 - **The 409 names no class or method.** It still carries its code
   (`accounting.posting_retries_exhausted`); only its detail changed. The aspect used to call the
   boundary's operation `"The <Controller>.<method> request"`, which

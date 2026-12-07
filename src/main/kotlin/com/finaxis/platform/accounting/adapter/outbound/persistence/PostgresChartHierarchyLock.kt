@@ -31,7 +31,7 @@ class PostgresChartHierarchyLock(
     override fun lockChartOfAccounts(organisationId: UUID) {
         requireActiveTransaction("A chart-of-accounts hierarchy lock")
         dsl.execute(
-            "select pg_advisory_xact_lock(?, ?)",
+            "select pg_catalog.pg_advisory_xact_lock(?, ?)",
             AdvisoryLockNamespace.ACCOUNTING_CHART_HIERARCHY,
             AdvisoryLockNamespace.objectId(organisationId.toString()),
         )

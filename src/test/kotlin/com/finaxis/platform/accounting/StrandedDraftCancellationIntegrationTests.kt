@@ -30,6 +30,7 @@ import com.finaxis.platform.common.context.TenantContext
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
@@ -56,7 +57,8 @@ import kotlin.test.assertTrue
  * roles, checked through the break-glass path, refused to the system actor and without a reason,
  * every refusal audited `DENIED` with codes only; the cancellation writes the aggregate's own
  * transition-log row and one `HIGH` audit row in one transaction; and a cancelled GL account frees
- * its code, its control class and its parent. The author's own rules are unchanged: no other actor,
+ * its code, its control class and its parent (and counts neither as a used child nor as a level of
+ * its parent's height, #405). The author's own rules are unchanged: no other actor,
  * the administrator included, may amend or submit the draft, and the maker's own manual-journal
  * cancel stays the maker's.
  */
@@ -211,6 +213,74 @@ class StrandedDraftCancellationIntegrationTests(
                 lifecycle.deactivate(glCommand(tenant, header.id, tenant.admin, "Retired"))
             }
         assertEquals(GlAccountStatus.INACTIVE, withdrawn.status)
+    }
+
+    /**
+     * #405: `hasChildren` (the identity freeze's "has been used") and `subtreeHeightOf` (the depth
+     * a move must fit) skip a `CANCELLED` child, as `hasLiveChildren` (deactivation's question)
+     * already did. A cancelled draft holds no line and accepts no change, so it records nothing
+     * against its parent and adds no level beneath it.
+     */
+    @Test
+    fun `a cancelled child neither freezes its parent's identity nor adds to its height`() {
+        val tenant = chartTenant("cancelled-child-not-counted")
+        val root = approvedHeader(tenant, "1000", parent = null)
+        val middle = approvedHeader(tenant, "1100", parent = root.id)
+        val leaf = draft(tenant, tenant.author, "1110", parent = middle.id)
+        assertTrue(accounts.hasChildren(tenant.organisationId, middle.id))
+        assertEquals(3, accounts.subtreeHeightOf(tenant.organisationId, root.id))
+
+        asRequest(tenant.organisationId, tenant.admin) {
+            lifecycle.cancelStranded(glCommand(tenant, leaf.id, tenant.admin, REASON))
+        }
+
+        assertEquals(false, accounts.hasChildren(tenant.organisationId, middle.id))
+        assertEquals(true, accounts.hasChildren(tenant.organisationId, root.id))
+        assertEquals(
+            2,
+            accounts.subtreeHeightOf(tenant.organisationId, root.id),
+            "the cancelled leaf is not a level of the root's subtree",
+        )
+        assertEquals(1, accounts.subtreeHeightOf(tenant.organisationId, middle.id))
+        // Observable through the service: the identity change of an approved header whose only
+        // child is cancelled is refused by its state (not amendable), not by the child (immutable).
+        val refused =
+            assertFailsWith<ApplicationException> {
+                asRequest(tenant.organisationId, tenant.admin) {
+                    chart.update(
+                        UpdateGlAccountCommand(
+                            organisationId = tenant.organisationId,
+                            actorId = tenant.admin,
+                            accountId = middle.id,
+                            code = AccountCode("1190"),
+                        ),
+                    )
+                }
+            }
+        assertEquals("accounting.gl_account_not_amendable", refused.code)
+    }
+
+    /**
+     * The upward walk is the defence in depth for a chart written outside the service, so it does
+     * not skip `CANCELLED` rows (#405): a chain through one, which the service never builds and
+     * which is written here directly, is still returned whole.
+     */
+    @Test
+    fun `the ancestor walk returns a chain through a cancelled account whole`() {
+        val tenant = chartTenant("ancestors-through-cancelled")
+        val root = approvedHeader(tenant, "1000", parent = null)
+        val middle = approvedHeader(tenant, "1100", parent = root.id)
+        val leaf = draft(tenant, tenant.author, "1110", parent = middle.id)
+        dsl
+            .update(GL_ACCOUNT)
+            .set(GL_ACCOUNT.STATUS, GlAccountStatus.CANCELLED.name)
+            .where(GL_ACCOUNT.ID.eq(middle.id))
+            .execute()
+
+        assertEquals(
+            listOf(middle.id, root.id),
+            accounts.ancestorsOf(tenant.organisationId, leaf.id).map { it.id },
+        )
     }
 
     @Test
@@ -529,6 +599,21 @@ class StrandedDraftCancellationIntegrationTests(
                 ),
             )
         }
+
+    private fun approvedHeader(
+        tenant: ChartTenant,
+        code: String,
+        parent: UUID?,
+    ): GlAccount {
+        val header =
+            draft(tenant, tenant.author, code, usage = AccountUsage.HEADER, parent = parent)
+        asRequest(tenant.organisationId, tenant.author) {
+            lifecycle.submit(glCommand(tenant, header.id, tenant.author, null))
+        }
+        return asRequest(tenant.organisationId, tenant.approver) {
+            lifecycle.approve(glCommand(tenant, header.id, tenant.approver, null))
+        }
+    }
 
     private fun glCommand(
         tenant: ChartTenant,

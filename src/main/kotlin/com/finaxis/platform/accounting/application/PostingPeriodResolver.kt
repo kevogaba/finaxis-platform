@@ -348,25 +348,19 @@ class PostingPeriodResolver(
      * `fiscal_period_closed` sent a tenant looking for a reopen that does not apply.
      */
     private fun requireOpen(locked: FiscalPeriodSnapshot) {
-        when (locked.status) {
-            FiscalPeriodStatus.OPEN -> {
-                Unit
-            }
-
-            FiscalPeriodStatus.FUTURE -> {
-                throw ConflictException(
-                    code = PERIOD_NOT_YET_OPEN,
-                    safeDetail = "The fiscal period covering the posting date has not been opened.",
-                )
-            }
-
-            else -> {
-                throw ConflictException(
-                    code = PERIOD_CLOSED,
-                    safeDetail = "The fiscal period covering the posting date is not open.",
-                )
-            }
+        if (locked.status == FiscalPeriodStatus.OPEN) {
+            return
         }
+        if (locked.status == FiscalPeriodStatus.FUTURE) {
+            throw ConflictException(
+                code = PERIOD_NOT_YET_OPEN,
+                safeDetail = "The fiscal period covering the posting date has not been opened.",
+            )
+        }
+        throw ConflictException(
+            code = PERIOD_CLOSED,
+            safeDetail = "The fiscal period covering the posting date is not open.",
+        )
     }
 
     private fun periodNotFound(dates: AccountingDates) =
