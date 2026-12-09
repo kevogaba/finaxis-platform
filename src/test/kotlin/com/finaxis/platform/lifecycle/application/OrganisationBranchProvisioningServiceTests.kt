@@ -1478,6 +1478,8 @@ private class ProvisioningFake(
 
     override fun lifecycleState(organisationId: UUID) = organisationStates[organisationId]
 
+    override fun lockOrganisationShared(organisationId: UUID) = Unit
+
     override fun lockOrganisation(organisationId: UUID) {
         windowCalls += "lock:$organisationId"
     }

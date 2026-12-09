@@ -126,6 +126,18 @@ class JooqOrganisationBranchProvisioningStore(
             .fetch()
     }
 
+    override fun lockOrganisationShared(organisationId: UUID) {
+        check(TransactionSynchronizationManager.isActualTransactionActive()) {
+            "Reading a maker-checker switch under the organisation lock requires a transaction."
+        }
+        dsl
+            .select(ORGANISATION.ID)
+            .from(ORGANISATION)
+            .where(ORGANISATION.ID.eq(organisationId))
+            .forShare()
+            .fetch()
+    }
+
     override fun amendDraft(command: AmendOrganisationDraftCommand) {
         val now = now()
         // A legal name or registration number the amend does not send is left as stored; only a

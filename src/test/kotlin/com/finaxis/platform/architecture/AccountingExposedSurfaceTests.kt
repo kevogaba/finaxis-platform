@@ -56,6 +56,7 @@ class AccountingExposedSurfaceTests {
             setOf(
                 "AccountingBusinessDate",
                 "AccountingBusinessDateLookup",
+                "AccountingCloseControls",
                 "AccountingCloseReadiness",
                 "AccountingDayRollover",
                 "AccountingLedgerActivity",

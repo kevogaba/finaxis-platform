@@ -54,7 +54,7 @@ class TenantSettingQueryIntegrationTests(
         val catalogKeys = TenantSettingCatalog.keys()
         val catalogSettings = settings.filter { it.key in catalogKeys }
         assertEquals(catalogKeys, catalogSettings.map { it.key }.toSet())
-        assertEquals(6, catalogSettings.size)
+        assertEquals(7, catalogSettings.size)
 
         val listedBaseCurrency = catalogSettings.single { it.key == "base_currency" }
         assertEquals("KES", listedBaseCurrency.value)
@@ -66,6 +66,11 @@ class TenantSettingQueryIntegrationTests(
         val makerChecker =
             catalogSettings.single { it.key == "require_maker_checker_for_user_invites" }
         assertEquals("true", makerChecker.value, "unset means maker-checker is required")
+
+        // The one switch whose default is off (#379): unset, a period close stays single-actor.
+        val periodClose =
+            catalogSettings.single { it.key == "require_maker_checker_for_period_close" }
+        assertEquals("false", periodClose.value, "unset means a single actor closes a period")
     }
 
     @Test

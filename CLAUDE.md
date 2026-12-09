@@ -72,6 +72,16 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
   recorded on the `CLOSE` transition-log row (`closeProof`), not in `audit_event`, whose allow-list
   forbids amounts. `finaxis.accounting.close-requires-no-reconciliation-break` (default `false`)
   adds the optional guard.
+- **A close may be a request and an approval** (#379, ADR 0048). `FiscalPeriodCloseRequestService`
+  requests, rejects and withdraws (a request names an `OPEN` period, one `PENDING` per period), and
+  `FiscalPeriodLifecycleService.approveCloseRequest` approves, which **is** the close (same
+  readiness, log row and proof, plus `closeRequestId` and `requestedBy`). All use
+  `fiscal_period.close`; the requester never approves or rejects and only the requester withdraws.
+  The tenant setting `require_maker_checker_for_period_close` (on only for a stored `true`, the
+  opposite of ADR 0032's switches) removes the direct close, read through the accounting port
+  `AccountingCloseControls` under the organisation row `FOR SHARE`; whatever it says, a pending
+  request refuses the direct close. Every act locks the period, then the request (then the
+  organisation, for the direct close only); a new act on a request keeps that order.
 - The business date meets the calendar through `AccountingCloseReadiness.postingPeriodAvailability`:
   the readiness check `next_business_date_period_open` is `BLOCKING`, and the scheduled advance
   stops with `NEXT_PERIOD_MISSING`, `NEXT_PERIOD_NOT_YET_OPEN` or `NEXT_PERIOD_CLOSED`, a `WARN`
@@ -661,9 +671,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   only** (`status`, `decided_by`, `decided_at`, `decision_reason`, `updated_at`, `updated_by`,
   `row_version`), granted after a `REVOKE ALL` and listed in `NarrowedTablePrivileges`, so who
   asked, for which period and why cannot be rewritten. `JooqFiscalPeriodCloseRequestStore` writes
-  it; **nothing calls the store yet**, and a period close stays single-actor until the service half
-  of #379 lands. Asserts its pre- and post-conditions in-file; `CREATE TABLE` without `IF NOT
-  EXISTS`, on purpose (`V43`'s precedent).
+  it, for `FiscalPeriodCloseRequestService` and `FiscalPeriodLifecycleService.approveCloseRequest`
+  (see "Fiscal calendar and period close"). Asserts its pre- and post-conditions in-file;
+  `CREATE TABLE` without `IF NOT EXISTS`, on purpose (`V43`'s precedent).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -718,7 +728,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `platform_runtime` (no schema change). `V45` is the stranded-draft cancellation (the
 `accounting_draft.cancel` permission, the `CANCELLED` GL account status and the partial code index).
 `V46` is the commit-time journal balance check (one deferred constraint trigger).
-`V47` is the fiscal-period close request (one table, its store not yet called).
+`V47` is the fiscal-period close request (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -837,11 +847,13 @@ Do not invent accounting tables or columns outside those documents.
   no recorded submission is refused, and a manual journal's maker never reverses it; only an
   administrator (`accounting_draft.cancel`, break-glass, a reason) cancels a `DRAFT` whose author
   can no longer act (#390). Every close
-  takes a reason and stays single-actor (reopen and lock are the two-actor acts; a per-tenant second
-  actor on close is a deferred follow-up). Refused self-approvals and break-glass refusals are
-  recorded `DENIED` through `AuditService.recordIndependently`, carrying the refusal code and never
-  text. A missing reason is recorded the same way on **every** accounting act that requires one
-  (#389, `AccountingControls.requireReason`): period close, reopen and lock, GL account reject and
+  takes a reason; reopen and lock are the two-actor acts, and a tenant may make close one too
+  (`require_maker_checker_for_period_close`, #379, ADR 0048: off unless it stores `true`).
+  Refused self-approvals and break-glass refusals are recorded `DENIED` through
+  `AuditService.recordIndependently`, carrying the refusal code and never text.
+  A missing reason is recorded the same way on **every** accounting act that requires one
+  (#389, `AccountingControls.requireReason`): period close, reopen and lock, a close request and
+  its rejection (#379), GL account reject and
   deactivation, manual-journal create and amend (a blank title or narrative) and reject,
   posting-rule version reject, cancel and retire, reversal, reconciliation resolve, the
   daily-balance rebuild and a stranded draft's cancellation; `PostingPeriodResolver`'s

@@ -777,6 +777,8 @@ private class FakeOrganisationLifecycleStoreForBusinessDate :
 
     override fun lockOrganisation(organisationId: UUID) = Unit
 
+    override fun lockOrganisationShared(organisationId: UUID) = Unit
+
     override fun createDraft(command: CreateOrganisationDraftCommand): UUID = uuidV7()
 
     override fun saveSettings(

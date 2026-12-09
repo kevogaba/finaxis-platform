@@ -320,22 +320,33 @@ carrying the refusal code and no text. The prior-period break-glass refusal in
 writer and one lost-record log line. A new reason check uses `requireReason`; a plain refusal
 that leaves no row is no longer an option.
 
-**Period close is single-actor, with a mandatory reason; reopen and lock are the two-actor acts**
-(Q4, an accepted and recorded deferral). A close is reversible by a
-reopen, which is the two-actor control (a break-glass code, and never the closer), and the
-irreversible step after it, the lock, now has its own break-glass code and the same two-actor rule.
-The per-tenant switch that would make a close itself a request/approve pair (ADR 0032's
-`MakerCheckerSwitch` shape) is **deferred**: it needs a pending close state and a request code, a
-schema and catalogue change out of proportion to this issue. What close lacks today is therefore a
-second person *before* posting stops; it has the reason, the person, the audit and the reopen.
+**Period close takes a reason and a person; reopen and lock are the two-actor acts; and a tenant
+may give close a second person too** (#364, then #379). A close is reversible by a reopen, which is
+the two-actor control (a break-glass code, and never the closer), and the irreversible step after
+it, the lock, has its own break-glass code and the same two-actor rule.
 
-**Designed, not yet implemented (#379):**
-[ADR 0048](../adr/0048-period-close-request-and-approval.md) adds that second person as a
-per-tenant switch, `require_maker_checker_for_period_close`, off unless the tenant stores `true`.
-While it is on, a close is a `fiscal_period_close_request` that a different person approves; the
-approval runs the close under the period lock. Every act uses `fiscal_period.close`, told apart by
-identity: the approver and the rejecter are never the requester, and only the requester withdraws.
-This paragraph's deferral stands until the #379 stack lands.
+The second person *before* posting stops is the tenant's choice
+([ADR 0048](../adr/0048-period-close-request-and-approval.md)): the switch
+`require_maker_checker_for_period_close`, off unless the tenant stores `true`. A close request
+(`fiscal_period_close_request`, `V47`) is made by one person and approved or rejected by another;
+the approval **is** the close, run under the period lock with the same readiness policy, log row
+and proof. Every act uses `fiscal_period.close`, with no new code, and the two halves are told
+apart by identity:
+
+| Act | Service | Refused when |
+| --- | --- | --- |
+| Request | `FiscalPeriodCloseRequestService.request` | the period is not `OPEN`; one is already pending (409 `accounting.fiscal_period_close_request_pending`); no reason, or one over 500 characters |
+| Approve | `FiscalPeriodLifecycleService.approveCloseRequest` | the approver asked for it (403 `accounting.fiscal_period_close_self_approval`); it is not pending; the readiness policy refuses |
+| Reject | `FiscalPeriodCloseRequestService.reject` | the rejecter asked for it (the same 403); no reason |
+| Withdraw | `FiscalPeriodCloseRequestService.withdraw` | the actor did not ask for it (403 `accounting.fiscal_period_close_not_the_requester`) |
+| Direct close | `FiscalPeriodLifecycleService.close` | the switch is on (409 `accounting.fiscal_period_close_requires_approval`); a request is pending |
+
+Each act takes the period's lock, then the request's, and reads the requester under them; the close
+reads the switch last, under the organisation row's shared lock. Every refusal of a person (system
+actor, self-approval, someone else's withdrawal, a missing reason) is a `DENIED` row. Approval needs
+a second person whatever the switch says: the switch decides whether the direct path exists. The
+history is `FiscalPeriodCloseRequestService.list`, under `fiscal_period.view`; the reasons live on
+the request, never in `audit_event`. No REST route exists yet (#52).
 
 **Reversal stays single-request** (a deliberate deviation from #43's request/approve wording): the
 reverser is a second person against both the poster and, for a manual journal, its maker, which

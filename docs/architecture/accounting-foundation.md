@@ -740,10 +740,13 @@ identity is persisted and who is **not** the maker (`INV-10`):
 ¹ Not yet an operation: no accounting tenant setting and no service to change one exist. The row
 states the rule such a setting must follow when it is introduced.
 
-**Accounting has no maker-checker tenant setting.** The two `require_maker_checker_*` keys in
-`TenantSettingCatalog` — `require_maker_checker_for_user_invites` and
-`require_maker_checker_for_branch_creation` — are lifecycle concerns and govern nothing here.
-Every accounting operation above enforces its different-actor rule unconditionally, in
+**Accounting has one maker-checker tenant setting, and it only adds a control.** Two of the
+`require_maker_checker_*` keys in `TenantSettingCatalog` — `require_maker_checker_for_user_invites`
+and `require_maker_checker_for_branch_creation` — are lifecycle concerns and govern nothing here.
+The third, `require_maker_checker_for_period_close` (#379, ADR 0048), is read through the
+accounting port `AccountingCloseControls`; on, it removes the direct close and leaves only a close
+request a second person approves, and off it changes nothing. No switch relaxes an accounting
+control. Every accounting operation above enforces its different-actor rule unconditionally, in
 `GlAccountLifecycleService`, `FiscalPeriodLifecycleService`, `PostingRuleService`,
 `ManualJournalService` and `JournalReversalService`, so no tenant can configure a single principal
 into approving their own ledger change. Posting rules and manual journals also restrict amendment and submission to the

@@ -353,8 +353,8 @@ that no single principal can, alone, produce a reporting state nobody else agree
 is **reversible**. The steps that are not are `LOCKED`, which nothing transitions out of, and
 `REOPEN`, which undoes a period that has already been reported. Both carry the different-actor rule
 and the no-exemption break-glass check; a close is single-actor, audited at `CRITICAL` with the
-actor's identity. (#379 adds the second actor on close as a per-tenant switch, without a new code:
-a close request and its approval are told apart by identity, as reopen and lock are. See
+actor's identity. (#379 adds the second actor on close as a per-tenant switch, without a new
+code: a close request and its approval are told apart by identity, as reopen and lock are. See
 [the issue #379 table](#column-definitions-for-the-issue-379-table) and ADR 0048.)
 The foundation's `INV-10` table now says exactly this, and the platform's own
 `user.invite`/`user.approve` precedent puts maker-checker on the committing step rather than on

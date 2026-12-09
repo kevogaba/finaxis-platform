@@ -83,6 +83,14 @@ object TenantSettingCatalog {
      */
     const val MAKER_CHECKER_BRANCH_CREATION_KEY = "require_maker_checker_for_branch_creation"
 
+    /**
+     * Whether a fiscal-period close is a request one person makes and a second approves (#379,
+     * ADR 0048). **The opposite polarity** to the two keys above: on only while the tenant stores
+     * the literal `true`, because it adds a control that did not exist before it, and the owner's
+     * default for it is off.
+     */
+    const val MAKER_CHECKER_PERIOD_CLOSE_KEY = "require_maker_checker_for_period_close"
+
     private val definitions0 =
         listOf(
             TenantSettingDefinition(
@@ -137,6 +145,19 @@ object TenantSettingCatalog {
                 group = GROUP_APPROVALS,
             ),
             TenantSettingDefinition(
+                key = MAKER_CHECKER_PERIOD_CLOSE_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "false",
+                label = "Require a second person to close a fiscal period",
+                description =
+                    "When on, a fiscal period is closed only by approving a close request, and " +
+                        "the person who asked cannot approve it. Off, a period may still be " +
+                        "closed directly, unless a close request for it is waiting.",
+                group = GROUP_APPROVALS,
+            ),
+            TenantSettingDefinition(
                 key = BUSINESS_DATE_AUTO_ADVANCE_KEY,
                 valueType = TenantSettingValueType.BOOLEAN,
                 sensitive = false,
@@ -171,7 +192,11 @@ object TenantSettingCatalog {
 
     /** The settings that switch a maker-checker control; changing one is audited HIGH. */
     val makerCheckerKeys: Set<String> =
-        setOf(MAKER_CHECKER_USER_INVITES_KEY, MAKER_CHECKER_BRANCH_CREATION_KEY)
+        setOf(
+            MAKER_CHECKER_USER_INVITES_KEY,
+            MAKER_CHECKER_BRANCH_CREATION_KEY,
+            MAKER_CHECKER_PERIOD_CLOSE_KEY,
+        )
 
     /** All setting definitions in declaration order. */
     val definitions: List<TenantSettingDefinition> get() = definitions0

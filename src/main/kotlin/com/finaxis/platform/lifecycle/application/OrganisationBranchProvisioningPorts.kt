@@ -27,6 +27,15 @@ interface OrganisationLifecycleProvisioningStore {
      */
     fun lockOrganisation(organisationId: UUID)
 
+    /**
+     * Takes the organisation row `FOR SHARE` to the end of the calling transaction (#379, ADR 0048
+     * decision 2): what a reader of a maker-checker switch holds, so a change to the switch, which
+     * takes [lockOrganisation], waits for the reader to commit and the reader never acts on a value
+     * a committed change replaced. Shared, so readers do not queue behind each other. Requires an
+     * active transaction; does nothing for an unknown organisation.
+     */
+    fun lockOrganisationShared(organisationId: UUID)
+
     /** Persists an organisation draft and returns its identifier. */
     fun createDraft(command: CreateOrganisationDraftCommand): UUID
 

@@ -411,6 +411,34 @@ object PostingErrorCodes {
      */
     const val PERIOD_TRIAL_BALANCE_UNBALANCED = "accounting.fiscal_period_trial_balance_unbalanced"
 
+    /**
+     * The tenant closes periods only through an approved close request (#379, ADR 0048), so a
+     * direct close is refused; make a request instead.
+     */
+    const val PERIOD_CLOSE_REQUIRES_APPROVAL = "accounting.fiscal_period_close_requires_approval"
+
+    /**
+     * The period already has a pending close request (#379): a second request is refused, and so
+     * is a direct close, until it is approved, rejected or withdrawn.
+     */
+    const val PERIOD_CLOSE_REQUEST_PENDING = "accounting.fiscal_period_close_request_pending"
+
+    /** The tenant has no close request with this id (#379); another tenant's reads the same. */
+    const val PERIOD_CLOSE_REQUEST_NOT_FOUND = "accounting.fiscal_period_close_request_not_found"
+
+    /** The close request was already approved, rejected or withdrawn (#379). */
+    const val PERIOD_CLOSE_REQUEST_NOT_PENDING =
+        "accounting.fiscal_period_close_request_not_pending"
+
+    /** The person who asked for a period's close cannot approve or reject the request (#379). */
+    const val PERIOD_CLOSE_SELF_APPROVAL = "accounting.fiscal_period_close_self_approval"
+
+    /** Only the person who asked for a period's close may withdraw the request (#379). */
+    const val PERIOD_CLOSE_NOT_THE_REQUESTER = "accounting.fiscal_period_close_not_the_requester"
+
+    /** A close request's reason, or a rejection's, is longer than 500 characters (#379). */
+    const val PERIOD_CLOSE_REASON_TOO_LONG = "accounting.fiscal_period_close_reason_too_long"
+
     /** A calendar list was asked for a page outside the platform's page bounds. */
     const val FISCAL_CALENDAR_PAGE_INVALID = "accounting.fiscal_calendar_page_invalid"
 
