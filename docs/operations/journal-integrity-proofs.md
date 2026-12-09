@@ -58,6 +58,13 @@ window of entry numbers for the same reason as the header proof.
 Run them after anything that touches the journal outside the posting path: a restore, a bulk load,
 a repair script, a migration, and a deployment that ran with `session_replication_role = replica`.
 
+**Since `V46` the application cannot commit what the header proof looks for** (#361, ADR 0047):
+`trg_journal_entry_balanced` refuses at commit any new journal whose lines do not number
+`line_count` or do not sum to its header. A row from the header proof therefore means a write that
+bypassed the application role — the owner, a superuser, a restore, or a session with
+`session_replication_role = replica` or the trigger disabled — or lines added later to a journal
+the owner planted incomplete. Treat it as an incident, not as a posting defect.
+
 **The header proof is also scheduled** (#361): the nightly
 [`accounting-proof-sweep`](accounting-proof-sweep.md) runs the same query, clause for clause, over
 each tenant's last `window-days` of posting dates and counts what it finds

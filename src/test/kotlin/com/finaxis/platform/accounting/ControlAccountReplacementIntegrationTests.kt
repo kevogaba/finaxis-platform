@@ -190,24 +190,28 @@ class ControlAccountReplacementIntegrationTests(
                 debitAccountId = journals.insertAccount(organisationId, "1900", "ASSET"),
                 creditAccountId = accountId,
             )
-        val received = journals.insertJournalEntry(tenant)
-        journals.insertJournalLine(tenant, received, lineNumber = 1, direction = "DEBIT")
-        journals.insertJournalLine(
-            tenant,
-            received,
-            lineNumber = 2,
-            glAccountId = accountId,
-            direction = "CREDIT",
-        )
-        val repaid = journals.insertJournalEntry(tenant)
-        journals.insertJournalLine(
-            tenant,
-            repaid,
-            lineNumber = 1,
-            glAccountId = accountId,
-            direction = "DEBIT",
-        )
-        journals.insertJournalLine(tenant, repaid, lineNumber = 2, direction = "CREDIT")
+        journals.inTransaction { journal ->
+            val received = journal.insertJournalEntry(tenant)
+            journal.insertJournalLine(tenant, received, lineNumber = 1, direction = "DEBIT")
+            journal.insertJournalLine(
+                tenant,
+                received,
+                lineNumber = 2,
+                glAccountId = accountId,
+                direction = "CREDIT",
+            )
+        }
+        journals.inTransaction { journal ->
+            val repaid = journal.insertJournalEntry(tenant)
+            journal.insertJournalLine(
+                tenant,
+                repaid,
+                lineNumber = 1,
+                glAccountId = accountId,
+                direction = "DEBIT",
+            )
+            journal.insertJournalLine(tenant, repaid, lineNumber = 2, direction = "CREDIT")
+        }
     }
 
     /** The amendment that gives up the class, and changes nothing else. */

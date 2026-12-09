@@ -78,9 +78,13 @@ class JournalProofQueriesIntegrationTests(
 
         val totalsDrift = journal(tenant, lineAmount = FIVE)
         val creditShort = journal(tenant, creditAmount = SIXTY)
-        val emptyHeader = fixture.insertJournalEntry(tenant)
-        val underCount = fixture.insertJournalEntry(tenant)
-        fixture.insertJournalLine(tenant, underCount, lineNumber = 1)
+        val emptyHeader = plant { it.insertJournalEntry(tenant) }
+        val underCount =
+            plant { planter ->
+                planter.insertJournalEntry(tenant).also { journalId ->
+                    planter.insertJournalLine(tenant, journalId, lineNumber = 1)
+                }
+            }
         val overDeclared = journal(tenant, lineCount = 3)
         val straddling = plantDisagreeingLine(tenant)
 
@@ -253,26 +257,32 @@ class JournalProofQueriesIntegrationTests(
     /**
      * A two-line journal whose header says 100 / 100 and whose lines are written as given, so a
      * smaller [lineAmount] or [creditAmount] is a header that disagrees with its lines, and a
-     * [lineCount] above two is a header declaring lines the journal does not hold.
+     * [lineCount] above two is a header declaring lines the journal does not hold. Planted with
+     * the triggers bypassed, because since `V46` such a journal cannot commit any other way.
      */
     private fun journal(
         tenant: Tenant,
         lineAmount: BigDecimal = HUNDRED,
         creditAmount: BigDecimal = lineAmount,
         lineCount: Int = 2,
-    ): UUID {
-        val journalId = fixture.insertJournalEntry(tenant, lineCount = lineCount)
-        fixture.insertJournalLine(tenant, journalId, lineNumber = 1, amount = lineAmount)
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = tenant.creditAccountId,
-            direction = "CREDIT",
-            amount = creditAmount,
-        )
-        return journalId
-    }
+    ): UUID =
+        plant { planter ->
+            val journalId = planter.insertJournalEntry(tenant, lineCount = lineCount)
+            planter.insertJournalLine(tenant, journalId, lineNumber = 1, amount = lineAmount)
+            planter.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = creditAmount,
+            )
+            journalId
+        }
+
+    /** Commits [block] as the owner with every trigger skipped; see `plantBypassingTriggers`. */
+    private fun <T> plant(block: (JournalSchemaFixture) -> T): T =
+        JournalSchemaFixture.plantBypassingTriggers(database.ownerDsl, block)
 
     /**
      * A journal whose header and lines agree on money but whose first line sits in another period,

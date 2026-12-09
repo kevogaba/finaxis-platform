@@ -62,7 +62,7 @@ class JournalIntegrityProofIntegrationTests(
             setOf(
                 journal(tenant, lineAmount = FIVE),
                 journal(tenant, creditAmount = SIXTY),
-                fixture.insertJournalEntry(tenant),
+                plant { it.insertJournalEntry(tenant) },
                 journal(tenant, lineCount = 3),
                 plantDisagreeingLine(tenant),
             )
@@ -221,26 +221,31 @@ class JournalIntegrityProofIntegrationTests(
     /**
      * A two-line journal whose header says 100 / 100 and whose lines are written as given, so a
      * smaller [lineAmount] or [creditAmount] is a header that disagrees with its lines, and a
-     * [lineCount] above two is a header declaring lines the journal does not hold.
+     * [lineCount] above two is a header declaring lines the journal does not hold. Planted with
+     * every trigger skipped: since `V46` the application cannot commit one.
      */
     private fun journal(
         tenant: Tenant,
         lineAmount: BigDecimal = HUNDRED,
         creditAmount: BigDecimal = lineAmount,
         lineCount: Int = 2,
-    ): UUID {
-        val journalId = fixture.insertJournalEntry(tenant, lineCount = lineCount)
-        fixture.insertJournalLine(tenant, journalId, lineNumber = 1, amount = lineAmount)
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = tenant.creditAccountId,
-            direction = "CREDIT",
-            amount = creditAmount,
-        )
-        return journalId
-    }
+    ): UUID =
+        plant { planter ->
+            val journalId = planter.insertJournalEntry(tenant, lineCount = lineCount)
+            planter.insertJournalLine(tenant, journalId, lineNumber = 1, amount = lineAmount)
+            planter.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = creditAmount,
+            )
+            journalId
+        }
+
+    private fun <T> plant(block: (JournalSchemaFixture) -> T): T =
+        JournalSchemaFixture.plantBypassingTriggers(database.ownerDsl, block)
 
     /**
      * A journal whose first line sits in another period, planted on the owner's connection with

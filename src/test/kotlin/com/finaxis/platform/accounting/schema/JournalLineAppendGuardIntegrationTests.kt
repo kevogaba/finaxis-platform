@@ -20,6 +20,7 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
 import java.sql.SQLException
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -125,43 +126,61 @@ class JournalLineAppendGuardIntegrationTests(
 
     @Test
     fun `a journal built one line per statement is accepted up to its declared count`() {
-        // Why the rule is "no more than declared" rather than "exactly as declared": every schema
-        // fixture in this repository writes the header and then each line as its own statement, so
-        // an under-count is the normal intermediate state of a journal being built. Refusing it
-        // would fail those fixtures while catching nothing the loose form misses - the extra line
-        // still trips the guard when it arrives, which is the last assertion here.
+        // Why the rule is "no more than declared" rather than "exactly as declared": a journal is
+        // written as a header and then its lines, so an under-count is the normal intermediate
+        // state of one being built. Refusing it would refuse every correct write while catching
+        // nothing the loose form misses - the extra line still trips the guard when it arrives,
+        // which is the last assertion here. Since V46 the whole build is one transaction, because
+        // the header is held to its lines at commit; the guard still fires per statement inside it.
         val tenant = fixture.createTenant("append-guard-per-line")
-        val journalId = fixture.insertJournalEntry(tenant, lineCount = THREE_LINES)
+        fixture.inTransaction { journal ->
+            val journalId =
+                journal.insertJournalEntry(
+                    tenant,
+                    lineCount = THREE_LINES,
+                    totalDebit = TWO_HUNDRED,
+                    totalCredit = TWO_HUNDRED,
+                )
 
-        fixture.insertJournalLine(tenant, journalId, lineNumber = 1)
-        assertEquals(
-            1,
-            linesOf(journalId),
-            "a journal holding fewer lines than it declares is legal; the guard counts only the " +
-                "other direction",
-        )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = tenant.creditAccountId,
-            direction = "CREDIT",
-        )
-        fixture.insertJournalLine(tenant, journalId, lineNumber = THREE_LINES)
-        assertEquals(
-            THREE_LINES,
-            linesOf(journalId),
-            "a header declaring three accepts three: the guard counts against line_count, it " +
-                "does not cap a journal at two lines",
-        )
+            journal.insertJournalLine(tenant, journalId, lineNumber = 1)
+            assertEquals(
+                1,
+                linesOf(journalId),
+                "a journal holding fewer lines than it declares is legal mid-transaction; the " +
+                    "guard counts only the other direction",
+            )
+            journal.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = TWO_HUNDRED,
+            )
+            journal.insertJournalLine(tenant, journalId, lineNumber = THREE_LINES)
+            assertEquals(
+                THREE_LINES,
+                linesOf(journalId),
+                "a header declaring three accepts three: the guard counts against line_count, it " +
+                    "does not cap a journal at two lines",
+            )
 
-        val failure =
-            assertFailsWith<DataIntegrityViolationException>(
-                "the fourth line is the one that exceeds the declared three",
-            ) {
-                fixture.insertJournalLine(tenant, journalId, lineNumber = 4)
-            }
-        assertGuardRaised(failure, journalId)
+            val failure =
+                assertFailsWith<DataIntegrityViolationException>(
+                    "the fourth line is the one that exceeds the declared three",
+                ) {
+                    // A savepoint, so the refusal rolls back only the fourth line and the
+                    // three-line journal still commits whole.
+                    journal.inTransaction {
+                        it.insertJournalLine(
+                            tenant,
+                            journalId,
+                            lineNumber = 4,
+                        )
+                    }
+                }
+            assertGuardRaised(failure, journalId)
+        }
     }
 
     @Test
@@ -236,9 +255,10 @@ class JournalLineAppendGuardIntegrationTests(
         // them; and because a trigger raising aborts the statement, the refused case takes every
         // row with it - including the rows for the journals that were within their count.
         val sound = fixture.createTenant("append-guard-set-based")
-        repeat(JOURNALS_PER_STATEMENT) { fixture.insertJournalEntry(sound) }
-
-        seedLinesInOneStatement(sound)
+        fixture.inTransaction { journal ->
+            repeat(JOURNALS_PER_STATEMENT) { journal.insertJournalEntry(sound) }
+            seedLinesInOneStatement(sound)
+        }
 
         assertEquals(
             JOURNALS_PER_STATEMENT * LINES_PER_JOURNAL,
@@ -247,21 +267,27 @@ class JournalLineAppendGuardIntegrationTests(
         )
 
         val spoilt = fixture.createTenant("append-guard-set-based-spoilt")
-        val journals = List(JOURNALS_PER_STATEMENT) { fixture.insertJournalEntry(spoilt) }
-        val failure =
-            assertFailsWith<DataIntegrityViolationException>(
-                "one journal over its declared count refuses the statement that overshot it",
-            ) {
-                seedLinesInOneStatement(spoilt, overshooting = journals.last())
-            }
+        // Rolled back at the end: headers whose lines were refused cannot commit since V46.
+        transactions.execute { status ->
+            status.setRollbackOnly()
+            val journals = List(JOURNALS_PER_STATEMENT) { fixture.insertJournalEntry(spoilt) }
+            val failure =
+                assertFailsWith<DataIntegrityViolationException>(
+                    "one journal over its declared count refuses the statement that overshot it",
+                ) {
+                    fixture.inTransaction {
+                        seedLinesInOneStatement(spoilt, overshooting = journals.last())
+                    }
+                }
 
-        assertGuardRaised(failure, journals.last())
-        assertEquals(
-            0,
-            linesOfTenant(spoilt),
-            "the statement is refused whole: not one of its rows survives, not even the two-line " +
-                "sets for the journals that never exceeded anything",
-        )
+            assertGuardRaised(failure, journals.last())
+            assertEquals(
+                0,
+                linesOfTenant(spoilt),
+                "the statement is refused whole: not one of its rows survives, not even the " +
+                    "two-line sets for the journals that never exceeded anything",
+            )
+        }
     }
 
     @Test
@@ -338,28 +364,31 @@ class JournalLineAppendGuardIntegrationTests(
         // already over its declared count when V13 ran would sit underneath a guard asserting it
         // cannot happen. V13 therefore proves the ledger clean before installing the guard. That
         // block runs once, at migration time, against an empty database - so what is asserted here
-        // is its predicate, against a violation planted the only way one can now be made.
+        // is its predicate, against a violation planted the only way one can now be made. Read for
+        // this tenant only: the context's other classes commit defects of their own as the owner,
+        // with every trigger skipped (`plantBypassingTriggers`), and the predicate is ledger-wide.
         val tenant = fixture.createTenant("append-guard-pre-install")
         val overCount = transactions.execute { fixture.insertBalancedJournal(tenant) }
-        val underCount = transactions.execute { fixture.insertJournalEntry(tenant, lineCount = 9) }
 
         assertTrue(
-            preInstallViolations().isEmpty(),
+            preInstallViolations(tenant).isEmpty(),
             "a ledger written through the engine never trips the check, which is why every " +
                 "deployment of V13 is expected to pass it",
         )
 
         ownerRolledBack { owner ->
+            // Inside a transaction that never commits, so V46's commit-time check never runs.
+            val underCount = JournalSchemaFixture(owner).insertJournalEntry(tenant, lineCount = 9)
             owner.execute("ALTER TABLE public.journal_line DISABLE TRIGGER $GUARD_TRIGGER")
             appendClonedLine(tenant.organisationId, overCount, lineNumber = 3, on = owner)
 
             assertEquals(
                 listOf(overCount),
-                preInstallViolations(owner),
+                preInstallViolations(tenant, owner),
                 "the check names exactly the journal holding more lines than it declares",
             )
             assertTrue(
-                underCount !in preInstallViolations(owner),
+                underCount !in preInstallViolations(tenant, owner),
                 "an under-count journal is the normal intermediate state of one being built, " +
                     "not a violation - the check uses the guard's own `>` so the two cannot " +
                     "disagree about what would have been refused",
@@ -577,8 +606,21 @@ class JournalLineAppendGuardIntegrationTests(
         )
     }
 
-    private fun preInstallViolations(on: DSLContext = dsl): List<UUID> =
-        on.fetch(PRE_INSTALL_VIOLATIONS).map { it.get(0, UUID::class.java) }
+    /** `V13`'s predicate, narrowed to [tenant]'s journals after it has run unchanged. */
+    private fun preInstallViolations(
+        tenant: JournalSchemaFixture.Tenant,
+        on: DSLContext = dsl,
+    ): List<UUID> {
+        val own =
+            on
+                .select(JOURNAL_ENTRY.ID)
+                .from(JOURNAL_ENTRY)
+                .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(tenant.organisationId))
+                .fetchSet(JOURNAL_ENTRY.ID)
+        return on.fetch(PRE_INSTALL_VIOLATIONS).map { it.get(0, UUID::class.java) }.filter {
+            it in own
+        }
+    }
 
     private companion object {
         /** SQLSTATE 23514, the `check_violation` `V13` raises deliberately. */
@@ -593,6 +635,9 @@ class JournalLineAppendGuardIntegrationTests(
         const val LINES_PER_JOURNAL = 2
         const val THREE_LINES = 3
         const val JOURNALS_PER_STATEMENT = 4
+
+        /** The header total of the three-line journal: 100 + 100 debit against 200 credit. */
+        val TWO_HUNDRED: BigDecimal = BigDecimal("200.000000")
 
         /** A journal id no row carries, so the set-based seed writes no third line by default. */
         val NO_SUCH_JOURNAL: UUID = UUID.fromString("00000000-0000-0000-0000-000000000000")
@@ -659,7 +704,7 @@ class JournalLineAppendGuardIntegrationTests(
             )
             SELECT e.organisation_id, e.id, leg, ?, e.branch_id, e.fiscal_period_id,
                    e.posting_date, CASE WHEN leg = 1 THEN 'DEBIT' ELSE 'CREDIT' END,
-                   'KES', 50, 'KES', 50, 1, 'savings', NOW()
+                   'KES', 100, 'KES', 100, 1, 'savings', NOW()
             FROM public.journal_entry e
             CROSS JOIN generate_series(1, 3) AS leg
             WHERE e.organisation_id = ?

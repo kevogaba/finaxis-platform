@@ -330,41 +330,43 @@ class GlAccountDeactivationPositionsIntegrationTests(
                 creditAccountId = tenant.creditAccountId,
             )
         val counter = if (side == "DEBIT") "CREDIT" else "DEBIT"
-        val journalId =
-            schema.insertJournalEntry(
+        schema.inTransaction { journal ->
+            val entryId =
+                journal.insertJournalEntry(
+                    fixtureTenant,
+                    totalDebit = money,
+                    totalCredit = money,
+                    branchId = branchId,
+                    businessDate = recordedOn,
+                    postingDate = day,
+                    currencyCode = currency,
+                    functionalCurrencyCode = currency,
+                )
+            journal.insertJournalLine(
                 fixtureTenant,
-                totalDebit = money,
-                totalCredit = money,
-                branchId = branchId,
-                businessDate = recordedOn,
+                entryId,
+                lineNumber = 1,
+                glAccountId = account,
+                direction = side,
+                amount = money,
                 postingDate = day,
+                branchId = branchId,
                 currencyCode = currency,
                 functionalCurrencyCode = currency,
             )
-        schema.insertJournalLine(
-            fixtureTenant,
-            journalId,
-            lineNumber = 1,
-            glAccountId = account,
-            direction = side,
-            amount = money,
-            postingDate = day,
-            branchId = branchId,
-            currencyCode = currency,
-            functionalCurrencyCode = currency,
-        )
-        schema.insertJournalLine(
-            fixtureTenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = tenant.creditAccountId,
-            direction = counter,
-            amount = money,
-            postingDate = day,
-            branchId = branchId,
-            currencyCode = currency,
-            functionalCurrencyCode = currency,
-        )
+            journal.insertJournalLine(
+                fixtureTenant,
+                entryId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = counter,
+                amount = money,
+                postingDate = day,
+                branchId = branchId,
+                currencyCode = currency,
+                functionalCurrencyCode = currency,
+            )
+        }
     }
 
     private fun settle(

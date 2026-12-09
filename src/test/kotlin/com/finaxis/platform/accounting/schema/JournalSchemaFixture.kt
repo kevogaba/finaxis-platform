@@ -14,6 +14,7 @@ import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.dao.DataAccessException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 import java.sql.SQLException
 import java.time.LocalDate
@@ -346,18 +347,29 @@ class JournalSchemaFixture(
 
     /**
      * A balanced two-line journal, the positive control every rejection test stands beside.
-     * [entryNumber] pins the header's number; left out, it is the tenant's next.
+     * [entryNumber] pins the header's number; left out, it is the tenant's next. Header and lines
+     * in one transaction, as `V46` requires.
      */
     fun insertBalancedJournal(
         tenant: Tenant,
         entryNumber: Long? = null,
-    ): UUID {
-        val journalId =
-            if (entryNumber == null) {
-                insertJournalEntry(tenant)
-            } else {
-                insertJournalEntry(tenant, entryNumber = entryNumber)
-            }
+    ): UUID =
+        inTransaction { journal ->
+            val journalId =
+                if (entryNumber == null) {
+                    journal.insertJournalEntry(tenant)
+                } else {
+                    journal.insertJournalEntry(tenant, entryNumber = entryNumber)
+                }
+            journal.insertBalancedLines(tenant, journalId)
+            journalId
+        }
+
+    /** The two lines that balance a default header: 100.00 debit, then 100.00 credit. */
+    fun insertBalancedLines(
+        tenant: Tenant,
+        journalId: UUID,
+    ) {
         insertJournalLine(tenant, journalId, lineNumber = 1, direction = "DEBIT")
         insertJournalLine(
             tenant,
@@ -366,8 +378,65 @@ class JournalSchemaFixture(
             glAccountId = tenant.creditAccountId,
             direction = "CREDIT",
         )
-        return journalId
     }
+
+    /**
+     * Runs [block] in one transaction, with a fixture bound to it.
+     *
+     * Since `V46` a journal is checked against its lines at commit (`trg_journal_entry_balanced`,
+     * ADR 0047), so a header and its lines are written in one transaction or the header's commit
+     * is refused. Nested, it is a savepoint of the caller's transaction, so a statement the
+     * database refuses inside it rolls back only that block.
+     */
+    fun <T> inTransaction(block: (JournalSchemaFixture) -> T): T =
+        dsl.transactionResult { configuration -> block(JournalSchemaFixture(configuration.dsl())) }
+
+    /**
+     * Runs [block] in the caller's open Spring transaction, or in a new one when there is none.
+     *
+     * For a straggler test: a transaction that takes its id with `txid_current()` before a
+     * reader's snapshot exists and writes after it. [inTransaction] would open a savepoint there,
+     * and the rows would carry the savepoint's subtransaction id, assigned after the snapshot, so
+     * the test would prove a later id is seen rather than the in-flight one it is about.
+     * [linesWrittenByTopLevelTransaction] proves the rows carry the top-level id.
+     */
+    fun <T> inCallerTransactionOrNew(block: (JournalSchemaFixture) -> T): T =
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            block(this)
+        } else {
+            inTransaction(block)
+        }
+
+    /**
+     * How many of [organisationId]'s journal lines this transaction wrote under its own top-level
+     * id: their `xmin` is `pg_current_xact_id()`, not a savepoint's subtransaction id.
+     */
+    fun linesWrittenByTopLevelTransaction(organisationId: UUID): Int =
+        dsl.fetchCount(
+            JOURNAL_LINE,
+            JOURNAL_LINE.ORGANISATION_ID
+                .eq(organisationId)
+                .and(DSL.condition("xmin = pg_catalog.pg_current_xact_id()::xid")),
+        )
+
+    /**
+     * Runs [block] in a transaction that is always rolled back, never committed.
+     *
+     * For a scenario whose journal is deliberately incomplete - a header with no lines, or one
+     * whose lines a constraint refuses: since `V46` such a journal cannot commit, so the scenario
+     * asserts inside the transaction, where the application's connection sees its own rows.
+     * Failures inside [block], assertions included, propagate unchanged.
+     */
+    fun inRolledBackTransaction(block: (JournalSchemaFixture) -> Unit) {
+        runCatching {
+            inTransaction { journal ->
+                block(journal)
+                throw RolledBack()
+            }
+        }.onFailure { if (it !is RolledBack) throw it }
+    }
+
+    private class RolledBack : RuntimeException()
 
     private fun nextEntryNumber(organisationId: UUID): Long =
         (
@@ -381,6 +450,23 @@ class JournalSchemaFixture(
     private fun now(): OffsetDateTime = OffsetDateTime.now()
 
     companion object {
+        /**
+         * Commits what [block] writes as the owner with every trigger skipped
+         * (`session_replication_role = replica`): since `V46` the only way to put a journal that
+         * disagrees with its lines into the database, for the detectors that must find one. It
+         * skips the foreign keys' triggers and `V13`'s guard too, so a plant must name rows that
+         * exist; the `CHECK` constraints still apply. [ownerDsl] is
+         * `IsolatedPostgresDatabase.ownerDsl`, a superuser.
+         */
+        fun <T> plantBypassingTriggers(
+            ownerDsl: DSLContext,
+            block: (JournalSchemaFixture) -> T,
+        ): T =
+            ownerDsl.transactionResult { configuration ->
+                configuration.dsl().execute("SET LOCAL session_replication_role = replica")
+                block(JournalSchemaFixture(configuration.dsl()))
+            }
+
         /** The posting date every scenario uses; the fixture period covers it. */
         val PERIOD_DAY: LocalDate = LocalDate.of(2026, 8, 15)
         val HUNDRED: BigDecimal = BigDecimal("100.000000")

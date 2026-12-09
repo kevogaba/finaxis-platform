@@ -271,35 +271,37 @@ class LedgerBalanceSnapshotIntegrationTests(
         branchId: UUID? = tenant.branchId,
     ) {
         val money = BigDecimal(amount)
-        val journalId =
-            fixture.insertJournalEntry(
+        fixture.inTransaction { journal ->
+            val entryId =
+                journal.insertJournalEntry(
+                    tenant,
+                    totalDebit = money,
+                    totalCredit = money,
+                    branchId = branchId,
+                    businessDate = business,
+                    postingDate = posting,
+                )
+            journal.insertJournalLine(
                 tenant,
-                totalDebit = money,
-                totalCredit = money,
-                branchId = branchId,
-                businessDate = business,
+                entryId,
+                lineNumber = 1,
+                glAccountId = tenant.debitAccountId,
+                direction = "DEBIT",
+                amount = money,
                 postingDate = posting,
+                branchId = branchId,
             )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 1,
-            glAccountId = tenant.debitAccountId,
-            direction = "DEBIT",
-            amount = money,
-            postingDate = posting,
-            branchId = branchId,
-        )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = tenant.creditAccountId,
-            direction = "CREDIT",
-            amount = money,
-            postingDate = posting,
-            branchId = branchId,
-        )
+            journal.insertJournalLine(
+                tenant,
+                entryId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = money,
+                postingDate = posting,
+                branchId = branchId,
+            )
+        }
     }
 
     private companion object {
