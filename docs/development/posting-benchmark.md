@@ -91,7 +91,10 @@ counts each variant began from: the three ledger tables match. `reference_sequen
 for a later variant, because the first variant provisions the cells' tenants and later ones reuse
 them. The JIT and the connection pool stay warm, so the first variant can still differ from the
 rest: for a decision, run both orders (`baseline,<name>` and `<name>,baseline`) and compare the
-variants in the same position.
+variants in the same position, as ADR 0047 did.
+
+The `journal-balance-trigger` variant is the #361 candidate that ADR 0047 measured: a deferred
+constraint trigger holding each journal to its lines at commit.
 
 ## When the numbers move
 

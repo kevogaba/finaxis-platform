@@ -28,6 +28,13 @@ credentials are Flyway's alone (`docs/operations/coolify-deployment.md`, "Databa
 Where the text below says "no revoke has landed yet" or "the application connects as the owner",
 read it as the state before `V42`.
 
+**Condition four is amended by [ADR 0047](0047-commit-time-journal-balance-trigger.md)
+(issue #361).** A trigger fires at the offending statement *unless the property is not true at any
+single statement*. In that case it may be a deferred constraint trigger that fires once per
+aggregate at commit, with its cost measured by the posting benchmark and recorded in the ADR that
+admits it. The sentence below calling a deferred `CONSTRAINT TRIGGER` a failure "on both halves"
+is read against that amendment. `V13`'s limits are restated against it in ADR 0047.
+
 ## Context
 
 Issue #54 will `REVOKE UPDATE, DELETE ON journal_entry, journal_line` from a least-privilege
