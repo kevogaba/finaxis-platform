@@ -3017,8 +3017,8 @@ Deferred from #40, with the issue and migration that created each:
 ## Proposed for issue #370: year-end close (not yet migrated)
 
 [ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) is **Proposed**. Nothing below
-exists in the schema yet. It is the shape the one #370 migration will transcribe once the owner
-answers the ADR's open questions. Until then the tables above are authoritative and
+exists in the schema yet. It is the shape the one #370 migration will transcribe; the owner chose
+the ADR's recommended options on 2026-12-09. Until it lands the tables above are authoritative and
 `chk_journal_entry_type` stays the three types.
 
 ### `gl_account` addition
@@ -3053,15 +3053,16 @@ never reversed.
 A closing journal is posted on the fiscal year's `end_date`, in its final period, through the
 engine:
 
-- one journal per branch scope (`branch_key`), and per transaction currency if the owner chooses
-  ADR 0049's option A on currencies;
+- one journal per branch scope (`branch_key`) and transaction currency (ADR 0049 owner
+  decision 2);
 - one line per income or expense account with a non-zero balance at `end_date`, on the opposite
   side;
 - one balancing line to the designated account, only when the scope's net earnings are not zero
   (a zero line is refused by `chk_journal_line_amount`).
 
-Its `posting_request.source_reference` is `fiscal-year-close:<year id>:<branch key>:<n>`. It enters
-the engine only through the final-period close's internal path (ADR 0049 decision 3a).
+Its `posting_request.source_reference` is
+`fiscal-year-close:<year id>:<branch key>:<currency>:<n>`. It enters the engine only through the
+final-period close's internal path (ADR 0049 decision 3a).
 
 ### What the #370 migration will prove before it merges
 
