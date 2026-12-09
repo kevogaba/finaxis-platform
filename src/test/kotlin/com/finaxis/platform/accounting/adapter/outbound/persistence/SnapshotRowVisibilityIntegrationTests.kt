@@ -135,7 +135,6 @@ class SnapshotRowVisibilityIntegrationTests(
      * lands in the snapshot's list of transactions still running.
      */
     private fun mintTokenWithStraggler(tenant: JournalSchemaFixture.Tenant): Walk {
-        val inFlight = headerOnly(tenant)
         val started = CountDownLatch(1)
         val minted = CountDownLatch(1)
         lateinit var token: String
@@ -148,7 +147,15 @@ class SnapshotRowVisibilityIntegrationTests(
                             dsl.fetchValue(DSL.field("txid_current()", Long::class.java))
                             started.countDown()
                             assertTrue(minted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                            fixture.insertJournalLine(tenant, inFlight, postingDate = DAY)
+                            line(tenant).also {
+                                // Under the id taken before the token, not a savepoint's later one.
+                                assertEquals(
+                                    2,
+                                    fixture.linesWrittenByTopLevelTransaction(
+                                        tenant.organisationId,
+                                    ),
+                                )
+                            }
                         }
                 }
             assertTrue(started.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
@@ -187,6 +194,9 @@ class SnapshotRowVisibilityIntegrationTests(
                 .select(JOURNAL_LINE.ID)
                 .from(JOURNAL_LINE)
                 .where(JOURNAL_LINE.ORGANISATION_ID.eq(tenant.organisationId))
+                // The debit line of each journal: its credit line shares the transaction, and so
+                // the xid, and would only repeat it.
+                .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(tenant.debitAccountId))
                 .and(condition)
                 .fetch(JOURNAL_LINE.ID)
                 .filterNotNull()
@@ -233,12 +243,30 @@ class SnapshotRowVisibilityIntegrationTests(
     private fun usesTextCastedXmin(source: String): Boolean =
         "xmin::text::xid8" in source.replace(Regex("\\s+"), "")
 
-    /** One committed journal line in its own transaction, so each has an xid of its own. */
+    /**
+     * One balanced journal in its own transaction, so each has an xid of its own; returns its
+     * debit line, which stands for the journal in [flaggedBy]. Header and lines together, as `V46`
+     * requires; inside a caller's transaction it joins it, with no savepoint.
+     */
     private fun line(tenant: JournalSchemaFixture.Tenant): UUID =
-        fixture.insertJournalLine(tenant, headerOnly(tenant), postingDate = DAY)
-
-    private fun headerOnly(tenant: JournalSchemaFixture.Tenant): UUID =
-        fixture.insertJournalEntry(tenant, businessDate = DAY, postingDate = DAY)
+        fixture.inCallerTransactionOrNew { journal ->
+            val journalId =
+                journal.insertJournalEntry(
+                    tenant,
+                    businessDate = DAY,
+                    postingDate = DAY,
+                )
+            val debit = journal.insertJournalLine(tenant, journalId, postingDate = DAY)
+            journal.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                postingDate = DAY,
+            )
+            debit
+        }
 
     /**
      * [token] as it would read in a cluster [epoch] epochs further on: every id in it, the two

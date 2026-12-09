@@ -113,39 +113,44 @@ class GeneralLedgerStatementContractTests(
             // case meaningful: a positive amount against a negative position IS the reversal.
             val credit = movement.signedAmount.signum() < 0
             val amount = movement.signedAmount.abs()
-            val journalId =
-                fixture.insertJournalEntry(
+            // Joins a caller's transaction with no savepoint, so a straggler's lines carry the id
+            // it took before the watermark.
+            fixture.inCallerTransactionOrNew { journal ->
+                val entryId =
+                    journal.insertJournalEntry(
+                        tenant,
+                        totalDebit = amount,
+                        totalCredit = amount,
+                        businessDate = movement.recordedOn,
+                        postingDate = movement.postingDate,
+                    )
+                journal.insertJournalLine(
                     tenant,
-                    totalDebit = amount,
-                    totalCredit = amount,
-                    businessDate = movement.recordedOn,
+                    entryId,
+                    lineNumber = 1,
+                    glAccountId = tenant.creditAccountId,
+                    direction = if (credit) "CREDIT" else "DEBIT",
+                    amount = amount,
                     postingDate = movement.postingDate,
+                    subledgerReference = reference,
                 )
-            fixture.insertJournalLine(
-                tenant,
-                journalId,
-                lineNumber = 1,
-                glAccountId = tenant.creditAccountId,
-                direction = if (credit) "CREDIT" else "DEBIT",
-                amount = amount,
-                postingDate = movement.postingDate,
-                subledgerReference = reference,
-            )
-            // The contra leg carries the reference too, because `PostingRulePolicy.allocate`
-            // stamps a fact's position reference on every leg it drives - both sides of the same
-            // fact. A fixture that referenced only the position's own leg would hide the defect
-            // this restriction exists for: matching on the reference alone selects both halves of
-            // a balanced posting and sums them to zero.
-            fixture.insertJournalLine(
-                tenant,
-                journalId,
-                lineNumber = 2,
-                glAccountId = tenant.debitAccountId,
-                direction = if (credit) "DEBIT" else "CREDIT",
-                amount = amount,
-                postingDate = movement.postingDate,
-                subledgerReference = reference,
-            )
+                // The contra leg carries the reference too, because
+                // `PostingRulePolicy.allocate` stamps a fact's position reference on every leg it
+                // drives - both sides of the same fact. A fixture that referenced only the
+                // position's own leg would hide the defect this restriction exists for: matching
+                // on the reference alone selects both halves of a balanced posting and sums them
+                // to zero.
+                journal.insertJournalLine(
+                    tenant,
+                    entryId,
+                    lineNumber = 2,
+                    glAccountId = tenant.debitAccountId,
+                    direction = if (credit) "DEBIT" else "CREDIT",
+                    amount = amount,
+                    postingDate = movement.postingDate,
+                    subledgerReference = reference,
+                )
+            }
         }
     }
 
@@ -246,6 +251,10 @@ class GeneralLedgerStatementContractTests(
                         transactionStarted.countDown()
                         assertTrue(watermarkMinted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
                         record(position, listOf(SeededMovement(DAY_1, DAY_1, BigDecimal("-5.00"))))
+                        assertEquals(
+                            2,
+                            fixture.linesWrittenByTopLevelTransaction(tenant.organisationId),
+                        )
                     }
                 }
             assertTrue(transactionStarted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))

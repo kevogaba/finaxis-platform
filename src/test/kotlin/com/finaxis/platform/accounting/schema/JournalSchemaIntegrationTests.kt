@@ -92,7 +92,9 @@ class JournalSchemaIntegrationTests(
     @Test
     fun `a zero or negative line amount is rejected`() {
         val tenant = fixture.createTenant("journal-amount")
-        val journalId = fixture.insertJournalEntry(tenant)
+        // A committed, balanced parent: since V46 a header commits only with its lines. Each
+        // CHECK below is evaluated before the row exists, so V13's guard never sees these.
+        val journalId = fixture.insertBalancedJournal(tenant)
 
         assertViolates("chk_journal_line_amount") {
             fixture.insertJournalLine(tenant, journalId, amount = BigDecimal.ZERO)
@@ -136,7 +138,12 @@ class JournalSchemaIntegrationTests(
     fun `entry numbers are unique per tenant and a request produces at most one journal`() {
         val tenant = fixture.createTenant("journal-uniqueness")
         val requestId = fixture.insertPostingRequest(tenant.organisationId)
-        fixture.insertJournalEntry(tenant, postingRequestId = requestId, entryNumber = 1)
+        fixture.inTransaction { journal ->
+            journal.insertBalancedLines(
+                tenant,
+                journal.insertJournalEntry(tenant, postingRequestId = requestId, entryNumber = 1),
+            )
+        }
 
         assertViolates("uq_journal_entry_number") {
             fixture.insertJournalEntry(tenant, entryNumber = 1)
@@ -146,7 +153,7 @@ class JournalSchemaIntegrationTests(
         }
         // The same number in another tenant is fine: numbering is per tenant, not global.
         val other = fixture.createTenant("journal-uniqueness-other")
-        fixture.insertJournalEntry(other, entryNumber = 1)
+        fixture.insertBalancedJournal(other, entryNumber = 1)
     }
 
     @Test
@@ -173,11 +180,16 @@ class JournalSchemaIntegrationTests(
     fun `a journal is reversed at most once and never by itself`() {
         val tenant = fixture.createTenant("journal-reversal-once")
         val original = fixture.insertBalancedJournal(tenant)
-        fixture.insertJournalEntry(
-            tenant,
-            entryType = "REVERSAL",
-            reversesJournalEntryId = original,
-        )
+        fixture.inTransaction { journal ->
+            journal.insertBalancedLines(
+                tenant,
+                journal.insertJournalEntry(
+                    tenant,
+                    entryType = "REVERSAL",
+                    reversesJournalEntryId = original,
+                ),
+            )
+        }
 
         assertViolates("uq_journal_entry_reversal_once") {
             fixture.insertJournalEntry(
@@ -271,8 +283,9 @@ class JournalSchemaIntegrationTests(
     @Test
     fun `line numbers are unique within a journal`() {
         val tenant = fixture.createTenant("journal-line-number")
-        val journalId = fixture.insertJournalEntry(tenant)
-        fixture.insertJournalLine(tenant, journalId, lineNumber = 1)
+        // Lines 1 and 2 committed with their header; each refusal below is raised by the
+        // constraint it names before V13's statement-level guard runs.
+        val journalId = fixture.insertBalancedJournal(tenant)
 
         assertViolates("uq_journal_line_entry_number") {
             fixture.insertJournalLine(tenant, journalId, lineNumber = 1, direction = "CREDIT")
@@ -383,7 +396,7 @@ class JournalSchemaIntegrationTests(
         // it, so the only way to prove the database refuses the write is to bypass jOOQ's own
         // protection.
         val tenant = fixture.createTenant("journal-generated")
-        val journalId = fixture.insertJournalEntry(tenant)
+        val journalId = fixture.insertBalancedJournal(tenant)
 
         val failure =
             assertFailsWith<DataAccessException> {

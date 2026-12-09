@@ -517,35 +517,37 @@ class DailyBalanceProjectionIntegrationTests(
         branchId: UUID? = tenant.branchId,
     ) {
         val money = BigDecimal(amount)
-        val journalId =
-            fixture.insertJournalEntry(
+        fixture.inTransaction { journal ->
+            val entryId =
+                journal.insertJournalEntry(
+                    tenant,
+                    totalDebit = money,
+                    totalCredit = money,
+                    branchId = branchId,
+                    businessDate = businessDate,
+                    postingDate = postingDate,
+                )
+            journal.insertJournalLine(
                 tenant,
-                totalDebit = money,
-                totalCredit = money,
-                branchId = branchId,
-                businessDate = businessDate,
+                entryId,
+                lineNumber = 1,
+                glAccountId = debitAccountId,
+                direction = "DEBIT",
+                amount = money,
                 postingDate = postingDate,
+                branchId = branchId,
             )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 1,
-            glAccountId = debitAccountId,
-            direction = "DEBIT",
-            amount = money,
-            postingDate = postingDate,
-            branchId = branchId,
-        )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = creditAccountId,
-            direction = "CREDIT",
-            amount = money,
-            postingDate = postingDate,
-            branchId = branchId,
-        )
+            journal.insertJournalLine(
+                tenant,
+                entryId,
+                lineNumber = 2,
+                glAccountId = creditAccountId,
+                direction = "CREDIT",
+                amount = money,
+                postingDate = postingDate,
+                branchId = branchId,
+            )
+        }
     }
 
     private fun projectedRows(organisationId: UUID) =

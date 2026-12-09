@@ -394,36 +394,40 @@ class FinancialStatementIntegrationTests(
         reversesJournalEntryId: UUID? = null,
     ): UUID {
         val journalId =
-            fixture.insertJournalEntry(
-                tenant,
-                entryType = entryType,
-                reversesJournalEntryId = reversesJournalEntryId,
-                totalDebit = BigDecimal(amount),
-                totalCredit = BigDecimal(amount),
-                branchId = branchId,
-                businessDate = postingDate,
-                postingDate = postingDate,
-            )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 1,
-            glAccountId = debitAccountId,
-            direction = "DEBIT",
-            amount = BigDecimal(amount),
-            postingDate = postingDate,
-            branchId = branchId,
-        )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = creditAccountId,
-            direction = "CREDIT",
-            amount = BigDecimal(amount),
-            postingDate = postingDate,
-            branchId = branchId,
-        )
+            fixture.inTransaction { journal ->
+                val entryId =
+                    journal.insertJournalEntry(
+                        tenant,
+                        entryType = entryType,
+                        reversesJournalEntryId = reversesJournalEntryId,
+                        totalDebit = BigDecimal(amount),
+                        totalCredit = BigDecimal(amount),
+                        branchId = branchId,
+                        businessDate = postingDate,
+                        postingDate = postingDate,
+                    )
+                journal.insertJournalLine(
+                    tenant,
+                    entryId,
+                    lineNumber = 1,
+                    glAccountId = debitAccountId,
+                    direction = "DEBIT",
+                    amount = BigDecimal(amount),
+                    postingDate = postingDate,
+                    branchId = branchId,
+                )
+                journal.insertJournalLine(
+                    tenant,
+                    entryId,
+                    lineNumber = 2,
+                    glAccountId = creditAccountId,
+                    direction = "CREDIT",
+                    amount = BigDecimal(amount),
+                    postingDate = postingDate,
+                    branchId = branchId,
+                )
+                entryId
+            }
         return journalId
     }
 

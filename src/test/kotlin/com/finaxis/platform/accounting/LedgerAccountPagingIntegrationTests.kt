@@ -163,15 +163,6 @@ class LedgerAccountPagingIntegrationTests(
         val actor = readers.reader(tenant.organisationId, "inflight")
         post(tenant, OPENING_DAY, "100")
         LEDGER_LINES.forEach { post(tenant, REPORT_DAY, it) }
-        // The straggler's header is committed in advance, so its transaction holds only the line.
-        val header =
-            fixture.insertJournalEntry(
-                tenant,
-                businessDate = REPORT_DAY,
-                postingDate = OPENING_DAY,
-                totalDebit = BigDecimal("7"),
-                totalCredit = BigDecimal("7"),
-            )
         val started = CountDownLatch(1)
         val walked = CountDownLatch(1)
         lateinit var cursor: String
@@ -185,12 +176,38 @@ class LedgerAccountPagingIntegrationTests(
                         dsl.fetchValue(DSL.field("txid_current()", Long::class.java))
                         started.countDown()
                         assertTrue(walked.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
-                        fixture.insertJournalLine(
-                            tenant,
-                            header,
-                            lineNumber = 1,
-                            amount = BigDecimal("7"),
-                            postingDate = OPENING_DAY,
+                        // The whole straggler journal in this transaction, as V46 requires,
+                        // and under its top-level id, not a savepoint's later one; only its
+                        // debit line is on the account the walk reads.
+                        fixture.inCallerTransactionOrNew { journal ->
+                            val header =
+                                journal.insertJournalEntry(
+                                    tenant,
+                                    businessDate = REPORT_DAY,
+                                    postingDate = OPENING_DAY,
+                                    totalDebit = BigDecimal("7"),
+                                    totalCredit = BigDecimal("7"),
+                                )
+                            journal.insertJournalLine(
+                                tenant,
+                                header,
+                                lineNumber = 1,
+                                amount = BigDecimal("7"),
+                                postingDate = OPENING_DAY,
+                            )
+                            journal.insertJournalLine(
+                                tenant,
+                                header,
+                                lineNumber = 2,
+                                glAccountId = tenant.creditAccountId,
+                                direction = "CREDIT",
+                                amount = BigDecimal("7"),
+                                postingDate = OPENING_DAY,
+                            )
+                        }
+                        assertEquals(
+                            2,
+                            fixture.linesWrittenByTopLevelTransaction(tenant.organisationId),
                         )
                     }
                 }
@@ -436,32 +453,34 @@ class LedgerAccountPagingIntegrationTests(
         business: LocalDate = postingDate,
     ) {
         val money = BigDecimal(amount)
-        val journalId =
-            fixture.insertJournalEntry(
+        fixture.inTransaction { journal ->
+            val entryId =
+                journal.insertJournalEntry(
+                    tenant,
+                    totalDebit = money,
+                    totalCredit = money,
+                    businessDate = business,
+                    postingDate = postingDate,
+                )
+            journal.insertJournalLine(
                 tenant,
-                totalDebit = money,
-                totalCredit = money,
-                businessDate = business,
+                entryId,
+                lineNumber = 1,
+                glAccountId = tenant.debitAccountId,
+                direction = "DEBIT",
+                amount = money,
                 postingDate = postingDate,
             )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 1,
-            glAccountId = tenant.debitAccountId,
-            direction = "DEBIT",
-            amount = money,
-            postingDate = postingDate,
-        )
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 2,
-            glAccountId = tenant.creditAccountId,
-            direction = "CREDIT",
-            amount = money,
-            postingDate = postingDate,
-        )
+            journal.insertJournalLine(
+                tenant,
+                entryId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = money,
+                postingDate = postingDate,
+            )
+        }
     }
 
     private companion object {

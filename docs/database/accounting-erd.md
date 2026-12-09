@@ -39,6 +39,7 @@ sentence.
 | `V40` | `journal_entry.branch_key` and `journal_line.branch_key`, `uq_journal_entry_line_agreement`, `fk_journal_line_entry_agreement` (replacing `fk_journal_line_entry`), `chk_journal_line_same_currency_identity` and the two `*_branch_not_nil` checks — see [header agreement](#header-agreement-and-the-journal-proofs-v40) | #360 |
 | `V43` | `gl_account_daily_balance_rebuild` and `manual_journal_revision`, both append-only to the application role — see [the issue #387 tables](#column-definitions-for-the-issue-387-tables) | #387 |
 | `V45` | `chk_gl_account_status` widened for `CANCELLED`; `uq_gl_account_organisation_code` rebuilt as a partial unique index excluding `CANCELLED`; the `accounting_draft.cancel` permission — see [stranded drafts](#a-stranded-draft-is-cancelled-by-an-administrator-390) | #390 |
+| `V46` | `fn_journal_entry_balanced` and the deferred constraint trigger `trg_journal_entry_balanced` on `journal_entry` — see [commit-time balance](#commit-time-balance-v46) | #361 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
 described in `CLAUDE.md`.
@@ -1245,9 +1246,10 @@ append guard against the application — see limit (a) under
 The header constraints cover only what one row can see. `INV-4` is *enforced* by the posting
 engine's verification read inside the posting transaction — see
 [enforcing the balance invariant](../architecture/accounting-foundation.md#enforcing-the-balance-invariant)
-— and *detected* after the fact by the [header-versus-lines proof](#journal-integrity-proofs). The
-database does **not** refuse a journal whose lines do not sum to its totals: that is commit-time
-enforcement, #361, which waits on the #119 cost measurement.
+— *refused at commit* by `V46`'s deferred constraint trigger `trg_journal_entry_balanced` (#361,
+[ADR 0047](../adr/0047-commit-time-journal-balance-trigger.md)), and *detected* after the fact by
+the [header-versus-lines proof](#journal-integrity-proofs) for what the owner can still plant past
+it. See [commit-time balance](#commit-time-balance-v46).
 
 What the database does refuse, from `V40`, is a line that disagrees with its header about *where* it
 is booked. The verification read also proves each line's denormalised `branch_id`,
@@ -1394,7 +1396,8 @@ protected row is touched, and the journal's balance and its line count change an
 transaction that creates the journal and is never run again; the header-versus-lines proof query
 would only *detect* it, after the fact.
 
-`V13` closes it with the repository's first and only trigger. It is statement-level, reads the
+`V13` closes it with the repository's first trigger (`V46` adds the second, on `journal_entry`).
+It is statement-level, reads the
 inserted rows from a transition table, and holds exactly one predicate. This is the whole of it, and
 `V13` transcribes it verbatim:
 
@@ -1756,8 +1759,8 @@ the proof reports.
 
 | Property | After `V40` | Detected by | Closed by |
 | --- | --- | --- | --- |
-| Debits equal credits over a journal's lines, and the lines sum to the header's totals (`INV-4`) | **Not enforced.** Two debit lines under a balanced header commit; so does a header declaring 100 over lines summing to 5. The engine's verification read refuses them at write time | The header-versus-lines proof, run nightly by `accounting-proof-sweep` over `window-days` (#361), and a period close (`PERIOD_TRIAL_BALANCE_UNBALANCED`) | #361 (commit-time enforcement, after #119's cost measurement) |
-| A journal holds exactly `line_count` lines | Over-count refused by `V13`. **Under-count, including a header with no lines, is accepted**, and a later transaction may complete it | The header-versus-lines proof (nightly, see above), until the journal is completed | #361 |
+| Debits equal credits over a journal's lines, and the lines sum to the header's totals (`INV-4`) | **Refused at commit since `V46`** for every new journal (`trg_journal_entry_balanced`, `23514`). Not re-checked when lines are added to a journal committed earlier, and not binding on the owner, who can disable the trigger or write under `session_replication_role = replica` | The header-versus-lines proof, run nightly by `accounting-proof-sweep` over `window-days` (#361), and a period close (`PERIOD_TRIAL_BALANCE_UNBALANCED`) | `V46` (#361, ADR 0047); the owner's credentials are operational |
+| A journal holds exactly `line_count` lines | Over-count refused by `V13`. Under-count, a header with no lines included, **refused at commit since `V46`**. A journal the owner planted under-counted can still be completed by a later transaction, because `V46` fires on a new header, not on a line | The header-versus-lines proof (nightly, see above), until the journal is completed | `V13` and `V46` |
 | Posted rows are never updated or deleted | **Enforced for the application role** by `V42` (`42501`); the owner, which only Flyway uses, can still rewrite, move or delete them | Both proofs | `V42` (#359, #54); the owner's credentials are operational |
 | Gapless entry numbering | Unique and positive only; any positive number is accepted and a number can be rewritten | The numbering proofs | Nothing prevents it; the proofs detect it |
 | `posting_date` lies inside the period's dates, and the period was open | **Not enforced.** A journal can be bound to a locked period, or to one that excludes its date | Nothing | An engine rule (`PostingPeriodResolver`); not planned as a constraint |
@@ -1808,7 +1811,40 @@ a raised `line_count`, and to complete an under-count journal; an `UPDATE` of th
 on either side; a rewritten total and entry number; and a line moved to another journal, a flipped
 direction and a deleted line, each refused to the application role by privilege (`V42`) and, when
 the owner does it, reported by the header-versus-lines proof. The scenarios that record an
-**acceptance** are the ones #361 and #359 must turn into refusals, and each says so.
+**acceptance** were the ones #361 and #359 had to turn into refusals: `V42` (#359) refuses the
+rewrites to the application role and `V46` (#361) refuses the unbalanced, empty and under-count
+journals at commit, so each of those scenarios now asserts the refusal first and then shows that
+what the owner can still plant, with every trigger skipped, is reported.
+
+### Commit-time balance (`V46`)
+
+`V46` adds `fn_journal_entry_balanced` and `trg_journal_entry_balanced`, a
+`CONSTRAINT TRIGGER ... AFTER INSERT ON journal_entry DEFERRABLE INITIALLY DEFERRED FOR EACH ROW`.
+At commit, for each journal header inserted in the transaction, it counts and sums that journal's
+lines (one aggregate over `uq_journal_line_entry_number`) and raises `check_violation` (`23514`),
+naming the journal and no amount, unless the lines number `line_count` and their debit and credit
+functional totals equal `total_debit_functional` and `total_credit_functional`. The engine's
+verification read refuses the same journal earlier and with a better message, so through the posting
+path the trigger never fires; it is what holds a write that does not go through the engine.
+
+- **Why deferred.** A journal is whole only at the end of its transaction: the header is inserted
+  before its lines (the lines' foreign key needs it), so a statement-level check would refuse every
+  journal. [ADR 0047](../adr/0047-commit-time-journal-balance-trigger.md) amends ADR 0024's
+  condition four for exactly this case. `SET CONSTRAINTS ... IMMEDIATE` only moves the check to the
+  end of the statement, where it refuses sooner; it cannot skip it.
+- **Cost.** Measured by the #119 harness and recorded in ADR 0047: below the harness's resolution
+  at 2, 10 and 200 legs, and no added serialization conflicts.
+- **Limits.** It fires on a new header, never on a line, so a line added to a journal committed
+  earlier is `V13`'s to refuse (over-count) and the proof's to report; it binds the application role
+  (`V42` gives it no `TRIGGER` privilege and no ownership), not the owner or a superuser; and it
+  judges no row that existed before `V46`, which is why `V46` first proves the existing ledger with
+  the same predicate and refuses to install over a journal that already breaks it.
+- **Tests.** A fixture writes a header and its lines in one transaction
+  (`JournalSchemaFixture.inTransaction`, or `insertBalancedJournal`); a deliberately incomplete
+  journal is asserted inside a rolled-back transaction (`inRolledBackTransaction`), and a defect the
+  proofs must report is committed as the owner with every trigger skipped
+  (`JournalSchemaFixture.plantBypassingTriggers`). `JournalBalancedAtCommitIntegrationTests` pins
+  the trigger's catalogue shape and the pre-install predicate.
 
 `JournalProofQueriesIntegrationTests` runs the three proofs from their files against a sound tenant
 and against injected violations, including a disagreeing line planted under
@@ -2927,3 +2963,4 @@ Deferred from #40, with the issue and migration that created each:
 | #95 | `V13`: `trg_journal_line_append_guard` and `fn_journal_line_append_guard`, and ADR 0024's standard for admitting a trigger at all |
 | #387 | `V43`: `gl_account_daily_balance_rebuild` (a rebuild's reason and parameters) and `manual_journal_revision` (every replaced draft version), so neither is lost and neither reaches `audit_event` |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
+| #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |

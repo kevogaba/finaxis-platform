@@ -250,28 +250,30 @@ class DailyBalanceRebuildTargetIntegrationTests(
         amount: String,
     ) {
         val money = BigDecimal(amount)
-        val journalId =
-            fixture.insertJournalEntry(
-                tenant,
-                totalDebit = money,
-                totalCredit = money,
-                branchId = tenant.branchId,
-                businessDate = DAY,
-                postingDate = DAY,
-            )
-        listOf(tenant.debitAccountId to "DEBIT", tenant.creditAccountId to "CREDIT")
-            .forEachIndexed { index, (accountId, direction) ->
-                fixture.insertJournalLine(
+        fixture.inTransaction { journal ->
+            val journalId =
+                journal.insertJournalEntry(
                     tenant,
-                    journalId,
-                    lineNumber = index + 1,
-                    glAccountId = accountId,
-                    direction = direction,
-                    amount = money,
-                    postingDate = DAY,
+                    totalDebit = money,
+                    totalCredit = money,
                     branchId = tenant.branchId,
+                    businessDate = DAY,
+                    postingDate = DAY,
                 )
-            }
+            listOf(tenant.debitAccountId to "DEBIT", tenant.creditAccountId to "CREDIT")
+                .forEachIndexed { index, (accountId, direction) ->
+                    journal.insertJournalLine(
+                        tenant,
+                        journalId,
+                        lineNumber = index + 1,
+                        glAccountId = accountId,
+                        direction = direction,
+                        amount = money,
+                        postingDate = DAY,
+                        branchId = tenant.branchId,
+                    )
+                }
+        }
     }
 
     private companion object {

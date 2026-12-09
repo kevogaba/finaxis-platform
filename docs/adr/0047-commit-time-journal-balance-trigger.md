@@ -2,9 +2,11 @@
 
 ## Status
 
-Accepted. **Not yet implemented**: the migration (`V46`), the fixture change and the attack tests
-are the next pull request of the #361 stack. Until that lands, the scheduled detector (#361's first
-half, `accounting-proof-sweep`) is the only control, as before.
+Accepted and implemented by `V46__accounting_journal_entry_balanced_at_commit.sql`, with the
+fixture change (`JournalSchemaFixture.inTransaction`, `plantBypassingTriggers`), the attack
+scenarios turned into refusals (`JournalIntegrityAttackTests`) and
+`JournalBalancedAtCommitIntegrationTests`. The scheduled detector (#361's first half,
+`accounting-proof-sweep`) keeps running for what the owner can still plant.
 
 Date: 2026-12-09
 

@@ -4,10 +4,12 @@
 -- with its header. A sound ledger returns ZERO rows. Read-only. See
 -- docs/operations/journal-integrity-proofs.md for how to run it and read a row.
 --
--- The database refuses a line that disagrees with its header about WHERE it is booked (V40), but it
--- does not refuse a journal whose lines do not SUM to its header (commit-time balance is issue
--- #361). This query is the detector for that, and for the over- and under-counts and the empty
--- header that the append guard (V13) cannot reject. A journal is listed when ANY of these holds:
+-- The database refuses a line that disagrees with its header about WHERE it is booked (V40), and
+-- since V46 (issue #361) refuses at commit a new journal whose lines do not SUM to its header or do
+-- not number line_count - for the application role. This query is the detector for what is written
+-- past that: by the owner, under session_replication_role = replica, with the trigger disabled, or
+-- by lines added later to a journal planted incomplete. A journal is listed when ANY of these
+-- holds:
 --   * the lines' debit total differs from total_debit_functional, or their credit total from
 --     total_credit_functional;
 --   * the lines' own debit total differs from their credit total. Implied by the first condition
