@@ -6,6 +6,12 @@ Accepted
 
 Date: 2026-08-31
 
+**Amended by [ADR 0047](0047-commit-time-journal-balance-trigger.md) (issue #361).** The
+paragraph below that rejects a deferred `CONSTRAINT TRIGGER` over the balance invariant "on cost"
+is superseded: #119's harness measured the cost below its resolution, and the fixture cost is paid
+by a transactional builder. A journal is held to its lines at commit by `trg_journal_entry_balanced`
+(`V46`).
+
 ## Context
 
 Issue #30 freezes the accounting design before any table is created, so later issues consume a
