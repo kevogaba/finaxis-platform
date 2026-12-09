@@ -3014,6 +3014,67 @@ Deferred from #40, with the issue and migration that created each:
 - **Any member or product subsidiary-ledger table** — product-owned-future. Accounting creates none
   and holds no foreign key to them.
 
+## Proposed for issue #370: year-end close (not yet migrated)
+
+[ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) is **Proposed**. Nothing below
+exists in the schema yet. It is the shape the one #370 migration will transcribe once the owner
+answers the ADR's open questions. Until then the tables above are authoritative and
+`chk_journal_entry_type` stays the three types.
+
+### `gl_account` addition
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `equity_designation` | `TEXT` | yes | `RETAINED_EARNINGS` on the one account a year-end close moves earnings into; `NULL` on every other account |
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_gl_account_equity_designation` | `CHECK (equity_designation IN ('RETAINED_EARNINGS'))` | A closed set, widened by a forward migration if a second designation is ever needed |
+| `chk_gl_account_equity_designation_shape` | `CHECK (equity_designation IS NULL OR (account_class = 'EQUITY' AND account_usage = 'POSTABLE' AND NOT is_contra_account AND NOT is_control_account))` | Earnings can only be closed into an ordinary, postable equity account: a control account's legs need a sub-ledger position the closing leg does not carry |
+| `uq_gl_account_equity_designation` | partial unique index `(organisation_id, equity_designation) WHERE equity_designation IS NOT NULL AND status <> 'CANCELLED'` | One retained-earnings account per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
+
+The designation is set on a `DRAFT`, approved with the account, and fixed once the account is
+`ACTIVE`. The designated account cannot be deactivated.
+
+### `journal_entry` changes
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_journal_entry_type` (widened) | `CHECK (entry_type IN ('STANDARD', 'MANUAL', 'REVERSAL', 'CLOSING'))` | A closing journal is told apart in the schema, not by parsing its source reference |
+| `chk_journal_entry_closing_source` | `CHECK (entry_type <> 'CLOSING' OR source_module = 'accounting')` | Only the year-end close writes one; a product module cannot |
+
+Both are added `NOT VALID` and then validated in a later statement of a **non-transactional**
+migration (`executeInTransaction=false`). Only with a commit in between does the scan of a hot
+table run under `SHARE UPDATE EXCLUSIVE`: in one transaction the `ACCESS EXCLUSIVE` lock the
+`ADD CONSTRAINT` took is held through the validation (ADR 0049 decision 9).
+`chk_journal_entry_reversal_link` is unchanged: a `CLOSING` journal is never a reversal and is
+never reversed.
+
+A closing journal is posted on the fiscal year's `end_date`, in its final period, through the
+engine:
+
+- one journal per branch scope (`branch_key`), and per transaction currency if the owner chooses
+  ADR 0049's option A on currencies;
+- one line per income or expense account with a non-zero balance at `end_date`, on the opposite
+  side;
+- one balancing line to the designated account, only when the scope's net earnings are not zero
+  (a zero line is refused by `chk_journal_line_amount`).
+
+Its `posting_request.source_reference` is `fiscal-year-close:<year id>:<branch key>:<n>`. It enters
+the engine only through the final-period close's internal path (ADR 0049 decision 3a).
+
+### What the #370 migration will prove before it merges
+
+- A designation on a non-equity, header, contra or control account is refused, as is a second
+  designated account in one tenant. A cancelled draft's designation does not block a new one.
+- A `CLOSING` journal from any `source_module` but `accounting` is refused.
+- The widened type CHECK admits every existing row: `VALIDATE` succeeds on a ledger of the three
+  existing types.
+- The validation runs after a commit, under `SHARE UPDATE EXCLUSIVE`: a posting is not blocked
+  while it scans.
+- The application role's privileges on both tables are unchanged
+  (`ApplicationRolePrivilegesTests`).
+
 ## Cross-links to implementing issues
 
 | Issue | Implements |
@@ -3038,3 +3099,4 @@ Deferred from #40, with the issue and migration that created each:
 | #387 | `V43`: `gl_account_daily_balance_rebuild` (a rebuild's reason and parameters) and `manual_journal_revision` (every replaced draft version), so neither is lost and neither reaches `audit_event` |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
+| #370 | Proposed, not migrated: `gl_account.equity_designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
