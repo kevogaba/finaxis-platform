@@ -1009,7 +1009,9 @@ journal balances, so the signed sum over every account is zero:
 a year-end close moves them into retained earnings, and this platform has no year-end close — so the
 parenthetical is real money and a statement omitting it would be out by the tenant's profit to date.
 When a close is implemented, the arithmetic is unchanged: the figure simply becomes the earnings
-since the last close.
+since the last close. [ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md)
+(Proposed, #370) designs that close: closing a year's final period posts `CLOSING` journals into a
+designated retained-earnings account.
 
 **Open and closed periods are not consulted.** A statement of an `OPEN` period is a report of the
 ledger as it stands and changes when someone posts, which is what mid-period means. A statement of a
