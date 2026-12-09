@@ -7,6 +7,7 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapJobRequest
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
+import com.finaxis.platform.snapshot
 import org.awaitility.Awaitility.await
 import org.jobrunr.jobs.states.FailedState
 import org.jobrunr.scheduling.JobRequestScheduler
@@ -68,7 +69,7 @@ class BootstrapJobFailureLeakIntegrationTests(
             // for both before the capture is detached.
             await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofSeconds(1)).until {
                 storageProvider.getJobById(jobId).jobStates.any { it is FailedState } &&
-                    appender.list.any { it.formattedMessage.contains("processing failed") }
+                    appender.snapshot().any { it.formattedMessage.contains("processing failed") }
             }
             root.detachAppender(appender)
 
@@ -87,7 +88,7 @@ class BootstrapJobFailureLeakIntegrationTests(
                 assertFalse(it.contains(EMAIL))
                 assertFalse(it.contains("insert into"))
             }
-            val rendered = appender.list.map { render(it) }
+            val rendered = appender.snapshot().map { render(it) }
             assertTrue(rendered.any { it.contains("DATABASE_ERROR") }, "JobRunr logged the failure")
             rendered.forEach {
                 assertFalse(it.contains(EMAIL), it)

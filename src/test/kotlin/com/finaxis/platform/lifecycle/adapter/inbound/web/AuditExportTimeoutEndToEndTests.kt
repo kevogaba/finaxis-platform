@@ -15,6 +15,7 @@ import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.snapshot
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -137,7 +138,7 @@ class AuditExportTimeoutEndToEndTests
             assertEquals(1_000, row.first)
             assertTrue(interrupted.get(), "the timeout interrupts the stream thread")
             assertEquals("InterruptedException", row.second)
-            val events = appender.list.toList()
+            val events = appender.snapshot()
             assertTrue(events.none { it.formattedMessage.contains("Unexpected API exception") })
             assertTrue(events.any { it.formattedMessage.contains("aborting the transfer") })
         }

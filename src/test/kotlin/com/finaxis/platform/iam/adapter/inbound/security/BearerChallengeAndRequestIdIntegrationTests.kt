@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.snapshot
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
 import org.hamcrest.Matchers.startsWith
@@ -223,7 +224,7 @@ class BearerChallengeAndRequestIdIntegrationTests {
             assertFalse("forged" in response.contentAsString)
         }
         assertNotLogged(hostile)
-        assertFalse(appender.list.any { "forged" in it.formattedMessage })
+        assertFalse(appender.snapshot().any { "forged" in it.formattedMessage })
     }
 
     private fun ResultActionsDsl.generatedRequestId(hostile: String): String {
@@ -239,13 +240,13 @@ class BearerChallengeAndRequestIdIntegrationTests {
     }
 
     private fun assertNotLogged(hostile: String) {
-        val events = appender.list.toList()
+        val events = appender.snapshot()
         assertFalse(events.any { it.formattedMessage.contains(hostile) })
         assertFalse(events.any { event -> event.mdcPropertyMap.values.any { hostile in it } })
     }
 
     private fun accessLogEvents(): List<ILoggingEvent> =
-        appender.list.filter { it.loggerName == "com.finaxis.platform.http.access" }
+        appender.snapshot().filter { it.loggerName == "com.finaxis.platform.http.access" }
 
     private companion object {
         const val GOOD_ID = "client-request.ID_0042"
