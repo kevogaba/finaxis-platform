@@ -40,6 +40,7 @@ sentence.
 | `V43` | `gl_account_daily_balance_rebuild` and `manual_journal_revision`, both append-only to the application role — see [the issue #387 tables](#column-definitions-for-the-issue-387-tables) | #387 |
 | `V45` | `chk_gl_account_status` widened for `CANCELLED`; `uq_gl_account_organisation_code` rebuilt as a partial unique index excluding `CANCELLED`; the `accounting_draft.cancel` permission — see [stranded drafts](#a-stranded-draft-is-cancelled-by-an-administrator-390) | #390 |
 | `V46` | `fn_journal_entry_balanced` and the deferred constraint trigger `trg_journal_entry_balanced` on `journal_entry` — see [commit-time balance](#commit-time-balance-v46) | #361 |
+| `V47` | `fiscal_period_close_request`, its partial unique index and the application role's grants — see [the issue #379 table](#column-definitions-for-the-issue-379-table) | #379 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
 described in `CLAUDE.md`.
@@ -102,6 +103,7 @@ exist yet, and accounting holds no foreign key into them.
 | `gl_account` | Authoritative | Accounting | #36 |
 | `gl_account_transition_log` | Authoritative, append-only | Accounting | #36 |
 | `fiscal_period_transition_log` | Authoritative, append-only | Accounting | #36 |
+| `fiscal_period_close_request` | Authoritative, decision columns only updatable | Accounting | #379 |
 | `posting_request` | Authoritative | Accounting | #40 |
 | `journal_entry` | Authoritative, **no update, no delete** | Accounting | #40 |
 | `journal_line` | Authoritative, **no update, no delete, no late append** | Accounting | #40 |
@@ -351,7 +353,10 @@ that no single principal can, alone, produce a reporting state nobody else agree
 is **reversible**. The steps that are not are `LOCKED`, which nothing transitions out of, and
 `REOPEN`, which undoes a period that has already been reported. Both carry the different-actor rule
 and the no-exemption break-glass check; a close is single-actor, audited at `CRITICAL` with the
-actor's identity. The foundation's `INV-10` table now says exactly this, and the platform's own
+actor's identity. (#379 adds the second actor on close as a per-tenant switch, without a new code:
+a close request and its approval are told apart by identity, as reopen and lock are. See
+[the issue #379 table](#column-definitions-for-the-issue-379-table) and ADR 0048.)
+The foundation's `INV-10` table now says exactly this, and the platform's own
 `user.invite`/`user.approve` precedent puts maker-checker on the committing step rather than on
 every step leading to it.
 
@@ -1085,6 +1090,69 @@ with `ON CONFLICT DO NOTHING` on `uq_reference_sequence_organisation_code` so a 
 through the application is untouched. The engine still fails loudly, with
 `accounting.journal_sequence_missing`, if a tenant somehow has no `JOURNAL` row — a silent
 fallback to a different numbering path is exactly the failure the backfill exists to prevent.
+
+## Column definitions for the issue #379 table
+
+[ADR 0048](../adr/0048-period-close-request-and-approval.md) decides the shape. A period close
+becomes a request and an approval while the tenant stores `require_maker_checker_for_period_close
+= true`. The request is its own aggregate, not a period state: the period keeps `FUTURE`, `OPEN`,
+`CLOSED` and `LOCKED`, and posting into a period whose close is pending stays legal. `V47` creates
+the table. Nothing else changes: there is no new permission (every act needs `fiscal_period.close`)
+and no change to `accounting_fiscal_period`.
+
+### `fiscal_period_close_request`
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | The identifier conventions |
+| `organisation_id` | `UUID` | no | Owning tenant |
+| `fiscal_period_id` | `UUID` | no | The period to close, referenced tenant-safely |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED` or `WITHDRAWN`; only `PENDING` is not terminal |
+| `close_before_period_end` | `BOOLEAN` | no | The early-close override (#363), asked for by the requester and applied by the approval |
+| `request_reason` | `TEXT` | no | Why the period should close, 1-500 characters and not blank; becomes the close's `status_reason` on approval |
+| `requested_by` | `UUID` | no | The requester; never a system sentinel. No foreign key, like every accounting actor column (`created_by`, `resolved_by`, ...) |
+| `requested_at` | `TIMESTAMPTZ` | no | When the request was made |
+| `decided_by` | `UUID` | yes | Who approved, rejected or withdrew it; `NULL` while `PENDING` |
+| `decided_at` | `TIMESTAMPTZ` | yes | When; `NULL` while `PENDING` |
+| `decision_reason` | `TEXT` | yes | A rejection's reason (required), otherwise `NULL`; 1-500 characters when present |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | `created_by` and `updated_by` yes, the rest no | The convention columns |
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_fiscal_period_close_request_guid` | `UNIQUE (guid)` | Alternate key |
+| `uq_fiscal_period_close_request_organisation_id` | `UNIQUE (organisation_id, id)` | Composite key, for tenant-safe reads by id |
+| `fk_fiscal_period_close_request_period` | `FOREIGN KEY (organisation_id, fiscal_period_id)` → `accounting_fiscal_period (organisation_id, id)` | A request cannot name another tenant's period |
+| `chk_fiscal_period_close_request_status` | `CHECK (status IN (...))` | The four states |
+| `chk_fiscal_period_close_request_decision` | `CHECK ((status = 'PENDING') = (decided_by IS NULL AND decided_at IS NULL))` | A decision is recorded exactly when there is one |
+| `chk_fiscal_period_close_request_second_actor` | `CHECK (status NOT IN ('APPROVED', 'REJECTED') OR decided_by <> requested_by)` | The database's copy of the self-approval rule; the service refuses first, with a `DENIED` audit row |
+| `chk_fiscal_period_close_request_withdrawn_by_requester` | `CHECK (status <> 'WITHDRAWN' OR decided_by = requested_by)` | Only the requester withdraws |
+| `chk_fiscal_period_close_request_reason` | `CHECK (char_length(request_reason) BETWEEN 1 AND 500 AND btrim(request_reason) <> '')` | Bounded, non-blank free text |
+| `chk_fiscal_period_close_request_decision_reason` | `CHECK ((status = 'REJECTED') = (decision_reason IS NOT NULL) AND (decision_reason IS NULL OR char_length(decision_reason) BETWEEN 1 AND 500))` | A rejection says why; nothing else carries a decision reason |
+| `chk_fiscal_period_close_request_version` | `CHECK (row_version >= 0)` | Convention |
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_fiscal_period_close_request_pending` | `UNIQUE (organisation_id, fiscal_period_id) WHERE status = 'PENDING'` | At most one pending request per period. It is also the lookup the direct close and a new request make, both under the period lock |
+| `idx_fiscal_period_close_request_period` | `(organisation_id, fiscal_period_id, requested_at DESC)` | The foreign key, and the period's request history, newest first |
+
+**What the application role may do** (`V42`'s rule for a new table): `SELECT, INSERT`, and `UPDATE`
+on `status`, `decided_by`, `decided_at`, `decision_reason`, `updated_at`, `updated_by` and
+`row_version` only. That column-level grant is also what a `FOR UPDATE` read needs. There is no
+`DELETE`, and no `UPDATE` of the requester, the period, the request reason or the override. So a
+decided request cannot be re-attributed, and a pending one cannot be retargeted. The table joins
+`ApplicationRolePrivilegesTests`' map and `NarrowedTablePrivileges`, as `posting_request` did.
+
+**Locks** ([ADR 0048](../adr/0048-period-close-request-and-approval.md), decision 7). Every request
+act takes the period's lock first, as a close does. It then takes the request row `FOR UPDATE`, and
+reads the switch last, under `organisation FOR SHARE`. The approver-versus-requester comparison is
+made under the request lock, so a concurrent withdraw-and-re-request cannot change the requester
+between the check and the close.
+
+**What `V47` proves before it merges.** Its pre-conditions are that the table does not exist and
+that `accounting_fiscal_period` has its composite key. Its post-conditions are the table, the
+partial unique index and the grants, asserted in-file. A schema test proves each `CHECK` by
+violating it as the owner. `ApplicationRolePrivilegesTests` proves the grants by refusing an
+`UPDATE` of `requested_by` and a `DELETE` to the application role.
 
 ## Column definitions for the issue #40 tables
 
