@@ -57,7 +57,14 @@ window of entry numbers for the same reason as the header proof.
 
 Run them after anything that touches the journal outside the posting path: a restore, a bulk load,
 a repair script, a migration, and a deployment that ran with `session_replication_role = replica`.
-Scheduling them and alerting on a non-empty answer is #53's.
+
+**The header proof is also scheduled** (#361): the nightly
+[`accounting-proof-sweep`](accounting-proof-sweep.md) runs the same query, clause for clause, over
+each tenant's last `window-days` of posting dates and counts what it finds
+(`journalOrganisationsUnsound`, `unsoundJournals`), which is what #53 alerts on.
+`JournalIntegrityProofIntegrationTests` requires the scheduled query and this file to list the same
+rows. The numbering proofs and the posting-rule window proof are not scheduled yet; alerting on them
+is #53's.
 
 ## Reading a row
 

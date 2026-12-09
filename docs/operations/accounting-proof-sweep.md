@@ -26,6 +26,24 @@ proves each in its own `REPEATABLE READ` transaction:
    run uses, recorded as the system (`created_by` is the system actor). A class with no provider
    (no product module yet) is counted `noProvider`.
 
+Then, in the same run, **the journal proof** (#361), per tenant rather than per control account, so
+it runs whether or not a tenant has any control account:
+
+5. **Eligibility.** The tenant must have a business date (it has a window to prove); else it is
+   counted `journalOrganisationsNotEligible`. Postability is not asked: a suspended tenant's ledger
+   can still be wrong.
+6. **The header-versus-lines proof** over the journals *posted* in the last `window-days` ending on
+   the business date, in one read-only `REPEATABLE READ` transaction: the query
+   [`sql/journal-header-vs-lines.sql`](sql/journal-header-vs-lines.sql), clause for clause
+   (`JooqJournalIntegrityStore`; `JournalIntegrityProofIntegrationTests` runs both against the same
+   planted defects and requires the same rows). It lists a journal whose lines do not sum to its
+   header or do not balance (`INV-4`, which PostgreSQL does not refuse at commit), whose line count
+   differs from `line_count` (an empty header included), or one of whose lines disagrees with its
+   header on a copied column. A tenant with any such journal is counted
+   `journalOrganisationsUnsound`, its journals (at most 100 per tenant) in `unsoundJournals`, and a
+   `WARN` names the tenant, the window and up to ten entry numbers, never an amount. **Do not edit
+   the journal**: see [journal integrity proofs](journal-integrity-proofs.md#what-to-do-with-a-finding).
+
 A `BREAK` it records is resolved by a person holding `reconciliation.resolve`, as any other. Nothing
 here mutates a journal, resolves a break or advances a date.
 
@@ -44,10 +62,14 @@ infrastructure is added here):
 | `noProvider`, `notEligible` | informational |
 | `failed` | > 0: a proof threw (logged by exception class or error code, never its message) |
 | `projectionNotBuilt` | stays > 0 for a tenant beyond its first business days: its daily-balance projection is never built, so its projection proofs check nothing |
+| `journalOrganisations` | the run considered none while tenants with a fiscal calendar exist (the job is not running) |
+| `journalOrganisationsUnsound`, `unsoundJournals` | > 0: **critical**. A journal disagrees with its lines; nothing in the posting path writes one, so a writer bypassed it or a constraint was off |
+| `journalOrganisationsSound`, `journalOrganisationsNotEligible` | informational |
+| `journalProofsFailed` | > 0: a tenant's journal proof threw |
 
-The seven outcome counts add up to `controlAccounts`. `projectionNotBuilt` cuts across them (an
-account in it was still reconciled, or counted `noProvider`), and on its own does not make the line
-a `WARN`.
+The seven outcome counts add up to `controlAccounts`, and the four `journalOrganisations...` counts
+add up to `journalOrganisations`. `projectionNotBuilt` cuts across them (an account in it was still
+reconciled, or counted `noProvider`), and on its own does not make the line a `WARN`.
 
 ## Bounds and locks
 
@@ -58,6 +80,10 @@ a `WARN`.
   to push the account at a window's edge into the window already proven). An existing account
   reclassified as a control account, or a draft's classification released, can still delay one
   account by one rotation. The date window is `window-days` (default 31, at most 366).
+- **Tenants.** The journal proof takes at most `max-organisations-per-run` tenants per run, in
+  `organisation_id` order (a UUIDv7, so creation order), rotating by UTC day in the same way. Each
+  tenant's proof is one range scan of `idx_journal_entry_posting_date` over `window-days`, and each
+  journal's lines are read through `uq_journal_line_entry_number`.
 - **No locks.** Every read is a snapshot read, and the one write is an evidence row. The sweep takes
   no advisory lock, no `business_date` lock and no row lock, so a posting in flight is never waited
   for and never waits (`ControlAccountProofSweepIntegrationTests` commits a posting from another
@@ -75,6 +101,7 @@ a `WARN`.
 | `finaxis.accounting.proof-sweep.schedule` | `0 15 3 * * *` | Cron, UTC; daily |
 | `finaxis.accounting.proof-sweep.window-days` | `31` | Days of the projection each run proves (1-366) |
 | `finaxis.accounting.proof-sweep.max-control-accounts-per-run` | `1000` | Accounts per run |
+| `finaxis.accounting.proof-sweep.max-organisations-per-run` | `1000` | Tenants whose journals one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS`) |
 | `finaxis.accounting.reconciliation-tolerance` | `0` | See below |
 
 On by default, unlike the retention job and the scheduled advance: it deletes nothing and moves no
@@ -122,5 +149,13 @@ the tolerance in `tolerance` and its source and the checkpoint it leaned on in
   business date and committed after that day's build; the next build's trailing re-scan repairs it
   (until then an as-of balance still counts it, because the reader's guard starts where the
   re-scan does).
+- **A journal posted before the window.** A backdated posting into an older open period, or a
+  defect written by hand into an old date, is outside the journal proof's window. A period close
+  refuses a period whose debits and credits differ (`PERIOD_TRIAL_BALANCE_UNBALANCED`), so it is
+  still caught before the period freezes, at month end rather than overnight; the operator query
+  covers any range by hand.
+- **A journal completed after it committed short** (`V13`'s limit (a)): once complete it is
+  indistinguishable from a sound one, so only a run that falls inside the window in which it was
+  short reports it.
 - **A break signed off with no proving run.** `resolve` still needs only a different actor and a
   reason; requiring a later `MATCHED` run first is #54's.

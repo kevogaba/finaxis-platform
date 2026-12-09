@@ -3,6 +3,9 @@ package com.finaxis.platform.architecture
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountReconciliationService
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountScheduledProof
+import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityProofSweep
+import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityScheduledProof
+import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
 import com.tngtech.archunit.core.domain.JavaClass
@@ -19,6 +22,9 @@ import kotlin.test.assertEquals
  * the platform's own sweep chose which control accounts to prove. A caller that is not the sweep
  * would be a way to run a proof, and record evidence, with no `reconciliation.run` check at all, so
  * the build refuses one - as it refuses a second caller of `BusinessDateService.advanceAsSystem`.
+ *
+ * The journal half's store (#361) is permission-free for the same reason and reads any tenant's
+ * journals, so only the journal sweep's two classes may use it.
  */
 class ScheduledProofRuleTests {
     private val production: JavaClasses = ProductionClasses.all
@@ -44,6 +50,45 @@ class ScheduledProofRuleTests {
                     "proof, which reads which control accounts to prove from the chart, may " +
                     "call them",
             ).check(production)
+    }
+
+    @Test
+    fun `only the journal sweep reads the permission-free journal integrity store`() {
+        val allowed =
+            setOf(
+                JournalIntegrityScheduledProof::class.java,
+                JournalIntegrityProofSweep::class.java,
+            )
+        noClasses()
+            .that(
+                object : DescribedPredicate<JavaClass>("are not the journal sweep") {
+                    override fun test(input: JavaClass): Boolean =
+                        allowed.none { input.isEquivalentTo(it) } &&
+                            !input.isAssignableTo(JournalIntegrityStore::class.java)
+                },
+            ).should()
+            .accessTargetWhere(
+                object : DescribedPredicate<JavaAccess<*>>("the journal integrity store") {
+                    override fun test(input: JavaAccess<*>): Boolean =
+                        input.targetOwner.isAssignableTo(JournalIntegrityStore::class.java)
+                },
+            ).because(
+                "the journal integrity store asks no actor permission and reads any tenant: " +
+                    "only the scheduled journal proof may use it",
+            ).check(production)
+    }
+
+    @Test
+    fun `the journal rule sees the calls it allows`() {
+        val calls =
+            production
+                .get(JournalIntegrityScheduledProof::class.java)
+                .accessesFromSelf
+                .filter { it.targetOwner.isAssignableTo(JournalIntegrityStore::class.java) }
+                .map { it.target.name }
+                .toSet()
+
+        assertEquals(setOf("headerVersusLines"), calls)
     }
 
     @Test
