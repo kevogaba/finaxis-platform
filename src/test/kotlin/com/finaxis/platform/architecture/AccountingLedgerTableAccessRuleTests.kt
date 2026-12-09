@@ -238,7 +238,11 @@ class AccountingLedgerTableAccessRuleTests {
                 "table or through a record; they post through PostingService"
 
         val ACCOUNTING_MIGRATION = Regex("""V\d+__accounting_.*\.sql""")
-        val CREATE_TABLE = Regex("""(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_0-9]+)""")
+
+        // An optional `public.` qualifier: new SQL qualifies every application table (#405), and
+        // without it the scan reads the schema name as the table.
+        val CREATE_TABLE =
+            Regex("""(?i)create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?([a-z_0-9]+)""")
 
         /**
          * Generated jOOQ table types reserved for the accounting schema. jOOQ emits every table
@@ -275,6 +279,8 @@ class AccountingLedgerTableAccessRuleTests {
                 // Issue #387's operator evidence: rebuild reasons and replaced draft versions.
                 "GlAccountDailyBalanceRebuild",
                 "ManualJournalRevision",
+                // Issue #379's fiscal-period close request.
+                "FiscalPeriodCloseRequest",
             )
     }
 }

@@ -117,7 +117,7 @@ class ApplicationRolePrivilegesTests(
     }
 
     @Test
-    fun `column-level update grants exist on the two tables that need them and nowhere else`() {
+    fun `column-level update grants exist on the tables that need them and nowhere else`() {
         // has_column_privilege also answers true for a table-level UPDATE, so the catalogue's own
         // column ACLs are read directly: any other table with one is a grant the table map above
         // cannot see, gl_account's included, whose table-level UPDATE hides a column grant.
@@ -133,7 +133,11 @@ class ApplicationRolePrivilegesTests(
                 .toSet()
 
         assertEquals(
-            setOf("posting_request", "control_account_reconciliation_run"),
+            setOf(
+                "posting_request",
+                "control_account_reconciliation_run",
+                "fiscal_period_close_request",
+            ),
             withColumnAcl,
         )
     }
@@ -159,7 +163,7 @@ class ApplicationRolePrivilegesTests(
     }
 
     @Test
-    fun `posting_request and the reconciliation run are updatable on their state columns only`() {
+    fun `the column-grant tables are updatable on their state columns only`() {
         COLUMN_UPDATES.forEach { (table, expected) ->
             val updatable =
                 dsl

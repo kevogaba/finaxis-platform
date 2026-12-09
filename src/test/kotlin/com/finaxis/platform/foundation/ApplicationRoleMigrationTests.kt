@@ -172,7 +172,7 @@ class ApplicationRoleMigrationTests {
         const val SUFFIX_LENGTH = 12
         const val RUNTIME = "platform_runtime"
 
-        /** The highest migration; a later one raises it (V46, #361, follows V45, #390). */
-        const val LATEST_VERSION = "46"
+        /** The highest migration; a later one raises it (V47, #379, follows V46, #361). */
+        const val LATEST_VERSION = "47"
     }
 }

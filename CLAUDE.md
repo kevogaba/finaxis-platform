@@ -647,6 +647,23 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   a defect a proof must report is committed as the owner with
   `JournalSchemaFixture.plantBypassingTriggers` (every trigger skipped). Such plants are committed
   into the context's shared database, so a ledger-wide assertion is narrowed to the test's tenant.
+- `V47__accounting_fiscal_period_close_request.sql` — **one table, no data, no trigger** (#379,
+  ADR 0048): `fiscal_period_close_request`, a request to close one period that a second person
+  approves or rejects and only its requester withdraws (`PENDING`, `APPROVED`, `REJECTED`,
+  `WITHDRAWN`). Its CHECKs carry the rules the service enforces first: a decision is recorded whole
+  (`decided_by` and `decided_at`) exactly when the request is no longer `PENDING`, the requester
+  never approves or rejects, a withdrawal is the requester's, a rejection and only a rejection has
+  a reason, and both reasons are 1-500 characters with one that is not whitespace. The partial
+  unique index `uq_fiscal_period_close_request_pending` allows one `PENDING` request per period, and
+  `fk_fiscal_period_close_request_period` pins the period to the request's tenant. The actor
+  columns have no foreign key (an actor's record outlives them, as `audit_event`'s does). **The
+  application role holds `SELECT, INSERT` and a column-level `UPDATE` on the decision columns
+  only** (`status`, `decided_by`, `decided_at`, `decision_reason`, `updated_at`, `updated_by`,
+  `row_version`), granted after a `REVOKE ALL` and listed in `NarrowedTablePrivileges`, so who
+  asked, for which period and why cannot be rewritten. `JooqFiscalPeriodCloseRequestStore` writes
+  it; **nothing calls the store yet**, and a period close stays single-actor until the service half
+  of #379 lands. Asserts its pre- and post-conditions in-file; `CREATE TABLE` without `IF NOT
+  EXISTS`, on purpose (`V43`'s precedent).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -701,6 +718,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `platform_runtime` (no schema change). `V45` is the stranded-draft cancellation (the
 `accounting_draft.cancel` permission, the `CANCELLED` GL account status and the partial code index).
 `V46` is the commit-time journal balance check (one deferred constraint trigger).
+`V47` is the fiscal-period close request (one table, its store not yet called).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

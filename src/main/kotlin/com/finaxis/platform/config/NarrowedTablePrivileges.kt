@@ -2,7 +2,8 @@ package com.finaxis.platform.config
 
 /**
  * The tables in schema `public` on which the migrations leave the application role less than full
- * DML (`V42`, and `V43` for its two append-only tables), and what it keeps on each: the one list
+ * DML (`V42`, `V43` for its two append-only tables, `V47` for the close request), and what it
+ * keeps on each: the one list
  * [DatabaseApplicationRoleCheck] refuses a wider privilege against at startup (#391) and
  * `ApplicationRolePrivilegesTests` pins against the migrated database, so the two cannot drift.
  *
@@ -57,6 +58,21 @@ object NarrowedTablePrivileges {
             // V43 (#387): operator evidence and replaced draft versions, never rewritten.
             "gl_account_daily_balance_rebuild" to appendOnly,
             "manual_journal_revision" to appendOnly,
+            // V47 (#379): a close request's decision columns only; its requester, period and
+            // reason are never rewritten.
+            "fiscal_period_close_request" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),
