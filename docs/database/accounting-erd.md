@@ -1123,11 +1123,11 @@ and no change to `accounting_fiscal_period`.
 | `uq_fiscal_period_close_request_organisation_id` | `UNIQUE (organisation_id, id)` | Composite key, for tenant-safe reads by id |
 | `fk_fiscal_period_close_request_period` | `FOREIGN KEY (organisation_id, fiscal_period_id)` → `accounting_fiscal_period (organisation_id, id)` | A request cannot name another tenant's period |
 | `chk_fiscal_period_close_request_status` | `CHECK (status IN (...))` | The four states |
-| `chk_fiscal_period_close_request_decision` | `CHECK ((status = 'PENDING') = (decided_by IS NULL AND decided_at IS NULL))` | A decision is recorded exactly when there is one |
+| `chk_fiscal_period_close_request_decision` | `CHECK ((status = 'PENDING' AND decided_by IS NULL AND decided_at IS NULL) OR (status <> 'PENDING' AND decided_by IS NOT NULL AND decided_at IS NOT NULL))` | A decision is recorded exactly when there is one, never half of one |
 | `chk_fiscal_period_close_request_second_actor` | `CHECK (status NOT IN ('APPROVED', 'REJECTED') OR decided_by <> requested_by)` | The database's copy of the self-approval rule; the service refuses first, with a `DENIED` audit row |
 | `chk_fiscal_period_close_request_withdrawn_by_requester` | `CHECK (status <> 'WITHDRAWN' OR decided_by = requested_by)` | Only the requester withdraws |
-| `chk_fiscal_period_close_request_reason` | `CHECK (char_length(request_reason) BETWEEN 1 AND 500 AND btrim(request_reason) <> '')` | Bounded, non-blank free text |
-| `chk_fiscal_period_close_request_decision_reason` | `CHECK ((status = 'REJECTED') = (decision_reason IS NOT NULL) AND (decision_reason IS NULL OR char_length(decision_reason) BETWEEN 1 AND 500))` | A rejection says why; nothing else carries a decision reason |
+| `chk_fiscal_period_close_request_reason` | `CHECK (char_length(request_reason) BETWEEN 1 AND 500 AND request_reason ~ '[^[:space:]]')` | Bounded free text with at least one non-whitespace character (`btrim` would let a tab or a newline through) |
+| `chk_fiscal_period_close_request_decision_reason` | `CHECK ((status = 'REJECTED') = (decision_reason IS NOT NULL) AND (decision_reason IS NULL OR (char_length(decision_reason) BETWEEN 1 AND 500 AND decision_reason ~ '[^[:space:]]')))` | A rejection says why; nothing else carries a decision reason |
 | `chk_fiscal_period_close_request_version` | `CHECK (row_version >= 0)` | Convention |
 
 | Index | Definition | Justifying query |
@@ -1150,9 +1150,15 @@ between the check and the close.
 
 **What `V47` proves before it merges.** Its pre-conditions are that the table does not exist and
 that `accounting_fiscal_period` has its composite key. Its post-conditions are the table, the
-partial unique index and the grants, asserted in-file. A schema test proves each `CHECK` by
-violating it as the owner. `ApplicationRolePrivilegesTests` proves the grants by refusing an
-`UPDATE` of `requested_by` and a `DELETE` to the application role.
+partial unique index and the grants, asserted in-file.
+`FiscalPeriodCloseRequestSchemaIntegrationTests` violates each `CHECK`, the partial unique index and
+the period foreign key by name, through the application role (which may insert every column, so each
+refusal is the constraint's), and proves the application role refused an `UPDATE` of `requested_by`,
+`organisation_id`, `fiscal_period_id` or `request_reason` and any `DELETE`.
+`ApplicationRolePrivilegesTests` pins the column grant against `NarrowedTablePrivileges`, which
+`DatabaseApplicationRoleCheck` also reads, and `JooqFiscalPeriodCloseRequestStoreIntegrationTests`
+proves the store: the round trip, the decision a stale read cannot win, the newest-first page and
+the tenant predicate on every read.
 
 ## Column definitions for the issue #40 tables
 

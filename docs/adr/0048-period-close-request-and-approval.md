@@ -2,13 +2,14 @@
 
 ## Status
 
-Accepted. **Not yet implemented.** The #379 stack implements it in two more pull requests:
+Accepted. **Partly implemented.** The #379 stack implements it in two pull requests:
 
-1. `V47` adds the `fiscal_period_close_request` table and its store.
+1. `V47` adds the `fiscal_period_close_request` table and its store (done; nothing calls the
+   store yet).
 2. The service, the setting and the tests follow.
 
-Until both land, a period close stays single-actor, as `docs/security/accounting-authorization.md`
-records.
+Until the second lands, a period close stays single-actor, as
+`docs/security/accounting-authorization.md` records.
 
 Date: 2026-12-09
 
