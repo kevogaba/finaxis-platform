@@ -329,6 +329,14 @@ The per-tenant switch that would make a close itself a request/approve pair (ADR
 schema and catalogue change out of proportion to this issue. What close lacks today is therefore a
 second person *before* posting stops; it has the reason, the person, the audit and the reopen.
 
+**Designed, not yet implemented (#379):**
+[ADR 0048](../adr/0048-period-close-request-and-approval.md) adds that second person as a
+per-tenant switch, `require_maker_checker_for_period_close`, off unless the tenant stores `true`.
+While it is on, a close is a `fiscal_period_close_request` that a different person approves; the
+approval runs the close under the period lock. Every act uses `fiscal_period.close`, told apart by
+identity: the approver and the rejecter are never the requester, and only the requester withdraws.
+This paragraph's deferral stands until the #379 stack lands.
+
 **Reversal stays single-request** (a deliberate deviation from #43's request/approve wording): the
 reverser is a second person against both the poster and, for a manual journal, its maker, which
 closes the one-actor path PST-15 found. A `journal.reverse_request` pair needs a catalogue code and
