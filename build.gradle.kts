@@ -782,6 +782,39 @@ tasks.named<BootBuildImage>("bootBuildImage") {
 
 tasks.test {
     finalizedBy(tasks.jacocoTestReport)
+    // The posting-throughput harness (#119) is slow by construction and measures rather than
+    // verifies, so neither `test` nor `check` nor `qualityGate` runs it: `postingBenchmark` does.
+    useJUnitPlatform { excludeTags("benchmark") }
+}
+
+// `./gradlew postingBenchmark` runs only the `benchmark`-tagged classes, in one JVM, with JaCoCo's
+// agent off so instrumentation is not part of what is measured, and writes
+// build/benchmark-results/posting-throughput.json. Every `-Pbenchmark.<key>=<value>` reaches the
+// test JVM as the system property `benchmark.<key>`; the keys are in
+// docs/development/posting-benchmark.md.
+val postingBenchmark by tasks.registering(Test::class) {
+    description = "Runs the posting-throughput harness and writes build/benchmark-results."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("benchmark") }
+    maxParallelForks = 1
+    outputs.upToDateWhen { false }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    testLogging { showStandardStreams = true }
+    systemProperty(
+        "benchmark.output",
+        layout.buildDirectory
+            .file("benchmark-results/posting-throughput.json")
+            .get()
+            .asFile.absolutePath,
+    )
+    providers.gradlePropertiesPrefixedBy("benchmark.").get().forEach { (key, value) ->
+        systemProperty(key, value)
+    }
 }
 
 // CI spreads the suite over several runners: `-PtestShard=i/n` runs only the i-th of n disjoint

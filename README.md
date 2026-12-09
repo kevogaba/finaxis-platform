@@ -257,6 +257,7 @@ the top of the stack. Merge bottom-up, rebasing the remainder after each merge.
 | Development | [Project context](docs/development/common-project-context.md) |
 | Development | [Local development](docs/development/local-development.md) |
 | Development | [Static analysis](docs/development/static-analysis.md) |
+| Development | [Posting benchmark](docs/development/posting-benchmark.md) |
 
 ## Decision records
 
