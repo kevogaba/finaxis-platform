@@ -69,6 +69,9 @@ object AccountingAuditCommands {
      */
     const val CHANGED_FIELDS = "changedFields"
 
+    /** The id of a fiscal-period close request (a UUID; #379). */
+    const val CLOSE_REQUEST_ID = "closeRequestId"
+
     /** The date a posting-rule version takes effect (an ISO date). */
     const val EFFECTIVE_FROM = "effectiveFrom"
 
@@ -148,6 +151,12 @@ object AccountingAuditCommands {
      */
     const val REFUSAL_CODE = "refusalCode"
 
+    /**
+     * The user id of the person who asked for a fiscal period's close (a UUID; #379), on the rows
+     * a second person's decision writes, so the row shows the two people without a join.
+     */
+    const val REQUESTED_BY = "requestedBy"
+
     /** The system-generated reference of the journal a reversal produced. */
     const val REVERSAL_ENTRY_NUMBER = "reversalEntryNumber"
 
@@ -196,6 +205,7 @@ object AccountingAuditCommands {
             BUILT_FOR_BUSINESS_DATE to FactShape.ISO_DATE,
             BUSINESS_DATE to FactShape.ISO_DATE,
             CHANGED_FIELDS to FactShape.ENUMERATION_NAMES,
+            CLOSE_REQUEST_ID to FactShape.UUID,
             EFFECTIVE_FROM to FactShape.ISO_DATE,
             END_DATE to FactShape.ISO_DATE,
             ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
@@ -217,6 +227,7 @@ object AccountingAuditCommands {
             POSTING_RULE_ID to FactShape.UUID,
             REASON_LENGTH to FactShape.LENGTH,
             REFUSAL_CODE to FactShape.CODE,
+            REQUESTED_BY to FactShape.UUID,
             REVERSAL_ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
             REVERSAL_JOURNAL_ENTRY_ID to FactShape.UUID,
             SERIES_REBUILT to FactShape.COUNT,

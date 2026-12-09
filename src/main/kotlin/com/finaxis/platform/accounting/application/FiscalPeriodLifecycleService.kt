@@ -1,8 +1,8 @@
 package com.finaxis.platform.accounting.application
 
+import com.finaxis.platform.accounting.AccountingCloseControls
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
-import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodAggregate
@@ -17,13 +17,11 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
-import com.finaxis.platform.common.persistence.TransactionLockBound
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionException
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
-import org.springframework.dao.CannotAcquireLockException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -49,11 +47,12 @@ class FiscalPeriodLifecycleService(
     private val makers: FiscalPeriodMakerResolver,
     private val permissions: AccountingPermissionGuard,
     private val transitions: TransitionExecutor,
-    private val lockTimeout: TransactionLockBound,
+    private val closeLockBound: FiscalPeriodCloseLockBound,
     private val auditService: AuditService,
-    private val properties: AccountingProperties,
     private val closeReadiness: FiscalPeriodCloseReadinessPolicy,
     private val controls: AccountingControls,
+    private val closeRequests: FiscalPeriodCloseRequestStore,
+    private val closeControls: AccountingCloseControls,
 ) {
     /** Opens a provisioned period for posting. */
     @Transactional
@@ -85,9 +84,13 @@ class FiscalPeriodLifecycleService(
      * permission check authorises before consulting any grant) may not close one; each refusal is
      * audited `DENIED`. Close has **no second actor**: it is reversible by a reopen, which is the
      * two-actor control (the reopener is never the closer), and the irreversible step after it,
-     * [lock], needs its own break-glass code and a second actor. A per-tenant switch that makes
-     * close itself a request/approve pair is deferred (see
-     * `docs/security/accounting-authorization.md`).
+     * [lock], needs its own break-glass code and a second actor.
+     *
+     * **A tenant may make close a request and an approval** (#379, ADR 0048): while its switch is
+     * on, this direct close is refused with `accounting.fiscal_period_close_requires_approval`,
+     * and whatever the switch, a period with a pending close request is closed only by deciding
+     * that request (`accounting.fiscal_period_close_request_pending`). Both are read under the
+     * period's lock, the switch last, so a direct close and an approval never both close a period.
      */
     @Transactional
     fun close(command: FiscalPeriodStateChangeCommand): FiscalPeriodSnapshot {
@@ -100,20 +103,61 @@ class FiscalPeriodLifecycleService(
         val attempt = attempt(command, FiscalPeriodTransition.CLOSE)
         controls.requireAccountableActor(attempt)
         controls.requireReason(attempt, command.reason, ::reasonRequired)
-        lockTimeout.applyToCurrentTransaction(properties.fiscalPeriodCloseLockTimeout)
-        return try {
-            apply(command, FiscalPeriodTransition.CLOSE, ::establishReadinessToClose)
-        } catch (ex: CannotAcquireLockException) {
-            // CannotAcquireLockException, not QueryTimeoutException. PostgreSQL raises SQLSTATE
-            // 55P03 when `lock_timeout` expires, and Spring's PostgreSQL error codes list 55P03
-            // under `cannotAcquireLockCodes` - QueryTimeoutException is a *sibling* under
-            // TransientDataAccessException, never a supertype, so an earlier revision's catch was
-            // dead code and PERIOD_LOCK_TIMEOUT was a published code nothing could raise.
-            throw ConflictException(
-                code = PostingErrorCodes.PERIOD_LOCK_TIMEOUT,
-                safeDetail = "The fiscal period is busy with in-flight postings; retry shortly.",
-                cause = ex,
+        return closeLockBound.run {
+            apply(command, FiscalPeriodTransition.CLOSE, ::establishDirectClose)
+        }
+    }
+
+    /**
+     * Approves a pending close request, which closes its period (#379, ADR 0048 decision 5).
+     *
+     * The approval **is** the close: the same `CLOSE` transition, readiness decided by the same
+     * [FiscalPeriodCloseReadinessPolicy] under the same lock, the same proof on the log row. The
+     * approver is the transition's actor; the request's reason is the close's, and its
+     * `close_before_period_end` the close's override. The log row and the audit row add the
+     * request's id and its requester. Authorised by `fiscal_period.close`, as the direct close is;
+     * the two halves are told apart by identity, so the requester never approves
+     * (`accounting.fiscal_period_close_self_approval`, audited `DENIED`), decided against the
+     * requester as read under the request's lock, which is taken under the period's.
+     *
+     * Approval needs a second person whatever the tenant's switch says: the switch decides whether
+     * the direct path exists, not what a request means. A refusal by the readiness policy rolls the
+     * approval back and leaves the request pending.
+     */
+    @Transactional
+    fun approveCloseRequest(command: FiscalPeriodCloseDecisionCommand): FiscalPeriodSnapshot {
+        controls.reconcile(command.actorId, command.organisationId)
+        permissions.requireTenantPermission(
+            command.actorId,
+            command.organisationId,
+            AccountingPermissions.FISCAL_PERIOD_CLOSE,
+        )
+        val key =
+            closeRequests.findById(command.organisationId, command.requestId)?.period
+                ?: throw FiscalPeriodCloseRequests.notFound()
+        val attempt =
+            attempt(
+                FiscalPeriodStateChangeCommand(key, command.actorId),
+                FiscalPeriodTransition.CLOSE,
             )
+        controls.requireAccountableActor(attempt)
+        return closeLockBound.run {
+            // The period first, then the request (ADR 0048 decision 7). `apply` takes the period's
+            // lock again, which this transaction already holds; the request is read under it.
+            guard.beginStateChange(key)
+            val request = FiscalPeriodCloseRequests.lockPending(closeRequests, command)
+            controls.requireNotMaker(attempt, listOf(request.requestedBy)) {
+                FiscalPeriodCloseRequests.selfApproval()
+            }
+            apply(
+                FiscalPeriodStateChangeCommand(
+                    key = key,
+                    actorId = command.actorId,
+                    reason = request.requestReason,
+                    closeBeforePeriodEnd = request.closeBeforePeriodEnd,
+                ),
+                FiscalPeriodTransition.CLOSE,
+            ) { close, locked -> establishApprovedClose(close, locked, request) }
         }
     }
 
@@ -277,6 +321,58 @@ class FiscalPeriodLifecycleService(
                 mapOf(
                     AccountingAuditCommands.PERIOD_END_OVERRIDDEN to evidence.periodEndOverridden,
                 ),
+        )
+    }
+
+    /**
+     * The direct close's checks under the lock: no pending request, then the tenant's switch, then
+     * readiness. The switch is read last because reading it takes the organisation row, and the
+     * period's lock must come first (ADR 0048 decision 7).
+     */
+    private fun establishDirectClose(
+        command: FiscalPeriodStateChangeCommand,
+        locked: FiscalPeriodSnapshot,
+    ): Established {
+        if (closeRequests.findPending(command.key) != null) {
+            throw FiscalPeriodCloseRequests.pending()
+        }
+        if (closeControls.periodCloseRequiresSecondActor(command.key.organisationId)) {
+            throw ConflictException(
+                code = PostingErrorCodes.PERIOD_CLOSE_REQUIRES_APPROVAL,
+                safeDetail =
+                    "This organisation closes a fiscal period only by approving a close request.",
+            )
+        }
+        return establishReadinessToClose(command, locked)
+    }
+
+    /**
+     * The approval's checks under the lock: readiness, then the request's decision, written in the
+     * same transaction as the close so the two commit or roll back together. The log row and the
+     * audit row name the request and its requester.
+     */
+    private fun establishApprovedClose(
+        command: FiscalPeriodStateChangeCommand,
+        locked: FiscalPeriodSnapshot,
+        request: FiscalPeriodCloseRequestSnapshot,
+    ): Established {
+        val readiness = establishReadinessToClose(command, locked)
+        closeRequests.decide(
+            request,
+            FiscalPeriodCloseRequestDecision(
+                FiscalPeriodCloseRequestStatus.APPROVED,
+                command.actorId,
+                null,
+            ),
+        ) ?: throw FiscalPeriodCloseRequests.notPending()
+        val facts =
+            mapOf(
+                AccountingAuditCommands.CLOSE_REQUEST_ID to request.id.toString(),
+                AccountingAuditCommands.REQUESTED_BY to request.requestedBy.toString(),
+            )
+        return Established(
+            metadata = readiness.metadata + facts,
+            auditFacts = readiness.auditFacts + facts,
         )
     }
 
@@ -455,4 +551,16 @@ data class FiscalPeriodStateChangeCommand(
     val actorId: UUID,
     val reason: String? = null,
     val closeBeforePeriodEnd: Boolean = false,
+)
+
+/**
+ * A decision on one fiscal-period close request (#379): an approval, a rejection or a withdrawal.
+ * The request names its period, so the command names only the request. [reason] is read by a
+ * rejection only, which requires one.
+ */
+data class FiscalPeriodCloseDecisionCommand(
+    val organisationId: UUID,
+    val requestId: UUID,
+    val actorId: UUID,
+    val reason: String? = null,
 )

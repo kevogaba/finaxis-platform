@@ -2,14 +2,10 @@
 
 ## Status
 
-Accepted. **Partly implemented.** The #379 stack implements it in two pull requests:
-
-1. `V47` adds the `fiscal_period_close_request` table and its store (done; nothing calls the
-   store yet).
-2. The service, the setting and the tests follow.
-
-Until the second lands, a period close stays single-actor, as
-`docs/security/accounting-authorization.md` records.
+Accepted and implemented: `V47` adds the `fiscal_period_close_request` table and its store, and
+`FiscalPeriodCloseRequestService` with `FiscalPeriodLifecycleService.approveCloseRequest` the acts,
+behind the tenant setting below. One refinement from implementation is recorded under decision 5:
+the approval does not read the switch.
 
 Date: 2026-12-09
 
@@ -106,7 +102,7 @@ Two constraints shape the design:
    | Act | Reason | Takes, in this order | Refused when |
    | --- | --- | --- | --- |
    | Request | required, 1-500 characters | the period lock (bounded by the close lock timeout) | the period is not `OPEN`; a request is already `PENDING` (409 `accounting.fiscal_period_close_request_pending`) |
-   | Approve | none of its own (the close's reason is the request's) | the period lock, then the request `FOR UPDATE`, then the switch | the request is not `PENDING`; the approver is the requester; the policy refuses |
+   | Approve | none of its own (the close's reason is the request's) | the period lock, then the request `FOR UPDATE` | the request is not `PENDING`; the approver is the requester; the policy refuses |
    | Reject | required | the period lock, then the request `FOR UPDATE` | the request is not `PENDING`; the rejecter is the requester |
    | Withdraw | none | the period lock, then the request `FOR UPDATE` | the request is not `PENDING`; the actor is not the requester |
 
@@ -116,6 +112,9 @@ Two constraints shape the design:
      policy, the same transition-log row and the same `closeProof`. The approver is the
      transition's actor. The request's reason becomes the close's `status_reason`. The log row's
      metadata adds `closeRequestId` and `requestedBy`.
+   - The approval does **not** read the switch (an earlier draft of this table said it did).
+     Approval needs a second person whatever the switch says (decision 6), so the value could
+     change nothing, and not reading it keeps the organisation row out of the approval's locks.
    - Readiness is **not** decided at request time. A request is a statement of intent; the books
      are proven ready by the act that closes them, under the lock, or not at all.
 
@@ -132,7 +131,8 @@ Two constraints shape the design:
      switch decides whether the direct path exists, not what a request means.
 
 7. **Locks are taken in one order.** The order is period (`FOR UPDATE`, as today), then request
-   (`FOR UPDATE`), then organisation (`FOR SHARE`, only to read the switch).
+   (`FOR UPDATE`), then organisation (`FOR SHARE`, only to read the switch, and only by the direct
+   close). The readiness policy's `FOR SHARE` on the previous period comes after all of them.
    - The setting writer takes only the organisation row, and no request path takes a period lock
      while holding the organisation row, so the order cannot cycle.
    - The maker lookup (the request's `requested_by`) is read under the request lock, which is

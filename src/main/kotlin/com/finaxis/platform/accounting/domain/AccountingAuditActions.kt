@@ -42,6 +42,18 @@ object AccountingAuditActions {
     const val FISCAL_PERIOD_LOCK = "fiscal_period.lock"
 
     /**
+     * A person asked for a fiscal period to be closed, for a second person to approve (#379,
+     * ADR 0048). The approval writes [FISCAL_PERIOD_CLOSE], naming the request.
+     */
+    const val FISCAL_PERIOD_CLOSE_REQUEST = "fiscal_period.close_request"
+
+    /** A second person rejected a fiscal-period close request (#379). */
+    const val FISCAL_PERIOD_CLOSE_REQUEST_REJECT = "fiscal_period.close_request_reject"
+
+    /** The person who asked for a fiscal period's close withdrew the request (#379). */
+    const val FISCAL_PERIOD_CLOSE_REQUEST_WITHDRAW = "fiscal_period.close_request_withdraw"
+
+    /**
      * An administrator cancelled a GL account `DRAFT` whose author can no longer act (#390),
      * freeing its code. `HIGH`: it overrides the author-only rule on a draft.
      */
@@ -184,6 +196,9 @@ object AccountingAuditActions {
             FISCAL_PERIOD_CLOSE,
             FISCAL_PERIOD_REOPEN,
             FISCAL_PERIOD_LOCK,
+            FISCAL_PERIOD_CLOSE_REQUEST,
+            FISCAL_PERIOD_CLOSE_REQUEST_REJECT,
+            FISCAL_PERIOD_CLOSE_REQUEST_WITHDRAW,
             JOURNAL_CREATE_MANUAL,
             JOURNAL_AMEND_MANUAL,
             JOURNAL_APPROVE,

@@ -466,6 +466,8 @@ internal class BootstrapProvisioningFake(
 
     override fun lockOrganisation(organisationId: UUID) = Unit
 
+    override fun lockOrganisationShared(organisationId: UUID) = Unit
+
     override fun saveSettings(
         organisationId: UUID,
         settings: List<StoredSetting>,

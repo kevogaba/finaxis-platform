@@ -8,7 +8,10 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The maker-checker policy: required unless a tenant stored the literal `false`. */
+/**
+ * The maker-checker policy: required unless a tenant stored the literal `false`, except the
+ * period-close switch, which is on only for a stored `true`.
+ */
 class MakerCheckerPolicyTests {
     private val settings = mock(OrganisationSettingsStore::class.java)
     private val policy = MakerCheckerPolicy(settings)
@@ -52,6 +55,22 @@ class MakerCheckerPolicyTests {
 
         assertEquals(true, policy.requiredForUserInvites(organisationId))
         assertEquals(true, policy.requiredForBranchCreation(organisationId))
+    }
+
+    @Test
+    fun `the period-close switch is the other way round, on only for a stored true`() {
+        // ADR 0048: it adds a control rather than relaxing one, so unset, the default and anything
+        // unrecognised leave the direct close in place.
+        val key = TenantSettingCatalog.MAKER_CHECKER_PERIOD_CLOSE_KEY
+        assertEquals("false", TenantSettingCatalog.require(key).defaultValue)
+        assertEquals(false, policy.requiredForPeriodClose(organisationId))
+        listOf("false", "no", "TRUE ", "1").forEach { value ->
+            store(organisationId, key, value)
+            assertEquals(false, policy.requiredForPeriodClose(organisationId), value)
+        }
+        store(organisationId, key, "true")
+        assertEquals(true, policy.requiredForPeriodClose(organisationId))
+        assertEquals(true, key in TenantSettingCatalog.makerCheckerKeys, "audited HIGH, locked")
     }
 
     @Test

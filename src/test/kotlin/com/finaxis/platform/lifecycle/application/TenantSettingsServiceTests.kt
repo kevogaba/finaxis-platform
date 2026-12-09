@@ -546,6 +546,8 @@ private class FakeLifecycleStoreForSettings : OrganisationLifecycleProvisioningS
 
     val locked = mutableListOf<UUID>()
 
+    override fun lockOrganisationShared(organisationId: UUID) = Unit
+
     override fun lockOrganisation(organisationId: UUID) {
         locked += organisationId
     }

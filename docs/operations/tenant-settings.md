@@ -26,6 +26,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `base_currency` | `CURRENCY` | no | no | read-only mirror (see below) |
 | `require_maker_checker_for_user_invites` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_branch_creation` | `BOOLEAN` | no | no | `true` |
+| `require_maker_checker_for_period_close` | `BOOLEAN` | no | no | `false` |
 | `business_date_auto_advance_enabled` | `BOOLEAN` | no | no | `false` |
 | `audit_retention_days` | `INT` | no | yes | none |
 
@@ -44,6 +45,25 @@ value keep it on, so the default is `true` and no existing tenant changes behavi
   is `HIGH` with `selfApproved = true`, a branch approval adds one `branch.self_approve` row
   (`HIGH`); changing either setting is itself a `HIGH` `settings.update` row. Find them with
   `severity=HIGH` or by those action names.
+
+`require_maker_checker_for_period_close` is the third switch, and **the opposite polarity**
+([ADR 0048](../adr/0048-period-close-request-and-approval.md), #379): it adds a control rather than
+relaxing one, so it is on only while the tenant stores the literal `true`, and unset or any other
+value leave it off.
+
+- **On, a fiscal period closes only by approving a close request.** The direct close is refused
+  with 409 `accounting.fiscal_period_close_requires_approval`; a person asks for the close
+  (`FiscalPeriodCloseRequestService.request`), and a different person holding `fiscal_period.close`
+  approves it, which runs the close.
+- **Off, both paths exist.** A request still needs a second person to approve or reject it, and
+  while one is pending the direct close is refused with 409
+  `accounting.fiscal_period_close_request_pending`.
+- **Serialised with closes.** A close reads the switch under the organisation row's shared lock,
+  which a change to any maker-checker switch conflicts with, so a change waits for a close in
+  flight, and a close never acts on a value a committed change replaced. Changing it is a `HIGH`
+  `settings.update` row, as for the other two.
+- A tenant with one administrator that switches it on cannot close a month alone until it is
+  switched off again.
 
 Validation and canonicalization are catalog-owned:
 
@@ -235,6 +255,7 @@ is not writable through them (see above):
 - `default_timezone` (see "The default time zone")
 - `require_maker_checker_for_user_invites`
 - `require_maker_checker_for_branch_creation`
+- `require_maker_checker_for_period_close`
 - `business_date_auto_advance_enabled`: storing `true` also needs `business_date.advance` (#277),
   since it hands that act to the platform; `false` and `DELETE` need only `settings.update`. The
   scheduled advance it switches on is described in

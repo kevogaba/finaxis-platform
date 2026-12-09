@@ -79,6 +79,7 @@ on `lifecycle` and no module depends on `iam`.
 | `AccountingPermissionGuard` | `iam` | `iam.adapter.outbound.authorization.AccountingPermissionGuardAdapter` |
 | `AccountingBusinessDateLookup` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingBusinessDateAdapter` |
 | `AccountingTenantLookup` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingTenantAdapter` |
+| `AccountingCloseControls` | `lifecycle` | `lifecycle.adapter.outbound.accounting.LifecycleAccountingCloseControlsAdapter` |
 | `SubledgerProofProvider` | future product modules | none yet - a test provider proves the seam |
 | `SubledgerStatementProvider` | future product modules | `accounting.adapter.outbound.persistence.JooqGeneralLedgerPositionStatements` implements it for the **general ledger's own** view of a position, which is the reconciliation drill-down and the contract's proof of implementability - never a substitute for the owning module's own statement |
 
@@ -122,6 +123,13 @@ answers; the readiness check and the scheduled advance read it so a
 business date is not moved onto a day nothing can post on. `periodCloseSnapshot` is accounting's
 own: the manual journals awaiting approval that would post into a period, and the latest breaks,
 read by `FiscalPeriodCloseReadinessPolicy` while the close holds the period's lock.
+
+`AccountingCloseControls` answers one question for a period close (#379, ADR 0048):
+`periodCloseRequiresSecondActor(organisationId)`, whether the tenant's
+`require_maker_checker_for_period_close` setting is on. Lifecycle owns tenant settings, so it
+implements the port. It reads the setting under the organisation row's `FOR SHARE` lock, taken
+inside the close's transaction after the period's lock, so the setting's writer, which locks the
+organisation row exclusively, cannot change the answer while the close is still deciding.
 
 `AccountingLedgerActivity` is kept with no production caller: lifecycle no longer asks whether a
 tenant has posted, because the `base_currency` setting is a read-only mirror of the organisation

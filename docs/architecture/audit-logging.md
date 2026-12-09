@@ -197,7 +197,7 @@ pinning test and to this table):
 
 | Key | Holds | Shape (`FactShape`) |
 | --- | --- | --- |
-| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId`, `fiscalYearId` | a UUID | `UUID`: canonical lower-case UUID text |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId`, `fiscalYearId`, `closeRequestId` | a UUID | `UUID`: canonical lower-case UUID text |
 | `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting). The shape proves 1-32 characters of `A-Z a-z 0-9 . _ -` with no space; it does NOT prove the code is free of words (`RENT.PAYABLE` fits) | `ACCOUNT_CODE`: `chk_gl_account_code`'s `^[A-Za-z0-9._-]{1,32}$` |
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference | `JOURNAL_NUMBER`: a positive whole number as text |
 | `sourceModule` | the posting's source module | `SOURCE_MODULE`: `chk_posting_request_source_module`'s `^[a-z][a-z0-9_]{0,63}$` |
@@ -208,6 +208,7 @@ pinning test and to this table):
 | `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `periodNumber` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was | `LENGTH`: as `COUNT` |
 | `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`): which fields an amendment changed, never what they held (#368) | `ENUMERATION_NAMES`: a list of at most 64 enumeration names |
+| `requestedBy` | the user id of the person who asked for a fiscal period's close (#379), on the rows a second person's decision writes, so a row names both people without a join | `UUID` |
 | `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence | `CODE`: lower-case words of `a-z0-9_` joined by dots, at most 100 characters |
 | `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) | `CODE` |
 
@@ -226,7 +227,10 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `journal.reverse_replayed` (`HIGH`; #405: a reversal asked for by an actor other than the one who made it, answered with that reversal's receipt; the reverser's own retry writes nothing) | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
 | `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
 | `fiscal_period.open`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |
-| `fiscal_period.close` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength`, `periodEndOverridden` |
+| `fiscal_period.close` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength`, `periodEndOverridden`; an approved close request's approval adds `closeRequestId` and `requestedBy` (#379), and `reasonLength` is then the request's |
+| `fiscal_period.close_request` (`HIGH`; #379, ADR 0048: a person asked for the period's close, for a second person to approve) | `FISCAL_PERIOD` | `closeRequestId`, `reasonLength`, `periodEndOverridden` (whether the request asks to close before the period's last day) |
+| `fiscal_period.close_request_reject` (`HIGH`; #379) | `FISCAL_PERIOD` | `closeRequestId`, `requestedBy`, `reasonLength` |
+| `fiscal_period.close_request_withdraw` (`MEDIUM`; #379: only the requester withdraws) | `FISCAL_PERIOD` | `closeRequestId` |
 | `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |
 | `fiscal_year.create` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength` |
 | `fiscal_period.add` (`MEDIUM`; #394) | `FISCAL_PERIOD` (the new period) | `fiscalYearId`, `periodNumber`, `startDate`, `endDate`, `nameLength` |
@@ -244,7 +248,9 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal |
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
-lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve), a
+lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve, a
+period close request's approval or rejection by its requester and its withdrawal by anyone else,
+#379), a
 refused break-glass attempt (reopen, lock, prior-period posting, a stranded draft's cancellation),
 a missing reason on any act that requires one (below), and a system-actor attempt
 at a person's act each write one `DENIED` row, built by `AccountingAuditCommands.denied` and written
@@ -256,7 +262,8 @@ transaction; neither may replace the caller's refusal with a 500, and each is lo
 the exception's class name and the refusal code only.
 
 A missing reason is audited on every act that requires one (#389,
-`AccountingControls.requireReason`): period close, reopen and lock, GL account reject and
+`AccountingControls.requireReason`): period close, reopen and lock, a period close request and its
+rejection (#379), GL account reject and
 deactivation, manual-journal create and amend (a blank title or narrative) and reject, posting-rule
 version reject, cancel and retire, reversal, reconciliation resolve and the daily-balance rebuild. A
 refused manual-journal draft names no resource (`entity_id` is null), because the draft was never
