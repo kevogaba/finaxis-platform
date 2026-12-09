@@ -7,7 +7,10 @@ import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
+import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.time.Clock
 import java.time.Instant
@@ -27,6 +30,8 @@ import kotlin.test.assertTrue
 class ControlAccountProofSweepTests {
     private val store = FakeSweepStore()
     private val proof = mock<ControlAccountScheduledProof>()
+    private val journals =
+        mock<JournalIntegrityProofSweep> { on { run() } doReturn JournalSweepTally.NONE }
 
     @Test
     fun `a disabled sweep reads nothing and reports nothing`() {
@@ -35,6 +40,44 @@ class ControlAccountProofSweepTests {
         assertEquals(ProofSweepRun.NONE, sweep.run())
 
         assertTrue(store.windowsRead.isEmpty(), "a disabled sweep must not even enumerate")
+        verify(journals, never()).run()
+    }
+
+    @Test
+    fun `the journal half is reported beside the accounts and an unsound tenant needs attention`() {
+        whenever(journals.run()).thenReturn(
+            JournalSweepTally(
+                organisations = 5,
+                sound = 2,
+                unsound = 1,
+                notEligible = 1,
+                failed = 1,
+                unsoundJournals = 4,
+            ),
+        )
+
+        val run = sweepWith().run()
+
+        assertEquals(0, run.controlAccounts, "a tenant needs no control account to be proven")
+        assertEquals(5, run.journalOrganisations)
+        assertEquals(2, run.journalOrganisationsSound)
+        assertEquals(1, run.journalOrganisationsUnsound)
+        assertEquals(1, run.journalOrganisationsNotEligible)
+        assertEquals(1, run.journalProofsFailed)
+        assertEquals(4, run.unsoundJournals)
+        assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `an unsound journal alone needs attention, and a tenant with no business date does not`() {
+        whenever(journals.run()).thenReturn(JournalSweepTally(1, 0, 1, 0, 0, 1))
+        assertTrue(sweepWith().run().needsAttention, "an unbalanced journal is a finding")
+
+        whenever(journals.run()).thenReturn(JournalSweepTally(1, 0, 0, 0, 1, 0))
+        assertTrue(sweepWith().run().needsAttention, "a proof that failed proved nothing")
+
+        whenever(journals.run()).thenReturn(JournalSweepTally(2, 1, 0, 1, 0, 0))
+        assertFalse(sweepWith().run().needsAttention, "an uninitialised tenant is not a finding")
     }
 
     @Test
@@ -171,6 +214,7 @@ class ControlAccountProofSweepTests {
         proof,
         properties,
         Clock.fixed(Instant.ofEpochSecond(day * SECONDS_PER_DAY + HOUR), ZoneOffset.UTC),
+        journals,
     )
 
     private fun candidates(count: Int) =

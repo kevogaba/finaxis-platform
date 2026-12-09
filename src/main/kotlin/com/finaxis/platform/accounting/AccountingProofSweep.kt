@@ -12,7 +12,9 @@ package com.finaxis.platform.accounting
  * daily-balance projection's drift proof and opening-chain proof over a bounded date range, and -
  * only if both are clean - the control-account reconciliation, recording its evidence row. A
  * proof that finds the projection unsound records no reconciliation, because evidence read from a
- * balance known to disagree with the journal would be wrong rather than absent. See
+ * balance known to disagree with the journal would be wrong rather than absent. The same call also
+ * proves a bounded window of tenants' journals against their lines (#361), the detector for a
+ * journal that does not balance, which PostgreSQL does not refuse at commit. See
  * `docs/operations/accounting-proof-sweep.md`.
  */
 fun interface AccountingProofSweep {
@@ -32,6 +34,12 @@ fun interface AccountingProofSweep {
  * checked nothing (#392). It is a signal for #53, not a finding: such an account still reconciles,
  * from the journal, so it does not make [needsAttention] true on its own.
  *
+ * The `journal...` counts are the journal half (#361), per tenant rather than per account: every
+ * tenant considered is in exactly one of [journalOrganisationsSound], [journalOrganisationsUnsound],
+ * [journalOrganisationsNotEligible] or [journalProofsFailed], so the four add up to
+ * [journalOrganisations]. [unsoundJournals] is the journals behind [journalOrganisationsUnsound],
+ * capped at a hundred per tenant.
+ *
  * @property controlAccounts how many control accounts this run considered.
  * @property matched reconciled and equal.
  * @property toleranceMatched reconciled and `MATCHED` only because the configured tolerance covered
@@ -42,6 +50,13 @@ fun interface AccountingProofSweep {
  * @property notEligible the tenant is not active or has no business date.
  * @property failed anything else; the cause is in the log by exception class, never its message.
  * @property projectionNotBuilt accounts whose tenant has never built its daily-balance projection.
+ * @property journalOrganisations how many tenants' journals this run proved.
+ * @property journalOrganisationsSound tenants whose journals in the window all agree with their
+ * lines.
+ * @property journalOrganisationsUnsound tenants with at least one journal that does not.
+ * @property journalOrganisationsNotEligible tenants with no business date, so no window.
+ * @property journalProofsFailed tenants whose journal proof threw.
+ * @property unsoundJournals journals whose lines disagree with their header (unbalanced included).
  */
 data class ProofSweepRun(
     val controlAccounts: Int,
@@ -55,10 +70,21 @@ data class ProofSweepRun(
     val driftRows: Int,
     val openingChainBreaks: Int,
     val projectionNotBuilt: Int,
+    val journalOrganisations: Int = 0,
+    val journalOrganisationsSound: Int = 0,
+    val journalOrganisationsUnsound: Int = 0,
+    val journalOrganisationsNotEligible: Int = 0,
+    val journalProofsFailed: Int = 0,
+    val unsoundJournals: Int = 0,
 ) {
-    /** Whether anything needs a person: a break, an unsound projection or a failed proof. */
+    /**
+     * Whether anything needs a person: a break, an unsound projection, a journal that disagrees
+     * with its lines, or a failed proof.
+     */
     val needsAttention: Boolean
-        get() = breaks + projectionUnsound + failed > 0
+        get() =
+            breaks + projectionUnsound + failed + journalOrganisationsUnsound +
+                journalProofsFailed > 0
 
     /** Constants. */
     companion object {

@@ -141,3 +141,28 @@ its ledger side had leaned on.
   settable by its holder alone, which a single-step setting would allow. And the deployment
   tolerance, default zero and now currency-aware, already closes the P1 this ADR was for.
   **Resolving a break still needs no proving run**; that stays #54.
+
+## Amendment (#361): the journal proof joins the sweep
+
+- **The header-versus-lines proof is scheduled.** PostgreSQL does not refuse a journal whose lines
+  do not sum to its header or do not balance (`INV-4`); whether it should, at commit, is #361's open
+  decision, waiting on #119's cost measurement. Until now the only detectors were the period close
+  (`PERIOD_TRIAL_BALANCE_UNBALANCED`, at month end, per period) and an operator running
+  `journal-header-vs-lines.sql` by hand. The sweep now runs that query, clause for clause, per
+  tenant over the last `window-days` of posting dates, after the control accounts, and reports
+  `journalOrganisationsUnsound` and `unsoundJournals` (critical) beside its other counts. This is
+  option (a) of #361; options (b) and (c) keep it, so it is not wasted whatever the ADR decides.
+- **Per tenant, not per control account.** A journal that does not balance is a defect in any
+  ledger, including one with no control account, which is every tenant today. Tenants are those with
+  a fiscal calendar, rotated by UTC day with the control accounts' rule (`ProofSweepWindow`), at most
+  `max-organisations-per-run` (default 1000) a run. A tenant needs a business date to have a window;
+  without one it is counted not eligible. Postability is not asked, because a suspended tenant's
+  ledger can still be wrong.
+- **Read-only, and parity-tested.** One read-only `REPEATABLE READ` transaction per tenant, no lock
+  and no write. `JournalIntegrityProofIntegrationTests` requires the jOOQ query and the operator
+  file to list the same rows against every planted defect, so the two cannot drift. The store is
+  permission-free and cross-tenant in its enumeration, so `ScheduledProofRuleTests` lets only the
+  journal sweep's two classes use it.
+- **Residual.** A journal posted before the window is not reached by the sweep (the period close
+  still is), and a journal completed after committing short is invisible once complete (`V13`'s
+  limit (a)). Logs carry tenant ids, the window and up to ten entry numbers, never amounts.

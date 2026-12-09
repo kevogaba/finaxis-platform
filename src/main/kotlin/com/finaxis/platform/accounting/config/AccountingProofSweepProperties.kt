@@ -28,6 +28,12 @@ data class AccountingProofSweepProperties(
      * `ceil(total / limit)` days and none is starved by the ones ahead of it.
      */
     val maxControlAccountsPerRun: Int = DEFAULT_MAX_CONTROL_ACCOUNTS,
+    /**
+     * The most tenants whose journals one run proves against their lines (#361). When more have a
+     * fiscal calendar, each UTC day's run takes the next window of this many, in `organisation_id`
+     * order, as the control accounts rotate.
+     */
+    val maxOrganisationsPerRun: Int = DEFAULT_MAX_ORGANISATIONS,
 ) {
     init {
         require(windowDays in 1..MAXIMUM_WINDOW_DAYS) {
@@ -35,6 +41,9 @@ data class AccountingProofSweepProperties(
         }
         require(maxControlAccountsPerRun > 0) {
             "finaxis.accounting.proof-sweep.max-control-accounts-per-run must be positive."
+        }
+        require(maxOrganisationsPerRun > 0) {
+            "finaxis.accounting.proof-sweep.max-organisations-per-run must be positive."
         }
     }
 
@@ -48,5 +57,8 @@ data class AccountingProofSweepProperties(
 
         /** A thousand control accounts: minutes of work at tens of milliseconds each. */
         const val DEFAULT_MAX_CONTROL_ACCOUNTS: Int = 1000
+
+        /** A thousand tenants: one bounded, index-range proof each over `window-days`. */
+        const val DEFAULT_MAX_ORGANISATIONS: Int = 1000
     }
 }

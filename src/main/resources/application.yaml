@@ -390,12 +390,15 @@ finaxis:
     # The scheduled proof sweep (#362): per control account, the daily-balance projection's drift
     # and opening-chain proofs over the last window-days, then the reconciliation if both are
     # clean. On, because it deletes nothing and moves no date. At most max-control-accounts-per-run
-    # per run: the next window of them each UTC day when more exist.
+    # per run: the next window of them each UTC day when more exist. Then, per tenant (at most
+    # max-organisations-per-run, rotating the same way), every journal posted in the window is
+    # proven against its lines (#361): the detector for a journal that does not balance.
     proof-sweep:
       enabled: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_ENABLED:true}
       schedule: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_SCHEDULE:0 15 3 * * *}
       window-days: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_WINDOW_DAYS:31}
       max-control-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ACCOUNTS:1000}
+      max-organisations-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS:1000}
   lifecycle:
     # How long a business-date mutation waits for the postings in flight for the tenant. Since
     # issue #125 a posting holds `business_date` FOR SHARE until it commits, so an advance or a

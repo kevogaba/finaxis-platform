@@ -51,6 +51,10 @@ interface ControlAccountSweepStore {
  * its own proof and never stops another's, and no transaction is open across tenants: nothing here
  * holds a lock, because every read is a snapshot read and the one write is an evidence row.
  *
+ * Then the journal half ([JournalIntegrityProofSweep], #361): a bounded window of tenants, each
+ * tenant's journals proven against their lines. It runs whether or not a tenant has a control
+ * account, because a journal that does not balance is a defect in any ledger.
+ *
  * The returned [ProofSweepRun] is the export: counts a monitoring rule can alert on. A failure is
  * logged by its code or class name, never its message (the V24 rule), because a message can carry
  * SQL or data.
@@ -61,6 +65,7 @@ class ControlAccountProofSweep(
     private val proof: ControlAccountScheduledProof,
     private val properties: AccountingProofSweepProperties,
     private val clock: Clock,
+    private val journals: JournalIntegrityProofSweep,
 ) : AccountingProofSweep {
     override fun run(): ProofSweepRun {
         if (!properties.enabled) {
@@ -68,12 +73,12 @@ class ControlAccountProofSweep(
         }
         val limit = properties.maxControlAccountsPerRun
         val total = candidates.countControlAccounts()
-        val day = clock.instant().epochSecond / SECONDS_PER_DAY
-        val window = candidates.controlAccounts(limit, windowOffset(total, limit, day))
+        val offset = ProofSweepWindow.offset(total, limit, ProofSweepWindow.day(clock))
+        val window = candidates.controlAccounts(limit, offset)
 
         val tally = Tally()
         window.forEach { tally.add(proveOne(it)) }
-        val run = tally.toRun(window.size)
+        val run = tally.toRun(window.size, journals.run())
         report(run, total)
         return run
     }
@@ -105,7 +110,9 @@ class ControlAccountProofSweep(
         val format =
             "Accounting proof sweep: {} of {} control account(s): matched {}, tolerance-matched " +
                 "{}, breaks {}, projection unsound {} ({} drift row(s), {} opening-chain " +
-                "break(s)), no provider {}, not eligible {}, failed {}; projection not built {}"
+                "break(s)), no provider {}, not eligible {}, failed {}; projection not built {}; " +
+                "journals of {} tenant(s): sound {}, unsound {} ({} journal(s)), not " +
+                "eligible {}, failed {}"
         val arguments =
             arrayOf<Any>(
                 run.controlAccounts,
@@ -120,29 +127,18 @@ class ControlAccountProofSweep(
                 run.notEligible,
                 run.failed,
                 run.projectionNotBuilt,
+                run.journalOrganisations,
+                run.journalOrganisationsSound,
+                run.journalOrganisationsUnsound,
+                run.unsoundJournals,
+                run.journalOrganisationsNotEligible,
+                run.journalProofsFailed,
             )
         if (run.needsAttention) {
             log.warn(format, *arguments)
         } else {
             log.info(format, *arguments)
         }
-    }
-
-    /**
-     * The offset of the window [day] reads from [total] accounts, [limit] at a time: `0` when they
-     * all fit, else a different window each day. Keeps no cursor, so a restart or a new scheduling
-     * server does not reset it. (The same rotation `BoundedRotation` gives lifecycle's jobs.)
-     */
-    private fun windowOffset(
-        total: Int,
-        limit: Int,
-        day: Long,
-    ): Int {
-        if (total <= limit) {
-            return 0
-        }
-        val windows = (total + limit - 1) / limit
-        return Math.floorMod(day, windows.toLong()).toInt() * limit
     }
 
     /** Adds the outcomes of one run up. */
@@ -161,26 +157,33 @@ class ControlAccountProofSweep(
             }
         }
 
-        fun toRun(considered: Int) =
-            ProofSweepRun(
-                controlAccounts = considered,
-                matched = count(ScheduledProofOutcome.MATCHED),
-                toleranceMatched = count(ScheduledProofOutcome.TOLERANCE_MATCHED),
-                breaks = count(ScheduledProofOutcome.BREAK),
-                projectionUnsound = count(ScheduledProofOutcome.PROJECTION_UNSOUND),
-                noProvider = count(ScheduledProofOutcome.NO_PROVIDER),
-                notEligible = count(ScheduledProofOutcome.NOT_ELIGIBLE),
-                failed = count(ScheduledProofOutcome.FAILED),
-                driftRows = drift,
-                openingChainBreaks = chain,
-                projectionNotBuilt = notBuilt,
-            )
+        fun toRun(
+            considered: Int,
+            journals: JournalSweepTally,
+        ) = ProofSweepRun(
+            controlAccounts = considered,
+            matched = count(ScheduledProofOutcome.MATCHED),
+            toleranceMatched = count(ScheduledProofOutcome.TOLERANCE_MATCHED),
+            breaks = count(ScheduledProofOutcome.BREAK),
+            projectionUnsound = count(ScheduledProofOutcome.PROJECTION_UNSOUND),
+            noProvider = count(ScheduledProofOutcome.NO_PROVIDER),
+            notEligible = count(ScheduledProofOutcome.NOT_ELIGIBLE),
+            failed = count(ScheduledProofOutcome.FAILED),
+            driftRows = drift,
+            openingChainBreaks = chain,
+            projectionNotBuilt = notBuilt,
+            journalOrganisations = journals.organisations,
+            journalOrganisationsSound = journals.sound,
+            journalOrganisationsUnsound = journals.unsound,
+            journalOrganisationsNotEligible = journals.notEligible,
+            journalProofsFailed = journals.failed,
+            unsoundJournals = journals.unsoundJournals,
+        )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0
     }
 
     private companion object {
         val log: Logger = LoggerFactory.getLogger(ControlAccountProofSweep::class.java)
-        const val SECONDS_PER_DAY = 86_400L
     }
 }

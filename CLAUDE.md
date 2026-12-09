@@ -24,8 +24,9 @@ reversal, control-account reconciliation, manual journals, the daily-balance pro
 balance, GL ledger and financial-statement read models, and the sub-ledger statement contract
 (`docs/architecture/subledger-statements-and-balances.md`) - see
 `docs/architecture/accounting-module-boundary.md`; the recurring job `accounting-proof-sweep`,
-hosted by lifecycle, proves the daily-balance projection and reconciles every control account on a
-schedule, `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ
+hosted by lifecycle, proves the daily-balance projection, reconciles every control account and
+proves each tenant's recent journals against their lines (#361, the detector for a journal that
+does not balance) on a schedule, `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ
 listener → JobRunr job), `common` (reusable transitions/audit/context/persistence/web infra and
 the AMQP 1.0 listener wiring), `config`.
 
