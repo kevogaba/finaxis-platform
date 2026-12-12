@@ -285,6 +285,22 @@ if ! python3 -c \
 fi
 echo "OK: posting rule created: $POSTING_RULE_ID"
 
+echo "== Listing manual journals =="
+
+MANUAL_JOURNAL_LIST="$(
+  curl -fsS \
+    "$APP_URL/api/v1/accounting/manual-journals?size=5" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+if ! python3 -c \
+  'import json,sys; d=json.load(sys.stdin); assert "items" in d and "page_size" in d' \
+  <<<"$MANUAL_JOURNAL_LIST"; then
+  echo "FAIL: manual journals are not a keyset page: $MANUAL_JOURNAL_LIST" >&2
+  exit 1
+fi
+echo "OK: manual journal list is a keyset page"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

@@ -212,6 +212,7 @@ The accounting suites extend the same gate to the ledger's own write paths:
 | `PostingRetryEffectsIntegrationTests` | A serialization retry leaves no durable trace of the attempt that lost |
 | `JournalReversalIntegrationTests` | A reversal's request, journal and lines, and the audit that records it |
 | `ManualJournalIntegrationTests` | Approval's draft-status move and the journal it posts |
+| `ManualJournalApiIntegrationTests` | Over HTTP: an approval failing at commit leaves the draft, journal, lines and idempotency row untouched, and the same-key retry then posts once; an approval that loses every serialization race is `409` and frees its key |
 | `RollbackObservationArtifactIntegrationTests` | What a rolled-back posting leaves behind, observed rather than assumed |
 | `SerializableIdempotentMutationIntegrationTests` | Over HTTP (#358): the idempotency row, the journal and a product sub-ledger probe commit or roll back together; a serialization retry re-acquires the key; concurrent same-key requests and replays of a posting, reversal, manual approval and reconciliation run move every probe once |
 

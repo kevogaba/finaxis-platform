@@ -126,6 +126,22 @@ interface ManualJournalStore {
     )
 }
 
+/** The paged listing of a tenant's manual journals, for the operator's read (#52). */
+interface ManualJournalListing {
+    /**
+     * One keyset page of the tenant's manual journals, newest first: those whose id sorts below
+     * [beforeId] (the first page when null), optionally only those in [status]. The id is the
+     * time-ordered `uuidv7` primary key, unique within the tenant
+     * (`uq_manual_journal_organisation_id`). Bounded by [limit].
+     */
+    fun list(
+        organisationId: UUID,
+        status: ManualJournalStatus?,
+        beforeId: UUID?,
+        limit: Int,
+    ): List<ManualJournal>
+}
+
 /**
  * Persistence port over `manual_journal_revision` (#387), append-only (`V43` grants the application
  * `SELECT, INSERT`). Every method is organisation-scoped and every read bounded.

@@ -189,10 +189,16 @@ internal class NoTransitionEvents : TransitionEventPublisher {
     override fun publish(event: TransitionEvent) = Unit
 }
 
-/** A tenant that is postable everywhere, reporting [currencyCode] as its functional currency. */
+/**
+ * A tenant that is postable everywhere, reporting [currencyCode] as its functional currency.
+ * A branch added to [foreignBranches] is not one of the tenant's.
+ */
 internal class FakePostableTenants(
     private val currencyCode: String,
 ) : AccountingTenantLookup {
+    /** Branches [branchBelongsTo] denies. */
+    val foreignBranches: MutableSet<UUID> = mutableSetOf()
+
     override fun isOrganisationPostable(organisationId: UUID) = true
 
     override fun isBranchPostable(
@@ -208,7 +214,7 @@ internal class FakePostableTenants(
     override fun branchBelongsTo(
         organisationId: UUID,
         branchId: UUID,
-    ) = true
+    ) = branchId !in foreignBranches
 
     override fun functionalCurrencyOf(organisationId: UUID) = currencyCode
 

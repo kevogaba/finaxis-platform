@@ -85,20 +85,29 @@ internal class ManualJournalFixture(
         val cashAccountId: UUID,
         val expenseAccountId: UUID,
         val checker: UUID,
+        val maker: UUID = MAKER,
     )
 
-    fun provisionTenant(label: String): Tenant {
-        val organisationId = tenants.createActiveOrganisation(label, MAKER)
+    /**
+     * Provisions the tenant. [maker] defaults to the seeded bootstrap administrator; a test in a
+     * context other suites share passes a [newUser] instead, so the organisations it creates never
+     * appear on that seeded user's memberships.
+     */
+    fun provisionTenant(
+        label: String,
+        maker: UUID = MAKER,
+    ): Tenant {
+        val organisationId = tenants.createActiveOrganisation(label, maker)
         val checker = newChecker("$label-${UUID.randomUUID()}")
         tenants.grantTenantAdmin(organisationId, checker)
         grantDirectly(organisationId, checker, AccountingPermissions.JOURNAL_APPROVE)
-        grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_CREATE_MANUAL)
-        grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_SUBMIT)
+        grantDirectly(organisationId, maker, AccountingPermissions.JOURNAL_CREATE_MANUAL)
+        grantDirectly(organisationId, maker, AccountingPermissions.JOURNAL_SUBMIT)
         // Granted up front, before any authorization read caches the maker's permission set:
         // the self-approval test needs the maker to *hold* approve and still be refused, and the
         // reversal test needs the maker to *hold* reverse and still be refused (#364).
-        grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_APPROVE)
-        grantDirectly(organisationId, MAKER, AccountingPermissions.JOURNAL_REVERSE)
+        grantDirectly(organisationId, maker, AccountingPermissions.JOURNAL_APPROVE)
+        grantDirectly(organisationId, maker, AccountingPermissions.JOURNAL_REVERSE)
         grantDirectly(organisationId, checker, AccountingPermissions.JOURNAL_SUBMIT)
         grantDirectly(organisationId, checker, AccountingPermissions.JOURNAL_CREATE_MANUAL)
         val businessDate =
@@ -126,8 +135,12 @@ internal class ManualJournalFixture(
             cashAccountId = manualAccount(organisationId, "1010", "ASSET"),
             expenseAccountId = manualAccount(organisationId, "5010", "EXPENSE"),
             checker = checker,
+            maker = maker,
         )
     }
+
+    /** A fresh active user with no membership, to act as a tenant's maker. */
+    fun newUser(label: String): UUID = newChecker("$label-${UUID.randomUUID()}")
 
     fun manualAccount(
         organisationId: UUID,

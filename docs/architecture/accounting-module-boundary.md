@@ -262,13 +262,14 @@ invariant the codebase already held rather than forcing a change.
 
 | Missing | Issue |
 | --- | --- |
-| The remaining accounting REST adapters (journals, reports and the rest) | #52 |
+| The remaining accounting REST adapters (reports and the rest) | #52 |
 
 The chart-of-accounts routes (`/api/v1/accounting/gl-accounts`) and the fiscal-calendar and
 period-close routes (`/api/v1/accounting/fiscal-years`, `/fiscal-periods` and
 `/fiscal-period-close-requests`, ADR 0051) have shipped as the first two of the #52 stack; the
 posting-rule routes (`/api/v1/accounting/posting-rules` and `/posting-rule-versions`, ADR 0051)
-are the third; the rest follow in the stack.
+are the third and the manual-journal routes (`/api/v1/accounting/manual-journals`) the fourth;
+the rest follow in the stack.
 
 Every other item this table used to list has shipped: the fiscal-calendar and chart-of-accounts
 schema (#36), the accounting permission catalogue (#34) and the fiscal-period concurrency

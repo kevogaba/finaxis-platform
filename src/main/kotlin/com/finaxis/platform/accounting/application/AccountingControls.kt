@@ -57,6 +57,9 @@ class AccountingControls(
         organisationId: UUID,
     ) = contexts.reconcile(actorId, organisationId)
 
+    /** The branch the request's session is selected on, or null for a tenant-wide session. */
+    fun ambientBranchId(): UUID? = contexts.require().branchId
+
     /** Requires the break-glass [permissionCode], recording a refusal as `DENIED`. */
     fun requireBreakGlass(
         attempt: ControlAttempt,
