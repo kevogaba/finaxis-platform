@@ -320,6 +320,7 @@ class ManualJournalService(
                 ManualJournalTransition.APPROVE,
                 underLock = { current ->
                     requireDifferentActorFromTheMakers(attempt, current)
+                    requireSessionOnTheJournalsBranch(current)
                     receipt = post(command.context, current)
                 },
                 journalEntryId = { receipt.journalEntryId },
@@ -432,6 +433,7 @@ class ManualJournalService(
      * open, so the annotation on its own is a request and not a guarantee.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
     fun get(
         organisationId: UUID,
         journalId: UUID,
@@ -532,6 +534,22 @@ class ManualJournalService(
             ),
         )
         return requireNotNull(journals.find(command.context.organisationId, current.id))
+    }
+
+    /**
+     * A journal that names a branch posts under it, and only a session selected on that branch
+     * may approve it; a tenant-wide or other-branch session is refused. Like a reversal's
+     * `REVERSAL_BRANCH_MISMATCH` it is a plain refusal, not a `DENIED` audit row.
+     */
+    private fun requireSessionOnTheJournalsBranch(journal: ManualJournal) {
+        val branchId = journal.branchId ?: return
+        if (controls.ambientBranchId() != branchId) {
+            throw ForbiddenOperationException(
+                code = PostingErrorCodes.MANUAL_JOURNAL_BRANCH_MISMATCH,
+                safeDetail =
+                    "A manual journal is approved from the branch it names; select that branch.",
+            )
+        }
     }
 
     /** The posting itself: the draft's lines become legs, and the engine does the rest. */
@@ -647,6 +665,16 @@ class ManualJournalService(
         content: ManualJournalDraftContent,
     ): List<ManualJournalLine> {
         ManualJournalPolicy.requireStorableExternalReference(content.externalReference)
+        // A branch of another tenant, or none, would otherwise surface as the foreign key's
+        // violation (a 500 over REST); the refusal is named (#52).
+        if (content.branchId != null &&
+            !tenants.branchBelongsTo(organisationId, content.branchId)
+        ) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION,
+                safeDetail = "The branch does not belong to this organisation.",
+            )
+        }
         return validateLines(
             organisationId,
             content.lines,

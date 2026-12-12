@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.accounting.application.ledger.ManualJournalPreparerLookup
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
+import com.finaxis.platform.accounting.application.manual.ManualJournalListing
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevisionStore
 import com.finaxis.platform.accounting.application.manual.ManualJournalStore
@@ -39,6 +40,7 @@ class JooqManualJournalStore(
     private val objectMapper: ObjectMapper,
 ) : ManualJournalStore,
     ManualJournalRevisionStore,
+    ManualJournalListing,
     ManualJournalPreparerLookup {
     override fun manualJournalMakerOf(
         organisationId: UUID,
@@ -61,6 +63,21 @@ class JooqManualJournalStore(
             .and(MANUAL_JOURNAL.ID.eq(journalId))
             .fetchOne()
             ?.let(::toJournal)
+
+    override fun list(
+        organisationId: UUID,
+        status: ManualJournalStatus?,
+        beforeId: UUID?,
+        limit: Int,
+    ): List<ManualJournal> =
+        dsl
+            .selectFrom(MANUAL_JOURNAL)
+            .where(MANUAL_JOURNAL.ORGANISATION_ID.eq(organisationId))
+            .and(status?.let { MANUAL_JOURNAL.STATUS.eq(it.name) } ?: DSL.noCondition())
+            .and(beforeId?.let { MANUAL_JOURNAL.ID.lt(it) } ?: DSL.noCondition())
+            .orderBy(MANUAL_JOURNAL.ID.desc())
+            .limit(limit)
+            .fetch(::toJournal)
 
     override fun lockForStateChange(
         organisationId: UUID,
