@@ -245,6 +245,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `reconciliation.resolve` | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `reasonLength` |
 | `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
+| `accounting_report.export` (`MEDIUM`; ADR 0051 Q4: one per trial-balance CSV file produced; an over-cap refusal writes one `FAILURE` row of the same action with the actual `lineCount`; a permission or scope refusal writes none) | `TRIAL_BALANCE` (the fiscal period, or the organisation for a date window) | `fromDate`, `endDate`, `lineCount` (the rows exported, or on the `FAILURE` row the rows that exceeded the cap; never a cell). The row's branch is the exported branch, when one was named |
 | any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal |
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and

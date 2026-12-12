@@ -380,6 +380,9 @@ finaxis:
     # BREAK (#363). Off by default: close-of-business readiness treats a break as a finding to
     # resolve, not a condition on closing the books. Every other close guard is always on.
     close-requires-no-reconciliation-break: ${FINAXIS_ACCOUNTING_CLOSE_REQUIRES_NO_BREAK:false}
+    # The most rows one trial-balance CSV export may hold (ADR 0051, same bound as the audit
+    # export); more is refused with 400 accounting.report_export_too_large, never truncated.
+    report-export-max-rows: ${FINAXIS_ACCOUNTING_REPORT_EXPORT_MAX_ROWS:10000}
     # The general-ledger page cursor (BAL-04): the running balance a ledger page resumes from is
     # sealed in the cursor with an HMAC keyed by this secret, so a client can never supply one. No
     # default in the production profile (application-production.yaml), which fails fast without
@@ -525,6 +528,10 @@ finaxis:
         # First match wins: the audit export has its own, tighter policy (ADR 0039).
         - method: GET
           path: /api/v1/tenant/audit-events/export
+          policy: tenant-export
+        # The accounting trial-balance export: the export policy, before /reports/** (ADR 0051).
+        - method: GET
+          path: /api/v1/accounting/reports/trial-balance/export
           policy: tenant-export
         # The accounting reports and the journal search (ADR 0051 decision 12); the exact
         # /journals path is the search, so a journal's detail and lineage stay tenant-read.

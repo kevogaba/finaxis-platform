@@ -296,6 +296,11 @@ class RateLimitFilterTests {
             listOf(
                 Arguments.of(
                     "GET",
+                    "/api/v1/accounting/reports/trial-balance/export",
+                    RateLimitPolicyId.TENANT_EXPORT,
+                ),
+                Arguments.of(
+                    "GET",
                     "/api/v1/accounting/reports/trial-balance",
                     RateLimitPolicyId.ACCOUNTING_REPORT,
                 ),

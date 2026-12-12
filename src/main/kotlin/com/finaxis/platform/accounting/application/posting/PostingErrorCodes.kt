@@ -559,6 +559,12 @@ object PostingErrorCodes {
     /** A report was asked for a window wider than a fiscal year and a day. */
     const val REPORT_RANGE_TOO_WIDE = "accounting.report_range_too_wide"
 
+    /**
+     * A trial-balance export holds more rows than `finaxis.accounting.report-export-max-rows`
+     * (400). Refused whole before any byte is written, never truncated.
+     */
+    const val REPORT_EXPORT_TOO_LARGE = "accounting.report_export_too_large"
+
     /** A ledger page was asked for outside the platform's page-size bounds. */
     const val REPORT_PAGE_SIZE_INVALID = "accounting.report_page_size_invalid"
 

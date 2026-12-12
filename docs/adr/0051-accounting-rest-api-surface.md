@@ -250,6 +250,25 @@ Each item below records one decision from the design (its reference is in bracke
 - **Export (Q4).** One bounded trial-balance CSV export ships in #52, in PR 8. It enforces
   `accounting_report.export`, which is separate from view. That PR removes the code's
   `KNOWINGLY_UNENFORCED` entry.
+
+  **Shipped (PR 8).** `GET /api/v1/accounting/reports/trial-balance/export`, served by
+  `TrialBalanceExportService` (it checks `accounting_report.export` first, branch-aware like the
+  report's view check, then builds the report through `LedgerReportingService.trialBalance`, so the
+  window, snapshot and balanced proof are the report's own). The cap is
+  `finaxis.accounting.report-export-max-rows` (default 10,000, ceiling 100,000); more rows is 400
+  `accounting.report_export_too_large`, refused before the body exists, never truncated (the
+  audit export's `audit.export_too_large` precedent). The cap bounds the **file** (and the memory
+  of rendering it), not the report read: `LedgerReportingService.trialBalance` builds the full
+  `TrialBalance` first, exactly as the uncapped JSON route does. The refusal's remedy is naming a
+  branch; a narrower window seldom removes rows, since every account with an opening balance
+  appears. One `accounting_report.export` audit row (`MEDIUM`) per file, through
+  `AccountingAuditCommands`, with `fromDate`, `endDate` and `lineCount` (the existing keys; the
+  allow-list is unchanged). Permission and scope refusals write none, as for every accounting
+  read; an over-cap refusal writes one `FAILURE` row (same action, resource and branch, the actual
+  `lineCount`), recorded independently so the 400 cannot drop it, as `audit.export` does (ADR
+  0039). The route always answers `text/csv` whatever `Accept` says; an error is
+  `application/problem+json`. The route maps to `tenant-export`, ahead of the
+  `accounting-report` rule. `KNOWINGLY_UNENFORCED` is now empty; the mechanism stays.
 - **Delivery (Q5).** A nine-PR stack, each PR a single conventional commit on its base, green on
   its own base before the next one is pushed:
   - PR 0, `docs(adr)`: this ADR, and the amendment of `docs/api/foundation-api.md`;
@@ -260,7 +279,7 @@ Each item below records one decision from the design (its reference is in bracke
   - PR 5, the journal search, detail and reversal API;
   - PR 6, the reconciliation API;
   - PR 7, the report API;
-  - PR 8, the bounded trial-balance export.
+  - PR 8, the bounded trial-balance export (shipped).
 
   The stack adds zero Flyway migrations.
 

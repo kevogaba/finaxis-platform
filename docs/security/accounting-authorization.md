@@ -39,14 +39,13 @@ the accounting record it belongs to and read under that record's own view (#387)
 rebuild's reason on `gl_account_daily_balance_rebuild` (`reconciliation.view`), and the versions a
 manual-journal amendment replaced on `manual_journal_revision` (`journal.view`).
 
-Every code except `accounting_report.export` is enforced: each accounting service checks its code
-through `AccountingPermissionGuard`, together with every view the catalogue pairs with it (ADR
-0030), before it reads or writes anything. `accounting_report.export` is seeded and held by the
-maker and the administrators, but no route or service checks it, because no accounting export
-route exists yet (ADR 0039 defers it with the ledger and sub-ledger exports). **The first accounting
-export route must check `accounting_report.export`** (through `AccountingPermissionGuard`, with its
-view), which `accounting_report.view` does not imply, and must remove the code's entry from
-`AccountingPermissionEnforcementCoverageTests`' allow-list in the same change (#398, #52): that test
+Every code is enforced: each accounting service checks its code through
+`AccountingPermissionGuard`, together with every view the catalogue pairs with it (ADR 0030),
+before it reads or writes anything. `accounting_report.export` was the last exception, seeded and
+held but checked by nothing until the bounded trial-balance export (#52, ADR 0051):
+`TrialBalanceExportService` checks it first, branch-aware, with its view, and writes one
+`accounting_report.export` audit row per file. `AccountingPermissionEnforcementCoverageTests`'
+allow-list (`KNOWINGLY_UNENFORCED`) is now empty and stays as the mechanism (#398, #52): that test
 fails while any accounting code has neither a check in production accounting code nor an allow-list
 entry with its reason and issue, and fails as soon as an allow-listed code gains one. Issue #34
 shipped the vocabulary, the default bundles and the tests that keep them honest ahead of the
