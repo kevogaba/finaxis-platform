@@ -880,7 +880,8 @@ every write path it does not.
 
 There is **no currency column.** Currency lives on the money-bearing row, not on the account, so
 one account can carry balances in several currencies and the functional-amount invariant holds
-across all of them.
+across all of them. #122 proposes one currency per account (ADR 0050; see "Proposed for issue
+#122").
 
 There is **no delete path and no soft-delete flag.** `INACTIVE` is deactivation, and `V42`'s
 `REVOKE DELETE ON gl_account` from the application role covers the physical guarantee (`UPDATE`
@@ -3023,15 +3024,20 @@ the ADR's recommended options on 2026-12-09. Until it lands the tables above are
 
 ### `gl_account` addition
 
+#122 proposes the same column for its FX-rounding account (ADR 0050 decision 6). The two
+proposals share one column, `designation`, rather than adding one single-value column each.
+Whichever migrates first creates it, and the second widens the closed set and adds its own shape
+CHECK.
+
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
-| `equity_designation` | `TEXT` | yes | `RETAINED_EARNINGS` on the one account a year-end close moves earnings into; `NULL` on every other account |
+| `designation` | `TEXT` | yes | `RETAINED_EARNINGS` on the one account a year-end close moves earnings into; `NULL` on every account with no designation |
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_gl_account_equity_designation` | `CHECK (equity_designation IN ('RETAINED_EARNINGS'))` | A closed set, widened by a forward migration if a second designation is ever needed |
-| `chk_gl_account_equity_designation_shape` | `CHECK (equity_designation IS NULL OR (account_class = 'EQUITY' AND account_usage = 'POSTABLE' AND NOT is_contra_account AND NOT is_control_account))` | Earnings can only be closed into an ordinary, postable equity account: a control account's legs need a sub-ledger position the closing leg does not carry |
-| `uq_gl_account_equity_designation` | partial unique index `(organisation_id, equity_designation) WHERE equity_designation IS NOT NULL AND status <> 'CANCELLED'` | One retained-earnings account per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
+| `chk_gl_account_designation` | `CHECK (designation IN ('RETAINED_EARNINGS', 'FX_ROUNDING'))` | A closed set, widened by a forward migration when a designation is added |
+| `chk_gl_account_designation_retained_earnings` | `CHECK (designation IS DISTINCT FROM 'RETAINED_EARNINGS' OR (account_class = 'EQUITY' AND account_usage = 'POSTABLE' AND NOT is_contra_account AND NOT is_control_account))` | Earnings can only be closed into an ordinary, postable equity account: a control account's legs need a sub-ledger position the closing leg does not carry |
+| `uq_gl_account_designation` | partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
 
 The designation is set on a `DRAFT`, approved with the account, and fixed once the account is
 `ACTIVE`. The designated account cannot be deactivated.
@@ -3066,8 +3072,9 @@ final-period close's internal path (ADR 0049 decision 3a).
 
 ### What the #370 migration will prove before it merges
 
-- A designation on a non-equity, header, contra or control account is refused, as is a second
-  designated account in one tenant. A cancelled draft's designation does not block a new one.
+- A `RETAINED_EARNINGS` designation on a non-equity, header, contra or control account is
+  refused, as is a second retained-earnings account in one tenant. A cancelled draft's
+  designation does not block a new one.
 - A `CLOSING` journal from any `source_module` but `accounting` is refused.
 - The widened type CHECK admits every existing row: `VALIDATE` succeeds on a ledger of the three
   existing types.
@@ -3075,6 +3082,94 @@ final-period close's internal path (ADR 0049 decision 3a).
   while it scans.
 - The application role's privileges on both tables are unchanged
   (`ApplicationRolePrivilegesTests`).
+
+## Proposed for issue #122: per-account currency and declared rates (not yet migrated)
+
+[ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md) is **Proposed**.
+Nothing below exists in the schema yet. It is the shape `V48` will transcribe. The owner chose
+the ADR's recommended options on 2026-12-12. Until it lands, the tables above are authoritative
+and every posting is in the functional currency.
+
+### `gl_account` additions
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `currency_code` | `CHAR(3)` | no | The one ISO 4217 currency the account holds. Backfilled from `organisation.base_currency_code`; no column default (a default cannot read another table), so `ChartOfAccountsService.create` fills an omitted currency with the functional currency. Editable only while `DRAFT`, and refused by `fk_journal_line_account_currency` once a line references the account |
+| `designation` | `TEXT` | yes | `FX_ROUNDING` on the one account a caller posts a cross-currency rounding residue to. The column is shared with #370's `RETAINED_EARNINGS` (see "Proposed for issue #370"); whichever migrates first creates it |
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_gl_account_currency` | `CHECK (currency_code ~ '^[A-Z]{3}$')` | The schema's currency convention; `MoneyPolicy.requireSettlementCurrency` validates the code itself |
+| `uq_gl_account_currency_key` | `UNIQUE (organisation_id, id, currency_code)` | The target of `fk_journal_line_account_currency` |
+| `chk_gl_account_designation` | `CHECK (designation IN ('FX_ROUNDING'))`, widened to `RETAINED_EARNINGS` by #370 | A closed set |
+| `chk_gl_account_designation_fx_rounding` | `CHECK (designation IS DISTINCT FROM 'FX_ROUNDING' OR (account_class IN ('INCOME', 'EXPENSE') AND account_usage = 'POSTABLE' AND NOT is_control_account AND manual_posting_allowed))` | A rounding residue is a profit-and-loss amount, posted on a manual journal. That the account is in the functional currency is the application's check: no CHECK can read the organisation |
+| `uq_gl_account_designation` | partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (`V11`); a cancelled draft frees it (`V45`) |
+
+A control account, an income or expense account, and an `FX_ROUNDING` account must be in the
+functional currency. The application refuses each of them, because a CHECK cannot read
+`organisation.base_currency_code` (ADR 0050 decisions 6 and 10).
+
+### `journal_line` changes
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `fk_journal_line_account_currency` | `FOREIGN KEY (organisation_id, gl_account_id, currency_code) REFERENCES gl_account (organisation_id, id, currency_code)`, **replacing** `V7`'s `fk_journal_line_account` | A line's currency is its account's, and a referenced account's currency cannot be updated (`23503`): the freeze, with no trigger |
+| `fk_journal_line_entry_agreement` (rebuilt) | over `(organisation_id, journal_entry_id, fiscal_period_id, posting_date, functional_currency_code, branch_key)`, **without `currency_code`** | One journal may hold several transaction currencies. A line still agrees with its header on period, date, branch and functional currency |
+| `chk_journal_line_same_currency_identity` | unchanged | A functional-currency line still converts at par |
+
+`exchange_rate`'s comment is restated: *functional units per one unit of the line's currency*,
+the value the caller declared as `functionalPerUnitRate`, and `1` only on a functional-currency
+line.
+
+### `journal_entry` changes
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `uq_journal_entry_line_agreement` (rebuilt) | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, functional_currency_code, branch_key)` | The target of the rebuilt agreement key |
+
+`currency_code` keeps `V7`'s type and is restated: the transaction currency every line shares, or
+the functional currency when the lines are mixed. `posting_request.currency_code` follows the
+same rule over the request's facts (the functional currency when it has none). The engine's
+verification read and the header-versus-lines proof check the header's value; the database cannot
+compare it across rows.
+
+### `manual_journal_line` additions
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `exchange_rate` | `NUMERIC(20, 10)` | yes | The declared functional-per-unit rate; `1` on a functional-currency line |
+| `functional_amount` | `NUMERIC(23, 6)` | yes | The declared functional amount; equals `amount` on a functional-currency line |
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_manual_journal_line_conversion_pair` | `CHECK ((exchange_rate IS NULL) = (functional_amount IS NULL))` | Both declarations or neither |
+| `chk_manual_journal_line_exchange_rate` | `CHECK (exchange_rate > 0)` | As `journal_line` |
+| `chk_manual_journal_line_functional_amount` | `CHECK (functional_amount > 0)` | As `journal_line` |
+
+The migration backfills both columns on existing lines in their organisation's functional
+currency (`1` and `amount`). A line in another currency stays `NULL` and cannot be submitted
+until completed. `fk_manual_journal_line_account` keeps its two columns: a draft naming an account
+must not freeze the account's currency, and `ManualJournalService` refuses a currency mismatch by
+name before it is saved.
+
+### What `V48` will prove before it merges
+
+- Every existing account is backfilled with its organisation's base currency, and the column is
+  `NOT NULL` afterwards.
+- A line whose currency differs from its account's is refused (`23503`,
+  `fk_journal_line_account_currency`), and so is an update of a referenced account's currency.
+  An unreferenced `DRAFT` account's currency can still change.
+- A journal holding lines in two currencies is accepted by the rebuilt agreement key. A line
+  whose period, date, branch or functional currency differs from its header's is still refused.
+- An `FX_ROUNDING` designation on a balance-sheet, header or control account, or on one that does
+  not allow manual posting, is refused, as is a second one in a tenant. A cancelled draft frees
+  it.
+- The manual-journal conversion pair is all or nothing, and the backfill fills exactly the
+  functional-currency lines.
+- The migration refuses, naming the first row, to install over a ledger whose lines already
+  disagree with their account's backfilled currency (the `V40` precedent): none can exist today,
+  because every line is in the functional currency.
+- The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
 
 ## Cross-links to implementing issues
 
@@ -3100,4 +3195,5 @@ final-period close's internal path (ADR 0049 decision 3a).
 | #387 | `V43`: `gl_account_daily_balance_rebuild` (a rebuild's reason and parameters) and `manual_journal_revision` (every replaced draft version), so neither is lost and neither reaches `audit_event` |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
-| #370 | Proposed, not migrated: `gl_account.equity_designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
+| #122 | Proposed, not migrated: `gl_account.currency_code` and its key, the `FX_ROUNDING` value of `gl_account.designation`, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050) |
+| #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
