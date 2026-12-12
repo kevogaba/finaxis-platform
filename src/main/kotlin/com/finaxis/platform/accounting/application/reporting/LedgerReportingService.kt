@@ -81,11 +81,7 @@ class LedgerReportingService(
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
     fun trialBalance(query: TrialBalanceQuery): TrialBalance {
-        permissions.requireTenantPermission(
-            query.actorId,
-            query.organisationId,
-            AccountingPermissions.ACCOUNTING_REPORT_VIEW,
-        )
+        requireReportView(query.actorId, query.organisationId, query.branchId)
         // Four to six statements across two stores make one report, and under READ COMMITTED each
         // could see a different snapshot. A journal committing mid-report between the checkpoint
         // and the delta lands in neither, and because a whole balanced journal goes missing the
@@ -191,11 +187,7 @@ class LedgerReportingService(
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
     fun accountLedger(query: AccountLedgerQuery): AccountLedgerPage {
-        permissions.requireTenantPermission(
-            query.actorId,
-            query.organisationId,
-            AccountingPermissions.ACCOUNTING_REPORT_VIEW,
-        )
+        requireReportView(query.actorId, query.organisationId, query.branchId)
         requireRange(query.fromDate, query.toDate)
         requireBranchInOrganisation(query.organisationId, query.branchId)
         requireAccount(query.organisationId, query.accountId)
@@ -339,11 +331,7 @@ class LedgerReportingService(
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
     fun rollup(query: AccountRollupQuery): List<AccountRollupNode> {
-        permissions.requireTenantPermission(
-            query.actorId,
-            query.organisationId,
-            AccountingPermissions.ACCOUNTING_REPORT_VIEW,
-        )
+        requireReportView(query.actorId, query.organisationId, query.branchId)
         snapshots.requireStableSnapshot(
             RequiredSnapshotIsolation.REPEATABLE_READ,
             "A chart roll-up",
@@ -526,6 +514,37 @@ class LedgerReportingService(
                 code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
                 safeDetail = "The organisation has no functional currency.",
             )
+
+    /**
+     * `accounting_report.view` for the report's scope (ADR 0051 decision 9, ADR 0030 point 5): at
+     * [branchId] when the report names one, tenant-wide when it does not. A tenant-wide grant
+     * satisfies either; a branch-scope grant (the seeded `BRANCH_MANAGER`'s) satisfies only a
+     * report of its own `ACTIVE` branch. Asked **before** the branch is looked up, so a
+     * branch-scoped caller gets the same 403 for an unknown branch as for one it may not see, and
+     * only a tenant-wide caller learns, as `accounting.branch_not_in_organisation`, that a branch
+     * is not the tenant's. Mirrored in the other report service, which a private method cannot
+     * share (the read-gate rule follows only a class's own methods to its guard).
+     */
+    private fun requireReportView(
+        actorId: UUID,
+        organisationId: UUID,
+        branchId: UUID?,
+    ) {
+        if (branchId == null) {
+            permissions.requireTenantPermission(
+                actorId,
+                organisationId,
+                AccountingPermissions.ACCOUNTING_REPORT_VIEW,
+            )
+        } else {
+            permissions.requireBranchPermission(
+                actorId,
+                organisationId,
+                branchId,
+                AccountingPermissions.ACCOUNTING_REPORT_VIEW,
+            )
+        }
+    }
 
     private fun requireJournalView(
         actorId: UUID,

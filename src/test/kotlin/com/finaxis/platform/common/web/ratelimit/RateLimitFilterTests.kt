@@ -197,6 +197,22 @@ class RateLimitFilterTests {
         assertEquals(expected, identity.policyId)
     }
 
+    @ParameterizedTest
+    @MethodSource("accountingRoutes")
+    fun `the accounting reports and journal search have their own policy`(
+        method: String,
+        path: String,
+        expected: RateLimitPolicyId,
+    ) {
+        val identity =
+            RateLimitKeyResolver().resolve(
+                MockHttpServletRequest(method, path),
+                RateLimitProperties(),
+            ) as RateLimitIdentity
+
+        assertEquals(expected, identity.policyId)
+    }
+
     @Test
     fun `specific auth selection rule wins before platform command catch all`() {
         val identity =
@@ -276,6 +292,47 @@ class RateLimitFilterTests {
             )
 
         @JvmStatic
+        fun accountingRoutes() =
+            listOf(
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/reports/trial-balance",
+                    RateLimitPolicyId.ACCOUNTING_REPORT,
+                ),
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/reports/gl-accounts/" +
+                        "00000000-0000-7000-8000-000000000001/ledger",
+                    RateLimitPolicyId.ACCOUNTING_REPORT,
+                ),
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/journals",
+                    RateLimitPolicyId.ACCOUNTING_REPORT,
+                ),
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/journals/00000000-0000-7000-8000-000000000001",
+                    RateLimitPolicyId.TENANT_READ,
+                ),
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/journals/by-number/42",
+                    RateLimitPolicyId.TENANT_READ,
+                ),
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/gl-accounts",
+                    RateLimitPolicyId.TENANT_READ,
+                ),
+                Arguments.of(
+                    "POST",
+                    "/api/v1/accounting/journals/00000000-0000-7000-8000-000000000001/reversal",
+                    RateLimitPolicyId.TENANT_COMMAND,
+                ),
+            )
+
+        @JvmStatic
         fun policyRoutes() =
             listOf(
                 Arguments.of(
@@ -339,4 +396,5 @@ private fun testPolicies(
         RateLimitPolicyId.TENANT_READ to tenantRead,
         RateLimitPolicyId.TENANT_COMMAND to RateLimitPolicy(),
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(),
+        RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(),
     )

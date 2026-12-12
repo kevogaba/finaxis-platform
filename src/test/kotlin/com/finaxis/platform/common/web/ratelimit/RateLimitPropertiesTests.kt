@@ -91,6 +91,34 @@ class RateLimitPropertiesTests {
     }
 
     @Test
+    fun `the accounting report policy is sixty a minute and its rules precede the catch all`() {
+        val yaml = bindApplicationYaml()
+        val code = RateLimitProperties()
+
+        assertEquals("accounting-report", RateLimitPolicyId.ACCOUNTING_REPORT.externalId)
+        listOf(yaml, code).forEach { properties ->
+            val policy = properties.policies.getValue(RateLimitPolicyId.ACCOUNTING_REPORT)
+            assertEquals(60, policy.capacity)
+            assertEquals(60, policy.refillTokens)
+            assertEquals(java.time.Duration.ofMinutes(1), policy.refillPeriod)
+        }
+        listOf(yaml.paths.rules, RateLimitPathProperties().rules).forEach { rules ->
+            val catchAll = rules.indexOfFirst { it.method == "GET" && it.path == "/api/v1/**" }
+            val reports = rules.filter { it.policy == RateLimitPolicyId.ACCOUNTING_REPORT }
+
+            assertEquals(
+                listOf(
+                    "/api/v1/accounting/reports/**",
+                    "/api/v1/accounting/journals",
+                ),
+                reports.map { it.path },
+                "the reports and the journal search only, never a journal's own routes",
+            )
+            assertTrue(reports.all { it.method == "GET" && rules.indexOf(it) < catchAll })
+        }
+    }
+
+    @Test
     fun `the limiter's Redis timeout defaults to five seconds and must be positive`() {
         assertEquals(Duration.ofSeconds(5), bindApplicationYaml().redisTimeout)
         assertFailsWith<IllegalArgumentException> {

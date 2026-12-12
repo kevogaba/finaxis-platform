@@ -23,9 +23,12 @@ import java.util.UUID
  * would have to believe: it is added to every movement of the page, which then comes back
  * plausible and wrong. The previous page's position, its closing balance and the snapshot it
  * read in travel only inside [pageToken], sealed by [SubledgerStatementCursors], so the only place
- * a walk can resume from is one this module wrote for exactly this position, branch and window.
+ * a walk can resume from is one this module wrote for exactly this actor, position, branch and
+ * window. [actorId] is the caller's, never a body field: a token issued to one actor is refused
+ * for another, as the general ledger's cursor is (ADR 0051 decision 11).
  */
 data class SubledgerStatementRequest(
+    val actorId: UUID,
     val position: SubledgerPosition,
     val fromDate: LocalDate,
     val toDate: LocalDate,
@@ -36,6 +39,7 @@ data class SubledgerStatementRequest(
 
 /** What a statement page token is for: the walk it was issued to, the only one it resumes. */
 data class SubledgerStatementScope(
+    val actorId: UUID,
     val position: SubledgerPosition,
     val branchId: UUID?,
     val fromDate: LocalDate,
@@ -119,6 +123,7 @@ class SubledgerStatementCursors(
     private fun scopeFields(scope: SubledgerStatementScope): List<String> =
         listOf(
             scope.position.organisationId.toString(),
+            scope.actorId.toString(),
             text(scope.position.ownerModule),
             scope.position.kind.name,
             text(scope.position.reference),
@@ -133,9 +138,9 @@ class SubledgerStatementCursors(
     private val encoder: Base64.Encoder = Base64.getUrlEncoder().withoutPadding()
 }
 
-private const val PURPOSE = "finaxis.accounting.statement-cursor.v1"
+private const val PURPOSE = "finaxis.accounting.statement-cursor.v2"
 private const val NO_BRANCH = "-"
-private const val SCOPE_FIELDS = 7
+private const val SCOPE_FIELDS = 8
 private const val FIELDS = SCOPE_FIELDS + 3
 
 /**
@@ -302,6 +307,7 @@ object SubledgerStatementAssembler {
         StatementWindowPolicy.require(request, maxPageSize)
         val scope =
             SubledgerStatementScope(
+                request.actorId,
                 request.position,
                 request.branchId,
                 request.fromDate,

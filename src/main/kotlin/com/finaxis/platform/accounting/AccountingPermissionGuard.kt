@@ -55,8 +55,8 @@ interface AccountingPermissionGuard {
      * a branch-scoped caller the same 403 for an unknown branch as for one it may not see
      * (ADR 0030 point 5, ADR 0051 decision 9). The journal reads of issue #52 (the search with a
      * `branch_id`, and detail, by-number and lineage at the journal's own branch, through
-     * `JournalAccess`) call it; the report reads follow. Detail, by-number and lineage ask
-     * [branchVisibility] instead and restrict the lookup to it.
+     * `JournalAccess`) call it, and so do the report services' `requireReportView`. Detail,
+     * by-number and lineage ask [branchVisibility] instead and restrict the lookup to it.
      */
     fun requireBranchPermission(
         actorId: UUID,

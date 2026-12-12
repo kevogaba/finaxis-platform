@@ -1,0 +1,310 @@
+package com.finaxis.platform.accounting.adapter.inbound.web.dto
+
+import com.finaxis.platform.accounting.application.reporting.AccountLedgerPage
+import com.finaxis.platform.accounting.application.reporting.AccountRollupNode
+import com.finaxis.platform.accounting.application.reporting.BalanceSheet
+import com.finaxis.platform.accounting.application.reporting.FinancialStatementLine
+import com.finaxis.platform.accounting.application.reporting.FinancialStatementSectionView
+import com.finaxis.platform.accounting.application.reporting.IncomeStatement
+import com.finaxis.platform.accounting.application.reporting.LedgerMovement
+import com.finaxis.platform.accounting.application.reporting.TrialBalance
+import com.finaxis.platform.accounting.application.reporting.TrialBalanceLine
+import com.finaxis.platform.accounting.domain.AccountClass
+import io.swagger.v3.oas.annotations.media.Schema
+import java.time.LocalDate
+import java.util.UUID
+
+private const val AMOUNT_EXAMPLE = "1000.000000"
+
+private const val SIGNED_NOTE = "Signed: debit positive, credit negative."
+
+/**
+ * One account of a trial balance. Every amount is a plain decimal string in the tenant's
+ * functional currency, exactly as computed and never rescaled; [openingSigned] and
+ * [closingSigned] are signed (debit positive), the movements and the closing columns are not.
+ */
+data class TrialBalanceLineResponse(
+    val accountId: UUID,
+    val accountCode: String,
+    val accountName: String,
+    val accountClass: AccountClass,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    val openingSigned: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val debitMovement: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val creditMovement: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    val closingSigned: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val closingDebit: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val closingCredit: String,
+)
+
+/** A trial balance over one window, proven balanced before it is returned. */
+data class TrialBalanceResponse(
+    val branchId: UUID?,
+    val fiscalPeriodId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+    val lines: List<TrialBalanceLineResponse>,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val totalDebit: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val totalCredit: String,
+    @field:Schema(description = "Always true: an unbalanced ledger is refused, never reported.")
+    val balanced: Boolean,
+)
+
+/** One line of an account's ledger, with the running balance after it. */
+data class LedgerMovementResponse(
+    val lineId: UUID,
+    val journalEntryId: UUID,
+    @field:Schema(description = "The gapless entry number, a decimal string.", example = "42")
+    val entryNumber: String,
+    val entryType: String,
+    val postingDate: LocalDate,
+    val branchId: UUID?,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val debit: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val credit: String,
+    val narrative: String?,
+    val sourceModule: String,
+    val subledgerReference: String?,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    val runningBalanceSigned: String,
+)
+
+/**
+ * One page of an account's ledger. [nextCursor] is an opaque, sealed token bound to the caller,
+ * the account, the branch and the window: send it back, unchanged, with the same filters. The
+ * balances a walk carries are sealed inside it and never supplied by a client.
+ */
+data class AccountLedgerPageResponse(
+    val accountId: UUID,
+    val branchId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The balance before the window's first line. $SIGNED_NOTE",
+    )
+    val openingSigned: String,
+    val movements: List<LedgerMovementResponse>,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The balance after this page's last line. $SIGNED_NOTE",
+    )
+    val closingSigned: String,
+    val nextCursor: String?,
+)
+
+/** One node of the chart roll-up: its own movement and its whole subtree's. */
+data class AccountRollupNodeResponse(
+    val accountId: UUID,
+    val accountCode: String,
+    val accountName: String,
+    val accountClass: AccountClass,
+    val parentAccountId: UUID?,
+    val depth: Int,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    val ownSigned: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    val subtreeSigned: String,
+)
+
+/**
+ * The chart roll-up: the nodes beneath the root (or the whole chart) in code order, each with its
+ * depth. A report of one document, sized by the tenant's chart, which is itself listed by a
+ * paginated route.
+ */
+data class AccountRollupResponse(
+    val items: List<AccountRollupNodeResponse>,
+)
+
+/** One account's line in a statement section. */
+data class FinancialStatementLineResponse(
+    val accountId: UUID,
+    val accountCode: String,
+    val accountName: String,
+    val accountClass: AccountClass,
+    val parentAccountId: UUID?,
+    val depth: Int,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    val signedAmount: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description =
+            "As the statement presents it: a liability, equity or income account " +
+                "reads positive when its balance is a credit.",
+    )
+    val amount: String,
+)
+
+/** One section of a statement: its lines and their total. */
+data class FinancialStatementSectionResponse(
+    val section: String,
+    val lines: List<FinancialStatementLineResponse>,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val total: String,
+)
+
+/**
+ * A balance sheet at one date. [currentEarnings] is **profit since inception**: until a year-end
+ * close exists (#370) nothing closes income and expense into equity, so every income and expense
+ * posted so far is current earnings.
+ */
+data class BalanceSheetResponse(
+    val branchId: UUID?,
+    val asOfDate: LocalDate,
+    val assets: FinancialStatementSectionResponse,
+    val liabilities: FinancialStatementSectionResponse,
+    val equity: FinancialStatementSectionResponse,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "Profit since inception, income less expense (#370: no year-end close yet).",
+    )
+    val currentEarnings: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val totalAssets: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val totalLiabilitiesAndEquity: String,
+    @field:Schema(description = "Always true: an unbalanced sheet is refused, never reported.")
+    val balanced: Boolean,
+)
+
+/** An income statement over one window. */
+data class IncomeStatementResponse(
+    val branchId: UUID?,
+    val fiscalPeriodId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+    val income: FinancialStatementSectionResponse,
+    val expenses: FinancialStatementSectionResponse,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val netIncome: String,
+)
+
+/** The trial balance as the API shows it, field by field. */
+fun TrialBalance.toResponse() =
+    TrialBalanceResponse(
+        branchId = branchId,
+        fiscalPeriodId = fiscalPeriodId,
+        fromDate = fromDate,
+        toDate = toDate,
+        lines = lines.map { it.toResponse() },
+        totalDebit = totalDebit.toPlainString(),
+        totalCredit = totalCredit.toPlainString(),
+        balanced = balanced,
+    )
+
+private fun TrialBalanceLine.toResponse() =
+    TrialBalanceLineResponse(
+        accountId = accountId,
+        accountCode = accountCode,
+        accountName = accountName,
+        accountClass = accountClass,
+        openingSigned = openingSigned.toPlainString(),
+        debitMovement = debitMovement.toPlainString(),
+        creditMovement = creditMovement.toPlainString(),
+        closingSigned = closingSigned.toPlainString(),
+        closingDebit = closingDebit.toPlainString(),
+        closingCredit = closingCredit.toPlainString(),
+    )
+
+/** The ledger page as the API shows it, field by field. */
+fun AccountLedgerPage.toResponse() =
+    AccountLedgerPageResponse(
+        accountId = accountId,
+        branchId = branchId,
+        fromDate = fromDate,
+        toDate = toDate,
+        openingSigned = openingSigned.toPlainString(),
+        movements = movements.map { it.toResponse() },
+        closingSigned = closingSigned.toPlainString(),
+        nextCursor = nextCursor,
+    )
+
+private fun LedgerMovement.toResponse() =
+    LedgerMovementResponse(
+        lineId = lineId,
+        journalEntryId = journalEntryId,
+        entryNumber = entryNumber.toString(),
+        entryType = entryType,
+        postingDate = postingDate,
+        branchId = branchId,
+        debit = debit.toPlainString(),
+        credit = credit.toPlainString(),
+        narrative = narrative,
+        sourceModule = sourceModule,
+        subledgerReference = subledgerReference,
+        runningBalanceSigned = runningBalanceSigned.toPlainString(),
+    )
+
+/** The roll-up as the API shows it, field by field. */
+fun List<AccountRollupNode>.toRollupResponse() =
+    AccountRollupResponse(
+        map {
+            AccountRollupNodeResponse(
+                accountId = it.accountId,
+                accountCode = it.accountCode,
+                accountName = it.accountName,
+                accountClass = it.accountClass,
+                parentAccountId = it.parentAccountId,
+                depth = it.depth,
+                ownSigned = it.ownSigned.toPlainString(),
+                subtreeSigned = it.subtreeSigned.toPlainString(),
+            )
+        },
+    )
+
+private fun FinancialStatementSectionView.toResponse() =
+    FinancialStatementSectionResponse(
+        section = section.name,
+        lines = lines.map { it.toResponse() },
+        total = total.toPlainString(),
+    )
+
+private fun FinancialStatementLine.toResponse() =
+    FinancialStatementLineResponse(
+        accountId = accountId,
+        accountCode = accountCode,
+        accountName = accountName,
+        accountClass = accountClass,
+        parentAccountId = parentAccountId,
+        depth = depth,
+        signedAmount = signedAmount.toPlainString(),
+        amount = amount.toPlainString(),
+    )
+
+/** The balance sheet as the API shows it, field by field. */
+fun BalanceSheet.toResponse() =
+    BalanceSheetResponse(
+        branchId = branchId,
+        asOfDate = asOfDate,
+        assets = assets.toResponse(),
+        liabilities = liabilities.toResponse(),
+        equity = equity.toResponse(),
+        currentEarnings = currentEarnings.toPlainString(),
+        totalAssets = totalAssets.toPlainString(),
+        totalLiabilitiesAndEquity = totalLiabilitiesAndEquity.toPlainString(),
+        balanced = balanced,
+    )
+
+/** The income statement as the API shows it, field by field. */
+fun IncomeStatement.toResponse() =
+    IncomeStatementResponse(
+        branchId = branchId,
+        fiscalPeriodId = fiscalPeriodId,
+        fromDate = fromDate,
+        toDate = toDate,
+        income = income.toResponse(),
+        expenses = expenses.toResponse(),
+        netIncome = netIncome.toPlainString(),
+    )

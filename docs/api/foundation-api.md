@@ -3128,6 +3128,66 @@ from the keyset rule, ADR 0051 section 6). An `account_id` the tenant does not h
 empty page, unlike the runs listing: it is evidence history over an existing gated service, and
 nothing of another tenant is ever returned. The rebuild itself has no route.
 
+#### Reports
+
+Base path `/api/v1/accounting/reports` (ADR 0051, decision 9). Read-only, `accounting_report.view`,
+and **branch-aware**: with `branch_id` the caller needs the view at that branch, without it
+tenant-wide, and the check runs before the branch is looked up, so a branch-scoped caller gets one
+identical 403 (`Missing permission: accounting_report.view.`) for an unknown branch, another
+branch, a suspended branch and the unfiltered report; only a tenant-wide caller learns, as 422
+`accounting.branch_not_in_organisation`, that a branch is not the tenant's. The seeded
+`BRANCH_MANAGER` holds the view at its own branch, so it reads its own `ACTIVE` branch's reports.
+The routes carry no `@PreAuthorize` gate, and the caller is always the active context.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/trial-balance` | Every account with a balance over a period or a window |
+| GET | `/gl-accounts/{id}/ledger` | One account's lines, oldest first, with running balances |
+| GET | `/account-rollup` | The chart beneath a root with each node's own and subtree movement |
+| GET | `/balance-sheet` | Assets, liabilities, equity and current earnings as of a date |
+| GET | `/income-statement` | Income, expenses and net income over a period or a window |
+
+**Windows and dates.** Dates are strict `dd-MM-yyyy` (an ISO or impossible date is 400
+`invalid_parameter`, a missing required one 400 `missing_parameter`). The trial balance, roll-up
+and income statement take **either** `fiscal_period_id` **or** `from` and `to`, never both and not
+neither (422 `accounting.report_scope_invalid`; an unknown period is 404
+`accounting.fiscal_period_not_found`); a window is both ends included and at most 366 days,
+however it is named (422 `accounting.report_range_too_wide`; `to` before `from` is 422
+`accounting.report_range_invalid`). The ledger requires `from` and `to`; the balance sheet takes
+`as_of`. All take an optional `branch_id`; the roll-up also an optional `root_account_id` (404
+`accounting.gl_account_not_found` for one the tenant does not have).
+
+**Money.** Every amount is a plain decimal **string** in the functional currency, exactly as
+computed and never rescaled (`"-125.500000"`), typed `string` in the OpenAPI document. `*_signed`
+fields are signed, debit positive and credit negative; `debit_movement`, `credit_movement`,
+`closing_debit` and `closing_credit` are not. The trial balance and the balance sheet are proven
+balanced before they are returned (`balanced` is always `true`; an unbalanced ledger is refused,
+409 `accounting.trial_balance_unbalanced` for the trial balance and
+`accounting.balance_sheet_unbalanced` for the sheet). Amounts keep the ledger's stored scale and
+a zero may print as `"0"`, so a client parses decimals and never compares strings. The balance
+sheet's `current_earnings` is
+**profit since inception**: until a year-end close exists (#370) nothing closes income and expense
+into equity, so every income and expense posted so far is current earnings. The roll-up and the
+statements are single documents sized by the tenant's chart (itself listed by the paginated
+`/gl-accounts`), not listings, so they carry no page.
+
+**Ledger walk.** The page is `{account_id, branch_id, from_date, to_date, opening_signed,
+movements, closing_signed, next_cursor}` with `size` 1 to the platform maximum (anything else is
+400 `invalid_parameter`, from the platform's pagination check). `next_cursor` is **opaque and
+HMAC-sealed** (`finaxis.accounting.ledger-cursor.secret`): it carries the running balance, so a
+client never
+supplies one, and it is bound to the caller, the account, the branch and the window. A cursor that
+is forged, expired or issued to another actor or for another account, branch or window is 422
+`accounting.report_cursor_invalid`; a walk the ledger outran (a line recorded behind the cursor
+since the previous page read) is 422 `accounting.report_cursor_stale`, and either is answered by
+restarting from the first page. Each page seals its own snapshot, and the refusals never echo the
+token.
+
+**Rate limit.** The reports and the journal search (`GET /api/v1/accounting/journals`, the search
+only; a journal's detail and lineage stay `tenant-read`) share the `accounting-report` policy, 60 a
+minute per user and tenant by default (`FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_*`), ordered before
+`GET /api/v1/**`: see [rate limiting](../architecture/rate-limiting.md).
+
 ## Maker-Checker Tenant Onboarding
 
 Tenant onboarding is a platform workflow:

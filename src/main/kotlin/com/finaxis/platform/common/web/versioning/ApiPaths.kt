@@ -99,4 +99,7 @@ object ApiPaths {
 
     /** Daily-balance rebuild history endpoint namespace (read-only). */
     const val ACCOUNTING_DAILY_BALANCE_REBUILDS = "$ACCOUNTING/daily-balance-rebuilds"
+
+    /** Accounting report (trial balance, ledger, roll-up and statements) endpoint namespace. */
+    const val ACCOUNTING_REPORTS = "$ACCOUNTING/reports"
 }

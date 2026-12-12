@@ -22,14 +22,16 @@ finaxis:
         capacity: 600
         refill-tokens: 600
         refill-period: 1m
-      # auth-selection, platform-read, platform-command, tenant-command and
-      # tenant-export have the same three keys (defaults in the table below)
+      # auth-selection, platform-read, platform-command, tenant-command, tenant-export and
+      # accounting-report have the same three keys (defaults in the table below)
     paths:
       enabled: true
       excluded: [/, /actuator/health/**, /actuator/prometheus, /error, /scalar/**,
                  /v3/api-docs/**, /swagger-ui/**]
       rules:                 # first matching method and path wins
         - { method: GET, path: /api/v1/tenant/audit-events/export, policy: tenant-export }
+        - { method: GET, path: /api/v1/accounting/reports/**, policy: accounting-report }
+        - { method: GET, path: /api/v1/accounting/journals, policy: accounting-report }
         - { method: GET, path: /api/v1/**, policy: tenant-read }
 ```
 
@@ -82,6 +84,21 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `tenant-read`     | 600                  | `GET /api/v1/**`                                          |
 | `tenant-command`  | 120                  | `POST`, `PUT`, `PATCH`, `DELETE` of `/api/v1/**`          |
 | `tenant-export`   | 5                    | `GET /api/v1/tenant/audit-events/export`                  |
+| `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
+
+### Accounting reports and journal search (`accounting-report`)
+
+The accounting reports (trial balance, account ledger, roll-up, balance sheet, income statement)
+and the journal search ([ADR 0051](../adr/0051-accounting-rest-api-surface.md), decision 12) each
+run a bounded ledger aggregate, dearer than an ordinary read, so they share a policy of **60
+requests per minute** by default (capacity 60, refill 60 per 1 minute), set with
+`FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`, keyed
+per user and tenant like every policy (`rate-limit:accounting-report:auth:{tenantId}:{userId}`).
+Its two rules, `GET /api/v1/accounting/reports/**` and the **exact** path
+`GET /api/v1/accounting/journals`, sit before `GET /api/v1/**` in `RateLimitPathProperties.kt` and
+`application.yaml` (`RateLimitPropertiesTests` pins the order). The exact path is the search only:
+`/journals/{id}`, `/by-number/{n}` and `/{id}/lineage` are single-row reads and stay `tenant-read`,
+and the journal reversal is a `tenant-command`.
 
 ### Audit export (`tenant-export`)
 

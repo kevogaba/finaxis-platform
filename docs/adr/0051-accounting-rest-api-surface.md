@@ -45,8 +45,9 @@ Several constraints shape every route, and the build already enforces most of th
   Existing indexes already cover the new lists (`idx_journal_entry_posting_date`,
   `idx_manual_journal_organisation_status`, `idx_posting_rule_event`,
   `uq_gl_account_control_kind`), so the surface needs no migration.
-- No accounting service checks a branch. The tenant check counts only tenant-scope assignments,
-  so `BRANCH_MANAGER`'s branch-scoped `accounting_report.view` is refused today. That fails
+- No accounting service checked a branch when this ADR was written (since changed: the journal
+  and report reads, decision 9). The tenant check counts only tenant-scope assignments,
+  so `BRANCH_MANAGER`'s branch-scoped `accounting_report.view` was refused. That fails
   safely, but the grant has no effect.
 - `accounting_report.export` is the only code marked `KNOWINGLY_UNENFORCED`.
 - `SubledgerStatementScope` has no actor, although the ledger cursor has one, and no
@@ -145,6 +146,20 @@ Each item below records one decision from the design (its reference is in bracke
      nullable and unindexed, and no migration is allowed in this change, so an honest
      index-backed range is not possible. It is deferred until an index exists.
 
+   - **Amendment, report API (PR 7):** the account ledger's `next_cursor` is the service's own
+     sealed token (`LedgerPageCursors`, bound to the actor, account, branch and window), passed
+     through the adapter untouched; the running balance travels only inside it. A forged,
+     expired or foreign cursor is 422 `accounting.report_cursor_invalid`, a walk the ledger
+     outran 422 `accounting.report_cursor_stale`. The ledger page is its own envelope
+     (`opening_signed`, `movements`, `closing_signed`, `next_cursor`) rather than
+     `ApiKeysetPage`, since the page carries the balances, and it declares `cursor` and `size`.
+     The balance-sheet and the roll-up are single report documents sized by the tenant's chart
+     (itself listed by a paginated route), returned whole in an object, not a raw collection. The
+     balance sheet's date parameter is `as_of`; a trial balance, roll-up or income statement
+     takes `fiscal_period_id` or `from` and `to`, as the services' queries do. Report amounts
+     are plain decimal strings (`toPlainString()`), `*_signed` ones debit positive. Docs state
+     the #370 limit: until a year-end close exists, current earnings is profit since inception.
+
 7. **Date query parameters (D7).** Query dates use `dd-MM-yyyy`, strictly, as the JSON bodies do.
    - **Decided in the journals change:** a bean-free, controller-local strict parse. A date query
      parameter is a `String`, parsed by `parseQueryDate` (in `AccountingCaller.kt`, shared by the
@@ -180,8 +195,17 @@ Each item below records one decision from the design (its reference is in bracke
      to it. A branch-scoped caller gets 403 both for an unknown id and for a foreign journal (ADR
      0030, point 5); a tenant-wide caller gets 404 for an unknown id.
    - This makes `BRANCH_MANAGER`'s seeded `accounting_report.view` effective without a migration
-     once the report reads land; the journal reads do not affect it, as it holds no
+     (the report reads below, #52 PR 7); the journal reads do not affect it, as it holds no
      `journal.view`.
+   - **Amendment, report reads (PR 7):** the report services (`LedgerReportingService`,
+     `FinancialStatementService`) ask `accounting_report.view` through a private
+     `requireReportView`: `requireBranchPermission` with a `branch_id`, the tenant check without
+     one, before the branch is validated against the tenant. The check is in the services, not
+     the controller, which carries no `@PreAuthorize` view gate (a coarse authority would test the
+     selected branch's authority set). A branch-scoped reader gets one identical 403 for an
+     unknown branch, another branch, a suspended branch and the tenant-wide report, and the
+     figures of a branch report are that branch's alone. Integration tests cover the matrix
+     down to a real seeded `BRANCH_MANAGER` grant.
      Configuration reads (chart, calendar, rules, reconciliation) stay tenant-wide. The stale KDoc
      on `AccountingPermissionGuard.requireBranchPermission` is corrected.
 
@@ -199,11 +223,24 @@ Each item below records one decision from the design (its reference is in bracke
     The actor binding of the sub-ledger statement token is not deferred. It is a small change with
     its own test, and it closes the follow-up from #403, so it ships in PR 7 (Q7, a default the
     owner has not yet confirmed).
+    - **Amendment (PR 7):** `SubledgerStatementRequest` and `SubledgerStatementScope` carry the
+      caller's `actorId`, sealed into the page token with the position, branch and window, so a
+      token issued to one actor is refused for another with the statement walk's own
+      `accounting.statement_cursor_invalid`, as the ledger cursor refuses a foreign actor. There
+      is still no statement route.
 
 12. **Rate limits (D12).** Reports and journal search get a new `accounting-report` policy,
     proposed at 60 requests a minute per tenant, ordered before `GET /api/v1/**`. A trial-balance
     export, if it ships, uses the existing `tenant-export` policy. The closed enum and
     `application.yaml` change together.
+    - **Amendment (PR 7):** the policy is `accounting-report`
+      (`RateLimitPolicyId.ACCOUNTING_REPORT`), 60 a minute (capacity 60, refill 60 per 1 minute,
+      `FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_*`),
+      keyed like every policy per user and tenant. Two rules precede `GET /api/v1/**`, in the
+      `application.yaml` and in the code defaults (`RateLimitPropertiesTests` pins their order):
+      `GET /api/v1/accounting/reports/**` and the exact `GET /api/v1/accounting/journals`. The
+      exact path is the journal search only; a journal's detail, number and lineage
+      (`/journals/{id}`) deliberately stay `tenant-read`, being single-row reads.
 
 ## Owner decisions of 2026-12-12
 
