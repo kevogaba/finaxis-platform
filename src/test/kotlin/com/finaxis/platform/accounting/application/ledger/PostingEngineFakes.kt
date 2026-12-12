@@ -3,6 +3,7 @@
 // of it drives the same fakes.
 package com.finaxis.platform.accounting.application.ledger
 
+import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingBusinessDate
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
@@ -112,6 +113,12 @@ internal class PermissiveGuard : AccountingPermissionGuard {
         branchId: UUID,
         permissionCode: String,
     ) = Unit
+
+    override fun branchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ) = AccountingBranchVisibility.TenantWide
 }
 
 internal class NoAuditRepository : AuditEventRepository {

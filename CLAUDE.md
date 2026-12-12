@@ -24,8 +24,9 @@ reversal, control-account reconciliation, manual journals, the daily-balance pro
 balance, GL ledger and financial-statement read models, and the sub-ledger statement contract
 (`docs/architecture/subledger-statements-and-balances.md`) - see
 `docs/architecture/accounting-module-boundary.md`; REST adapters from #52 cover the chart of
-accounts, the fiscal calendar and period close, the posting rules and the manual journals,
-ADR 0051, the rest following in that stack;
+accounts, the fiscal calendar and period close, the posting rules, the manual journals and the
+posted journals (search, detail, by number, lineage and reversal), ADR 0051, the rest following
+in that stack;
 the recurring job `accounting-proof-sweep`, hosted by lifecycle, proves the daily-balance
 projection, reconciles every control account and
 proves each tenant's recent journals against their lines (#361, the detector for what the owner

@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import com.finaxis.platform.accounting.adapter.outbound.persistence.JooqJournalStore
+import com.finaxis.platform.accounting.application.ledger.JournalSearchCursor
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.BRANCH
@@ -18,6 +20,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
+import java.time.Clock
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -479,6 +482,39 @@ class AccountingQueryPlanTests(
         assertBlocksUnder(plan, CHECKPOINT_BUDGET)
     }
 
+    @Test
+    fun `the journal search is a backward keyset range scan of the header index, never a sort`() {
+        val store = JooqJournalStore(dsl, Clock.systemUTC())
+        val from = LedgerVolumeFixture.START
+        val to = LedgerVolumeFixture.START.plusMonths(6)
+        val cursor = JournalSearchCursor(from.plusMonths(3), UUID.fromString(CURSOR_ID))
+
+        // A branch filter is applied to the index's rows, not by it (the index leads with the
+        // tenant and the date), so a page walks about one row in forty extra: bounded by the
+        // 366-day window, and given its own budget rather than hidden in the unfiltered one.
+        fun search(
+            branch: UUID?,
+            after: JournalSearchCursor?,
+        ) = store.searchQuery(organisationId, from, to, branch, null, after, SEARCH_PAGE + 1)
+
+        val shapes =
+            listOf(
+                search(null, null) to SEARCH_BUDGET,
+                search(null, cursor) to SEARCH_BUDGET,
+                search(branchId, cursor) to SEARCH_BRANCH_BUDGET,
+            )
+
+        shapes.forEach { (query, budget) ->
+            val plan = explain(dsl.renderInlined(query).replace("\"public\".", ""))
+
+            assertNoSeqScan(plan)
+            assertUsesIndex(plan, "idx_journal_entry_posting_date")
+            assertNoNode(plan, "Sort")
+            assertNoNode(plan, "Bitmap Heap Scan")
+            assertBlocksUnder(plan, budget)
+        }
+    }
+
     // There is deliberately no plan test for the projection's own as-of read here. This fixture
     // seeds journal lines and no projection rows, so an EXPLAIN over an empty
     // gl_account_daily_balance asserts nothing a planner could fail - a test that cannot fail is
@@ -571,6 +607,12 @@ class AccountingQueryPlanTests(
         const val Q6_BUDGET = 500
         const val Q7_BUDGET = 200
         const val WATERMARK_BUDGET = 50
+
+        /** The journal search: one page of 25 plus the row that says another follows. */
+        const val SEARCH_PAGE = 25
+        const val SEARCH_BUDGET = 400
+        const val SEARCH_BRANCH_BUDGET = 4_000
+        const val CURSOR_ID = "01900000-0000-7000-8000-000000000000"
 
         /**
          * The as-of read's aggregate as `JooqDailyBalanceStore` and `JooqReportingAdapters` bound

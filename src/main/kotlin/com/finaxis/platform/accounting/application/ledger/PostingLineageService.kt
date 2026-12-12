@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.stereotype.Service
@@ -55,6 +56,7 @@ class PostingLineageService(
     private val journals: JournalReadStore,
     private val permissions: AccountingPermissionGuard,
     private val pagination: PaginationProperties,
+    private val access: JournalAccess,
 ) {
     /** The lineage recorded for a source module's durable reference, or null. */
     @Transactional(readOnly = true)
@@ -68,12 +70,20 @@ class PostingLineageService(
             )?.let { lineage(query.organisationId, it) }
     }
 
-    /** The lineage of one journal, back to the business transaction that produced it. */
+    /**
+     * The lineage of one journal, back to the business transaction that produced it, or null when
+     * a tenant-wide reader asks for a journal that does not exist.
+     *
+     * Branch-aware (ADR 0051 decision 9): the journal is opened through [JournalAccess], so a
+     * branch-scoped reader sees the lineage of its own branch's journals only and is refused with
+     * the same 403 for any other journal, an unknown id included.
+     */
     @Transactional(readOnly = true)
+    @GatedRead
     fun findByJournal(query: JournalLineageQuery): PostingLineage? {
-        requireView(query.actorId, query.organisationId)
         val journal =
-            journals.findJournalEntry(query.organisationId, query.journalEntryId) ?: return null
+            access.visibleById(query.organisationId, query.actorId, query.journalEntryId)
+                ?: return null
         val request =
             checkNotNull(
                 journals.findPostingRequest(query.organisationId, journal.postingRequestId),
