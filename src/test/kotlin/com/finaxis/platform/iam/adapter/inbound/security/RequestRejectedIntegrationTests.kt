@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.snapshot
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.slf4j.LoggerFactory
@@ -108,9 +109,9 @@ class RequestRejectedIntegrationTests
             assertNothingReflected(response)
             // The rejection did happen: the handler's message-free line names this request.
             val requestId = requireNotNull(response.getHeader("X-Request-Id"))
-            val refused = appender.list.filter { it.loggerName == HANDLER_LOGGER }
+            val refused = appender.snapshot().filter { it.loggerName == HANDLER_LOGGER }
             assertTrue(refused.single().formattedMessage.contains(requestId))
-            assertFalse(appender.list.any { MARKER in it.formattedMessage })
+            assertFalse(appender.snapshot().any { MARKER in it.formattedMessage })
         }
 
         private fun assertNothingReflected(response: MockHttpServletResponse) {

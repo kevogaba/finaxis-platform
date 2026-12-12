@@ -24,6 +24,7 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.snapshot
 import org.jooq.DSLContext
 import org.jooq.JSONB
 import org.junit.jupiter.api.Test
@@ -941,7 +942,7 @@ class AuditExportIntegrationTests
             } finally {
                 root.detachAppender(appender)
             }
-            return appender.list.toList()
+            return appender.snapshot()
         }
 
         private fun ILoggingEvent.mentions(text: String): Boolean =

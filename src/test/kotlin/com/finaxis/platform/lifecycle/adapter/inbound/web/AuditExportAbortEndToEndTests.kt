@@ -15,6 +15,7 @@ import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.snapshot
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -209,7 +210,7 @@ class AuditExportAbortEndToEndTests
             assertEquals(expectedErrorClass, row.second)
             // The failure is reported once, by class, as a warning: not as an unexpected API
             // exception (twice, at ERROR) and never with the message.
-            val events = appender.list.toList()
+            val events = appender.snapshot()
             assertTrue(
                 events.none { it.formattedMessage.contains("Unexpected API exception") },
                 events.filter { it.level == Level.ERROR }.map { it.formattedMessage }.toString(),

@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.clearEvents
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.api.ApiJsonCodec
@@ -14,6 +15,7 @@ import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationTo
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.snapshot
 import org.jooq.DSLContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -114,7 +116,7 @@ class CorrelationIdIntegrationTests
                     accessLogEvents().single { it.mdcPropertyMap["requestId"] == requestId }
                 assertEquals(requestId, access.mdcPropertyMap["correlationId"])
                 assertNotEchoed(response, hostile)
-                appender.list.clear()
+                appender.clearEvents()
             }
             assertNotStored(hostile)
         }
@@ -197,7 +199,7 @@ class CorrelationIdIntegrationTests
             val echoed = response.headerNames.flatMap { response.getHeaders(it) }
             assertFalse(echoed.any { hostile in it })
             assertFalse(hostile in response.contentAsString)
-            val events = appender.list.toList()
+            val events = appender.snapshot()
             assertFalse(events.any { it.formattedMessage.contains(hostile) })
             assertFalse(events.any { event -> event.mdcPropertyMap.values.any { hostile in it } })
         }
@@ -223,7 +225,7 @@ class CorrelationIdIntegrationTests
                 .get(0, Int::class.java)
 
         private fun accessLogEvents(): List<ILoggingEvent> =
-            appender.list.filter { it.loggerName == "com.finaxis.platform.http.access" }
+            appender.snapshot().filter { it.loggerName == "com.finaxis.platform.http.access" }
 
         private fun makerToken() =
             AppPrincipalAuthenticationToken(
