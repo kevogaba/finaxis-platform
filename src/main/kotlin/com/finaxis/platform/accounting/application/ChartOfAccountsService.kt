@@ -13,6 +13,7 @@ import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.changedFieldsTo
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
@@ -274,6 +275,7 @@ class ChartOfAccountsService(
 
     /** Reads one account, permission-gated and tenant-scoped. */
     @Transactional(readOnly = true)
+    @GatedRead
     fun get(
         organisationId: UUID,
         accountId: UUID,
@@ -289,6 +291,7 @@ class ChartOfAccountsService(
 
     /** Lists a bounded page of the tenant's chart in code order. */
     @Transactional(readOnly = true)
+    @GatedRead
     fun list(command: ListGlAccountsCommand): GlAccountPage {
         permissions.requireTenantPermission(
             command.actorId,
@@ -298,13 +301,16 @@ class ChartOfAccountsService(
         // Bounded by the platform-wide ceiling every other listing endpoint honours, rather than
         // a constant accounting would drift from, and refused here with a named code rather than
         // by an IllegalArgumentException escaping the adapter.
-        if (command.pageSize !in 1..pagination.maxPageSize) {
+        val size = command.pageSize ?: pagination.defaultPageSize
+        if (size !in 1..pagination.maxPageSize) {
             throw InvalidOperationException(
                 code = INVALID_PAGE_SIZE,
                 safeDetail = "A page must be between 1 and ${pagination.maxPageSize} rows.",
             )
         }
-        return accounts.list(command.organisationId, command.afterCode, command.pageSize)
+        return accounts
+            .list(command.organisationId, command.afterCode, size)
+            .copy(pageSize = size)
     }
 
     /**
@@ -318,6 +324,7 @@ class ChartOfAccountsService(
      * other direction and is not exposed here until something needs it.
      */
     @Transactional(readOnly = true)
+    @GatedRead
     fun ancestry(
         organisationId: UUID,
         accountId: UUID,
@@ -780,10 +787,13 @@ fun <T> Patch<T>.orKeep(current: T): T =
         Patch.Unchanged -> current
     }
 
-/** Request for one bounded page of the chart. */
+/**
+ * Request for one bounded page of the chart. A null [pageSize] takes the platform default
+ * (`finaxis.pagination.default-page-size`), and a size above `max-page-size` is refused.
+ */
 data class ListGlAccountsCommand(
     val organisationId: UUID,
     val actorId: UUID,
     val afterCode: AccountCode? = null,
-    val pageSize: Int = 50,
+    val pageSize: Int? = null,
 )
