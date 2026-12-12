@@ -2,8 +2,10 @@
 
 ## Status
 
-**Proposed.** Design only (#370). No migration, no code. The decisions marked **Open** below need
-the owner's answer before the ERD section this ADR adds becomes a migration.
+**Proposed.** Design only (#370). No migration, no code. On 2026-12-09 the owner accepted the
+recommended answer to every design question (see "Owner decisions"). Only the start date stays
+open, and it is a scheduling question, not a design one. The ADR moves to Accepted with the
+migration that transcribes it.
 
 Date: 2026-12-09
 
@@ -94,7 +96,7 @@ This copies the `V11` precedent: one control account per class.
 The designation is set on a `DRAFT` and approved with the account, through the GL account's
 existing maker-checker. Once the account is `ACTIVE`, the designation cannot change. Deactivating
 the designated account is refused (`accounting.retained_earnings_account_in_use`). Moving retained
-earnings to another account is rare and needs its own design. It is deferred (Open question 5).
+earnings to another account is rare and needs its own design. It is deferred (owner decision 5).
 
 *Options considered:*
 
@@ -121,10 +123,11 @@ The closing journal has these properties:
     net earnings are not zero**. In a break-even year the clearing lines already balance, and a
     zero line is refused by `MoneyPolicy.requireSettled` and `chk_journal_line_amount`.
   - A scope with no non-zero income or expense balance gets no journal.
-- **Number of journals:** one per branch scope (`branch_key`), so each branch's ledger stays
-  balanced and a branch-scoped balance sheet stays right. Currency handling is Open question 2.
-- **Source reference:** `fiscal-year-close:<year id>:<branch key>:<n>`, where `n` counts that
-  year's closes. Its idempotency comes from `uq_posting_request_source`.
+- **Number of journals:** one per branch scope (`branch_key`) **and transaction currency** (owner
+  decision 2), so each branch's ledger stays balanced, a branch-scoped balance sheet stays right,
+  and both `amount` and `functional_amount` of every income and expense account reach zero.
+- **Source reference:** `fiscal-year-close:<year id>:<branch key>:<currency>:<n>`, where `n`
+  counts that year's closes. Its idempotency comes from `uq_posting_request_source`.
 - **Who posts it:** the actor who closes the final period (or the approver, decision 1). It is
   never the system actor.
 
@@ -197,6 +200,11 @@ period's exclusive lock:
 - **An `ACTIVE` designated retained-earnings account exists.** The refusal is
   `accounting.retained_earnings_account_missing`.
 
+So that the second rule is not first met at the year-end, close-of-business readiness gains a
+`WARN` check, `retained_earnings_account_designated`, from 60 days before the end of a tenant's
+current fiscal year until it has an `ACTIVE` designated account (owner decision 4). A tenant with
+no fiscal year is exempt, as it is from `next_business_date_period_open`.
+
 The proof computed under the lock records, on the `CLOSE` transition-log row as `closeProof`
 already does:
 
@@ -232,11 +240,11 @@ doubles the journals for every reopen, and the reversal would need its own excep
   at each closed year-end.
 - **Income statement: excludes `CLOSING` journals** from its movements. Otherwise the statement of
   a final period, or of a whole year, would show nil earnings. The closing lines in a window are
-  few (one journal per branch scope per close). The reporting port reads them from `journal_line`
-  joined to `journal_entry` and subtracts them from the projection-backed movements. There is no
-  `entry_type` column on `gl_account_daily_balance`, and none is added.
+  few (one journal per branch scope and currency per close). The reporting port reads them from
+  `journal_line` joined to `journal_entry` and subtracts them from the projection-backed movements.
+  There is no `entry_type` column on `gl_account_daily_balance`, and none is added.
 - **Trial balance: post-closing by default.** It reads balances, and the balances include the
-  close. A pre-closing trial balance as of a year-end is Open question 3.
+  close. A pre-closing trial balance is an option on the same query (owner decision 3).
 
 ### 7. Opening balances carry forward with no opening journal
 
@@ -290,39 +298,35 @@ into two migrations would also put a commit between the steps, but #370 allows a
 It adds no table, no trigger, no permission and no grant. `gl_account` already grants the
 application role `UPDATE`, and `journal_entry` stays `SELECT, INSERT`.
 
-## Open questions for the owner
+## Owner decisions
 
-1. **The first production tenant and its fiscal year-end month.** This sets the latest start date
-   (three months before). Still unanswered on #370.
-2. **Foreign-currency income and expense lines.** `V40` requires every line of a journal to carry
-   its header's currency.
-   - **A (recommended):** one closing journal per branch scope **and transaction currency**, so
-     both `amount` and `functional_amount` of every income and expense account reach zero.
-   - **B:** functional currency only, leaving foreign-currency amounts on closed income and
-     expense accounts that no report reads.
+The owner answered on 2026-12-09, choosing the recommended option each time.
 
-   A is exact and costs more journals for a tenant with foreign-currency income. Today every
-   tenant books in its functional currency, so A and B give the same result until #122's foreign
-   lines exist.
-3. **A pre-closing trial balance.**
-   - **A (recommended):** add `exclude_closing_journals` to the trial-balance query, reusing the
-     income statement's subtraction from decision 6.
-   - **B:** post-closing only.
-
+1. **Start date: open.** The first production tenant and its fiscal year-end month set the latest
+   start (three months before). Still unanswered on #370; it schedules the work and changes no
+   decision here.
+2. **Foreign-currency income and expense lines: A.** One closing journal per branch scope **and
+   transaction currency**, so both `amount` and `functional_amount` of every income and expense
+   account reach zero (`V40` requires every line of a journal to carry its header's currency).
+   Rejected: B, functional currency only, which would leave foreign-currency amounts on closed
+   accounts. Until #122's foreign lines exist, every tenant has one currency and one journal per
+   branch scope.
+3. **A pre-closing trial balance: A.** The trial-balance query gains `exclude_closing_journals`,
+   reusing the income statement's subtraction (decision 6). Post-closing stays the default.
    Auditors usually ask for both at a year-end.
-4. **Rollout for tenants that have no designated account when this ships.**
-   - **A (recommended):** decision 4 blocks their final-period close, and a `WARN` readiness check
-     starts reporting the missing designation 60 days before the year-end.
-   - **B:** a property `finaxis.accounting.year-end-close.enabled`, default `false`, under which a
-     final period closes like any other.
-
-   B lets a tenant reach a second year with earnings still unclosed. Shipping three months ahead
-   (the trigger) is what makes A safe.
-5. **Moving retained earnings to another account.** Deferred (decision 2). Needed only if a tenant
-   restructures its chart of accounts after its first close.
-6. **Statutory appropriations** (a reserve transfer, dividends) are manual journals out of retained
-   earnings in the new year. Are they in scope for #370? The recommendation is no: they are
-   ordinary manual journals.
+4. **Tenants with no designated account when this ships: A.** Decision 4 blocks their final-period
+   close, and a `WARN` readiness check reports the missing designation from 60 days before the
+   year-end. Rejected: a property that turns the close off, which lets a tenant reach a second
+   year with earnings still unclosed. Shipping three months ahead is what makes A safe.
+5. **Moving retained earnings to another account: deferred** (decision 2). It is needed only if a
+   tenant restructures its chart of accounts after its first close.
+6. **Statutory appropriations** (a reserve transfer, dividends): **out of scope for #370.** They
+   are ordinary manual journals out of retained earnings in the new year.
+7. **The permission contract of decision 3a: A.** `fiscal_period.close` on a final period
+   authorises that year's closing journals, which are dated before the business date, without
+   `journal.post_prior_period`. The readiness policy and ADR 0048's second person still apply.
+   Rejected: requiring the break-glass code, which no non-admin role may hold and which would make
+   every year-end close an administrator act.
 
 ## Consequences
 
