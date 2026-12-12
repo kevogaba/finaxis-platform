@@ -2700,6 +2700,77 @@ Setting update request and response:
 }
 ```
 
+### Accounting
+
+Base path: `/api/v1/accounting/gl-accounts` (the chart of accounts, #52, first of the
+accounting routes; [ADR 0051](../adr/0051-accounting-rest-api-surface.md)). Every route is
+tenant-only: a request whose active organisation is the reserved `PLATFORM` organisation is
+`403` with `tenant_context_required`, the answer every other tenant route gives. The caller is
+always the active context; no body carries an actor, an organisation or an id.
+
+| Method | Path               | Summary                          | Permission                      | Shape    |
+|--------|--------------------|----------------------------------|---------------------------------|----------|
+| GET    | `/`                | List the chart in code order     | `gl_account.view`               | keyset page |
+| GET    | `/{id}`            | Get one account                  | `gl_account.view`               | item     |
+| GET    | `/{id}/ancestry`   | Ancestors, root first            | `gl_account.view`               | `{"items": [...]}` |
+| POST   | `/`                | Create a `DRAFT` account (201)   | `gl_account.create`             | mutation |
+| PATCH  | `/{id}`            | Amend an account                 | `gl_account.update`             | mutation |
+| POST   | `/{id}/submit`     | Submit a draft for approval      | `gl_account.submit`             | mutation |
+| POST   | `/{id}/approve`    | Approve (becomes `ACTIVE`)       | `gl_account.approve`            | mutation |
+| POST   | `/{id}/reject`     | Reject back to `DRAFT`, reason   | `gl_account.approve`            | mutation |
+| POST   | `/{id}/deactivate` | Withdraw an `ACTIVE` account, reason | `gl_account.deactivate`     | mutation |
+| POST   | `/{id}/cancel`     | Cancel a stranded draft, reason (break-glass) | `accounting_draft.cancel` | mutation |
+
+A mutation permission also needs the views the catalogue pairs with it (ADR 0030), tenant-wide;
+a missing code is the named `403`. The service checks that, not only the route's authority.
+
+**Keyset page.** The list is `{"items": [...], "next_cursor": "1020", "page_size": 25}`, in
+account-code order. `next_cursor` is the last code returned (a code is public and stateless, so
+it is not sealed) and is `null` on the last page; send it back as `cursor`. `size` defaults to
+and is capped by `finaxis.pagination.default-page-size` and `max-page-size`; a size outside
+`1..max` is `400 invalid_parameter`. A `cursor` that is not an account code is
+`400 invalid_parameter`. Cancelled drafts are not listed.
+
+**Account.** snake_case: `id`, `code`, `name`, `account_class`, `usage`, `status`,
+`normal_balance`, `parent_account_id`, `description`, `is_contra_account`,
+`manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code`,
+`designation` (`null` when none), `status_reason`, `row_version`. A create takes `code` (letters,
+digits, `.`, `-`, `_`, at most 32), `name` (at most 200), `account_class`, `usage` and optionally
+`parent_account_id`, `description` (at most 1000, a blank one is none), `is_contra_account`,
+`manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code` (three
+capital letters; omitted is the organisation's functional currency, an explicit one must be an
+ISO 4217 settlement currency) and `designation` (`FX_ROUNDING`; at most one live account holds
+it). A PATCH carries any of `code`, `name`, `description`, `usage`, `parent_account_id`,
+`manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code` and
+`designation`: an absent field is unchanged and an explicit `null` clears `description`,
+`parent_account_id` (moving the account to the root), `control_subledger_kind` or `designation`.
+`currency_code` cannot be cleared (an explicit `null` is `400 validation_failed`). Both
+`currency_code` and `designation` change only while the account is a `DRAFT`
+(`409 gl_account_not_amendable` otherwise; restating the current value is a no-op). A malformed
+currency is `400 validation_failed`, an unknown one or one with no minor unit (`XXX`, the metals)
+`422 currency_invalid`, and an unknown designation `400 invalid_json`.
+An empty PATCH is `400 validation_failed`. A lifecycle body is `{"reason": "..."}`, optional on
+the wire; the service says which acts need one (`reject`, `deactivate`, `cancel`) and bounds it.
+
+**Idempotency.** Every mutation is a `TENANT`-scope idempotent route that runs at `SERIALIZABLE`
+(ADR 0025): a replay with the same `Idempotency-Key` and body returns the original response with
+`Idempotency-Replayed: true`, the same key with a different body is `409 IDEMPOTENCY_KEY_REUSED`,
+and a request that loses the serialization race on every retry is
+`409 accounting.posting_retries_exhausted`.
+
+Main problem codes (all `accounting.`): `gl_account_not_found` (404; another tenant's id reads
+as unknown), `gl_account_duplicate_code` (409), `gl_account_stale` (409, edited concurrently),
+`gl_account_not_amendable` and `gl_account_structurally_immutable` (409),
+`gl_account_header_not_postable`, `gl_account_invalid_parent`, `gl_account_parent_not_active`,
+`gl_account_hierarchy_cycle` and `gl_account_hierarchy_too_deep` (placement),
+`gl_account_self_approval` and `gl_account_not_the_maker` (403, separation of duties),
+`gl_account_reason_required` and `draft_cancel_reason_required` (422), `context_mismatch` (403),
+`currency_invalid` (422), `gl_account_designation_invalid`,
+`control_account_currency_not_functional` and
+`profit_and_loss_account_currency_not_functional` (422, ADR 0050), and
+`gl_account_designation_taken` (409, another live account holds it) and
+`functional_currency_unavailable` (409).
+
 ## Maker-Checker Tenant Onboarding
 
 Tenant onboarding is a platform workflow:

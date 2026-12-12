@@ -63,4 +63,10 @@ object ApiPaths {
 
     /** Tenant audit event administration endpoint namespace. */
     const val AUDIT_EVENTS = "$TENANT/audit-events"
+
+    /** Accounting endpoint namespace. */
+    const val ACCOUNTING = "$API_V1/accounting"
+
+    /** Chart-of-accounts (general-ledger account) endpoint namespace. */
+    const val ACCOUNTING_GL_ACCOUNTS = "$ACCOUNTING/gl-accounts"
 }
