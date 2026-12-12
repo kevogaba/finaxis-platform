@@ -273,9 +273,9 @@ class BusinessDateServiceTests {
     }
 
     @Test
-    fun `a tenant with no fiscal calendar passes the period check and is advanced as before`() {
-        // Its calendar is not in use, so there is nothing to protect (#363): readiness says the
-        // check is not applied, and the scheduled advance proceeds exactly as it did before.
+    fun `a tenant that has not adopted accounting passes the period check and advances`() {
+        // It has not adopted accounting, so there is nothing to protect (#363, #437): readiness
+        // says the check is not applied, and the scheduled advance proceeds exactly as before.
         val organisationId = openTenant()
         closeReadiness.availability = PostingPeriodAvailability.NO_CALENDAR
 

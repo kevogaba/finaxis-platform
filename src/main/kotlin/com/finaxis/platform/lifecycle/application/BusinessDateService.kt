@@ -171,11 +171,12 @@ class BusinessDateService(
      * It asks exactly the questions the real advance asks, in the same order and through the same
      * code: the opt-in (under its lock, as the real run reads it), the organisation's state, the
      * date's status, then the posting-period availability of the next day
-     * (`AccountingCloseReadiness.postingPeriodAvailability`, the `NO_CALENDAR` exemption included)
-     * and the BLOCKING readiness checks. It returns [ScheduledAdvanceOutcome.ADVANCED] where the
-     * real run would advance. A dry run walks several days without moving the stored date, so a
-     * [from] later than the stored date is judged as if the days before it had been advanced;
-     * every other difference from the stored row is the real run's `MOVED`.
+     * (`AccountingCloseReadiness.postingPeriodAvailability`, the `NO_CALENDAR` exemption for a
+     * tenant with no calendar and no approved chart included) and the BLOCKING readiness checks. It
+     * returns [ScheduledAdvanceOutcome.ADVANCED] where the real run would advance. A dry run
+     * walks several days without moving the stored date, so a [from] later than the stored date is
+     * judged as if the days before it had been advanced; every other difference from the stored
+     * row is the real run's `MOVED`.
      */
     @Transactional
     fun previewAdvanceAsSystem(
@@ -228,8 +229,9 @@ class BusinessDateService(
      * readiness check fails. The period comes first and has its own outcomes (#363, COA-14): an
      * unattended advance onto a day with no open period is a tenant-wide posting outage that
      * nobody is present to see, and the outcome says which of the three it is so an alert can. A
-     * tenant with **no fiscal calendar** is not held back: its calendar is not in use, so there is
-     * no period to protect, and it falls through to the readiness checks as it did before.
+     * tenant with **no fiscal calendar and no approved GL account** is not held back: it has not
+     * adopted accounting, so there is no period to protect, and it falls through to the readiness
+     * checks as it did before. One with an approved chart but no calendar is `MISSING` (#437).
      */
     private fun periodOrReadinessSkip(
         organisationId: UUID,
@@ -333,7 +335,8 @@ class BusinessDateService(
      * no open period means every current-dated posting is refused from now on, so the advance logs
      * a `WARN` naming the organisation, the date and what accounting said, for an alert to read.
      * The readiness check `next_business_date_period_open` is what an operator reads beforehand. A
-     * tenant with no fiscal calendar is not warned: its calendar is not in use.
+     * tenant that has not adopted accounting (no calendar and no approved GL account) is not
+     * warned; one with an approved chart but no calendar is (#437).
      */
     private fun warnWhileNoOpenPeriod(
         organisationId: UUID,

@@ -195,6 +195,8 @@ class CobReadinessIntegrationTests
         @Test
         fun `only the latest run per control account counts as a break`() {
             val organisationId = fixture.createActiveOrganisation("cob-breaks", admin)
+            // A tenant with a chart needs a calendar to be ready (#437).
+            period(organisationId, "OPEN")
             val superseded =
                 journalFixture.insertControlAccount(
                     organisationId,
@@ -225,8 +227,22 @@ class CobReadinessIntegrationTests
         }
 
         @Test
+        fun `a tenant with an approved chart of accounts but no calendar is not ready`() {
+            // #437: it has an ACTIVE account, so the missing calendar blocks like any gap.
+            val organisationId = fixture.createActiveOrganisation("cob-chart-only", admin)
+            journalFixture.insertAccount(organisationId, "1000", "ASSET")
+
+            readiness(organisationId, admin).andExpect {
+                status { isOk() }
+                jsonPath("$.ready") { value(false) }
+                checkStatus("next_business_date_period_open", "FAIL")
+            }
+        }
+
+        @Test
         fun `a superseded break alone leaves the check passing`() {
             val organisationId = fixture.createActiveOrganisation("cob-superseded", admin)
+            period(organisationId, "OPEN")
             val account =
                 journalFixture.insertControlAccount(
                     organisationId,

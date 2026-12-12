@@ -47,11 +47,13 @@ interface AccountingCloseReadiness {
      * and tenant-scoped; advice for the scheduled advance, never a gate a posting relies on (the
      * posting's own locking read decides that).
      *
-     * A tenant with **no fiscal year at all** is [PostingPeriodAvailability.NO_CALENDAR], not
-     * `MISSING`: its calendar is not in use, so there is nothing for the advance to protect. That
-     * is one bounded, tenant-scoped existence read made only when no period covers [date], and it
-     * takes no lock: a tenant creating its first year at the same moment is simply protected from
-     * the next question on.
+     * A tenant with **no fiscal year and no approved GL account** (`ACTIVE` or `INACTIVE`) is
+     * [PostingPeriodAvailability.NO_CALENDAR], not `MISSING`: it has not adopted accounting, and
+     * one that cannot post yet has nothing for the advance to protect. A tenant with an approved
+     * account but no fiscal year is `MISSING` (#437). That is bounded, tenant-scoped existence
+     * reads made only when no period covers [date], and they take no lock: a tenant creating its
+     * first year or approving its first account at the same moment is simply protected from the
+     * next question on.
      */
     fun postingPeriodAvailability(
         organisationId: UUID,
@@ -76,13 +78,17 @@ enum class PostingPeriodAvailability {
     /** A period covers the date and is `CLOSED` or `LOCKED`: nothing can post into it. */
     CLOSED,
 
-    /** No period covers the date, though the tenant has a calendar: it has a gap or has ended. */
+    /**
+     * No period covers the date, though the tenant has a calendar (a gap, or it has ended) or an
+     * approved chart of accounts without one (#437).
+     */
     MISSING,
 
     /**
-     * The tenant has no fiscal year at all: its accounting calendar is not in use (it has not
-     * adopted accounting, or has not set it up yet), so the question does not apply to it. Not a
-     * gap, and never a reason to hold a business date back.
+     * The tenant has no fiscal year **and no approved GL account**: it has not adopted accounting,
+     * so the question does not apply to it. Not a gap, and never a reason to hold a business date
+     * back. A tenant with an approved chart of accounts but no calendar is [MISSING] instead
+     * (#437).
      */
     NO_CALENDAR,
 }

@@ -74,7 +74,8 @@ What the model offers:
    bounded, tenant-scoped existence read, no lock: a first year created concurrently protects the
    tenant from the next run). Such a tenant is not protected from advancing past periods until its
    calendar exists, and from then on the check blocks; revisit now that #52 makes the calendar
-   creatable over REST.
+   creatable over REST. *Amended by #437: only a tenant with no fiscal year and no approved GL
+   account is exempt.*
 7. **Skips, never errors.** A day that may not be advanced (opted out, organisation not `ACTIVE`,
    date not `OPEN`, moved by someone else, not ready, a lost version race, an expired lock wait) or
    that fails for any other reason stops that organisation for this run and is retried on the next;

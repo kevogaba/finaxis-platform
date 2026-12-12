@@ -92,10 +92,11 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
 - The business date meets the calendar through `AccountingCloseReadiness.postingPeriodAvailability`:
   the readiness check `next_business_date_period_open` is `BLOCKING`, and the scheduled advance
   stops with `NEXT_PERIOD_MISSING`, `NEXT_PERIOD_NOT_YET_OPEN` or `NEXT_PERIOD_CLOSED`, a `WARN`
-  per blocked day being the alert hook for #53. A tenant with **no fiscal year at all** is exempt
+  per blocked day being the alert hook for #53. A tenant with **an approved GL
+  account (`ACTIVE` or `INACTIVE`) but no fiscal year** is blocked like any calendar gap
+  (`MISSING`, #437); only a tenant with **neither** has not adopted accounting and is exempt
   (`PostingPeriodAvailability.NO_CALENDAR`: readiness passes the check as not applicable and the
-  advance proceeds as before), so it is not protected until its calendar exists; from then on the
-  check blocks. The calendar is creatable over REST since #52; revisit this exemption.
+  advance proceeds as before), since one that cannot post yet has nothing to protect.
 
 ## Configuration
 

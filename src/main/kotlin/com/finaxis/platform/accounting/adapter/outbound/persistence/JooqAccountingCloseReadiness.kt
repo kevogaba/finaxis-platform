@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
@@ -106,15 +107,31 @@ class JooqAccountingCloseReadiness(
         }
 
     /**
-     * No period covers the date: a gap if the tenant has any fiscal year, no calendar if it has
-     * none. One existence probe over `uq_accounting_fiscal_year_organisation_code`, whose leading
-     * column is the tenant, and a tenant has a handful of years. Nothing is locked, so a first
-     * year created concurrently only starts protecting the tenant from the next question.
+     * No period covers the date: a gap if the tenant has any fiscal year or an approved chart of
+     * accounts (a `gl_account` that is `ACTIVE` or `INACTIVE`: it has adopted accounting without a
+     * calendar, #437), and `NO_CALENDAR` only if it has neither. A `DRAFT`, `PENDING_APPROVAL` or
+     * `CANCELLED` account does not count: a tenant that cannot post yet has nothing to protect,
+     * because postings target `ACTIVE` accounts. Existence probes over
+     * `uq_accounting_fiscal_year_organisation_code` and `idx_gl_account_organisation_status`
+     * (V6, `(organisation_id, status)`), both leading with the tenant; the second runs only when no
+     * year exists. Nothing is locked, so a first year or account approved concurrently only starts
+     * protecting the tenant from the next question.
      */
     private fun missingOrNoCalendar(organisationId: UUID): PostingPeriodAvailability =
         if (dsl.fetchExists(
                 ACCOUNTING_FISCAL_YEAR,
                 ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId),
+            ) ||
+            dsl.fetchExists(
+                GL_ACCOUNT,
+                GL_ACCOUNT.ORGANISATION_ID
+                    .eq(organisationId)
+                    .and(
+                        GL_ACCOUNT.STATUS.`in`(
+                            GlAccountStatus.ACTIVE.name,
+                            GlAccountStatus.INACTIVE.name,
+                        ),
+                    ),
             )
         ) {
             PostingPeriodAvailability.MISSING

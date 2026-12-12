@@ -367,14 +367,19 @@ Nothing used to predict it. Now:
 - **The scheduled advance holds back.** `BusinessDateAutoAdvance` does not advance a date whose
   next day has no open period, and the outcome says which: `NEXT_PERIOD_MISSING`,
   `NEXT_PERIOD_NOT_YET_OPEN` or `NEXT_PERIOD_CLOSED`.
-- **A tenant with no calendar is not protected.** One with no fiscal year at all has an accounting
-  calendar that is not in use, so the check is not applicable to it: readiness reports it as
-  passing with a detail saying so, the scheduled advance proceeds exactly as before, and nothing is
-  logged. The test is one bounded, tenant-scoped existence read with no lock, so a first year
-  created at the same moment only starts the protection at the next run. From then on the check
-  blocks: a calendar that stops short of the next day, a `FUTURE` or a `CLOSED` period holds the
-  tenant back. The calendar routes exist (#52, `POST /api/v1/accounting/fiscal-years`), so a
-  calendar is now creatable over REST; revisit this exemption.
+- **A tenant that has not adopted accounting is not protected (#437).** One with no fiscal year
+  **and no approved GL account** (`ACTIVE` or `INACTIVE`; a `DRAFT`, `PENDING_APPROVAL` or
+  `CANCELLED` one does not count, as postings target `ACTIVE` accounts) has nothing to protect, so
+  the check is
+  not applicable to it: readiness reports it as passing with a detail saying so, the scheduled
+  advance proceeds as before, and nothing is logged. A tenant with an approved account but no fiscal
+  year is answered `MISSING`: it blocks readiness, stops the scheduled advance with
+  `NEXT_PERIOD_MISSING` and logs the `WARN`, like any calendar gap. The tests are bounded,
+  tenant-scoped existence reads with no lock (the account probe runs only when no year exists,
+  served by `idx_gl_account_organisation_status`), so
+  a first year or account created at the same moment only starts the protection at the next run.
+  With a calendar, a stop short of the next day, a `FUTURE` or a `CLOSED` period holds the tenant
+  back.
 - **The alert hook for #53.** Each blocked day logs a `WARN` naming the organisation, the date left
   and the outcome, on every run it persists, and the run's `skipped` map counts it by outcome. No
   metrics infrastructure is added, as for the proof sweep
