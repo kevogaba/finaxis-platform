@@ -54,6 +54,13 @@ enum class RateLimitPolicyId(
 
     /** Bulk extraction of the tenant audit log (ADR 0039): tighter than an ordinary read. */
     TENANT_EXPORT("tenant-export"),
+
+    /**
+     * The accounting reports and the journal search (ADR 0051 decision 12): each is a bounded
+     * ledger aggregate, dearer than an ordinary read, so a tenant's reads are capped well below
+     * `tenant-read` without being export-tight.
+     */
+    ACCOUNTING_REPORT("accounting-report"),
 }
 
 private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
@@ -64,4 +71,5 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.TENANT_READ to RateLimitPolicy(capacity = 600, refillTokens = 600),
         RateLimitPolicyId.TENANT_COMMAND to RateLimitPolicy(capacity = 120, refillTokens = 120),
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(capacity = 5, refillTokens = 5),
+        RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(capacity = 60, refillTokens = 60),
     )

@@ -52,6 +52,18 @@ private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
             "/api/v1/tenant/audit-events/export",
             RateLimitPolicyId.TENANT_EXPORT,
         ),
+        // The accounting reports and the journal search (ADR 0051 decision 12). The exact
+        // `/journals` path is the search only: a journal's detail, number and lineage stay reads.
+        RateLimitPathRule(
+            "GET",
+            "/api/v1/accounting/reports/**",
+            RateLimitPolicyId.ACCOUNTING_REPORT,
+        ),
+        RateLimitPathRule(
+            "GET",
+            "/api/v1/accounting/journals",
+            RateLimitPolicyId.ACCOUNTING_REPORT,
+        ),
         RateLimitPathRule("GET", "/api/v1/**", RateLimitPolicyId.TENANT_READ),
         RateLimitPathRule("POST", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PUT", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),

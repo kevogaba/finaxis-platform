@@ -79,7 +79,7 @@ class FinancialStatementService(
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
     fun balanceSheet(query: BalanceSheetQuery): BalanceSheet {
-        requireReportPermission(query.actorId, query.organisationId)
+        requireReportView(query.actorId, query.organisationId, query.branchId)
         // The same reason the trial balance runs at REPEATABLE_READ, and the failure is worse
         // here. A balance sheet is a checkpoint-plus-delta composition over five sections; at
         // READ COMMITTED each statement sees its own snapshot, so a journal committing mid-report
@@ -132,7 +132,7 @@ class FinancialStatementService(
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @GatedRead
     fun incomeStatement(query: IncomeStatementQuery): IncomeStatement {
-        requireReportPermission(query.actorId, query.organisationId)
+        requireReportView(query.actorId, query.organisationId, query.branchId)
         // One snapshot, so the period resolution and the movement aggregate cannot straddle a
         // commit. An income statement reads fewer relations than a balance sheet, but it is the
         // comparative figure a balance sheet's retained earnings has to agree with, and two
@@ -141,8 +141,8 @@ class FinancialStatementService(
             RequiredSnapshotIsolation.REPEATABLE_READ,
             "An income statement",
         )
-        requireBranchInOrganisation(query.organisationId, query.branchId)
         val scope = resolveWindow(query)
+        requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
         val movements =
             ledger
@@ -302,21 +302,43 @@ class FinancialStatementService(
         }
     }
 
+    /**
+     * `accounting_report.view` for the report's scope (ADR 0051 decision 9, ADR 0030 point 5): at
+     * [branchId] when the report names one, tenant-wide when it does not. A tenant-wide grant
+     * satisfies either; a branch-scope grant (the seeded `BRANCH_MANAGER`'s) satisfies only a
+     * report of its own `ACTIVE` branch. Asked **before** the branch is looked up, so a
+     * branch-scoped caller gets the same 403 for an unknown branch as for one it may not see, and
+     * only a tenant-wide caller learns, as `accounting.branch_not_in_organisation`, that a branch
+     * is not the tenant's. Mirrored in the other report service, which a private method cannot
+     * share (the read-gate rule follows only a class's own methods to its guard).
+     */
+    private fun requireReportView(
+        actorId: UUID,
+        organisationId: UUID,
+        branchId: UUID?,
+    ) {
+        if (branchId == null) {
+            permissions.requireTenantPermission(
+                actorId,
+                organisationId,
+                AccountingPermissions.ACCOUNTING_REPORT_VIEW,
+            )
+        } else {
+            permissions.requireBranchPermission(
+                actorId,
+                organisationId,
+                branchId,
+                AccountingPermissions.ACCOUNTING_REPORT_VIEW,
+            )
+        }
+    }
+
     private fun functionalCurrencyOf(organisationId: UUID): String =
         tenants.functionalCurrencyOf(organisationId)
             ?: throw InvalidOperationException(
                 code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
                 safeDetail = "The organisation has no functional currency.",
             )
-
-    private fun requireReportPermission(
-        actorId: UUID,
-        organisationId: UUID,
-    ) = permissions.requireTenantPermission(
-        actorId,
-        organisationId,
-        AccountingPermissions.ACCOUNTING_REPORT_VIEW,
-    )
 }
 
 /** A resolved reporting window, whichever way the caller named it. */

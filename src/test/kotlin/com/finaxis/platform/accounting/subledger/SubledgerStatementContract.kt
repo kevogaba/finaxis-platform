@@ -370,8 +370,8 @@ abstract class SubledgerStatementContract {
 
     /**
      * The only balance a page resumes from is the one the previous page sealed for this walk
-     * (#396): a token whose balance is rewritten, or that was issued for another position or
-     * another window, is refused by name, and the request type has no balance to supply.
+     * (#396): a token whose balance is rewritten, or that was issued for another position, another
+     * window or another actor, is refused by name, and the request type has no balance to supply.
      */
     fun checkBalanceIsSealed() {
         val position =
@@ -389,6 +389,7 @@ abstract class SubledgerStatementContract {
         forged.forEach { assertInvalidToken { statement(position, DAY_1, DAY_5, it) } }
         assertInvalidToken { statement(other, DAY_1, DAY_5, token) }
         assertInvalidToken { statement(position, DAY_1, DAY_4, token) }
+        assertInvalidToken { statement(position, DAY_1, DAY_5, token, actorId = OTHER_ACTOR) }
         assertEquals(
             BigDecimal("-31").stripTrailingZeros(),
             statement(position, DAY_1, DAY_5, token).closingSigned.stripTrailingZeros(),
@@ -513,6 +514,7 @@ abstract class SubledgerStatementContract {
     ) {
         val request =
             SubledgerStatementRequest(
+                actorId = ACTOR,
                 position = position,
                 fromDate = fromDate,
                 toDate = toDate,
@@ -574,9 +576,11 @@ abstract class SubledgerStatementContract {
         fromDate: LocalDate,
         toDate: LocalDate,
         pageToken: String? = null,
+        actorId: UUID = ACTOR,
     ): SubledgerStatement {
         val request =
             SubledgerStatementRequest(
+                actorId = actorId,
                 position = position,
                 fromDate = fromDate,
                 toDate = toDate,
@@ -597,6 +601,8 @@ abstract class SubledgerStatementContract {
     }
 
     protected companion object {
+        val ACTOR: UUID = UUID.fromString("00000000-0000-7000-8000-0000000000a1")
+        val OTHER_ACTOR: UUID = UUID.fromString("00000000-0000-7000-8000-0000000000a2")
         val DAY_1: LocalDate = LocalDate.of(2026, 8, 10)
         val DAY_2: LocalDate = LocalDate.of(2026, 8, 11)
         val DAY_3: LocalDate = LocalDate.of(2026, 8, 12)
@@ -609,7 +615,7 @@ abstract class SubledgerStatementContract {
         /** A local key for the suite's own sealer: 32 characters, like the shipped minimum. */
         const val TEST_SECRET = "statement-contract-test-secret-0123456789"
 
-        /** The sealed balance's place in a token: after seven scope fields, a date and an id. */
-        const val BALANCE_FIELD = 9
+        /** The sealed balance's place in a token: after eight scope fields, a date and an id. */
+        const val BALANCE_FIELD = 10
     }
 }
