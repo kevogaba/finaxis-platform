@@ -30,3 +30,9 @@ data class CompliantRequest(
     val code: String,
     val reason: String?,
 )
+
+/** Compliant: a response may name who requested and who decided; only input is constrained. */
+data class RequesterResponse(
+    val requestedBy: String,
+    val decidedBy: String?,
+)

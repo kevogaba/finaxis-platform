@@ -2750,7 +2750,8 @@ it). A PATCH carries any of `code`, `name`, `description`, `usage`, `parent_acco
 currency is `400 validation_failed`, an unknown one or one with no minor unit (`XXX`, the metals)
 `422 currency_invalid`, and an unknown designation `400 invalid_json`.
 An empty PATCH is `400 validation_failed`. A lifecycle body is `{"reason": "..."}`, optional on
-the wire; the service says which acts need one (`reject`, `deactivate`, `cancel`) and bounds it.
+the wire; the service says which acts need one (`reject`, `deactivate`, `cancel`); only the stranded-draft
+`cancel` reason is length-bounded today.
 
 **Idempotency.** Every mutation is a `TENANT`-scope idempotent route that runs at `SERIALIZABLE`
 (ADR 0025): a replay with the same `Idempotency-Key` and body returns the original response with
@@ -2770,6 +2771,83 @@ as unknown), `gl_account_duplicate_code` (409), `gl_account_stale` (409, edited 
 `profit_and_loss_account_currency_not_functional` (422, ADR 0050), and
 `gl_account_designation_taken` (409, another live account holds it) and
 `functional_currency_unavailable` (409).
+
+#### Fiscal calendar and period close
+
+Base paths `/api/v1/accounting/fiscal-years`, `/fiscal-periods` and
+`/fiscal-period-close-requests` (ADR 0051 and
+[ADR 0048](../adr/0048-period-close-request-and-approval.md)).
+The same tenant-only, caller-from-context and idempotency rules as the chart apply. The listings
+are small bounded configuration lists, so they use the offset `ApiPage`
+(`{"items": [...], "page": {"number", "size", "total_items", ...}}` with `page` and `size`), not
+the keyset envelope.
+
+| Method | Path                                          | Summary                                    | Permission              |
+|--------|-----------------------------------------------|--------------------------------------------|-------------------------|
+| GET    | `/fiscal-years`                               | List years, newest first                   | `fiscal_period.view`    |
+| GET    | `/fiscal-years/{id}`                          | One year with its derived status           | `fiscal_period.view`    |
+| POST   | `/fiscal-years`                               | Create a year from a layout (201)          | `fiscal_period.open`    |
+| POST   | `/fiscal-years/{id}/periods`                  | Append one period (201)                    | `fiscal_period.open`    |
+| GET    | `/fiscal-periods`                             | List periods (`fiscal_year_id`, `status`)  | `fiscal_period.view`    |
+| GET    | `/fiscal-periods/{id}`                        | Period state: dates and status             | `fiscal_period.view`    |
+| GET    | `/fiscal-periods/{id}/close-evidence`         | What the latest close proved (204 if none) | `fiscal_period.view`    |
+| POST   | `/fiscal-periods/{id}/open`                   | `FUTURE` to `OPEN`                         | `fiscal_period.open`    |
+| POST   | `/fiscal-periods/{id}/close`                  | Direct close, reason                       | `fiscal_period.close`   |
+| POST   | `/fiscal-periods/{id}/reopen`                 | Reopen, reason (break-glass)               | `fiscal_period.reopen`  |
+| POST   | `/fiscal-periods/{id}/lock`                   | Lock for good, reason (break-glass)        | `fiscal_period.lock`    |
+| POST   | `/fiscal-periods/{id}/close-requests`         | Ask for a close, reason (201)              | `fiscal_period.close`   |
+| GET    | `/fiscal-periods/{id}/close-requests`         | The period's requests, newest first        | `fiscal_period.view`    |
+| POST   | `/fiscal-period-close-requests/{id}/approve`  | Approve, which is the close                | `fiscal_period.close`   |
+| POST   | `/fiscal-period-close-requests/{id}/reject`   | Reject, reason                             | `fiscal_period.close`   |
+| POST   | `/fiscal-period-close-requests/{id}/withdraw` | Withdraw (requester only)                  | `fiscal_period.close`   |
+
+**Create a year.** `{"code": "FY2027", "name": "...", "layout": {...}}` (`code` at most 32,
+`name` at most 100). `layout.kind` decides the other fields, and a field the kind does not use is
+`400 validation_failed`, as is a missing one:
+
+| `kind`            | Fields                                                           | Result              |
+|-------------------|------------------------------------------------------------------|---------------------|
+| `CALENDAR_MONTHS` | `start_year` (1900-2200), `start_month` (1-12)                   | 12 calendar months  |
+| `WEEK_PATTERN`    | `start_date`, `pattern` (`FOUR_FOUR_FIVE`, `THIRTEEN_FOUR_WEEK`), `fifty_third_week` (optional) | 52 or 53 weeks |
+| `EXPLICIT`        | `periods`: up to 53 of `{start_date, end_date, name?}`           | the listed periods  |
+| `UNDIVIDED`       | `start_date`, `end_date`                                         | a year with no periods |
+
+Dates are `dd-MM-yyyy`. Every period starts `FUTURE`; open one with `/open`. An `UNDIVIDED`
+year is tiled with `POST /fiscal-years/{id}/periods` (`name`, `start_date`, `end_date`), each
+beginning the day after the last ends. A year reads as `id`, `code`, `name`, `start_date`,
+`end_date` and `status` (`period_count`, `covered_days`, `year_days`, `fully_divided`, `closed`,
+`locked`, `periods_by_status`), derived from its periods and never stored. A period, in a
+listing, its detail and every act's answer, is `id`, `fiscal_year_id`, `number`, `name`,
+`start_date`, `end_date` and `status`.
+
+**Acts.** `close` and `close-requests` take `{"reason": "...", "close_before_period_end": false}`;
+`reopen`, `lock` and `reject` take `{"reason": "..."}`. Every body is optional on the wire: the
+service owns which acts need a reason and records a missing one as a `DENIED` audit row, so the
+reason has no DTO constraint. Today only a close request's and a rejection's reason are bounded
+(500 characters, `fiscal_period_close_reason_too_long`); the other acts' reasons are not. `close` is refused with
+`409 accounting.fiscal_period_close_requires_approval` when the tenant's
+`require_maker_checker_for_period_close` setting is `true`, and with
+`409 accounting.fiscal_period_close_request_pending` while a request is pending.
+`close-evidence` carries `period_start`, `period_end`, `business_date`, `debit_total` and
+`credit_total` (decimal strings, never rescaled; `204` when never closed), `accounts_moved` and `period_end_overridden`.
+A close request reads as `id`, `fiscal_period_id`, `status` (`PENDING`, `APPROVED`, `REJECTED`,
+`WITHDRAWN`), `close_before_period_end`, `request_reason`, `requested_by`, `requested_at`,
+`decided_by`, `decided_at`, `decision_reason` and `row_version`.
+
+Main problem codes (all `accounting.`): `fiscal_period_not_found` (404, also for another
+tenant's year or period), `fiscal_period_close_request_not_found` (404),
+`fiscal_year_code_taken`, `fiscal_year_overlaps`, `fiscal_calendar_conflict`,
+`fiscal_period_transition_not_allowed`, `fiscal_period_locked`, `fiscal_period_already_in_state`,
+`fiscal_period_close_request_not_pending` and the readiness refusals (`fiscal_period_not_ended`,
+`fiscal_period_previous_not_closed`, `fiscal_period_pending_manual_journals`,
+`fiscal_period_reconciliation_break`, `fiscal_period_trial_balance_unbalanced`) (409);
+`fiscal_period_self_approval`, `fiscal_period_close_self_approval` and
+`fiscal_period_close_not_the_requester` (403, separation of duties);
+`fiscal_period_reason_required`, `fiscal_period_close_reason_too_long`,
+`fiscal_year_identity_invalid`, `fiscal_year_too_long`, `fiscal_calendar_bounds_invalid`,
+`fiscal_calendar_period_count_invalid`, `fiscal_period_name_invalid`,
+`fiscal_period_not_contiguous`, `fiscal_period_outside_year` and `fiscal_calendar_page_invalid`
+(rule refusals).
 
 ## Maker-Checker Tenant Onboarding
 

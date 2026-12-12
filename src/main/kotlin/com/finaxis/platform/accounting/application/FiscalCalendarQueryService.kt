@@ -98,6 +98,22 @@ class FiscalCalendarQueryService(
         )
     }
 
+    /** One period of the tenant with its year, number and name, or a 404. */
+    @Transactional(readOnly = true)
+    @GatedRead
+    fun getPeriod(
+        organisationId: UUID,
+        periodId: UUID,
+        actorId: UUID,
+    ): FiscalPeriodView {
+        requireView(actorId, organisationId)
+        return queries.findPeriod(organisationId, periodId)
+            ?: throw ResourceNotFoundException(
+                code = PostingErrorCodes.PERIOD_NOT_FOUND,
+                safeDetail = "The fiscal period does not exist.",
+            )
+    }
+
     /**
      * What the period's latest close recorded, or null when it was never closed.
      *
@@ -223,6 +239,12 @@ interface FiscalCalendarQueries {
         organisationId: UUID,
         fiscalYearId: UUID,
     ): FiscalYearSummary?
+
+    /** One period of the tenant, or null. */
+    fun findPeriod(
+        organisationId: UUID,
+        periodId: UUID,
+    ): FiscalPeriodView?
 
     /** A page of periods in date order, optionally of one year and/or one status. */
     fun listPeriods(
