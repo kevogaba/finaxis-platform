@@ -191,6 +191,14 @@ object AccountingAuditActions {
      */
     const val POSTING_RULE_REJECT = "posting_rule.reject"
 
+    /**
+     * A trial balance was exported as CSV (ADR 0051, owner decision Q4). `MEDIUM`, as its
+     * permission `accounting_report.export` is: it moves nothing, but it puts the whole ledger's
+     * balances in a file, so the row names who, which scope and how many rows, never an amount or
+     * a cell. Also written, outcome `FAILURE`, for an export refused over its row cap.
+     */
+    const val ACCOUNTING_REPORT_EXPORT = "accounting_report.export"
+
     /** Every accounting audit action: the set the factory admits and the scan's source. */
     val ALL: Set<String> =
         setOf(
@@ -230,6 +238,7 @@ object AccountingAuditActions {
             FISCAL_YEAR_MATERIALISE,
             FISCAL_YEAR_CREATE,
             FISCAL_PERIOD_ADD,
+            ACCOUNTING_REPORT_EXPORT,
         )
 
     /**

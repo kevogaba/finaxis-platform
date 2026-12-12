@@ -28,8 +28,8 @@ accounts, the fiscal calendar and period close, the posting rules, the manual jo
 posted journals (search, detail, by number, lineage and reversal) and reconciliation (runs, a
 break's sign-off, the control-account filter on the chart, rebuild history) and the reports (trial
 balance, account ledger with its sealed cursor, roll-up, balance sheet, income statement,
-branch-aware for `accounting_report.view` and rate-limited by `accounting-report`), ADR 0051, the
-rest following in that stack;
+branch-aware for `accounting_report.view` and rate-limited by `accounting-report`) and a bounded
+trial-balance CSV export (`accounting_report.export`, rate-limited by `tenant-export`), ADR 0051;
 the recurring job `accounting-proof-sweep`, hosted by lifecycle, proves the daily-balance
 projection, reconciles every control account and
 proves each tenant's recent journals against their lines (#361, the detector for what the owner

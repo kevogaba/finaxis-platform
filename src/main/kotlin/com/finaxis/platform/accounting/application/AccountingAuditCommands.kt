@@ -43,7 +43,12 @@ import java.util.UUID
  * the allow-list are documented in `docs/architecture/audit-logging.md` ("Accounting audit rows");
  * widening [ALLOWED_FACT_KEYS] is a reviewed change to that table, to this class and to the test
  * that pins the set.
+ *
+ * `TooManyFunctions` is suppressed deliberately: one builder per audit outcome plus the length
+ * helpers are each a thin entry onto `build`, the single place the allow-list is enforced, and
+ * splitting the object would split that.
  */
+@Suppress("TooManyFunctions")
 object AccountingAuditCommands {
     /** The id of an account (a UUID). */
     const val ACCOUNT_ID = "accountId"
@@ -87,7 +92,7 @@ object AccountingAuditCommands {
     /** The first posting date a rebuild covered (an ISO date). */
     const val FROM_DATE = "fromDate"
 
-    /** The last day of a fiscal year or period (an ISO date; #394). */
+    /** The last day of a fiscal year or period, or of a report window (an ISO date; #394). */
     const val END_DATE = "endDate"
 
     /** The id of the fiscal year a period belongs to (a UUID; #394). */
@@ -279,6 +284,38 @@ object AccountingAuditCommands {
             resourceType = resourceType,
             resourceId = resourceId,
             outcome = AuditOutcome.SUCCESS,
+            severity = severity,
+            branchId = branchId,
+            facts = facts,
+        )
+
+    /**
+     * A **failed** attempt at an accounting act that was authorised and valid but could not be
+     * carried out: a trial-balance export over its row cap (ADR 0051, as `audit.export` records
+     * its own, ADR 0039). Outcome `FAILURE`, user-attributed, [facts] as for [success]. Written
+     * with `AuditService.recordIndependently`, so the refusal that follows cannot drop it.
+     *
+     * `LongParameterList` is suppressed for the reason [success] gives.
+     */
+    @Suppress("LongParameterList")
+    fun failure(
+        actorId: UUID,
+        organisationId: UUID,
+        action: String,
+        resourceType: String,
+        resourceId: UUID,
+        severity: AuditSeverity,
+        branchId: UUID? = null,
+        facts: Map<String, Any?> = emptyMap(),
+    ): AuditCommand =
+        build(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId,
+            organisationId = organisationId,
+            action = action,
+            resourceType = resourceType,
+            resourceId = resourceId,
+            outcome = AuditOutcome.FAILURE,
             severity = severity,
             branchId = branchId,
             facts = facts,

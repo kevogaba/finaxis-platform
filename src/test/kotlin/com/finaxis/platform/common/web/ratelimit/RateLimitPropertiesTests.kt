@@ -86,7 +86,27 @@ class RateLimitPropertiesTests {
             assertTrue(export >= 0, "the export rule exists")
             assertTrue(catchAll >= 0)
             assertTrue(export < catchAll, "first match wins, so the export rule comes first")
-            assertEquals(1, rules.count { it.policy == RateLimitPolicyId.TENANT_EXPORT })
+            assertEquals(2, rules.count { it.policy == RateLimitPolicyId.TENANT_EXPORT })
+        }
+    }
+
+    @Test
+    fun `the trial balance export rule precedes the accounting reports rule in yaml and code`() {
+        val yamlRules = bindApplicationYaml().paths.rules
+        listOf(yamlRules, RateLimitPathProperties().rules).forEach { rules ->
+            val export =
+                rules.indexOfFirst {
+                    it.method == "GET" &&
+                        it.path == "/api/v1/accounting/reports/trial-balance/export" &&
+                        it.policy == RateLimitPolicyId.TENANT_EXPORT
+                }
+            val reports =
+                rules.indexOfFirst {
+                    it.method == "GET" && it.path == "/api/v1/accounting/reports/**"
+                }
+
+            assertTrue(export >= 0, "the trial balance export rule exists")
+            assertTrue(export < reports, "first match wins, so the export rule comes first")
         }
     }
 
