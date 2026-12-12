@@ -80,7 +80,9 @@ class GlAccountController(
             "Lists the chart of accounts in code order. `cursor` is the `next_cursor` of the " +
                 "previous page, which is the last account code returned; omit it for the first " +
                 "page. `size` defaults to and is capped by the platform's pagination " +
-                "properties. Cancelled drafts are not listed.",
+                "properties. Cancelled drafts are not listed. `control=true` lists only the " +
+                "control accounts (the accounts a reconciliation run names), `control=false` " +
+                "only the others; absent lists every account.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Chart page"),
@@ -118,6 +120,7 @@ class GlAccountController(
     fun list(
         @RequestParam(required = false) cursor: String?,
         @RequestParam(required = false) size: Int?,
+        @RequestParam(required = false) control: Boolean?,
     ): ApiKeysetPage<GlAccountResponse> {
         val context = contexts.requireTenantContext()
         val after = parseGlAccountCursor(cursor)
@@ -128,6 +131,7 @@ class GlAccountController(
                     actorId = context.actorId,
                     afterCode = after,
                     pageSize = size,
+                    isControlAccount = control,
                 ),
             )
         return ApiKeysetPage(

@@ -202,7 +202,7 @@ class ControlAccountReconciliationServiceTests {
             assertFailsWith<ResourceNotFoundException> {
                 service.run(runCommand(accountId = UNKNOWN_ACCOUNT_ID))
             }
-        assertEquals(PostingErrorCodes.ACCOUNT_NOT_POSTABLE, unknown.code)
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_NOT_FOUND, unknown.code)
 
         accounts.put(controlAccount(isControl = false, kind = null))
         val ordinary = assertFailsWith<InvalidOperationException> { service.run(runCommand()) }
@@ -216,7 +216,7 @@ class ControlAccountReconciliationServiceTests {
 
         val failure = assertFailsWith<ResourceNotFoundException> { service.run(runCommand()) }
 
-        assertEquals(PostingErrorCodes.ACCOUNT_NOT_POSTABLE, failure.code)
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_NOT_FOUND, failure.code)
         assertNothingProven()
     }
 
@@ -652,6 +652,19 @@ class ControlAccountReconciliationServiceTests {
         assertTrue(runs.requestedPageSizes.isEmpty())
     }
 
+    @Test
+    fun `listing the runs of an unknown account is a 404 and reads no runs`() {
+        runs.seed(runIdOf(1), ReconciliationStatus.BREAK)
+
+        val failure =
+            assertFailsWith<ResourceNotFoundException> {
+                service.listRuns(listQuery().copy(accountId = runIdOf(9)))
+            }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_NOT_FOUND, failure.code)
+        assertTrue(runs.requestedPageSizes.isEmpty(), "no run is read for an unknown account")
+    }
+
     private fun serviceWith(
         providers: List<SubledgerProofProvider> = listOf(provider),
         store: ReconciliationRunStore = runs,
@@ -971,6 +984,7 @@ internal class FakeControlAccountStore : GlAccountStore {
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
+        isControlAccount: Boolean?,
     ): GlAccountPage = unused()
 
     private fun unused(): Nothing = error("reconciliation does not read the chart this way")

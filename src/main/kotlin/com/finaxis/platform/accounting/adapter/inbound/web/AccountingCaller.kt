@@ -8,6 +8,7 @@ import com.finaxis.platform.common.application.WrongContext
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.web.api.ApiDateFormats
 import java.time.LocalDate
+import java.util.UUID
 
 /** Stable code of a malformed query parameter or a value object a request body could not build. */
 internal const val INVALID_PARAMETER = "invalid_parameter"
@@ -71,5 +72,24 @@ internal fun parseQueryDate(
             LocalDate.parse(raw, ApiDateFormats.DATE)
         } catch (e: java.time.format.DateTimeParseException) {
             throw IllegalArgumentException("not a date", e)
+        }
+    }
+
+/**
+ * Parses the `cursor` of a listing keyed by a public uuidv7 id (manual journals, reconciliation
+ * runs): the last id of the previous page, exactly as the server returned it. Such an id is
+ * public and every query is tenant-filtered, so it needs no seal (ADR 0051 section 6); anything
+ * that is not a canonical uuid is a 400 `invalid_parameter`. Null or empty starts at the first
+ * page.
+ */
+internal fun parseUuidCursor(raw: String?): UUID? =
+    if (raw.isNullOrEmpty()) {
+        null
+    } else {
+        invalidParameterOnIllegalArgument("The cursor is not valid.") {
+            val id = UUID.fromString(raw)
+            // fromString accepts short forms such as "1-1-1-1-1"; only a canonical id is issued.
+            require(id.toString().equals(raw, ignoreCase = true))
+            id
         }
     }
