@@ -408,6 +408,7 @@ class PostingLegsPolicyTests {
             accountClass = AccountClass.ASSET,
             usage = AccountUsage.POSTABLE,
             status = GlAccountStatus.ACTIVE,
+            currencyCode = "KES",
         )
 
     private companion object {

@@ -193,6 +193,7 @@ class ControlAccountSchemaIntegrationTests(
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Account $code")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, "LIABILITY")
             .set(GL_ACCOUNT.ACCOUNT_USAGE, usage)
+            .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
             .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, manual)
             .set(GL_ACCOUNT.IS_CONTROL_ACCOUNT, control)
             .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, kind)

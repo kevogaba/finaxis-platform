@@ -126,6 +126,7 @@ class AccountingExposedSurfaceTests {
                 "FiscalYearTiling",
                 "GlAccount",
                 "GlAccountAggregate",
+                "GlAccountDesignation",
                 "GlAccountField",
                 "GlAccountLifecycle",
                 "GlAccountModelKt",

@@ -3,8 +3,12 @@ package com.finaxis.platform.accounting.application
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.balances.LedgerPositionQuery
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
+import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
+import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -27,7 +31,7 @@ class GlAccountDeactivationPolicyTests {
     fun `an account with nothing in flight and a zero balance may be deactivated`() {
         // The positive control: every other assertion here is a refusal, and all of them hold for
         // a policy that refuses everything.
-        policy().requireDeactivatable(ORG, ACCOUNT)
+        policy().requireDeactivatable(account())
 
         assertEquals(listOf(ACCOUNT), ledger.reads.map { it.accountId })
     }
@@ -49,7 +53,7 @@ class GlAccountDeactivationPolicyTests {
         // `hasChildren` is the identity freeze's question, and a withdrawn child alone must not
         // answer deactivation's: the probe asked has to be the live-children one.
         accounts.anyChildren = true
-        policy().requireDeactivatable(ORG, ACCOUNT)
+        policy().requireDeactivatable(account())
     }
 
     @Test
@@ -65,7 +69,7 @@ class GlAccountDeactivationPolicyTests {
             ledger.openSeries = open
 
             val failure =
-                assertFailsWith<ConflictException> { policy().requireDeactivatable(ORG, ACCOUNT) }
+                assertFailsWith<ConflictException> { policy().requireDeactivatable(account()) }
 
             assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, failure.code, "$open")
             assertTrue(
@@ -79,12 +83,12 @@ class GlAccountDeactivationPolicyTests {
     fun `an account with no open series is not an open position`() {
         ledger.openSeries = 0
 
-        policy().requireDeactivatable(ORG, ACCOUNT)
+        policy().requireDeactivatable(account())
     }
 
     @Test
     fun `the series are read for this tenant's account, across every date`() {
-        policy().requireDeactivatable(ORG, ACCOUNT)
+        policy().requireDeactivatable(account())
 
         val read = ledger.reads.single()
         assertEquals(ORG, read.organisationId)
@@ -118,7 +122,7 @@ class GlAccountDeactivationPolicyTests {
 
     @Test
     fun `each probe is asked about this tenant's account only`() {
-        policy().requireDeactivatable(ORG, ACCOUNT)
+        policy().requireDeactivatable(account())
 
         assertEquals(
             listOf(ORG to ACCOUNT),
@@ -127,8 +131,35 @@ class GlAccountDeactivationPolicyTests {
         )
     }
 
+    @Test
+    fun `the FX-rounding account is refused before any probe is asked`() {
+        val failure =
+            assertFailsWith<ConflictException> {
+                policy().requireDeactivatable(
+                    account().copy(designation = GlAccountDesignation.FX_ROUNDING),
+                )
+            }
+
+        assertEquals(PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE, failure.code)
+        assertTrue("1010" in failure.safeDetail, failure.safeDetail)
+        assertTrue(accounts.asked.isEmpty(), "the designation is the first question")
+        assertTrue(ledger.reads.isEmpty(), "and the balance is never read")
+    }
+
+    private fun account() =
+        GlAccount(
+            id = ACCOUNT,
+            organisationId = ORG,
+            code = AccountCode("1010"),
+            name = "Cash",
+            accountClass = AccountClass.ASSET,
+            usage = AccountUsage.POSTABLE,
+            status = GlAccountStatus.ACTIVE,
+            currencyCode = "KES",
+        )
+
     private fun refusal(): String =
-        assertFailsWith<ConflictException> { policy().requireDeactivatable(ORG, ACCOUNT) }.code
+        assertFailsWith<ConflictException> { policy().requireDeactivatable(account()) }.code
 
     private fun policy() = GlAccountDeactivationPolicy(accounts, ledger)
 
@@ -214,6 +245,11 @@ class GlAccountDeactivationPolicyTests {
         override fun findControlAccountFor(
             organisationId: UUID,
             kind: ControlSubledgerKind,
+        ): GlAccount? = unused()
+
+        override fun findDesignated(
+            organisationId: UUID,
+            designation: GlAccountDesignation,
         ): GlAccount? = unused()
 
         override fun ancestorsOf(

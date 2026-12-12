@@ -18,6 +18,7 @@ import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.support.FakeAccountingPermissionGuard
 import com.finaxis.platform.accounting.support.FakeReconciliationRunStore
@@ -718,6 +719,7 @@ class ControlAccountReconciliationServiceTests {
         accountClass = AccountClass.LIABILITY,
         usage = AccountUsage.POSTABLE,
         status = GlAccountStatus.ACTIVE,
+        currencyCode = "KES",
         isControlAccount = isControl,
         controlSubledgerKind = kind,
     )
@@ -913,6 +915,11 @@ internal class FakeControlAccountStore : GlAccountStore {
     override fun findControlAccountFor(
         organisationId: UUID,
         kind: ControlSubledgerKind,
+    ): GlAccount? = unused()
+
+    override fun findDesignated(
+        organisationId: UUID,
+        designation: GlAccountDesignation,
     ): GlAccount? = unused()
 
     override fun ancestorsOf(

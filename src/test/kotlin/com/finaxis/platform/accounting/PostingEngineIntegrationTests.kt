@@ -267,8 +267,10 @@ class PostingEngineIntegrationTests(
         //
         // Money is the half a dropped line proves, and the database accepts it: a header declaring
         // two lines over one is an under-count, which `V13` allows. The other half is the
-        // dimensions `journal_line` denormalises - branch, fiscal period, posting date and both
-        // currency codes - which the reporting reads filter and group on directly. Since `V40`
+        // dimensions `journal_line` denormalises - branch, fiscal period, posting date and the
+        // functional currency - which the reporting reads filter and group on directly. (Its
+        // transaction currency is its account's since `V48`, `fk_journal_line_account_currency`,
+        // and may differ from the header's.) Since `V40`
         // `fk_journal_line_entry_agreement` refuses those at the insert, so the verification read
         // can no longer be reached by writing them through the ordinary path (the next test proves
         // the database refuses first). They are still proved here, with the key bypassed the way a

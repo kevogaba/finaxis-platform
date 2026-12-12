@@ -235,6 +235,7 @@ class ChartHierarchyPolicyTests {
             accountClass = AccountClass.ASSET,
             usage = AccountUsage.HEADER,
             status = GlAccountStatus.ACTIVE,
+            currencyCode = "KES",
         )
 
     private fun child(code: String = "1010") =
@@ -246,6 +247,7 @@ class ChartHierarchyPolicyTests {
             accountClass = AccountClass.ASSET,
             usage = AccountUsage.POSTABLE,
             status = GlAccountStatus.ACTIVE,
+            currencyCode = "KES",
         )
 
     private companion object {

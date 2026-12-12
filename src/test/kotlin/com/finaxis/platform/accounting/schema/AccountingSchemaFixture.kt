@@ -36,7 +36,10 @@ class AccountingSchemaFixture(
             label,
         )!!
 
-    /** Inserts a GL account and returns its generated identifier. */
+    /**
+     * Inserts a GL account and returns its generated identifier: in [currencyCode] (`V48`), with an
+     * optional [designation], and a control account of [controlKind] when one is named.
+     */
     @Suppress("LongParameterList")
     fun insertAccount(
         organisationId: UUID,
@@ -47,15 +50,19 @@ class AccountingSchemaFixture(
         manualPostingAllowed: Boolean = false,
         parentId: UUID? = null,
         status: String = "ACTIVE",
+        currencyCode: String = "KES",
+        designation: String? = null,
+        controlKind: String? = null,
     ): UUID =
         jdbcTemplate.queryForObject(
             """
             INSERT INTO gl_account (
                 organisation_id, account_code, account_name, account_class, account_usage,
                 is_contra_account, manual_posting_allowed, parent_account_id,
-                status, created_at, updated_at
+                status, currency_code, designation, is_control_account, control_subledger_kind,
+                created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             RETURNING id
             """.trimIndent(),
             UUID::class.java,
@@ -68,6 +75,10 @@ class AccountingSchemaFixture(
             manualPostingAllowed,
             parentId,
             status,
+            currencyCode,
+            designation,
+            controlKind != null,
+            controlKind,
         )!!
 
     /** Inserts a fiscal year and returns its generated identifier. */

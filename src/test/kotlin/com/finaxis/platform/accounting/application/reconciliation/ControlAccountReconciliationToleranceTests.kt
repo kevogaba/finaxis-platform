@@ -237,6 +237,7 @@ class ControlAccountReconciliationToleranceTests {
             accountClass = AccountClass.LIABILITY,
             usage = AccountUsage.POSTABLE,
             status = GlAccountStatus.ACTIVE,
+            currencyCode = "KES",
             isControlAccount = true,
             controlSubledgerKind = ControlSubledgerKind.SAVINGS_DEPOSITS,
         )

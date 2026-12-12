@@ -229,7 +229,9 @@ class JournalSchemaIntegrationTests(
         // check past the guard, and these three assertions would start reporting the guard's
         // message instead of the constraint they name. Merely marking a key DEFERRABLE does not:
         // it stays INITIALLY IMMEDIATE.
-        assertViolates("fk_journal_line_account") {
+        // V48 replaced V7's fk_journal_line_account with fk_journal_line_account_currency, which
+        // still names the tenant and the account first.
+        assertViolates("fk_journal_line_account_currency") {
             fixture.insertJournalLine(
                 tenant,
                 journalId,
@@ -487,9 +489,10 @@ class JournalSchemaIntegrationTests(
         assertEquals(false, key.get("condeferrable"), "checked per row, before the V13 guard")
         assertEquals(true, key.get("convalidated"))
         assertEquals(
-            "organisation_id,journal_entry_id,fiscal_period_id,posting_date,currency_code," +
+            "organisation_id,journal_entry_id,fiscal_period_id,posting_date," +
                 "functional_currency_code,branch_key",
             key.get("columns"),
+            "V48 rebuilt the key without the transaction currency, so a journal may hold several",
         )
         listOf("journal_entry", "journal_line").forEach { table ->
             assertEquals(

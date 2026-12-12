@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
@@ -148,6 +149,18 @@ class JooqGlAccountStore(
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .and(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND.eq(kind.name))
             .and(GL_ACCOUNT.IS_CONTROL_ACCOUNT.isTrue)
+            .fetchOne()
+            ?.let(::toAccount)
+
+    /** Served by `uq_gl_account_designation`, whose predicate this read repeats (`V48`). */
+    override fun findDesignated(
+        organisationId: UUID,
+        designation: GlAccountDesignation,
+    ): GlAccount? =
+        selectAccount()
+            .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(GL_ACCOUNT.DESIGNATION.eq(designation.name))
+            .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
             .fetchOne()
             ?.let(::toAccount)
 
@@ -297,6 +310,8 @@ class JooqGlAccountStore(
                 .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, account.manualPostingAllowed)
                 .set(GL_ACCOUNT.IS_CONTROL_ACCOUNT, account.isControlAccount)
                 .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, account.controlSubledgerKind?.name)
+                .set(GL_ACCOUNT.CURRENCY_CODE, account.currencyCode)
+                .set(GL_ACCOUNT.DESIGNATION, account.designation?.name)
                 .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, account.parentAccountId)
                 .set(GL_ACCOUNT.STATUS, account.status.name)
                 .set(GL_ACCOUNT.CREATED_AT, now)
@@ -343,6 +358,8 @@ class JooqGlAccountStore(
             .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, account.manualPostingAllowed)
             .set(GL_ACCOUNT.IS_CONTROL_ACCOUNT, account.isControlAccount)
             .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, account.controlSubledgerKind?.name)
+            .set(GL_ACCOUNT.CURRENCY_CODE, account.currencyCode)
+            .set(GL_ACCOUNT.DESIGNATION, account.designation?.name)
             .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, account.parentAccountId)
             .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now(clock))
             .set(GL_ACCOUNT.UPDATED_BY, actorId)
@@ -407,6 +424,8 @@ class JooqGlAccountStore(
                 GL_ACCOUNT.ROW_VERSION,
                 GL_ACCOUNT.IS_CONTROL_ACCOUNT,
                 GL_ACCOUNT.CONTROL_SUBLEDGER_KIND,
+                GL_ACCOUNT.CURRENCY_CODE,
+                GL_ACCOUNT.DESIGNATION,
             ).from(GL_ACCOUNT)
 
     /**
@@ -447,7 +466,7 @@ class JooqGlAccountStore(
                        g.account_class, g.account_usage, g.is_contra_account,
                        g.manual_posting_allowed, g.parent_account_id, g.status,
                        g.status_reason, g.row_version, g.is_control_account,
-                       g.control_subledger_kind
+                       g.control_subledger_kind, g.currency_code, g.designation
                 FROM walk w
                 JOIN public.gl_account g ON g.id = w.id
                 WHERE g.organisation_id = ?
@@ -479,6 +498,8 @@ class JooqGlAccountStore(
             isControlAccount = row.get(GL_ACCOUNT.IS_CONTROL_ACCOUNT)!!,
             controlSubledgerKind =
                 row.get(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND)?.let(ControlSubledgerKind::valueOf),
+            currencyCode = row.get(GL_ACCOUNT.CURRENCY_CODE)!!,
+            designation = row.get(GL_ACCOUNT.DESIGNATION)?.let(GlAccountDesignation::valueOf),
         )
 
     private companion object {

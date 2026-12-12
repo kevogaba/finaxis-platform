@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.GlAccountTransition
 import java.util.UUID
@@ -57,6 +58,17 @@ interface GlAccountStore {
     fun findControlAccountFor(
         organisationId: UUID,
         kind: ControlSubledgerKind,
+    ): GlAccount?
+
+    /**
+     * Finds the tenant's account holding [designation] that is not `CANCELLED`, or null.
+     *
+     * At most one can exist: `uq_gl_account_designation` is unique over exactly those rows (`V48`),
+     * and serves this read.
+     */
+    fun findDesignated(
+        organisationId: UUID,
+        designation: GlAccountDesignation,
     ): GlAccount?
 
     /**
@@ -260,7 +272,8 @@ interface GlAccountWriteStore {
  *
  * Deliberately not a [GlAccount] with a null id: the identifier convention is that the database
  * default generates it and the application reads it back, so a type that cannot carry an id is
- * what keeps a caller from supplying one.
+ * what keeps a caller from supplying one. [currencyCode] has no default, as the column has none
+ * (`V48`): the caller has already resolved an omitted currency to the functional one.
  */
 data class NewGlAccount(
     val organisationId: UUID,
@@ -270,12 +283,14 @@ data class NewGlAccount(
     val usage: AccountUsage,
     val status: GlAccountStatus,
     val actorId: UUID,
+    val currencyCode: String,
     val parentAccountId: UUID? = null,
     val description: String? = null,
     val isContraAccount: Boolean = false,
     val manualPostingAllowed: Boolean = false,
     val isControlAccount: Boolean = false,
     val controlSubledgerKind: ControlSubledgerKind? = null,
+    val designation: GlAccountDesignation? = null,
 )
 
 /**

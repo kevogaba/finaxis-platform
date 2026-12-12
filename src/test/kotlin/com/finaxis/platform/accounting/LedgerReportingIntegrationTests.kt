@@ -316,7 +316,8 @@ class LedgerReportingIntegrationTests(
         // LIABILITY), so both tenants post to accounts that look identical on paper. They are
         // still different rows: gl_account.id is a server-generated uuidv7 and journal_line's own
         // foreign key ties gl_account_id to that account's organisation_id
-        // (fk_journal_line_account, V7). That FK makes an account-keyed movements query safe
+        // (fk_journal_line_account_currency, V48, which replaced V7's fk_journal_line_account).
+        // That FK makes an account-keyed movements query safe
         // against a missing tenant predicate by construction - a journal_line row can never
         // reference another tenant's account - so this half of the assertion cannot, by itself,
         // tell a working tenant filter from one that was deleted. What it still catches is the
@@ -620,6 +621,7 @@ class LedgerReportingIntegrationTests(
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Header $code")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, "ASSET")
             .set(GL_ACCOUNT.ACCOUNT_USAGE, "HEADER")
+            .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
             .set(GL_ACCOUNT.STATUS, "ACTIVE")
             .set(GL_ACCOUNT.CREATED_AT, OffsetDateTime.now())
             .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now())
@@ -630,13 +632,12 @@ class LedgerReportingIntegrationTests(
     private fun reparent(
         accountId: UUID,
         parentId: UUID,
-    ) {
+    ): Int =
         dsl
             .update(GL_ACCOUNT)
             .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, parentId)
             .where(GL_ACCOUNT.ID.eq(accountId))
             .execute()
-    }
 
     /** An active member of the tenant, holding [permissionCode] when one is named. */
     private fun reader(

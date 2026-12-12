@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.changedFieldsTo
 import com.finaxis.platform.common.application.ConflictException
@@ -51,6 +52,14 @@ import java.util.UUID
  * their own transaction, through [GlAccountAuditWriter], with an account's name and description
  * reduced to a length and a list of changed field names: both are typed text, which `audit_event`
  * keeps for years and shows to every `audit.view` holder (#366).
+ *
+ * **Currency and designation** (`V48`, ADR 0050 decisions 1, 6 and 10). An account holds one
+ * currency: an omitted one is the tenant's functional currency, an explicit one must be a
+ * settlement currency, and it changes only while the account is `DRAFT`, as every field but the
+ * name and description does. A control account, an income or expense account and the
+ * `FX_ROUNDING` account are in the functional currency, which no `CHECK` can read, and at most one
+ * live account holds a designation:
+ * [GlAccountCurrencyPolicy] states those rules, asked here alongside the control-class ones.
  */
 @Service
 class ChartOfAccountsService(
@@ -62,6 +71,7 @@ class ChartOfAccountsService(
     private val makers: GlAccountMakerResolver,
     private val controls: AccountingControls,
     private val audits: GlAccountAuditWriter,
+    private val currencies: GlAccountCurrencyPolicy,
 ) {
     /**
      * Creates an account in `DRAFT`, validating its placement in the chart.
@@ -91,16 +101,19 @@ class ChartOfAccountsService(
                 accountClass = command.accountClass,
                 usage = command.usage,
                 status = GlAccountStatus.DRAFT,
+                currencyCode = currencies.currencyFor(command.organisationId, command.currencyCode),
                 parentAccountId = command.parentAccountId,
                 description = command.description,
                 isContraAccount = command.isContraAccount,
                 manualPostingAllowed = command.manualPostingAllowed,
                 isControlAccount = command.isControlAccount,
                 controlSubledgerKind = command.controlSubledgerKind,
+                designation = command.designation,
             )
         requireManualPostingMatchesUsage(candidate)
         requireControlClassificationConsistent(candidate)
         requireControlClassUnclaimed(candidate, currentAccountId = null)
+        currencies.requireAdmissible(candidate, currentAccountId = null)
         validatePlacement(candidate, existing = false)
 
         val created =
@@ -114,12 +127,14 @@ class ChartOfAccountsService(
                         usage = candidate.usage,
                         status = candidate.status,
                         actorId = command.actorId,
+                        currencyCode = candidate.currencyCode,
                         parentAccountId = candidate.parentAccountId,
                         description = candidate.description,
                         isContraAccount = candidate.isContraAccount,
                         manualPostingAllowed = candidate.manualPostingAllowed,
                         isControlAccount = candidate.isControlAccount,
                         controlSubledgerKind = candidate.controlSubledgerKind,
+                        designation = candidate.designation,
                     ),
                 )
             }
@@ -145,6 +160,8 @@ class ChartOfAccountsService(
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_UPDATE,
         )
+        // A property of the input, so refused before any lock and whatever the account's state.
+        val currencyCode = command.currencyCode?.let(currencies::requireSettlementCurrency)
         // Before the read, not after it. Re-parenting is validated against the chart as read here,
         // so the read and the write have to sit inside the same serialised section - see
         // `lockHierarchy`.
@@ -174,6 +191,8 @@ class ChartOfAccountsService(
                 isControlAccount = command.isControlAccount ?: current.isControlAccount,
                 controlSubledgerKind =
                     command.controlSubledgerKind.orKeep(current.controlSubledgerKind),
+                currencyCode = currencyCode ?: current.currencyCode,
+                designation = command.designation.orKeep(current.designation),
             )
 
         validateAmendment(command.organisationId, current, proposed)
@@ -235,6 +254,7 @@ class ChartOfAccountsService(
         requireManualPostingMatchesUsage(proposed)
         requireControlClassificationConsistent(proposed)
         requireControlClassUnclaimed(proposed, currentAccountId = current.id)
+        currencies.requireAdmissible(proposed, currentAccountId = current.id)
         validateMove(current, proposed)
     }
 
@@ -399,7 +419,8 @@ class ChartOfAccountsService(
      * The rule by state:
      *
      * - `DRAFT` — anything, by its author only (#364). Nobody has approved it, so there is nothing
-     *   to go around; the author check runs in [update] before this one.
+     *   to go around; the author check runs in [update] before this one. This is the only state in
+     *   which the currency and the designation change (`V48`): both are approved with the account.
      * - `PENDING_APPROVAL` — nothing. The record is under review and must not move while it is.
      * - `ACTIVE` — the name and description only. Neither changes what posts to the account or
      *   where it rolls up, so neither needs a second pair of eyes; everything else does, and gets
@@ -559,8 +580,9 @@ class ChartOfAccountsService(
     }
 
     /**
-     * Runs a write, turning a `uq_gl_account_organisation_code` or `uq_gl_account_control_kind`
-     * violation into the published conflict for whichever index the database named.
+     * Runs a write, turning a `uq_gl_account_organisation_code`, `uq_gl_account_control_kind` or
+     * `uq_gl_account_designation` violation into the published conflict for whichever index the
+     * database named.
      *
      * [requireCodeAvailable] and [requireControlClassUnclaimed] are courtesies, not the checks. Two
      * requests creating or renaming to the same code, or classifying two accounts as the control
@@ -574,10 +596,19 @@ class ChartOfAccountsService(
         try {
             write()
         } catch (ex: DuplicateKeyException) {
-            val control =
+            val names = { index: String ->
                 generateSequence<Throwable>(ex) { it.cause }
-                    .any { it.message?.contains(CONTROL_KIND_INDEX) == true }
-            if (control) {
+                    .any { it.message?.contains(index) == true }
+            }
+            if (names(DESIGNATION_INDEX)) {
+                throw ConflictException(
+                    code = PostingErrorCodes.GL_ACCOUNT_DESIGNATION_TAKEN,
+                    safeDetail =
+                        "Another account of this organisation already holds that designation.",
+                    cause = ex,
+                )
+            }
+            if (names(CONTROL_KIND_INDEX)) {
                 throw ConflictException(
                     code = PostingErrorCodes.CONTROL_ACCOUNT_DUPLICATE,
                     safeDetail =
@@ -654,6 +685,9 @@ class ChartOfAccountsService(
          */
         const val CONTROL_KIND_INDEX = "uq_gl_account_control_kind"
 
+        /** The index that holds one live account per designation per tenant (`V48`). */
+        const val DESIGNATION_INDEX = "uq_gl_account_designation"
+
         /**
          * Stands in while the candidate is validated, and is never written.
          *
@@ -674,6 +708,9 @@ class ChartOfAccountsService(
  * could only agree or be wrong. An earlier revision accepted it, defaulted it to the class-implied
  * side whether or not the contra flag was set, and so created every contra account on the wrong
  * side of the ledger.
+ *
+ * [currencyCode] left out is the tenant's functional currency, the common case (`V48`); an explicit
+ * one must be an ISO 4217 settlement currency.
  */
 data class CreateGlAccountCommand(
     val organisationId: UUID,
@@ -688,6 +725,8 @@ data class CreateGlAccountCommand(
     val manualPostingAllowed: Boolean = false,
     val isControlAccount: Boolean = false,
     val controlSubledgerKind: ControlSubledgerKind? = null,
+    val currencyCode: String? = null,
+    val designation: GlAccountDesignation? = null,
 )
 
 /**
@@ -697,7 +736,9 @@ data class CreateGlAccountCommand(
  * value a caller may want to assign, which take a [Patch] instead. Collapsing "say nothing" and
  * "set it to null" into one representation made two documented operations unreachable: an account
  * could never be moved back to the root of the chart, because `parentAccountId = null` read as
- * *keep the current parent*, and a description could never be cleared once set.
+ * *keep the current parent*, and a description could never be cleared once set. A designation is
+ * the third: assigning `null` removes it. The currency and the designation change only while the
+ * account is `DRAFT` (`V48`).
  */
 data class UpdateGlAccountCommand(
     val organisationId: UUID,
@@ -711,6 +752,8 @@ data class UpdateGlAccountCommand(
     val manualPostingAllowed: Boolean? = null,
     val isControlAccount: Boolean? = null,
     val controlSubledgerKind: Patch<ControlSubledgerKind?> = Patch.Unchanged,
+    val currencyCode: String? = null,
+    val designation: Patch<GlAccountDesignation?> = Patch.Unchanged,
 )
 
 /**

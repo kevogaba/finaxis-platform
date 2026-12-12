@@ -129,6 +129,18 @@ class GlAccountModelTests {
                 ),
             ),
         )
+        assertEquals(
+            listOf(GlAccountField.CURRENCY, GlAccountField.DESIGNATION),
+            current.changedFieldsTo(
+                current.copy(currencyCode = "USD", designation = GlAccountDesignation.FX_ROUNDING),
+            ),
+        )
+        val designated = current.copy(designation = GlAccountDesignation.FX_ROUNDING)
+        assertEquals(
+            listOf(GlAccountField.DESIGNATION),
+            designated.changedFieldsTo(designated.copy(designation = null)),
+            "removing a designation is a change too",
+        )
     }
 
     @Test
@@ -156,5 +168,6 @@ class GlAccountModelTests {
         accountClass = AccountClass.ASSET,
         usage = usage,
         status = status,
+        currencyCode = "KES",
     )
 }

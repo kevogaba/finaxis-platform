@@ -21,6 +21,7 @@ import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.PostingRequestStatus
 import com.finaxis.platform.accounting.domain.PostingSide
@@ -140,6 +141,7 @@ internal class FakeGlAccountStore(
                 accountClass = AccountClass.ASSET,
                 usage = usage,
                 status = status,
+                currencyCode = "KES",
             )
     }
 
@@ -160,6 +162,13 @@ internal class FakeGlAccountStore(
         kind: ControlSubledgerKind,
     ) = accounts.values.firstOrNull {
         it.organisationId == organisationId && it.controlSubledgerKind == kind
+    }
+
+    override fun findDesignated(
+        organisationId: UUID,
+        designation: GlAccountDesignation,
+    ) = accounts.values.firstOrNull {
+        it.organisationId == organisationId && it.designation == designation
     }
 
     override fun ancestorsOf(

@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.application.balances.LedgerPositionQuery
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.common.application.ConflictException
 import org.springframework.stereotype.Component
 import java.time.LocalDate
@@ -20,9 +22,11 @@ import java.util.UUID
  *
  * ## The questions, in the order they are asked
  *
- * Cheap existence probes first, the balance last, and the balance is never read once one of them
- * has refused:
+ * The account's own designation first, then cheap existence probes, the balance last, and the
+ * balance is never read once one of them has refused:
  *
+ * - the tenant's `FX_ROUNDING` account (`V48`, ADR 0050 decision 6), where a cross-currency manual
+ *   journal posts its rounding residue: [PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE];
  * - named by a leg of an approved posting-rule version: [REFERENCED_BY_ACTIVE_RULE];
  * - a child that is not `INACTIVE`: [PostingErrorCodes.GL_ACCOUNT_HAS_CHILDREN];
  * - a manual-journal draft (`DRAFT` or `PENDING_APPROVAL`) with a line on it:
@@ -76,17 +80,33 @@ class GlAccountDeactivationPolicy(
     private val positions: LedgerPositionQuery,
 ) {
     /**
-     * Refuses the deactivation of [accountId] with a named conflict, or returns when nothing is
-     * attached to it. Must run under the account's exclusive lock.
+     * Refuses the deactivation of [account] with a named conflict, or returns when nothing is
+     * attached to it. Must run under the account's exclusive lock, on the snapshot read under it.
      */
-    fun requireDeactivatable(
-        organisationId: UUID,
-        accountId: UUID,
-    ) {
+    fun requireDeactivatable(account: GlAccount) {
+        val organisationId = account.organisationId
+        val accountId = account.id
+        requireNotDesignated(account)
         requireNotReferencedByApprovedRule(organisationId, accountId)
         requireNoLiveChildren(organisationId, accountId)
         requireNoOpenDrafts(organisationId, accountId)
         requireNoOpenPosition(organisationId, accountId)
+    }
+
+    /**
+     * The `FX_ROUNDING` account stays in the chart while the tenant has one (ADR 0050 decision 6):
+     * withdrawing it would leave a cross-currency manual journal nowhere to post its residue. A
+     * replacement is a new account, designated as a draft once this one is cancelled or released.
+     */
+    private fun requireNotDesignated(account: GlAccount) {
+        if (account.designation == GlAccountDesignation.FX_ROUNDING) {
+            throw ConflictException(
+                code = PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE,
+                safeDetail =
+                    "Account ${account.code.value} is this organisation's FX-rounding account " +
+                        "and cannot be deactivated.",
+            )
+        }
     }
 
     private fun requireNoLiveChildren(
