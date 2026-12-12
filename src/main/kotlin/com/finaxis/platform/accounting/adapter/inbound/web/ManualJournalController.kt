@@ -128,7 +128,7 @@ class ManualJournalController(
                     organisationId = context.organisationId,
                     actorId = context.actorId,
                     status = status,
-                    beforeId = parseManualJournalCursor(cursor),
+                    beforeId = parseUuidCursor(cursor),
                     pageSize = size,
                 ),
             )
@@ -880,14 +880,3 @@ class ManualJournalController(
         return detail(context.organisationId, id, context.actorId)
     }
 }
-
-/** The cursor of the listing: the id of the last journal of the previous page, as returned. */
-internal fun parseManualJournalCursor(raw: String?): UUID? =
-    if (raw.isNullOrEmpty()) {
-        null
-    } else {
-        invalidParameterOnIllegalArgument("The cursor is not valid.") {
-            // fromString accepts short forms such as "1-1-1-1-1"; only a canonical id is issued.
-            UUID.fromString(raw).also { require(it.toString().equals(raw, ignoreCase = true)) }
-        }
-    }

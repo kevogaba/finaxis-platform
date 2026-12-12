@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
+import org.mockito.kotlin.atLeastOnce
 import org.mockito.kotlin.doReturn
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
@@ -176,6 +177,27 @@ class GlAccountControllerTests
             verify(chart).list(command.capture())
             assertNull(command.firstValue.afterCode)
             assertNull(command.firstValue.pageSize, "the service applies the platform default")
+        }
+
+        @Test
+        fun `the control filter reaches the service as a flag and a bad value is a 400`() {
+            doReturn(GlAccountPage(emptyList(), null, 25)).whenever(chart).list(any())
+
+            listOf("true" to true, "false" to false).forEach { (raw, flag) ->
+                mockMvc
+                    .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
+                        param("control", raw)
+                        with(authentication(token("gl_account.view")))
+                    }.andExpect { status { isOk() } }
+                val command = argumentCaptor<ListGlAccountsCommand>()
+                verify(chart, atLeastOnce()).list(command.capture())
+                assertEquals(flag, command.lastValue.isControlAccount)
+            }
+            mockMvc
+                .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
+                    param("control", "maybe")
+                    with(authentication(token("gl_account.view")))
+                }.andExpect { status { isBadRequest() } }
         }
 
         @Test

@@ -309,7 +309,7 @@ class ChartOfAccountsService(
             )
         }
         return accounts
-            .list(command.organisationId, command.afterCode, size)
+            .list(command.organisationId, command.afterCode, size, command.isControlAccount)
             .copy(pageSize = size)
     }
 
@@ -789,11 +789,14 @@ fun <T> Patch<T>.orKeep(current: T): T =
 
 /**
  * Request for one bounded page of the chart. A null [pageSize] takes the platform default
- * (`finaxis.pagination.default-page-size`), and a size above `max-page-size` is refused.
+ * (`finaxis.pagination.default-page-size`), and a size above `max-page-size` is refused. A
+ * non-null [isControlAccount] keeps only accounts whose control flag equals it, so `true` lists
+ * the control accounts a reconciliation can run against (ADR 0051, Q6).
  */
 data class ListGlAccountsCommand(
     val organisationId: UUID,
     val actorId: UUID,
     val afterCode: AccountCode? = null,
     val pageSize: Int? = null,
+    val isControlAccount: Boolean? = null,
 )

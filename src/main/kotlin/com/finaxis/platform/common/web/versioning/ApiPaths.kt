@@ -90,4 +90,13 @@ object ApiPaths {
 
     /** Posted-journal (search, detail, lineage and reversal) endpoint namespace. */
     const val ACCOUNTING_JOURNALS = "$ACCOUNTING/journals"
+
+    /** Control-account endpoint namespace (reconciliation runs are a sub-resource of one). */
+    const val ACCOUNTING_CONTROL_ACCOUNTS = "$ACCOUNTING/control-accounts"
+
+    /** Reconciliation-run endpoint namespace (a run's sign-off). */
+    const val ACCOUNTING_RECONCILIATION_RUNS = "$ACCOUNTING/reconciliation-runs"
+
+    /** Daily-balance rebuild history endpoint namespace (read-only). */
+    const val ACCOUNTING_DAILY_BALANCE_REBUILDS = "$ACCOUNTING/daily-balance-rebuilds"
 }

@@ -103,8 +103,8 @@ Each item below records one decision from the design (its reference is in bracke
      spec's proposal of a sealed cursor for every new list is narrowed by this item.
    - A list whose keyset carries state, or an ordering a client must not forge, uses the sealed
      `LedgerPageCursors` form with its own purpose label. Ledger pages already use it.
-   - No other list accepts a raw keyset tuple or a running balance. Reconciliation `listRuns`' raw
-     `UUID` cursor is sealed at the adapter.
+   - No other list accepts a raw keyset tuple or a running balance. (Reconciliation `listRuns`'
+     uuid cursor was to be sealed at the adapter; see the amendment below, it is not.)
    - Small configuration lists (fiscal years, periods) stay on the bounded `FiscalCalendarPage`.
    - **A public, non-secret identifier cursor needs no seal**: an account code, a rule code, a
      version number or a uuidv7 id (the manual-journal list's) carries nothing a caller may not
@@ -117,7 +117,26 @@ Each item below records one decision from the design (its reference is in bracke
      or a date outside the window only moves where the walk starts inside the caller's own window.
      It is a position, never a filter that widens the result. A cursor is formatted
      `<yyyy-MM-dd>.<uuid>` and parsed strictly; anything else is 400 `invalid_parameter`.
-   - **Per-aggregate histories are exempt from the keyset rule** and stay offset `ApiPage`s on
+   - **Amendment, reconciliation runs:** the runs listing's cursor is the last run id, a public
+    uuidv7 under the rule above, so it is unsealed and parsed strictly (a non-canonical uuid is
+    400 `invalid_parameter`). The listing is `@GatedRead`. An account the tenant does not have is
+    404 `accounting.gl_account_not_found` on both the run and the listing, and an account that is
+    not a control account is 422 `accounting.not_a_control_account` on both, rather than an empty
+    page.
+  - **Amendment, rebuild history:** `GET /daily-balance-rebuilds` answers 200 with an empty page
+    for an `account_id` the tenant does not have, unlike the runs listing. It is evidence history
+    over the existing gated `DailyBalanceRebuildHistoryService`, which reads rows by key and
+    holds no account lookup of its own; an account with no evidence and one that does not exist
+    read the same, and no other tenant's rows are ever returned.
+  - **Amendment, reconciliation transaction and body:** the run route calls
+    `ControlAccountReconciliationService.run` directly: its `REPEATABLE_READ` joins the
+    boundary's `SERIALIZABLE` transaction, which `PostgresProofSnapshot` accepts as the stronger
+    level, so no joining entry was added. The snapshot is fixed at the executor's first statement
+    and both sides read that same snapshot, so an importing provider may use `REPEATABLE_READ` or
+    `SERIALIZABLE`; an exhausted retry reports `accounting.posting_retries_exhausted` even though
+    the route posts nothing. The run body carries only `as_of_date` and an optional `branch_id`;
+    the tolerance is output only.
+  - **Per-aggregate histories are exempt from the keyset rule** and stay offset `ApiPage`s on
      `HistoryPage`: a period's close requests, a draft's revisions and an account's rebuild
      evidence. Each is bounded by the one aggregate it belongs to (`HistoryPage`'s KDoc), not by
      the tenant's volume, so `OFFSET` never has far to skip.
