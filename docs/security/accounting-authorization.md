@@ -411,7 +411,10 @@ The accounting codes each default role receives:
   `reconciliation.view`, `accounting_report.view`. It does **not** receive
   `accounting_report.export`: an auditor may read financial data inside the platform's audit trail
   without being able to take it out.
-- **`BRANCH_MANAGER`** — one accounting code, `accounting_report.view`.
+- **`BRANCH_MANAGER`** — one accounting code, `accounting_report.view`, **effective** for its own
+  `ACTIVE` branch through the branch-aware report reads (#52): a role assignment at that branch
+  reads that branch's reports (`branch_id` required) and nothing wider, and a tenant-wide
+  assignment of the role reads the tenant's. No migration was needed.
 - **`BRANCH_OPERATOR`** — no accounting codes at all.
 - **`ACCOUNTING_OPERATOR`** — the maker. Prepares and submits, never approves: `gl_account.view`,
   `gl_account.create`, `gl_account.update`, `gl_account.submit`, `fiscal_period.view`,
@@ -610,9 +613,9 @@ read. Accounting will need real branch-scoped resource checks — a branch trial
 branch-scoped manual journal — so a principal scoped to one branch cannot act on another branch's
 ledger merely by holding the code at tenant scope. #34 changed no enforcement code. Since then
 `requirePermissionWithViews` reads real branch visibility and the tenant lookup's
-`branchBelongsTo` validates a branch against its organisation, but no accounting service calls
-`AccountingPermissionGuard.requireBranchPermission` except the journal reads below; the other
-branch-scoped routes must add the check and its test.
+`branchBelongsTo` validates a branch against its organisation, and the journal and report reads
+below call `AccountingPermissionGuard.requireBranchPermission`; any other branch-scoped route must
+add the check and its test.
 
 **Journal reads are branch-aware** (#52, ADR 0051 decision 9, ADR 0030 point 5).
 `GET /api/v1/accounting/journals` (search), `/{id}`, `/by-number/{entry_number}` and
@@ -641,11 +644,32 @@ branch-scoped routes must add the check and its test.
   corrected by the one read, and the journal that reverses or is reversed by the journal read; such
   an id may belong to another branch. Following it is a read of its own and is checked on its own.
 - Effect on `BRANCH_MANAGER`: none from the journal reads. The seeded bundle holds
-  `accounting_report.view` and not `journal.view`; the report reads of a later change make its
+  `accounting_report.view` and not `journal.view`; the report reads below make its
   `accounting_report.view` effective, and a custom role holding a branch-scoped `journal.view` is
   what these reads serve.
 - The reversal stays tenant-wide: `journal.reverse` is checked by the posting engine and the session
   branch must equal the journal's (`accounting.reversal_branch_mismatch`).
+
+**Report reads are branch-aware** (#52, ADR 0051 decision 9, owner decision Q1).
+`GET /api/v1/accounting/reports/**` (trial balance, account ledger, roll-up, balance sheet, income
+statement) carry no `@PreAuthorize` view gate, and the report services (`LedgerReportingService`,
+`FinancialStatementService`) ask `accounting_report.view` through a private
+`requireReportView`: with a `branch_id`, `requireBranchPermission` at that branch (a tenant-wide
+grant satisfies it for any branch, a branch-scope grant only for its own `ACTIVE` branch); without
+one, the tenant-wide check. It runs **before** the branch is validated against the tenant, so:
+
+- a tenant-wide reader sees any branch of the tenant, or the whole tenant, and gets 422
+  `accounting.branch_not_in_organisation` for a branch the tenant does not have;
+- a branch-scoped reader (the seeded `BRANCH_MANAGER` at its branch included) reads its own branch's
+  reports with `branch_id`, and gets one identical 403 (`Missing permission:
+  accounting_report.view.`) for an unknown branch, another branch, a suspended branch and the
+  unfiltered, tenant-wide report;
+- reads follow the grants, not the selected session branch, and the figures of a branch report are
+  that branch's alone (`ReportApiIntegrationTests`, with a real seeded `BRANCH_MANAGER` grant).
+
+A ledger page's cursor is sealed and bound to the **actor**, the account, the branch and the window
+(`LedgerPageCursors`), and a sub-ledger statement's page token is bound to the actor as well
+(ADR 0051 decision 11): a token issued to one actor is refused for another.
 
 **Reconciliation routes are tenant-wide and view-gated** (#52, ADR 0051 decision 9). The run,
 the runs listing, the sign-off and the rebuild history keep `@PreAuthorize` on

@@ -471,6 +471,10 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_TENANT_EXPORT_CAPACITY:5}
         refill-tokens: ${FINAXIS_RATE_LIMIT_TENANT_EXPORT_REFILL_TOKENS:5}
         refill-period: ${FINAXIS_RATE_LIMIT_TENANT_EXPORT_REFILL_PERIOD:1m}
+      accounting-report:
+        capacity: ${FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_CAPACITY:60}
+        refill-tokens: ${FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_REFILL_TOKENS:60}
+        refill-period: ${FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_REFILL_PERIOD:1m}
     paths:
       enabled: true
       excluded:
@@ -522,6 +526,14 @@ finaxis:
         - method: GET
           path: /api/v1/tenant/audit-events/export
           policy: tenant-export
+        # The accounting reports and the journal search (ADR 0051 decision 12); the exact
+        # /journals path is the search, so a journal's detail and lineage stay tenant-read.
+        - method: GET
+          path: /api/v1/accounting/reports/**
+          policy: accounting-report
+        - method: GET
+          path: /api/v1/accounting/journals
+          policy: accounting-report
         - method: GET
           path: /api/v1/**
           policy: tenant-read

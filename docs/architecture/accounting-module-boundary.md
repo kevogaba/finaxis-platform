@@ -262,7 +262,7 @@ invariant the codebase already held rather than forcing a change.
 
 | Missing | Issue |
 | --- | --- |
-| The remaining accounting REST adapters (reports and the rest) | #52 |
+| The remaining accounting REST adapter (the bounded trial-balance export) | #52 |
 
 The chart-of-accounts routes (`/api/v1/accounting/gl-accounts`) and the fiscal-calendar and
 period-close routes (`/api/v1/accounting/fiscal-years`, `/fiscal-periods` and
@@ -272,14 +272,21 @@ are the third, the manual-journal routes (`/api/v1/accounting/manual-journals`) 
 posted-journal routes (`/api/v1/accounting/journals`: search, detail, by number, lineage and
 reversal) the fifth and the reconciliation routes (`/api/v1/accounting/control-accounts/{id}
 /reconciliation-runs`, `/reconciliation-runs/{id}/resolve`, `/daily-balance-rebuilds` and the
-`control=true` filter on the chart list) the sixth; the rest follow in the stack. The run route
+`control=true` filter on the chart list) the sixth and the report routes
+(`/api/v1/accounting/reports`: trial balance, account ledger, roll-up, balance sheet, income
+statement) the seventh; the rest follows in the stack. The run route
 calls `ControlAccountReconciliationService.run`, whose `REPEATABLE_READ` joins the boundary's
 `SERIALIZABLE` transaction (`PostgresProofSnapshot` accepts the stronger level and exports the
 snapshot), takes no tolerance field (ADR 0046) and is tenant-wide. The journal reads are
 branch-aware through `JournalAccess` and the port's
 `AccountingPermissionGuard.branchVisibility` (ADR 0051 decision 9), and the reversal route calls
 `PostingService.reverseInTransaction` inside the idempotency executor's `SERIALIZABLE`
-transaction.
+transaction. The report reads are branch-aware too: `LedgerReportingService` and
+`FinancialStatementService` ask `accounting_report.view` through `requireReportView`
+(`requireBranchPermission` with a `branch_id`, the tenant check without), so the seeded
+`BRANCH_MANAGER`'s branch-scoped grant is effective for its own branch, and the ledger page's
+sealed cursor is bound to the caller. The sub-ledger statement page token is bound to the caller
+as well (`SubledgerStatementScope.actorId`).
 
 Every other item this table used to list has shipped: the fiscal-calendar and chart-of-accounts
 schema (#36), the accounting permission catalogue (#34) and the fiscal-period concurrency

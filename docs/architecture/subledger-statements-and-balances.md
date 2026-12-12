@@ -165,15 +165,17 @@ each page opens where the previous one closed.
 
 ### 6a. The caller never supplies the balance: the page token is sealed (#396)
 
-A caller asks with a `SubledgerStatementRequest`: a position, a window, a page size and the previous
-page's `nextPageToken` or none. There is no balance and no keyset cursor in it. A balance a caller
+A caller asks with a `SubledgerStatementRequest`: the acting user, a position, a window, a
+page size and the previous page's `nextPageToken` or none. There is no balance and no keyset
+cursor in it. A balance a caller
 hands back is a number the statement would have to believe, added to every movement of the page,
 which then comes back plausible and wrong; so the previous page's cursor, its closing balance and
 its watermark travel only inside the token, sealed by `SubledgerStatementCursors` with the general
 ledger's own sealing code (`LedgerPageCursors`, BAL-04, #384): one implementation, one key
 (`finaxis.accounting.ledger-cursor.secret`), one lifetime and the same 4,096-character cap, under a
 purpose label of its own, so a ledger token never opens as a statement token. A token is resumed
-only for the position (tenant, owner module, class, reference), branch and window it was issued for,
+only for the acting user, position (tenant, owner module, class, reference), branch and window it
+was issued for,
 and a forged, rewritten, foreign or expired one is refused `accounting.statement_cursor_invalid`
 with a message that echoes nothing of it. The token is integrity-protected, not encrypted: it
 carries nothing the caller cannot already read. A provider never sees it: it is given the opened
@@ -244,7 +246,7 @@ writes, and inherits every obligation above as an executable assertion.
 | `a page is refused once the ledger has recorded behind its cursor` | 2 |
 | `an ordinary same-day posting after the cursor does not refuse the next page` | 2 |
 | `a movement a later page served is not then taken for one recorded behind the cursor` | 2 — each page is checked against the page before it (#396) |
-| `a walk cannot be given a balance by its caller` | 6a — a rewritten, forged or foreign token is refused (#396) |
+| `a walk cannot be given a balance by its caller` | 6a — a rewritten, forged or foreign token, or one issued to another actor, is refused (#396) |
 | `a reversal nets out rather than being hidden` | 3 |
 
 A contract stated only in a document is one each module interprets slightly differently, and the

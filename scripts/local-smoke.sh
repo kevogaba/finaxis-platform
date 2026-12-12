@@ -317,6 +317,24 @@ if ! python3 -c \
 fi
 echo "OK: journal search is a keyset page"
 
+echo "== Reading a trial balance =="
+
+TRIAL_BALANCE="$(
+  curl -fsS \
+    "$APP_URL/api/v1/accounting/reports/trial-balance?from=01-01-2000&to=31-12-2000" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+if ! python3 -c \
+  'import json,sys
+d=json.load(sys.stdin)
+assert d["balanced"] and type(d["total_debit"]) is str' \
+  <<<"$TRIAL_BALANCE"; then
+  echo "FAIL: trial balance is not a balanced report with string totals: $TRIAL_BALANCE" >&2
+  exit 1
+fi
+echo "OK: trial balance is balanced, amounts are strings"
+
 echo "== Listing control accounts =="
 
 CONTROL_ACCOUNTS="$(
