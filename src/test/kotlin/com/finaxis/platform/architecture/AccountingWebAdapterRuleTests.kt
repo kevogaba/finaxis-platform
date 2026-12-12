@@ -54,6 +54,16 @@ class AccountingWebAdapterRuleTests {
     }
 
     @Test
+    fun `the DTO rule leaves response DTOs alone`() {
+        val result = dtoRule("$FIXTURE_DTO..").evaluate(fixtures())
+
+        assertTrue(
+            result.failureReport.details.none { it.contains("RequesterResponse") },
+            result.failureReport.details.toString(),
+        )
+    }
+
+    @Test
     fun `accounting request DTOs carry no tolerance, actor or organisation field`() {
         dtoRule(DTO).check(ProductionClasses.all)
     }
@@ -113,6 +123,9 @@ class AccountingWebAdapterRuleTests {
             .that()
             .areDeclaredInClassesThat()
             .resideInAPackage(packagePattern)
+            .and()
+            .areDeclaredInClassesThat()
+            .haveSimpleNameEndingWith("Request")
             .should(notNameAnIdentityOrTolerance())
             .allowEmptyShould(true)
             .because(

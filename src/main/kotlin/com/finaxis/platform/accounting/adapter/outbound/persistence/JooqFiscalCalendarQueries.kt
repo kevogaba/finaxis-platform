@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.FiscalYearStatus
+import com.finaxis.platform.jooq.tables.records.AccountingFiscalPeriodRecord
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import org.jooq.Condition
@@ -122,6 +123,18 @@ class JooqFiscalCalendarQueries(
     }
 
     @Transactional(readOnly = true)
+    override fun findPeriod(
+        organisationId: UUID,
+        periodId: UUID,
+    ): FiscalPeriodView? =
+        dsl
+            .selectFrom(ACCOUNTING_FISCAL_PERIOD)
+            .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_PERIOD.ID.eq(periodId))
+            .fetchOne()
+            ?.let { toView(it) }
+
+    @Transactional(readOnly = true)
     override fun listPeriods(
         organisationId: UUID,
         fiscalYearId: UUID?,
@@ -136,17 +149,18 @@ class JooqFiscalCalendarQueries(
             .limit(limit)
             .offset(offset)
             .fetch()
-            .map {
-                FiscalPeriodView(
-                    id = it.id!!,
-                    fiscalYearId = it.fiscalYearId!!,
-                    number = it.periodNumber!!,
-                    name = it.periodName!!,
-                    startDate = it.startDate!!,
-                    endDate = it.endDate!!,
-                    status = FiscalPeriodStatus.valueOf(it.status!!),
-                )
-            }
+            .map { toView(it) }
+
+    private fun toView(row: AccountingFiscalPeriodRecord) =
+        FiscalPeriodView(
+            id = row.id!!,
+            fiscalYearId = row.fiscalYearId!!,
+            number = row.periodNumber!!,
+            name = row.periodName!!,
+            startDate = row.startDate!!,
+            endDate = row.endDate!!,
+            status = FiscalPeriodStatus.valueOf(row.status!!),
+        )
 
     @Transactional(readOnly = true)
     override fun countPeriods(

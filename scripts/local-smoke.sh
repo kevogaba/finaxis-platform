@@ -182,6 +182,73 @@ if [[ "$GL_ACCOUNT_ID" != "$(json_field id <<<"$GL_ACCOUNT_REPLAY")" ]]; then
 fi
 echo "OK: GL account create replayed to the same id: $GL_ACCOUNT_ID"
 
+echo "== Creating a fiscal year (CALENDAR_MONTHS) with an Idempotency-Key =="
+# A local database keeps the years earlier runs created, and a year may neither reuse a code nor
+# overlap another, so try each allowed start year (1900-2200) once, from a per-run offset, and
+# take the first one the server creates. Any answer but 201 or a 409 conflict fails the run.
+FISCAL_YEAR_OFFSET="$(($(date +%s 2>/dev/null || echo 0) % 301))"
+FISCAL_YEAR_RESPONSE=""
+for ((attempt = 0; attempt < 301; attempt++)); do
+  FISCAL_YEAR_START="$((1900 + (FISCAL_YEAR_OFFSET + attempt) % 301))"
+  FISCAL_YEAR_BODY="$(
+    cat <<EOF
+{
+  "code": "SMOKE-$FISCAL_YEAR_START",
+  "name": "Smoke fiscal year $FISCAL_YEAR_START",
+  "layout": {"kind": "CALENDAR_MONTHS", "start_year": $FISCAL_YEAR_START, "start_month": 1}
+}
+EOF
+  )"
+  FISCAL_YEAR_OUTPUT="$(
+    curl -sS -w '\n%{http_code}' \
+      -X POST "$APP_URL/api/v1/accounting/fiscal-years" \
+      -H "Authorization: Bearer $ACCESS_TOKEN" \
+      -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" \
+      -H "Idempotency-Key: $(new_uuid)" \
+      -H 'Content-Type: application/json' \
+      -d "$FISCAL_YEAR_BODY"
+  )"
+  FISCAL_YEAR_STATUS="${FISCAL_YEAR_OUTPUT##*$'\n'}"
+  if [[ "$FISCAL_YEAR_STATUS" == "201" ]]; then
+    FISCAL_YEAR_RESPONSE="${FISCAL_YEAR_OUTPUT%$'\n'*}"
+    break
+  fi
+  if [[ "$FISCAL_YEAR_STATUS" != "409" ]]; then
+    echo "FAIL: creating fiscal year $FISCAL_YEAR_START answered $FISCAL_YEAR_STATUS" >&2
+    exit 1
+  fi
+done
+if [[ -z "$FISCAL_YEAR_RESPONSE" ]]; then
+  echo "FAIL: every start year 1900-2200 is taken; reset the local database" >&2
+  exit 1
+fi
+FISCAL_YEAR_ID="$(json_field id <<<"$FISCAL_YEAR_RESPONSE")"
+echo "OK: fiscal year created: $FISCAL_YEAR_ID"
+
+echo "== Listing the year's periods, then opening the first =="
+FISCAL_PERIODS_RESPONSE="$(
+  curl -fsS \
+    "$APP_URL/api/v1/accounting/fiscal-periods?fiscal_year_id=$FISCAL_YEAR_ID&size=1" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+FISCAL_PERIOD_ID="$(
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["items"][0]["id"])' \
+    <<<"$FISCAL_PERIODS_RESPONSE"
+)"
+FISCAL_PERIOD_OPENED="$(
+  curl -fsS \
+    -X POST "$APP_URL/api/v1/accounting/fiscal-periods/$FISCAL_PERIOD_ID/open" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" \
+    -H "Idempotency-Key: $(new_uuid)"
+)"
+if [[ "$(json_field status <<<"$FISCAL_PERIOD_OPENED")" != "OPEN" ]]; then
+  echo "FAIL: the first fiscal period did not open" >&2
+  exit 1
+fi
+echo "OK: fiscal period opened: $FISCAL_PERIOD_ID"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

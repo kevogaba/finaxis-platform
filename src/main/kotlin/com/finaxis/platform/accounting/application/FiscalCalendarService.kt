@@ -13,6 +13,7 @@ import com.finaxis.platform.accounting.domain.FiscalYearTiling
 import com.finaxis.platform.accounting.domain.PlannedPeriod
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import org.springframework.dao.DataIntegrityViolationException
@@ -145,7 +146,7 @@ class FiscalCalendarService(
         requireOpenPermission(command.actorId, command.organisationId)
         val year =
             calendar.lockYear(command.organisationId, command.fiscalYearId)
-                ?: throw ConflictException(
+                ?: throw ResourceNotFoundException(
                     code = PostingErrorCodes.PERIOD_NOT_FOUND,
                     safeDetail = "The fiscal year does not exist.",
                 )

@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.UUID
 
@@ -84,7 +85,7 @@ class FiscalPeriodStateChangeGuard(
     }
 
     private fun notFound() =
-        ConflictException(
+        ResourceNotFoundException(
             code = PERIOD_NOT_FOUND,
             safeDetail = "The fiscal period does not exist.",
         )

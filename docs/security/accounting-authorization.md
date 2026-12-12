@@ -346,7 +346,9 @@ reads the switch last, under the organisation row's shared lock. Every refusal o
 actor, self-approval, someone else's withdrawal, a missing reason) is a `DENIED` row. Approval needs
 a second person whatever the switch says: the switch decides whether the direct path exists. The
 history is `FiscalPeriodCloseRequestService.list`, under `fiscal_period.view`; the reasons live on
-the request, never in `audit_event`. No REST route exists yet (#52).
+the request, never in `audit_event`. The routes are
+`/api/v1/accounting/fiscal-periods/{id}/close-requests` and
+`/api/v1/accounting/fiscal-period-close-requests/{id}/approve|reject|withdraw` (#52).
 
 **Reversal stays single-request** (a deliberate deviation from #43's request/approve wording): the
 reverser is a second person against both the poster and, for a manual journal, its maker, which

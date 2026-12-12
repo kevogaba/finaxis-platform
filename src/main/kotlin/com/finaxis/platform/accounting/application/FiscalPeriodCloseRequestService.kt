@@ -197,6 +197,23 @@ class FiscalPeriodCloseRequestService(
         )
     }
 
+    /** One close request of the tenant, or a 404; gated by `fiscal_period.view`. */
+    @Transactional(readOnly = true)
+    @GatedRead
+    fun get(
+        organisationId: UUID,
+        requestId: UUID,
+        actorId: UUID,
+    ): FiscalPeriodCloseRequestSnapshot {
+        permissions.requireTenantPermission(
+            actorId,
+            organisationId,
+            AccountingPermissions.FISCAL_PERIOD_VIEW,
+        )
+        return requests.findById(organisationId, requestId)
+            ?: throw FiscalPeriodCloseRequests.notFound()
+    }
+
     private fun requireClosePermission(
         actorId: UUID,
         organisationId: UUID,

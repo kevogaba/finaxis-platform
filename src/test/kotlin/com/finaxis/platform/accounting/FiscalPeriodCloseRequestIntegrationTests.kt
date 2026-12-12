@@ -20,6 +20,8 @@ import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixt
 import com.finaxis.platform.accounting.support.LockOverlapProbe
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_CLOSE_REQUEST
@@ -366,6 +368,32 @@ class FiscalPeriodCloseRequestIntegrationTests(
             change.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         }
         assertEquals(FiscalPeriodStatus.CLOSED, tenant.status())
+    }
+
+    @Test
+    fun `reading one request needs fiscal_period view and never crosses tenants`() {
+        val tenant = tenant("get")
+        val other = tenant("getother")
+        val request = tenant.request(MAKER)
+        val blind = newUser("blind")
+        tenants.grantTenantPermissionsExactly(
+            tenant.key.organisationId,
+            blind,
+            "fiscal_period.close",
+        )
+
+        assertEquals(
+            request.id,
+            withRequestContext { requests.get(tenant.key.organisationId, request.id, MAKER) }.id,
+        )
+        assertFailsWith<MissingPermissionException> {
+            withRequestContext { requests.get(tenant.key.organisationId, request.id, blind) }
+        }
+        val foreign =
+            assertFailsWith<ResourceNotFoundException> {
+                withRequestContext { requests.get(other.key.organisationId, request.id, MAKER) }
+            }
+        assertEquals(NOT_FOUND, foreign.code)
     }
 
     private fun tenant(

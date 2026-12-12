@@ -12,6 +12,7 @@ import com.finaxis.platform.accounting.support.NoAmbientContext
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
 import org.junit.jupiter.api.Test
@@ -293,9 +294,9 @@ class FiscalCalendarServiceTests {
     }
 
     @Test
-    fun `addPeriod on a year that does not exist for the tenant is a named conflict`() {
+    fun `addPeriod on a year that does not exist for the tenant is a named 404`() {
         val failure =
-            assertFailsWith<ConflictException> {
+            assertFailsWith<ResourceNotFoundException> {
                 service.addPeriod(
                     AddFiscalPeriodCommand(
                         ORG,
