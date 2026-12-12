@@ -722,6 +722,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   functional one. One transaction, `lock_timeout` 5 s; asserts its
   pre- and post-conditions in-file; not idempotent. **A test fixture that inserts a `gl_account`
   sets `currency_code`**, and a line takes its account's currency, or the insert fails.
+- `V49__accounting_manual_journal_posting_date_index.sql` — **one partial index, no data, no
+  table, no trigger** (#438): `idx_manual_journal_organisation_posting_date` on `manual_journal
+  (organisation_id, posting_date) WHERE posting_date IS NOT NULL`, which backs the manual-journal
+  list's `from`/`to` filter on `posting_date` (inclusive, either bound alone; a draft with no
+  posting date is excluded once either is given; `to` before `from` is 422
+  `accounting.report_range_invalid`). Built in-transaction under `SET LOCAL lock_timeout = '5s'`
+  (a low-volume table, V45's precedent); asserts its pre- and post-conditions in-file (the
+  index definition included). Not idempotent, on purpose (V43/V47's precedent): an index of that
+  name already present fails the precondition.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -778,6 +787,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V46` is the commit-time journal balance check (one deferred constraint trigger).
 `V47` is the fiscal-period close request (one table).
 `V48` is the per-account currency and the `FX_ROUNDING` designation (columns, no table).
+`V49` is the manual-journal posting-date index (one index).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

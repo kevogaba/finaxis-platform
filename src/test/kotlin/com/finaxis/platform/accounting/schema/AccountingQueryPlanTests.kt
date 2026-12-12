@@ -105,6 +105,50 @@ class AccountingQueryPlanTests(
     }
 
     @Test
+    fun `the manual-journal list's posting-date range is served by its partial index`() {
+        // Twenty thousand drafts over 730 days, one in ten undated, a quarter pending: a two-day
+        // range is about 0.15% of the tenant's rows, so it is selective, as a list filter is.
+        dsl.execute(
+            """
+            INSERT INTO manual_journal (
+                organisation_id, title, narrative, status, posting_date, created_at, updated_at
+            )
+            SELECT ?, 'plan', 'plan', CASE WHEN n % 4 = 0 THEN 'PENDING_APPROVAL' ELSE 'DRAFT' END,
+                   CASE WHEN n % 10 = 0 THEN NULL ELSE ?::date + (n % 730) END, NOW(), NOW()
+            FROM generate_series(1, 20000) AS n
+            """.trimIndent(),
+            organisationId,
+            LedgerVolumeFixture.START,
+        )
+        database.ownerDsl.execute("VACUUM ANALYZE manual_journal")
+
+        listOf(false, true).forEach { withStatus ->
+            val plan =
+                explain(
+                    """
+                    SELECT * FROM manual_journal
+                    WHERE organisation_id = ?
+                      ${if (withStatus) "AND status = 'DRAFT'" else ""}
+                      AND posting_date >= ? AND posting_date <= ?
+                    ORDER BY id DESC
+                    LIMIT 25
+                    """.trimIndent(),
+                    organisationId,
+                    LedgerVolumeFixture.START.plusDays(100),
+                    LedgerVolumeFixture.START.plusDays(101),
+                )
+            assertTrue(
+                nodes(plan).none {
+                    it["Node Type"].asString() == "Seq Scan" &&
+                        it["Relation Name"].asString() == "manual_journal"
+                },
+                "sequential scan on manual_journal in\n${plan.toPrettyString()}",
+            )
+            assertUsesIndex(plan, "idx_manual_journal_organisation_posting_date")
+        }
+    }
+
+    @Test
     fun `Q7 a keyset page deep in history costs the same as the first page`() {
         // One page deep, by the row comparison the foundation prescribes - never OFFSET in
         // production. OFFSET is used once here, to *find* a cursor to test with. The fixture

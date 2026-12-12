@@ -88,7 +88,9 @@ class ManualJournalController(
         description =
             "Lists the tenant's manual journals, newest first, one keyset page at a time " +
                 "(`cursor` is the `next_cursor` of the previous page), optionally only those in " +
-                "one `status`.",
+                "one `status` and/or whose `posting_date` lies within `from`..`to` " +
+                "(`dd-MM-yyyy`, inclusive, either bound alone). A date filter excludes drafts " +
+                "with no posting date.",
     )
     @ApiResponses(
         ApiResponse(
@@ -97,7 +99,17 @@ class ManualJournalController(
         ),
         ApiResponse(
             responseCode = "400",
-            description = "Invalid cursor, status or page size",
+            description = "Invalid cursor, status, date or page size",
+            content = [
+                Content(
+                    mediaType = "application/problem+json",
+                    schema = Schema(implementation = ApiProblem::class),
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description = "`to` is before `from` (`accounting.report_range_invalid`)",
             content = [
                 Content(
                     mediaType = "application/problem+json",
@@ -120,6 +132,20 @@ class ManualJournalController(
         @RequestParam(required = false) cursor: String?,
         @RequestParam(required = false) size: Int?,
         @RequestParam(required = false) status: ManualJournalStatus?,
+        @Parameter(
+            description =
+                "Earliest `posting_date`, inclusive, as dd-MM-yyyy. A draft with no posting " +
+                    "date is excluded when `from` or `to` is given.",
+            example = "15-01-2027",
+        )
+        @RequestParam(required = false)
+        from: String?,
+        @Parameter(
+            description = "Latest `posting_date`, inclusive, as dd-MM-yyyy.",
+            example = "31-01-2027",
+        )
+        @RequestParam(required = false)
+        to: String?,
     ): ApiKeysetPage<ManualJournalSummaryResponse> {
         val context = contexts.requireTenantContext()
         val result =
@@ -130,6 +156,8 @@ class ManualJournalController(
                     status = status,
                     beforeId = parseUuidCursor(cursor),
                     pageSize = size,
+                    fromDate = from?.let { parseQueryDate(it, "from") },
+                    toDate = to?.let { parseQueryDate(it, "to") },
                 ),
             )
         return ApiKeysetPage(

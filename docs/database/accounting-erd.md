@@ -2283,6 +2283,7 @@ Plus the mutable audit set.
 | Index | Definition | Justifying query |
 | --- | --- | --- |
 | `idx_manual_journal_organisation_status` | `(organisation_id, status)` | *"The drafts awaiting my approval"* |
+| `idx_manual_journal_organisation_posting_date` | `(organisation_id, posting_date) WHERE posting_date IS NOT NULL` | The manual-journal list's `from`/`to` filter on `posting_date` (#438, `V49`); a draft with no posting date is outside any range. Chosen for a selective range (`AccountingQueryPlanTests`); a wide one is served by the id index |
 
 `external_reference` gets **no index**, deliberately: every index in this document earns its place
 by a query, and nothing reads a draft by document number yet. Issue #52's REST adapter is where a

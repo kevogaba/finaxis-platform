@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 import java.time.Clock
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -69,12 +70,16 @@ class JooqManualJournalStore(
         status: ManualJournalStatus?,
         beforeId: UUID?,
         limit: Int,
+        fromDate: LocalDate?,
+        toDate: LocalDate?,
     ): List<ManualJournal> =
         dsl
             .selectFrom(MANUAL_JOURNAL)
             .where(MANUAL_JOURNAL.ORGANISATION_ID.eq(organisationId))
             .and(status?.let { MANUAL_JOURNAL.STATUS.eq(it.name) } ?: DSL.noCondition())
             .and(beforeId?.let { MANUAL_JOURNAL.ID.lt(it) } ?: DSL.noCondition())
+            .and(fromDate?.let { MANUAL_JOURNAL.POSTING_DATE.ge(it) } ?: DSL.noCondition())
+            .and(toDate?.let { MANUAL_JOURNAL.POSTING_DATE.le(it) } ?: DSL.noCondition())
             .orderBy(MANUAL_JOURNAL.ID.desc())
             .limit(limit)
             .fetch(::toJournal)
