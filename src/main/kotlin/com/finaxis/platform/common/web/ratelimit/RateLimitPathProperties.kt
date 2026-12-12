@@ -52,6 +52,13 @@ private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
             "/api/v1/tenant/audit-events/export",
             RateLimitPolicyId.TENANT_EXPORT,
         ),
+        // The accounting trial-balance export shares the export policy (ADR 0051, owner decision
+        // Q4) and must precede the `/reports/**` rule below.
+        RateLimitPathRule(
+            "GET",
+            "/api/v1/accounting/reports/trial-balance/export",
+            RateLimitPolicyId.TENANT_EXPORT,
+        ),
         // The accounting reports and the journal search (ADR 0051 decision 12). The exact
         // `/journals` path is the search only: a journal's detail, number and lineage stay reads.
         RateLimitPathRule(

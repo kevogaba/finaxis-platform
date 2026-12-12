@@ -15,9 +15,10 @@ import kotlin.test.assertTrue
  * Every accounting permission code is checked somewhere, or is knowingly not yet (#398, #405).
  *
  * A permission nothing checks is worse than none: an administrator who grants or withholds it
- * believes they have decided something. `accounting_report.export` is that code today - seeded by
- * `V5`, granted to the administrators, and checked by no route or service, because no export route
- * exists yet. So the catalogue is held to a rule: each code in [AccountingPermissions] is either
+ * believes they have decided something. `accounting_report.export` was that code until the
+ * trial-balance export route (#52, ADR 0051): seeded by `V5`, granted to the administrators and
+ * checked by nothing until an export existed. The list is empty now and the mechanism stays. The
+ * catalogue is held to a rule: each code in [AccountingPermissions] is either
  * **passed to a permission guard** by production accounting code, or listed in
  * [KNOWINGLY_UNENFORCED] with the reason and the issue that will enforce it. The test fails both
  * ways: a new code with neither, and an allow-listed code that has gained a check (so its entry is
@@ -57,7 +58,7 @@ class AccountingPermissionEnforcementCoverageTests {
 
         assertEquals(AccountingPermissions.ALL, constants.values.toSet())
         assertTrue("JOURNAL_REVERSE" in enforced, "a known check is found: $enforced")
-        assertTrue("ACCOUNTING_REPORT_EXPORT" !in enforced, "the known gap is a gap")
+        assertTrue("ACCOUNTING_REPORT_EXPORT" in enforced, "the export route checks its code")
         assertTrue("GL_ACCOUNT_SUBMIT" in enforced, "a forwarding helper's argument counts")
         assertTrue("POSTING_RULE_APPROVE" in enforced, "an if-expression argument counts")
         KNOWINGLY_UNENFORCED.values.forEach {
@@ -269,11 +270,6 @@ class AccountingPermissionEnforcementCoverageTests {
          * route that serves one must check it, and remove its entry here in the same change
          * (`docs/security/accounting-authorization.md`).
          */
-        val KNOWINGLY_UNENFORCED: Map<String, String> =
-            mapOf(
-                AccountingPermissions.ACCOUNTING_REPORT_EXPORT to
-                    "No export route exists; the first one (#52, the accounting REST surface) " +
-                    "checks accounting_report.export, which accounting_report.view does not imply.",
-            )
+        val KNOWINGLY_UNENFORCED: Map<String, String> = emptyMap()
     }
 }

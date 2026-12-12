@@ -3188,6 +3188,36 @@ only; a journal's detail and lineage stay `tenant-read`) share the `accounting-r
 minute per user and tenant by default (`FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_*`), ordered before
 `GET /api/v1/**`: see [rate limiting](../architecture/rate-limiting.md).
 
+##### Trial-balance export
+
+`GET /api/v1/accounting/reports/trial-balance/export` (ADR 0051, owner decision Q4; the only
+accounting export) takes exactly the trial balance's parameters (`fiscal_period_id`, or `from` and
+`to`, and an optional `branch_id`) and returns the same report as `text/csv; charset=UTF-8` (RFC
+4180, CRLF records, a header row, `Content-Disposition: attachment;
+filename="trial-balance-<from>-<to>.csv"` with `dd-MM-yyyy` dates, `Cache-Control: no-store`).
+Columns, in order: `account_id`, `account_code`, `account_name`, `account_class`,
+`opening_signed`, `debit_movement`, `credit_movement`, `closing_signed`, `closing_debit`,
+`closing_credit`; amounts are the JSON report's plain decimal strings, never rescaled, in the
+functional currency (no currency column: the report has one). A text cell (code, name) starting
+with `=`, `+`, `-`, `@`, TAB or CR is prefixed with a single quote, and one holding a comma, quote
+or line break is RFC 4180 quoted.
+
+It needs **`accounting_report.export`**, which `accounting_report.view` does not imply, and the
+view the catalogue pairs with it, checked first and branch-aware like the reports (with `branch_id`
+at that branch, otherwise tenant-wide; one identical 403 `Missing permission:
+accounting_report.export.` for a branch-scoped caller for an unknown branch, another branch and the
+unfiltered export). The `PLATFORM` organisation is refused. A trial balance with more accounts than
+`finaxis.accounting.report-export-max-rows` (`FINAXIS_ACCOUNTING_REPORT_EXPORT_MAX_ROWS`, default
+10,000, at most 100,000) is refused whole with 400 `accounting.report_export_too_large` before any
+body is written, never truncated; the 366-day window and the other refusals are the report's. Each
+export writes one `accounting_report.export` audit row (`MEDIUM`; `fromDate`, `endDate`,
+`lineCount`, never a cell); a permission or scope refusal writes none, while an over-cap refusal
+writes one `FAILURE` row of the same action (with the actual `lineCount`). The route always
+answers `text/csv` whatever the `Accept` header says, and an error is
+`application/problem+json`. Name a `branch_id` to shrink an over-cap export: a narrower window
+seldom removes rows, since every account with an opening balance appears. It is rate-limited by `tenant-export` (5 a
+minute), ordered before the reports rule.
+
 ## Maker-Checker Tenant Onboarding
 
 Tenant onboarding is a platform workflow:

@@ -48,6 +48,7 @@ class AccountingAuditScanCoverageTests {
         assertEquals(
             setOf(
                 "daily_balance.",
+                "accounting_report.",
                 "fiscal_period.",
                 "fiscal_year.",
                 "gl_account.",
@@ -57,7 +58,7 @@ class AccountingAuditScanCoverageTests {
             ),
             AccountingAuditScan.ACCOUNTING_ACTION_PREFIXES.toSet(),
             "the derived families are the ones the scan read before #386, plus #394's " +
-                "fiscal_year., and no wider",
+                "fiscal_year. and the trial-balance export's accounting_report. (ADR 0051)",
         )
     }
 

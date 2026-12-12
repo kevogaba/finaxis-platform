@@ -30,6 +30,7 @@ finaxis:
                  /v3/api-docs/**, /swagger-ui/**]
       rules:                 # first matching method and path wins
         - { method: GET, path: /api/v1/tenant/audit-events/export, policy: tenant-export }
+        - { method: GET, path: /api/v1/accounting/reports/trial-balance/export, policy: tenant-export }
         - { method: GET, path: /api/v1/accounting/reports/**, policy: accounting-report }
         - { method: GET, path: /api/v1/accounting/journals, policy: accounting-report }
         - { method: GET, path: /api/v1/**, policy: tenant-read }
@@ -83,7 +84,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `platform-command`| 120                  | other methods of `/api/v1/auth/**` and `/api/v1/platform/**` |
 | `tenant-read`     | 600                  | `GET /api/v1/**`                                          |
 | `tenant-command`  | 120                  | `POST`, `PUT`, `PATCH`, `DELETE` of `/api/v1/**`          |
-| `tenant-export`   | 5                    | `GET /api/v1/tenant/audit-events/export`                  |
+| `tenant-export`   | 5                    | `GET /api/v1/tenant/audit-events/export`, `GET /api/v1/accounting/reports/trial-balance/export` |
 | `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
 
 ### Accounting reports and journal search (`accounting-report`)
@@ -111,7 +112,13 @@ The key is the usual per-user and tenant one, `rate-limit:tenant-export:auth:{te
 Its path rule `GET /api/v1/tenant/audit-events/export` sits **before** `GET /api/v1/**` in both
 the defaults in `RateLimitPathProperties.kt` and `application.yaml`: without it the route would
 fall under `tenant-read` and could be called 600 times a minute. A `429` carries the headers
-above.
+above. The accounting trial-balance CSV export (ADR 0051, Q4) shares the policy through the rule
+`GET /api/v1/accounting/reports/trial-balance/export`, which sits before both
+`GET /api/v1/accounting/reports/**` (`accounting-report`) and the catch-all
+(`RateLimitPropertiesTests` pins the order). The audit export and the trial-balance export share
+**one** `tenant-export` bucket per user and tenant (key
+`rate-limit:tenant-export:auth:{tenantId}:{userId}`, which carries the policy and not the path), so
+five audit exports block a trial-balance export for a minute. That is intended.
 
 The limiter is fail-open like every other policy (`fail-open: true`); a per-policy fail-closed mode
 is not offered. During a Redis outage the 31-day window and the 10,000-row cap remain the bound on

@@ -20,6 +20,9 @@ import java.time.Duration
  * never an input of a request (#362, SEC-01). It is bounded in code by
  * [MAXIMUM_RECONCILIATION_TOLERANCE], so a mistyped value cannot launder a real break.
  *
+ * [reportExportMaxRows] bounds the trial-balance CSV export (ADR 0051): a trial balance with more
+ * rows is refused whole with `accounting.report_export_too_large`, never truncated.
+ *
  * [closeRequiresNoReconciliationBreak] is a control too (#363): when true, a fiscal period cannot
  * be closed while any control account's latest reconciliation run is a `BREAK`. Off by default,
  * because close-of-business readiness (ADR 0038) treats a break as a finding to resolve and not as
@@ -32,6 +35,7 @@ data class AccountingProperties(
     val dailyBalanceTrailingDays: Int = DEFAULT_DAILY_BALANCE_TRAILING_DAYS,
     val reconciliationTolerance: BigDecimal = BigDecimal.ZERO,
     val closeRequiresNoReconciliationBreak: Boolean = false,
+    val reportExportMaxRows: Int = DEFAULT_REPORT_EXPORT_MAX_ROWS,
 ) {
     init {
         require(
@@ -50,6 +54,10 @@ data class AccountingProperties(
         require(dailyBalanceTrailingDays in 0..MAXIMUM_DAILY_BALANCE_TRAILING_DAYS) {
             "finaxis.accounting.daily-balance-trailing-days must be between 0 and " +
                 "$MAXIMUM_DAILY_BALANCE_TRAILING_DAYS"
+        }
+        require(reportExportMaxRows in 1..MAXIMUM_REPORT_EXPORT_MAX_ROWS) {
+            "finaxis.accounting.report-export-max-rows must be between 1 and " +
+                "$MAXIMUM_REPORT_EXPORT_MAX_ROWS"
         }
         // Validated at startup so a misconfigured deployment fails before the first time something
         // waits on a lock, rather than discovering it has no bound at all. The rule and the reason
@@ -108,6 +116,12 @@ data class AccountingProperties(
          * routine build - and a repair has its own entry point that names its date range.
          */
         const val MAXIMUM_DAILY_BALANCE_TRAILING_DAYS: Int = 7
+
+        /** The most rows one trial-balance export may hold unless a deployment says otherwise. */
+        const val DEFAULT_REPORT_EXPORT_MAX_ROWS: Int = 10_000
+
+        /** A ceiling: the export is built in memory, so no setting may make it unbounded. */
+        const val MAXIMUM_REPORT_EXPORT_MAX_ROWS: Int = 100_000
 
         /**
          * The most days a projection proof may span: a financial year and a day, the bound every
