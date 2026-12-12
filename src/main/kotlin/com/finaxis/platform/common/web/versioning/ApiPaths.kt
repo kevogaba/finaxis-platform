@@ -78,4 +78,10 @@ object ApiPaths {
 
     /** Fiscal-period close-request decision endpoint namespace. */
     const val ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS = "$ACCOUNTING/fiscal-period-close-requests"
+
+    /** Posting-rule endpoint namespace. */
+    const val ACCOUNTING_POSTING_RULES = "$ACCOUNTING/posting-rules"
+
+    /** Posting-rule version endpoint namespace. */
+    const val ACCOUNTING_POSTING_RULE_VERSIONS = "$ACCOUNTING/posting-rule-versions"
 }

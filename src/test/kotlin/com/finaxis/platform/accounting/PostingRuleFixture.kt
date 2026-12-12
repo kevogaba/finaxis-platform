@@ -77,15 +77,24 @@ internal class PostingRuleFixture(
         val feeAccountId: UUID,
         val ruleId: UUID,
         val checker: UUID,
+        val maker: UUID = MAKER,
     )
 
-    /** Provisions the tenant and its first rule, `SAVINGS-DEPOSIT`, with no versions yet. */
-    fun provisionTenant(label: String): Tenant {
-        val organisationId = tenants.createActiveOrganisation(label, MAKER)
+    /**
+     * Provisions the tenant and its first rule, `SAVINGS-DEPOSIT`, with no versions yet. [maker]
+     * defaults to the seeded bootstrap administrator; a test in a context other suites share
+     * passes a [newUser] instead, so the organisations it creates never appear on that seeded
+     * user's memberships.
+     */
+    fun provisionTenant(
+        label: String,
+        maker: UUID = MAKER,
+    ): Tenant {
+        val organisationId = tenants.createActiveOrganisation(label, maker)
         val checker = newChecker("$label-${UUID.randomUUID()}")
         tenants.grantTenantAdmin(organisationId, checker)
         grantDirectly(organisationId, checker, AccountingPermissions.POSTING_RULE_APPROVE)
-        grantDirectly(organisationId, MAKER, AccountingPermissions.POSTING_RULE_APPROVE)
+        grantDirectly(organisationId, maker, AccountingPermissions.POSTING_RULE_APPROVE)
         val businessDate =
             requireNotNull(
                 dsl
@@ -114,6 +123,7 @@ internal class PostingRuleFixture(
                 feeAccountId = schema.insertAccount(organisationId, "4010", "INCOME"),
                 ruleId = UUID(0, 0),
                 checker = checker,
+                maker = maker,
             )
         return partial.copy(ruleId = createRule(partial, "SAVINGS-DEPOSIT"))
     }
@@ -124,7 +134,7 @@ internal class PostingRuleFixture(
         code: String,
         productClass: String? = null,
         currencyCode: String? = null,
-        actor: UUID = MAKER,
+        actor: UUID = tenant.maker,
     ): UUID =
         withRequestContext {
             rules
@@ -172,7 +182,7 @@ internal class PostingRuleFixture(
         rules.createVersion(
             CreatePostingRuleVersionCommand(
                 organisationId = tenant.organisationId,
-                actorId = MAKER,
+                actorId = tenant.maker,
                 ruleId = rule,
                 effectiveFrom = from,
                 legs = versionLegs,
@@ -191,7 +201,7 @@ internal class PostingRuleFixture(
     fun submission(
         tenant: Tenant,
         versionId: UUID,
-        actor: UUID = MAKER,
+        actor: UUID = tenant.maker,
         facts: List<FinancialFact> = PostingRuleSampleFacts.principal(),
     ) = SubmitPostingRuleVersionCommand(tenant.organisationId, actor, versionId, facts)
 
@@ -200,7 +210,7 @@ internal class PostingRuleFixture(
         tenant: Tenant,
         version: PostingRuleVersion,
         facts: List<FinancialFact> = PostingRuleSampleFacts.principal(),
-    ) = withRequestContext { rules.submit(submission(tenant, version.id, MAKER, facts)) }
+    ) = withRequestContext { rules.submit(submission(tenant, version.id, tenant.maker, facts)) }
 
     /** Submits as the maker and approves as the tenant's checker, so the version activates. */
     fun activate(
@@ -215,7 +225,7 @@ internal class PostingRuleFixture(
     fun version(
         tenant: Tenant,
         versionId: UUID,
-    ) = withRequestContext { rules.getVersion(tenant.organisationId, versionId, MAKER) }
+    ) = withRequestContext { rules.getVersion(tenant.organisationId, versionId, tenant.maker) }
 
     fun transition(
         tenant: Tenant,
@@ -298,7 +308,7 @@ internal class PostingRuleFixture(
         tenant: Tenant,
         principal: String,
         postingDate: LocalDate,
-        actor: UUID = MAKER,
+        actor: UUID = tenant.maker,
         currency: String = FUNCTIONAL_CURRENCY,
         mode: PostingRuleDryRunMode = PostingRuleDryRunMode.STRICT,
     ) = rules.dryRun(
@@ -321,7 +331,7 @@ internal class PostingRuleFixture(
         tenant: Tenant,
         versionId: UUID,
         principal: String,
-        actor: UUID = MAKER,
+        actor: UUID = tenant.maker,
         currency: String = FUNCTIONAL_CURRENCY,
         mode: PostingRuleDryRunMode = PostingRuleDryRunMode.REPORT_PROBLEM,
     ) = rules.previewVersion(
@@ -480,6 +490,9 @@ internal class PostingRuleFixture(
             }
         }
     }
+
+    /** A fresh active user with no membership, to act as a tenant's maker. */
+    fun newUser(label: String): UUID = newChecker("$label-${UUID.randomUUID()}")
 
     private fun newChecker(label: String): UUID {
         val now = OffsetDateTime.now()

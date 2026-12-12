@@ -40,7 +40,22 @@ data class NewPostingRuleVersion(
  */
 interface PostingRuleStore :
     PostingRuleCatalogStore,
-    PostingRuleVersionStore
+    PostingRuleVersionStore,
+    PostingRuleVersionListing
+
+/** The paged listing of a rule's versions, for the operator's read (#52). */
+interface PostingRuleVersionListing {
+    /**
+     * One keyset page of a rule's versions, newest first: those numbered below [beforeNumber]
+     * (the first page when null). The number is unique per rule. Bounded by [limit].
+     */
+    fun listVersions(
+        organisationId: UUID,
+        ruleId: UUID,
+        beforeNumber: Int?,
+        limit: Int,
+    ): List<PostingRuleVersion>
+}
 
 /** The rule half of [PostingRuleStore]: the catalogue of rules and their selectors. */
 interface PostingRuleCatalogStore {
@@ -75,6 +90,18 @@ interface PostingRuleCatalogStore {
     fun lockRulesForEvent(
         organisationId: UUID,
         eventCode: String,
+    ): List<PostingRule>
+
+    /**
+     * One keyset page of the tenant's rules in code order: those whose code sorts after
+     * [afterCode] (the first page when null), optionally only those for [eventCode]
+     * (`idx_posting_rule_event`, or the unique code index when unfiltered). Bounded by [limit].
+     */
+    fun listRules(
+        organisationId: UUID,
+        eventCode: String?,
+        afterCode: String?,
+        limit: Int,
     ): List<PostingRule>
 
     /** Inserts a rule and returns it with its generated id. */

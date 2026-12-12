@@ -178,6 +178,13 @@ class MutationRouteForbiddenContractTests
                         "${ApiPaths.PLATFORM_TENANTS}/{tenant_id}/settings/{key}",
                         HttpMethod.DELETE,
                     ),
+                    // Read-only POSTs (they carry facts a GET cannot): gated by the VIEW code
+                    // posting_rule.view, which is not a catalogue mutation code.
+                    Route("${ApiPaths.ACCOUNTING_POSTING_RULES}/dry-run", HttpMethod.POST),
+                    Route(
+                        "${ApiPaths.ACCOUNTING_POSTING_RULE_VERSIONS}/{id}/preview",
+                        HttpMethod.POST,
+                    ),
                 )
         }
     }
