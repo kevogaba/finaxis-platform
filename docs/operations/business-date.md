@@ -94,13 +94,14 @@ read and the start; the real guarantees are unchanged (posting is refused while 
 | `manual_journals_draft` | `ADVISORY` | `WARN` with the count of `DRAFT` journals |
 | `reconciliation_breaks` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope (tenant-wide or one branch) is a `BREAK` |
 | `reconciliation_tolerance_matches` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope is a `MATCHED` that passed only within a tolerance (#362) |
-| `next_business_date_period_open` | `BLOCKING` | for a tenant **with a fiscal calendar**: `FAIL` unless the fiscal period covering the **day after** the business date is `OPEN` (it names whether none covers it, it is not yet opened, or it is closed); for a tenant with **no fiscal year at all**: `PASS` with a detail saying the calendar is not in use (#363) |
+| `next_business_date_period_open` | `BLOCKING` | for a tenant **with a fiscal calendar**: `FAIL` unless the fiscal period covering the **day after** the business date is `OPEN` (it names whether none covers it, it is not yet opened, or it is closed); for a tenant with **no fiscal year and no approved GL account**: `PASS` with a detail saying accounting is not in use (#363, #437); with an approved chart and no year: `FAIL`, no period covers the date |
 
 `ready` is true when no `BLOCKING` check failed. The accounting checks come from the
 accounting-owned `AccountingCloseReadiness` port, implemented by accounting's own jOOQ adapter, so
-this module reads no accounting table. A tenant with no accounting data and no fiscal calendar is
-`ready` with every check `PASS`. There is no check for pending posting requests (none is ever
-committed `PENDING`), nor for background jobs or the audit stream (no signal exists).
+this module reads no accounting table. A tenant with no accounting data, no fiscal calendar and no
+approved GL account is `ready` with every check `PASS`. There is no check for pending posting
+requests (none is ever committed `PENDING`), nor for background jobs or the audit stream (no signal
+exists).
 
 One race is accepted and not closed by the pending-journals check: submitting a manual journal
 takes no fiscal-period lock, so a journal submitted after the readiness count, or after a period
@@ -207,26 +208,52 @@ run until it is fixed):
 
 | Outcome | Meaning | Fix |
 | --- | --- | --- |
-| `NEXT_PERIOD_MISSING` | the tenant has a calendar but no period covers the next day: a gap, or the last year has ended | add the period or the next year (`FiscalCalendarService`) |
+| `NEXT_PERIOD_MISSING` | no period covers the next day: a gap, the last year has ended, or the tenant has an approved chart of accounts but no fiscal year at all (#437) | add the period or the next year (`FiscalCalendarService`); with no year yet, create the first one (`POST /api/v1/accounting/fiscal-years`) and open its period |
 | `NEXT_PERIOD_NOT_YET_OPEN` | the period is provisioned (`FUTURE`) | open it (`fiscal_period.open`) |
 | `NEXT_PERIOD_CLOSED` | the period is `CLOSED` or `LOCKED` | reopen it, or build the right calendar |
 
-**A tenant with no fiscal calendar at all** (no `accounting_fiscal_year` row) is not held back and
-is not reported: its accounting calendar is not in use, so the advance proceeds exactly as it did
-before #363. That is a deliberate gap in the protection, not an oversight: such a tenant is not
-protected from advancing past periods until it has a calendar, and from the first run after the
-calendar exists the checks above apply to it. The "has a calendar" test is one bounded,
-tenant-scoped existence read with no lock, so a first year created while a run is in flight only
-starts the protection at the next run. A calendar is created over REST
-(`POST /api/v1/accounting/fiscal-years`, #52) or by in-process callers of `FiscalCalendarService`;
-from the first run after a tenant has one, the outcomes above apply to it. This is the alert hook
-#53 reads: the
-`WARN` line and the outcome counts, no metrics infrastructure. A person's advance is not refused
-for the same reason (a person may advance past a readiness finding) but logs a `WARN` when the date
-it arrives at has no open period (and none for a tenant with no calendar).
+**A tenant that has not adopted accounting** (no `accounting_fiscal_year` row and no approved
+GL account, that is none `ACTIVE` or `INACTIVE`) is not held back and is not reported: it cannot
+post yet (postings target `ACTIVE` accounts), so there is nothing to protect, and the advance
+proceeds exactly as it did before #363. A tenant with an approved chart of accounts but **no
+fiscal year at all** is not exempt (#437): it is answered `NEXT_PERIOD_MISSING` like any gap, and
+fails the readiness check. Fix it by creating its first fiscal year
+(`POST /api/v1/accounting/fiscal-years`, #52); periods are created `FUTURE`, so the tenant then
+reports `NEXT_PERIOD_NOT_YET_OPEN` until the period covering the next day is opened. The test is
+bounded, tenant-scoped existence reads with no lock (the account read runs only when no year
+exists, served by `idx_gl_account_organisation_status`), so a first year created while a run is in
+flight only starts the protection at the next run. This is the alert hook #53 reads: the `WARN`
+line and the outcome counts, no metrics infrastructure. A person's advance is not refused for the
+same reason (a person may advance past a readiness finding) but logs a `WARN` when the date it
+arrives at has no open period (and none for a tenant that has not adopted accounting).
 `DRY_RUN` asks the same question under the same rules (#394: `previewAdvanceAsSystem`, which
-writes nothing), so it reports the outcome the real run would reach, `NO_CALENDAR` exemption
+writes nothing), so it reports the outcome the real run would reach, the `NO_CALENDAR` exemption
 included, rather than "would advance" for a date the real run would hold back.
+
+### Upgrading to #437
+
+From this release an auto-advance tenant with an approved GL account and no fiscal year stops
+advancing nightly with `NEXT_PERIOD_MISSING` (one `WARN` per run until fixed). Find them before
+deploying (read-only):
+
+```sql
+SELECT o.id, o.display_name
+FROM public.organisation o
+JOIN public.organisation_setting s
+  ON s.organisation_id = o.id
+ AND s.setting_key = 'business_date_auto_advance_enabled'
+ AND s.effective_to IS NULL
+ AND (s.setting_value #>> '{}') = 'true'
+WHERE o.status = 'ACTIVE'
+  AND EXISTS (SELECT 1 FROM public.gl_account g
+              WHERE g.organisation_id = o.id AND g.status IN ('ACTIVE', 'INACTIVE'))
+  AND NOT EXISTS (SELECT 1 FROM public.accounting_fiscal_year y
+                  WHERE y.organisation_id = o.id);
+```
+
+For each tenant: create its first fiscal year (`POST /api/v1/accounting/fiscal-years`), then open
+the period covering the business date's next day (`fiscal_period.open`). Until then its date holds
+where it is; nothing else changes.
 
 The scheduled advance never runs close-of-business: a tenant that closes its days by hand stays
 `CLOSED` until it reopens, and the job skips it until then. It never moves a date past the

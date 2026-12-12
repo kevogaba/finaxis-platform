@@ -112,8 +112,10 @@ internal object CobReadinessChecks {
     }
 
     /**
-     * A tenant with no fiscal calendar passes: its calendar is not in use, so there is no period
-     * for the next date to lack, and the check is not applicable until one exists.
+     * A tenant that has not adopted accounting (no fiscal calendar and no approved GL account)
+     * passes: there is no period for the next date to lack, and the check is not applicable until
+     * it does.
+     * A tenant with an approved chart but no calendar is `MISSING` and fails (#437).
      */
     private fun nextPeriodOpen(availability: PostingPeriodAvailability) =
         blocking(
@@ -126,8 +128,7 @@ internal object CobReadinessChecks {
                 }
 
                 PostingPeriodAvailability.NO_CALENDAR -> {
-                    "The fiscal calendar is not in use; the next business date's period is not " +
-                        "checked."
+                    "Accounting is not in use; the next business date's period is not checked."
                 }
 
                 PostingPeriodAvailability.MISSING -> {

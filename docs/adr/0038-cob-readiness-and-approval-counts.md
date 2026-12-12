@@ -44,7 +44,7 @@ already stored, not about new state:
    | `manual_journals_draft` | `ADVISORY` | any manual journal is `DRAFT` (`count`) |
    | `reconciliation_breaks` | `ADVISORY` | a control account's **latest run in any scope** is a `BREAK` (`count`) |
    | `reconciliation_tolerance_matches` | `ADVISORY` | a control account's **latest run in any scope** is a `MATCHED` whose balances differ, so a tolerance made it pass (`count`) |
-   | `next_business_date_period_open` | `BLOCKING` | a tenant **with a fiscal calendar** has no `OPEN` fiscal period covering the day after the business date (missing, `FUTURE`, or closed): the next advance would leave every current-dated posting refused. A tenant with **no fiscal year at all** passes, with a detail saying the calendar is not in use (#363) |
+   | `next_business_date_period_open` | `BLOCKING` | a tenant **with a fiscal calendar** has no `OPEN` fiscal period covering the day after the business date (missing, `FUTURE`, or closed): the next advance would leave every current-dated posting refused. A tenant with **no fiscal year and no approved GL account** passes, with a detail saying accounting is not in use (#363, #437); one with an approved chart and no year fails |
 
    The pending journals block because they are the one open item that changes the ledger once
    decided: closing around them leaves a posting to land in a closed day or to be backdated. A draft
@@ -76,7 +76,8 @@ already stored, not about new state:
    **#363 adds two questions to the same port**, both read-only, non-locking and tenant-scoped:
    `postingPeriodAvailability(organisationId, date)` (the seventh check and the scheduled advance
    read it: `OPEN`, `NOT_YET_OPEN`, `CLOSED`, `MISSING` for a tenant with a calendar that has no
-   period covering the date, or `NO_CALENDAR` for a tenant with no fiscal year at all) and
+   period covering the date, or `NO_CALENDAR` for a tenant with no fiscal year and no approved
+   GL account; #437) and
    `periodCloseSnapshot(organisationId, startDate, endDate, businessDate)`, which accounting's own
    period close reads under the period's lock (the manual journals awaiting approval that would
    post into the period, and the latest breaks).

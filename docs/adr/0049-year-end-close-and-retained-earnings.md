@@ -206,7 +206,8 @@ period's exclusive lock:
 So that the second rule is not first met at the year-end, close-of-business readiness gains a
 `WARN` check, `retained_earnings_account_designated`, from 60 days before the end of a tenant's
 current fiscal year until it has an `ACTIVE` designated account (owner decision 4). A tenant with
-no fiscal year is exempt, as it is from `next_business_date_period_open`.
+no fiscal year is exempt from this check (`next_business_date_period_open` exempts only one
+with no approved GL account either, #437).
 
 The proof computed under the lock records, on the `CLOSE` transition-log row as `closeProof`
 already does:

@@ -10,6 +10,7 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
@@ -284,6 +285,53 @@ class JooqAccountingCloseReadinessIntegrationTests(
             PostingPeriodAvailability.OPEN,
             readiness.postingPeriodAvailability(other.organisationId, august),
         )
+    }
+
+    @Test
+    fun `only an approved chart without a calendar is a gap, anything else is exempt`() {
+        // #437: a tenant that has adopted accounting (an ACTIVE or INACTIVE GL account) but has no
+        // fiscal year is protected like a calendar gap; a tenant that cannot post yet is exempt.
+        val august = LocalDate.of(2026, 8, 15)
+        val neither = fixture.createOrganisation("close-neither")
+        val draftOnly = fixture.createOrganisation("close-draft-chart")
+        val pendingOnly = fixture.createOrganisation("close-pending-chart")
+        val cancelledOnly = fixture.createOrganisation("close-cancelled-chart")
+        val active = fixture.createOrganisation("close-active-chart")
+        val inactiveOnly = fixture.createOrganisation("close-inactive-chart")
+        accountWithStatus(draftOnly, "DRAFT")
+        accountWithStatus(pendingOnly, "PENDING_APPROVAL")
+        accountWithStatus(cancelledOnly, "DRAFT", then = "CANCELLED")
+        accountWithStatus(active, "ACTIVE")
+        accountWithStatus(inactiveOnly, "INACTIVE")
+
+        listOf(neither, draftOnly, pendingOnly, cancelledOnly).forEach {
+            assertEquals(
+                PostingPeriodAvailability.NO_CALENDAR,
+                readiness.postingPeriodAvailability(it, august),
+            )
+        }
+        listOf(active, inactiveOnly).forEach {
+            assertEquals(
+                PostingPeriodAvailability.MISSING,
+                readiness.postingPeriodAvailability(it, august),
+            )
+        }
+    }
+
+    private fun accountWithStatus(
+        organisationId: UUID,
+        status: String,
+        then: String? = null,
+    ) {
+        val id = fixture.insertAccount(organisationId, "1000", "ASSET")
+        listOfNotNull(status, then).forEach { next ->
+            dsl
+                .update(
+                    GL_ACCOUNT,
+                ).set(GL_ACCOUNT.STATUS, next)
+                .where(GL_ACCOUNT.ID.eq(id))
+                .execute()
+        }
     }
 
     private fun control(

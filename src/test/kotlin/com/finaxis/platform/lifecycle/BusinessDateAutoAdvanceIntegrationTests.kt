@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
@@ -164,6 +165,18 @@ class BusinessDateAutoAdvanceIntegrationTests(
 
         assertEquals(LOCAL_TODAY, businessDate(organisationId))
         assertEquals(emptyMap(), run.skipped)
+    }
+
+    @Test
+    fun `a tenant with an approved chart of accounts but no calendar is held back, not exempt`() {
+        // #437: it has adopted accounting, so the missing calendar is a gap like any other.
+        val organisationId = tenantOn(START, optedIn = true)
+        JournalSchemaFixture(dsl).insertAccount(organisationId, "1000", "ASSET")
+
+        val run = autoAdvance(Mode.ON, store = only(organisationId)).run()
+
+        assertEquals(START, businessDate(organisationId), "held: no calendar covers the next day")
+        assertEquals(1, run.skipped["NEXT_PERIOD_MISSING"])
     }
 
     @Test

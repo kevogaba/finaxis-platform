@@ -30,8 +30,9 @@ enum class ScheduledAdvanceOutcome {
     NOT_READY,
 
     /**
-     * No fiscal period covers the next business date though the tenant has a calendar: it has a
-     * gap, or its last year has ended. A tenant with no fiscal year at all is not held back.
+     * No fiscal period covers the next business date though the tenant has a calendar (a gap, or
+     * its last year has ended) or an approved chart of accounts without one (#437). A tenant with
+     * no fiscal year and no approved GL account is not held back.
      */
     NEXT_PERIOD_MISSING,
 
