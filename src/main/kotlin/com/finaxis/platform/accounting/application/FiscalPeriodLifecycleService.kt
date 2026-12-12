@@ -13,6 +13,7 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.FiscalPeriodTransition
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
@@ -221,6 +222,7 @@ class FiscalPeriodLifecycleService(
 
     /** Reads a period without locking it, permission-gated and tenant-scoped. */
     @Transactional(readOnly = true)
+    @GatedRead
     fun get(
         key: FiscalPeriodKey,
         actorId: UUID,
@@ -501,12 +503,6 @@ class FiscalPeriodLifecycleService(
             ),
         )
     }
-
-    private fun notFound() =
-        ConflictException(
-            code = PostingErrorCodes.PERIOD_NOT_FOUND,
-            safeDetail = "The fiscal period does not exist.",
-        )
 
     private companion object {
         /** A transition with no check beyond its legality and the lock. */

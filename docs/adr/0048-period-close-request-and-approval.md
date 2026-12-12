@@ -162,8 +162,10 @@ Two constraints shape the design:
 - `V47` adds one table, the repository's only migration for this issue. The application role gets
   `SELECT, INSERT` and a column-level `UPDATE` on the decision columns only, never `DELETE`. The
   requester, the request reason and the period cannot be rewritten.
-- No fiscal-period REST route exists yet; #52 adds the calendar routes. Like `close` today, the
-  four acts are application-service methods first, and their routes come with #52.
+- The REST routes came with #52 (ADR 0051, PR 2): `POST /api/v1/accounting/fiscal-periods/{id}/
+  close-requests`, `GET` of the same path, and `POST /api/v1/accounting/fiscal-period-close-requests/
+  {id}/approve|reject|withdraw`, documented in `docs/api/foundation-api.md`. They call the
+  services' joining entries and change none of their rules.
 
 ## Not covered
 

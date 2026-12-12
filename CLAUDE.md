@@ -24,8 +24,9 @@ reversal, control-account reconciliation, manual journals, the daily-balance pro
 balance, GL ledger and financial-statement read models, and the sub-ledger statement contract
 (`docs/architecture/subledger-statements-and-balances.md`) - see
 `docs/architecture/accounting-module-boundary.md`; REST adapters from #52 begin with the chart of
-accounts, ADR 0051, the rest following in that stack; the recurring job `accounting-proof-sweep`,
-hosted by lifecycle, proves the daily-balance projection, reconciles every control account and
+accounts and the fiscal calendar and period close, ADR 0051, the rest following in that stack;
+the recurring job `accounting-proof-sweep`, hosted by lifecycle, proves the daily-balance
+projection, reconciles every control account and
 proves each tenant's recent journals against their lines (#361, the detector for what the owner
 can write past `V46`'s commit-time check) on a schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
@@ -89,7 +90,7 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
   per blocked day being the alert hook for #53. A tenant with **no fiscal year at all** is exempt
   (`PostingPeriodAvailability.NO_CALENDAR`: readiness passes the check as not applicable and the
   advance proceeds as before), so it is not protected until its calendar exists; from then on the
-  check blocks. Revisit when #52 makes the calendar creatable.
+  check blocks. The calendar is creatable over REST since #52; revisit this exemption.
 
 ## Configuration
 

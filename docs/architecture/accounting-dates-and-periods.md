@@ -373,7 +373,8 @@ Nothing used to predict it. Now:
   logged. The test is one bounded, tenant-scoped existence read with no lock, so a first year
   created at the same moment only starts the protection at the next run. From then on the check
   blocks: a calendar that stops short of the next day, a `FUTURE` or a `CLOSED` period holds the
-  tenant back. The calendar routes are #52; revisit this exemption when a calendar is creatable.
+  tenant back. The calendar routes exist (#52, `POST /api/v1/accounting/fiscal-years`), so a
+  calendar is now creatable over REST; revisit this exemption.
 - **The alert hook for #53.** Each blocked day logs a `WARN` naming the organisation, the date left
   and the outcome, on every run it persists, and the run's `skipped` map counts it by outcome. No
   metrics infrastructure is added, as for the proof sweep

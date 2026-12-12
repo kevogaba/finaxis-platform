@@ -73,8 +73,8 @@ What the model offers:
    calendar is not in use, so the advance proceeds as before #363 and nothing is reported (one
    bounded, tenant-scoped existence read, no lock: a first year created concurrently protects the
    tenant from the next run). Such a tenant is not protected from advancing past periods until its
-   calendar exists, and from then on the check blocks; revisit when #52 makes the calendar
-   creatable.
+   calendar exists, and from then on the check blocks; revisit now that #52 makes the calendar
+   creatable over REST.
 7. **Skips, never errors.** A day that may not be advanced (opted out, organisation not `ACTIVE`,
    date not `OPEN`, moved by someone else, not ready, a lost version race, an expired lock wait) or
    that fails for any other reason stops that organisation for this run and is retried on the next;

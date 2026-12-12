@@ -217,9 +217,10 @@ before #363. That is a deliberate gap in the protection, not an oversight: such 
 protected from advancing past periods until it has a calendar, and from the first run after the
 calendar exists the checks above apply to it. The "has a calendar" test is one bounded,
 tenant-scoped existence read with no lock, so a first year created while a run is in flight only
-starts the protection at the next run. Until the calendar routes exist (#52) a calendar is created
-by in-process callers of `FiscalCalendarService`, so tenants have none and are unaffected; when they
-do, the outcomes above are fixed through the same routes. This is the alert hook #53 reads: the
+starts the protection at the next run. A calendar is created over REST
+(`POST /api/v1/accounting/fiscal-years`, #52) or by in-process callers of `FiscalCalendarService`;
+from the first run after a tenant has one, the outcomes above apply to it. This is the alert hook
+#53 reads: the
 `WARN` line and the outcome counts, no metrics infrastructure. A person's advance is not refused
 for the same reason (a person may advance past a readiness finding) but logs a `WARN` when the date
 it arrives at has no open period (and none for a tenant with no calendar).

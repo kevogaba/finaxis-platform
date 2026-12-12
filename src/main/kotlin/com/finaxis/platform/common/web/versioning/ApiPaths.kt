@@ -69,4 +69,13 @@ object ApiPaths {
 
     /** Chart-of-accounts (general-ledger account) endpoint namespace. */
     const val ACCOUNTING_GL_ACCOUNTS = "$ACCOUNTING/gl-accounts"
+
+    /** Fiscal-year (calendar) endpoint namespace. */
+    const val ACCOUNTING_FISCAL_YEARS = "$ACCOUNTING/fiscal-years"
+
+    /** Fiscal-period endpoint namespace. */
+    const val ACCOUNTING_FISCAL_PERIODS = "$ACCOUNTING/fiscal-periods"
+
+    /** Fiscal-period close-request decision endpoint namespace. */
+    const val ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS = "$ACCOUNTING/fiscal-period-close-requests"
 }
