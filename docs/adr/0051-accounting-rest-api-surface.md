@@ -1,0 +1,221 @@
+# ADR 0051: The Accounting REST API Surface For Issue #52
+
+## Status
+
+Accepted as the design for #52, under epic #55. This ADR records decisions only: no route,
+migration or code lands with it. The implementation is the nine-PR stack in "Owner decisions",
+starting with PR 0, which is this document. Q2, Q6 and Q7 are defaults that apply unless the
+owner says otherwise.
+
+Date: 2026-12-12
+
+Builds on:
+
+- [ADR 0025](0025-serializable-posting-and-the-covering-period-lock.md), serializable posting and
+  the covering-period lock;
+- [ADR 0030](0030-mutation-permission-implies-view-permission.md), a mutation permission implies
+  its view permission;
+- [ADR 0046](0046-reconciliation-tolerance-is-policy-and-the-proofs-are-scheduled.md), the
+  reconciliation tolerance is policy;
+- [ADR 0048](0048-period-close-request-and-approval.md), the period close request and its approval.
+
+The design this ADR decides is `docs/superpowers/specs/2026-12-12-accounting-rest-api-design.md`.
+Where this ADR and that document differ, this ADR governs (decisions 1 and 6 correct the spec).
+
+## Context
+
+The accounting module has no REST controller. Its only inbound transaction boundary is
+`PostingIdempotencyTransactionBoundary`, which is SERIALIZABLE for `modulePackage = accounting`.
+A route that calls a service opening its own transaction inside that boundary fails with a 500.
+Several constraints shape every route, and the build already enforces most of them:
+
+- Every POST, PUT, PATCH and DELETE carries `@IdempotentMutation`, and every accounting one is
+  SERIALIZABLE (`ApiVersioningArchitectureTest`, `AccountingIdempotentMutationRuleTests`,
+  `IdempotentMutationDeclarationCheck`).
+- Accounting may not depend on `lifecycle` or `iam`, so the caller cannot come from
+  `CallerContextResolver`. It comes from `AccountingContextLookup`, which is not on the web
+  allow-list.
+- The foundation `ApiPage` is offset-based, and the accounting contract forbids `OFFSET`.
+- `ApiJsonCodec` writes `BigDecimal` as a JSON number, and no money type exists.
+- `dd-MM-yyyy` applies to JSON bodies only. No `@RequestParam LocalDate` exists anywhere.
+- Domain `require` and `check` failures reach `ApiExceptionHandler` as 500 `internal_error`.
+- Several reads that a GET would call are not marked `@GatedRead`, so a route cannot use them
+  until they are.
+- Journals, manual journals, posting rules and control accounts have no list or search service.
+  Existing indexes already cover the new lists (`idx_journal_entry_posting_date`,
+  `idx_manual_journal_organisation_status`, `idx_posting_rule_event`,
+  `uq_gl_account_control_kind`), so the surface needs no migration.
+- No accounting service checks a branch. The tenant check counts only tenant-scope assignments,
+  so `BRANCH_MANAGER`'s branch-scoped `accounting_report.view` is refused today. That fails
+  safely, but the grant has no effect.
+- `accounting_report.export` is the only code marked `KNOWINGLY_UNENFORCED`.
+- `SubledgerStatementScope` has no actor, although the ledger cursor has one, and no
+  `SubledgerStatementProvider` is implemented by any product module yet.
+
+## Decision
+
+Each item below records one decision from the design (its reference is in brackets). Items 1 and
+6 change the spec.
+
+1. **Caller (D1).** Each accounting controller injects `AccountingContextLookup` and builds
+   commands only from its `require()` result: the actor, the organisation and the branch. The
+   interface joins `ReadGateRules.WEB_DEPENDENCY_ALLOWLIST`, because it is the accounting
+   counterpart of `CallerContextResolver`, which cannot cross the module boundary. A request whose
+   active organisation is the reserved `PLATFORM` organisation is refused with the platform's
+   existing `WrongContext.tenantNotPlatform()` (403, `tenant_context_required`). That is the answer
+   every other tenant route gives, so no new accounting code is needed.
+
+2. **Module wiring (D2).** Accounting's `allowedDependencies` gain `common::web-api` (for
+   `ApiPage` and `ApiProblem`) and `common::web-versioning` (for `ApiPaths`).
+   `ApiPaths.ACCOUNTING` is `/api/v1/accounting`. `HexagonalArchitectureTest`'s web allow-list is
+   widened only if it fails, and the reason goes in that PR. The `BIAN:` line is unchanged.
+
+3. **Transactions (D3).** Every accounting mutation is
+   `@IdempotentMutation(scope = TENANT, transaction = SERIALIZABLE)`, as ADR 0025 requires. A route
+   calls one of the joining entries: `PostingService.post` or `reverseInTransaction`,
+   `ManualJournalService.approveInTransaction`, `ControlAccountReconciliationService.run`, or a
+   `@Transactional` service that joins the caller's transaction. An ArchUnit rule forbids
+   accounting web adapters from calling `ManualJournalService.approve`, `PostingService.reverse`
+   or `PostingTransactionBoundary`, which open their own transaction.
+
+4. **Read-only POSTs (D4).** The posting-rule dry-run and preview routes also take
+   `@IdempotentMutation(SERIALIZABLE)`. The versioning rule demands it, the services join the
+   transaction harmlessly, and a replay returns the stored answer. This avoids weakening a platform
+   rule for two low-volume configuration routes.
+
+5. **Money on the wire (D5).** An amount is a JSON string beside its currency, for example
+   `{"amount": "1000.00", "currency_code": "KES"}`.
+   - The output is `BigDecimal.toPlainString()` of the value the read model returns. It is never
+     rescaled, rounded or written in exponent form.
+   - The input must match `^-?\d{1,17}(\.\d{1,6})?$`, which fits `NUMERIC(23,6)`.
+   - One `MoneyDto` lives in `accounting.adapter.inbound.web.dto`. A contract test checks both the
+     JSON and the OpenAPI schema (`type: string`). Currencies added later (#122) are additive.
+
+6. **Keyset envelope (D6, corrected).** `ApiKeysetPage<T>` (`items`, `next_cursor`, `page_size`)
+   lives in `common.web.api`. `PaginationArchitectureTest` accepts it, and a keyset list takes
+   `cursor` and `size` where an offset list takes `page` and `size`.
+   - The chart of accounts pages by account code, and its `next_cursor` is the last code itself.
+     A code is a public, tenant-scoped identifier and carries no state, so it needs no seal. The
+     spec's proposal of a sealed cursor for every new list is narrowed by this item.
+   - A list whose keyset carries state, or an ordering a client must not forge, uses the sealed
+     `LedgerPageCursors` form with its own purpose label. Ledger pages already use it.
+   - No other list accepts a raw keyset tuple or a running balance. Reconciliation `listRuns`' raw
+     `UUID` cursor is sealed at the adapter.
+   - Small configuration lists (fiscal years, periods) stay on the bounded `FiscalCalendarPage`.
+
+7. **Date query parameters (D7).** Query dates use `dd-MM-yyyy`, strictly, as the JSON bodies do.
+   The first attempt is the property `spring.mvc.format.date=dd-MM-yyyy`, because properties come
+   first. A test proves that `31-02-2026` is refused with 400 `invalid_parameter`. If the property
+   cannot be strict, a `Converter` is added. Its KDoc names the property and says why it does not
+   fit, and `docs/development/configuration-properties.md` gains an entry.
+
+8. **Errors (D8).** Request DTOs carry Bean Validation that mirrors every domain `require`, for
+   example the `AccountCode` pattern. Adapter mapping turns an `IllegalArgumentException` from
+   value-object construction into `InvalidRequestException("invalid_parameter")`. A contract test
+   drives each route with malformed input and asserts that none returns a 500. Codes stay the
+   existing `accounting.*` constants. A route adds no code unless the code is also added to
+   `PostingErrorCodes` and to the API document's table.
+
+9. **Branch authorisation (D9, owner decision Q1).** Writes are tenant-wide and unchanged. Reads of
+   reports (trial balance, ledger, rollup, balance sheet, income statement) and journals (search,
+   detail, lineage) are branch-aware.
+   - With a `branch_id`, the service calls `requireBranchPermission` before `branchBelongsTo`. A
+     branch-scoped caller with an unknown branch gets 403. A tenant-wide caller gets the existing
+     `accounting.branch_not_in_organisation`.
+   - Without a `branch_id`, the tenant check applies.
+   - Journal detail checks the journal's own branch, or the tenant check for a branchless journal.
+     A branch-scoped caller gets 403 both for an unknown id and for a foreign journal (ADR 0030,
+     point 5).
+   - This makes `BRANCH_MANAGER`'s seeded `accounting_report.view` effective without a migration.
+     Configuration reads (chart, calendar, rules, reconciliation) stay tenant-wide. The stale KDoc
+     on `AccountingPermissionGuard.requireBranchPermission` is corrected.
+
+10. **No tolerance and no identity in a request (D10).** An ArchUnit rule over
+    `accounting.adapter.inbound.web.dto` refuses fields named `tolerance*`, `actor*`,
+    `organisation*`, `requested_by` and `decided_by`. The identity comes from the ambient context
+    (item 1), and the tolerance is policy (ADR 0046). A caller can therefore choose neither.
+
+11. **Out of scope for v1 (D11).** The following get no route:
+    - the daily-balance rebuild trigger. Its history, `GET /daily-balance-rebuilds`, is in scope;
+    - any arbitrary posting-package endpoint. `PostingService.post` gets no route;
+    - unrestricted exports (the one bounded export is owner decision Q4);
+    - a sub-ledger statement route, because no provider exists yet.
+
+    The actor binding of the sub-ledger statement token is not deferred. It is a small change with
+    its own test, and it closes the follow-up from #403, so it ships in PR 7 (Q7, a default the
+    owner has not yet confirmed).
+
+12. **Rate limits (D12).** Reports and journal search get a new `accounting-report` policy,
+    proposed at 60 requests a minute per tenant, ordered before `GET /api/v1/**`. A trial-balance
+    export, if it ships, uses the existing `tenant-export` policy. The closed enum and
+    `application.yaml` change together.
+
+## Owner decisions of 2026-12-12
+
+- **Branch rule (Q1).** Reads are branch-aware and writes are tenant-wide (decision 9).
+  `BRANCH_MANAGER`'s `accounting_report.view` becomes effective for its own branch.
+- **Money (Q3).** The stored value is sent as a plain decimal string, unrounded (decision 5).
+- **Export (Q4).** One bounded trial-balance CSV export ships in #52, in PR 8. It enforces
+  `accounting_report.export`, which is separate from view. That PR removes the code's
+  `KNOWINGLY_UNENFORCED` entry.
+- **Delivery (Q5).** A nine-PR stack, each PR a single conventional commit on its base, green on
+  its own base before the next one is pushed:
+  - PR 0, `docs(adr)`: this ADR, and the amendment of `docs/api/foundation-api.md`;
+  - PR 1, the chart of accounts API;
+  - PR 2, the fiscal calendar and period-close API;
+  - PR 3, the posting-rule API;
+  - PR 4, the manual-journal API;
+  - PR 5, the journal search, detail and reversal API;
+  - PR 6, the reconciliation API;
+  - PR 7, the report API;
+  - PR 8, the bounded trial-balance export.
+
+  The stack adds zero Flyway migrations.
+
+Still open. The recommendation below applies unless the owner says otherwise:
+
+- **PLATFORM (Q2).** Refuse the `PLATFORM` organisation (decision 1).
+- **Control accounts (Q6).** A `control=true` filter on `GET /gl-accounts`, not a separate route.
+- **Statement token (Q7).** The actor binding ships in PR 7 (decision 11).
+
+## Consequences
+
+Positive:
+
+- The caller, transaction, money, pagination, date and error rules are fixed before the first
+  route. Each later PR applies them rather than deciding them again.
+- `BRANCH_MANAGER`'s accounting report grant starts to mean something, with no migration.
+- The stack needs no migration. The indexes it reads already exist.
+
+Negative:
+
+- Every accounting mutation is SERIALIZABLE. #419 (cross-tenant conflicts on `reference_sequence`)
+  bears on the posting routes. The API exposes that cost but does not fix it, and the 409
+  retry-exhausted answer is documented.
+- The journal search is bounded to 366 days on an existing index. A branch filter is a residual
+  predicate inside that window. PR 5 measures it with `EXPLAIN` in a test, as
+  `AuditQueryPlanTests` does.
+- Branch-aware reads add a branch check before each report and journal read.
+- The keyset envelope sits beside the offset `ApiPage`, so the API has two page shapes.
+
+What later PRs must do:
+
+- Each PR adds `@GatedRead` to the existing reads its routes call, and gives each new list service
+  its own authorisation.
+- Each PR updates `docs/api/foundation-api.md` with an "Accounting" section for its routes.
+- PR 1 and PR 7 update `scripts/local-smoke.sh` (one read and one idempotent write).
+- PR 1 and the last PR update the "Implementation status" section of `CLAUDE.md`, and the #52
+  checklist is updated in every PR.
+- PR 1 adds the accounting web dependencies and the `AccountingContextLookup` allow-list entry.
+- Every route reads its created row back by key, never as "the first page".
+- Public read-model and lineage DTOs are allow-listed field by field and never expose
+  `posting_request.request_fingerprint` or raw facts.
+
+## Not covered
+
+- The throughput of SERIALIZABLE posting (#419).
+- A tenant-level approval of a reconciliation tolerance. ADR 0046 defers it, and this surface does
+  not add it.
+- Routes for year-end close. ADR 0049 (proposed) makes the final period's close the year-end
+  close, so the close route in PR 2 would carry it.
+- Any export beyond the one bounded trial-balance CSV.
