@@ -1,0 +1,188 @@
+package com.finaxis.platform.accounting.application
+
+import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.application.ledger.FakeGlAccountStore
+import com.finaxis.platform.accounting.application.ledger.FakeTenantLookup
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountClass
+import com.finaxis.platform.accounting.domain.AccountCode
+import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
+import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.domain.MoneyPolicy
+import com.finaxis.platform.accounting.support.PostingLockJournal
+import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.InvalidOperationException
+import org.junit.jupiter.api.Test
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+/**
+ * [GlAccountCurrencyPolicy]'s rules, one branch at a time (`V48`, ADR 0050 decisions 1, 6 and 10).
+ * `GlAccountCurrencyIntegrationTests` proves them through the chart service and the schema.
+ */
+class GlAccountCurrencyPolicyTests {
+    private val tenants = FakeTenantLookup()
+    private var holder: GlAccount? = null
+    private val asked = mutableListOf<GlAccountDesignation>()
+    private val accounts =
+        object : GlAccountStore by FakeGlAccountStore(PostingLockJournal()) {
+            override fun findDesignated(
+                organisationId: UUID,
+                designation: GlAccountDesignation,
+            ): GlAccount? = holder.also { asked += designation }
+        }
+    private val policy = GlAccountCurrencyPolicy(accounts, tenants)
+
+    @Test
+    fun `an omitted currency is the functional one and an explicit one is normalised`() {
+        assertEquals("KES", policy.currencyFor(ORG, null))
+        assertEquals("USD", policy.currencyFor(ORG, "USD"))
+    }
+
+    @Test
+    fun `a currency nothing settles in is refused`() {
+        for (code in listOf("XXX", "XAU", "ABC", "usd")) {
+            val failure =
+                assertFailsWith<InvalidOperationException>(code) { policy.currencyFor(ORG, code) }
+            assertEquals(MoneyPolicy.CURRENCY_INVALID, failure.code, code)
+        }
+    }
+
+    @Test
+    fun `a tenant with no functional currency is refused only where one is needed`() {
+        tenants.functionalCurrency = null
+
+        val omitted = assertFailsWith<ConflictException> { policy.currencyFor(ORG, null) }
+        assertEquals(PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE, omitted.code)
+        val control =
+            assertFailsWith<ConflictException> {
+                policy.requireAdmissible(account(control = true), currentAccountId = null)
+            }
+        assertEquals(PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE, control.code)
+
+        // An explicit currency on an ordinary account reads no organisation at all.
+        assertEquals("USD", policy.currencyFor(ORG, "USD"))
+        policy.requireAdmissible(account(currency = "USD"), currentAccountId = null)
+        assertEquals(emptyList(), asked, "nothing designated, so no holder is looked up")
+    }
+
+    @Test
+    fun `a control account is in the functional currency`() {
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                policy.requireAdmissible(account(control = true, currency = "USD"), null)
+            }
+
+        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL, failure.code)
+        policy.requireAdmissible(account(control = true), null)
+        policy.requireAdmissible(account(currency = "USD"), null)
+    }
+
+    @Test
+    fun `an income or expense account is functional, a balance-sheet one need not be`() {
+        for (accountClass in listOf(AccountClass.INCOME, AccountClass.EXPENSE)) {
+            val failure =
+                assertFailsWith<InvalidOperationException>("$accountClass") {
+                    policy.requireAdmissible(
+                        account(currency = "USD").copy(accountClass = accountClass),
+                        null,
+                    )
+                }
+            assertEquals(
+                PostingErrorCodes.PROFIT_AND_LOSS_ACCOUNT_CURRENCY_NOT_FUNCTIONAL,
+                failure.code,
+            )
+            policy.requireAdmissible(account().copy(accountClass = accountClass), null)
+        }
+        val balanceSheet = listOf(AccountClass.ASSET, AccountClass.LIABILITY, AccountClass.EQUITY)
+        for (accountClass in balanceSheet) {
+            val foreign = account(currency = "USD").copy(accountClass = accountClass)
+            policy.requireAdmissible(foreign, null)
+        }
+    }
+
+    @Test
+    fun `a tenant with no functional currency cannot hold an income or expense account`() {
+        tenants.functionalCurrency = null
+
+        val failure =
+            assertFailsWith<ConflictException> {
+                policy.requireAdmissible(account().copy(accountClass = AccountClass.INCOME), null)
+            }
+
+        assertEquals(PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE, failure.code)
+    }
+
+    @Test
+    fun `the FX-rounding account has one shape`() {
+        val refused =
+            listOf(
+                rounding().copy(accountClass = AccountClass.ASSET),
+                rounding().copy(accountClass = AccountClass.EQUITY),
+                rounding().copy(usage = AccountUsage.HEADER),
+                rounding().copy(manualPostingAllowed = false),
+                rounding().copy(currencyCode = "USD"),
+                rounding().copy(
+                    isControlAccount = true,
+                    controlSubledgerKind = ControlSubledgerKind.LOAN_PRINCIPAL,
+                    currencyCode = "KES",
+                ),
+            )
+        refused.forEach { candidate ->
+            val failure =
+                assertFailsWith<InvalidOperationException>(candidate.toString()) {
+                    policy.requireAdmissible(candidate, null)
+                }
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID, failure.code)
+        }
+
+        policy.requireAdmissible(rounding(), null)
+        policy.requireAdmissible(rounding().copy(accountClass = AccountClass.INCOME), null)
+    }
+
+    @Test
+    fun `a designation another live account holds is refused, naming it, but not its own`() {
+        holder = rounding().copy(id = OTHER, code = AccountCode("5999"))
+
+        val failure =
+            assertFailsWith<ConflictException> { policy.requireAdmissible(rounding(), null) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_TAKEN, failure.code)
+        assertEquals(true, "5999" in failure.safeDetail, failure.safeDetail)
+        policy.requireAdmissible(rounding(), currentAccountId = OTHER)
+        assertEquals(List(2) { GlAccountDesignation.FX_ROUNDING }, asked)
+    }
+
+    private fun account(
+        control: Boolean = false,
+        currency: String = "KES",
+    ) = GlAccount(
+        id = ACCOUNT,
+        organisationId = ORG,
+        code = AccountCode("1010"),
+        name = "Account",
+        accountClass = AccountClass.ASSET,
+        usage = AccountUsage.POSTABLE,
+        status = GlAccountStatus.DRAFT,
+        currencyCode = currency,
+        isControlAccount = control,
+        controlSubledgerKind = if (control) ControlSubledgerKind.LOAN_PRINCIPAL else null,
+    )
+
+    private fun rounding() =
+        account().copy(
+            code = AccountCode("5900"),
+            accountClass = AccountClass.EXPENSE,
+            manualPostingAllowed = true,
+            designation = GlAccountDesignation.FX_ROUNDING,
+        )
+
+    private companion object {
+        val ORG: UUID = UUID.fromString("0192f000-0000-7000-8000-000000000001")
+        val ACCOUNT: UUID = UUID.fromString("0192f000-0000-7000-8000-000000000002")
+        val OTHER: UUID = UUID.fromString("0192f000-0000-7000-8000-000000000003")
+    }
+}

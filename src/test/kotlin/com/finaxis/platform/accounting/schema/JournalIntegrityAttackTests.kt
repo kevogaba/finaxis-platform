@@ -93,24 +93,26 @@ class JournalIntegrityAttackTests(
     }
 
     @Test
-    fun `a line in another currency or functional currency than its header is refused`() {
+    fun `a line outside its account's currency or its header's functional currency is refused`() {
         val tenant = fixture.createTenant("attack-currency")
+        val usdAccount =
+            fixture.insertAccount(tenant.organisationId, "1110", "ASSET", currencyCode = "USD")
         fixture.inRolledBackTransaction { journal ->
-            val journalId = journal.insertJournalEntry(tenant)
+            // Totals of the control below: 1,300 KES each side.
+            val journalId =
+                journal.insertJournalEntry(
+                    tenant,
+                    totalDebit = USD_LINE_FUNCTIONAL,
+                    totalCredit = USD_LINE_FUNCTIONAL,
+                )
 
-            assertViolates(AGREEMENT_KEY) {
-                savepoint(journal) {
-                    it.insertJournalLine(
-                        tenant,
-                        journalId,
-                        currencyCode = "USD",
-                        functionalCurrencyCode = "KES",
-                        amount = BigDecimal("10.000000"),
-                        functionalAmount = BigDecimal("1300.000000"),
-                        exchangeRate = BigDecimal("130"),
-                    )
-                }
+            // V48: a USD line on the tenant's KES account. The header no longer pins the line's
+            // transaction currency, the account does (fk_journal_line_account_currency).
+            assertViolates(ACCOUNT_CURRENCY_KEY) {
+                savepoint(journal) { insertUsdLine(it, tenant, journalId, tenant.debitAccountId) }
             }
+            // A line that agrees with its account but not with its header's functional currency
+            // is still the agreement key's.
             assertViolates(AGREEMENT_KEY) {
                 savepoint(journal) {
                     it.insertJournalLine(
@@ -122,8 +124,40 @@ class JournalIntegrityAttackTests(
                 }
             }
             assertEquals(0, linesOf(journalId))
+
+            // The control: the same USD line on an account that holds USD is accepted under a KES
+            // header (V48 rebuilt the agreement key without the transaction currency), and with a
+            // KES line beside it the journal balances in functional amounts, so V46's check passes
+            // when it is moved to now. Rolled back, so no other test's proof sees the journal.
+            insertUsdLine(journal, tenant, journalId, usdAccount)
+            journal.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = USD_LINE_FUNCTIONAL,
+            )
+            dsl.execute("SET CONSTRAINTS $BALANCE_TRIGGER IMMEDIATE")
+            assertEquals(2, linesOf(journalId))
         }
     }
+
+    /** Line 1 of [journalId]: 10 USD at 130, a debit of 1,300 KES, on [accountId]. */
+    private fun insertUsdLine(
+        journal: JournalSchemaFixture,
+        tenant: Tenant,
+        journalId: UUID,
+        accountId: UUID,
+    ) = journal.insertJournalLine(
+        tenant,
+        journalId,
+        glAccountId = accountId,
+        currencyCode = "USD",
+        amount = BigDecimal("10.000000"),
+        functionalAmount = USD_LINE_FUNCTIONAL,
+        exchangeRate = BigDecimal("130"),
+    )
 
     @Test
     fun `a line and its header must agree on the branch, including having none`() {
@@ -204,7 +238,12 @@ class JournalIntegrityAttackTests(
         }
 
         // Relaxed deliberately, for #122: a line NOT in the functional currency may carry any
-        // positive rate. The check says nothing about it, and neither may this test.
+        // positive rate. The check says nothing about it, and neither may this test. Since V48 a
+        // USD line needs accounts that hold USD.
+        val usdDebit =
+            fixture.insertAccount(tenant.organisationId, "1110", "ASSET", currencyCode = "USD")
+        val usdCredit =
+            fixture.insertAccount(tenant.organisationId, "2110", "LIABILITY", currencyCode = "USD")
         val foreign =
             fixture.inTransaction { journal ->
                 val entryId =
@@ -219,12 +258,11 @@ class JournalIntegrityAttackTests(
                         tenant,
                         entryId,
                         lineNumber = index + 1,
-                        glAccountId =
-                            if (index == 0) tenant.debitAccountId else tenant.creditAccountId,
+                        glAccountId = if (index == 0) usdDebit else usdCredit,
                         direction = direction,
                         currencyCode = "USD",
                         amount = BigDecimal("10.000000"),
-                        functionalAmount = BigDecimal("1300.000000"),
+                        functionalAmount = USD_LINE_FUNCTIONAL,
                         exchangeRate = BigDecimal("130"),
                     )
                 }
@@ -392,7 +430,8 @@ class JournalIntegrityAttackTests(
     @Test
     fun `the agreement columns cannot be changed on either side once a journal has lines`() {
         // A consequence of the key rather than a claim of immutability: a header's period, date,
-        // currency pair or branch cannot move out from under its lines, nor a line's from under
+        // functional currency or branch cannot move out from under its lines (since V48 not its
+        // transaction currency, which the engine and the proof check), nor a line's from under
         // its header, because the key would then name no row. The application cannot attempt
         // either (V42); the key is proved against the owner, which no REVOKE binds.
         val tenant = fixture.createTenant("attack-drift")
@@ -645,6 +684,12 @@ class JournalIntegrityAttackTests(
 
     private companion object {
         const val AGREEMENT_KEY = "fk_journal_line_entry_agreement"
+
+        /** `V48`'s key from a line to its account and the account's currency. */
+        const val ACCOUNT_CURRENCY_KEY = "fk_journal_line_account_currency"
+
+        /** A 10 USD line at 130, in the functional currency. */
+        val USD_LINE_FUNCTIONAL = BigDecimal("1300.000000")
 
         /** `V46`'s deferred constraint trigger, which is also the constraint's name. */
         const val BALANCE_TRIGGER = "trg_journal_entry_balanced"

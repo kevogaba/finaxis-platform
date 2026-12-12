@@ -765,6 +765,7 @@ class LedgerVolumeFixture(
                 GL_ACCOUNT.ACCOUNT_CLASS,
                 GL_ACCOUNT.ACCOUNT_USAGE,
                 GL_ACCOUNT.STATUS,
+                GL_ACCOUNT.CURRENCY_CODE,
                 GL_ACCOUNT.CREATED_AT,
                 GL_ACCOUNT.UPDATED_AT,
             )
@@ -776,6 +777,7 @@ class LedgerVolumeFixture(
                 if (a % 2 == 0) "ASSET" else "LIABILITY",
                 "POSTABLE",
                 "ACTIVE",
+                "KES",
                 now(),
                 now(),
             )

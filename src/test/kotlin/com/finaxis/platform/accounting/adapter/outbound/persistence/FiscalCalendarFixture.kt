@@ -92,6 +92,7 @@ class FiscalCalendarFixture(
             ).set(GL_ACCOUNT.ACCOUNT_NAME, "Posting probe")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, "ASSET")
             .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+            .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
             // normal_balance is a generated column - writing it raises SQLSTATE 428C9.
             .set(GL_ACCOUNT.STATUS, "ACTIVE")
             .set(GL_ACCOUNT.CREATED_AT, now)

@@ -31,6 +31,26 @@ object PostingErrorCodes {
      */
     const val GL_ACCOUNT_HAS_OPEN_POSITION = "accounting.gl_account_has_open_position"
 
+    /**
+     * An `FX_ROUNDING` designation on an account that cannot carry a rounding residue (`V48`, ADR
+     * 0050 decision 6): the account must be `INCOME` or `EXPENSE`, `POSTABLE`, not a control
+     * account, allow manual posting and be in the tenant's functional currency.
+     */
+    const val GL_ACCOUNT_DESIGNATION_INVALID = "accounting.gl_account_designation_invalid"
+
+    /**
+     * Another live account of the tenant already holds that designation
+     * (`uq_gl_account_designation`, `V48`): one account per designation per tenant, a `CANCELLED`
+     * draft not counting.
+     */
+    const val GL_ACCOUNT_DESIGNATION_TAKEN = "accounting.gl_account_designation_taken"
+
+    /**
+     * The tenant's `FX_ROUNDING` account cannot be deactivated (ADR 0050 decision 6): a
+     * cross-currency manual journal posts its rounding residue there.
+     */
+    const val FX_ROUNDING_ACCOUNT_IN_USE = "accounting.fx_rounding_account_in_use"
+
     /** Debit and credit totals do not match. */
     const val UNBALANCED_POSTING = "accounting.unbalanced_posting"
 
@@ -268,6 +288,23 @@ object PostingErrorCodes {
 
     /** A control account with posted journal lines cannot give up its sub-ledger class. */
     const val CONTROL_ACCOUNT_HAS_HISTORY = "accounting.control_account_has_history"
+
+    /**
+     * A control account must be in the tenant's functional currency (ADR 0050 decision 10): the
+     * sub-ledger proof compares functional balances. Refused when the classification is set, and
+     * when the currency of a classified draft is changed.
+     */
+    const val CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL =
+        "accounting.control_account_currency_not_functional"
+
+    /**
+     * An income or expense account must be in the tenant's functional currency (ADR 0050 decision
+     * 10): a year-end close clears it with one line, and a foreign account's transaction and
+     * functional balances can differ in sign. Refused on create, and when a draft's currency is
+     * changed; lifted with revaluation.
+     */
+    const val PROFIT_AND_LOSS_ACCOUNT_CURRENCY_NOT_FUNCTIONAL =
+        "accounting.profit_and_loss_account_currency_not_functional"
 
     /**
      * The branch named by a reconciliation scope, or by a daily-balance rebuild's target, does not

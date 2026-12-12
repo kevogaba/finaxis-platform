@@ -878,10 +878,12 @@ while constructing it. A constraint the application also enforces is not redunda
 object protects the write path the application owns, and the `CHECK` protects the read path from
 every write path it does not.
 
-There is **no currency column.** Currency lives on the money-bearing row, not on the account, so
-one account can carry balances in several currencies and the functional-amount invariant holds
-across all of them. #122 proposes one currency per account (ADR 0050; see "Proposed for issue
-#122").
+**An account holds one currency** (`V48`, #122, ADR 0050): `currency_code`, backfilled from the
+organisation's base currency, filled with the functional currency when a create names none, and
+frozen under the first line that references it by `fk_journal_line_account_currency`. A line is
+in its account's currency, so a foreign-currency balance is a foreign-currency account's, and the
+functional-amount invariant still holds over every account. See "Per-account currency and
+declared rates (V48, #122)".
 
 There is **no delete path and no soft-delete flag.** `INACTIVE` is deactivation, and `V42`'s
 `REVOKE DELETE ON gl_account` from the application role covers the physical guarantee (`UPDATE`
@@ -1012,7 +1014,7 @@ the write, so a refused or rolled-back change leaves none. Creation records the 
 status (`DRAFT`), the length of its name and, when it has one, its parent. An update records the
 code after the change, the status, the row version it started from and `changedFields`, a list from
 a closed vocabulary (`CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`,
-`CONTROL_CLASSIFICATION`); a name change adds the new name's length, a move its new parent. An
+`CONTROL_CLASSIFICATION`, and from `V48` `CURRENCY` and `DESIGNATION`); a name change adds the new name's length, a move its new parent. An
 update of an account that has left `DRAFT` is `HIGH` (an approved account's name is on every report
 and a rename has no checker), of a `DRAFT` `MEDIUM`. **No row carries a name or a description**:
 both are typed text, and `audit_event` keeps its rows for at least seven years and shows them to
@@ -1284,7 +1286,7 @@ append guard against the application — see limit (a) under
 | `transaction_date` | `DATE` | no | Copied from the request |
 | `value_date` | `DATE` | no | Copied from the request |
 | `posting_date` | `DATE` | no | Copied from the request; the period selector |
-| `currency_code` | `CHAR(3)` | no | The transaction currency |
+| `currency_code` | `CHAR(3)` | no | The transaction currency every line shares, or the functional currency when the lines are mixed (restated by `V48`); no key compares it with the lines' |
 | `functional_currency_code` | `CHAR(3)` | no | The tenant's functional currency at posting time |
 | `total_debit_functional` | `NUMERIC(23, 6)` | no | Sum of the debit lines' `functional_amount` |
 | `total_credit_functional` | `NUMERIC(23, 6)` | no | Sum of the credit lines' `functional_amount`; equal to the debit total |
@@ -1298,7 +1300,7 @@ append guard against the application — see limit (a) under
 | --- | --- | --- |
 | `uq_journal_entry_guid` | `UNIQUE (guid)` | Alternate key |
 | `uq_journal_entry_organisation_id` | `UNIQUE (organisation_id, id)` | Composite foreign-key target for the reversal link and #48's manual journal. It stopped being `journal_line`'s target in `V40` |
-| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | `V40`: the foreign-key target that makes a line agree with its header on period, posting date, both currency codes and branch. Unique only because `(organisation_id, id)` already is; it exists to be referenced |
+| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, functional_currency_code, branch_key)` | `V40`, rebuilt by `V48` without `currency_code`: the foreign-key target that makes a line agree with its header on period, posting date, functional currency and branch. Unique only because `(organisation_id, id)` already is; it exists to be referenced |
 | `uq_journal_entry_number` | `UNIQUE (organisation_id, entry_number)` | Gapless numbering is also unique numbering; Q5 drill-down by entry number |
 | `uq_journal_entry_posting_request` | `UNIQUE (organisation_id, posting_request_id)` | A request produces at most one journal |
 | `fk_journal_entry_posting_request` | `FOREIGN KEY (organisation_id, posting_request_id)` | Lineage stays inside the tenant |
@@ -1334,7 +1336,9 @@ rather than joining the header. Before `V40` the foreign keys tied a line to a *
 period but never to *its header's*, so a balanced journal whose lines were filed against another
 period was a legal row. `fk_journal_line_entry_agreement` now closes that — see
 [header agreement](#header-agreement-and-the-journal-proofs-v40) — and the verification read stays
-as the second line of defence.
+as the second line of defence. Since `V48` the key no longer compares the transaction currency,
+so that one journal may hold lines in several (#122); a line's currency is held to its
+**account's** instead, by `fk_journal_line_account_currency`.
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
@@ -1368,7 +1372,7 @@ change a journal's balance and its line count without any protected row being to
 | `fiscal_period_id` | `UUID` | no | Copied from the header, and held equal to it by `fk_journal_line_entry_agreement` |
 | `posting_date` | `DATE` | no | Copied from the header, and held equal to it by `fk_journal_line_entry_agreement`; the read-path key |
 | `direction` | `TEXT` | no | `DEBIT` or `CREDIT`; carries the sign |
-| `currency_code` | `CHAR(3)` | no | The transaction currency; held equal to the header's by `fk_journal_line_entry_agreement` |
+| `currency_code` | `CHAR(3)` | no | The transaction currency; held equal to its **account's** by `fk_journal_line_account_currency` (`V48`). `V40`'s agreement key held it to the header's until `V48` rebuilt the key without it |
 | `amount` | `NUMERIC(23, 6)` | no | In the transaction currency, always positive |
 | `functional_currency_code` | `CHAR(3)` | no | The tenant's functional currency; held equal to the header's by `fk_journal_line_entry_agreement` |
 | `functional_amount` | `NUMERIC(23, 6)` | no | In the functional currency, always positive; the balance invariant is over this column |
@@ -1384,8 +1388,8 @@ change a journal's balance and its line count without any protected row being to
 | --- | --- | --- |
 | `uq_journal_line_guid` | `UNIQUE (guid)` | Alternate key |
 | `uq_journal_line_entry_number` | `UNIQUE (organisation_id, journal_entry_id, line_number)` | Deterministic line numbering within a journal, and the journal-drill-down path |
-| `fk_journal_line_entry_agreement` | `FOREIGN KEY (organisation_id, journal_entry_id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key) REFERENCES journal_entry (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | `V40`, replacing `V7`'s `fk_journal_line_entry`: a line cannot belong to another tenant's journal, **and** cannot be filed against a period, posting date, currency pair or branch other than its header's |
-| `fk_journal_line_account` | `FOREIGN KEY (organisation_id, gl_account_id)` | A line cannot post to another tenant's account |
+| `fk_journal_line_entry_agreement` | `FOREIGN KEY (organisation_id, journal_entry_id, fiscal_period_id, posting_date, functional_currency_code, branch_key) REFERENCES journal_entry (organisation_id, id, fiscal_period_id, posting_date, functional_currency_code, branch_key)` | `V40`, replacing `V7`'s `fk_journal_line_entry`, rebuilt by `V48` without `currency_code`: a line cannot belong to another tenant's journal, **and** cannot be filed against a period, posting date, functional currency or branch other than its header's |
+| `fk_journal_line_account_currency` | `FOREIGN KEY (organisation_id, gl_account_id, currency_code) REFERENCES gl_account (organisation_id, id, currency_code)` | `V48`, replacing `V7`'s `fk_journal_line_account`: a line cannot post to another tenant's account, is in its account's currency, and freezes that currency (`23503` on an update of a referenced account's) |
 | `fk_journal_line_branch` | `FOREIGN KEY (organisation_id, branch_id)` | A line cannot be booked to another tenant's branch |
 | `fk_journal_line_fiscal_period` | `FOREIGN KEY (organisation_id, fiscal_period_id)` | A line cannot bind to another tenant's period |
 | `chk_journal_line_number` | `CHECK (line_number > 0)` | Ordinals are 1-based |
@@ -1748,8 +1752,8 @@ column, a unique key, a foreign key and three `CHECK`s — so it adds **no trigg
 | --- | --- | --- |
 | `journal_entry.branch_key`, `journal_line.branch_key` | `UUID NOT NULL GENERATED ALWAYS AS (COALESCE(branch_id, '00000000-0000-0000-0000-000000000000')) STORED` | The NULL-safe form of the branch |
 | `chk_journal_entry_branch_not_nil`, `chk_journal_line_branch_not_nil` | `CHECK (branch_id IS DISTINCT FROM '00000000-0000-0000-0000-000000000000')` | The all-zero UUID means "no branch" in `branch_key`, so no row may name it as a real one |
-| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | The foreign-key target |
-| `fk_journal_line_entry_agreement` | `FOREIGN KEY` over the same seven columns on `journal_line` | A line agrees with its header on period, posting date, both currency codes and branch |
+| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, currency_code, functional_currency_code, branch_key)` | The foreign-key target. `V48` rebuilt it, same name, without `currency_code` |
+| `fk_journal_line_entry_agreement` | `FOREIGN KEY` over the same seven columns on `journal_line` | A line agrees with its header on period, posting date, both currency codes and branch. `V48` rebuilt it, same name, over six: a line's transaction currency is now its account's (`fk_journal_line_account_currency`), so one journal may hold several |
 | `chk_journal_line_same_currency_identity` | `CHECK (currency_code <> functional_currency_code OR (amount = functional_amount AND exchange_rate = 1))` | A functional-currency line converts to itself at par |
 
 **A generated key, because `branch_id` is nullable.** A composite foreign key is `MATCH SIMPLE`
@@ -1842,7 +1846,8 @@ the proof reports.
 | A posting's date lies inside the window of the rule version it cites, and that version is approved | Not enforced (a window is closed by an `UPDATE` of the version, not of the posting). `PostingRuleService` refuses the approvals that would break it (#365) | The posting-rule window proof | The approval guards (a successor strictly after the business date); nothing at the database level |
 | A journal agrees with its `posting_request` (status, dates, functional currency) | Not enforced; a journal can sit on a request that is still `PENDING` | Nothing | An engine rule |
 | The account is `ACTIVE`, `POSTABLE` and not a control account | Not enforced (status is a property of the account *at posting time*) | Nothing | `GlAccountPostingPolicy` |
-| A line in another currency converts at `amount × rate` | Not enforced; `V40`'s check covers only lines in the functional currency | Nothing | #122 |
+| A line in another currency converts at `amount × rate` | Not enforced; `V40`'s check covers only lines in the functional currency | Nothing | #122 (the engine's half, after `V48`) |
+| A line's transaction currency is its header's | **No longer a rule since `V48`**, deliberately: one journal may hold several currencies (#122). A line is held to its account's currency instead (`fk_journal_line_account_currency`) | The header-versus-lines proof still compares them, until #122's engine change restates the header's `currency_code` | `V48` (ADR 0050) |
 | Amounts are at the currency's minor unit | Not enforced; `NUMERIC(23, 6)` accepts `0.004` KES | Nothing | `MoneyPolicy` |
 
 ### Journal integrity proofs
@@ -3018,16 +3023,17 @@ Deferred from #40, with the issue and migration that created each:
 ## Proposed for issue #370: year-end close (not yet migrated)
 
 [ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) is **Proposed**. Nothing below
-exists in the schema yet. It is the shape the one #370 migration will transcribe; the owner chose
+exists in the schema yet but the `designation` column, which `V48` created for #122. It is the shape the one #370 migration will transcribe; the owner chose
 the ADR's recommended options on 2026-12-09. Until it lands the tables above are authoritative and
 `chk_journal_entry_type` stays the three types.
 
 ### `gl_account` addition
 
-#122 proposes the same column for its FX-rounding account (ADR 0050 decision 6). The two
-proposals share one column, `designation`, rather than adding one single-value column each.
-Whichever migrates first creates it, and the second widens the closed set and adds its own shape
-CHECK.
+`V48` (#122) created the column `designation`, with the closed set `('FX_ROUNDING')`, its shape
+CHECK and `uq_gl_account_designation` (ADR 0050 decision 6). The two designations share it rather
+than adding one single-value column each, so the #370 migration only widens
+`chk_gl_account_designation` and adds its own shape CHECK; the unique index already counts every
+designation.
 
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
@@ -3035,9 +3041,9 @@ CHECK.
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_gl_account_designation` | `CHECK (designation IN ('RETAINED_EARNINGS', 'FX_ROUNDING'))` | A closed set, widened by a forward migration when a designation is added |
+| `chk_gl_account_designation` (widened) | `CHECK (designation IN ('FX_ROUNDING', 'RETAINED_EARNINGS'))` | A closed set, widened by a forward migration when a designation is added; `V48` created it with `FX_ROUNDING` alone |
 | `chk_gl_account_designation_retained_earnings` | `CHECK (designation IS DISTINCT FROM 'RETAINED_EARNINGS' OR (account_class = 'EQUITY' AND account_usage = 'POSTABLE' AND NOT is_contra_account AND NOT is_control_account))` | Earnings can only be closed into an ordinary, postable equity account: a control account's legs need a sub-ledger position the closing leg does not carry |
-| `uq_gl_account_designation` | partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
+| `uq_gl_account_designation` | unchanged from `V48`: partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
 
 The designation is set on a `DRAFT`, approved with the account, and fixed once the account is
 `ACTIVE`. The designated account cannot be deactivated.
@@ -3083,31 +3089,47 @@ final-period close's internal path (ADR 0049 decision 3a).
 - The application role's privileges on both tables are unchanged
   (`ApplicationRolePrivilegesTests`).
 
-## Proposed for issue #122: per-account currency and declared rates (not yet migrated)
+## Per-account currency and declared rates (V48, #122)
 
-[ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md) is **Proposed**.
-Nothing below exists in the schema yet. It is the shape `V48` will transcribe. The owner chose
-the ADR's recommended options on 2026-12-12. Until it lands, the tables above are authoritative
-and every posting is in the functional currency.
+`V48__accounting_account_currency_and_designation.sql` transcribes this section of
+[ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md), whose recommended
+options the owner chose on 2026-12-12. It is the schema half only: the posting engine, the
+manual-journal conversion, the request fingerprint, reversal and the proofs are #122's next
+change, and until it lands every posting the engine accepts is still in the functional currency
+and the header-versus-lines proof still reads a line's currency against its header's.
 
 ### `gl_account` additions
 
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
 | `currency_code` | `CHAR(3)` | no | The one ISO 4217 currency the account holds. Backfilled from `organisation.base_currency_code`; no column default (a default cannot read another table), so `ChartOfAccountsService.create` fills an omitted currency with the functional currency. Editable only while `DRAFT`, and refused by `fk_journal_line_account_currency` once a line references the account |
-| `designation` | `TEXT` | yes | `FX_ROUNDING` on the one account a caller posts a cross-currency rounding residue to. The column is shared with #370's `RETAINED_EARNINGS` (see "Proposed for issue #370"); whichever migrates first creates it |
+| `designation` | `TEXT` | yes | `FX_ROUNDING` on the one account a caller posts a cross-currency rounding residue to. The column is shared with #370's `RETAINED_EARNINGS` (see "Proposed for issue #370"), which widens its closed set. Set on a `DRAFT`, approved with the account, fixed once it is `ACTIVE`; a `CANCELLED` account keeps its value but no longer holds the designation |
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
 | `chk_gl_account_currency` | `CHECK (currency_code ~ '^[A-Z]{3}$')` | The schema's currency convention; `MoneyPolicy.requireSettlementCurrency` validates the code itself |
 | `uq_gl_account_currency_key` | `UNIQUE (organisation_id, id, currency_code)` | The target of `fk_journal_line_account_currency` |
-| `chk_gl_account_designation` | `CHECK (designation IN ('FX_ROUNDING'))`, widened to `RETAINED_EARNINGS` by #370 | A closed set |
+| `chk_gl_account_designation` | `CHECK (designation IN ('FX_ROUNDING'))`, to be widened to `RETAINED_EARNINGS` by #370 | A closed set |
 | `chk_gl_account_designation_fx_rounding` | `CHECK (designation IS DISTINCT FROM 'FX_ROUNDING' OR (account_class IN ('INCOME', 'EXPENSE') AND account_usage = 'POSTABLE' AND NOT is_control_account AND manual_posting_allowed))` | A rounding residue is a profit-and-loss amount, posted on a manual journal. That the account is in the functional currency is the application's check: no CHECK can read the organisation |
 | `uq_gl_account_designation` | partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (`V11`); a cancelled draft frees it (`V45`) |
 
 A control account, an income or expense account, and an `FX_ROUNDING` account must be in the
 functional currency. The application refuses each of them, because a CHECK cannot read
-`organisation.base_currency_code` (ADR 0050 decisions 6 and 10).
+`organisation.base_currency_code` (ADR 0050 decisions 6 and 10). `ChartOfAccountsService`
+(through `GlAccountCurrencyPolicy`) names each refusal before the schema can:
+
+| Code | Status | When |
+| --- | --- | --- |
+| `accounting.currency_invalid` | 422 | An explicit currency is not an ISO 4217 settlement currency (`XXX`, the metals, an unknown code); create and amend, before any lock |
+| `accounting.gl_account_not_amendable` | 409 | The currency or the designation of an account that has left `DRAFT` changes (the existing rule for every field but the name and description) |
+| `accounting.control_account_currency_not_functional` | 422 | A control account, created or amended, is not in the functional currency |
+| `accounting.profit_and_loss_account_currency_not_functional` | 422 | An `INCOME` or `EXPENSE` account, created or amended, is not in the functional currency: a year-end close could not represent its foreign balance (decision 10) |
+| `accounting.gl_account_designation_invalid` | 422 | An `FX_ROUNDING` account is not a postable, manual-posting, non-control `INCOME` or `EXPENSE` account in the functional currency |
+| `accounting.gl_account_designation_taken` | 409 | Another live account of the tenant holds the designation; also the translation of a `uq_gl_account_designation` violation a concurrent write raised |
+| `accounting.fx_rounding_account_in_use` | 409 | A deactivation of the `FX_ROUNDING` account, asked first by `GlAccountDeactivationPolicy` |
+
+None of them writes an audit row: like the control-class refusals beside them, they are
+validation of the caller's input, refused before any write.
 
 ### `journal_line` changes
 
@@ -3147,12 +3169,17 @@ compare it across rows.
 | `chk_manual_journal_line_functional_amount` | `CHECK (functional_amount > 0)` | As `journal_line` |
 
 The migration backfills both columns on existing lines in their organisation's functional
-currency (`1` and `amount`). A line in another currency stays `NULL` and cannot be submitted
-until completed. `fk_manual_journal_line_account` keeps its two columns: a draft naming an account
+currency (`1` and `amount`), whatever the journal's status. A line in another currency stays
+`NULL` and cannot be submitted until completed (#122's next change); until that change the store
+writes neither column, so a functional-currency line saved after `V48` is `NULL` too. `fk_manual_journal_line_account` keeps its two columns: a draft naming an account
 must not freeze the account's currency, and `ManualJournalService` refuses a currency mismatch by
 name before it is saved.
 
-### What `V48` will prove before it merges
+### What `V48` proves before it merges
+
+`AccountCurrencySchemaIntegrationTests` and `AccountCurrencyMigrationIntegrationTests` prove each
+bullet; `GlAccountCurrencyIntegrationTests` proves the application's half.
+
 
 - Every existing account is backfilled with its organisation's base currency, and the column is
   `NOT NULL` afterwards.
@@ -3195,5 +3222,5 @@ name before it is saved.
 | #387 | `V43`: `gl_account_daily_balance_rebuild` (a rebuild's reason and parameters) and `manual_journal_revision` (every replaced draft version), so neither is lost and neither reaches `audit_event` |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
-| #122 | Proposed, not migrated: `gl_account.currency_code` and its key, the `FX_ROUNDING` value of `gl_account.designation`, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050) |
+| #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). The engine, manual-journal conversion, fingerprint, reversal and proofs follow in #122's next change |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |

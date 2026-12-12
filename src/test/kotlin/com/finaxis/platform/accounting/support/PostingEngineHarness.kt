@@ -46,6 +46,7 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.audit.AuditEvent
@@ -304,6 +305,7 @@ internal class FakeGlAccountStore(
                 accountClass = AccountClass.ASSET,
                 usage = usage,
                 status = status,
+                currencyCode = "KES",
                 manualPostingAllowed = manualPostingAllowed,
                 isControlAccount = controlAccount,
             )
@@ -327,6 +329,13 @@ internal class FakeGlAccountStore(
         kind: ControlSubledgerKind,
     ) = accounts.values.firstOrNull {
         it.organisationId == organisationId && it.controlSubledgerKind == kind
+    }
+
+    override fun findDesignated(
+        organisationId: UUID,
+        designation: GlAccountDesignation,
+    ) = accounts.values.firstOrNull {
+        it.organisationId == organisationId && it.designation == designation
     }
 
     override fun ancestorsOf(

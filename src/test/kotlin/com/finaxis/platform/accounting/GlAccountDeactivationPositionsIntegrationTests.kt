@@ -95,7 +95,9 @@ class GlAccountDeactivationPositionsIntegrationTests(
     fun `offsetting functional currencies are refused though their total nets to zero`() {
         // Planted with the fixture's direct inserts: the engine refuses a line outside the
         // tenant's functional currency, so no posting can produce two series of one branch. Each
-        // line is in its own header's currency pair, as the agreement key requires.
+        // line is in its own header's functional currency, as the agreement key requires, and in
+        // its account's transaction currency (KES), as fk_journal_line_account_currency (V48)
+        // requires: a series is keyed by the functional currency, never the transaction one.
         val tenant = fx.provisionTenant("positions-currencies")
         plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00", currency = "KES")
         plant(tenant, tenant.branchId, DAY, "CREDIT", "100.00", currency = "USD")
@@ -339,7 +341,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
                     branchId = branchId,
                     businessDate = recordedOn,
                     postingDate = day,
-                    currencyCode = currency,
+                    currencyCode = ACCOUNT_CURRENCY,
                     functionalCurrencyCode = currency,
                 )
             journal.insertJournalLine(
@@ -351,7 +353,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
                 amount = money,
                 postingDate = day,
                 branchId = branchId,
-                currencyCode = currency,
+                currencyCode = ACCOUNT_CURRENCY,
                 functionalCurrencyCode = currency,
             )
             journal.insertJournalLine(
@@ -363,7 +365,7 @@ class GlAccountDeactivationPositionsIntegrationTests(
                 amount = money,
                 postingDate = day,
                 branchId = branchId,
-                currencyCode = currency,
+                currencyCode = ACCOUNT_CURRENCY,
                 functionalCurrencyCode = currency,
             )
         }
@@ -400,6 +402,9 @@ class GlAccountDeactivationPositionsIntegrationTests(
         val MAKER: UUID = JournalReversalFixture.MAKER
 
         val DAY: LocalDate = LocalDate.of(2026, 8, 10)
+
+        /** The fixture accounts' currency (`V48`): every planted line's transaction currency. */
+        const val ACCOUNT_CURRENCY = "KES"
 
         /** A business date after every watermark a scenario builds: a journal recorded late. */
         val FAR_RECORDED: LocalDate = DAY.plusDays(30)

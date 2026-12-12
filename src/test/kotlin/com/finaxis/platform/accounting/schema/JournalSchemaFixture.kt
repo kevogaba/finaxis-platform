@@ -174,11 +174,15 @@ class JournalSchemaFixture(
             .fetchOne()!!
             .id!!
 
-    /** Inserts an ACTIVE, POSTABLE account and returns its generated identifier. */
+    /**
+     * Inserts an ACTIVE, POSTABLE account in [currencyCode] (`V48`; the fixture tenant's functional
+     * currency unless a test needs a foreign account) and returns its generated identifier.
+     */
     fun insertAccount(
         organisationId: UUID,
         code: String,
         accountClass: String,
+        currencyCode: String = "KES",
     ): UUID =
         dsl
             .insertInto(GL_ACCOUNT)
@@ -187,6 +191,7 @@ class JournalSchemaFixture(
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Account $code")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, accountClass)
             .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+            .set(GL_ACCOUNT.CURRENCY_CODE, currencyCode)
             .set(GL_ACCOUNT.STATUS, "ACTIVE")
             .set(GL_ACCOUNT.CREATED_AT, now())
             .set(GL_ACCOUNT.UPDATED_AT, now())
@@ -200,6 +205,7 @@ class JournalSchemaFixture(
         code: String,
         accountClass: String,
         kind: ControlSubledgerKind,
+        currencyCode: String = "KES",
     ): UUID =
         dsl
             .insertInto(GL_ACCOUNT)
@@ -208,6 +214,7 @@ class JournalSchemaFixture(
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Control $code")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, accountClass)
             .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+            .set(GL_ACCOUNT.CURRENCY_CODE, currencyCode)
             .set(GL_ACCOUNT.STATUS, "ACTIVE")
             .set(GL_ACCOUNT.IS_CONTROL_ACCOUNT, true)
             .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, kind.name)

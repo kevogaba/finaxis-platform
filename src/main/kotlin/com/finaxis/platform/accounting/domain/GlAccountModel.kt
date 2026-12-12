@@ -83,6 +83,24 @@ enum class GlAccountStatus {
 }
 
 /**
+ * A role in the tenant's chart that exactly one live account holds (`gl_account.designation`,
+ * `V48`).
+ *
+ * A closed set, as `chk_gl_account_designation` is: a designation is set on a `DRAFT`, approved
+ * with the account and fixed once it is `ACTIVE`, at most one account per tenant holds each value
+ * (`uq_gl_account_designation`, which a `CANCELLED` draft does not count), and the designated
+ * account cannot be deactivated. #370 adds `RETAINED_EARNINGS` to the same column.
+ */
+enum class GlAccountDesignation {
+    /**
+     * The account a caller posts a cross-currency rounding residue to (ADR 0050 decision 6): an
+     * `INCOME` or `EXPENSE`, `POSTABLE`, non-control account that allows manual posting, in the
+     * tenant's functional currency.
+     */
+    FX_ROUNDING,
+}
+
+/**
  * A tenant-unique chart-of-accounts code.
  *
  * Validated as a value object rather than as a bare `String` because it is the identifier an
@@ -134,6 +152,10 @@ value class AccountCode(
  * cosmetic counter: an edit and an approval touch the same row, and without the predicate the
  * edit's stale snapshot would write the pre-approval status back — leaving the row and
  * `gl_account_transition_log` disagreeing about whether the account was ever approved.
+ *
+ * [currencyCode] is the one ISO 4217 currency the account holds (`V48`, ADR 0050 decision 1): a
+ * journal line on the account is in it, and it is frozen once one exists. It has no default on
+ * purpose, as the column has none: every construction site states the currency it means.
  */
 data class GlAccount(
     val id: UUID,
@@ -143,6 +165,7 @@ data class GlAccount(
     val accountClass: AccountClass,
     val usage: AccountUsage,
     val status: GlAccountStatus,
+    val currencyCode: String,
     val parentAccountId: UUID? = null,
     val description: String? = null,
     val isContraAccount: Boolean = false,
@@ -151,6 +174,7 @@ data class GlAccount(
     val rowVersion: Long = 0,
     val isControlAccount: Boolean = false,
     val controlSubledgerKind: ControlSubledgerKind? = null,
+    val designation: GlAccountDesignation? = null,
 ) {
     /** True when the account may receive a journal line: `ACTIVE` and `POSTABLE`, both required. */
     val isPostable: Boolean
@@ -205,6 +229,12 @@ enum class GlAccountField {
 
     /** The control-account flag and its sub-ledger kind. */
     CONTROL_CLASSIFICATION,
+
+    /** The one currency the account holds (`V48`). */
+    CURRENCY,
+
+    /** The account's [GlAccountDesignation], or its removal. */
+    DESIGNATION,
 }
 
 /**
@@ -214,6 +244,10 @@ enum class GlAccountField {
  * the class and the contra flag have no mutation API, so none of them is a field here.
  */
 fun GlAccount.changedFieldsTo(other: GlAccount): List<GlAccountField> =
+    chartFieldsChangedTo(other) + denominationFieldsChangedTo(other)
+
+/** What an amendment changes of the account's place and behaviour in the chart. */
+private fun GlAccount.chartFieldsChangedTo(other: GlAccount): List<GlAccountField> =
     buildList {
         if (code != other.code) add(GlAccountField.CODE)
         if (name != other.name) add(GlAccountField.NAME)
@@ -226,4 +260,11 @@ fun GlAccount.changedFieldsTo(other: GlAccount): List<GlAccountField> =
         ) {
             add(GlAccountField.CONTROL_CLASSIFICATION)
         }
+    }
+
+/** What an amendment changes of the account's currency and designation (`V48`), in that order. */
+private fun GlAccount.denominationFieldsChangedTo(other: GlAccount): List<GlAccountField> =
+    buildList {
+        if (currencyCode != other.currencyCode) add(GlAccountField.CURRENCY)
+        if (designation != other.designation) add(GlAccountField.DESIGNATION)
     }

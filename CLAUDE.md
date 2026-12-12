@@ -674,6 +674,38 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   it, for `FiscalPeriodCloseRequestService` and `FiscalPeriodLifecycleService.approveCloseRequest`
   (see "Fiscal calendar and period close"). Asserts its pre- and post-conditions in-file;
   `CREATE TABLE` without `IF NOT EXISTS`, on purpose (`V43`'s precedent).
+- `V48__accounting_account_currency_and_designation.sql` — **columns, constraints and backfills,
+  no table, no grant, no trigger** (#122, ADR 0050, `docs/database/accounting-erd.md` "Per-account
+  currency and declared rates"): a GL account holds **one currency** and a journal may hold lines in
+  several. `gl_account.currency_code` (`CHAR(3) NOT NULL`, no default, `chk_gl_account_currency`)
+  is backfilled from the organisation's base currency, and `uq_gl_account_currency_key` lets
+  `fk_journal_line_account_currency` (`organisation_id, gl_account_id, currency_code`) **replace**
+  `V7`'s `fk_journal_line_account`: a line is in its account's currency, and an account's currency
+  cannot be updated under a line (`23503`). `V40`'s agreement key
+  (`uq_journal_entry_line_agreement`, `fk_journal_line_entry_agreement`, same names) is rebuilt
+  **without** `currency_code`: a line still
+  agrees with its header on period, posting date, functional currency and branch, and the header's
+  `currency_code` is now only the posting's settlement currency. `gl_account.designation`
+  (`chk_gl_account_designation`: `FX_ROUNDING` only; `chk_gl_account_designation_fx_rounding`: a
+  postable, manual-posting `INCOME` or `EXPENSE` account that is not a control account) with
+  `uq_gl_account_designation` (one live account per designation per tenant, `CANCELLED` not
+  counted). `manual_journal_line` gains a nullable conversion pair (`exchange_rate`,
+  `functional_amount`, both or neither, both positive), backfilled to `(1, amount)` for every line
+  in its tenant's functional currency. The rules no `CHECK` can state are the chart's
+  (`ChartOfAccountsService`): an omitted currency is the functional one, an explicit one a
+  settlement currency, it changes only while `DRAFT`; a control account, an `INCOME` or `EXPENSE`
+  account (a year-end close could not clear a foreign one) and the `FX_ROUNDING` account are
+  functional (`accounting.control_account_currency_not_functional`,
+  `accounting.profit_and_loss_account_currency_not_functional`,
+  `accounting.gl_account_designation_invalid`), a second holder is a 409
+  `accounting.gl_account_designation_taken`, and the `FX_ROUNDING` account is never deactivated
+  (`accounting.fx_rounding_account_in_use`). It **refuses, naming the first `journal_line`, to
+  migrate a ledger holding a line outside its organisation's base currency** (a repair is an
+  accounting decision). The posting engine, manual-journal conversion, fingerprint, reversal and
+  proofs are not changed by it (#122's next change); until then the header-versus-lines proof still
+  reads a line's currency against its header's. One transaction, `lock_timeout` 5 s; asserts its
+  pre- and post-conditions in-file; not idempotent. **A test fixture that inserts a `gl_account`
+  sets `currency_code`**, and a line takes its account's currency, or the insert fails.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -729,6 +761,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `accounting_draft.cancel` permission, the `CANCELLED` GL account status and the partial code index).
 `V46` is the commit-time journal balance check (one deferred constraint trigger).
 `V47` is the fiscal-period close request (one table).
+`V48` is the per-account currency and the `FX_ROUNDING` designation (columns, no table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

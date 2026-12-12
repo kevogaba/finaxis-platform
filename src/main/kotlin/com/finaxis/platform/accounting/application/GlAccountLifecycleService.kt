@@ -179,7 +179,7 @@ class GlAccountLifecycleService(
             permissionAlreadyChecked = true,
             underLock = {
                 requireDifferentActorFrom(command, attempt, GlAccountTransition.APPROVE)
-                deactivation.requireDeactivatable(command.organisationId, command.accountId)
+                deactivation.requireDeactivatable(it)
             },
         )
     }
@@ -224,7 +224,7 @@ class GlAccountLifecycleService(
         transition: GlAccountTransition,
         permissionCode: String? = null,
         permissionAlreadyChecked: Boolean = false,
-        underLock: () -> Unit = {},
+        underLock: (GlAccount) -> Unit = {},
     ): GlAccount {
         if (!permissionAlreadyChecked) {
             permissions.requireTenantPermission(
@@ -240,7 +240,7 @@ class GlAccountLifecycleService(
                     safeDetail = "The general-ledger account does not exist.",
                 )
         val definition = requireLegal(current, transition)
-        underLock()
+        underLock(current)
 
         // updateStatus, not update: the edit path cannot write a status at all, which is what
         // stops it being a way around this approval. The compare-and-set on the status this

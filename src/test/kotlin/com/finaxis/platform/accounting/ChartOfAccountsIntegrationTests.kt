@@ -482,6 +482,7 @@ class ChartOfAccountsIntegrationTests(
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Already there")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, "ASSET")
             .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+            .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
             .set(GL_ACCOUNT.STATUS, "ACTIVE")
             .set(GL_ACCOUNT.CREATED_AT, OffsetDateTime.now())
             .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now())

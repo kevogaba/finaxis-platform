@@ -112,5 +112,6 @@ class GlAccountPostingPolicyTests {
             accountClass = AccountClass.ASSET,
             usage = AccountUsage.POSTABLE,
             status = GlAccountStatus.ACTIVE,
+            currencyCode = "KES",
         )
 }

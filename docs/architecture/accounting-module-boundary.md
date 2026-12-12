@@ -45,7 +45,7 @@ types the posting API happens to speak in.
 - **posting** (9 types): `PostingService`, the `PostingTransactions` bean a product module runs its
   own unit of work through, `PostingUnitOfWork`, the two commands, `FinancialFact`,
   `PostingIntent`, `PostingReceipt` and `PostingErrorCodes`.
-- **domain** (62 top-level types): the value objects the posting API speaks in (`MonetaryAmount`,
+- **domain** (63 top-level types): the value objects the posting API speaks in (`MonetaryAmount`,
   `PostingSide`, `AccountingContext`, `AccountingSourceReference`, `AccountingDates`), and also the
   permission catalogue and audit vocabulary (`AccountingPermissions`, `AccountingAuditActions`),
   the chart, calendar, manual-journal and posting-rule models with their status graphs and
