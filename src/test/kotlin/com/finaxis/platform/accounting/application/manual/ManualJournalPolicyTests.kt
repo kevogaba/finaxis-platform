@@ -175,24 +175,54 @@ class ManualJournalPolicyTests {
 
     @Test
     fun `debits must equal credits, at any scale`() {
-        ManualJournalPolicy.requireBalanced(balanced())
+        ManualJournalPolicy.requireBalanced(balanced().map(::atPar))
         // compareTo, not equals: 10.00 and 10.000000 are the same money at different scales, and
         // an equals-based check would refuse a draft that balances.
         ManualJournalPolicy.requireBalanced(
-            listOf(line(1, PostingSide.DEBIT, "10.00"), line(2, PostingSide.CREDIT, "10.000000")),
+            listOf(
+                atPar(line(1, PostingSide.DEBIT, "10.00")),
+                atPar(line(2, PostingSide.CREDIT, "10.000000")),
+            ),
         )
 
         val unbalanced =
             assertFailsWith<InvalidOperationException> {
                 ManualJournalPolicy.requireBalanced(
                     listOf(
-                        line(1, PostingSide.DEBIT, "10.00"),
-                        line(2, PostingSide.CREDIT, "9.00"),
+                        atPar(line(1, PostingSide.DEBIT, "10.00")),
+                        atPar(line(2, PostingSide.CREDIT, "9.00")),
                     ),
                 )
             }
         assertEquals(PostingErrorCodes.UNBALANCED_POSTING, unbalanced.code)
     }
+
+    @Test
+    fun `a two-currency draft balances on its functional amounts, never its transaction amounts`() {
+        // ADR 0050 decision 5: 10.00 USD at 129.5 against 1295.00 KES balances; the transaction
+        // amounts, 10 against 1295, are never compared.
+        val usd =
+            line(1, PostingSide.DEBIT, "10.00").copy(
+                currencyCode = "USD",
+                functionalPerUnitRate = BigDecimal("129.5"),
+                functionalAmount = BigDecimal("1295.00"),
+            )
+        ManualJournalPolicy.requireBalanced(
+            listOf(usd, atPar(line(2, PostingSide.CREDIT, "1295.00"))),
+        )
+
+        val unbalanced =
+            assertFailsWith<InvalidOperationException> {
+                ManualJournalPolicy.requireBalanced(
+                    listOf(usd, atPar(line(2, PostingSide.CREDIT, "10.00"))),
+                )
+            }
+        assertEquals(PostingErrorCodes.UNBALANCED_POSTING, unbalanced.code)
+    }
+
+    /** A line in the functional currency as the service stores it once converted: at par. */
+    private fun atPar(line: ManualJournalLine) =
+        line.copy(functionalPerUnitRate = BigDecimal.ONE, functionalAmount = line.amount)
 
     private fun balanced() =
         listOf(line(1, PostingSide.DEBIT, "10.00"), line(2, PostingSide.CREDIT, "10.00"))

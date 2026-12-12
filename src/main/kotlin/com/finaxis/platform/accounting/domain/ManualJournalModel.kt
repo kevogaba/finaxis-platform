@@ -131,7 +131,16 @@ data class ManualJournal(
     val rowVersion: Long = 0,
 )
 
-/** One explicit debit or credit of a manual journal. */
+/**
+ * One explicit debit or credit of a manual journal.
+ *
+ * [functionalPerUnitRate] and [functionalAmount] are the maker's conversion (ADR 0050 decision 8):
+ * functional units per one unit of [currencyCode], and the amount in the tenant's functional
+ * currency, stored in `manual_journal_line.exchange_rate` and `functional_amount`. Both or neither.
+ * A line in the functional currency is stored with `1` and its amount; a line in another currency
+ * may stay without them while it is a draft, and must carry both, agreeing with each other, before
+ * it is submitted.
+ */
 data class ManualJournalLine(
     val lineNumber: Int,
     val accountId: UUID,
@@ -139,4 +148,6 @@ data class ManualJournalLine(
     val amount: BigDecimal,
     val currencyCode: String,
     val narrative: String?,
+    val functionalPerUnitRate: BigDecimal? = null,
+    val functionalAmount: BigDecimal? = null,
 )

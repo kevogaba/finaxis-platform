@@ -16,14 +16,14 @@ import java.util.UUID
  *
  * A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head
  * office) and the **functional** currency the amounts are expressed in, which `V14` says is never
- * the transaction currency. A tenant has one functional currency, frozen once it posts, and the
- * engine refuses a line outside it (#122 is deferred), so today an account has one series per
- * branch. A second functional currency in the same branch would be its own series only in the
- * unprojected delta, which groups by the line's functional currency code
+ * the transaction currency. A tenant has one functional currency, frozen once it posts, so an
+ * account has one series per branch. A second functional currency in the same branch would be its
+ * own series only in the unprojected delta, which groups by the line's functional currency code
  * (`journal_line.functional_currency_code`); the projection stamps the tenant's single functional
  * currency on every row it writes, so it never holds one. What no bounded read can see is an
- * offset *within* one functional series between lines of different transaction currencies: the
- * projection does not carry that dimension.
+ * account's balance in its own transaction currency, which the projection does not carry: for an
+ * account outside the functional currency, deactivation asks
+ * [TransactionCurrencyPositionQuery] for that too (ADR 0050 decision 10).
  */
 fun interface LedgerPositionQuery {
     /**

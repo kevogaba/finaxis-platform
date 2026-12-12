@@ -16,9 +16,14 @@
 --     while chk_journal_entry_balanced holds, and stated on its own so INV-4 is checked directly
 --     (two debits under a balanced header, for example, fail both);
 --   * the number of lines differs from line_count - a header with no lines at all included;
---   * a line's period, posting date, currency, functional currency or branch differs from the
---     header's. V40's foreign key makes this impossible while it holds; the count is kept so a
---     dropped, NOT VALID or bypassed (session_replication_role = replica) key is still caught.
+--   * a line's period, posting date, functional currency or branch differs from the header's. V40's
+--     foreign key (rebuilt by V48) makes this impossible while it holds; the count is kept so a
+--     dropped, NOT VALID or bypassed (session_replication_role = replica) key is still caught;
+--   * the header's currency is not the functional currency and a line is in another currency.
+--     Since V48 (issue #122, ADR 0050 decision 7) one journal may hold lines in several currencies:
+--     the header's currency is the one every line shares, or the functional currency when they
+--     are mixed, so a functional-currency header admits any mix and a foreign one admits only its
+--     own. No key enforces this; the engine's verification read and this query do.
 --
 -- Parameters, bound by name: :organisation_id, :from_date and :to_date (the journal's posting
 -- date, inclusive). Run it per period, never unbounded: the window is what keeps it an index range
@@ -51,7 +56,8 @@ CROSS JOIN LATERAL (
            count(*) FILTER (
                WHERE jl.fiscal_period_id <> je.fiscal_period_id
                   OR jl.posting_date <> je.posting_date
-                  OR jl.currency_code <> je.currency_code
+                  OR (je.currency_code <> je.functional_currency_code
+                      AND jl.currency_code <> je.currency_code)
                   OR jl.functional_currency_code <> je.functional_currency_code
                   OR jl.branch_id IS DISTINCT FROM je.branch_id
            ) AS divergent_lines

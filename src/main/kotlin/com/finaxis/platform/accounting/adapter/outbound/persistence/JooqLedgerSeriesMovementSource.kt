@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.application.balances.BalanceKey
 import com.finaxis.platform.accounting.application.balances.LedgerSeriesMovementSource
+import com.finaxis.platform.accounting.application.balances.TransactionCurrencyPositionQuery
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -18,11 +19,15 @@ import java.util.UUID
  * line in range costs a heap fetch - exactly what the summed read already pays for
  * `signed_functional_amount`, which is not in the index either. The range is the checkpoint's
  * delta, so the cost is bounded the same way. Every predicate carries the tenant.
+ *
+ * It also answers [TransactionCurrencyPositionQuery], the same grouping over the account's lines in
+ * a transaction currency other than the functional one, signed by direction (ADR 0050 decision 10).
  */
 @Component
 class JooqLedgerSeriesMovementSource(
     private val dsl: DSLContext,
-) : LedgerSeriesMovementSource {
+) : LedgerSeriesMovementSource,
+    TransactionCurrencyPositionQuery {
     override fun signedMovementBySeries(
         organisationId: UUID,
         accountId: UUID,
@@ -49,4 +54,35 @@ class JooqLedgerSeriesMovementSource(
                     currencyCode = record.value2()!!.trim(),
                 ) to (record.value3() ?: BigDecimal.ZERO)
             }
+
+    /**
+     * `HAVING sum(signed amount) <> 0` per `(branch, currency)`, counted. The sign comes from the
+     * direction, as `signed_functional_amount`'s does; there is no stored signed transaction
+     * amount. A line in the functional currency is excluded: its amount equals its functional
+     * amount (`chk_journal_line_same_currency_identity`), which [LedgerSeriesMovementSource]
+     * already counts.
+     */
+    override fun openTransactionCurrencySeries(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Int {
+        val signed =
+            DSL
+                .`when`(JOURNAL_LINE.DIRECTION.eq(DEBIT), JOURNAL_LINE.AMOUNT)
+                .otherwise(JOURNAL_LINE.AMOUNT.neg())
+        val open =
+            dsl
+                .select(JOURNAL_LINE.BRANCH_ID, JOURNAL_LINE.CURRENCY_CODE)
+                .from(JOURNAL_LINE)
+                .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
+                .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId))
+                .and(JOURNAL_LINE.CURRENCY_CODE.ne(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE))
+                .groupBy(JOURNAL_LINE.BRANCH_ID, JOURNAL_LINE.CURRENCY_CODE)
+                .having(DSL.sum(signed).ne(BigDecimal.ZERO))
+        return dsl.fetchCount(open)
+    }
+
+    private companion object {
+        const val DEBIT = "DEBIT"
+    }
 }

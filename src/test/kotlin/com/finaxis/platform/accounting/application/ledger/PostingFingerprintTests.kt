@@ -1,16 +1,19 @@
 package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.application.posting.FinancialFact
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingDateRequest
+import com.finaxis.platform.common.application.InvalidOperationException
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -238,6 +241,87 @@ class PostingFingerprintTests {
         )
     }
 
+    /**
+     * ADR 0050 decision 11: a fact that declares no rate adds nothing to the digest, so a request
+     * fingerprinted before rates existed keeps its digest and a replay across the upgrade is still
+     * a replay. The value was computed by the code as it stood before the rate was added, from a
+     * request with every field fixed; a change to the encoding of a rate-less request fails here.
+     */
+    @Test
+    fun `a request without a rate keeps the digest it had before rates existed`() {
+        val fixedSource =
+            AccountingSourceReference(
+                "savings",
+                "SAVINGS_DEPOSIT",
+                UUID.fromString("00000000-0000-0000-0000-0000000000e1"),
+                "dep-1",
+            )
+
+        assertEquals(
+            GOLDEN_RATE_LESS_DIGEST,
+            fingerprint(
+                source = fixedSource,
+                facts =
+                    listOf(
+                        fact("PRINCIPAL", "500.00", positionReference = "SAV-1"),
+                        fact("FEE", "2.50"),
+                    ),
+                productClass = "SAVINGS:REGULAR",
+            ),
+        )
+    }
+
+    @Test
+    fun `a different declared rate is a different fingerprint, a rescaled one is not`() {
+        val base = fingerprint(facts = listOf(usd("100.00", rate = "129.5")))
+
+        assertNotEquals(base, fingerprint(facts = listOf(usd("100.00", rate = "129.6"))))
+        assertNotEquals(base, fingerprint(facts = listOf(usd("100.00"))), "a rate is hashed")
+        assertEquals(
+            base,
+            fingerprint(facts = listOf(usd("100.00", rate = "129.5000000000"))),
+            "the rate is hashed at ten places, so trailing zeros carry no meaning",
+        )
+    }
+
+    @Test
+    fun `a rate the engine would refuse is refused before it is hashed`() {
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                fingerprint(facts = listOf(usd("100.00", rate = "0.00000000001")))
+            }
+
+        assertEquals(PostingErrorCodes.EXCHANGE_RATE_INVALID, failure.code)
+    }
+
+    @Test
+    fun `facts differing only in their rate sort deterministically`() {
+        val one = usd("100.00", rate = "129.5")
+        val other = usd("100.00", rate = "130")
+        val unrated = usd("100.00")
+
+        assertEquals(
+            fingerprint(facts = listOf(one, other, unrated)),
+            fingerprint(facts = listOf(unrated, other, one)),
+        )
+    }
+
+    /**
+     * The rate's marker byte is 2, where every field that can follow a fact's position reference
+     * starts with 1 (the next fact's code, always present) and nothing follows the last one. So a
+     * rate can never be read as the start of another fact: the requests below, which put the rate's
+     * text where the next fact's code would be, hash differently.
+     */
+    @Test
+    fun `a rate is never confused with the next fact`() {
+        val rated = fingerprint(facts = listOf(usd("100.00", rate = "1.5")))
+        val followed =
+            fingerprint(facts = listOf(usd("100.00"), fact("1.5000000000", "100.00", "USD")))
+
+        assertNotEquals(rated, followed)
+        assertNotEquals(rated, fingerprint(facts = listOf(usd("100.00"))))
+    }
+
     private fun fingerprint(
         source: AccountingSourceReference = this.source,
         eventCode: String = "SAVINGS_DEPOSIT",
@@ -271,4 +355,17 @@ class PostingFingerprintTests {
         currency: String = "KES",
         positionReference: String? = null,
     ) = FinancialFact(code, MonetaryAmount(BigDecimal(amount), currency), positionReference)
+
+    private fun usd(
+        amount: String,
+        rate: String? = null,
+    ) = FinancialFact(
+        "PRINCIPAL",
+        MonetaryAmount(BigDecimal(amount), "USD"),
+        functionalPerUnitRate = rate?.let(::BigDecimal),
+    )
 }
+
+/** The digest [PostingFingerprintTests] pins for a rate-less request (ADR 0050 decision 11). */
+private const val GOLDEN_RATE_LESS_DIGEST =
+    "0a37293da3d20cdd7d40ecc2e214dd5b16bc1c65c1b51c7d12039262b1812c33"

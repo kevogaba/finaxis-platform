@@ -91,9 +91,10 @@ class PostingRuleSubmissionIntegrationTests(
             assertFailsWith<InvalidOperationException> { fx.submit(tenant, version, facts) }.code
 
         assertEquals(
-            PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
+            PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY,
             refusedWith(PostingRuleSampleFacts.principal(currency = "USD")),
-            "the sample is judged by the pass a posting runs, so a foreign leg is refused",
+            "the sample is judged by the pass a posting runs, so a USD leg on a KES account is " +
+                "refused",
         )
         assertEquals(
             PostingRulePolicy.FACT_UNUSED,

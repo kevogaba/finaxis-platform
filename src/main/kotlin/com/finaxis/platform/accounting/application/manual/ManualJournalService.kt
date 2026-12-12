@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
@@ -26,10 +27,8 @@ import com.finaxis.platform.accounting.domain.ManualJournalLifecycle
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.ManualJournalTransition
-import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.PostingDateRequest
-import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -71,6 +70,15 @@ import java.util.UUID
  * [GlAccountPostingPolicy.requireManualPostingAllowed] enforces; and every draft creation and
  * approval is audited. Correction of a posted manual journal is issue #43's reversal - there is no
  * edit and no delete.
+ *
+ * **Currencies (ADR 0050 decision 8).** A line is in its account's currency, refused at create and
+ * amend so the mistake surfaces on the draft. A line in the functional currency is stored with the
+ * rate `1` and its amount as its functional amount. A line in another currency carries the maker's
+ * rate and functional amount, which must agree with its amount (decision 4) whenever they are
+ * given, and may be left out while it is a draft; submission requires them on every line, bounds
+ * the line on the FX-rounding account (decision 6) and balances the journal on functional amounts
+ * (decision 5). Approval hands all three declarations to the engine, which checks them again. The
+ * checker's approval is the human check of the rate (decision 12).
  */
 @Service
 @Suppress("TooManyFunctions", "LongParameterList")
@@ -78,6 +86,7 @@ class ManualJournalService(
     private val journals: ManualJournalStore,
     private val revisionStore: ManualJournalRevisionStore,
     private val accounts: GlAccountStore,
+    private val tenants: AccountingTenantLookup,
     private val makers: ManualJournalMakerResolver,
     private val engine: PostingEngine,
     private val permissions: AccountingPermissionGuard,
@@ -106,7 +115,7 @@ class ManualJournalService(
             ),
             command.content,
         )
-        validateContent(command.context.organisationId, command.content)
+        val lines = validateContent(command.context.organisationId, command.content)
         val journal =
             journals.create(
                 NewManualJournal(
@@ -124,7 +133,7 @@ class ManualJournalService(
         journals.replaceLines(
             command.context.organisationId,
             journal.id,
-            command.content.lines,
+            lines,
             command.context.actorId,
         )
         audit(
@@ -163,7 +172,7 @@ class ManualJournalService(
         )
         val current = lock(command.context.organisationId, command.journalId)
         requireAmendable(current, command)
-        validateContent(command.context.organisationId, command.content)
+        val lines = validateContent(command.context.organisationId, command.content)
         revisionStore.recordRevision(
             current,
             journals.findLines(command.context.organisationId, current.id),
@@ -172,7 +181,7 @@ class ManualJournalService(
         journals.replaceLines(
             command.context.organisationId,
             current.id,
-            command.content.lines,
+            lines,
             command.context.actorId,
         )
         if (!journals.updateDraft(
@@ -252,6 +261,7 @@ class ManualJournalService(
                 validateLines(
                     command.context.organisationId,
                     journals.findLines(command.context.organisationId, current.id),
+                    LineCompleteness.COMPLETE,
                 )
             },
         )
@@ -520,8 +530,12 @@ class ManualJournalService(
         context: AccountingContext,
         journal: ManualJournal,
     ): PostingReceipt {
-        val lines = journals.findLines(context.organisationId, journal.id)
-        validateLines(context.organisationId, lines)
+        val lines =
+            validateLines(
+                context.organisationId,
+                journals.findLines(context.organisationId, journal.id),
+                LineCompleteness.COMPLETE,
+            )
         return engine.post(
             LedgerPostingRequest(
                 context = context.copy(branchId = journal.branchId),
@@ -543,16 +557,10 @@ class ManualJournalService(
                 narrative = journal.narrative,
             ),
         ) {
+            // Every line with its amount, rate and functional amount: the engine recomputes the
+            // conversion of each (LegConversion.DECLARED), as submission did.
             ResolvedLegs(
-                legs =
-                    lines.map { line ->
-                        PostingLeg(
-                            accountId = line.accountId,
-                            side = line.side,
-                            amount = MonetaryAmount(line.amount, line.currencyCode),
-                            narrative = line.narrative,
-                        )
-                    },
+                legs = lines.map(ManualJournalLineConversion::toLeg),
                 postingRuleVersionId = null,
             )
         }
@@ -624,18 +632,33 @@ class ManualJournalService(
                     "after a recorded submission.",
         )
 
+    /** Validates a draft's content and returns its lines as they are to be stored. */
     private fun validateContent(
         organisationId: UUID,
         content: ManualJournalDraftContent,
-    ) {
+    ): List<ManualJournalLine> {
         ManualJournalPolicy.requireStorableExternalReference(content.externalReference)
-        validateLines(organisationId, content.lines, lockAccounts = true)
+        return validateLines(
+            organisationId,
+            content.lines,
+            LineCompleteness.DRAFT,
+            lockAccounts = true,
+        )
     }
 
     /**
-     * Every line names an existing account that has opted into manual posting and is not a control
-     * account; lines are numbered without gaps. Balance is the engine's to prove at posting, and is
-     * also checked here so a maker learns of an unbalanced draft before a checker sees it.
+     * Every line names an existing account that has opted into manual posting, is not a control
+     * account and holds the line's currency; lines are numbered without gaps and every conversion a
+     * line declares agrees with its amount. Balance is the engine's to prove at posting, and is
+     * also checked here on functional amounts so a maker learns of an unbalanced draft before a
+     * checker sees it. Returns the lines converted: a line in the functional currency with the rate
+     * `1` and its amount, a foreign line with its declarations at storage scale.
+     *
+     * [completeness] is [LineCompleteness.DRAFT] while the lines are being written: a foreign line
+     * may still lack its conversion, and the balance is checked only once every line has a
+     * functional amount. [LineCompleteness.COMPLETE] is submission and approval: every line must
+     * be converted, the FX-rounding line is bounded, and the balance is checked (ADR 0050 decision
+     * 8).
      *
      * [lockAccounts] is true when the lines are about to be **written to a draft** - creation and
      * amendment - and takes each account's shared lock, in ascending id order as the posting engine
@@ -650,26 +673,41 @@ class ManualJournalService(
     private fun validateLines(
         organisationId: UUID,
         lines: List<ManualJournalLine>,
+        completeness: LineCompleteness,
         lockAccounts: Boolean = false,
-    ) {
+    ): List<ManualJournalLine> {
         ManualJournalPolicy.requireContiguous(lines)
         ManualJournalPolicy.requireSettledAmounts(lines)
-        UuidLockOrder.sorted(lines.map { it.accountId }).forEach { accountId ->
-            val account =
-                (
-                    if (lockAccounts) {
-                        accounts.lockForPosting(organisationId, accountId)
-                    } else {
-                        accounts.findById(organisationId, accountId)
-                    }
-                ) ?: throw InvalidOperationException(
-                    code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
-                    safeDetail = "A line names a general-ledger account that does not exist.",
-                )
-            GlAccountPostingPolicy.requireManualPostingAllowed(account)
-        }
-        ManualJournalPolicy.requireBalanced(lines)
+        val accountsById =
+            UuidLockOrder.sorted(lines.map { it.accountId }).associateWith { accountId ->
+                val account =
+                    (
+                        if (lockAccounts) {
+                            accounts.lockForPosting(organisationId, accountId)
+                        } else {
+                            accounts.findById(organisationId, accountId)
+                        }
+                    ) ?: throw InvalidOperationException(
+                        code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
+                        safeDetail = "A line names a general-ledger account that does not exist.",
+                    )
+                GlAccountPostingPolicy.requireManualPostingAllowed(account)
+                account
+            }
+        return ManualJournalLineConversion.convertLines(
+            lines,
+            accountsById,
+            functionalCurrency(organisationId),
+            completeness,
+        )
     }
+
+    private fun functionalCurrency(organisationId: UUID): String =
+        tenants.functionalCurrencyOf(organisationId)
+            ?: throw ConflictException(
+                code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
+                safeDetail = "The organisation has no functional currency.",
+            )
 
     /**
      * A draft carries a title and a narrative (its reason), and neither may be blank. Each is

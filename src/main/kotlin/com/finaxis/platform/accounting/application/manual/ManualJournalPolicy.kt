@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
+import java.math.BigDecimal
 
 /**
  * The rules of a manual-journal draft that need nothing but the draft, per `INV-6` and `INV-1`.
@@ -148,10 +149,19 @@ object ManualJournalPolicy {
         }
     }
 
-    /** Debits equal credits. The engine proves it again at posting; a maker learns of it here. */
+    /**
+     * Functional debits equal functional credits (ADR 0050 decision 5). The engine proves it again
+     * at posting; a maker learns of it here. [lines] are converted: every line carries its
+     * functional amount, which for a line in the functional currency is its amount. Transaction
+     * amounts in different currencies are never compared.
+     */
     fun requireBalanced(lines: List<ManualJournalLine>) {
-        val debit = lines.filter { it.side == PostingSide.DEBIT }.sumOf { it.amount }
-        val credit = lines.filter { it.side == PostingSide.CREDIT }.sumOf { it.amount }
+        fun total(side: PostingSide): BigDecimal =
+            lines
+                .filter { it.side == side }
+                .sumOf { requireNotNull(it.functionalAmount) { "a converted line" } }
+        val debit = total(PostingSide.DEBIT)
+        val credit = total(PostingSide.CREDIT)
         if (debit.compareTo(credit) != 0) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.UNBALANCED_POSTING,

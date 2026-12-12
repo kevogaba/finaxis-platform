@@ -214,9 +214,83 @@ fact, because the rate was never recorded. Three columns now, or an unfixable ga
 later. No speculative behaviour accompanies them — there is no rate table, no revaluation engine,
 and no multi-currency reporting until a requirement asks for one.
 
-#122 is that requirement for posting:
-[ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md) (Proposed) gives each account one currency and requires a declared rate on every leg outside the
-functional currency. This section changes with the change that implements it.
+### Posting Across Currencies
+
+#122 is that requirement for posting, decided in
+[ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md). There is still no rate
+table, no revaluation and no transaction-currency reporting; what exists is a posting whose caller
+declares the rate.
+
+**An account holds one currency, and a line is in its account's currency.** `gl_account
+.currency_code` (`V48`) defaults to the tenant's functional currency and is frozen once a line
+references the account, by `fk_journal_line_account_currency`. The engine refuses a leg in any other
+currency with `accounting.leg_currency_not_account_currency`, after it has read the account and
+before it converts anything. `accounting.currency_not_supported` is left to a sub-ledger provider
+that answers in a currency it was not asked for.
+
+**The rate is functional units per one unit of the leg's currency.** `1 USD = 129.5 KES` in a KES
+tenant is `129.5`; the Kotlin name, `functionalPerUnitRate`, says so. A rate is valid when it is
+greater than zero and has at most ten integer and ten fractional digits once trailing zeros are
+stripped (`NUMERIC(20, 10)`); anything else is **refused, not rounded**
+(`accounting.exchange_rate_invalid`). It is stored at scale 10. A leg in the functional currency may
+omit its rate and functional amount; if it declares them, the rate must be exactly `1` and the
+functional amount its amount, and it is stored as `1` either way.
+
+**Three declarations, and any two that disagree are refused.** A foreign leg written by a caller
+(a manual journal) carries its amount, its rate and its functional amount, and the engine
+recomputes `(amount × rate)` rounded `HALF_EVEN` at the functional minor unit:
+
+| The leg | Refused with |
+| --- | --- |
+| no rate, or no functional amount | `accounting.exchange_rate_required` |
+| a rate outside `NUMERIC(20, 10)`, or not positive | `accounting.exchange_rate_invalid` |
+| a recomputation that rounds to zero | `accounting.functional_amount_rounds_to_zero` |
+| a functional amount other than the recomputation (an inverted rate lands here) | `accounting.functional_amount_mismatch` |
+
+A **rule-driven** posting declares the rate on the fact (`FinancialFact.functionalPerUnitRate`),
+and the allocator converts the legs: each non-residual share is `round(share × rate)`, and the
+residual leg takes the side's converted total, `round(fact amount × rate)`, less the other shares,
+so both sides of a fact convert to the same total and the journal balances by construction. That
+residual can differ from its own `round(amount × rate)`, so an allocated leg is not recomputed: the
+engine is told which kind of leg it settles (`LegConversion.ALLOCATED` against `DECLARED`), never
+given a tolerance. A **reversal** copies each original line's amount, rate and functional amount,
+so it negates the original exactly in both currencies, at the original's rate.
+
+**The balance is decided on functional amounts.** The header's totals are the functional sums, a
+manual draft is balanced on functional amounts at submission, and transaction amounts in different
+currencies are never compared.
+
+**A rounding residue is an explicit, bounded line.** When a manual journal converts two or more
+foreign lines, their rounding can leave it a few minor units out of balance. The caller posts that
+residue on the tenant's `FX_ROUNDING` account; the engine never adds a line or moves a residue. Such
+a line is allowed once per journal, and only while the journal's other lines balance **before
+rounding**: the signed sum of `amount × rate` over them must be less than half a functional minor
+unit (`accounting.fx_rounding_line_invalid`). Consistent rates leave that sum at exactly zero, so
+the line carries the lines' rounding and nothing else; two lines of one currency at different rates
+leave the FX difference itself, which belongs on an ordinary account however small it is. A rule's
+leg on the account is held to the same rule. A reversal is exempt, as #370's year-end `CLOSING`
+journal will be (`LegConversionPolicy.boundsFxRoundingLine`).
+
+**One journal may hold several currencies.** The header's `currency_code` is the transaction
+currency every line shares, or the functional currency when they are mixed. `posting_request
+.currency_code` and the rule selector's currency are the same value computed over the facts (the
+functional currency when there are none). The verification read and the header-versus-lines proof
+hold a header in a foreign currency to lines in that currency only, and admit any mix under a
+functional one.
+
+**The rate is in the request fingerprint** when a fact declares one, behind a marker byte of its
+own, so a replay at the same rate replays, a retry at another rate is
+`accounting.posting_request_conflict`, and no digest written before changes (ADR 0023's amendment).
+
+**Who checks a rate.** A manual journal's checker, who is never its maker; a product module is
+accountable for the rate it declares, recorded on every line and in the fingerprint. A tolerance
+against a reference rate needs a rate table and is deferred.
+
+**What stays functional.** Control accounts and the FX-rounding account are in the functional
+currency, and the sub-ledger proof compares functional balances. Reports, the trial balance and
+`gl_account_daily_balance` stay in functional amounts; journal detail adds each line's currency,
+amount and rate. A foreign account is open for deactivation while either its functional or its
+own-currency balance is non-zero.
 
 ## Accounting Dates And Timestamps
 
@@ -375,8 +449,8 @@ that supersedes the ADR the invariant comes from, not a code review comment.
 
 | ID | Invariant | Enforced by |
 | --- | --- | --- |
-| **INV-1** | Monetary amounts are `NUMERIC(23, 6)` mapped to `BigDecimal`; rates are `NUMERIC(20, 10)` and positive. No binary floating point appears in an accounting column or an accounting class | Column types, `CHECK (exchange_rate > 0)`, an ArchUnit rule banning `Double`/`Float` under `com.finaxis.platform.accounting..`, and a schema test banning `double precision`/`real` |
-| **INV-2** | Rounding is `HALF_EVEN` at the currency's minor unit; intermediates stay at scale 6; `BigDecimal.divide` without an explicit scale and `RoundingMode` is banned; allocation residue goes to the single `is_residual` leg and the total is never re-rounded | Static analysis, posting-engine unit tests, posting-rule validation |
+| **INV-1** | Monetary amounts are `NUMERIC(23, 6)` mapped to `BigDecimal`; rates are `NUMERIC(20, 10)`, positive, functional units per one unit of the line's currency, and a rate that does not fit is refused, never rounded (ADR 0050). No binary floating point appears in an accounting column or an accounting class | Column types, `CHECK (exchange_rate > 0)`, `LegConversionPolicy.requireRate`, an ArchUnit rule banning `Double`/`Float` under `com.finaxis.platform.accounting..`, and a schema test banning `double precision`/`real` |
+| **INV-2** | Rounding is `HALF_EVEN` at the currency's minor unit; intermediates stay at scale 6; `BigDecimal.divide` without an explicit scale and `RoundingMode` is banned; allocation residue goes to the single `is_residual` leg and the total is never re-rounded, in the functional currency as in the transaction one; a conversion is `amount × rate` rounded once at the functional minor unit, and a caller's rounding residue is an explicit, bounded line to the `FX_ROUNDING` account (ADR 0050) | Static analysis, posting-engine unit tests, posting-rule validation, `PostingLegsPolicy`, `LegConversionPolicy` |
 | **INV-3** | Direction carries the sign. Every line has `direction IN ('DEBIT','CREDIT')` and `amount > 0`; a zero-amount or negative-amount line cannot exist | Column `CHECK` constraints |
 | **INV-4** | For every journal, the sum of `functional_amount` over debit lines equals the sum over credit lines, the total is greater than zero, and there are at least two lines | The posting service, inside the posting transaction, before the entry is visible (see below). Header `CHECK` constraints cover only the header's own columns; since `V46` **PostgreSQL refuses at commit** a new journal whose lines do not number `line_count` or do not sum to its header (`trg_journal_entry_balanced`, #361, ADR 0047). The proof query remains the detector for what the owner can plant past the trigger |
 | **INV-5** | A posted `journal_entry` and its `journal_line` rows are never updated and never deleted, and a committed journal never gains a line. Not physical immutability: a **new** `journal_entry` is always insertable, because that is what a reversal is | For update and delete: no `updated_at`/`updated_by`/`row_version` columns to maintain, plus `REVOKE UPDATE, DELETE` on the application role (#54). For append: `V13`'s `trg_journal_line_append_guard`, a statement-level trigger refusing any statement that leaves a journal holding more lines than its header's `line_count` — complete only together with #54, because `line_count` is itself mutable until that revoke lands ([ADR 0024](../adr/0024-journal-line-append-guard-and-trigger-policy.md)) |
@@ -479,7 +553,8 @@ Step by step, with the decision each step embodies:
    today's date. This is what makes a prior-period correction re-post under the rule that was in
    force when the transaction happened.
 6. **Accounting computes the legs**: account per leg, amount per leg, `HALF_EVEN` at the minor
-   unit, residue to the `is_residual` leg, conversion to the functional currency (`INV-2`).
+   unit, residue to the `is_residual` leg, conversion to the functional currency at the rate the
+   fact declares, the residual taking the remainder in both currencies (`INV-2`, ADR 0050).
 7. **Accounting locks every distinct account the legs reference**, in ascending id order, before
    validating that each is `ACTIVE` and `POSTABLE` — the posting-time lock issue #90 adds (ADR
    0023), which closes the race between this check and a concurrent deactivation or chart edit.
@@ -637,7 +712,9 @@ What actually enforces it, in order:
    point; issue #41 owns it and must not treat it as optional.
 
    The same read also proves the four dimensions a line **denormalises** from its header - branch,
-   fiscal period, posting date and both currency codes - agree with it, counted per dimension in
+   fiscal period, posting date and both currency codes - agree with it (the transaction currency
+   only under a header in a foreign currency: a functional-currency header admits a mix, ADR 0050
+   decision 7), counted per dimension in
    the same aggregate so a failure names what diverged. Money is not the only thing a line copies:
    the reporting reads filter and group on those columns directly rather than joining the header
    back in, so a line that balanced to the cent but was filed against another period would be wrong
@@ -652,7 +729,9 @@ What actually enforces it, in order:
    debit total equal to credit total. `V40` adds `chk_journal_line_same_currency_identity` on the
    line: a line in the functional currency has `amount = functional_amount` and `exchange_rate = 1`,
    so the column the balance is over cannot silently differ from the amount the caller asked for.
-   Relaxed deliberately by #122 for lines in other currencies.
+   It binds only a line in the functional currency: a line in another currency carries the rate
+   its caller declared and the functional amount the engine checked against it (#122, ADR 0050),
+   which no constraint recomputes.
 4. **The header-versus-lines proof query**
    ([`journal-header-vs-lines.sql`](../operations/sql/journal-header-vs-lines.sql)) is a *detector*
    for operational assurance and for tests — it runs after commit and therefore cannot prevent

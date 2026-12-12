@@ -1,8 +1,10 @@
 package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
+import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
@@ -10,12 +12,44 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import java.math.BigDecimal
 import java.util.UUID
 
-/** Legs that passed eligibility, at storage scale, with the totals they balance to. */
+/**
+ * Legs that passed eligibility, at storage scale, with the totals they balance to.
+ *
+ * Every leg carries its rate and functional amount. [totalDebit] and [totalCredit] are sums of
+ * **functional** amounts (ADR 0050 decision 5), which is what the header's
+ * `total_debit_functional` and `total_credit_functional` store. [currencyCode] is the header's
+ * transaction currency (decision 7): the currency every leg shares, or the functional currency when
+ * the legs are mixed.
+ */
 data class SettledLegs(
     val legs: List<PostingLeg>,
     val totalDebit: BigDecimal,
     val totalCredit: BigDecimal,
+    val currencyCode: String,
 )
+
+/**
+ * How the functional amounts of a set of legs came to be, which decides how settlement checks them
+ * (ADR 0050 decision 4). Stated by the caller of [PostingLegsPolicy.settle], never inferred from
+ * the legs, so a leg cannot choose the weaker check for itself.
+ */
+enum class LegConversion {
+    /**
+     * Written by a caller, as a manual journal's lines are: amount, rate and functional amount are
+     * three declarations, and a leg whose functional amount is not `amount × rate` rounded at the
+     * functional minor unit is refused.
+     */
+    DECLARED,
+
+    /**
+     * Derived by [com.finaxis.platform.accounting.domain.PostingRulePolicy.allocate] from a fact's
+     * declared rate. The residual leg of a fact's side carries that side's converted total less the
+     * other shares, which can differ from its own `amount × rate` by their rounding, so the
+     * recomputation is not applied; the rate is still validated and the functional amount must be
+     * positive and settled.
+     */
+    ALLOCATED,
+}
 
 /**
  * Whether a set of legs is fit to become a journal: the eligibility pass, with no side effects.
@@ -32,17 +66,26 @@ data class SettledLegs(
  * resolution, so a posting whose facts arrived in a currency the tenant does not post in, or whose
  * rule named an account deactivated since the version was approved, dry-ran clean and posted red
  * (issue #95). One entry point does the whole pass - the minimum-leg count, every per-leg check,
- * and the balance - so no caller can run half of it and believe it ran all of it.
+ * the FX-rounding bound and the balance - so no caller can run half of it and believe it ran all of
+ * it.
  *
- * **The per-leg order is contract, not incident**: the amount is settled, then its currency is
- * checked, then its narrative's length (PST-18), then its account's postability, then - for a
- * control account - that the line names the sub-ledger position it moved (#365, `INV-14`), one leg
- * at a time in leg order. A leg defective in more than one way therefore reports the same code
- * whichever caller found it, which is the whole point of there being one validator. What this does
- * *not* decide is where and when a posting happens - tenant and branch postability, fiscal-period
- * status and posting-date admissibility are the engine's, because a dry run is asked about a
- * configuration and must stay answerable during tenant setup, at close of business, and for a rule
- * that takes effect tomorrow.
+ * **The per-leg order is contract, not incident** (ADR 0050 decision 2): the amount is settled,
+ * then its narrative's length (PST-18), then its account is found and its postability checked,
+ * then the leg's currency is compared with the account's, then the conversion is checked (decision
+ * 4), then - for a control account - that the line names the sub-ledger position it moved (#365,
+ * `INV-14`), one leg at a time in leg order. A leg defective in more than one way therefore reports
+ * the same code whichever caller found it, which is the whole point of there being one validator.
+ * What this does *not* decide is where and when a posting happens - tenant and branch postability,
+ * fiscal-period status and posting-date admissibility are the engine's, because a dry run is asked
+ * about a configuration and must stay answerable during tenant setup, at close of business, and for
+ * a rule that takes effect tomorrow.
+ *
+ * ## Currency and rates (ADR 0050)
+ *
+ * A leg is in its account's currency ([PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY]) and
+ * converts by [LegConversionPolicy]: at exactly `1` in the functional currency, from its declared
+ * rate and functional amount otherwise, checked as the caller's [LegConversion] says. The balance
+ * is on functional amounts, never on transaction amounts in different currencies.
  */
 object PostingLegsPolicy {
     /** A journal needs a debit and a credit, so fewer than two legs cannot balance. */
@@ -50,10 +93,15 @@ object PostingLegsPolicy {
 
     /**
      * Validates [legs] against [functionalCurrency] and the accounts [accountOf] resolves, and
-     * returns them at storage scale with the totals they balance to.
+     * returns them at storage scale, converted, with the totals they balance to.
      *
-     * Single-currency for now, and deliberately so: ADR 0019 ships no rate table, so a leg in any
-     * currency but the functional one is refused rather than converted at a silent rate of one.
+     * [conversion] says where the functional amounts came from: a caller's declaration, which is
+     * recomputed, or a posting rule's allocation, which is not (see [LegConversion]).
+     *
+     * [boundFxRounding] is [LegConversionPolicy.boundsFxRoundingLine] for the journal's entry
+     * type: true for every journal this function settles today, and the hook through which a
+     * year-end `CLOSING` journal (#370) is exempted from the FX-rounding rules. The dry run, which
+     * asks about a rule's legs, always applies them.
      *
      * [accountOf] returning null is an account the caller could not read at all, refused as
      * `ACCOUNT_NOT_POSTABLE` - the same code and the same message the engine has always raised for
@@ -62,22 +110,31 @@ object PostingLegsPolicy {
     fun settle(
         legs: List<PostingLeg>,
         functionalCurrency: String,
+        conversion: LegConversion,
         accountOf: (UUID) -> GlAccount?,
+        boundFxRounding: Boolean = true,
     ): SettledLegs =
         settleWith(
             legs,
             functionalCurrency,
             accountOf,
-            GlAccountPostingPolicy::requirePostable,
-            requireControlReference = true,
+            SettlementRules(
+                eligibility = GlAccountPostingPolicy::requirePostable,
+                requireControlReference = true,
+                recomputeConversion = conversion == LegConversion.DECLARED,
+                boundFxRounding = boundFxRounding,
+            ),
         )
 
     /**
      * The same pass for a **reversal**, whose legs may name an account deactivated since the
      * original was posted: each account is held to [GlAccountPostingPolicy.requireReversible]
-     * instead of `requirePostable` (#357). Everything else - the leg count, currency, settlement
-     * and balance - is identical. Only the engine calls it, and only for a `REVERSAL`; the dry run
-     * never does.
+     * instead of `requirePostable` (#357). The legs mirror posted lines - amount, rate and
+     * functional amount copied - so the conversion is not recomputed (a rule's residual leg would
+     * fail a recomputation it never had to pass, ADR 0050 decision 9) and the FX-rounding bound is
+     * not applied; the leg's currency is still its account's, and the reversal still balances on
+     * functional amounts. Only the engine calls it, and only for a `REVERSAL`; the dry run never
+     * does.
      */
     fun settleReversal(
         legs: List<PostingLeg>,
@@ -88,43 +145,70 @@ object PostingLegsPolicy {
             legs,
             functionalCurrency,
             accountOf,
-            GlAccountPostingPolicy::requireReversible,
-            requireControlReference = false,
+            SettlementRules(
+                eligibility = GlAccountPostingPolicy::requireReversible,
+                requireControlReference = false,
+                recomputeConversion = false,
+                boundFxRounding =
+                    LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.REVERSAL),
+            ),
         )
+
+    /**
+     * The currency a posting's facts are in, as one value (ADR 0050 decision 7): the currency every
+     * fact shares, or [functionalCurrency] when they are mixed or there are none (a manual journal,
+     * a reversal). The rule selector's currency dimension and `posting_request.currency_code` are
+     * both this value, so the request row says which currency selected its rule.
+     */
+    fun factsCurrency(
+        facts: List<FinancialFact>,
+        functionalCurrency: String,
+    ): String = facts.map { it.amount.currency }.distinct().singleOrNull() ?: functionalCurrency
+
+    /**
+     * A leg is in its account's currency (ADR 0050 decision 2). The one place the rule is stated,
+     * shared by the engine and by a manual journal's draft checks.
+     */
+    fun requireAccountCurrency(
+        account: GlAccount,
+        currency: String,
+    ) {
+        if (account.currencyCode != currency) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY,
+                safeDetail =
+                    "Account ${account.code} holds ${account.currencyCode}; a line on it cannot " +
+                        "be in $currency.",
+            )
+        }
+    }
 
     private fun settleWith(
         legs: List<PostingLeg>,
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
-        eligibility: (GlAccount) -> Unit,
-        requireControlReference: Boolean,
+        rules: SettlementRules,
     ): SettledLegs {
-        requireMinimumLegs(legs)
-        return requireBalanced(
-            legs.map {
-                settleLeg(it, functionalCurrency, accountOf, eligibility, requireControlReference)
-            },
-        )
-    }
-
-    private fun requireMinimumLegs(legs: List<PostingLeg>) {
         if (legs.size < MINIMUM_LEGS) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.UNBALANCED_POSTING,
                 safeDetail = "A journal needs at least two legs.",
             )
         }
+        val settled = legs.map { settleLeg(it, functionalCurrency, accountOf, rules) }
+        if (rules.boundFxRounding) {
+            LegConversionPolicy.requireFxRoundingLine(settled, functionalCurrency, accountOf)
+        }
+        return requireBalanced(settled, functionalCurrency)
     }
 
     private fun settleLeg(
         leg: PostingLeg,
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
-        eligibility: (GlAccount) -> Unit,
-        requireControlReference: Boolean,
+        rules: SettlementRules,
     ): PostingLeg {
         val amount = MoneyPolicy.requireSettled(leg.amount)
-        requireFunctionalCurrency(amount.currency, functionalCurrency)
         PostingRequestBounds.requireLegNarrative(leg.narrative)
         val account =
             accountOf(leg.accountId)
@@ -132,25 +216,18 @@ object PostingLegsPolicy {
                     code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
                     safeDetail = "A referenced general-ledger account does not exist.",
                 )
-        eligibility(account)
-        if (requireControlReference) {
+        rules.eligibility(account)
+        requireAccountCurrency(account, amount.currency)
+        val converted =
+            LegConversionPolicy.convert(
+                leg.copy(amount = amount),
+                functionalCurrency,
+                rules.recomputeConversion,
+            )
+        if (rules.requireControlReference) {
             requireSubledgerPosition(account, leg)
         }
-        return leg.copy(amount = amount)
-    }
-
-    private fun requireFunctionalCurrency(
-        currency: String,
-        functionalCurrency: String,
-    ) {
-        if (currency != functionalCurrency) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
-                safeDetail =
-                    "Postings are accepted in the functional currency $functionalCurrency " +
-                        "only; no exchange rate is configured.",
-            )
-        }
+        return converted
     }
 
     /**
@@ -173,14 +250,23 @@ object PostingLegsPolicy {
     }
 
     /**
-     * Equal, positive totals, and storable ones: the header's totals are `NUMERIC(23, 6)` like each
-     * line, so a balanced journal of storable lines can still sum past what the header holds
-     * (PST-22, #398). Refused here by name, before any journal row is written, rather than failing
-     * the header insert; checked on one side only, because the two have just been proved equal.
+     * Equal, positive **functional** totals (ADR 0050 decision 5), and storable ones: the header's
+     * totals are `NUMERIC(23, 6)` like each line, so a balanced journal of storable lines can still
+     * sum past what the header holds (PST-22, #398). Refused here by name, before any journal row
+     * is written, rather than failing the header insert; checked on one side only, because the two
+     * have just been proved equal. Transaction amounts in different currencies are never required
+     * to balance.
      */
-    private fun requireBalanced(legs: List<PostingLeg>): SettledLegs {
-        val debit = legs.filter { it.side == PostingSide.DEBIT }.sumOf { it.amount.amount }
-        val credit = legs.filter { it.side == PostingSide.CREDIT }.sumOf { it.amount.amount }
+    private fun requireBalanced(
+        legs: List<PostingLeg>,
+        functionalCurrency: String,
+    ): SettledLegs {
+        fun total(side: PostingSide): BigDecimal =
+            legs
+                .filter { it.side == side }
+                .sumOf { requireNotNull(it.functionalAmount) { "a settled leg is converted" } }
+        val debit = total(PostingSide.DEBIT)
+        val credit = total(PostingSide.CREDIT)
         if (debit.compareTo(credit) != 0 || debit.signum() <= 0) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.UNBALANCED_POSTING,
@@ -195,6 +281,15 @@ object PostingLegsPolicy {
                         "${MoneyPolicy.MAX_INTEGER_DIGITS} integer digits.",
             )
         }
-        return SettledLegs(legs, debit, credit)
+        val shared = legs.map { it.amount.currency }.distinct().singleOrNull()
+        return SettledLegs(legs, debit, credit, shared ?: functionalCurrency)
     }
+
+    /** What differs between a posting's pass and a reversal's. */
+    private class SettlementRules(
+        val eligibility: (GlAccount) -> Unit,
+        val requireControlReference: Boolean,
+        val recomputeConversion: Boolean,
+        val boundFxRounding: Boolean,
+    )
 }

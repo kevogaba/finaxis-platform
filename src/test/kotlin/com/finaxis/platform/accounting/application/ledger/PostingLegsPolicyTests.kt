@@ -34,13 +34,13 @@ import kotlin.test.assertTrue
 class PostingLegsPolicyTests {
     private val cash = uuidV7()
     private val liability = uuidV7()
+    private val usdAccount = uuidV7()
 
     @Test
     fun `a balanced pair of legs settles to storage scale and reports its totals`() {
         val settled =
-            PostingLegsPolicy.settle(
+            settle(
                 listOf(debit("100.00"), credit("100.00")),
-                FUNCTIONAL,
                 accounts(),
             )
 
@@ -64,7 +64,7 @@ class PostingLegsPolicyTests {
         var reads = 0
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(listOf(debit("100.00")), FUNCTIONAL) { id ->
+                settle(listOf(debit("100.00"))) { id ->
                     reads++
                     accounts()(id)
                 }
@@ -87,7 +87,7 @@ class PostingLegsPolicyTests {
     fun `no legs at all is refused the same way`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(emptyList(), FUNCTIONAL, accounts())
+                settle(emptyList(), accounts())
             }
 
         assertEquals(
@@ -98,26 +98,25 @@ class PostingLegsPolicyTests {
     }
 
     @Test
-    fun `a leg in a currency other than the functional one is refused`() {
+    fun `a leg in a currency its account does not hold is refused`() {
+        // ADR 0050 decision 2: a foreign leg is no longer refused for being foreign, but a USD leg
+        // on a KES account still is - for being in a currency the account does not hold.
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
-                    listOf(debit("100.00", currency = "USD"), credit("100.00")),
-                    FUNCTIONAL,
+                settle(
+                    listOf(
+                        debit("100.00", currency = "USD").converted("129.5", "12950.00"),
+                        credit("12950.00"),
+                    ),
                     accounts(),
                 )
             }
 
+        assertEquals(PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY, failure.code)
         assertEquals(
-            PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
-            failure.code,
-            "ADR 0019 ships no rate table, so a foreign leg is refused rather than converted",
-        )
-        assertEquals(
-            "Postings are accepted in the functional currency KES only; no exchange rate is " +
-                "configured.",
+            "Account 1010 holds KES; a line on it cannot be in USD.",
             failure.safeDetail,
-            "the engine's own message, unchanged, naming the currency that is accepted",
+            "the refusal names the account and both currencies",
         )
     }
 
@@ -125,9 +124,8 @@ class PostingLegsPolicyTests {
     fun `a leg naming an account that cannot be read is refused as not postable`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), credit("100.00")),
-                    FUNCTIONAL,
                 ) { if (it == cash) postable(cash) else null }
             }
 
@@ -147,9 +145,8 @@ class PostingLegsPolicyTests {
     fun `a leg naming a deactivated account is refused`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), credit("100.00")),
-                    FUNCTIONAL,
                 ) {
                     if (it == cash) {
                         postable(cash)
@@ -170,9 +167,8 @@ class PostingLegsPolicyTests {
     fun `debits that do not equal credits are refused`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), credit("99.00")),
-                    FUNCTIONAL,
                     accounts(),
                 )
             }
@@ -191,9 +187,8 @@ class PostingLegsPolicyTests {
         // balanced in any accounting sense, and the signum guard is what says so.
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), debit("100.00")),
-                    FUNCTIONAL,
                     accounts(),
                 )
             }
@@ -208,20 +203,45 @@ class PostingLegsPolicyTests {
     @Test
     fun `a leg defective twice reports the first check that fails, not the worst problem`() {
         // One leg, wrong currency AND an account that is not postable. The order is contract:
-        // amount, then currency, then account. Whichever caller runs this pass must see the same
-        // code, or the dry run and the posting have diverged again - which is the whole defect.
+        // amount, then account, then currency against the account (ADR 0050 decision 2, which
+        // moved the currency check after the lookup it now needs). Whichever caller runs this pass
+        // must see the same code, or the dry run and the posting have diverged again.
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00", currency = "USD"), credit("100.00")),
-                    FUNCTIONAL,
                 ) { postable(it).copy(usage = AccountUsage.HEADER) }
             }
 
         assertEquals(
-            PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
+            PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
             failure.code,
-            "currency is checked before the account, per leg, in leg order",
+            "the account is checked before the leg's currency, per leg, in leg order",
+        )
+    }
+
+    @Test
+    fun `the currency is checked before the conversion and the conversion before the reference`() {
+        val currencyFirst =
+            assertFailsWith<InvalidOperationException> {
+                settle(listOf(debit("100.00", currency = "USD"), credit("100.00")), accounts())
+            }
+        assertEquals(
+            PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY,
+            currencyFirst.code,
+            "a foreign leg with no rate on a KES account is refused for its account first",
+        )
+
+        val conversionFirst =
+            assertFailsWith<InvalidOperationException> {
+                settle(listOf(debit("100.00"), usdCredit("100.00"))) { id ->
+                    if (id == usdAccount) control(id).copy(currencyCode = "USD") else postable(id)
+                }
+            }
+        assertEquals(
+            PostingErrorCodes.EXCHANGE_RATE_REQUIRED,
+            conversionFirst.code,
+            "the conversion is checked before the control account's reference",
         )
     }
 
@@ -234,12 +254,11 @@ class PostingLegsPolicyTests {
         val second = UUID(0, 1)
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(
                         debit("100.00").copy(accountId = first),
                         credit("100.00").copy(accountId = second),
                     ),
-                    FUNCTIONAL,
                 ) { if (it == first) null else postable(second) }
             }
 
@@ -254,9 +273,8 @@ class PostingLegsPolicyTests {
     fun `a zero amount is refused by the money policy before the currency is looked at`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("0.00", currency = "USD"), credit("100.00")),
-                    FUNCTIONAL,
                     accounts(),
                 )
             }
@@ -276,9 +294,8 @@ class PostingLegsPolicyTests {
     fun `a line on a control account without a sub-ledger reference is refused`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), credit("100.00")),
-                    FUNCTIONAL,
                 ) { if (it == liability) control(it) else postable(it) }
             }
 
@@ -288,9 +305,8 @@ class PostingLegsPolicyTests {
     @Test
     fun `a control account line that names its position settles, and a plain account needs none`() {
         val settled =
-            PostingLegsPolicy.settle(
+            settle(
                 listOf(debit("100.00"), credit("100.00").copy(subledgerReference = "SAV-1")),
-                FUNCTIONAL,
             ) { if (it == liability) control(it) else postable(it) }
 
         assertEquals(listOf(null, "SAV-1"), settled.legs.map { it.subledgerReference })
@@ -300,9 +316,8 @@ class PostingLegsPolicyTests {
     fun `the control account check comes after the account's own eligibility`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), credit("100.00")),
-                    FUNCTIONAL,
                 ) { control(it).copy(status = GlAccountStatus.INACTIVE) }
             }
 
@@ -334,9 +349,8 @@ class PostingLegsPolicyTests {
         val emoji = "\uD83D\uDE00"
         val failure =
             assertFailsWith<InvalidRequestException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit("100.00"), credit("100.00").copy(narrative = "n".repeat(501))),
-                    FUNCTIONAL,
                     accounts(),
                 )
             }
@@ -344,9 +358,8 @@ class PostingLegsPolicyTests {
         assertTrue(failure.message.orEmpty().contains("leg narrative"), "${failure.message}")
 
         val settled =
-            PostingLegsPolicy.settle(
+            settle(
                 listOf(debit("100.00"), credit("100.00").copy(narrative = emoji.repeat(500))),
-                FUNCTIONAL,
                 accounts(),
             )
         assertEquals(2, settled.legs.size)
@@ -363,22 +376,33 @@ class PostingLegsPolicyTests {
         val half = "50000000000000000"
         val failure =
             assertFailsWith<InvalidOperationException> {
-                PostingLegsPolicy.settle(
+                settle(
                     listOf(debit(half), debit(half), credit(half), credit(half)),
-                    FUNCTIONAL,
                     accounts(),
                 )
             }
         assertEquals(PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE, failure.code)
 
         val settled =
-            PostingLegsPolicy.settle(
+            settle(
                 listOf(debit("49999999999999999"), debit(half), credit(largest)),
-                FUNCTIONAL,
                 accounts(),
             )
         assertEquals(0, BigDecimal(largest).compareTo(settled.totalDebit))
     }
+
+    private fun settle(
+        legs: List<PostingLeg>,
+        accountOf: (UUID) -> GlAccount? = accounts(),
+    ) = PostingLegsPolicy.settle(legs, FUNCTIONAL, LegConversion.DECLARED, accountOf)
+
+    private fun PostingLeg.converted(
+        rate: String,
+        functional: String,
+    ) = copy(functionalPerUnitRate = BigDecimal(rate), functionalAmount = BigDecimal(functional))
+
+    private fun usdCredit(amount: String) =
+        PostingLeg(usdAccount, PostingSide.CREDIT, MonetaryAmount(BigDecimal(amount), "USD"))
 
     private fun control(id: UUID) =
         postable(id).copy(

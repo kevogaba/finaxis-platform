@@ -27,7 +27,6 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.persistence.UuidLockOrder
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.transaction.support.TransactionSynchronizationManager
-import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -240,7 +239,9 @@ class PostingEngine(
         // branch exists for the dry run, which looks accounts up without locking them.
         // A reversal may take back lines from an account deactivated since; every other journal
         // needs each account ACTIVE and POSTABLE (#357). Only JournalReversalService posts a
-        // REVERSAL; the public port always posts STANDARD.
+        // REVERSAL, only ManualJournalService a MANUAL journal, whose lines' conversions are the
+        // maker's declarations and are recomputed; the public port always posts STANDARD, whose
+        // legs the posting rule converted from the facts' rates (ADR 0050 decision 4).
         val settled =
             when (request.entryType) {
                 JournalEntryType.REVERSAL -> {
@@ -251,8 +252,24 @@ class PostingEngine(
                     )
                 }
 
-                else -> {
-                    PostingLegsPolicy.settle(resolved.legs, functionalCurrency, lockedAccounts::get)
+                JournalEntryType.MANUAL -> {
+                    PostingLegsPolicy.settle(
+                        resolved.legs,
+                        functionalCurrency,
+                        LegConversion.DECLARED,
+                        lockedAccounts::get,
+                        LegConversionPolicy.boundsFxRoundingLine(request.entryType),
+                    )
+                }
+
+                JournalEntryType.STANDARD -> {
+                    PostingLegsPolicy.settle(
+                        resolved.legs,
+                        functionalCurrency,
+                        LegConversion.ALLOCATED,
+                        lockedAccounts::get,
+                        LegConversionPolicy.boundsFxRoundingLine(request.entryType),
+                    )
                 }
             }
 
@@ -324,7 +341,9 @@ class PostingEngine(
         entryType = prepared.request.entryType,
         reversesJournalEntryId = prepared.request.reversesJournalEntryId,
         dates = prepared.period.dates,
-        currencyCode = prepared.functionalCurrency,
+        // The currency every line shares, or the functional one when they are mixed (ADR 0050
+        // decision 7).
+        currencyCode = prepared.settled.currencyCode,
         functionalCurrencyCode = prepared.functionalCurrency,
         totalDebitFunctional = prepared.settled.totalDebit,
         totalCreditFunctional = prepared.settled.totalCredit,
@@ -347,10 +366,10 @@ class PostingEngine(
             fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,
             postingDate = prepared.period.dates.postingDate,
             functionalCurrencyCode = prepared.functionalCurrency,
-            functionalAmount = leg.amount.amount,
-            // `1` because that is the truth for these postings, not a placeholder: a leg reaches
-            // here only after [PostingLegsPolicy] refused every currency but the functional one.
-            exchangeRate = UNITY,
+            // What [PostingLegsPolicy] settled: the declared, allocated or mirrored conversion, `1`
+            // and the amount itself for a leg in the functional currency (ADR 0050 decision 3).
+            functionalAmount = checkNotNull(leg.functionalAmount) { "a settled leg is converted" },
+            exchangeRate = checkNotNull(leg.functionalPerUnitRate) { "a settled leg has a rate" },
             // The module that OWNS the position, which is the requesting module except where a leg
             // says otherwise. A reversal is the one that says otherwise: accounting requests it and
             // a product module owns what it moves, so taking the requester's module here would file
@@ -626,7 +645,10 @@ class PostingEngine(
         fingerprint = fingerprint,
         correctsPostingRequestId = request.correctsPostingRequestId,
         dates = dates,
-        currencyCode = functionalCurrency,
+        // The facts' shared currency, or the functional one when they are mixed or absent (ADR 0050
+        // decision 7). Written before any leg is resolved, so it is read from the facts and never
+        // from the legs; the fingerprint keeps hashing the functional currency, as it always has.
+        currencyCode = PostingLegsPolicy.factsCurrency(request.financialFacts, functionalCurrency),
         narrative = request.narrative,
         actorId = context.actorId,
         correlationId = context.correlationId,
@@ -732,7 +754,7 @@ class PostingEngine(
             branchId = prepared.context.branchId,
             fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,
             postingDate = prepared.period.dates.postingDate,
-            currencyCode = prepared.functionalCurrency,
+            currencyCode = prepared.settled.currencyCode,
             functionalCurrencyCode = prepared.functionalCurrency,
         )
 
@@ -752,8 +774,4 @@ class PostingEngine(
         val functionalCurrency: String,
         val postingRuleVersionId: UUID?,
     )
-
-    private companion object {
-        val UNITY: BigDecimal = BigDecimal.ONE
-    }
 }

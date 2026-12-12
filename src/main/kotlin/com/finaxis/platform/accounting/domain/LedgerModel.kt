@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.domain
 
+import java.math.BigDecimal
 import java.util.UUID
 
 /**
@@ -49,6 +50,12 @@ enum class PostingRequestStatus {
  * names the owner of the position a line moved rather than the requester of the posting. Left null,
  * the line takes the requesting module, which is the same thing whenever a product module posts its
  * own position.
+ *
+ * [functionalPerUnitRate] and [functionalAmount] are the conversion (ADR 0050 decisions 3 and 4):
+ * functional units per one unit of [amount]'s currency, and the amount in the tenant's functional
+ * currency. A leg in the functional currency may omit both (it converts at par); a leg in any other
+ * currency declares both, and the engine refuses any two of amount, rate and functional amount that
+ * disagree. A settled leg - what the engine writes - always carries both.
  */
 data class PostingLeg(
     val accountId: UUID,
@@ -57,6 +64,8 @@ data class PostingLeg(
     val narrative: String? = null,
     val subledgerReference: String? = null,
     val subledgerModule: String? = null,
+    val functionalPerUnitRate: BigDecimal? = null,
+    val functionalAmount: BigDecimal? = null,
 ) {
     init {
         require(subledgerModule == null || subledgerReference != null) {
@@ -75,8 +84,13 @@ data class PostingLeg(
  * fact without the domain depending on the application layer. Two facts of one posting can name
  * different positions - a principal repayment and the interest accrued on it - which is why the
  * reference belongs on the fact rather than on the posting as a whole.
+ *
+ * [functionalPerUnitRate] is the fact's declared rate (ADR 0050 decision 4), functional units per
+ * one unit of [amount]'s currency, which [PostingRulePolicy.allocate] converts every leg it derives
+ * from this fact with. Null when the fact declares none.
  */
 data class FactAmount(
     val amount: MonetaryAmount,
     val positionReference: String? = null,
+    val functionalPerUnitRate: BigDecimal? = null,
 )

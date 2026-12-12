@@ -101,12 +101,17 @@ data class NewJournalLine(
 /**
  * The dimensions every line of a journal copies from the header it belongs to.
  *
- * `journal_line` denormalises branch, fiscal period, posting date and both currency codes so the
- * reporting reads can filter and group on the line alone, without joining the header back in. That
- * duplication is only safe while the copies agree. Since `V40` the database enforces it:
+ * `journal_line` denormalises branch, fiscal period, posting date and the functional currency so
+ * the reporting reads can filter and group on the line alone, without joining the header back in.
+ * That duplication is only safe while the copies agree. Since `V40` the database enforces it:
  * `fk_journal_line_entry_agreement` refuses a line whose copies differ from its header's, so the
  * verification read that compares them is the second line of defence, reached only when that key is
  * bypassed (a bulk load or a repair script run with triggers off).
+ *
+ * [currencyCode] is not a copy since `V48` (ADR 0050 decision 7): the header's transaction currency
+ * is the one every line shares, or the functional currency when they are mixed. So a header in a
+ * foreign currency requires every line to be in it, and a header in [functionalCurrencyCode]
+ * admits any mix; that is the rule the verification read applies, and no key enforces it.
  */
 data class JournalLineDimensions(
     val branchId: UUID?,
@@ -118,6 +123,9 @@ data class JournalLineDimensions(
 
 /**
  * How many stored lines disagree with their header, one count per denormalised dimension.
+ *
+ * [currency] counts the lines outside a header's **foreign** transaction currency, and is always
+ * zero under a header in the functional currency, which admits a mix (ADR 0050 decision 7).
  *
  * Counted per dimension rather than as a single flag so a failure can name what diverged, which is
  * the difference between a diagnosable defect and a rolled-back transaction with no explanation.
@@ -192,7 +200,14 @@ data class JournalEntryView(
     val postedBy: UUID?,
 )
 
-/** A posted journal line as the engine and its callers see it. */
+/**
+ * A posted journal line as the engine and its callers see it.
+ *
+ * [exchangeRate] is the rate the line was posted at (`journal_line.exchange_rate`), functional
+ * units per one unit of [currencyCode]; `1` for a line in the functional currency. A reversal
+ * mirrors it with [amount] and [functionalAmount], so it negates the original in both currencies
+ * at the original's rate (ADR 0050 decision 9).
+ */
 data class JournalLineView(
     val lineNumber: Int,
     val accountId: UUID,
@@ -200,6 +215,7 @@ data class JournalLineView(
     val amount: BigDecimal,
     val currencyCode: String,
     val functionalAmount: BigDecimal,
+    val exchangeRate: BigDecimal,
     val narrative: String?,
     val subledgerReference: String?,
     val sourceModule: String,

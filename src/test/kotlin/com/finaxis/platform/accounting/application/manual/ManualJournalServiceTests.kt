@@ -267,7 +267,19 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
         assertEquals("Restated", amended.title)
         assertEquals("MEMO-9", amended.externalReference)
         assertEquals(3L, amended.rowVersion)
-        assertEquals(replacement, journals.lines.getValue(journal.id))
+        val stored = journals.lines.getValue(journal.id)
+        assertEquals(
+            replacement,
+            stored.map { it.copy(functionalPerUnitRate = null, functionalAmount = null) },
+        )
+        // ADR 0050 decision 8: a line in the functional currency is stored converted at par.
+        assertTrue(
+            stored.all {
+                it.functionalPerUnitRate!!.compareTo(BigDecimal.ONE) == 0 &&
+                    it.functionalAmount!!.compareTo(it.amount) == 0
+            },
+            "$stored",
+        )
 
         val audited = auditEvents.single()
         assertEquals(AccountingAuditActions.JOURNAL_AMEND_MANUAL, audited.action)
@@ -722,6 +734,7 @@ abstract class ManualJournalServiceTestFixture {
             journals = store,
             revisionStore = journals,
             accounts = accounts,
+            tenants = harness.tenants,
             makers = makers,
             engine = harness.engine,
             permissions = permissions,

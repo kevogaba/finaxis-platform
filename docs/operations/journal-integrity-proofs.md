@@ -1,10 +1,11 @@
 # Journal integrity proofs
 
 PostgreSQL refuses some journal defects and cannot refuse others. Since `V40` it refuses a line
-that disagrees with its header about period, posting date, currency or branch, and a line in the
-functional currency that does not convert at par. It does **not** refuse a journal whose lines do
-not sum to its header, a journal holding fewer lines than it declares, a rewritten entry number or
-a gap in the numbering: the list, with who closes each, is under
+that disagrees with its header about period, posting date, functional currency or branch (`V48`
+dropped the transaction currency from that key, so one journal may hold several currencies), and a
+line in the functional currency that does not convert at par. It does **not** refuse a journal
+whose lines do not sum to its header, a journal holding fewer lines than it declares, a rewritten
+entry number or a gap in the numbering: the list, with who closes each, is under
 ["What the database does not enforce after
 `V40`"](../database/accounting-erd.md#what-the-database-does-not-enforce-after-v40) in the
 accounting schema. These read-only queries are the detectors for those. They answer the question an
@@ -85,7 +86,7 @@ One row per journal that is wrong:
 | `declared_lines`, `present_lines` | `line_count` on the header, and the lines actually stored. Differing counts are an under-count (including `present_lines` of `0`, a header with no lines) or an over-count |
 | `header_debit`, `header_credit` | `total_debit_functional` and `total_credit_functional` |
 | `lines_debit`, `lines_credit` | The sum of `functional_amount` over the debit and the credit lines |
-| `divergent_lines` | Lines whose period, posting date, currency, functional currency or branch differs from the header's. Always `0` while `fk_journal_line_entry_agreement` holds; a non-zero value means the key was dropped, left `NOT VALID` or bypassed |
+| `divergent_lines` | Lines whose period, posting date, functional currency or branch differs from the header's, or, under a header whose currency is not the functional one, whose currency differs from the header's (ADR 0050 decision 7: a header is in the currency every line shares, or in the functional currency when they are mixed). Always `0` while `fk_journal_line_entry_agreement` holds and the engine wrote the header; a non-zero value means the key was dropped, left `NOT VALID` or bypassed, or a foreign-currency header was written over lines it does not describe |
 
 A journal is listed when its totals differ from its lines, when its own lines do not balance, when
 the counts differ, or when any line disagrees with its header. `lines_debit <> lines_credit` is
@@ -141,6 +142,10 @@ table was changed by hand.
 
 They do not check that `posting_date` lies inside the period's dates or that the period was open,
 that a journal agrees with its `posting_request`, that an account was eligible, or that a line in
-another currency converted at `amount × rate`; none of those is a database property today. Nor
+another currency converted at `amount × rate`; none of those is a database property today. The
+last is closed by the engine (#122, ADR 0050 decision 4), which refuses a declared functional amount
+that is not the rounded product, except on a posting rule's residual leg and a reversal's mirror,
+whose functional amounts are derived and copied rather than declared; nothing in the database
+detects it. Nor
 can the header proof see a journal whose header, lines and totals were all rewritten consistently.
 That is immutability (#359), not a proof.

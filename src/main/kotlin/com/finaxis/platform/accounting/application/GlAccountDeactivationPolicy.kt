@@ -1,6 +1,8 @@
 package com.finaxis.platform.accounting.application
 
+import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.balances.LedgerPositionQuery
+import com.finaxis.platform.accounting.application.balances.TransactionCurrencyPositionQuery
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
@@ -31,7 +33,9 @@ import java.util.UUID
  * - a child that is not `INACTIVE`: [PostingErrorCodes.GL_ACCOUNT_HAS_CHILDREN];
  * - a manual-journal draft (`DRAFT` or `PENDING_APPROVAL`) with a line on it:
  *   [PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_DRAFTS];
- * - a balance in any series: [PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION].
+ * - a balance in any series: [PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION];
+ * - for an account outside the functional currency, a balance in its own currency in any branch:
+ *   [PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION] too.
  *
  * ## An open position
  *
@@ -44,13 +48,18 @@ import java.util.UUID
  *
  * A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head
  * office) and the **functional** currency (`V14`: never the transaction currency). A tenant has one
- * functional currency, frozen once it posts, and the engine refuses a line outside it (#122 is
- * deferred), so today an account has one series per branch. A second functional currency in the
- * same branch would be its own series only in the unprojected delta, which groups by the line's
- * functional currency code (`journal_line.functional_currency_code`); the projection stamps the
- * tenant's single functional currency on every row it writes, so it never holds one. What no
- * bounded read can see is an offset *within* one functional series between lines of different
- * transaction currencies, which the projection does not carry and the engine cannot post.
+ * functional currency, frozen once it posts, so an account has one functional series per branch.
+ * A second functional currency in the same branch would be its own series only in the unprojected
+ * delta, which groups by the line's functional currency code
+ * (`journal_line.functional_currency_code`); the projection stamps the tenant's single functional
+ * currency on every row it writes, so it never holds one.
+ *
+ * **An account outside the functional currency has a second position** (ADR 0050 decision 10): its
+ * balance in its own currency, which the projection does not carry. It is open while either
+ * position is non-zero, in any branch, read through [TransactionCurrencyPositionQuery] once the
+ * functional series are all closed. A functional residue left after the transaction balance
+ * reaches zero is unrealised FX, which only revaluation (out of scope) clears; until then such an
+ * account stays `ACTIVE`, which is honest.
  *
  * It is read through [LedgerPositionQuery], which enumerates the projected series, takes each one's
  * latest trusted checkpoint, and adds the journal lines recorded after it **grouped by the same
@@ -78,6 +87,8 @@ import java.util.UUID
 class GlAccountDeactivationPolicy(
     private val accounts: GlAccountStore,
     private val positions: LedgerPositionQuery,
+    private val transactionPositions: TransactionCurrencyPositionQuery,
+    private val tenants: AccountingTenantLookup,
 ) {
     /**
      * Refuses the deactivation of [account] with a named conflict, or returns when nothing is
@@ -91,6 +102,7 @@ class GlAccountDeactivationPolicy(
         requireNoLiveChildren(organisationId, accountId)
         requireNoOpenDrafts(organisationId, accountId)
         requireNoOpenPosition(organisationId, accountId)
+        requireNoOpenTransactionCurrencyPosition(account)
     }
 
     /**
@@ -149,6 +161,28 @@ class GlAccountDeactivationPolicy(
                     "The account still carries a balance in $open branch and currency " +
                         "position(s); settle each, by reversing the journals that left it, " +
                         "before deactivating the account.",
+            )
+        }
+    }
+
+    /**
+     * A foreign-currency account's balance in its own currency (ADR 0050 decision 10), asked only
+     * of an account outside the tenant's functional currency: for any other account the two
+     * positions are one, already read.
+     */
+    private fun requireNoOpenTransactionCurrencyPosition(account: GlAccount) {
+        val functional = tenants.functionalCurrencyOf(account.organisationId)
+        if (functional == null || account.currencyCode == functional) {
+            return
+        }
+        val open =
+            transactionPositions.openTransactionCurrencySeries(account.organisationId, account.id)
+        if (open > 0) {
+            throw ConflictException(
+                code = PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION,
+                safeDetail =
+                    "The account still carries a ${account.currencyCode} balance in $open " +
+                        "branch position(s); settle each before deactivating the account.",
             )
         }
     }

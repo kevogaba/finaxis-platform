@@ -192,6 +192,8 @@ class JooqManualJournalStore(
                 MANUAL_JOURNAL_LINE.DIRECTION,
                 MANUAL_JOURNAL_LINE.AMOUNT,
                 MANUAL_JOURNAL_LINE.CURRENCY_CODE,
+                MANUAL_JOURNAL_LINE.EXCHANGE_RATE,
+                MANUAL_JOURNAL_LINE.FUNCTIONAL_AMOUNT,
                 MANUAL_JOURNAL_LINE.NARRATIVE,
                 MANUAL_JOURNAL_LINE.CREATED_AT,
                 MANUAL_JOURNAL_LINE.CREATED_BY,
@@ -207,6 +209,8 @@ class JooqManualJournalStore(
                 line.side.name,
                 line.amount,
                 line.currencyCode,
+                line.functionalPerUnitRate,
+                line.functionalAmount,
                 line.narrative,
                 now,
                 actorId,
@@ -282,7 +286,9 @@ class JooqManualJournalStore(
 
     /**
      * The replaced lines as the `lines_jsonb` array. The amount is written as a decimal string, so
-     * no reader of the JSON parses a `NUMERIC(23, 6)` into binary floating point.
+     * no reader of the JSON parses a `NUMERIC(23, 6)` into binary floating point; so are the rate
+     * and the functional amount (ADR 0050 decision 8), and a line without its conversion omits both
+     * keys, as every row written before `V48` does.
      */
     private fun linesJson(lines: List<ManualJournalLine>): JSONB =
         JSONB.jsonb(
@@ -295,7 +301,10 @@ class JooqManualJournalStore(
                         AMOUNT to line.amount.toPlainString(),
                         CURRENCY_CODE to line.currencyCode,
                         NARRATIVE to line.narrative,
-                    )
+                    ).apply {
+                        line.functionalPerUnitRate?.let { put(EXCHANGE_RATE, it.toPlainString()) }
+                        line.functionalAmount?.let { put(FUNCTIONAL_AMOUNT, it.toPlainString()) }
+                    }
                 },
             ),
         )
@@ -333,6 +342,10 @@ class JooqManualJournalStore(
                             amount = BigDecimal(line.getValue(AMOUNT) as String),
                             currencyCode = line.getValue(CURRENCY_CODE) as String,
                             narrative = line[NARRATIVE] as String?,
+                            functionalPerUnitRate =
+                                (line[EXCHANGE_RATE] as String?)?.let(::BigDecimal),
+                            functionalAmount =
+                                (line[FUNCTIONAL_AMOUNT] as String?)?.let(::BigDecimal),
                         )
                     },
             amendedBy = record.createdBy!!,
@@ -365,6 +378,8 @@ class JooqManualJournalStore(
             amount = record.amount!!,
             currencyCode = record.currencyCode!!,
             narrative = record.narrative,
+            functionalPerUnitRate = record.exchangeRate,
+            functionalAmount = record.functionalAmount,
         )
 
     private fun requireActiveTransaction(operation: String) {
@@ -381,5 +396,9 @@ class JooqManualJournalStore(
         const val AMOUNT = "amount"
         const val CURRENCY_CODE = "currencyCode"
         const val NARRATIVE = "narrative"
+
+        // Added by ADR 0050 decision 8; absent from a line without its conversion.
+        const val EXCHANGE_RATE = "exchangeRate"
+        const val FUNCTIONAL_AMOUNT = "functionalAmount"
     }
 }

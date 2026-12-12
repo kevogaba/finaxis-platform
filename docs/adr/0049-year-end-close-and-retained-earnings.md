@@ -311,11 +311,11 @@ The owner answered on 2026-12-09, choosing the recommended option each time.
    decision here.
 2. **Foreign-currency income and expense lines: A.** One closing journal per branch scope **and
    transaction currency**, so both `amount` and `functional_amount` of every income and expense
-   account reach zero (`V40` requires every line of a journal to carry its header's currency; ADR
-   0050 proposes lifting that, and the split stands as decided).
+   account reach zero (`V40` required every line of a journal to carry its header's currency; ADR
+   0050 lifted that in `V48`, and the split stands as decided).
    Rejected: B, functional currency only, which would leave foreign-currency amounts on closed
-   accounts. Until #122's foreign lines exist, every tenant has one currency and one journal per
-   branch scope.
+   accounts. A tenant with no foreign-currency account (ADR 0050, #122) still has one currency and
+   one journal per branch scope.
 3. **A pre-closing trial balance: A.** The trial-balance query gains `exclude_closing_journals`,
    reusing the income statement's subtraction (decision 6). Post-closing stays the default.
    Auditors usually ask for both at a year-end.
