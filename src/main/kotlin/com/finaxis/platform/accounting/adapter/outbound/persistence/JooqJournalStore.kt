@@ -6,6 +6,8 @@ import com.finaxis.platform.accounting.application.ledger.JournalEntryView
 import com.finaxis.platform.accounting.application.ledger.JournalLineDimensions
 import com.finaxis.platform.accounting.application.ledger.JournalLineView
 import com.finaxis.platform.accounting.application.ledger.JournalReadStore
+import com.finaxis.platform.accounting.application.ledger.JournalSearchCursor
+import com.finaxis.platform.accounting.application.ledger.JournalSearchStore
 import com.finaxis.platform.accounting.application.ledger.JournalStore
 import com.finaxis.platform.accounting.application.ledger.JournalTotals
 import com.finaxis.platform.accounting.application.ledger.NewJournalEntry
@@ -22,14 +24,17 @@ import com.finaxis.platform.jooq.tables.records.PostingRequestRecord
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
+import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
+import org.jooq.Select
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
@@ -49,7 +54,8 @@ class JooqJournalStore(
     private val dsl: DSLContext,
     private val clock: Clock,
 ) : JournalStore,
-    JournalReadStore {
+    JournalReadStore,
+    JournalSearchStore {
     /**
      * `INSERT … ON CONFLICT DO NOTHING RETURNING id`, then `FOR UPDATE` on the loser's row.
      *
@@ -329,6 +335,87 @@ class JooqJournalStore(
             .and(JOURNAL_ENTRY.POSTING_REQUEST_ID.eq(postingRequestId))
             .fetchOne()
             ?.let(::toView)
+
+    override fun findVisibleJournal(
+        organisationId: UUID,
+        journalEntryId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): JournalEntryView? =
+        dsl
+            .selectFrom(JOURNAL_ENTRY)
+            .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.ID.eq(journalEntryId))
+            .and(visibleTo(visibleBranchIds))
+            .fetchOne()
+            ?.let(::toView)
+
+    /** Served by `uq_journal_entry_number`, which also makes the answer at most one row. */
+    override fun findVisibleJournalByNumber(
+        organisationId: UUID,
+        entryNumber: Long,
+        visibleBranchIds: Set<UUID>?,
+    ): JournalEntryView? =
+        dsl
+            .selectFrom(JOURNAL_ENTRY)
+            .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.ENTRY_NUMBER.eq(entryNumber))
+            .and(visibleTo(visibleBranchIds))
+            .fetchOne()
+            ?.let(::toView)
+
+    /** Null is every branch; a set admits only those branches, so a branchless row never. */
+    private fun visibleTo(visibleBranchIds: Set<UUID>?): Condition =
+        visibleBranchIds?.let { JOURNAL_ENTRY.BRANCH_ID.`in`(it) } ?: DSL.noCondition()
+
+    @Suppress("LongParameterList")
+    override fun search(
+        organisationId: UUID,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+        branchId: UUID?,
+        fiscalPeriodId: UUID?,
+        after: JournalSearchCursor?,
+        limit: Int,
+    ): List<JournalEntryView> =
+        searchQuery(organisationId, fromDate, toDate, branchId, fiscalPeriodId, after, limit)
+            .fetch()
+            .map(::toView)
+
+    /**
+     * The search statement itself, exposed so a plan test can `EXPLAIN` exactly what runs.
+     *
+     * The window and the keyset ride `idx_journal_entry_posting_date` (`organisation_id,
+     * posting_date, id`): a range on the date, read backwards in index order, so no sort, and the
+     * `(posting_date, id) < (cursor)` row comparison resumes where the last page stopped. A branch
+     * or a fiscal period is a residual predicate over the rows the window already bounds
+     * (at most a fiscal year and a day of them). Rendered by jOOQ, so every table is the
+     * generated, schema-qualified one.
+     */
+    @Suppress("LongParameterList")
+    internal fun searchQuery(
+        organisationId: UUID,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+        branchId: UUID?,
+        fiscalPeriodId: UUID?,
+        after: JournalSearchCursor?,
+        limit: Int,
+    ): Select<JournalEntryRecord> =
+        dsl
+            .selectFrom(JOURNAL_ENTRY)
+            .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.POSTING_DATE.between(fromDate, toDate))
+            .and(branchId?.let { JOURNAL_ENTRY.BRANCH_ID.eq(it) } ?: DSL.noCondition())
+            .and(
+                fiscalPeriodId?.let { JOURNAL_ENTRY.FISCAL_PERIOD_ID.eq(it) } ?: DSL.noCondition(),
+            ).and(
+                after?.let {
+                    DSL
+                        .row(JOURNAL_ENTRY.POSTING_DATE, JOURNAL_ENTRY.ID)
+                        .lt(DSL.row(it.postingDate, it.id))
+                } ?: DSL.noCondition(),
+            ).orderBy(JOURNAL_ENTRY.POSTING_DATE.desc(), JOURNAL_ENTRY.ID.desc())
+            .limit(limit)
 
     /** Served by `uq_journal_entry_reversal_once`, which also makes the answer at most one row. */
     override fun findReversalOf(

@@ -600,7 +600,8 @@ query packages) does not apply to them.
   every endpoint must carry an explicit application-layer permission check.
 - Effective permissions resolve per membership and selected branch exactly as documented in
   [authorization model](authorization-model.md); branch-scoped role grants apply only when that
-  branch is selected.
+  branch is selected, except the branch-aware reads below (journals), which follow the grants on
+  any `ACTIVE` branch whatever branch the session selected (ADR 0030 point 5).
 
 **Known gap, not fixed by issue #34.** `AuthorizationService.can(principal, code, resourceRef)`
 checks only that `principal.organisationId == resourceRef.organisationId`;
@@ -610,9 +611,41 @@ branch-scoped manual journal — so a principal scoped to one branch cannot act 
 ledger merely by holding the code at tenant scope. #34 changed no enforcement code. Since then
 `requirePermissionWithViews` reads real branch visibility and the tenant lookup's
 `branchBelongsTo` validates a branch against its organisation, but no accounting service calls
-`AccountingPermissionGuard.requireBranchPermission` yet and no issue's acceptance criteria name it
-(an earlier version of this paragraph pointed at #52, whose text has no such item): the first
-branch-scoped route must add the check and its test.
+`AccountingPermissionGuard.requireBranchPermission` except the journal reads below; the other
+branch-scoped routes must add the check and its test.
+
+**Journal reads are branch-aware** (#52, ADR 0051 decision 9, ADR 0030 point 5).
+`GET /api/v1/accounting/journals` (search), `/{id}`, `/by-number/{entry_number}` and
+`/{id}/lineage` carry no `@PreAuthorize` view gate and authorise in `JournalAccess` and
+`JournalQueryService`, with `journal.view`:
+
+- A holder of `journal.view` tenant-wide sees every journal of the tenant. An unknown id or number
+  is a 404 `accounting.journal_not_found`, and an unknown `branch_id` filter a 422
+  `accounting.branch_not_in_organisation`.
+- A holder at one branch sees that branch's journals only while the branch is `ACTIVE`. The
+  decision is made from the grants **before any store read**
+  (`AccountingPermissionGuard.branchVisibility`, backed by the same `branchIdsGranting` rule as the
+  lifecycle guard): a caller who holds `journal.view` nowhere is refused at once, and otherwise the
+  detail, number and lineage lookups are restricted in the query to `branch_id IN (visible
+  branches)`, so the store never answers for a row the caller may not see and a branchless journal
+  is invisible to a branch-scoped caller. The search then needs `branch_id`, checked
+  (`requireBranchPermission`) **before** the branch is validated against the tenant, so a
+  branch-scoped caller learns nothing about which branches exist.
+- Reads follow the grants, not the selected session branch: a branch-scoped reader whose session is
+  selected on another branch (or none) still reads the branch it holds the view on, and still not
+  the other (`JournalApiIntegrationTests`).
+- For a branch-scoped caller an unknown id, another branch's journal, a branchless journal, a
+  suspended branch and the unfiltered search are **one identical 403**
+  (`Missing permission: journal.view.`).
+- A lineage names, by id only and with no content, the posting request that corrects or was
+  corrected by the one read, and the journal that reverses or is reversed by the journal read; such
+  an id may belong to another branch. Following it is a read of its own and is checked on its own.
+- Effect on `BRANCH_MANAGER`: none from the journal reads. The seeded bundle holds
+  `accounting_report.view` and not `journal.view`; the report reads of a later change make its
+  `accounting_report.view` effective, and a custom role holding a branch-scoped `journal.view` is
+  what these reads serve.
+- The reversal stays tenant-wide: `journal.reverse` is checked by the posting engine and the session
+  branch must equal the journal's (`accounting.reversal_branch_mismatch`).
 
 ## Tests
 

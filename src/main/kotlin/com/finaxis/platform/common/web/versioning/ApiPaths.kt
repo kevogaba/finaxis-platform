@@ -87,4 +87,7 @@ object ApiPaths {
 
     /** Manual-journal endpoint namespace. */
     const val ACCOUNTING_MANUAL_JOURNALS = "$ACCOUNTING/manual-journals"
+
+    /** Posted-journal (search, detail, lineage and reversal) endpoint namespace. */
+    const val ACCOUNTING_JOURNALS = "$ACCOUNTING/journals"
 }

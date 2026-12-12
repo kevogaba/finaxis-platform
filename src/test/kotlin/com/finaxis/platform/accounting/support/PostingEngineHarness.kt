@@ -15,6 +15,7 @@
 // carrying constants of its own, so two suites can drive it with different tenants.
 package com.finaxis.platform.accounting.support
 
+import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingBusinessDate
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
@@ -177,6 +178,12 @@ internal class PermissiveAccountingGuard : AccountingPermissionGuard {
         branchId: UUID,
         permissionCode: String,
     ) = Unit
+
+    override fun branchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ) = AccountingBranchVisibility.TenantWide
 }
 
 /** Discards every audit event, for the collaborators whose audit trail is not under test. */
