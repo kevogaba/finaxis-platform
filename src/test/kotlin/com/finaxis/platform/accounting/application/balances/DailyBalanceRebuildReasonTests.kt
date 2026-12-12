@@ -88,13 +88,35 @@ class DailyBalanceRebuildReasonTests {
     fun `a reason longer than its evidence row stores is refused before anything is locked`() {
         val failure =
             assertFailsWith<InvalidOperationException> {
-                service().rebuild(command("r".repeat(MAX_REASON_LENGTH + 1)))
+                service().rebuild(command("r".repeat(AccountingControls.MAX_REASON_LENGTH + 1)))
             }
 
         assertEquals(PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG, failure.code)
         assertTrue(locked.isEmpty(), "the tenant's build lock is not taken for a refused repair")
         verifyNoInteractions(store, journal, tenants, rebuilds, accounts)
-        assertTrue(audits.saved.isEmpty(), "a malformed reason is refused, not audited")
+        val denied = audits.saved.single()
+        assertEquals(AuditOutcome.DENIED, denied.outcome)
+        assertEquals(
+            mapOf("refusalCode" to PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG),
+            denied.metadata,
+        )
+    }
+
+    @Test
+    fun `a refused reason is recorded without the unvalidated branch`() {
+        // A made-up branch would fail fk_audit_event_branch and lose the DENIED row.
+        assertFailsWith<InvalidOperationException> {
+            service().rebuild(
+                command("r".repeat(AccountingControls.MAX_REASON_LENGTH + 1), BRANCH_ID),
+            )
+        }
+        assertFailsWith<InvalidOperationException> { service().rebuild(command(" ", BRANCH_ID)) }
+
+        assertEquals(2, audits.saved.size)
+        audits.saved.forEach {
+            assertEquals(AuditOutcome.DENIED, it.outcome)
+            assertNull(it.branchId)
+        }
     }
 
     @Test
@@ -103,7 +125,9 @@ class DailyBalanceRebuildReasonTests {
 
         val raised =
             assertFailsWith<IllegalStateException> {
-                service { throw reached }.rebuild(command("r".repeat(MAX_REASON_LENGTH)))
+                service { throw reached }.rebuild(
+                    command("r".repeat(AccountingControls.MAX_REASON_LENGTH)),
+                )
             }
 
         assertEquals(reached, raised)
@@ -116,13 +140,15 @@ class DailyBalanceRebuildReasonTests {
 
         val raised =
             assertFailsWith<IllegalStateException> {
-                service { throw reached }.rebuild(command(emoji.repeat(MAX_REASON_LENGTH)))
+                service { throw reached }.rebuild(
+                    command(emoji.repeat(AccountingControls.MAX_REASON_LENGTH)),
+                )
             }
         assertEquals(reached, raised, "500 code points is 1,000 UTF-16 units and still fits")
 
         val refused =
             assertFailsWith<InvalidOperationException> {
-                service().rebuild(command(emoji.repeat(MAX_REASON_LENGTH + 1)))
+                service().rebuild(command(emoji.repeat(AccountingControls.MAX_REASON_LENGTH + 1)))
             }
         assertEquals(PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG, refused.code)
     }
@@ -254,8 +280,5 @@ class DailyBalanceRebuildReasonTests {
         val ACCOUNT_ID: UUID = UUID.fromString("33333333-3333-3333-3333-333333333333")
         val ACTOR_ID: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val BRANCH_ID: UUID = UUID.fromString("44444444-4444-4444-4444-444444444444")
-
-        /** `chk_gl_account_daily_balance_rebuild_reason`'s bound (`V43`). */
-        const val MAX_REASON_LENGTH = 500
     }
 }

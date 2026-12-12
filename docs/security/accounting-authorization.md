@@ -281,7 +281,7 @@ re-derived per service (D8):
 | A manual journal's maker never reverses it | Reversal refuses the poster (the approver, for a manual journal) **and** the draft's maker (PST-15) | `accounting.journal_self_reversal` (403) |
 | Every close has a reason | Period close, as reopen and lock always had | `accounting.fiscal_period_reason_required` (400) |
 | Lock has its own break-glass code | `fiscal_period.lock` (`V41`), checked with no system-actor exemption, by someone other than the closer | named 403, `accounting.fiscal_period_self_approval` |
-| A stranded draft is cancelled by an administrator only | `accounting_draft.cancel` (`V45`, #390), checked with no system-actor exemption, a person, a reason of 1-500 characters; a GL account or manual-journal `DRAFT` only, whoever its author | named 403 for `accounting_draft.cancel`, `accounting.draft_cancel_reason_required` (400) |
+| A stranded draft is cancelled by an administrator only | `accounting_draft.cancel` (`V45`, #390), checked with no system-actor exemption, a person, a reason of 1-500 characters; a GL account or manual-journal `DRAFT` only, whoever its author | named 403 for `accounting_draft.cancel`, `accounting.draft_cancel_reason_required`, `accounting.draft_cancel_reason_too_long` (422) |
 | Cancelling a rule draft is authorised first | `posting_rule.update` or `posting_rule.approve` before the reason, the lookup and the lock (SEC-08); which one applies is decided under the lock | named 403 for `posting_rule.approve` |
 
 Every actor rule is decided under the row lock the transition takes, so the maker it reads cannot
@@ -303,7 +303,7 @@ is logged at `ERROR` with the exception's class name and the refusal code only. 
 system-actor sentinels have no `user_account` row and need none: their rows are `SYSTEM` rows
 with no `actor_user_id`.
 
-**A missing reason is audited on every act that requires one** (#389), all through
+**A missing or over-long reason is audited on every act that requires one** (#389), all through
 `AccountingControls.requireReason`: period close, reopen and lock
 (`accounting.fiscal_period_reason_required`), GL account reject and deactivation
 (`accounting.gl_account_reason_required`), manual-journal create and amend with a blank title or
@@ -317,7 +317,13 @@ attempted act's own action (`gl_account.reject`, `journal.create_manual`, `journ
 `reconciliation.resolve`, ...), naming the record (none for a draft refused before it existed) and
 carrying the refusal code and no text. The prior-period break-glass refusal in
 `PostingPeriodResolver` is written by the same `AccountingControls`, so there is one `DENIED`
-writer and one lost-record log line. A new reason check uses `requireReason`; a plain refusal
+writer and one lost-record log line. A reason is capped at 500 code points in that one place: an
+over-long one is refused `accounting.reason_too_long` (422), or the act's own code where it has one
+(`accounting.reversal_reason_too_long`, `accounting.daily_balance_rebuild_reason_too_long`,
+`accounting.fiscal_period_close_reason_too_long`, `accounting.draft_cancel_reason_too_long`), and
+recorded `DENIED` like a missing one; an optional reason, once given, is bounded too
+(`boundReason`, on submit, approve and cancel). A mandatory title or narrative is `requireText`: audited when
+blank, with no cap of its own here. A new reason check uses `requireReason`; a plain refusal
 that leaves no row is no longer an option.
 
 **Period close takes a reason and a person; reopen and lock are the two-actor acts; and a tenant

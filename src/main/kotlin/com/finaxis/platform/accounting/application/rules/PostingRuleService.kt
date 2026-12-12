@@ -287,6 +287,16 @@ class PostingRuleService(
             command.organisationId,
             AccountingPermissions.POSTING_RULE_APPROVE,
         )
+        controls.boundReason(
+            ControlAttempt(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                action = AccountingAuditActions.POSTING_RULE_APPROVE,
+                resourceType = PostingRuleAuditWriter.RESOURCE_TYPE,
+                resourceId = command.versionId,
+            ),
+            command.reason,
+        )
         val rulesOfTheEvent =
             governance.lockRulesOfTheEventOf(command.organisationId, command.versionId)
         return move(
@@ -851,12 +861,13 @@ class PostingRuleService(
                 resourceId = command.versionId,
             ),
             command.reason,
-        ) {
-            InvalidOperationException(
-                code = PostingErrorCodes.POSTING_RULE_REASON_REQUIRED,
-                safeDetail = "This posting-rule operation requires a reason.",
-            )
-        }
+            failure = {
+                InvalidOperationException(
+                    code = PostingErrorCodes.POSTING_RULE_REASON_REQUIRED,
+                    safeDetail = "This posting-rule operation requires a reason.",
+                )
+            },
+        )
     }
 
     private fun <T> translatingDuplicate(block: () -> T): T =

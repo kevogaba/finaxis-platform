@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.adapter.outbound.persistence.FiscalCalendarFixture
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.FiscalPeriodLifecycleService
 import com.finaxis.platform.accounting.application.FiscalPeriodStateChangeCommand
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
@@ -10,8 +11,10 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.support.AccountingAuditScan
+import com.finaxis.platform.accounting.support.AccountingReasonRefusals
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.foundation.ViewCoupledGrants
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
@@ -316,6 +319,28 @@ class FiscalPeriodLifecycleIntegrationTests(
             withRequestContext { lifecycle.lock(command(key, SystemActor.ID, reason = "Batch")) }
         }
         assertEquals(FiscalPeriodStatus.CLOSED, statusOf(key))
+    }
+
+    @Test
+    fun `a close reason over 500 characters is refused DENIED and the period stays open`() {
+        val key = provisionPeriod("close-too-long", FiscalPeriodStatus.OPEN)
+        val tooLong = "r".repeat(AccountingControls.MAX_REASON_LENGTH + 1)
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                withRequestContext { lifecycle.close(command(key, MAKER, reason = tooLong)) }
+            }
+
+        assertEquals(PostingErrorCodes.REASON_TOO_LONG, refused.code)
+        assertEquals(FiscalPeriodStatus.OPEN, statusOf(key))
+        AccountingReasonRefusals.assertOneDeniedRow(
+            dsl,
+            key.organisationId,
+            "fiscal_period.close",
+            PostingErrorCodes.REASON_TOO_LONG,
+            key.fiscalPeriodId,
+            tooLong,
+        )
     }
 
     private fun provisionPeriod(

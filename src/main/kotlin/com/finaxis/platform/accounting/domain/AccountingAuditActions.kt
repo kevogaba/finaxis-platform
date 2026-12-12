@@ -83,6 +83,12 @@ object AccountingAuditActions {
     /** A manual journal was approved, which posts it. */
     const val JOURNAL_APPROVE = "journal.approve"
 
+    /** A manual journal's maker submitting it; named only on a refused attempt's `DENIED` row. */
+    const val JOURNAL_SUBMIT = "journal.submit"
+
+    /** A manual journal's maker cancelling it; named only on a refused attempt's `DENIED` row. */
+    const val JOURNAL_CANCEL = "journal.cancel"
+
     /**
      * A checker refusing a manual journal. Audited beside approval because the same CRITICAL
      * permission exercises both, and an adjustment that was refused is as much a control event as
@@ -201,7 +207,9 @@ object AccountingAuditActions {
             FISCAL_PERIOD_CLOSE_REQUEST_WITHDRAW,
             JOURNAL_CREATE_MANUAL,
             JOURNAL_AMEND_MANUAL,
+            JOURNAL_SUBMIT,
             JOURNAL_APPROVE,
+            JOURNAL_CANCEL,
             JOURNAL_REJECT,
             JOURNAL_REVERSE,
             JOURNAL_REVERSE_REPLAYED,
