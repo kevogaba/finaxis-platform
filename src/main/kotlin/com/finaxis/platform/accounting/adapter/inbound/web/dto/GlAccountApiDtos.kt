@@ -157,7 +157,8 @@ data class UpdateGlAccountRequest(
 /**
  * Request payload of a lifecycle act. The reason is optional on the wire because the service owns
  * which acts require one, records a missing one as a `DENIED` audit row (#389) and bounds its
- * length, so the body carries no constraint that would answer first or differently.
+ * length (required or not: any reason over `AccountingControls.MAX_REASON_LENGTH` is refused
+ * `DENIED` too), so the body carries no constraint that would answer first or differently.
  */
 data class GlAccountTransitionRequest(
     @field:Schema(example = "Branch closed")

@@ -1,12 +1,14 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.CreateGlAccountCommand
 import com.finaxis.platform.accounting.application.GlAccountLifecycleService
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
 import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleCommand
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleVersionCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
@@ -29,6 +31,7 @@ import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.foundation.ViewCoupledGrants
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
@@ -433,6 +436,31 @@ class GlAccountLifecycleIntegrationTests(
             AccountingAuditActions.GL_ACCOUNT_REJECT,
             "accounting.gl_account_reason_required",
             account.id,
+        )
+    }
+
+    @Test
+    fun `an optional submit reason over 500 characters is refused DENIED and changes nothing`() {
+        val organisationId = organisation("submit-too-long")
+        val account = draft(organisationId, "1011")
+        val tooLong = "r".repeat(AccountingControls.MAX_REASON_LENGTH + 1)
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                withRequestContext {
+                    lifecycle.submit(command(organisationId, account.id, MAKER, tooLong))
+                }
+            }
+
+        assertEquals(PostingErrorCodes.REASON_TOO_LONG, refused.code)
+        assertEquals(GlAccountStatus.DRAFT, accounts.findById(organisationId, account.id)?.status)
+        AccountingReasonRefusals.assertOneDeniedRow(
+            dsl,
+            organisationId,
+            AccountingAuditActions.GL_ACCOUNT_SUBMIT,
+            PostingErrorCodes.REASON_TOO_LONG,
+            account.id,
+            tooLong,
         )
     }
 

@@ -199,6 +199,7 @@ class FiscalPeriodCloseRequestIntegrationTests(
             REASON_TOO_LONG,
             blank.refusalOf { blank.request(MAKER, reason = "x".repeat(MAX_REASON + 1)) },
         )
+        assertEquals(1, blank.denied("fiscal_period.close_request", REASON_TOO_LONG))
         assertEquals(0, blank.requestCount())
     }
 

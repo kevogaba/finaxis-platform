@@ -244,6 +244,9 @@ object PostingErrorCodes {
     /** The actor who posted a journal cannot be the one who reverses it. */
     const val JOURNAL_SELF_REVERSAL = "accounting.journal_self_reversal"
 
+    /** A reason is longer than `AccountingControls.MAX_REASON_LENGTH`, the shared bound. */
+    const val REASON_TOO_LONG = "accounting.reason_too_long"
+
     /** Reversing a journal requires a reason, and the reason cannot be blank. */
     const val REVERSAL_REASON_REQUIRED = "accounting.reversal_reason_required"
 
@@ -604,8 +607,8 @@ object PostingErrorCodes {
     const val DRAFT_CANCEL_REASON_REQUIRED = "accounting.draft_cancel_reason_required"
 
     /**
-     * A stranded draft's cancellation reason is longer than 500 characters, the bound the reversal
-     * and rebuild reasons share (#390).
+     * A stranded draft's cancellation reason is longer than
+     * `AccountingControls.MAX_REASON_LENGTH` (#390).
      */
     const val DRAFT_CANCEL_REASON_TOO_LONG = "accounting.draft_cancel_reason_too_long"
 }

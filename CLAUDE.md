@@ -585,8 +585,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   .rebuild` (actor, account, branch scope, `from_date`, the reason, 1-500 characters and not blank,
   series rebuilt, the stamped business date), written in the rebuild's transaction and read by
   `DailyBalanceRebuildHistoryService.list` under `reconciliation.view`; a reason over 500
-  characters is refused (`accounting.daily_balance_rebuild_reason_too_long`, unaudited), and so,
-  before the build lock, is an account or branch the tenant does not have
+  characters is refused (`accounting.daily_balance_rebuild_reason_too_long`, audited `DENIED`
+  like a missing one), and so, before the build lock and unaudited, is an account or branch the
+  tenant does not have
   (`accounting.gl_account_not_found`, `accounting.branch_not_in_organisation`; another tenant's id
   reads as unknown), which would otherwise fail the evidence row's foreign keys.
   `manual_journal_revision` holds each draft version an amendment **replaced** (revision number,
@@ -900,8 +901,12 @@ Do not invent accounting tables or columns outside those documents.
   deactivation, manual-journal create and amend (a blank title or narrative) and reject,
   posting-rule version reject, cancel and retire, reversal, reconciliation resolve, the
   daily-balance rebuild and a stranded draft's cancellation; `PostingPeriodResolver`'s
-  prior-period refusal goes through the same `AccountingControls`. A new reason check uses
-  `requireReason` too. See `docs/security/accounting-authorization.md` ("Separation of duties").
+  prior-period refusal goes through the same `AccountingControls`. A reason over 500 code points
+  (required or optional, `boundReason`) is refused and recorded `DENIED` there too
+  (`accounting.reason_too_long`, or the act's own
+  `..._reason_too_long` code); a title or narrative is `requireText`, uncapped. A new reason check
+  uses `requireReason` too. See `docs/security/accounting-authorization.md` ("Separation of
+  duties").
 - Maker-checker: a platform-context actor holding the permission in the platform organisation may
   be the audited checker of a pending membership only while the tenant has no ACTIVE member beyond
   its bootstrap administrator, and of a pending branch only while it has no ACTIVE branch beyond

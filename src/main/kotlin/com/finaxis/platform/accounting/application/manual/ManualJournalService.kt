@@ -253,6 +253,10 @@ class ManualJournalService(
             command.context.organisationId,
             AccountingPermissions.JOURNAL_SUBMIT,
         )
+        controls.boundReason(
+            attempt(command.context, AccountingAuditActions.JOURNAL_SUBMIT, command.journalId),
+            command.reason,
+        )
         return move(
             command,
             ManualJournalTransition.SUBMIT,
@@ -308,6 +312,7 @@ class ManualJournalService(
         val attempt =
             attempt(command.context, AccountingAuditActions.JOURNAL_APPROVE, command.journalId)
         controls.requireAccountableActor(attempt)
+        controls.boundReason(attempt, command.reason)
         lateinit var receipt: PostingReceipt
         val posted =
             move(
@@ -367,6 +372,10 @@ class ManualJournalService(
             command.context.actorId,
             command.context.organisationId,
             AccountingPermissions.JOURNAL_CREATE_MANUAL,
+        )
+        controls.boundReason(
+            attempt(command.context, AccountingAuditActions.JOURNAL_CANCEL, command.journalId),
+            command.reason,
         )
         return move(
             command,
@@ -718,8 +727,8 @@ class ManualJournalService(
         attempt: ControlAttempt,
         content: ManualJournalDraftContent,
     ) {
-        controls.requireReason(attempt, content.title, ManualJournalPolicy::notNarrated)
-        controls.requireReason(attempt, content.narrative, ManualJournalPolicy::notNarrated)
+        controls.requireText(attempt, content.title, ManualJournalPolicy::notNarrated)
+        controls.requireText(attempt, content.narrative, ManualJournalPolicy::notNarrated)
     }
 
     /**

@@ -342,6 +342,15 @@ class StrandedDraftCancellationIntegrationTests(
                 }
             }
         assertEquals(PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG, tooLong.code)
+        assertEquals(
+            1,
+            denied(
+                tenant.organisationId,
+                stranded.id,
+                GL_CANCEL,
+                PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG,
+            ),
+        )
 
         // The system actor: no ambient request, so the command's identity stands, as for a job.
         val sentinel =

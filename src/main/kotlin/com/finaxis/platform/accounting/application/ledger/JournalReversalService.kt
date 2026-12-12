@@ -195,25 +195,27 @@ class JournalReversalService(
      * A reason is mandatory, and bounded by what the ledger can store.
      *
      * The reason becomes `posting_request.narrative` and `journal_entry.narrative`, both capped at
-     * [MAX_REASON_LENGTH] characters by `V7`. Checking it here means an over-long reason is a named
-     * application failure rather than a constraint violation surfacing as a data-access exception.
+     * [AccountingControls.MAX_REASON_LENGTH] characters by `V7`. Checking it here means an
+     * over-long reason is a named, audited application failure rather than a constraint violation
+     * surfacing as a data-access exception.
      */
     private fun requireReason(
         command: ReversePostingCommand,
         attempt: ControlAttempt,
     ) {
-        controls.requireReason(attempt, command.reason) {
-            InvalidOperationException(
-                code = PostingErrorCodes.REVERSAL_REASON_REQUIRED,
-                safeDetail = "A reversal requires a reason.",
-            )
-        }
-        if (command.reason.length > MAX_REASON_LENGTH) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REVERSAL_REASON_TOO_LONG,
-                safeDetail = "A reversal reason is at most $MAX_REASON_LENGTH characters.",
-            )
-        }
+        controls.requireReason(
+            attempt,
+            command.reason,
+            failure = {
+                InvalidOperationException(
+                    code = PostingErrorCodes.REVERSAL_REASON_REQUIRED,
+                    safeDetail = "A reversal requires a reason.",
+                )
+            },
+            tooLong = {
+                AccountingControls.reasonTooLong(PostingErrorCodes.REVERSAL_REASON_TOO_LONG)
+            },
+        )
     }
 
     /**
@@ -459,9 +461,6 @@ class JournalReversalService(
     }
 
     private companion object {
-        /** `chk_posting_request_narrative` and `chk_journal_entry_narrative`, both from `V7`. */
-        const val MAX_REASON_LENGTH = 500
-
         const val RESOURCE_TYPE_JOURNAL_ENTRY = "JOURNAL_ENTRY"
         const val REVERSAL_EVENT = "JOURNAL_REVERSAL"
         const val REVERSAL_SOURCE_MODULE = AccountingSourceReference.ACCOUNTING_MODULE
