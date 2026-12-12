@@ -2952,7 +2952,7 @@ submitted journal to `DRAFT` and approval posts exactly one journal through the 
 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
-| GET | `/` | Newest first (`status`, `cursor`, `size`) | `journal.view` |
+| GET | `/` | Newest first (`status`, `from`, `to`, `cursor`, `size`) | `journal.view` |
 | GET | `/{id}` | One journal with its lines | `journal.view` |
 | GET | `/{id}/revisions` | Versions an amendment replaced (`page`, `size`) | `journal.view` |
 | POST | `/` | Create a `DRAFT` (201, `Location`) | `journal.create_manual` |
@@ -2966,11 +2966,13 @@ submitted journal to `DRAFT` and approval posts exactly one journal through the 
 The list is a **keyset** page, `{items, next_cursor, page_size}`: newest first by the
 time-ordered id, the cursor is the last id of the page (not sealed: an id carries nothing a
 caller may not see and every query is tenant-filtered), `next_cursor` is null on a short page,
-and a malformed `cursor`, an unknown `status` or a `size` outside `1..100` is
-`400 invalid_parameter`. `revisions` is an offset page (`page`, `size`), a size outside
-`1..100` or a negative page is `400 invalid_parameter` too (the platform's page interceptor answers
-before the service's own `422` can). There is no date filter yet
-(ADR 0051 section 6). Reads are tenant-wide `journal.view`.
+and a malformed `cursor`, an unknown `status`, a `from` or `to` that is not `dd-MM-yyyy` or a
+`size` outside `1..100` is `400 invalid_parameter`. `from` and `to` (#438) bound the draft's
+`posting_date`, both ends inclusive and either alone; **a draft with no `posting_date` is
+excluded whenever either is given** and included when neither is; `to` before `from` is
+`422 accounting.report_range_invalid`. `revisions` is an offset page (`page`, `size`), a size
+outside `1..100` or a negative page is `400 invalid_parameter` too (the platform's page
+interceptor answers before the service's own `422` can). Reads are tenant-wide `journal.view`.
 
 Create takes `title` (at most 200 characters), `narrative` (at most 500), optional
 `external_reference`, `branch_id`, `transaction_date`, `value_date` and `posting_date`

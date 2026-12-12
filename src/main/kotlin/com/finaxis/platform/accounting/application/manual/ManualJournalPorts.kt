@@ -132,13 +132,17 @@ interface ManualJournalListing {
      * One keyset page of the tenant's manual journals, newest first: those whose id sorts below
      * [beforeId] (the first page when null), optionally only those in [status]. The id is the
      * time-ordered `uuidv7` primary key, unique within the tenant
-     * (`uq_manual_journal_organisation_id`). Bounded by [limit].
+     * (`uq_manual_journal_organisation_id`). When [fromDate] and/or [toDate] is given, only
+     * journals whose `posting_date` lies within it (inclusive) are returned, so a draft with no
+     * posting date is excluded. Bounded by [limit].
      */
     fun list(
         organisationId: UUID,
         status: ManualJournalStatus?,
         beforeId: UUID?,
         limit: Int,
+        fromDate: LocalDate? = null,
+        toDate: LocalDate? = null,
     ): List<ManualJournal>
 }
 

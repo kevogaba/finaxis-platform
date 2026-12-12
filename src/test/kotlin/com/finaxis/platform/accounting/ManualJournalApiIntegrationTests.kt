@@ -50,6 +50,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
+import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -347,6 +348,76 @@ class ManualJournalApiIntegrationTests(
         assertTrue(pending.node("items").get(0).get("lines") == null, "summaries carry no lines")
         assertEquals(3, get(tenant, "$base?status=DRAFT").node("items").size())
         assertEquals(0, get(tenant, "$base?status=POSTED").node("items").size())
+    }
+
+    @Test
+    fun `the list filters by posting date, inclusively, excluding undated drafts, in its tenant`() {
+        val tenant = tenant("api-datefilter")
+        val other = tenant("api-datefilter-other")
+        val base = ApiPaths.ACCOUNTING_MANUAL_JOURNALS
+
+        // The create route takes no posting date, so a draft is dated by a direct update.
+        fun dated(
+            owner: ManualJournalFixture.Tenant,
+            date: LocalDate?,
+            amount: String,
+        ): String {
+            val id = fx.create(owner, owner.maker, amount).id
+            if (date != null) {
+                dsl
+                    .update(MANUAL_JOURNAL)
+                    .set(MANUAL_JOURNAL.POSTING_DATE, date)
+                    .where(MANUAL_JOURNAL.ID.eq(id))
+                    .execute()
+            }
+            return id.toString()
+        }
+        val early = dated(tenant, LocalDate.of(2027, 1, 10), "1.00")
+        val mid = dated(tenant, LocalDate.of(2027, 1, 20), "2.00")
+        val late = dated(tenant, LocalDate.of(2027, 2, 10), "3.00")
+        val undated = dated(tenant, null, "4.00")
+        dated(other, LocalDate.of(2027, 1, 20), "5.00")
+        fx.submit(tenant, tenant.maker, UUID.fromString(late))
+
+        fun ids(query: String) =
+            get(tenant, "$base?$query")
+                .node("items")
+                .values()
+                .map { it.text("id") }
+                .toSet()
+
+        assertEquals(setOf(early, mid, late, undated), ids("size=50"))
+        assertEquals(setOf(mid), ids("from=15-01-2027&to=31-01-2027"))
+        assertEquals(setOf(early, mid), ids("from=10-01-2027&to=20-01-2027"), "inclusive")
+        assertEquals(setOf(mid, late), ids("from=20-01-2027"))
+        assertEquals(setOf(early, mid), ids("to=20-01-2027"))
+        assertEquals(setOf(mid), ids("from=20-01-2027&to=20-01-2027"))
+        assertEquals(emptySet(), ids("from=01-03-2027"))
+        assertEquals(setOf(mid), ids("from=15-01-2027&status=DRAFT"), "late is pending")
+        assertEquals(setOf(late), ids("from=15-01-2027&status=PENDING_APPROVAL"))
+        assertEquals(setOf(early, mid), ids("from=01-01-2027&status=DRAFT"))
+        assertEquals(
+            setOf(mid),
+            ids("from=01-01-2027&to=31-01-2027&size=1"),
+            "newest first, bounded",
+        )
+        val first = get(tenant, "$base?from=01-01-2027&size=2")
+        assertEquals(listOf(late, mid), first.node("items").values().map { it.text("id") })
+        val second =
+            get(tenant, "$base?from=01-01-2027&size=2&cursor=${first.optText("next_cursor")}")
+        assertEquals(listOf(early), second.node("items").values().map { it.text("id") })
+        assertEquals(null, second.optText("next_cursor"), "a short page ends the walk")
+
+        getRaw(tenant, tenant.maker, "$base?from=31-01-2027&to=01-01-2027").andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.code") { value("accounting.report_range_invalid") }
+        }
+        listOf("from=2027-01-15", "to=15%2F01%2F2027", "from=32-01-2027", "to=").forEach { query ->
+            getRaw(tenant, tenant.maker, "$base?$query").andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("invalid_parameter") }
+            }
+        }
     }
 
     @Test

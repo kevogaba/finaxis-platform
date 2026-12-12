@@ -1,19 +1,23 @@
 package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.common.application.GatedRead
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDate
 import java.util.UUID
 
 /**
  * The manual-journal list an operator reads (#52, ADR 0051): the tenant's drafts and posted
- * manual journals, newest first, optionally of one status.
+ * manual journals, newest first, optionally of one status and/or within a posting-date range
+ * (#438).
  *
  * The read is permission-gated (`journal.view`, tenant-wide, asked before any port; ADR 0051 D9
  * names branch-aware reads for posted journals and reports only, so a draft's visibility is the
@@ -25,8 +29,11 @@ import java.util.UUID
  * statement is tenant-filtered, so a foreign id merely positions the walk among the caller's own
  * rows). The unfiltered statement is a range scan of `uq_manual_journal_organisation_id`; the
  * status filter rides `idx_manual_journal_organisation_status` (organisation and status, without
- * the id) and sorts what it finds, which a tenant's manual journals keep small, so no migration
- * is needed. A page size outside the bounds is a 400 `invalid_parameter`, never a 500.
+ * the id) and sorts what it finds, which a tenant's manual journals keep small, and a
+ * posting-date range may ride `idx_manual_journal_organisation_posting_date` (V49, partial on a
+ * dated draft, so an undated one is outside any range; `AccountingQueryPlanTests` proves the
+ * planner picks it for a selective range, while a wide one is read from the id index). A page
+ * size outside the bounds is a 400 `invalid_parameter`, never a 500.
  */
 @Service
 class ManualJournalQueryService(
@@ -50,7 +57,16 @@ class ManualJournalQueryService(
                 safeDetail = "The page size must be between 1 and ${pagination.maxPageSize}.",
             )
         }
-        val items = journals.list(query.organisationId, query.status, query.beforeId, size)
+        val from = query.fromDate
+        val to = query.toDate
+        if (from != null && to != null && to.isBefore(from)) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.REPORT_RANGE_INVALID,
+                safeDetail = "The posting date range must end on or after it starts.",
+            )
+        }
+        val items =
+            journals.list(query.organisationId, query.status, query.beforeId, size, from, to)
         return ManualJournalPage(
             items = items,
             nextId = if (items.size < size) null else items.last().id,
@@ -61,8 +77,9 @@ class ManualJournalQueryService(
 
 /**
  * A request for one keyset page of manual journals, newest first: those created before
- * [beforeId] (the first page when null), optionally only those in [status]. [pageSize] null takes
- * the default.
+ * [beforeId] (the first page when null), optionally only those in [status] and/or
+ * whose `posting_date` lies within [fromDate]..[toDate] (inclusive, either bound alone; a draft
+ * with no posting date is excluded once either is given). [pageSize] null takes the default.
  */
 data class ListManualJournalsQuery(
     val organisationId: UUID,
@@ -70,6 +87,8 @@ data class ListManualJournalsQuery(
     val status: ManualJournalStatus? = null,
     val beforeId: UUID? = null,
     val pageSize: Int? = null,
+    val fromDate: LocalDate? = null,
+    val toDate: LocalDate? = null,
 )
 
 /** One bounded keyset page; [nextId] is null on the last page. */

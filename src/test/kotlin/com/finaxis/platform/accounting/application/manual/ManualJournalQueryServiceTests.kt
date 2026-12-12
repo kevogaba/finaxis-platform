@@ -1,9 +1,11 @@
 package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.id.uuidV7
@@ -15,6 +17,7 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -67,6 +70,46 @@ class ManualJournalQueryServiceTests {
             service.list(ListManualJournalsQuery(organisationId, actorId, null, before, 2))
 
         assertEquals(items.last().id, page.nextId)
+    }
+
+    @Test
+    fun `a posting date range is passed to the listing, either bound alone`() {
+        val journal = journal()
+        val from = LocalDate.of(2027, 1, 1)
+        val to = LocalDate.of(2027, 1, 31)
+        doReturn(listOf(journal)).whenever(listing).list(organisationId, null, null, 25, from, to)
+        doReturn(emptyList<ManualJournal>())
+            .whenever(listing)
+            .list(organisationId, null, null, 25, from, null)
+
+        val both =
+            service.list(
+                ListManualJournalsQuery(organisationId, actorId, null, null, null, from, to),
+            )
+        val fromOnly =
+            service.list(
+                ListManualJournalsQuery(organisationId, actorId, fromDate = from),
+            )
+
+        assertEquals(listOf(journal), both.items)
+        assertEquals(emptyList(), fromOnly.items)
+    }
+
+    @Test
+    fun `a range that ends before it starts is a named refusal and nothing is read`() {
+        val failure =
+            assertFailsWith<InvalidOperationException> {
+                service.list(
+                    ListManualJournalsQuery(
+                        organisationId,
+                        actorId,
+                        fromDate = LocalDate.of(2027, 2, 1),
+                        toDate = LocalDate.of(2027, 1, 31),
+                    ),
+                )
+            }
+        assertEquals(PostingErrorCodes.REPORT_RANGE_INVALID, failure.code)
+        verifyNoInteractions(listing)
     }
 
     @Test

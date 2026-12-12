@@ -4,8 +4,7 @@
 
 Accepted as the design for #52, under epic #55. This ADR records decisions only: no route,
 migration or code lands with it. The implementation is the nine-PR stack in "Owner decisions",
-starting with PR 0, which is this document. Q2, Q6 and Q7 are defaults that apply unless the
-owner says otherwise.
+starting with PR 0, which is this document. The owner confirmed Q2, Q6 and Q7 when #52 closed.
 
 Date: 2026-12-12
 
@@ -44,7 +43,7 @@ Several constraints shape every route, and the build already enforces most of th
 - Journals, manual journals, posting rules and control accounts have no list or search service.
   Existing indexes already cover the new lists (`idx_journal_entry_posting_date`,
   `idx_manual_journal_organisation_status`, `idx_posting_rule_event`,
-  `uq_gl_account_control_kind`), so the surface needs no migration.
+  `uq_gl_account_control_kind`), so the surface needs no migration (until #438's V49).
 - No accounting service checked a branch when this ADR was written (since changed: the journal
   and report reads, decision 9). The tenant check counts only tenant-scope assignments,
   so `BRANCH_MANAGER`'s branch-scoped `accounting_report.view` was refused. That fails
@@ -141,10 +140,11 @@ Each item below records one decision from the design (its reference is in bracke
      `HistoryPage`: a period's close requests, a draft's revisions and an account's rebuild
      evidence. Each is bounded by the one aggregate it belongs to (`HistoryPage`'s KDoc), not by
      the tenant's volume, so `OFFSET` never has far to skip.
-   - **Deviation, manual-journal date filter:** the list filters by `status` only. The spec also
-     asked for a date range, but a draft's business dates (`posting_date` and the others) are
-     nullable and unindexed, and no migration is allowed in this change, so an honest
-     index-backed range is not possible. It is deferred until an index exists.
+   - **Deviation, manual-journal date filter:** the list originally filtered by `status` only,
+     because a draft's business dates are nullable and unindexed and no migration was allowed in
+     that change. It was delivered by #438 with `V49`'s partial index on `posting_date`: `from`
+     and `to` filter on `posting_date` (inclusive), and a draft with no posting date is excluded
+     when a range is given.
 
    - **Amendment, report API (PR 7):** the account ledger's `next_cursor` is the service's own
      sealed token (`LedgerPageCursors`, bound to the actor, account, branch and window), passed
