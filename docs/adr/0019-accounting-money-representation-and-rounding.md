@@ -6,6 +6,13 @@ Accepted
 
 Date: 2026-08-31
 
+Amended by [ADR 0050](0050-per-account-currency-and-declared-exchange-rates.md) (#122): a posting
+may now cross currencies. Every account holds one currency, a leg is in its account's currency, and
+a foreign leg declares its rate (functional units per one unit of its currency) and its functional
+amount, which the engine recomputes with this record's `HALF_EVEN` at the functional minor unit.
+The balance invariant below is unchanged: it was always on `functional_amount`. A rule's residual
+leg takes the remainder in both currencies, as this record's residual rule says.
+
 ## Context
 
 The accounting foundation (epic #55, issue #30) must fix how money is represented before any
@@ -97,6 +104,8 @@ onto an immutable table with 200M rows per year is a backfill of data nobody has
 rate at each posting instant is not recoverable after the fact. Three columns now, versus an
 unfixable gap later. No speculative tables and no speculative behaviour accompany them: there is no
 rate table, no revaluation engine, and no multi-currency reporting until a requirement asks for it.
+(ADR 0050 adds multi-currency posting with a caller-declared rate; the rate table, revaluation and
+multi-currency reporting remain out of scope.)
 
 Scale 6 with `HALF_EVEN` means a Finaxis amount is not bit-identical to a Fineract amount at the
 same nominal value if a migration ever compares them; the comparison must be at the currency's

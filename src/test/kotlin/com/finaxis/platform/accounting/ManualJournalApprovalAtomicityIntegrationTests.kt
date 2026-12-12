@@ -4,7 +4,9 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.manual.ManualJournalTransitionCommand
+import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
@@ -18,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
+import java.math.BigDecimal
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -78,6 +81,51 @@ class ManualJournalApprovalAtomicityIntegrationTests(
         }
     }
 
+    /**
+     * The same proof for a journal that moves value between currencies (#122, ADR 0050): a USD
+     * line converted at a declared rate against a KES line. Its effects are the same seven, the
+     * conversion being columns of the lines already probed, so it must roll back as a whole too.
+     */
+    @Test
+    fun `a two-currency approval whose commit fails leaves none of its seven effects`() {
+        proveRollback(
+            "manual-commit-failure-two-currency",
+            draft = { tenant ->
+                val usdCash = fx.manualAccount(tenant.organisationId, "1020", "ASSET", "USD")
+                fx
+                    .createLines(
+                        tenant,
+                        ManualJournalFixture.MAKER,
+                        listOf(
+                            ManualJournalLine(
+                                1,
+                                usdCash,
+                                PostingSide.DEBIT,
+                                BigDecimal("10.00"),
+                                "USD",
+                                null,
+                                functionalPerUnitRate = BigDecimal("129.5"),
+                                functionalAmount = BigDecimal("1295.00"),
+                            ),
+                            ManualJournalLine(
+                                2,
+                                tenant.cashAccountId,
+                                PostingSide.CREDIT,
+                                BigDecimal("1295.00"),
+                                "KES",
+                                null,
+                            ),
+                        ),
+                    ).id
+            },
+        ) { tenant ->
+            Injection(
+                table = "journal_entry",
+                whenSql = "NEW.organisation_id = '${tenant.organisationId}'",
+            )
+        }
+    }
+
     /** The table a deferred failure is planted on, and the rows of it that raise. */
     private class Injection(
         val table: String,
@@ -86,17 +134,20 @@ class ManualJournalApprovalAtomicityIntegrationTests(
 
     private fun proveRollback(
         label: String,
+        draft: (ManualJournalFixture.Tenant) -> UUID = { tenant ->
+            fx.create(tenant, ManualJournalFixture.MAKER, "75.00").id
+        },
         injection: (ManualJournalFixture.Tenant) -> Injection,
     ) {
         val tenant = fx.provisionTenant(label)
-        val draft = fx.create(tenant, ManualJournalFixture.MAKER, "75.00")
-        fx.submit(tenant, ManualJournalFixture.MAKER, draft.id)
+        val draftId = draft(tenant)
+        fx.submit(tenant, ManualJournalFixture.MAKER, draftId)
         val harness =
             FinancialTransactionAtomicityFixture(
                 dsl,
                 transactionManager,
                 listOf(
-                    FoundationAtomicityProbes.manualJournalStatus(draft.id),
+                    FoundationAtomicityProbes.manualJournalStatus(draftId),
                     FoundationAtomicityProbes.manualJournalTransitionLogRows(tenant.organisationId),
                     FoundationAtomicityProbes.postingRequestRows(tenant.organisationId),
                     FoundationAtomicityProbes.journalEntryRows(tenant.organisationId),
@@ -118,7 +169,7 @@ class ManualJournalApprovalAtomicityIntegrationTests(
                     owner = database.ownerDataSource,
                     table = planted.table,
                     whenSql = planted.whenSql,
-                ).use { runCatching { approve(tenant, draft.id) }.exceptionOrNull() }
+                ).use { runCatching { approve(tenant, draftId) }.exceptionOrNull() }
 
         // The failure is the planted one. Without this, a refusal anywhere earlier in the approval
         // would leave the probes unchanged for the wrong reason: the defect being replaced.
@@ -136,14 +187,14 @@ class ManualJournalApprovalAtomicityIntegrationTests(
         assertEquals(
             ManualJournalStatus.PENDING_APPROVAL,
             withRequestContext {
-                manual.get(tenant.organisationId, draft.id, ManualJournalFixture.MAKER)
+                manual.get(tenant.organisationId, draftId, ManualJournalFixture.MAKER)
             }.journal.status,
             "the draft is still awaiting its checker",
         )
 
         // The control: with the injection removed the same approval commits, and every probe moves.
         // Otherwise the rollback above could be an approval that never succeeds in this tenant.
-        approve(tenant, draft.id)
+        approve(tenant, draftId)
         val after = harness.snapshot()
         assertTrue(
             before.all { (probe, value) -> after.getValue(probe) > value },

@@ -1,6 +1,8 @@
 package com.finaxis.platform.accounting.application.ledger
 
+import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.MoneyPolicy
+import java.math.BigDecimal
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
@@ -42,6 +44,17 @@ import java.util.UUID
  * it are different requests even when the date named is today's: the caller asserted different
  * things.
  *
+ * A fact's [com.finaxis.platform.accounting.application.posting.FinancialFact.functionalPerUnitRate]
+ * is hashed **only when the fact declares one** (ADR 0050 decision 11), after the fact's other
+ * fields, behind its own marker byte ([RATE]), validated by [LegConversionPolicy.requireRate]
+ * and scaled to [LegConversionPolicy.RATE_SCALE] places so `129.5` and `129.50` hash alike. A fact
+ * with no rate adds nothing, so every request fingerprinted before rates existed keeps its digest
+ * and a replay across that upgrade is still a replay; a retry that declares a different rate is a
+ * different posting and conflicts. The marker keeps the encoding injective: every other field
+ * starts with [ABSENT] or [PRESENT], so a rate can never be read as the start of the next fact's
+ * code. ADR 0023 deliberately has no version marker, and this is the smallest change that keeps
+ * that true.
+ *
  * Every field is fed through [MessageDigest.updateField], which precedes each value with a marker
  * byte and, when present, a fixed-width byte-length before the value's own bytes. That makes the
  * encoding unambiguous for a fixed field schema without a human-readable separator the data could
@@ -53,6 +66,7 @@ object PostingFingerprint {
     private const val ALGORITHM = "SHA-256"
     private const val ABSENT: Byte = 0
     private const val PRESENT: Byte = 1
+    private const val RATE: Byte = 2
 
     /** Computes the lower-case hex SHA-256 that `chk_posting_request_fingerprint` expects. */
     fun of(
@@ -86,32 +100,61 @@ object PostingFingerprint {
         // collapse them first.
         request.financialFacts
             .map { fact ->
-                Triple(fact.code, MoneyPolicy.requireSettled(fact.amount), fact.positionReference)
+                HashedFact(
+                    code = fact.code,
+                    settled = MoneyPolicy.requireSettled(fact.amount),
+                    positionReference = fact.positionReference,
+                    rate = fact.functionalPerUnitRate?.let(LegConversionPolicy::requireRate),
+                )
             }.sortedWith(
                 compareBy(
-                    { it.first },
-                    { it.second.amount.toPlainString() },
+                    { it.code },
+                    { it.settled.amount.toPlainString() },
                     // The currency belongs in the key for the same reason the amount does: two
                     // facts of one code settle to the same plain string in different currencies
                     // (500.000000 KES and 500.000000 USD), and without this they tie, keep input
                     // order, and hash in that order.
-                    { it.second.currency },
+                    { it.settled.currency },
                     // The reference's key is prefixed rather than coalesced to "". Coalescing
                     // would give an absent reference and an empty one the same key, and
                     // `sortedWith` is stable, so the two would keep *input* order - while
                     // `updateField` tells them apart by its marker byte. The same facts in two
                     // orders would then hash differently, which is what sorting is here to
                     // prevent. The prefix is injective: null is "0" and nothing else can be.
-                    { fact -> fact.third?.let { "1$it" } ?: "0" },
+                    { fact -> fact.positionReference?.let { "1$it" } ?: "0" },
+                    // Last, and prefixed for the same reason: facts without a rate all tie here
+                    // and keep the order they sorted to before rates existed.
+                    { fact -> fact.rate?.let { "1${it.toPlainString()}" } ?: "0" },
                 ),
-            ).forEach { (code, settled, positionReference) ->
-                digest.updateField(code)
-                digest.updateField(settled.amount.toPlainString())
-                digest.updateField(settled.currency)
-                digest.updateField(positionReference)
+            ).forEach { fact ->
+                digest.updateField(fact.code)
+                digest.updateField(fact.settled.amount.toPlainString())
+                digest.updateField(fact.settled.currency)
+                digest.updateField(fact.positionReference)
+                fact.rate?.let { digest.updateRate(it) }
             }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
+
+    /**
+     * Feeds a declared rate into the digest behind the [RATE] marker, length-prefixed as any other
+     * field. Called only for a fact that declares a rate, so a rate-less fact's encoding is the
+     * one it always had.
+     */
+    private fun MessageDigest.updateRate(rate: BigDecimal) {
+        update(RATE)
+        val bytes = rate.toPlainString().toByteArray(Charsets.UTF_8)
+        update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+        update(bytes)
+    }
+
+    /** One fact as it is hashed: settled, its rate validated and scaled. */
+    private data class HashedFact(
+        val code: String,
+        val settled: MonetaryAmount,
+        val positionReference: String?,
+        val rate: BigDecimal?,
+    )
 
     /**
      * Feeds one field into the digest, unambiguously.

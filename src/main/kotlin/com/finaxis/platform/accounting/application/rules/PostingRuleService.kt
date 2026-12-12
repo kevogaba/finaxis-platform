@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.ledger.LegConversion
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.application.posting.FinancialFact
@@ -255,13 +256,10 @@ class PostingRuleService(
                     "Submitting a version needs the sample facts its legs are previewed against.",
             )
         }
-        val allocated = PostingRulePolicy.allocate(legs, factsByCode(command.previewFacts))
-        settlementProblem(
-            command.organisationId,
-            functionalCurrency(command.organisationId),
-            allocated,
-            PostingRuleDryRunMode.STRICT,
-        )
+        val currency = functionalCurrency(command.organisationId)
+        val allocated =
+            PostingRulePolicy.allocate(legs, factsByCode(command.previewFacts), currency)
+        settlementProblem(command.organisationId, currency, allocated, PostingRuleDryRunMode.STRICT)
     }
 
     /**
@@ -465,11 +463,11 @@ class PostingRuleService(
     ): PostingRuleDryRunProblem? {
         val accountOf = memoisedAccountLookup(organisationId)
         if (mode == PostingRuleDryRunMode.STRICT) {
-            PostingLegsPolicy.settle(legs, currency, accountOf)
+            PostingLegsPolicy.settle(legs, currency, LegConversion.ALLOCATED, accountOf)
             return null
         }
         return try {
-            PostingLegsPolicy.settle(legs, currency, accountOf)
+            PostingLegsPolicy.settle(legs, currency, LegConversion.ALLOCATED, accountOf)
             null
         } catch (ex: ApplicationException) {
             PostingRuleDryRunProblem(ex.code, ex.safeDetail)
@@ -566,13 +564,16 @@ class PostingRuleService(
             }
         val ruleLegs = rules.findLegs(command.organisationId, version.id)
         PostingRulePolicy.requireWellFormed(ruleLegs)
-        val legs = PostingRulePolicy.allocate(ruleLegs, factsByCode(command.facts))
         val currency = functionalCurrency(command.organisationId)
+        val legs = PostingRulePolicy.allocate(ruleLegs, factsByCode(command.facts), currency)
         return PostingRuleVersionPreview(
             version = version,
             rule = rule,
             functionalCurrency = currency,
-            selectorMatchesFunctionalCurrency = rule.selector.governsCurrency(currency),
+            selectorMatchesFactsCurrency =
+                rule.selector.governsCurrency(
+                    PostingLegsPolicy.factsCurrency(command.facts, currency),
+                ),
             legs = legs,
             problem = settlementProblem(command.organisationId, currency, legs, command.mode),
         )
@@ -1035,16 +1036,17 @@ data class PreviewPostingRuleVersionCommand(
  * defence against reading them as what is in force is that the status and the effective window
  * come back beside them.
  *
- * [selectorMatchesFunctionalCurrency] is what bypassing selection costs and this type repays.
- * Selection judges the rule's selector against the tenant's functional currency, so a rule pinned
- * to `USD` in a `KES` tenant is well formed, allocates perfectly and can never fire; [dryRun]
- * catches that only by accident, as `POSTING_RULE_NOT_FOUND` from finding no rule at all. Read it
- * precisely: **it judges the selector's currency dimension against [functionalCurrency] and
- * nothing else.** It is not a reachability verdict. It stays true for a rule
- * [PostingRulePolicy.select] would refuse as `accounting.posting_rule_ambiguous`, for a rule whose
- * event code no product module emits, and for a version whose window covers no date a posting
- * could carry. False means the version can certainly never be selected; true means only that this
- * one way of never being selected does not apply.
+ * [selectorMatchesFactsCurrency] is what bypassing selection costs and this type repays.
+ * Selection judges the rule's selector against the currency the facts share, or [functionalCurrency]
+ * when they are mixed (ADR 0050 decision 7), so a rule pinned to `USD` previewed against `KES`
+ * facts is well formed, allocates perfectly and would not fire for them; [dryRun] catches that only
+ * by accident, as `POSTING_RULE_NOT_FOUND` from finding no rule at all. Read it precisely: **it
+ * judges the selector's currency dimension against the previewed facts' currency and nothing
+ * else.** It is not a reachability verdict. It stays true for a rule [PostingRulePolicy.select]
+ * would refuse as `accounting.posting_rule_ambiguous`, for a rule whose event code no product
+ * module emits, and for a version whose window covers no date a posting could carry. False means
+ * the version can never be selected for facts in that currency; true means only that this one way
+ * of never being selected does not apply.
  *
  * [rule] comes back whole rather than as its selector alone, for the same reason [version] does:
  * the row is read anyway, and a caller naming the version it previewed - "rule `SAVINGS-DEPOSIT`,
@@ -1060,7 +1062,7 @@ data class PostingRuleVersionPreview(
     val version: PostingRuleVersion,
     val rule: PostingRule,
     val functionalCurrency: String,
-    val selectorMatchesFunctionalCurrency: Boolean,
+    val selectorMatchesFactsCurrency: Boolean,
     val legs: List<PostingLeg>,
     val problem: PostingRuleDryRunProblem? = null,
 )

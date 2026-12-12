@@ -150,12 +150,14 @@ class PostingEngineTests : PostingEngineTestFixture() {
 
     @Test
     fun `a leg in another currency is refused rather than converted at a rate of one`() {
+        // Both accounts hold KES (ADR 0050 decision 2), so a USD leg on them is in the wrong
+        // currency whatever its rate; the engine refuses it before it converts anything.
         val failure =
             assertFailsWith<InvalidOperationException> {
                 engine.post(request(), explicit(legs(currency = "USD")))
             }
 
-        assertEquals(PostingErrorCodes.CURRENCY_NOT_SUPPORTED, failure.code)
+        assertEquals(PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY, failure.code)
         assertNothingWritten()
     }
 

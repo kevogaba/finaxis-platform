@@ -217,6 +217,10 @@ class JooqJournalStore(
      * Each dimension is counted with `IS DISTINCT FROM`, which is NULL-safe in both directions:
      * `branch_id` is nullable, so a plain `<>` would let a NULL line pass against a non-NULL
      * header and vice versa - exactly the mismatch worth catching.
+     *
+     * The transaction currency is the exception (ADR 0050 decision 7): a header in the functional
+     * currency admits lines in any mix, so only a header in a foreign currency counts the lines
+     * outside it.
      */
     override fun sumLines(
         organisationId: UUID,
@@ -234,7 +238,12 @@ class JooqJournalStore(
         val divergentBranch = countDiverging(JOURNAL_LINE.BRANCH_ID, header.branchId)
         val divergentPeriod = countDiverging(JOURNAL_LINE.FISCAL_PERIOD_ID, header.fiscalPeriodId)
         val divergentDate = countDiverging(JOURNAL_LINE.POSTING_DATE, header.postingDate)
-        val divergentCurrency = countDiverging(JOURNAL_LINE.CURRENCY_CODE, header.currencyCode)
+        val divergentCurrency =
+            if (header.currencyCode == header.functionalCurrencyCode) {
+                DSL.count().filterWhere(DSL.falseCondition())
+            } else {
+                countDiverging(JOURNAL_LINE.CURRENCY_CODE, header.currencyCode)
+            }
         val divergentFunctional =
             countDiverging(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE, header.functionalCurrencyCode)
         val row =
@@ -445,6 +454,7 @@ class JooqJournalStore(
                 JOURNAL_LINE.NARRATIVE,
                 JOURNAL_LINE.SUBLEDGER_REFERENCE,
                 JOURNAL_LINE.SOURCE_MODULE,
+                JOURNAL_LINE.EXCHANGE_RATE,
             ).from(JOURNAL_LINE)
             .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_LINE.JOURNAL_ENTRY_ID.`in`(journalEntryIds))
@@ -461,6 +471,7 @@ class JooqJournalStore(
                     narrative = row.value8(),
                     subledgerReference = row.value9(),
                     sourceModule = row.value10()!!,
+                    exchangeRate = row.value11()!!,
                 )
             }
     }

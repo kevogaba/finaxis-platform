@@ -123,8 +123,14 @@ class JooqJournalIntegrityStore(
                             line.FISCAL_PERIOD_ID
                                 .ne(entry.FISCAL_PERIOD_ID)
                                 .or(line.POSTING_DATE.ne(entry.POSTING_DATE))
-                                .or(line.CURRENCY_CODE.ne(entry.CURRENCY_CODE))
+                                // A header in the functional currency admits any mix; a
+                                // header in another one requires every line in it (ADR 0050
+                                // decision 7).
                                 .or(
+                                    entry.CURRENCY_CODE
+                                        .ne(entry.FUNCTIONAL_CURRENCY_CODE)
+                                        .and(line.CURRENCY_CODE.ne(entry.CURRENCY_CODE)),
+                                ).or(
                                     line.FUNCTIONAL_CURRENCY_CODE.ne(
                                         entry.FUNCTIONAL_CURRENCY_CODE,
                                     ),

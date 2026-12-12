@@ -973,14 +973,18 @@ and the refusal names how many series are open and never an amount.
 
 A series is what `gl_account_daily_balance` is keyed by: the account, a branch (null is head office)
 and the **functional** currency, which `V14` says is never the transaction currency. A tenant has
-one functional currency, frozen once it posts, and the engine refuses a line outside it (#122 is
-deferred), so today an account has one series per branch. A second functional currency in the same
+one functional currency, frozen once it posts, and the engine stamps it on every line it writes,
+whatever the line's transaction currency (#122), so an account has one series per branch. A second
+functional currency in the same
 branch would be its own series only in the unprojected delta, which groups by the line's functional
 currency code (`journal_line.functional_currency_code`); the projection stamps the tenant's single
 functional currency on every row it writes, so it never holds one. What no bounded read can see is
 an offset *within* one functional series between lines of different transaction currencies: the
-projection does not carry that dimension and the engine cannot post such lines, so it is outside
-this rule until #122 gives the projection one.
+projection does not carry that dimension. Since #122 an account holds one transaction currency, so
+the only such offset is on an account outside the functional currency, between its functional and
+its own-currency balance; deactivation reads the latter from `journal_line` for such an account
+(`TransactionCurrencyPositionQuery`, ADR 0050 decision 10) and refuses while it is non-zero in any
+branch.
 
 It is read like a reconciliation's balance, bounded and tenant-scoped, but per series: the projected
 series are enumerated (`seriesOf`), each takes its latest trusted checkpoint, and the journal lines
@@ -1397,7 +1401,7 @@ change a journal's balance and its line count without any protected row being to
 | `chk_journal_line_amount` | `CHECK (amount > 0)` | No zero or negative line (`INV-3`) |
 | `chk_journal_line_functional_amount` | `CHECK (functional_amount > 0)` | The invariant column cannot be zeroed by a conversion defect |
 | `chk_journal_line_exchange_rate` | `CHECK (exchange_rate > 0)` | A rate is a positive ratio (`INV-1`) |
-| `chk_journal_line_same_currency_identity` | `CHECK (currency_code <> functional_currency_code OR (amount = functional_amount AND exchange_rate = 1))` | `V40`: a line in the functional currency converts to itself at par. Without it a same-currency line could carry a rate of 7 and a functional amount of 777 for an amount of 100, and the balance, which is over `functional_amount`, would be right in the wrong amounts. **Relaxed deliberately by #122** for the lines that are not in the functional currency; it says nothing about them |
+| `chk_journal_line_same_currency_identity` | `CHECK (currency_code <> functional_currency_code OR (amount = functional_amount AND exchange_rate = 1))` | `V40`: a line in the functional currency converts to itself at par. Without it a same-currency line could carry a rate of 7 and a functional amount of 777 for an amount of 100, and the balance, which is over `functional_amount`, would be right in the wrong amounts. **Relaxed deliberately by #122** for the lines that are not in the functional currency; it says nothing about them, and the engine checks their conversion instead (ADR 0050 decision 4) |
 | `chk_journal_line_currency` | `CHECK (currency_code ~ '^[A-Z]{3}$')` | The foundation currency regex |
 | `chk_journal_line_functional_currency` | `CHECK (functional_currency_code ~ '^[A-Z]{3}$')` | The foundation currency regex |
 | `chk_journal_line_source_module` | `CHECK (source_module ~ '^[a-z][a-z0-9_]{0,63}$')` | Mirrors the request |
@@ -1846,8 +1850,8 @@ the proof reports.
 | A posting's date lies inside the window of the rule version it cites, and that version is approved | Not enforced (a window is closed by an `UPDATE` of the version, not of the posting). `PostingRuleService` refuses the approvals that would break it (#365) | The posting-rule window proof | The approval guards (a successor strictly after the business date); nothing at the database level |
 | A journal agrees with its `posting_request` (status, dates, functional currency) | Not enforced; a journal can sit on a request that is still `PENDING` | Nothing | An engine rule |
 | The account is `ACTIVE`, `POSTABLE` and not a control account | Not enforced (status is a property of the account *at posting time*) | Nothing | `GlAccountPostingPolicy` |
-| A line in another currency converts at `amount × rate` | Not enforced; `V40`'s check covers only lines in the functional currency | Nothing | #122 (the engine's half, after `V48`) |
-| A line's transaction currency is its header's | **No longer a rule since `V48`**, deliberately: one journal may hold several currencies (#122). A line is held to its account's currency instead (`fk_journal_line_account_currency`) | The header-versus-lines proof still compares them, until #122's engine change restates the header's `currency_code` | `V48` (ADR 0050) |
+| A line in another currency converts at `amount × rate` | Not enforced; `V40`'s check covers only lines in the functional currency. Closed by the engine (#122, ADR 0050 decision 4): a caller's declaration is recomputed, rounded `HALF_EVEN` at the functional minor unit, and a rule's allocation converts each share and gives the residual leg the remainder | Nothing in the database | The posting engine (#122); a rate table and a tolerance are deferred |
+| A line's transaction currency is its header's | **No longer a rule since `V48`**, deliberately: one journal may hold several currencies (#122). A line is held to its account's currency instead (`fk_journal_line_account_currency`). The header's `currency_code` is the currency every line shares, or the functional currency when they are mixed (ADR 0050 decision 7) | The engine's verification read and the header-versus-lines proof: under a header in a foreign currency, a line in any other currency is reported (`divergent_lines`); a functional-currency header admits any mix | The posting engine (#122) |
 | Amounts are at the currency's minor unit | Not enforced; `NUMERIC(23, 6)` accepts `0.004` KES | Nothing | `MoneyPolicy` |
 
 ### Journal integrity proofs
@@ -2307,8 +2311,8 @@ the audit trail reaches it through the row's `entity_id`, the draft, which `jour
 | `line_number` | `INTEGER` | no | Stable ordinal, `1`-based; becomes the journal line order |
 | `gl_account_id` | `UUID` | no | The account; must have opted into manual posting and must not be a control account (application-enforced) |
 | `direction` | `TEXT` | no | `DEBIT` or `CREDIT` |
-| `amount` | `NUMERIC(23, 6)` | no | Positive; the functional currency only, as every posting |
-| `currency_code` | `CHAR(3)` | no | The tenant's functional currency |
+| `amount` | `NUMERIC(23, 6)` | no | Positive, in `currency_code` |
+| `currency_code` | `CHAR(3)` | no | The line's account's currency (#122: refused by name otherwise); `V48` adds the conversion pair, see "Per-account currency and declared rates" |
 | `narrative` | `TEXT` | yes | Line description, at most 500 characters |
 
 | Constraint | Kind | Purpose |
@@ -2865,9 +2869,10 @@ Every money-bearing row carries five columns, always populated:
 | `functional_amount` | `NUMERIC(23, 6)` | The amount in the functional currency, always positive |
 | `exchange_rate` | `NUMERIC(20, 10)` | Transaction to functional, `> 0` |
 
-In a single-currency tenant the two currencies are equal, the two amounts are equal and the rate is
-`1`. **The double-entry balance invariant is enforced on `functional_amount` only** — transaction
-currency amounts never have to balance across currencies.
+On a line in the functional currency the two currencies are equal, the two amounts are equal and
+the rate is `1`; on a line in another currency the rate is functional units per one unit of it, as
+its caller declared (#122, ADR 0050). **The double-entry balance invariant is enforced on
+`functional_amount` only** — transaction currency amounts never have to balance across currencies.
 
 Direction carries the sign: `direction TEXT NOT NULL CHECK (direction IN ('DEBIT', 'CREDIT'))`
 alongside `CHECK (amount > 0)` **and `CHECK (functional_amount > 0)`**. Both are required, and the
@@ -3093,10 +3098,11 @@ final-period close's internal path (ADR 0049 decision 3a).
 
 `V48__accounting_account_currency_and_designation.sql` transcribes this section of
 [ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md), whose recommended
-options the owner chose on 2026-12-12. It is the schema half only: the posting engine, the
-manual-journal conversion, the request fingerprint, reversal and the proofs are #122's next
-change, and until it lands every posting the engine accepts is still in the functional currency
-and the header-versus-lines proof still reads a line's currency against its header's.
+options the owner chose on 2026-12-12. It is the schema half. The engine half followed in #122's
+third change: the posting engine converts and checks each leg, the manual-journal service fills and
+checks the conversion pair below, the request fingerprint carries a fact's rate, a reversal mirrors
+the original's conversion, and the verification read and the header-versus-lines proof apply the
+header's currency rule (see "Engine refusals" below).
 
 ### `gl_account` additions
 
@@ -3170,10 +3176,32 @@ compare it across rows.
 
 The migration backfills both columns on existing lines in their organisation's functional
 currency (`1` and `amount`), whatever the journal's status. A line in another currency stays
-`NULL` and cannot be submitted until completed (#122's next change); until that change the store
-writes neither column, so a functional-currency line saved after `V48` is `NULL` too. `fk_manual_journal_line_account` keeps its two columns: a draft naming an account
+`NULL` and cannot be submitted until completed (`accounting.exchange_rate_required`). Since #122's
+engine change the store writes both columns: a functional-currency line as `1` and its amount, a
+foreign line as declared, or neither while a draft leaves both empty (a draft line declaring only
+one is refused). `fk_manual_journal_line_account` keeps its two columns: a draft naming an account
 must not freeze the account's currency, and `ManualJournalService` refuses a currency mismatch by
 name before it is saved.
+
+### Engine refusals (#122's engine change)
+
+No migration: the codes `PostingLegsPolicy` raises for a leg (posting, dry run, preview and manual
+journal submission share it), each a 422 with no audit row, like the eligibility refusals beside
+them.
+
+| Code | When |
+| --- | --- |
+| `accounting.leg_currency_not_account_currency` | A leg, or a manual-journal line at create, amend or submit, is in a currency its account does not hold |
+| `accounting.exchange_rate_required` | A foreign leg has no rate or no functional amount (a rule's fact without a rate; a manual line not completed, or declaring one of the pair) |
+| `accounting.exchange_rate_invalid` | A rate is not positive or does not fit `NUMERIC(20, 10)` after trailing zeros are stripped; a functional-currency leg or fact declares a rate other than `1` |
+| `accounting.functional_amount_rounds_to_zero` | `amount × rate` rounds to zero at the functional minor unit, before `CHECK (functional_amount > 0)` can fail it |
+| `accounting.functional_amount_mismatch` | A caller's functional amount is not `amount × rate` rounded `HALF_EVEN`, or a functional-currency leg's is not its amount |
+| `accounting.fx_rounding_line_invalid` | A second line on the `FX_ROUNDING` account, or one in a journal whose other lines, converted before rounding (`amount × rate`, signed by side), do not balance to within half a functional minor unit; a reversal is exempt, and so will be #370's `CLOSING` journal |
+| `accounting.posting_request_conflict` | (existing) a retry whose fact declares a different rate |
+
+`accounting.currency_not_supported` stays for a sub-ledger provider answering in another currency.
+`GlAccountDeactivationPolicy` refuses a foreign account that still holds its own currency in any
+branch with the existing `accounting.gl_account_has_open_position`.
 
 ### What `V48` proves before it merges
 
@@ -3222,5 +3250,5 @@ bullet; `GlAccountCurrencyIntegrationTests` proves the application's half.
 | #387 | `V43`: `gl_account_daily_balance_rebuild` (a rebuild's reason and parameters) and `manual_journal_revision` (every replaced draft version), so neither is lost and neither reaches `audit_event` |
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
-| #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). The engine, manual-journal conversion, fingerprint, reversal and proofs follow in #122's next change |
+| #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |

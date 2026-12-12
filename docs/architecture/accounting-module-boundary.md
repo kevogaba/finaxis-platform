@@ -285,13 +285,17 @@ It runs inside the **caller's** transaction (`Propagation.MANDATORY` on the publ
 this order: reconcile the caller's `AccountingContext` against the ambient one; check the
 organisation and branch are postable and read the functional currency; resolve the dates and lock
 the fiscal period through `PostingPeriodResolver`; ask the `LegProvider` for the legs, now that the
-posting date - and so the rule version - is known; settle every leg through `MoneyPolicy`, refuse
-any currency but the functional one, and check every account through `GlAccountPostingPolicy`;
-prove the set balances in memory; claim the source reference with `INSERT … ON CONFLICT DO
-NOTHING` and answer a duplicate from the locked existing row; allocate the gapless number from
-`reference_sequence`; write the header and the lines; **re-read the lines and compare them with the
-header** - the two totals, the line count, and each line's denormalised branch, fiscal period,
-posting date and currency codes - the `INV-4` enforcement point; mark the request `POSTED`.
+posting date - and so the rule version - is known; settle every leg through `MoneyPolicy`, check
+every account through `GlAccountPostingPolicy`, refuse a leg in a currency other than its account's,
+and convert it to the functional currency (a caller's declared rate and functional amount are
+recomputed for a manual journal, a rule's allocated conversion is taken as allocated, a reversal's
+is mirrored; ADR 0050); bound the FX-rounding line; prove the set balances in memory on its
+functional amounts; claim the source reference with `INSERT … ON CONFLICT DO NOTHING` and answer
+a duplicate from the locked existing row; allocate the gapless number from `reference_sequence`;
+write the header and the lines; **re-read the lines and compare them with the header** - the two
+totals, the line count, and each line's denormalised branch, fiscal period,
+posting date and currency codes (a header in a foreign currency holds only lines in it; one in the
+functional currency admits any mix) - the `INV-4` enforcement point; mark the request `POSTED`.
 
 Every failure before the claim leaves nothing behind. Every failure after it rolls the claim back
 with the caller's transaction, so a rejected request never occupies its source reference.
@@ -357,11 +361,14 @@ accounting's reversal and manual-journal keys.
 ADR 0020: the candidates are the `posting_rule`s for the event **that have an approved version
 whose window covers the posting date** (#365: a rule with no version in force resolves nothing, so a
 specific rule created beside a generic one, or retired, cannot shadow it); the winner is the most
-specific selector match on product class and functional currency, with a tie failing fast as
+specific selector match on product class and currency - the currency the facts share, or the
+functional one when they are mixed (ADR 0050 decision 7) - with a tie failing fast as
 `accounting.posting_rule_ambiguous`; the version is the one approved `posting_rule_version` whose
 window covers the **posting date**, which `ex_posting_rule_version_no_overlap` guarantees is at most
 one; and `PostingRulePolicy.allocate` turns the facts into legs - each leg its percentage of its
-fact, rounded `HALF_EVEN` at the minor unit, the residual leg absorbing the remainder (`INV-2`).
+fact, rounded `HALF_EVEN` at the minor unit, the residual leg absorbing the remainder (`INV-2`),
+and, when the fact declares a rate, each share converted at it with the residual taking the side's
+converted total less the others (ADR 0050 decision 4).
 The engine records the version on `posting_request.posting_rule_version_id`.
 
 The version lifecycle is the chart-of-accounts control applied to configuration: `DRAFT →
@@ -414,11 +421,13 @@ administrator can test a configuration without a journal and get the answer a po
 It used to stop at resolution, which made the method's name a half-truth: facts denominated in a
 currency the tenant does not post in, or a rule naming an account deactivated since its version was
 approved, dry-ran clean and posted red (issue #95). `PostingLegsPolicy` is a pure object - no store,
-no lock, no bean - holding the minimum-leg count, per-leg amount settlement, the functional-currency
-check, account postability and the balance, in that order; the engine hands it the accounts it has
+no lock, no bean - holding the minimum-leg count and, per leg, amount settlement, account
+postability, the leg's currency against its account's and its conversion, then the FX-rounding rule
+and the functional balance, in that order (ADR 0050); the engine hands it the accounts it has
 already locked, the dry run hands it an unlocked read memoised per account id.
 
-**This is a behaviour change.** `dryRun` can now raise `accounting.currency_not_supported`,
+**This is a behaviour change.** `dryRun` can now raise `accounting.currency_not_supported`
+(since #122, `accounting.leg_currency_not_account_currency` and the conversion codes in its place),
 `accounting.account_not_postable` and `accounting.unbalanced_posting` where it previously returned
 legs, so any caller that read a green dry run as "the configuration resolves" will see new failures.
 No published API contract moves with it: there is no REST adapter for posting rules yet (#52), so
@@ -461,16 +470,17 @@ back on `PostingRuleVersionPreview.rule` instead. **Every status is previewable*
 closed version's legs always arrive beside the status and window that say they are not current.
 
 Bypassing selection costs the diagnostics selection performs, and one of them matters enough to be
-a field. The currency dimension of a selector is matched against the tenant's functional currency,
-so a rule pinned to `USD` in a `KES` tenant is well formed, allocates perfectly and **can never
-fire**; `dryRun` catches that only by accident, as `POSTING_RULE_NOT_FOUND` from finding no rule at
-all. `PostingRuleVersionPreview.selectorMatchesFunctionalCurrency` says it on purpose. Read the
+a field. The currency dimension of a selector is matched against the facts' currency (the
+functional currency when they are mixed), so a rule pinned to `USD` previewed against `KES` facts is
+well formed, allocates perfectly and **would never fire for them**; `dryRun` catches that only by
+accident, as `POSTING_RULE_NOT_FOUND` from finding no rule at all.
+`PostingRuleVersionPreview.selectorMatchesFactsCurrency` says it on purpose. Read the
 name literally: it judges the selector's currency dimension and nothing else, so it stays `true`
 for a rule `select` would refuse as `accounting.posting_rule_ambiguous`, for an event code no
 product module emits, and for a window covering no postable date. `false` means the version can
-certainly never be selected; `true` means only that this one way of never being selected does not
-apply. It is not a reachability verdict, and an earlier name that read like one was changed for
-saying more than it knew.
+never be selected for facts in that currency; `true` means only that this one way of never being
+selected does not apply. It is not a reachability verdict, and an earlier name that read like one
+was changed for saying more than it knew.
 
 The legs are judged by the same pass, plus one check `dryRun` has no reason to run:
 `PostingRulePolicy.requireWellFormed` first - the same check `approve` runs - so a half-finished
@@ -683,8 +693,11 @@ NOTHING` against an uncommitted row and is **not** covered by a test yet: provin
 first transaction held open until the second is demonstrably blocked, which the current latch does
 not guarantee.
 
-A duplicate is answered by comparing `request_fingerprint` - a SHA-256 over the source triple, the
-event, the dates, the currency and the sorted legs, never the raw payload:
+A duplicate is answered by comparing `request_fingerprint` - a SHA-256 over the caller's asserted
+inputs (the source triple, the event, the entry type, the branch, the correction and reversal
+targets, the asserted dates, the functional currency, the product class and the sorted financial
+facts, each fact's declared rate included when it has one; ADR 0023 and ADR 0050 decision 11),
+never the resolved legs and never the raw payload:
 
 | Same reference and … | Outcome |
 | --- | --- |

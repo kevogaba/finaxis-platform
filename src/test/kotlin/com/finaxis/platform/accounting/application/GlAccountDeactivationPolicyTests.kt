@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.balances.LedgerPositionQuery
+import com.finaxis.platform.accounting.application.balances.TransactionCurrencyPositionQuery
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
@@ -9,6 +10,7 @@ import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.support.FakePostableTenants
 import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -26,6 +28,7 @@ import kotlin.test.assertTrue
 class GlAccountDeactivationPolicyTests {
     private val accounts = FakeStore()
     private val ledger = FakePositions()
+    private val transactionLedger = FakeTransactionPositions()
 
     @Test
     fun `an account with nothing in flight and a zero balance may be deactivated`() {
@@ -132,6 +135,53 @@ class GlAccountDeactivationPolicyTests {
     }
 
     @Test
+    fun `an account in the functional currency is never asked its transaction-currency position`() {
+        transactionLedger.openSeries = 1
+
+        policy().requireDeactivatable(account())
+
+        assertTrue(
+            transactionLedger.reads.isEmpty(),
+            "a KES account has one position, read already",
+        )
+    }
+
+    @Test
+    fun `a foreign account with a balance in its own currency is refused`() {
+        // ADR 0050 decision 10: a USD account whose functional series are all zero can still hold
+        // USD, the case of a functional balance cleared by an FX difference posted elsewhere.
+        transactionLedger.openSeries = 2
+
+        val failure =
+            assertFailsWith<ConflictException> {
+                policy().requireDeactivatable(account().copy(currencyCode = "USD"))
+            }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, failure.code)
+        assertTrue("USD balance in 2" in failure.safeDetail, failure.safeDetail)
+        assertEquals(listOf(ORG to ACCOUNT), transactionLedger.reads)
+    }
+
+    @Test
+    fun `a foreign account is asked its own currency only once its functional series are closed`() {
+        ledger.openSeries = 1
+        transactionLedger.openSeries = 1
+
+        val failure =
+            assertFailsWith<ConflictException> {
+                policy().requireDeactivatable(account().copy(currencyCode = "USD"))
+            }
+
+        assertTrue("branch and currency" in failure.safeDetail, failure.safeDetail)
+        assertTrue(transactionLedger.reads.isEmpty(), "the functional refusal comes first")
+
+        ledger.openSeries = 0
+        transactionLedger.openSeries = 0
+        policy().requireDeactivatable(account().copy(currencyCode = "USD"))
+        assertEquals(listOf(ORG to ACCOUNT), transactionLedger.reads)
+    }
+
+    @Test
     fun `the FX-rounding account is refused before any probe is asked`() {
         val failure =
             assertFailsWith<ConflictException> {
@@ -161,7 +211,22 @@ class GlAccountDeactivationPolicyTests {
     private fun refusal(): String =
         assertFailsWith<ConflictException> { policy().requireDeactivatable(account()) }.code
 
-    private fun policy() = GlAccountDeactivationPolicy(accounts, ledger)
+    private fun policy() =
+        GlAccountDeactivationPolicy(accounts, ledger, transactionLedger, FakePostableTenants("KES"))
+
+    /** The per-branch transaction-currency position read, with the accounts it was asked about. */
+    private class FakeTransactionPositions : TransactionCurrencyPositionQuery {
+        var openSeries: Int = 0
+        val reads = mutableListOf<Pair<UUID, UUID>>()
+
+        override fun openTransactionCurrencySeries(
+            organisationId: UUID,
+            accountId: UUID,
+        ): Int {
+            reads += organisationId to accountId
+            return openSeries
+        }
+    }
 
     /** The per-series position read, with what it was asked. */
     private class FakePositions : LedgerPositionQuery {

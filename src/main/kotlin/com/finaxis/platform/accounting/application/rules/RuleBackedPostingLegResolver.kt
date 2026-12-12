@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application.rules
 
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
+import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
@@ -26,9 +27,11 @@ import java.time.LocalDate
  * [PostingRulePolicy.allocate] turns the facts into legs. Nothing here writes, so the same
  * resolver serves the administrator's dry run.
  *
- * The currency dimension of the selector is the tenant's functional currency, because the engine
- * accepts postings in that currency only; a rule pinned to another currency can be configured but
- * never selected until multi-currency posting exists.
+ * The currency dimension of the selector is the facts' currency (ADR 0050 decision 7): the currency
+ * every fact shares, or the tenant's functional currency when they are mixed or there are none -
+ * the same value the engine records as `posting_request.currency_code`. A rule pinned to `USD`
+ * therefore governs an intent whose facts are all in `USD`. A fact outside the functional currency
+ * declares its rate, and [PostingRulePolicy.allocate] converts the legs with it.
  *
  * Only an **approved** version is reachable from here, which is deliberate and is why testing a
  * draft is a different operation: [PostingRuleService.previewVersion] allocates the legs of a
@@ -43,17 +46,18 @@ class RuleBackedPostingLegResolver(
         intent: PostingIntent.Facts,
         postingDate: LocalDate,
     ): ResolvedLegs {
-        val currency =
+        val functionalCurrency =
             tenants.functionalCurrencyOf(context.organisationId)
                 ?: throw ConflictException(
                     code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
                     safeDetail = "The organisation has no functional currency.",
                 )
+        val currency = PostingLegsPolicy.factsCurrency(intent.facts, functionalCurrency)
         val rule = selectRule(context, intent, currency, postingDate)
         val version = governingVersion(context, rule, postingDate)
         val legs = rules.findLegs(context.organisationId, version.id)
         return ResolvedLegs(
-            legs = PostingRulePolicy.allocate(legs, factsByCode(intent.facts)),
+            legs = PostingRulePolicy.allocate(legs, factsByCode(intent.facts), functionalCurrency),
             postingRuleVersionId = version.id,
         )
     }

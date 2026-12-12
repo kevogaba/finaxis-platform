@@ -597,6 +597,7 @@ class PostingLineageServiceTests {
         amount = AMOUNT,
         currencyCode = "KES",
         functionalAmount = AMOUNT,
+        exchangeRate = BigDecimal.ONE,
         narrative = null,
         subledgerReference = subledgerReference,
         sourceModule = MODULE,

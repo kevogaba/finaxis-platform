@@ -685,7 +685,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`uq_journal_entry_line_agreement`, `fk_journal_line_entry_agreement`, same names) is rebuilt
   **without** `currency_code`: a line still
   agrees with its header on period, posting date, functional currency and branch, and the header's
-  `currency_code` is now only the posting's settlement currency. `gl_account.designation`
+  `currency_code` is the currency every line shares, or the functional one when they are mixed.
+  `gl_account.designation`
   (`chk_gl_account_designation`: `FX_ROUNDING` only; `chk_gl_account_designation_fx_rounding`: a
   postable, manual-posting `INCOME` or `EXPENSE` account that is not a control account) with
   `uq_gl_account_designation` (one live account per designation per tenant, `CANCELLED` not
@@ -701,9 +702,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `accounting.gl_account_designation_taken`, and the `FX_ROUNDING` account is never deactivated
   (`accounting.fx_rounding_account_in_use`). It **refuses, naming the first `journal_line`, to
   migrate a ledger holding a line outside its organisation's base currency** (a repair is an
-  accounting decision). The posting engine, manual-journal conversion, fingerprint, reversal and
-  proofs are not changed by it (#122's next change); until then the header-versus-lines proof still
-  reads a line's currency against its header's. One transaction, `lock_timeout` 5 s; asserts its
+  accounting decision). The engine half followed with no migration (ADR 0050, Accepted; see
+  `docs/architecture/accounting-foundation.md` "Posting Across Currencies"): a leg is in its
+  account's currency, a foreign leg declares its rate (functional units per one unit) and functional
+  amount, a manual journal's are recomputed and a rule's residual takes the remainder, a rounding
+  residue is one `FX_ROUNDING` line, admitted only while the other lines balance before rounding
+  (`|Σ ±amount × rate|` under half a minor unit; a reversal and #370's `CLOSING` journal exempt,
+  `LegConversionPolicy.boundsFxRoundingLine`), a reversal mirrors the conversion, a fact's rate
+  joins the fingerprint without changing a rate-less digest, and the verification read and the
+  header-versus-lines proof hold a foreign header to its own currency and admit any mix under a
+  functional one. One transaction, `lock_timeout` 5 s; asserts its
   pre- and post-conditions in-file; not idempotent. **A test fixture that inserts a `gl_account`
   sets `currency_code`**, and a line takes its account's currency, or the insert fails.
 

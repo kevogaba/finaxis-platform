@@ -40,8 +40,10 @@ import kotlin.test.assertTrue
  * the scenarios need branch and currency combinations, and a posting date arranged relative to the
  * projection's watermark, that the engine would not let a test choose. A series' currency is the
  * **functional** currency the projection is keyed by (`V14`: never the transaction currency), and
- * the engine refuses a line outside the tenant's single functional currency (#122 is deferred), so
- * the two-currency scenario is planted with the fixture's inserts too and says so.
+ * the engine converts every line into the tenant's single functional currency, so the scenario of
+ * two functional currencies is planted with the fixture's inserts too and says so. An account
+ * outside the functional currency also has a position in its own currency (#122, ADR 0050
+ * decision 10), which the last scenarios plant as the engine would write it.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -93,11 +95,11 @@ class GlAccountDeactivationPositionsIntegrationTests(
 
     @Test
     fun `offsetting functional currencies are refused though their total nets to zero`() {
-        // Planted with the fixture's direct inserts: the engine refuses a line outside the
-        // tenant's functional currency, so no posting can produce two series of one branch. Each
-        // line is in its own header's functional currency, as the agreement key requires, and in
-        // its account's transaction currency (KES), as fk_journal_line_account_currency (V48)
-        // requires: a series is keyed by the functional currency, never the transaction one.
+        // Planted with the fixture's direct inserts: the engine stamps every line with the
+        // tenant's one functional currency, so no posting can produce two series of one branch.
+        // Each line is in its own header's functional currency, as the agreement key requires,
+        // and in its account's transaction currency (KES), as fk_journal_line_account_currency
+        // (V48) requires: a series is keyed by the functional currency, never the transaction one.
         val tenant = fx.provisionTenant("positions-currencies")
         plant(tenant, tenant.branchId, DAY, "DEBIT", "100.00", currency = "KES")
         plant(tenant, tenant.branchId, DAY, "CREDIT", "100.00", currency = "USD")
@@ -227,6 +229,41 @@ class GlAccountDeactivationPositionsIntegrationTests(
         assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant))
     }
 
+    // ---- an account outside the functional currency ------------------------------------------
+
+    @Test
+    fun `a foreign account at zero in functional terms but holding its own currency is refused`() {
+        // 100.00 USD in at 129.5 and 50.00 USD out at 259: 12950.00 KES each way, so every
+        // functional series is closed and 50.00 USD is still on the account (ADR 0050 decision
+        // 10). Withdrawing it would strand that balance.
+        val tenant = fx.provisionTenant("positions-foreign-open")
+        val usd = schema.insertAccount(tenant.organisationId, "1030", "ASSET", "USD")
+        plantUsd(tenant, usd, "DEBIT", "100.00", "129.5")
+        plantUsd(tenant, usd, "CREDIT", "50.00", "259")
+
+        assertEquals(0, balances.signedBalanceAsOf(tenant.organisationId, usd, null, FAR).signum())
+        val refusal = assertFailsWith<ConflictException> { deactivate(tenant, usd) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION, refusal.code)
+        assertTrue("USD balance in 1 " in refusal.safeDetail, refusal.safeDetail)
+        assertEquals(GlAccountStatus.ACTIVE, accounts.findById(tenant.organisationId, usd)?.status)
+    }
+
+    @Test
+    fun `a foreign account settled in both currencies is withdrawn`() {
+        val tenant = fx.provisionTenant("positions-foreign-settled")
+        val usd = schema.insertAccount(tenant.organisationId, "1030", "ASSET", "USD")
+        plantUsd(tenant, usd, "DEBIT", "100.00", "129.5")
+        plantUsd(tenant, usd, "CREDIT", "100.00", "129.5")
+
+        deactivate(tenant, usd)
+
+        assertEquals(
+            GlAccountStatus.INACTIVE,
+            accounts.findById(tenant.organisationId, usd)?.status,
+        )
+    }
+
     // ---- helpers ------------------------------------------------------------------------------
 
     /** Every projection row of the account on [day], whatever it closes at. */
@@ -257,12 +294,15 @@ class GlAccountDeactivationPositionsIntegrationTests(
                 day,
             )?.get(0, Int::class.java)
 
-    private fun deactivate(tenant: JournalReversalFixture.Tenant) {
+    private fun deactivate(
+        tenant: JournalReversalFixture.Tenant,
+        account: UUID = tenant.debitAccountId,
+    ) {
         fx.inContext(tenant, MAKER) {
             lifecycle.deactivate(
                 GlAccountTransitionCommand(
                     tenant.organisationId,
-                    tenant.debitAccountId,
+                    account,
                     MAKER,
                     "Retired",
                 ),
@@ -367,6 +407,60 @@ class GlAccountDeactivationPositionsIntegrationTests(
                 branchId = branchId,
                 currencyCode = ACCOUNT_CURRENCY,
                 functionalCurrencyCode = currency,
+            )
+        }
+    }
+
+    /**
+     * One mixed journal on [DAY] under a KES header: [amount] USD on [usdAccount] on [side] at
+     * [rate], against its functional value in KES on the tenant's `2010`.
+     */
+    private fun plantUsd(
+        tenant: JournalReversalFixture.Tenant,
+        usdAccount: UUID,
+        side: String,
+        amount: String,
+        rate: String,
+    ) {
+        val usd = BigDecimal(amount)
+        val functional = usd.multiply(BigDecimal(rate))
+        val fixtureTenant =
+            JournalSchemaFixture.Tenant(
+                organisationId = tenant.organisationId,
+                branchId = tenant.branchId,
+                fiscalPeriodId = tenant.periodId,
+                debitAccountId = usdAccount,
+                creditAccountId = tenant.creditAccountId,
+            )
+        schema.inTransaction { journal ->
+            val entryId =
+                journal.insertJournalEntry(
+                    fixtureTenant,
+                    totalDebit = functional,
+                    totalCredit = functional,
+                    postingDate = DAY,
+                    businessDate = DAY,
+                )
+            journal.insertJournalLine(
+                fixtureTenant,
+                entryId,
+                lineNumber = 1,
+                glAccountId = usdAccount,
+                direction = side,
+                amount = usd,
+                functionalAmount = functional,
+                exchangeRate = BigDecimal(rate),
+                postingDate = DAY,
+                currencyCode = "USD",
+            )
+            journal.insertJournalLine(
+                fixtureTenant,
+                entryId,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = if (side == "DEBIT") "CREDIT" else "DEBIT",
+                amount = functional,
+                postingDate = DAY,
             )
         }
     }

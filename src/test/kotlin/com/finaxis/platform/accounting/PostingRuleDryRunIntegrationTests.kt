@@ -71,8 +71,9 @@ class PostingRuleDryRunIntegrationTests(
         val tenant = fx.provisionTenant("dry-run-currency")
         fx.activate(tenant, fx.draftVersion(tenant, from = tenant.businessDate))
 
-        // The selector's currency dimension is the tenant's functional currency, so the rule still
-        // resolves; what the facts are denominated in is only discovered when the legs are judged.
+        // The selector's currency dimension is the facts' currency (ADR 0050 decision 7), USD here,
+        // and the fixture's rule names no currency, so it still resolves; that its accounts hold
+        // KES is only discovered when the legs are judged (decision 2).
         val refused =
             assertFailsWith<InvalidOperationException> {
                 withRequestContext {
@@ -80,7 +81,7 @@ class PostingRuleDryRunIntegrationTests(
                 }
             }
         assertEquals(
-            PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
+            PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY,
             refused.code,
             "a dry run in a foreign currency must refuse exactly as the posting would",
         )
@@ -175,10 +176,11 @@ class PostingRuleDryRunIntegrationTests(
     fun `the lenient mode reports only the first problem, and says so by finding the currency`() {
         val tenant = fx.provisionTenant("dry-run-lenient-first")
         fx.activate(tenant, fx.draftVersion(tenant, from = tenant.businessDate))
-        fx.deactivateAccount(tenant, tenant.cashAccountId)
+        fx.deactivateAccount(tenant, tenant.liabilityAccountId)
 
-        // Two defects at once: a foreign currency on every leg and a withdrawn account on the
-        // first. One validator, stopping at the first failure, so the currency is what comes back.
+        // Two defects at once: every leg in a currency its account does not hold, and a withdrawn
+        // account on the second. Legs are judged in order, each wholly before the next, and one
+        // validator stops at the first failure, so the first leg's currency is what comes back.
         val reported =
             withRequestContext {
                 fx.dryRun(
@@ -191,7 +193,7 @@ class PostingRuleDryRunIntegrationTests(
             }
 
         assertEquals(
-            PostingErrorCodes.CURRENCY_NOT_SUPPORTED,
+            PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY,
             assertNotNull(reported.problem).code,
             "the lenient mode is one pass that stops early, not a diagnostic that collects all",
         )

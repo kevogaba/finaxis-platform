@@ -32,5 +32,7 @@ internal fun factsByCode(facts: List<FinancialFact>): Map<String, FactAmount> {
             safeDetail = "The intent supplies ${duplicates.sorted()} more than once.",
         )
     }
-    return facts.associate { it.code to FactAmount(it.amount, it.positionReference) }
+    return facts.associate {
+        it.code to FactAmount(it.amount, it.positionReference, it.functionalPerUnitRate)
+    }
 }

@@ -2,10 +2,11 @@
 
 ## Status
 
-**Proposed.** Design only (#122). No migration, no code. The owner chose the recommended option on
-each question on 2026-12-12 (see "Owner decisions"). This ADR is one stack of three pull requests:
-this record and the ERD, then the migration that transcribes it, then the engine change that makes
-a foreign-currency posting possible. It moves to Accepted with the third.
+**Accepted** (2026-12-12, #122). The owner chose the recommended option on each question on
+2026-12-12 (see "Owner decisions"). It was delivered as one stack of three pull requests: this
+record and the ERD, then `V48`, which transcribes it, then the engine change that makes a
+foreign-currency posting possible, with which it was accepted. "Implementation notes" records what
+the third pull request settled that the decisions below leave open.
 
 Date: 2026-12-12
 
@@ -336,6 +337,47 @@ keeps that true.
    convention, the journal proofs are adjusted, `FinancialTransactionAtomicityFixture` is
    extended, and tests run in both rate directions. One test posts a two-currency journal whose
    sub-ledger proof still reconciles.
+
+## Implementation notes
+
+What the engine change settled that the decisions leave open, each the narrower reading:
+
+- **Which legs are recomputed.** Decision 4's recomputation applies to every leg the caller wrote
+  (a `MANUAL` journal), and to none of a `STANDARD` journal's legs, which the rule allocator wrote
+  (`LegConversion.ALLOCATED` against `DECLARED`, applied by `LegConversionPolicy`, which
+  `PostingLegsPolicy.settle` runs for every leg). An allocated leg is still refused if it is
+  missing a rate or functional amount, or if its functional amount is not positive. Decision 4
+  allows the difference "on rule legs", and a non-residual rule leg is `round(share × rate)` by
+  construction, so no check is lost. The two modes are separate enum values passed into the call,
+  never a tolerance.
+- **The FX-rounding rule** (decision 6) applies to `MANUAL` and `STANDARD` journals alike, and is
+  computed on the converted legs: `U` takes each other leg's declared amount and rate, unrounded,
+  debits positive. A manual draft is held to it at submission, when every line is converted. The
+  two exemptions go through one function, `LegConversionPolicy.boundsFxRoundingLine(entryType)`,
+  which the engine passes to `PostingLegsPolicy.settle`: `REVERSAL` answers `false`, and its
+  `when` lists every entry type with no `else`, so #370's change that adds `CLOSING` does not
+  compile until it answers for it. No `CLOSING` type is invented here.
+- **A rate is stored at scale 10** (`NUMERIC(20, 10)`), so `129.5` is read back as
+  `129.5000000000`. A functional-currency leg stores `1` whatever it declared.
+- **The fingerprint** hashes a fact's rate whenever one is declared, including `1` on a fact in the
+  functional currency. A caller that starts or stops declaring `1` on a functional fact is a
+  different request. Normalising `1` away would make two different declarations hash alike, so the
+  digest takes the literal reading of decision 11.
+- **A draft line** may leave both its rate and its functional amount empty until submission. A draft
+  line that declares only one of the two is refused with `accounting.exchange_rate_required` at
+  create or amend, because `chk_manual_journal_line_conversion_pair` would refuse the row anyway.
+  A draft's balance is checked at create and amend only once every line has a functional amount;
+  submission always checks it.
+- **Deactivation** (decision 10) reads the transaction-currency position from `journal_line` alone
+  (`TransactionCurrencyPositionQuery`), for an account outside the functional currency only. The
+  projection carries functional amounts and cannot serve it. The read is bounded by the account's
+  foreign lines.
+- **`FinancialTransactionAtomicityFixture`** needs no new probe. The conversion is a set of columns
+  on rows the manual-journal approval already probes. A two-currency approval is proved to roll back
+  as a whole (`ManualJournalApprovalAtomicityIntegrationTests`).
+- **`accounting.currency_not_supported`** is raised only where decision 2 leaves it: a sub-ledger
+  provider answering in a currency other than the one the proof asked for. No leg and no chart
+  write uses it.
 
 ## Owner decisions
 

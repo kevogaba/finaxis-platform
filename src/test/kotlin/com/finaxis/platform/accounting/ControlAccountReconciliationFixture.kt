@@ -261,6 +261,26 @@ internal class ControlAccountReconciliationFixture(
         reference: String,
         amount: String,
     ): PostingReceipt =
+        postLegs(
+            tenant,
+            reference,
+            listOf(
+                PostingLeg(tenant.cashAccountId, PostingSide.DEBIT, kes(amount)),
+                PostingLeg(
+                    tenant.controlAccountId,
+                    PostingSide.CREDIT,
+                    kes(amount),
+                    subledgerReference = "SAV-0001",
+                ),
+            ),
+        )
+
+    /** A deposit of the given [legs], for a scenario whose legs are not a plain [post]'s. */
+    fun postLegs(
+        tenant: Tenant,
+        reference: String,
+        legs: List<PostingLeg>,
+    ): PostingReceipt =
         RequestContexts.with(
             RequestContext(
                 tenant = TenantContext(tenant.organisationId),
@@ -284,20 +304,7 @@ internal class ControlAccountReconciliationFixture(
                             eventCode = "SAVINGS_DEPOSIT",
                             entryType = JournalEntryType.STANDARD,
                         ),
-                    ) {
-                        ResolvedLegs(
-                            listOf(
-                                PostingLeg(tenant.cashAccountId, PostingSide.DEBIT, kes(amount)),
-                                PostingLeg(
-                                    tenant.controlAccountId,
-                                    PostingSide.CREDIT,
-                                    kes(amount),
-                                    subledgerReference = "SAV-0001",
-                                ),
-                            ),
-                            null,
-                        )
-                    }
+                    ) { ResolvedLegs(legs, null) }
                 }
             }
         }

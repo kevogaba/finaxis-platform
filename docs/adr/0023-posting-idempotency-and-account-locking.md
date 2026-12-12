@@ -20,6 +20,12 @@ the fingerprint now covers the dates **as the caller asserted them**, not as the
 receipt says whether it replayed; a second replacement of a request is a named refusal; and the lock
 chain gains the `branch` row. See "Amendment (#357)" at the end.
 
+Amended by [ADR 0050](0050-per-account-currency-and-declared-exchange-rates.md) decision 11
+(#122): a financial fact may declare a rate, and the fingerprint then hashes it after the fact's
+other fields, behind a marker byte `2`, as its plain string at ten decimal places. A fact without a
+rate adds nothing, so every digest written before keeps its value (a golden test pins one). See
+"Amendment (ADR 0050)" at the end.
+
 0026 added the `business_date` row, taken `FOR SHARE` by a **current-dated** posting, and the `iam`
 grant rows a **backdated** posting's break-glass gate rests on — the same defect as the currency
 one, found in two more gates. The two are mutually exclusive: a posting takes one or the other,
@@ -429,3 +435,21 @@ that names a correction, to the same code. Before, both cases were a raw 500.
 **The lock chain gains the `branch` row**, `FOR SHARE`, taken by `postNew` immediately after the
 `organisation` row and before the business date. ADR 0026 carries the argument and the restated
 chain; the acyclicity re-check is there.
+
+## Amendment (ADR 0050)
+
+A `FinancialFact` gains `functionalPerUnitRate`, the rate of a fact outside the functional currency
+(ADR 0050 decision 4). Its rate is part of what the caller asserted, so it is hashed: a retry at a
+different rate is a different posting and is refused `POSTING_REQUEST_CONFLICT`.
+
+It is fed **only when the fact carries one**, after the fact's code, amount, currency and position
+reference, as a marker byte `2`, a 4-byte big-endian length and the UTF-8 bytes of the rate's plain
+string at scale 10 (so `129.5` and `129.50` hash alike). This departs from the fixed field schema
+above on purpose and keeps the encoding injective: every other field starts with `0` or `1`, and
+after a fact's position reference the next byte is `2` (its rate), `1` (the next fact's code, which
+is always present) or nothing, so no rate can be read as the start of another fact. A rate-less
+request is hashed exactly as before, so the reasoning above about versioning the fingerprint does
+not arise: no stored digest changes. The rate is validated before it is hashed, so a rate the
+engine would refuse (`accounting.exchange_rate_invalid`) is refused before a claim exists. A rate
+joins the facts' sort key last, so facts that differ only in their rate still sort
+deterministically.

@@ -129,8 +129,53 @@ object PostingErrorCodes {
     /** The organisation has no functional currency to post in. */
     const val FUNCTIONAL_CURRENCY_UNAVAILABLE = "accounting.functional_currency_unavailable"
 
-    /** A leg is denominated in a currency other than the tenant's functional currency. */
+    /**
+     * The tenant does not post in that currency here (ADR 0050 decision 2): a sub-ledger provider
+     * answered a reconciliation in a currency other than the functional one. A leg in another
+     * currency is no longer refused with it; [LEG_CURRENCY_NOT_ACCOUNT_CURRENCY] is that refusal.
+     */
     const val CURRENCY_NOT_SUPPORTED = "accounting.currency_not_supported"
+
+    /**
+     * A leg or a manual-journal line is in a currency its account does not hold (ADR 0050 decision
+     * 2): an account holds exactly one currency, and every line on it is in that currency.
+     */
+    const val LEG_CURRENCY_NOT_ACCOUNT_CURRENCY = "accounting.leg_currency_not_account_currency"
+
+    /**
+     * A leg or fact outside the functional currency declares no rate, or a leg no functional
+     * amount (ADR 0050 decision 4): the engine never converts at a rate it was not given, and a
+     * functional amount it invented would be a silent rate. Also a manual-journal line that
+     * declares one of the pair without the other.
+     */
+    const val EXCHANGE_RATE_REQUIRED = "accounting.exchange_rate_required"
+
+    /**
+     * A declared rate is not positive, has more than ten integer or ten fractional digits after
+     * trailing zeros are stripped (`NUMERIC(20, 10)`), or is not exactly `1` on a leg in the
+     * functional currency (ADR 0050 decision 3). Refused, never rounded.
+     */
+    const val EXCHANGE_RATE_INVALID = "accounting.exchange_rate_invalid"
+
+    /**
+     * A declared functional amount is not `amount × rate` rounded `HALF_EVEN` at the functional
+     * currency's minor unit, or a functional-currency leg's is not its amount (ADR 0050 decision
+     * 4). An inverted rate is refused here.
+     */
+    const val FUNCTIONAL_AMOUNT_MISMATCH = "accounting.functional_amount_mismatch"
+
+    /**
+     * A leg's converted amount rounds to zero at the functional currency's minor unit (ADR 0050
+     * decision 4), which `CHECK (functional_amount > 0)` would otherwise refuse as a `23514`.
+     */
+    const val FUNCTIONAL_AMOUNT_ROUNDS_TO_ZERO = "accounting.functional_amount_rounds_to_zero"
+
+    /**
+     * A line on the tenant's `FX_ROUNDING` account that is not a rounding residue (ADR 0050
+     * decision 6): a second such line, or one in a journal whose other lines, converted before
+     * rounding, do not balance to within half a functional minor unit.
+     */
+    const val FX_ROUNDING_LINE_INVALID = "accounting.fx_rounding_line_invalid"
 
     /** The tenant has no `JOURNAL` reference sequence to number the journal from. */
     const val JOURNAL_SEQUENCE_MISSING = "accounting.journal_sequence_missing"

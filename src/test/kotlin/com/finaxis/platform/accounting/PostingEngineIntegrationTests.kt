@@ -189,7 +189,9 @@ class PostingEngineIntegrationTests(
             harness.assertRollsBackAtomically(InvalidOperationException::class) {
                 posting.inContext(tenant) { posting.post(tenant, currency = "USD") }
             }
-        assertEquals(PostingErrorCodes.CURRENCY_NOT_SUPPORTED, foreign.code)
+        // The fixture's accounts hold KES, so a USD leg on them is in the wrong currency (ADR
+        // 0050 decision 2) before any rate is asked for.
+        assertEquals(PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY, foreign.code)
 
         val inactive = schema.insertAccount(tenant.organisationId, "1999", "ASSET")
         dsl

@@ -131,6 +131,7 @@ internal class FakeGlAccountStore(
         id: UUID,
         status: GlAccountStatus,
         usage: AccountUsage = AccountUsage.POSTABLE,
+        currencyCode: String = "KES",
     ) {
         accounts[id] =
             GlAccount(
@@ -141,7 +142,7 @@ internal class FakeGlAccountStore(
                 accountClass = AccountClass.ASSET,
                 usage = usage,
                 status = status,
-                currencyCode = "KES",
+                currencyCode = currencyCode,
             )
     }
 
@@ -246,6 +247,7 @@ internal class FakeJournalStore :
         val narrative: String?,
         val correlationId: String?,
         val requestId: String?,
+        val currencyCode: String,
         var status: PostingRequestStatus,
         var postedAt: Instant?,
         var postingRuleVersionId: UUID? = null,
@@ -292,6 +294,7 @@ internal class FakeJournalStore :
                 narrative = request.narrative,
                 correlationId = request.correlationId,
                 requestId = request.requestId,
+                currencyCode = request.currencyCode,
                 status = PostingRequestStatus.PENDING,
                 postedAt = null,
             )
@@ -322,7 +325,14 @@ internal class FakeJournalStore :
                 branch = mine.count { it.branchId != header.branchId },
                 fiscalPeriod = mine.count { it.fiscalPeriodId != header.fiscalPeriodId },
                 postingDate = mine.count { it.postingDate != header.postingDate },
-                currency = mine.count { it.leg.amount.currency != header.currencyCode },
+                // The adapter's rule (ADR 0050 decision 7): a header in the functional currency
+                // admits lines in any currency, one in another currency only lines in its own.
+                currency =
+                    if (header.currencyCode == header.functionalCurrencyCode) {
+                        0
+                    } else {
+                        mine.count { it.leg.amount.currency != header.currencyCode }
+                    },
                 functionalCurrency =
                     mine.count {
                         it.functionalCurrencyCode != header.functionalCurrencyCode

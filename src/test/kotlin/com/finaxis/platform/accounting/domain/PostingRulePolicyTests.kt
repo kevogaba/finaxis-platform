@@ -19,7 +19,7 @@ class PostingRulePolicyTests {
     @Test
     fun `a whole fact on each side allocates the fact exactly`() {
         val legs =
-            PostingRulePolicy.allocate(
+            allocate(
                 listOf(leg(1, PostingSide.DEBIT, cash), leg(2, PostingSide.CREDIT, liability)),
                 mapOf("PRINCIPAL" to kes("1000.00")),
             )
@@ -34,7 +34,7 @@ class PostingRulePolicyTests {
         // 33.333% of 100.00 is 33.33; the residual takes 66.67, so the split reproduces 100.00
         // exactly rather than 99.99 or 100.01.
         val legs =
-            PostingRulePolicy.allocate(
+            allocate(
                 listOf(
                     leg(1, PostingSide.DEBIT, cash),
                     leg(2, PostingSide.CREDIT, fee, percentage = "33.333"),
@@ -58,13 +58,13 @@ class PostingRulePolicyTests {
 
         val missing =
             assertFailsWith<InvalidOperationException> {
-                PostingRulePolicy.allocate(legs, mapOf("FEE" to kes("1.00")))
+                allocate(legs, mapOf("FEE" to kes("1.00")))
             }
         assertEquals(PostingRulePolicy.FACT_UNUSED, missing.code)
 
         val unused =
             assertFailsWith<InvalidOperationException> {
-                PostingRulePolicy.allocate(
+                allocate(
                     legs,
                     mapOf("PRINCIPAL" to kes("1.00"), "FEE" to kes("1.00")),
                 )
@@ -73,7 +73,7 @@ class PostingRulePolicyTests {
 
         val none =
             assertFailsWith<InvalidOperationException> {
-                PostingRulePolicy.allocate(
+                allocate(
                     listOf(
                         leg(1, PostingSide.DEBIT, cash),
                         leg(2, PostingSide.CREDIT, liability, source = "FEE"),
@@ -87,7 +87,7 @@ class PostingRulePolicyTests {
     @Test
     fun `a fact's position reference reaches every leg derived from that fact, and only those`() {
         val legs =
-            PostingRulePolicy.allocate(
+            allocate(
                 listOf(
                     leg(1, PostingSide.DEBIT, cash),
                     leg(2, PostingSide.CREDIT, fee, source = "FEE"),
@@ -114,7 +114,7 @@ class PostingRulePolicyTests {
 
         val blank =
             assertFailsWith<InvalidOperationException> {
-                PostingRulePolicy.allocate(
+                allocate(
                     legs,
                     mapOf("PRINCIPAL" to kes("1.00", positionReference = "   ")),
                 )
@@ -123,7 +123,7 @@ class PostingRulePolicyTests {
 
         val tooLong =
             assertFailsWith<InvalidOperationException> {
-                PostingRulePolicy.allocate(
+                allocate(
                     legs,
                     mapOf(
                         "PRINCIPAL" to
@@ -140,7 +140,7 @@ class PostingRulePolicyTests {
         assertEquals(PostingRulePolicy.SUBLEDGER_REFERENCE_INVALID, tooLong.code)
 
         // Exactly at the bound is storable, so the check is a bound and not an off-by-one.
-        PostingRulePolicy.allocate(
+        allocate(
             legs,
             mapOf(
                 "PRINCIPAL" to
@@ -167,7 +167,7 @@ class PostingRulePolicyTests {
         val legs = listOf(leg(1, PostingSide.DEBIT, cash), leg(2, PostingSide.CREDIT, liability))
         val maximal = "\uD83C\uDFE6".repeat(PostingRulePolicy.SUBLEDGER_REFERENCE_MAX_LENGTH)
 
-        PostingRulePolicy.allocate(
+        allocate(
             legs,
             mapOf("PRINCIPAL" to kes("1.00", positionReference = maximal)),
         )
@@ -175,7 +175,7 @@ class PostingRulePolicyTests {
         val overLong = maximal + "\uD83C\uDFE6"
         val tooLong =
             assertFailsWith<InvalidOperationException> {
-                PostingRulePolicy.allocate(
+                allocate(
                     legs,
                     mapOf("PRINCIPAL" to kes("1.00", positionReference = overLong)),
                 )
@@ -380,11 +380,11 @@ class PostingRulePolicyTests {
         )
         assertFalse(
             PostingRuleSelector("E", currencyCode = "USD").governsCurrency("KES"),
-            "a rule pinned to USD can never be selected by a tenant that posts in KES",
+            "a rule pinned to USD is never selected by facts in KES",
         )
 
         // It judges one dimension, never reachability, and the caller that reports it -
-        // PostingRuleVersionPreview.selectorMatchesFunctionalCurrency - is named for that
+        // PostingRuleVersionPreview.selectorMatchesFactsCurrency - is named for that
         // narrowness. Two rules pinning one dimension each are ambiguous and both still pass here.
         val byProduct = rule("PROD", productClass = "SAVINGS:REGULAR")
         val byCurrency = rule("CCY", currencyCode = "KES")
@@ -421,13 +421,109 @@ class PostingRulePolicyTests {
         )
     }
 
+    /**
+     * ADR 0050 decision 4: a fact that declares a rate converts every leg it funds. 100.00 USD at
+     * 129.5 is 12950.00 KES. 33.333% of it is 33.33 USD, whose own conversion 4316.235 rounds to
+     * 4316.24 KES; the residual leg takes the other 66.67 USD and 12950.00 - 4316.24 = 8633.76 KES,
+     * though 66.67 x 129.5 alone would be 8633.765, rounded 8633.76 - and the debit side, taking
+     * the whole fact, converts to the same 12950.00, so the journal balances by construction.
+     */
+    @Test
+    fun `a rate converts each share and the residual takes the side's functional remainder`() {
+        val legs =
+            PostingRulePolicy.allocate(
+                listOf(
+                    leg(1, PostingSide.DEBIT, cash),
+                    leg(2, PostingSide.CREDIT, fee, percentage = "33.333"),
+                    leg(3, PostingSide.CREDIT, liability, residual = true),
+                ),
+                mapOf("PRINCIPAL" to usd("100.00", rate = "129.5")),
+                "KES",
+            )
+
+        assertEquals(
+            listOf("100.00", "33.33", "66.67"),
+            legs.map { it.amount.amount.toPlainString() },
+        )
+        assertEquals(listOf("USD", "USD", "USD"), legs.map { it.amount.currency })
+        assertEquals(
+            listOf("12950.00", "4316.24", "8633.76"),
+            legs.map { it.functionalAmount!!.toPlainString() },
+        )
+        assertTrue(legs.all { it.functionalPerUnitRate!!.compareTo(BigDecimal("129.5")) == 0 })
+    }
+
+    @Test
+    fun `the residual can differ from its own conversion, and still balances its side`() {
+        // 0.15 USD at 1.5 = 0.225 -> 0.22 KES. A 66.667% share is 0.10 USD -> 0.15 KES, so the
+        // residual 0.05 USD takes 0.07 KES, where 0.05 x 1.5 alone would round to 0.08.
+        val legs =
+            PostingRulePolicy.allocate(
+                listOf(
+                    leg(1, PostingSide.DEBIT, cash),
+                    leg(2, PostingSide.CREDIT, fee, percentage = "66.667"),
+                    leg(3, PostingSide.CREDIT, liability, residual = true),
+                ),
+                mapOf("PRINCIPAL" to usd("0.15", rate = "1.5")),
+                "KES",
+            )
+
+        assertEquals(
+            listOf("0.22", "0.15", "0.07"),
+            legs.map { it.functionalAmount!!.toPlainString() },
+        )
+        assertEquals(
+            legs[0].functionalAmount,
+            legs[1].functionalAmount!! + legs[2].functionalAmount!!,
+            "both sides of the fact convert to the same functional total",
+        )
+    }
+
+    @Test
+    fun `a stronger currency converts below one and the residual absorbs the rounding`() {
+        // 1000 JPY into a USD tenant at 0.0067 USD per JPY: 6.70 USD. 50% is 500 JPY -> 3.35 USD;
+        // the residual 500 JPY takes 6.70 - 3.35 = 3.35 USD.
+        val legs =
+            PostingRulePolicy.allocate(
+                listOf(
+                    leg(1, PostingSide.DEBIT, cash),
+                    leg(2, PostingSide.CREDIT, fee, percentage = "50"),
+                    leg(3, PostingSide.CREDIT, liability, residual = true),
+                ),
+                mapOf(
+                    "PRINCIPAL" to
+                        FactAmount(
+                            MonetaryAmount(BigDecimal("1000"), "JPY"),
+                            functionalPerUnitRate = BigDecimal("0.0067"),
+                        ),
+                ),
+                "USD",
+            )
+
+        assertEquals(
+            listOf("6.70", "3.35", "3.35"),
+            legs.map { it.functionalAmount!!.toPlainString() },
+        )
+    }
+
+    @Test
+    fun `a fact without a rate leaves its legs without a conversion`() {
+        val legs =
+            allocate(
+                listOf(leg(1, PostingSide.DEBIT, cash), leg(2, PostingSide.CREDIT, liability)),
+                mapOf("PRINCIPAL" to kes("1000.00")),
+            )
+
+        assertTrue(legs.all { it.functionalAmount == null && it.functionalPerUnitRate == null })
+    }
+
     @Test
     fun `a share is rounded once, at the minor unit, not twice`() {
         // 0.01 KES at 50.001% is exactly 0.0050001. Rounding to storage scale first gives
         // 0.005000, which then ties and rounds half-even to 0.00; rounding once gives 0.01.
         // The double-rounded value is a zero leg the engine refuses, or a cent silently moved.
         val legs =
-            PostingRulePolicy.allocate(
+            allocate(
                 listOf(
                     leg(1, PostingSide.DEBIT, cash),
                     leg(2, PostingSide.CREDIT, fee, percentage = "50.001"),
@@ -443,6 +539,11 @@ class PostingRulePolicyTests {
             "the split still reproduces the fact exactly",
         )
     }
+
+    private fun allocate(
+        legs: List<PostingRuleLeg>,
+        facts: Map<String, FactAmount>,
+    ) = PostingRulePolicy.allocate(legs, facts, "KES")
 
     private fun leg(
         number: Int,
@@ -480,6 +581,14 @@ class PostingRulePolicyTests {
         amount: String,
         positionReference: String? = null,
     ) = FactAmount(MonetaryAmount(BigDecimal(amount), "KES"), positionReference)
+
+    private fun usd(
+        amount: String,
+        rate: String,
+    ) = FactAmount(
+        MonetaryAmount(BigDecimal(amount), "USD"),
+        functionalPerUnitRate = BigDecimal(rate),
+    )
 
     private fun selected(
         candidates: List<PostingRule>,

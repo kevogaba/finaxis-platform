@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.domain.PostingSide
+import java.math.BigDecimal
 import java.util.UUID
 
 /**
@@ -99,9 +100,18 @@ sealed interface PostingIntent {
  * It belongs on the fact rather than on the command because one posting's facts can move different
  * positions - a repayment's principal and the interest accrued against it - and a reference on the
  * command could only be copied onto all of them or none.
+ *
+ * [functionalPerUnitRate] is the rate the product module declares for a fact outside the tenant's
+ * functional currency (ADR 0050 decisions 3, 4 and 12): functional units per one unit of the
+ * fact's currency, so `1 USD = 129.5 KES` in a KES tenant is `129.5`. Required when the fact's
+ * currency is not the functional one, otherwise absent or exactly `1`; positive, with at most ten
+ * integer and ten fractional digits, and refused rather than rounded otherwise. The posting rule
+ * converts every leg it derives from the fact with it, and the rate is part of the request's
+ * fingerprint, so a retry that declares another rate is a conflict and not a replay.
  */
 data class FinancialFact(
     val code: String,
     val amount: MonetaryAmount,
     val positionReference: String? = null,
+    val functionalPerUnitRate: BigDecimal? = null,
 )

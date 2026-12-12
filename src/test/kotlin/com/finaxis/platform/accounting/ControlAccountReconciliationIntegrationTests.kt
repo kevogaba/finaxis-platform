@@ -8,6 +8,9 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountReconciliationService
 import com.finaxis.platform.accounting.application.reconciliation.ListReconciliationRunsQuery
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
+import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.accounting.domain.PostingLeg
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.id.uuidV7
@@ -115,6 +118,54 @@ class ControlAccountReconciliationIntegrationTests(
             }
         assertEquals(3, page.items.size)
         assertNotNull(page.nextCursor)
+    }
+
+    /**
+     * ADR 0050: a control account is in the functional currency, and the proof compares its
+     * functional balance; a deposit taken in USD into a USD cash account and credited to the
+     * control account at its functional value is proven exactly like a KES one.
+     */
+    @Test
+    fun `a two-currency deposit is proven on the control account's functional balance`() {
+        val tenant = fx.provisionTenant("control-two-currency")
+        val usdCash =
+            JournalSchemaFixture(
+                dsl,
+            ).insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+        fx.postLegs(
+            tenant,
+            "dep-usd-1",
+            listOf(
+                PostingLeg(
+                    usdCash,
+                    PostingSide.DEBIT,
+                    MonetaryAmount(BigDecimal("100.00"), "USD"),
+                    functionalPerUnitRate = BigDecimal("129.5"),
+                    functionalAmount = BigDecimal("12950.00"),
+                ),
+                PostingLeg(
+                    tenant.controlAccountId,
+                    PostingSide.CREDIT,
+                    MonetaryAmount(BigDecimal("12950.00"), "KES"),
+                    subledgerReference = "SAV-0001",
+                ),
+            ),
+        )
+
+        savings.balance = BigDecimal("-12950.00")
+        val matched = withRequestContext { reconciliation.run(fx.runCommand(tenant)) }
+
+        assertEquals(ReconciliationStatus.MATCHED, matched.status)
+        assertEquals(BigDecimal("-12950.000000"), matched.glBalance)
+        assertEquals("KES", savings.lastQuery?.currencyCode, "the provider is asked in KES")
+
+        savings.balance = BigDecimal("-100.00")
+        val broken = withRequestContext { reconciliation.run(fx.runCommand(tenant)) }
+        assertEquals(
+            ReconciliationStatus.BREAK,
+            broken.status,
+            "a sub-ledger answering in the USD amount is a break, never a match",
+        )
     }
 
     @Test

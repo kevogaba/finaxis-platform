@@ -357,6 +357,10 @@ class JournalReversalService(
      * file under different keys of `idx_journal_line_subledger`: the sub-ledger drill-down returns
      * the original debit and not the credit that cancels it, while the control account's total
      * still agrees. That is the worse failure of the two, because it looks right in aggregate.
+     *
+     * The amount, the rate and the functional amount are all copied (ADR 0050 decision 9), so the
+     * reversal negates the original exactly in both currencies, at the rate the original was posted
+     * at rather than today's, and the engine settles it without recomputing the conversion.
      */
     private fun mirror(line: JournalLineView) =
         PostingLeg(
@@ -370,6 +374,8 @@ class JournalReversalService(
             narrative = line.narrative,
             subledgerReference = line.subledgerReference,
             subledgerModule = line.sourceModule.takeIf { line.subledgerReference != null },
+            functionalPerUnitRate = line.exchangeRate,
+            functionalAmount = line.functionalAmount,
         )
 
     /**

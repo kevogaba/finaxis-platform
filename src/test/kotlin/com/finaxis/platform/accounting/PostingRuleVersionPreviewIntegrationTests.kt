@@ -36,8 +36,8 @@ import kotlin.test.assertTrue
  * preview answering and the dry run refusing, so the two operations cannot quietly converge.
  *
  * The rest cover what bypassing selection costs and what this operation does about it: a rule
- * pinned to a currency the tenant does not post in allocates perfectly and can never fire, which
- * only `selectorMatchesFunctionalCurrency` now says; a version id from another tenant is
+ * pinned to a currency other than the previewed facts' allocates perfectly and would not fire for
+ * them, which only `selectorMatchesFactsCurrency` now says; a version id from another tenant is
  * indistinguishable from one that does not exist; and the legs are still judged by the eligibility
  * pass and the well-formedness check approval itself runs.
  */
@@ -148,7 +148,7 @@ class PostingRuleVersionPreviewIntegrationTests(
     }
 
     @Test
-    fun `a rule pinned to a foreign currency previews its legs and says it can never fire`() {
+    fun `a rule pinned to a foreign currency previews its legs and says KES facts never fire it`() {
         val tenant = fx.provisionTenant("preview-currency")
         val pinned = fx.createRule(tenant, "SAVINGS-DEPOSIT-USD", currencyCode = "USD")
         val version = fx.draftVersion(tenant, from = tenant.businessDate, rule = pinned)
@@ -158,7 +158,7 @@ class PostingRuleVersionPreviewIntegrationTests(
         assertEquals(
             PostingRuleFixture.FUNCTIONAL_CURRENCY,
             preview.functionalCurrency,
-            "the tenant posts in KES, which is the currency selection would have matched against",
+            "the tenant posts in KES, and the facts are in KES too",
         )
         assertEquals(
             "USD",
@@ -166,15 +166,26 @@ class PostingRuleVersionPreviewIntegrationTests(
             "the rule pins USD, and preview says so",
         )
         assertFalse(
-            preview.selectorMatchesFunctionalCurrency,
-            "a rule pinned to a currency the tenant does not post in can never be selected",
+            preview.selectorMatchesFactsCurrency,
+            "a rule pinned to USD is never selected by facts in KES",
         )
         assertEquals(
             2,
             preview.legs.size,
-            "the version is valid and allocates perfectly; it is merely unreachable",
+            "the version is valid and allocates perfectly; only these facts never reach it",
         )
         assertNull(preview.problem, "the facts are in the functional currency, so the legs pass")
+
+        // ADR 0050 decision 7: the selector's currency is the facts' own, so USD facts would select
+        // the pinned rule. The fixture's accounts hold KES, which the eligibility pass reports.
+        val usdFacts =
+            withRequestContext { fx.preview(tenant, version.id, "1000.00", currency = "USD") }
+        assertTrue(usdFacts.selectorMatchesFactsCurrency, "USD facts select a USD rule")
+        assertEquals(
+            PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY,
+            usdFacts.problem?.code,
+            "and a USD leg on a KES account is still refused",
+        )
 
         val reachable =
             withRequestContext {
@@ -185,7 +196,7 @@ class PostingRuleVersionPreviewIntegrationTests(
                 )
             }
         assertTrue(
-            reachable.selectorMatchesFunctionalCurrency,
+            reachable.selectorMatchesFactsCurrency,
             "the unpinned rule of the same tenant matches every currency, including this one",
         )
     }

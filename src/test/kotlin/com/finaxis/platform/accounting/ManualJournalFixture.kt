@@ -133,8 +133,9 @@ internal class ManualJournalFixture(
         organisationId: UUID,
         code: String,
         accountClass: String,
+        currencyCode: String = "KES",
     ): UUID {
-        val id = schema.insertAccount(organisationId, code, accountClass)
+        val id = schema.insertAccount(organisationId, code, accountClass, currencyCode)
         dsl
             .update(GL_ACCOUNT)
             .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, true)
@@ -220,6 +221,20 @@ internal class ManualJournalFixture(
         debit: String,
     ) = inContext(tenant, actor) {
         manual.create(CreateManualJournalCommand(context(tenant, actor), content(tenant, debit)))
+    }
+
+    /** A draft of exactly [lines], for a scenario a two-line [content] cannot express. */
+    fun createLines(
+        tenant: Tenant,
+        actor: UUID,
+        lines: List<ManualJournalLine>,
+    ) = inContext(tenant, actor) {
+        manual.create(
+            CreateManualJournalCommand(
+                context(tenant, actor),
+                content(tenant, "1.00").copy(title = "Foreign-currency adjustment", lines = lines),
+            ),
+        )
     }
 
     fun submit(

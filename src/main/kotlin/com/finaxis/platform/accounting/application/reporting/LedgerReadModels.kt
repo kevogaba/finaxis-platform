@@ -191,7 +191,15 @@ data class JournalDetail(
     val lines: List<JournalDetailLine>,
 )
 
-/** One line of a journal as a drill-down shows it. */
+/**
+ * One line of a journal as a drill-down shows it.
+ *
+ * [debit] and [credit] are functional amounts, as every report's are. [currencyCode], [amount] and
+ * [exchangeRate] are the line's own transaction currency, its amount in it and the rate it was
+ * posted at (ADR 0050 decision 10): a reader of a journal that moves value between currencies needs
+ * all three, and a line in the functional currency shows that currency, its functional amount and
+ * `1`.
+ */
 data class JournalDetailLine(
     val lineId: UUID,
     val lineNumber: Int,
@@ -200,6 +208,9 @@ data class JournalDetailLine(
     val branchId: UUID?,
     val debit: BigDecimal,
     val credit: BigDecimal,
+    val currencyCode: String,
+    val amount: BigDecimal,
+    val exchangeRate: BigDecimal,
     val narrative: String?,
     val sourceModule: String,
     val subledgerReference: String?,
