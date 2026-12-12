@@ -2852,6 +2852,95 @@ tenant's year or period), `fiscal_period_close_request_not_found` (404),
 `fiscal_period_not_contiguous`, `fiscal_period_outside_year` and `fiscal_calendar_page_invalid`
 (rule refusals).
 
+#### Posting rules
+
+Base paths `/api/v1/accounting/posting-rules` and `/api/v1/accounting/posting-rule-versions`
+(ADR 0051). A rule is the selector (`event_code`, optional `product_class` and `currency_code`)
+and has no status of its own. Its versions carry the legs and a status: `DRAFT`,
+`PENDING_APPROVAL`, `ACTIVE`, `SUPERSEDED`, `RETIRED` or `CANCELLED`. A rejection returns the
+version to `DRAFT`, and `cancel` withdraws a `DRAFT` only.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET   | `/posting-rules`                      | Rules by code (`event_code`, `cursor`, `size`) | `posting_rule.view` |
+| POST  | `/posting-rules`                      | Add a rule (201)                          | `posting_rule.create` |
+| GET   | `/posting-rules/{id}`                 | One rule                                  | `posting_rule.view` |
+| GET   | `/posting-rules/{id}/versions`        | Versions, newest first (`cursor`, `size`) | `posting_rule.view` |
+| POST  | `/posting-rules/{id}/versions`        | Add the next `DRAFT` with its legs (201)  | `posting_rule.update` |
+| POST  | `/posting-rules/dry-run`              | What a posting of these facts would do    | `posting_rule.view` |
+| GET   | `/posting-rule-versions/{id}`         | One version, legs inline                  | `posting_rule.view` |
+| PATCH | `/posting-rule-versions/{id}`         | Amend a `DRAFT` (`row_version` required)  | `posting_rule.update` |
+| POST  | `/posting-rule-versions/{id}/submit`  | Submit, with `preview_facts`              | `posting_rule.submit` |
+| POST  | `/posting-rule-versions/{id}/approve` | Approve (a second person)                 | `posting_rule.approve` |
+| POST  | `/posting-rule-versions/{id}/reject`  | Reject, reason                            | `posting_rule.approve` |
+| POST  | `/posting-rule-versions/{id}/cancel`  | Withdraw a draft, reason                  | `.update` or `.approve` |
+| POST  | `/posting-rule-versions/{id}/retire`  | Retire the head (`effective_to`), reason  | `posting_rule.approve` |
+| POST  | `/posting-rule-versions/{id}/preview` | Preview the legs against sample facts     | `posting_rule.view` |
+
+The two read-only POSTs (`dry-run`, `preview`) carry facts a GET cannot, and are gated by the
+view code alone.
+
+Both lists are **keyset** pages, like the chart of accounts: `{items, next_cursor, page_size}`.
+The cursor of the rule list is the last rule `code` and the versions' is the lowest
+`version_number`; `next_cursor` is null on a short page, and a malformed `cursor`, an `event_code`
+that is not an event code or a `size` outside `1..100` is `400 invalid_parameter`. Dates are
+`dd-MM-yyyy`. A leg is `side` (`DEBIT` or `CREDIT`), `account_id`, `amount_source` (a fact code),
+`amount_percentage` (a decimal string in (0, 100], default `100`), `is_residual` and `narrative`,
+numbered by position. A fact is `code`, `amount` (a decimal string, never a JSON number),
+`currency_code`, an optional `position_reference` and an optional `functional_per_unit_rate`; a
+`null` element of `legs` or `facts` is `400 invalid_json`.
+
+The rate (ADR 0050 decisions 3, 4 and 8) is a plain decimal **string**: functional units per one
+unit of the fact's currency (`1 USD = 129.5 KES` in a KES tenant is `"129.5"`), positive, with at
+most 10 integer and 10 fractional digits. A malformed one (zero, negative, an exponent, a comma, too
+many digits) is `400 validation_failed`; a well-formed one the engine refuses is a
+named 422 below, never a 500. It is required for a fact outside the tenant's functional currency
+and is converted into every leg the rule derives from the fact. The selector's `currency_code` is
+judged against the currency the facts share, or the functional currency when they are mixed
+(decision 7). A leg in a dry run or preview answers `functional_per_unit_rate` and
+`functional_amount`, both plain decimal strings and both `null` when the fact declared no rate (a
+leg in the functional currency may declare none and then converts at par); amounts are never
+rescaled, so the rate prints as the fact declared it (`"129.5"`). The rule engine trusts a fact's
+declared rate and converts each leg from it, so these routes never answer
+`functional_amount_mismatch`; that check belongs to a manual journal's declared pair. The preview
+answers `selector_matches_facts_currency`: true when the rule's selector currency is the currency
+the previewed facts share, or the functional currency when they are mixed or absent. It judges that one dimension and is not a
+reachability verdict.
+
+`PATCH` tells absent from null: an absent field is unchanged, `legs` replaces the whole leg set,
+and only `description` may be an explicit `null` (it clears it). An explicit `null` for
+`effective_from`, `legs` or `row_version` is a `400`, and so is an empty body. A description-only
+`PATCH` re-validates the carried-over legs, so it is refused if a leg's account is no longer
+usable. Every POST and the PATCH take an `Idempotency-Key`, the dry run and the preview included:
+a retry replays the stored answer, and neither writes a rule or a journal. `mode` is `STRICT`
+(the dry run's default: a defect is the error a posting would raise) or `REPORT_PROBLEM` (the
+preview's default: the first defect is returned as `problem`). The maker never approves, and a
+second person approves, rejects or retires. The caller and tenant come from the request context.
+
+Main problem codes (all `accounting.`): `posting_rule_not_found` and
+`posting_rule_version_not_found` (404, also for another tenant's id; a dry run that resolves no
+rule is a 422 `posting_rule_not_found`); `posting_rule_duplicate`,
+`posting_rule_version_in_progress`, `posting_rule_version_not_editable`,
+`posting_rule_version_stale`, `posting_rule_transition_not_allowed`,
+`posting_rule_selector_overlap` and `posting_rule_ambiguous` (409);
+`posting_rule_self_approval` and `posting_rule_not_the_maker` (403, separation of duties);
+`posting_rule_preview_required`, `posting_rule_reason_required`,
+`posting_rule_effective_to_required`, `posting_rule_legs_invalid`, `posting_rule_legs_one_sided`,
+`posting_rule_legs_never_balance`, `posting_rule_split_without_residual`,
+`posting_rule_fact_missing`, `posting_rule_fact_unused` and `posting_rule_fact_duplicated` (422);
+`posting_rule_window_invalid` (409 or 422, by the defect). A create or a draft patch whose legs
+are not numbered `1..n`, or that mark two residual legs for one fact on one side, is
+`posting_rule_legs_invalid` before anything is stored.
+
+A dry run, a preview and a submission's preview run the posting engine's own leg and conversion
+checks, so they can also answer these codes (422 in `STRICT` mode, `problem.code` in
+`REPORT_PROBLEM`; a submission is always refused): `leg_currency_not_account_currency` (a leg is
+in a currency its account does not hold), `exchange_rate_required` (a fact outside the functional
+currency declares no rate), `exchange_rate_invalid` (a rate that is not exactly `1` on a
+functional-currency fact; a malformed rate is a 400 before it), `functional_amount_rounds_to_zero`
+(a leg whose converted amount rounds to nothing at the functional minor unit) and
+`fx_rounding_line_invalid` (a line on the `FX_ROUNDING` account that is not a rounding residue).
+
 ## Maker-Checker Tenant Onboarding
 
 Tenant onboarding is a platform workflow:

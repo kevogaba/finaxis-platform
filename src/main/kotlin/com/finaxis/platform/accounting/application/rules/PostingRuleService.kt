@@ -28,8 +28,10 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionAggregate
 import com.finaxis.platform.accounting.domain.PostingRuleVersionLifecycle
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
+import com.finaxis.platform.accounting.domain.hasDuplicateResidual
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.persistence.UuidLockOrder
@@ -591,6 +593,7 @@ class PostingRuleService(
 
     /** Reads one version, permission-gated and tenant-scoped. */
     @Transactional(readOnly = true)
+    @GatedRead
     fun getVersion(
         organisationId: UUID,
         versionId: UUID,
@@ -606,6 +609,7 @@ class PostingRuleService(
 
     /** Reads the legs of one version, permission-gated and tenant-scoped. */
     @Transactional(readOnly = true)
+    @GatedRead
     fun getLegs(
         organisationId: UUID,
         versionId: UUID,
@@ -781,10 +785,13 @@ class PostingRuleService(
         organisationId: UUID,
         legs: List<PostingRuleLeg>,
     ) {
-        if (legs.isEmpty() || legs.map { it.legNumber }.toSet() != (1..legs.size).toSet()) {
+        val misnumbered = legs.map { it.legNumber }.toSet() != (1..legs.size).toSet()
+        if (legs.isEmpty() || misnumbered || legs.hasDuplicateResidual()) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.POSTING_RULE_LEGS_INVALID,
-                safeDetail = "Legs must be numbered 1..n with no gaps.",
+                safeDetail =
+                    "Legs must be numbered 1..n with no gaps, with at most one residual leg " +
+                        "per fact and side.",
             )
         }
         legs.forEach(::requireLegFieldsStorable)

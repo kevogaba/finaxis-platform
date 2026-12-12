@@ -249,6 +249,42 @@ if [[ "$(json_field status <<<"$FISCAL_PERIOD_OPENED")" != "OPEN" ]]; then
 fi
 echo "OK: fiscal period opened: $FISCAL_PERIOD_ID"
 
+echo "== Adding a posting rule and reading its versions =="
+# A rule's selector is unique within the tenant, so each run uses its own event code.
+SMOKE_RULE_RUN="$(date +%s)"
+POSTING_RULE_BODY="$(
+  cat <<EOF
+{
+  "code": "SMOKE-RULE-$SMOKE_RULE_RUN",
+  "name": "Smoke posting rule",
+  "selector": {"event_code": "SMOKE_EVENT_$SMOKE_RULE_RUN"}
+}
+EOF
+)"
+POSTING_RULE_RESPONSE="$(
+  curl -fsS \
+    -X POST "$APP_URL/api/v1/accounting/posting-rules" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" \
+    -H "Idempotency-Key: $(new_uuid)" \
+    -H 'Content-Type: application/json' \
+    -d "$POSTING_RULE_BODY"
+)"
+POSTING_RULE_ID="$(json_field id <<<"$POSTING_RULE_RESPONSE")"
+POSTING_RULE_VERSIONS="$(
+  curl -fsS \
+    "$APP_URL/api/v1/accounting/posting-rules/$POSTING_RULE_ID/versions?size=5" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+if ! python3 -c \
+  'import json,sys; d=json.load(sys.stdin); assert d["items"] == [] and "page_size" in d' \
+  <<<"$POSTING_RULE_VERSIONS"; then
+  echo "FAIL: a new rule's versions are not an empty keyset page: $POSTING_RULE_VERSIONS" >&2
+  exit 1
+fi
+echo "OK: posting rule created: $POSTING_RULE_ID"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

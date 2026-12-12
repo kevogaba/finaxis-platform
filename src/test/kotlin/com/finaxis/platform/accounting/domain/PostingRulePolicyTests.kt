@@ -184,6 +184,20 @@ class PostingRulePolicyTests {
     }
 
     @Test
+    fun `a second residual leg is a duplicate only for the same fact and side`() {
+        val debitResidual = leg(1, PostingSide.DEBIT, cash, residual = true)
+        val sameFactAndSide = leg(2, PostingSide.DEBIT, fee, residual = true)
+        val otherSide = leg(2, PostingSide.CREDIT, fee, residual = true)
+        val otherFact = leg(2, PostingSide.DEBIT, fee, "FEE", residual = true)
+        val share = leg(2, PostingSide.DEBIT, fee, percentage = "10")
+
+        assertTrue(listOf(debitResidual, sameFactAndSide).hasDuplicateResidual())
+        assertFalse(listOf(debitResidual, otherSide).hasDuplicateResidual())
+        assertFalse(listOf(debitResidual, otherFact).hasDuplicateResidual())
+        assertFalse(listOf(debitResidual, share).hasDuplicateResidual())
+    }
+
+    @Test
     fun `a version needs both sides and a residual wherever a fact is split`() {
         val oneSided =
             assertFailsWith<InvalidOperationException> {
