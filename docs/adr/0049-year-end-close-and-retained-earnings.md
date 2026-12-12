@@ -78,18 +78,21 @@ final period's close does not already control.
 
 ### 2. One designated retained-earnings account per tenant, on the account itself
 
-`gl_account` gains `equity_designation TEXT NULL` with the following constraints:
+`gl_account` gains `designation TEXT NULL` with the following constraints. The column is shared
+with [ADR 0050](0050-per-account-currency-and-declared-exchange-rates.md)'s `FX_ROUNDING`, and
+was named `equity_designation` here until ADR 0050 proposed a second value:
 
-- `CHECK (equity_designation IN ('RETAINED_EARNINGS'))`;
-- a CHECK that a designated account has `account_class = 'EQUITY'`, `account_usage = 'POSTABLE'`,
-  `is_contra_account = FALSE` and `is_control_account = FALSE`. `V9` does not stop an equity
+- `CHECK (designation IN ('RETAINED_EARNINGS', 'FX_ROUNDING'))`, or this ADR's value alone if
+  it migrates first;
+- a CHECK that a `RETAINED_EARNINGS` account has `account_class = 'EQUITY'`,
+  `account_usage = 'POSTABLE'`, `is_contra_account = FALSE` and `is_control_account = FALSE`. `V9` does not stop an equity
   account from being a control account, and a control-account leg needs a sub-ledger position
   (`PostingLegsPolicy.requireSubledgerPosition`), which the closing journal's leg does not carry.
   Manual reserve transfers are refused on a control account as well. `ChartOfAccountsService`
   refuses the combination first, so a designation that could never be posted to is never
   approved;
-- a partial unique index `(organisation_id, equity_designation) WHERE equity_designation IS NOT
-  NULL AND status <> 'CANCELLED'`.
+- a partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND
+  status <> 'CANCELLED'`.
 
 This copies the `V11` precedent: one control account per class.
 
@@ -269,7 +272,8 @@ as #361's journal proof does for the commit-time check.
 
 When implemented, one migration (the next free number) carries:
 
-- `gl_account.equity_designation`, its two CHECKs and its partial unique index (`gl_account` is a
+- `gl_account.designation` (or, if #122's migration created it first, the `RETAINED_EARNINGS`
+  value and its shape CHECK), its CHECKs and its partial unique index (`gl_account` is a
   small configuration table, built in a transaction under a 5 s lock timeout, the `V45`
   precedent);
 - the widened `chk_journal_entry_type` and the new `CLOSING` source-module CHECK on
@@ -307,7 +311,8 @@ The owner answered on 2026-12-09, choosing the recommended option each time.
    decision here.
 2. **Foreign-currency income and expense lines: A.** One closing journal per branch scope **and
    transaction currency**, so both `amount` and `functional_amount` of every income and expense
-   account reach zero (`V40` requires every line of a journal to carry its header's currency).
+   account reach zero (`V40` requires every line of a journal to carry its header's currency; ADR
+   0050 proposes lifting that, and the split stands as decided).
    Rejected: B, functional currency only, which would leave foreign-currency amounts on closed
    accounts. Until #122's foreign lines exist, every tenant has one currency and one journal per
    branch scope.

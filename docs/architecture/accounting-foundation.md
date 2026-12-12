@@ -214,6 +214,10 @@ fact, because the rate was never recorded. Three columns now, or an unfixable ga
 later. No speculative behaviour accompanies them — there is no rate table, no revaluation engine,
 and no multi-currency reporting until a requirement asks for one.
 
+#122 is that requirement for posting:
+[ADR 0050](../adr/0050-per-account-currency-and-declared-exchange-rates.md) (Proposed) gives each account one currency and requires a declared rate on every leg outside the
+functional currency. This section changes with the change that implements it.
+
 ## Accounting Dates And Timestamps
 
 Five temporal columns exist and each answers exactly one question. Confusing them is the most
