@@ -647,6 +647,16 @@ branch-scoped routes must add the check and its test.
 - The reversal stays tenant-wide: `journal.reverse` is checked by the posting engine and the session
   branch must equal the journal's (`accounting.reversal_branch_mismatch`).
 
+**Reconciliation routes are tenant-wide and view-gated** (#52, ADR 0051 decision 9). The run,
+the runs listing, the sign-off and the rebuild history keep `@PreAuthorize` on
+`reconciliation.run`, `reconciliation.view`, `reconciliation.resolve` and `reconciliation.view`,
+and the services check the same code with its paired views (a missing one is the named 403). The
+run body has no tolerance and no identity (an unknown field is 400 `invalid_json`): the tolerance
+is policy and is reported on the evidence row. The sign-off keeps the separation of duties above
+(not the runner, never a system actor, a reason of at most 500 characters), each refusal audited
+`DENIED` with its code and no text. The runs listing is `@GatedRead`, asks the guard before any
+store call, and answers 404 for an account the tenant does not have.
+
 ## Tests
 
 | Test | What it guards |

@@ -269,6 +269,7 @@ class JooqGlAccountStore(
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
+        isControlAccount: Boolean?,
     ): GlAccountPage {
         // The bound belongs to the application layer, which refuses an over-large request with a
         // named error. An earlier revision enforced its own ceiling of 200 here with `require`,
@@ -281,6 +282,9 @@ class JooqGlAccountStore(
                 // code a unique keyset: a cancelled row may share its code with a live one.
                 .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
                 .and(
+                    isControlAccount?.let { GL_ACCOUNT.IS_CONTROL_ACCOUNT.eq(it) }
+                        ?: DSL.noCondition(),
+                ).and(
                     afterCode?.let { GL_ACCOUNT.ACCOUNT_CODE.gt(it.value) } ?: DSL.noCondition(),
                 ).orderBy(GL_ACCOUNT.ACCOUNT_CODE.asc())
                 .limit(pageSize)

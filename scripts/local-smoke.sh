@@ -317,6 +317,36 @@ if ! python3 -c \
 fi
 echo "OK: journal search is a keyset page"
 
+echo "== Listing control accounts =="
+
+CONTROL_ACCOUNTS="$(
+  curl -fsS \
+    "$APP_URL/api/v1/accounting/gl-accounts?control=true&size=5" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+if ! python3 -c \
+  'import json,sys; d=json.load(sys.stdin); assert "items" in d and "page_size" in d' \
+  <<<"$CONTROL_ACCOUNTS"; then
+  echo "FAIL: control account list is not a keyset page: $CONTROL_ACCOUNTS" >&2
+  exit 1
+fi
+echo "OK: control accounts are a keyset page"
+
+echo "== Reading daily-balance rebuild history =="
+
+REBUILD_STATUS="$(
+  curl -sS -o /dev/null -w '%{http_code}' \
+    "$APP_URL/api/v1/accounting/daily-balance-rebuilds?account_id=00000000-0000-0000-0000-000000000000" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+if [[ "$REBUILD_STATUS" != "200" ]]; then
+  echo "FAIL: rebuild history answered $REBUILD_STATUS, expected 200" >&2
+  exit 1
+fi
+echo "OK: rebuild history is an offset page"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

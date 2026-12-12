@@ -316,6 +316,35 @@ class GlAccountApiIntegrationTests(
     }
 
     @Test
+    fun `the control filter lists only control accounts, still in code order and paged`() {
+        val tenant = tenant("control-filter")
+        createAccount(tenant, tenant.maker, "1010")
+        listOf("2200", "2100", "2300").forEach { code ->
+            post(
+                tenant,
+                tenant.maker,
+                ApiPaths.ACCOUNTING_GL_ACCOUNTS,
+                """{"code":"$code","name":"Control $code","account_class":"LIABILITY",""" +
+                    """"usage":"POSTABLE","is_control_account":true,""" +
+                    """"control_subledger_kind":"${kindOf(code)}"}""",
+            ).andExpect { status { isCreated() } }
+        }
+
+        val first = list(tenant, "control=true&size=2")
+        assertEquals(listOf("2100", "2200"), first.codes())
+        assertEquals("2200", first.text("next_cursor"))
+        val second = list(tenant, "control=true&size=2&cursor=2200")
+        assertEquals(listOf("2300"), second.codes())
+        assertTrue(second.node("next_cursor").isNull)
+        assertEquals(listOf("1010"), list(tenant, "control=false").codes())
+        assertEquals(
+            listOf("1010", "2100", "2200", "2300"),
+            list(tenant, "size=10").codes(),
+            "no filter lists every account",
+        )
+    }
+
+    @Test
     fun `an approved header is the ancestry of its child and an amendment is a patch`() {
         val tenant = tenant("ancestry")
         val header = createAccount(tenant, tenant.maker, "1000", usage = "HEADER").id()
@@ -633,6 +662,13 @@ class GlAccountApiIntegrationTests(
         tenants.grantTenantAdmin(organisationId, checker)
         return Tenant(organisationId, maker, checker)
     }
+
+    private fun kindOf(code: String): String =
+        when (code) {
+            "2100" -> "SAVINGS_DEPOSITS"
+            "2200" -> "SHARE_CAPITAL"
+            else -> "LOAN_PRINCIPAL"
+        }
 
     private fun statusOf(id: String): String? =
         dsl

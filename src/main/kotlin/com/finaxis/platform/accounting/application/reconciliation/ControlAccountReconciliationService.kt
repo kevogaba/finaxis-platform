@@ -18,6 +18,7 @@ import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
@@ -187,12 +188,24 @@ class ControlAccountReconciliationService(
         reading: LedgerBalanceReading,
     ): Map<String, Any?> =
         buildMap {
-            aggregate?.detail?.filterKeys { it !in ACCOUNTING_KEYS }?.let(::putAll)
-            put(POSITION_COUNT, aggregate?.positionCount ?: 0L)
-            put(SNAPSHOT_ID, snapshotId)
-            put(TOLERANCE_SOURCE, tolerance.source.name)
-            reading.checkpointDate?.let { put(GL_CHECKPOINT_DATE, it.toString()) }
-            reading.projectionWatermark?.let { put(GL_PROJECTION_WATERMARK, it.toString()) }
+            aggregate
+                ?.detail
+                ?.filterKeys { it !in ReconciliationEvidenceKeys.ACCOUNTING_KEYS }
+                ?.let(
+                    ::putAll,
+                )
+            put(ReconciliationEvidenceKeys.POSITION_COUNT, aggregate?.positionCount ?: 0L)
+            put(ReconciliationEvidenceKeys.SNAPSHOT_ID, snapshotId)
+            put(ReconciliationEvidenceKeys.TOLERANCE_SOURCE, tolerance.source.name)
+            reading.checkpointDate?.let {
+                put(
+                    ReconciliationEvidenceKeys.GL_CHECKPOINT_DATE,
+                    it.toString(),
+                )
+            }
+            reading.projectionWatermark?.let {
+                put(ReconciliationEvidenceKeys.GL_PROJECTION_WATERMARK, it.toString())
+            }
         }
 
     /**
@@ -354,8 +367,16 @@ class ControlAccountReconciliationService(
         }
     }
 
-    /** The runs of one control account, newest first, one bounded page at a time. */
+    /**
+     * The runs of one control account, newest first, one bounded page at a time.
+     *
+     * Gated by `reconciliation.view`, asked before the page size or any store is touched, and
+     * marked [GatedRead] so the REST adapter may call it (ADR 0030 decision 6). An account the
+     * tenant does not have, another tenant's included, is a 404 and one that is not a control
+     * account a 422, as for a run, rather than an empty page.
+     */
     @Transactional(readOnly = true)
+    @GatedRead
     fun listRuns(query: ListReconciliationRunsQuery): ReconciliationRunPage {
         permissions.requireTenantPermission(
             query.actorId,
@@ -369,9 +390,14 @@ class ControlAccountReconciliationService(
                 safeDetail = "The page size must be between 1 and ${pagination.maxPageSize}.",
             )
         }
+        requireControlAccount(query.organisationId, query.accountId)
         val items =
             runs.listForAccount(query.organisationId, query.accountId, query.cursor, pageSize)
-        return ReconciliationRunPage(items, if (items.size < pageSize) null else items.last().id)
+        return ReconciliationRunPage(
+            items,
+            if (items.size < pageSize) null else items.last().id,
+            pageSize,
+        )
     }
 
     private fun requireControlAccount(
@@ -381,7 +407,7 @@ class ControlAccountReconciliationService(
         val account =
             accounts.findById(organisationId, accountId)
                 ?: throw ResourceNotFoundException(
-                    code = PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
+                    code = PostingErrorCodes.GL_ACCOUNT_NOT_FOUND,
                     safeDetail = "The general-ledger account does not exist.",
                 )
         if (!account.isControlAccount) {
@@ -498,21 +524,6 @@ class ControlAccountReconciliationService(
     private companion object {
         const val RESOURCE_TYPE = "CONTROL_ACCOUNT_RECONCILIATION_RUN"
         const val PAGE_SIZE_OUT_OF_RANGE = "accounting.page_size_out_of_range"
-        const val POSITION_COUNT = "positionCount"
-        const val SNAPSHOT_ID = "snapshotId"
-        const val TOLERANCE_SOURCE = "toleranceSource"
-        const val GL_CHECKPOINT_DATE = "glCheckpointDate"
-        const val GL_PROJECTION_WATERMARK = "glProjectionWatermark"
-
-        /** The keys accounting writes itself; a provider's entry under one is dropped. */
-        val ACCOUNTING_KEYS =
-            setOf(
-                POSITION_COUNT,
-                SNAPSHOT_ID,
-                TOLERANCE_SOURCE,
-                GL_CHECKPOINT_DATE,
-                GL_PROJECTION_WATERMARK,
-            )
     }
 }
 
@@ -548,8 +559,9 @@ data class ListReconciliationRunsQuery(
     val cursor: UUID? = null,
 )
 
-/** One bounded page of runs, newest first. */
+/** One bounded page of runs, newest first, with the page size it was read at. */
 data class ReconciliationRunPage(
     val items: List<ReconciliationRun>,
     val nextCursor: UUID?,
+    val pageSize: Int,
 )

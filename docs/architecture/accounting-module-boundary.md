@@ -270,9 +270,16 @@ period-close routes (`/api/v1/accounting/fiscal-years`, `/fiscal-periods` and
 posting-rule routes (`/api/v1/accounting/posting-rules` and `/posting-rule-versions`, ADR 0051)
 are the third, the manual-journal routes (`/api/v1/accounting/manual-journals`) the fourth and the
 posted-journal routes (`/api/v1/accounting/journals`: search, detail, by number, lineage and
-reversal) the fifth; the rest follow in the stack. The journal reads are branch-aware through
-`JournalAccess` and the port's `AccountingPermissionGuard.branchVisibility` (ADR 0051 decision 9), and the reversal route calls
-`PostingService.reverseInTransaction` inside the idempotency executor's `SERIALIZABLE` transaction.
+reversal) the fifth and the reconciliation routes (`/api/v1/accounting/control-accounts/{id}
+/reconciliation-runs`, `/reconciliation-runs/{id}/resolve`, `/daily-balance-rebuilds` and the
+`control=true` filter on the chart list) the sixth; the rest follow in the stack. The run route
+calls `ControlAccountReconciliationService.run`, whose `REPEATABLE_READ` joins the boundary's
+`SERIALIZABLE` transaction (`PostgresProofSnapshot` accepts the stronger level and exports the
+snapshot), takes no tolerance field (ADR 0046) and is tenant-wide. The journal reads are
+branch-aware through `JournalAccess` and the port's
+`AccountingPermissionGuard.branchVisibility` (ADR 0051 decision 9), and the reversal route calls
+`PostingService.reverseInTransaction` inside the idempotency executor's `SERIALIZABLE`
+transaction.
 
 Every other item this table used to list has shipped: the fiscal-calendar and chart-of-accounts
 schema (#36), the accounting permission catalogue (#34) and the fiscal-period concurrency

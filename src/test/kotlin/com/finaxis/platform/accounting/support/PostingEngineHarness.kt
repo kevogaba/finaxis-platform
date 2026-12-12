@@ -404,6 +404,7 @@ internal class FakeGlAccountStore(
         organisationId: UUID,
         afterCode: AccountCode?,
         pageSize: Int,
+        isControlAccount: Boolean?,
     ) = GlAccountPage(accounts.values.toList(), null)
 
     private fun tenantAccount(

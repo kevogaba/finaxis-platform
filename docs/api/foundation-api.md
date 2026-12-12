@@ -2710,7 +2710,7 @@ always the active context; no body carries an actor, an organisation or an id.
 
 | Method | Path               | Summary                          | Permission                      | Shape    |
 |--------|--------------------|----------------------------------|---------------------------------|----------|
-| GET    | `/`                | List the chart in code order     | `gl_account.view`               | keyset page |
+| GET    | `/`                | Chart in code order; `control` filters | `gl_account.view` | keyset page |
 | GET    | `/{id}`            | Get one account                  | `gl_account.view`               | item     |
 | GET    | `/{id}/ancestry`   | Ancestors, root first            | `gl_account.view`               | `{"items": [...]}` |
 | POST   | `/`                | Create a `DRAFT` account (201)   | `gl_account.create`             | mutation |
@@ -2729,7 +2729,10 @@ account-code order. `next_cursor` is the last code returned (a code is public an
 it is not sealed) and is `null` on the last page; send it back as `cursor`. `size` defaults to
 and is capped by `finaxis.pagination.default-page-size` and `max-page-size`; a size outside
 `1..max` is `400 invalid_parameter`. A `cursor` that is not an account code is
-`400 invalid_parameter`. Cancelled drafts are not listed.
+`400 invalid_parameter`. Cancelled drafts are not listed. **Control accounts** are this list with
+`control=true` (the accounts a reconciliation run names, ADR 0051 Q6, no separate route);
+`control=false` lists the others and an absent `control` every account. A value that is not a
+boolean is `400 invalid_parameter`, and the keyset stays the account code.
 
 **Account.** snake_case: `id`, `code`, `name`, `account_class`, `usage`, `status`,
 `normal_balance`, `parent_account_id`, `description`, `is_contra_account`,
@@ -3066,6 +3069,64 @@ not the journal's), `accounting.reversal_date_before_original` (422),
 retry of the same key replays the stored answer (`Idempotency-Replayed: true`), the same reversal
 under a new key answers the original with `replayed: true`, and a transaction that loses every
 serialization retry is 409 `accounting.posting_retries_exhausted`.
+
+#### Reconciliation
+
+Routes `/api/v1/accounting/control-accounts/{id}/reconciliation-runs`,
+`/api/v1/accounting/reconciliation-runs/{id}/resolve` and
+`/api/v1/accounting/daily-balance-rebuilds` (ADR 0051). The detective control of `INV-14`: a run
+proves a control account's general-ledger balance against the owning module's sub-ledger aggregate
+and records the evidence. Everything is **tenant-wide** (reconciliation is not branch-aware).
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| POST | `/control-accounts/{id}/reconciliation-runs` | Prove one control account, 201 | `reconciliation.run` |
+| GET | `/control-accounts/{id}/reconciliation-runs` | The account's runs, newest first | `reconciliation.view` |
+| POST | `/reconciliation-runs/{id}/resolve` | Sign a `BREAK` off | `reconciliation.resolve` |
+| GET | `/daily-balance-rebuilds?account_id=` | An account's projection-rebuild evidence | `reconciliation.view` |
+
+**Run.** Body `{"as_of_date": "dd-MM-yyyy", "branch_id": "<uuid>"}`: `as_of_date` is required and
+not after the business date (422 `accounting.reconciliation_date_in_future`); `branch_id` is
+optional (absent proves the whole tenant; an unknown one is 422
+`accounting.branch_not_in_organisation`). **There is no tolerance field and no identity field**
+(ADR 0046, ADR 0051 decision 10): the tolerance is the deployment's
+`finaxis.accounting.reconciliation-tolerance`, zero by default, and an unknown field, `tolerance`
+included, is 400 `invalid_json`. The response is the evidence row: `id`, `account_id`, `branch_id`,
+`subledger_kind`, `as_of_date`, `currency_code`, `status` (`MATCHED`, `BREAK` or `RESOLVED`),
+`gl_balance`, `subledger_balance`, `difference` and `tolerance` as plain decimal **strings**,
+`tolerance_source` (`EXACT` or `CONFIGURED`, read-only output), `provider`, `position_count`,
+`snapshot_id`, `gl_checkpoint_date`, `gl_projection_watermark`, `detail` (the provider's
+drill-down, bounded by the sub-ledger contract to identifiers, counts, flags and dates; a decimal in
+it is an exact string, and its keys are the provider's identifiers as returned, not snake_cased), `resolution_reason`, `resolved_by`, `resolved_at`, `run_by` and `run_at`.
+Refusals: 404 `accounting.gl_account_not_found` for an account the tenant does not have (another
+tenant's reads as unknown), 422 `accounting.not_a_control_account`. The route is `@IdempotentMutation(SERIALIZABLE)`: the run joins
+the boundary's transaction, so the evidence row and the key commit together, a replay of the key
+returns the stored answer with `Idempotency-Replayed: true` and records no second run, and a
+transaction that loses every serialization retry is 409 `accounting.posting_retries_exhausted`.
+Readiness is unchanged: a break counts per account and scope (the whole tenant or one branch) in the
+close-of-business and period-close checks, and a run of another scope never clears it.
+
+**Runs.** The keyset page is `{items, next_cursor, page_size}`, newest first; `cursor` is the last
+run id returned (a public uuidv7, unsealed, ADR 0051 section 6; anything else is 400
+`invalid_parameter`) and `size` is bounded by the platform's pagination properties. An unknown
+account is 404 `accounting.gl_account_not_found` and an account that is not a control account is
+422 `accounting.not_a_control_account`, as for a run.
+
+**Resolve.** Body `{"reason": "..."}`, required at the service (a missing or blank one is 422
+`accounting.reconciliation_reason_required`, one over 500 characters 422 `accounting.reason_too_long`,
+each audited `DENIED` with its code and no text). Only a `BREAK` resolves (409
+`accounting.reconciliation_not_a_break` otherwise), never by the actor who ran it or by a system
+actor (403 `accounting.reconciliation_self_resolution`, audited `DENIED`), and an unknown run is
+404 `accounting.reconciliation_run_not_found`. The ledger is not touched: a correction is an
+ordinary posting that a later run proves. Idempotent and `SERIALIZABLE` like the run.
+
+**Rebuild history.** `GET /daily-balance-rebuilds?account_id=<uuid>&page=0&size=25` is the operator
+evidence of an account's daily-balance projection rebuilds: `account_id`, `branch_id` (`null` is
+every series), `from_date`, `reason`, `series_rebuilt`, `built_for_business_date`, `actor_id` and
+`rebuilt_at`, newest first. It is an offset `{items, page}` page (a per-aggregate history is exempt
+from the keyset rule, ADR 0051 section 6). An `account_id` the tenant does not have is a 200 with an
+empty page, unlike the runs listing: it is evidence history over an existing gated service, and
+nothing of another tenant is ever returned. The rebuild itself has no route.
 
 ## Maker-Checker Tenant Onboarding
 

@@ -5,6 +5,7 @@ import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_HISTORY
+import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE_REBUILD
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
@@ -146,6 +147,19 @@ object FoundationAtomicityProbes {
                 .fetchCount(
                     API_IDEMPOTENCY_RECORD,
                     API_IDEMPOTENCY_RECORD.SCOPE_ORGANISATION_ID.eq(organisationId),
+                ).toLong()
+        }
+
+    /**
+     * Control-account reconciliation evidence rows for one organisation: the one durable effect of
+     * a run, written in the transaction the HTTP `Idempotency-Key` row commits with (#52).
+     */
+    fun reconciliationRunRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("control_account_reconciliation_run") { dsl ->
+            dsl
+                .fetchCount(
+                    CONTROL_ACCOUNT_RECONCILIATION_RUN,
+                    CONTROL_ACCOUNT_RECONCILIATION_RUN.ORGANISATION_ID.eq(organisationId),
                 ).toLong()
         }
 

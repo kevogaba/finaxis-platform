@@ -1,5 +1,7 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.fasterxml.jackson.core.JsonGenerator
+import com.fasterxml.jackson.databind.DeserializationFeature
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -128,7 +130,12 @@ class JooqReconciliationRunStore(
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.PROVIDER, run.provider)
             .set(
                 CONTROL_ACCOUNT_RECONCILIATION_RUN.SUBLEDGER_DETAIL_JSONB,
-                JSONB.jsonb(objectMapper.writeValueAsString(run.detail)),
+                JSONB.jsonb(
+                    objectMapper
+                        .writer()
+                        .with(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN)
+                        .writeValueAsString(run.detail),
+                ),
             ).set(CONTROL_ACCOUNT_RECONCILIATION_RUN.CREATED_AT, now)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.CREATED_BY, run.actorId)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.UPDATED_AT, now)
@@ -222,14 +229,15 @@ class JooqReconciliationRunStore(
             status = ReconciliationStatus.valueOf(record.status!!),
             provider = record.provider!!,
             detail =
-                objectMapper.readValue(
-                    record.subledgerDetailJsonb!!.data(),
-                    objectMapper.typeFactory.constructMapType(
-                        Map::class.java,
-                        String::class.java,
-                        Any::class.java,
-                    ),
-                ),
+                objectMapper
+                    .readerFor(
+                        objectMapper.typeFactory.constructMapType(
+                            Map::class.java,
+                            String::class.java,
+                            Any::class.java,
+                        ),
+                    ).with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .readValue(record.subledgerDetailJsonb!!.data()),
             resolutionReason = record.resolutionReason,
             resolvedBy = record.resolvedBy,
             resolvedAt = record.resolvedAt?.toInstant(),
