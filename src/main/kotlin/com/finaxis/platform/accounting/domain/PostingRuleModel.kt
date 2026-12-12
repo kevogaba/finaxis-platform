@@ -270,3 +270,14 @@ data class PostingRuleLeg(
     val isResidual: Boolean,
     val narrative: String?,
 )
+
+/**
+ * Whether these legs mark more than one residual leg for the same fact on the same side, which
+ * `uq_posting_rule_leg_residual` (`V8`) refuses: the leg set's own check, so a draft is refused
+ * with a named failure before it is stored.
+ */
+fun List<PostingRuleLeg>.hasDuplicateResidual(): Boolean =
+    filter { it.isResidual }
+        .groupingBy { it.amountSource to it.side }
+        .eachCount()
+        .any { it.value > 1 }

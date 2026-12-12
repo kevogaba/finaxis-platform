@@ -89,6 +89,21 @@ class JooqPostingRuleStore(
             .fetch(::toRule)
     }
 
+    override fun listRules(
+        organisationId: UUID,
+        eventCode: String?,
+        afterCode: String?,
+        limit: Int,
+    ): List<PostingRule> =
+        dsl
+            .selectFrom(POSTING_RULE)
+            .where(POSTING_RULE.ORGANISATION_ID.eq(organisationId))
+            .and(eventCode?.let { POSTING_RULE.EVENT_CODE.eq(it) } ?: DSL.noCondition())
+            .and(afterCode?.let { POSTING_RULE.RULE_CODE.gt(it) } ?: DSL.noCondition())
+            .orderBy(POSTING_RULE.RULE_CODE)
+            .limit(limit)
+            .fetch(::toRule)
+
     override fun createRule(rule: NewPostingRule): PostingRule {
         val now = OffsetDateTime.now(clock)
         return dsl
@@ -143,6 +158,23 @@ class JooqPostingRuleStore(
             .where(POSTING_RULE_VERSION.ORGANISATION_ID.eq(organisationId))
             .and(POSTING_RULE_VERSION.POSTING_RULE_ID.eq(ruleId))
             .orderBy(POSTING_RULE_VERSION.VERSION_NUMBER)
+            .fetch(::toVersion)
+
+    override fun listVersions(
+        organisationId: UUID,
+        ruleId: UUID,
+        beforeNumber: Int?,
+        limit: Int,
+    ): List<PostingRuleVersion> =
+        dsl
+            .selectFrom(POSTING_RULE_VERSION)
+            .where(POSTING_RULE_VERSION.ORGANISATION_ID.eq(organisationId))
+            .and(POSTING_RULE_VERSION.POSTING_RULE_ID.eq(ruleId))
+            .and(
+                beforeNumber?.let { POSTING_RULE_VERSION.VERSION_NUMBER.lt(it) }
+                    ?: DSL.noCondition(),
+            ).orderBy(POSTING_RULE_VERSION.VERSION_NUMBER.desc())
+            .limit(limit)
             .fetch(::toVersion)
 
     override fun createVersion(version: NewPostingRuleVersion): PostingRuleVersion {
