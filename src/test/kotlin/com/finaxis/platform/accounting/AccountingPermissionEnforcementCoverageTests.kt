@@ -238,7 +238,7 @@ class AccountingPermissionEnforcementCoverageTests {
         const val FORWARDER_FILE = "GlAccountLifecycleService.kt"
 
         /**
-         * The permission guards, discovered from the code: the three methods of
+         * The permission guards, discovered from the code: the four methods of
          * [AccountingPermissionGuard], `AccountingControls.requireBreakGlass` (break-glass,
          * recording a refusal `DENIED`), and the two private `move` helpers that pass their
          * `permissionCode` straight to `requireTenantPermission` before anything else. A private
@@ -251,6 +251,7 @@ class AccountingPermissionEnforcementCoverageTests {
                 Guard("requireTenantPermission", "AccountingPermissionGuard.kt"),
                 Guard("requireBreakGlassPermission", "AccountingPermissionGuard.kt"),
                 Guard("requireBranchPermission", "AccountingPermissionGuard.kt"),
+                Guard("branchVisibility", "AccountingPermissionGuard.kt"),
                 Guard("requireBreakGlass", "AccountingControls.kt"),
                 Guard("move", FORWARDER_FILE, fileLocal = true),
                 Guard("move", "PostingRuleService.kt", fileLocal = true),

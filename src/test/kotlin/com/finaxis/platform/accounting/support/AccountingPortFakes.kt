@@ -17,6 +17,7 @@
 // a tenant leak is impossible by using a store that never looked at the tenant.
 package com.finaxis.platform.accounting.support
 
+import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.FunctionalCurrencyLock
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -60,6 +61,9 @@ internal enum class PermissionCheckKind {
 
     /** [AccountingPermissionGuard.requireBranchPermission]. */
     BRANCH,
+
+    /** [AccountingPermissionGuard.branchVisibility]. */
+    VISIBILITY,
 }
 
 /** One authorization check as it was made, including the arguments it was made with. */
@@ -88,6 +92,9 @@ internal class FakeAccountingPermissionGuard : AccountingPermissionGuard {
     val checks = mutableListOf<PermissionCheck>()
 
     private val refused = mutableSetOf<String>()
+
+    /** What [branchVisibility] answers for a code that is not armed to be refused. */
+    var visibility: AccountingBranchVisibility = AccountingBranchVisibility.TenantWide
 
     /** Just the permission codes, in call order: the assertion most suites want. */
     val checkedCodes: List<String>
@@ -131,6 +138,21 @@ internal class FakeAccountingPermissionGuard : AccountingPermissionGuard {
         permissionCode: String,
     ) {
         record(PermissionCheckKind.BRANCH, actorId, organisationId, permissionCode, branchId)
+    }
+
+    /** Records the ask; an armed code is held nowhere, so its answer is an empty branch set. */
+    override fun branchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ): AccountingBranchVisibility {
+        checks +=
+            PermissionCheck(PermissionCheckKind.VISIBILITY, actorId, organisationId, permissionCode)
+        return if (permissionCode in refused) {
+            AccountingBranchVisibility.Branches(emptySet())
+        } else {
+            visibility
+        }
     }
 
     private fun record(

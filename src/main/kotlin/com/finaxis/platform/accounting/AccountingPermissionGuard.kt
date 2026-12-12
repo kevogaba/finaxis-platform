@@ -53,8 +53,10 @@ interface AccountingPermissionGuard {
      * (#242). It does not prove [branchId] belongs to [organisationId], so a route that takes a
      * branch from a caller calls this before the tenant lookup's `branchBelongsTo`, which gives
      * a branch-scoped caller the same 403 for an unknown branch as for one it may not see
-     * (ADR 0030 point 5, ADR 0051 decision 9). Issue #52's report and journal reads are the
-     * first routes to call it.
+     * (ADR 0030 point 5, ADR 0051 decision 9). The journal reads of issue #52 (the search with a
+     * `branch_id`, and detail, by-number and lineage at the journal's own branch, through
+     * `JournalAccess`) call it; the report reads follow. Detail, by-number and lineage ask
+     * [branchVisibility] instead and restrict the lookup to it.
      */
     fun requireBranchPermission(
         actorId: UUID,
@@ -62,4 +64,30 @@ interface AccountingPermissionGuard {
         branchId: UUID,
         permissionCode: String,
     )
+
+    /**
+     * Answers where [actorId] holds the view permission [permissionCode] in [organisationId]:
+     * [AccountingBranchVisibility.TenantWide] for a tenant-wide grant, otherwise the set of
+     * `ACTIVE` branch ids carrying a branch-scope grant, empty when the actor holds the code
+     * nowhere (also for an inactive membership or a direct deny). The same rule as
+     * [requireBranchPermission], projected over every branch, so a target-aware read decides from
+     * the grants alone and restricts its query to the answer (ADR 0030 point 5, ADR 0051
+     * decision 9). Only a view code is asked; a mutation is checked at its target branch.
+     */
+    fun branchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ): AccountingBranchVisibility
+}
+
+/** Where a caller holds a view permission: the whole tenant, or exactly some branches. */
+sealed interface AccountingBranchVisibility {
+    /** A tenant-wide grant: every branch of the organisation, and a branchless row, is visible. */
+    data object TenantWide : AccountingBranchVisibility
+
+    /** Branch-scope grants only: exactly [branchIds] (all `ACTIVE`) are visible, none if empty. */
+    data class Branches(
+        val branchIds: Set<UUID>,
+    ) : AccountingBranchVisibility
 }

@@ -1,7 +1,9 @@
 package com.finaxis.platform.iam.adapter.outbound.authorization
 
+import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.iam.application.authorization.AuthorizationService
+import com.finaxis.platform.lifecycle.BranchVisibility
 import org.springframework.stereotype.Component
 import java.util.UUID
 
@@ -52,4 +54,28 @@ class AccountingPermissionGuardAdapter(
             permissionCode,
         )
     }
+
+    override fun branchVisibility(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ): AccountingBranchVisibility =
+        when (
+            val visibility =
+                authorizationService.branchVisibility(
+                    actorId,
+                    organisationId,
+                    permissionCode,
+                )
+        ) {
+            is BranchVisibility.AllBranches -> {
+                AccountingBranchVisibility.TenantWide
+            }
+
+            is BranchVisibility.Branches -> {
+                AccountingBranchVisibility.Branches(
+                    visibility.branchIds,
+                )
+            }
+        }
 }

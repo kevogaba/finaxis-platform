@@ -54,6 +54,7 @@ class AccountingExposedSurfaceTests {
         /** The root package: ports other modules implement or call, and what they exchange. */
         val ROOT =
             setOf(
+                "AccountingBranchVisibility",
                 "AccountingBusinessDate",
                 "AccountingBusinessDateLookup",
                 "AccountingCloseControls",

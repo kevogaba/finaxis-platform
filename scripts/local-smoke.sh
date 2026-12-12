@@ -301,6 +301,22 @@ if ! python3 -c \
 fi
 echo "OK: manual journal list is a keyset page"
 
+echo "== Searching posted journals =="
+
+JOURNAL_SEARCH="$(
+  curl -fsS \
+    "$APP_URL/api/v1/accounting/journals?from=01-01-2000&to=31-12-2000&size=5" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+)"
+if ! python3 -c \
+  'import json,sys; d=json.load(sys.stdin); assert "items" in d and "page_size" in d' \
+  <<<"$JOURNAL_SEARCH"; then
+  echo "FAIL: journal search is not a keyset page: $JOURNAL_SEARCH" >&2
+  exit 1
+fi
+echo "OK: journal search is a keyset page"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

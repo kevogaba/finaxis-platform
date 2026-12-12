@@ -6,6 +6,8 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.WrongContext
 import com.finaxis.platform.common.context.PlatformOrganisation
+import com.finaxis.platform.common.web.api.ApiDateFormats
+import java.time.LocalDate
 
 /** Stable code of a malformed query parameter or a value object a request body could not build. */
 internal const val INVALID_PARAMETER = "invalid_parameter"
@@ -52,4 +54,22 @@ internal fun parseGlAccountCursor(raw: String?): AccountCode? =
         null
     } else {
         invalidParameterOnIllegalArgument("The cursor is not valid.") { AccountCode(raw) }
+    }
+
+/**
+ * Parses a date query parameter in the one public format, strict `dd-MM-yyyy`
+ * ([ApiDateFormats.DATE]), as the JSON bodies use; anything else is a 400 `invalid_parameter`.
+ * Bean-free on purpose (ADR 0051 D7): `@DateTimeFormat(pattern)` was observed to accept an ISO
+ * date (`2027-01-31`) as well, which a single public format must not.
+ */
+internal fun parseQueryDate(
+    raw: String,
+    name: String,
+): LocalDate =
+    invalidParameterOnIllegalArgument("The $name parameter must be a date as dd-MM-yyyy.") {
+        try {
+            LocalDate.parse(raw, ApiDateFormats.DATE)
+        } catch (e: java.time.format.DateTimeParseException) {
+            throw IllegalArgumentException("not a date", e)
+        }
     }

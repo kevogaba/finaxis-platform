@@ -2,6 +2,7 @@ package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.application.Patch
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.api.ApiJsonCodec
@@ -69,7 +70,7 @@ internal object ReadGateRules {
      * Platform types a web adapter may depend on although they are interfaces, beans or services
      * that cannot authorise, each with why. A value type, a command, a result, an annotation and a
      * governed `*Service` (one that depends on a `*PermissionGuard` or declares a `@GatedRead`
-     * method) need no entry. Eight entries today, all found by running the rule on the real code.
+     * method) need no entry. Nine entries today, all found by running the rule on the real code.
      */
     val WEB_DEPENDENCY_ALLOWLIST: Set<String> =
         setOf(
@@ -90,6 +91,13 @@ internal object ReadGateRules {
             // and reads nothing from the application, so each accounting controller builds its
             // commands from it (AccountingCallerContextRuleTests).
             AccountingContextLookup::class.java.name,
+            // The accounting posting port, which the journal reversal route calls through its
+            // joining entry `reverseInTransaction` (ADR 0051 decision 3). An interface with no
+            // read of its own: the reversal is gated in `JournalReversalService`, which reconciles
+            // the context first and then checks `journal.reverse` and every other control before
+            // it reads or writes anything. What keeps `post` and `reverse` off the web is
+            // `AccountingWebAdapterRuleTests`, not this entry.
+            PostingService::class.java.name,
             // The sealed value a PATCH command carries to tell an absent field from an explicit
             // null (`Unchanged` or `Set`). An interface only so the two cases share a type: it
             // has no behaviour, reads nothing and is no port.

@@ -88,7 +88,11 @@ Each item below records one decision from the design (its reference is in bracke
    - The output is `BigDecimal.toPlainString()` of the value the read model returns. It is never
      rescaled, rounded or written in exponent form.
    - The input must match `^-?\d{1,17}(\.\d{1,6})?$`, which fits `NUMERIC(23,6)`.
-   - One `MoneyDto` lives in `accounting.adapter.inbound.web.dto`. A contract test checks both the
+   - **Shape, decided in the journals change:** the DTOs keep **flat per-line fields**, not a
+     `MoneyDto`. A journal line carries two amounts in two currencies (`amount` with
+     `currency_code`, `functional_amount` with `functional_currency_code`) and a rate, so a nested
+     money object would repeat the currency or hide which currency a header total is in. Each
+     amount is a flat string property typed `string` in OpenAPI. A contract test checks both the
      JSON and the OpenAPI schema (`type: string`). Currencies added later (#122) are additive.
 
 6. **Keyset envelope (D6, corrected).** `ApiKeysetPage<T>` (`items`, `next_cursor`, `page_size`)
@@ -106,6 +110,13 @@ Each item below records one decision from the design (its reference is in bracke
      version number or a uuidv7 id (the manual-journal list's) carries nothing a caller may not
      see, and every query is tenant-filtered. Only a cursor that carries state or a private
      tuple is sealed.
+   - **Amendment, journal search:** the journal search's `(posting_date, id)` pair is a public,
+     non-secret keyset tuple and needs no seal. The posting date and the uuidv7 id are facts the
+     caller can already read on the journals it may see. Every statement is tenant-filtered and
+     bounded by the request's own `from`/`to` window, so a cursor naming another tenant's journal
+     or a date outside the window only moves where the walk starts inside the caller's own window.
+     It is a position, never a filter that widens the result. A cursor is formatted
+     `<yyyy-MM-dd>.<uuid>` and parsed strictly; anything else is 400 `invalid_parameter`.
    - **Per-aggregate histories are exempt from the keyset rule** and stay offset `ApiPage`s on
      `HistoryPage`: a period's close requests, a draft's revisions and an account's rebuild
      evidence. Each is bounded by the one aggregate it belongs to (`HistoryPage`'s KDoc), not by
@@ -116,10 +127,17 @@ Each item below records one decision from the design (its reference is in bracke
      index-backed range is not possible. It is deferred until an index exists.
 
 7. **Date query parameters (D7).** Query dates use `dd-MM-yyyy`, strictly, as the JSON bodies do.
-   The first attempt is the property `spring.mvc.format.date=dd-MM-yyyy`, because properties come
-   first. A test proves that `31-02-2026` is refused with 400 `invalid_parameter`. If the property
-   cannot be strict, a `Converter` is added. Its KDoc names the property and says why it does not
-   fit, and `docs/development/configuration-properties.md` gains an entry.
+   - **Decided in the journals change:** a bean-free, controller-local strict parse. A date query
+     parameter is a `String`, parsed by `parseQueryDate` (in `AccountingCaller.kt`, shared by the
+     accounting controllers) with `ApiDateFormats.DATE` (`dd-MM-uuuu`, `ResolverStyle.STRICT`),
+     and a failure is 400 `invalid_parameter`. There is no `Converter`, no `@Bean` and no property,
+     so `docs/development/configuration-properties.md` has no entry to add.
+   - **Why not the property:** `spring.mvc.format.date` is parsed with the `SMART` resolver style, which
+     clamps `31-02-2026` to a real day instead of refusing it. **Why not
+     `@DateTimeFormat(pattern = "dd-MM-yyyy")`:** the journals change tried it, and the integration
+     test showed `from=2027-01-01` answered 200, because Spring's pattern formatter accepts an ISO
+     date as well, so the public format would not be the only one.
+   - The OpenAPI parameter is `type: string` with the pattern `^\d{2}-\d{2}-\d{4}$`.
 
 8. **Errors (D8).** Request DTOs carry Bean Validation that mirrors every domain `require`, for
    example the `AccountCode` pattern. Adapter mapping turns an `IllegalArgumentException` from
@@ -135,10 +153,16 @@ Each item below records one decision from the design (its reference is in bracke
      branch-scoped caller with an unknown branch gets 403. A tenant-wide caller gets the existing
      `accounting.branch_not_in_organisation`.
    - Without a `branch_id`, the tenant check applies.
-   - Journal detail checks the journal's own branch, or the tenant check for a branchless journal.
-     A branch-scoped caller gets 403 both for an unknown id and for a foreign journal (ADR 0030,
-     point 5).
-   - This makes `BRANCH_MANAGER`'s seeded `accounting_report.view` effective without a migration.
+   - Journal detail, by-number and lineage are decided **from the grants before any store read**:
+     `AccountingPermissionGuard.branchVisibility` answers `TenantWide` or the set of `ACTIVE`
+     branches granting `journal.view`. An empty set is refused at once with the named 403, and
+     otherwise a branch-scoped caller's lookup is restricted to `branch_id IN (visible)` in the
+     query, so the store never answers for an invisible row and a branchless journal is invisible
+     to it. A branch-scoped caller gets 403 both for an unknown id and for a foreign journal (ADR
+     0030, point 5); a tenant-wide caller gets 404 for an unknown id.
+   - This makes `BRANCH_MANAGER`'s seeded `accounting_report.view` effective without a migration
+     once the report reads land; the journal reads do not affect it, as it holds no
+     `journal.view`.
      Configuration reads (chart, calendar, rules, reconciliation) stay tenant-wide. The stale KDoc
      on `AccountingPermissionGuard.requireBranchPermission` is corrected.
 

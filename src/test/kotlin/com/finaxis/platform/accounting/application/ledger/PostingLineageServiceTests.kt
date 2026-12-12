@@ -40,11 +40,13 @@ import kotlin.test.assertTrue
 class PostingLineageServiceTests {
     private val journals = RecordingJournalReadStore()
     private val permissions = FakeAccountingPermissionGuard()
-    private val service = PostingLineageService(journals, permissions, BOUNDS)
+    private val lookups = RecordingJournalLookup(journals.store)
+    private val access = JournalAccess(permissions, lookups)
+    private val service = PostingLineageService(journals, permissions, BOUNDS, access)
 
     /** The same service under the platform's own bounds, for pages [BOUNDS] is too small for. */
     private val platform =
-        PostingLineageService(journals, permissions, PaginationProperties())
+        PostingLineageService(journals, permissions, PaginationProperties(), access)
 
     @Test
     fun `a source reference reads forward to its request, journal and lines`() {
@@ -180,8 +182,12 @@ class PostingLineageServiceTests {
             "all three public reads ask, and ask for the same permission",
         )
         assertTrue(
-            journals.reads.isEmpty(),
-            "a refused caller must not learn whether the rows exist; the guard precedes the read",
+            permissions.checks.all { it.kind != PermissionCheckKind.BRANCH },
+            "no per-journal branch check: the answer comes from the grants alone",
+        )
+        assertTrue(
+            journals.methods.isEmpty() && lookups.methods.isEmpty(),
+            "a caller who holds the view nowhere is refused before any store read, on every read",
         )
         assertTrue(
             journals.store.requestedPageSizes.isEmpty(),
@@ -202,8 +208,13 @@ class PostingLineageServiceTests {
         assertEquals(listOf(1, 2), lineage.lines.map { it.lineNumber })
         assertEquals(listOf(AccountingPermissions.JOURNAL_VIEW), permissions.checkedCodes)
         assertEquals(
+            listOf(PermissionCheckKind.VISIBILITY),
+            permissions.checks.map { it.kind },
+            "one visibility ask, which precedes the journal lookup",
+        )
+        assertEquals(listOf("findVisibleJournal"), lookups.methods)
+        assertEquals(
             listOf(
-                "findJournalEntry",
                 "findPostingRequest",
                 "findJournalLines",
                 "findReversalIds",
@@ -220,9 +231,9 @@ class PostingLineageServiceTests {
         assertNull(service.findByJournal(journalQuery(journalId(9))))
 
         assertEquals(listOf(AccountingPermissions.JOURNAL_VIEW), permissions.checkedCodes)
-        assertEquals(
-            listOf("findJournalEntry"),
-            journals.methods,
+        assertEquals(listOf("findVisibleJournal"), lookups.methods)
+        assertTrue(
+            journals.methods.isEmpty(),
             "a missing journal ends the read; nothing downstream is attempted",
         )
     }
@@ -248,7 +259,7 @@ class PostingLineageServiceTests {
                 "needs looking at cannot be found from the log line",
         )
         assertEquals(
-            listOf("findJournalEntry", "findPostingRequest"),
+            listOf("findPostingRequest"),
             journals.methods,
             "the lines are not read for a lineage that cannot be assembled",
         )
@@ -812,3 +823,41 @@ private fun requestId(sequence: Int): UUID =
 /** Journal ids from a separate block, so a mixed-up id cannot accidentally match a request. */
 private fun journalId(sequence: Int): UUID =
     UUID.fromString("0199bb00-0000-7000-8000-%012x".format(sequence))
+
+/**
+ * The journal lookup the lineage's [JournalAccess] reads through, recording each call. It serves
+ * the seeded journals the way the adapter's `WHERE` does: a branch set admits only those branches.
+ * Anything but a by-id lookup is a defect in the suite.
+ */
+private class RecordingJournalLookup(
+    private val store: FakeJournalReadStore,
+) : JournalSearchStore {
+    val methods = mutableListOf<String>()
+
+    override fun search(
+        organisationId: UUID,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+        branchId: UUID?,
+        fiscalPeriodId: UUID?,
+        after: JournalSearchCursor?,
+        limit: Int,
+    ): List<JournalEntryView> = error("the lineage never searches")
+
+    override fun findVisibleJournal(
+        organisationId: UUID,
+        journalEntryId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): JournalEntryView? {
+        methods += "findVisibleJournal"
+        return store
+            .findJournalEntry(organisationId, journalEntryId)
+            ?.takeIf { visibleBranchIds == null || it.branchId in visibleBranchIds }
+    }
+
+    override fun findVisibleJournalByNumber(
+        organisationId: UUID,
+        entryNumber: Long,
+        visibleBranchIds: Set<UUID>?,
+    ): JournalEntryView? = error("the lineage never looks a journal up by number")
+}

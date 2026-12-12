@@ -3020,6 +3020,53 @@ context. Main problem codes (all `accounting.`):
 `exchange_rate_invalid`, `functional_amount_mismatch`, `functional_amount_rounds_to_zero` and
 `fx_rounding_line_invalid` (422).
 
+#### Journals
+
+Base path `/api/v1/accounting/journals` (ADR 0051). The posted, immutable ledger: search, read and
+reverse. Money is a plain decimal **string** (`amount`, `functional_amount`,
+`functional_per_unit_rate`, `total_functional_amount`), never rescaled; each line carries its own
+`currency_code` and `functional_currency_code`. A line is in its account's currency, which may
+differ from the journal's, and `functional_per_unit_rate` is functional units per one unit of the
+line's `currency_code` (`1 USD = 129.5 KES` is `"129.5"`), the one name and direction the whole
+accounting API uses, on a manual-journal line, a posting-rule fact and a leg alike; it is `1` on a
+line in the functional currency. Responses never carry the posting request's fingerprint or facts.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/` | Search a posting-date window, newest first | `journal.view` |
+| GET | `/{id}` | One journal with its lines | `journal.view` |
+| GET | `/by-number/{entry_number}` | The same, by the gapless number | `journal.view` |
+| GET | `/{id}/lineage` | The journal, its posting request, the journal it reverses or was reversed by | `journal.view` |
+| POST | `/{id}/reversal` | Reverse a journal (201 and `Location`; 200 when the engine replays) | `journal.reverse` |
+
+**Search.** `from` and `to` are required, strict `dd-MM-yyyy` (`31-02-2026` and ISO dates are 400
+`invalid_parameter`, a missing one 400 `missing_parameter`), both included, at most 366 days
+(422 `accounting.report_range_too_wide`; `to` before `from` is 422 `accounting.report_range_invalid`).
+Optional `branch_id` (422 `accounting.branch_not_in_organisation` when it is not the tenant's) and
+`fiscal_period_id`. The page is `{items, next_cursor, page_size}` with `size` 1 to the platform
+maximum; `cursor` is the `next_cursor` of the previous page, a keyset position
+(`<posting date>.<id>`) on `idx_journal_entry_posting_date`, never an offset. A malformed cursor is
+400 `invalid_parameter`. Items are summaries without lines. A branch-scoped caller must pass
+`branch_id`.
+
+**Visibility.** `journal.view` is branch-aware, not a route authority: tenant-wide it sees every
+journal (404 `accounting.journal_not_found` for an unknown id or number); at a branch it sees that
+branch's journals while the branch is `ACTIVE`, and an unknown id, another branch's journal, a
+suspended branch and an unfiltered search are one identical 403 (see
+`docs/security/accounting-authorization.md`).
+
+**Reversal.** Body `{"reason": "...", "posting_date": "dd-MM-yyyy"}`; `reason` is required (at most
+500 characters, 422 `accounting.reversal_reason_required` / `accounting.reversal_reason_too_long`,
+each audited `DENIED`) and `posting_date` optional. The body names no actor, organisation or
+tolerance, and an unknown field is 400 `invalid_json`. Refusals: `accounting.journal_self_reversal`
+(403, the poster or preparer), `accounting.reversal_branch_mismatch` (403, the session branch is
+not the journal's), `accounting.reversal_date_before_original` (422),
+`accounting.reversal_not_reversible` (422, a reversal is not reversed), and
+`accounting.journal_already_reversed` (409). The route is `@IdempotentMutation(SERIALIZABLE)`: a
+retry of the same key replays the stored answer (`Idempotency-Replayed: true`), the same reversal
+under a new key answers the original with `replayed: true`, and a transaction that loses every
+serialization retry is 409 `accounting.posting_retries_exhausted`.
+
 ## Maker-Checker Tenant Onboarding
 
 Tenant onboarding is a platform workflow:

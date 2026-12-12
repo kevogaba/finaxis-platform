@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application
 
+import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingBusinessDate
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
@@ -530,6 +531,15 @@ class PostingPeriodResolverTests {
             permissionCode: String,
         ) {
             required += permissionCode
+        }
+
+        override fun branchVisibility(
+            actorId: UUID,
+            organisationId: UUID,
+            permissionCode: String,
+        ): AccountingBranchVisibility {
+            required += permissionCode
+            return AccountingBranchVisibility.TenantWide
         }
     }
 
