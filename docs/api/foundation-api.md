@@ -2941,6 +2941,85 @@ functional-currency fact; a malformed rate is a 400 before it), `functional_amou
 (a leg whose converted amount rounds to nothing at the functional minor unit) and
 `fx_rounding_line_invalid` (a line on the `FX_ROUNDING` account that is not a rounding residue).
 
+#### Manual journals
+
+Base path `/api/v1/accounting/manual-journals` (ADR 0051). A manual journal is a `DRAFT`
+(amended by its maker only), `PENDING_APPROVAL`, `POSTED`, or `CANCELLED`; `reject` returns a
+submitted journal to `DRAFT` and approval posts exactly one journal through the posting engine.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/` | Newest first (`status`, `cursor`, `size`) | `journal.view` |
+| GET | `/{id}` | One journal with its lines | `journal.view` |
+| GET | `/{id}/revisions` | Versions an amendment replaced (`page`, `size`) | `journal.view` |
+| POST | `/` | Create a `DRAFT` (201, `Location`) | `journal.create_manual` |
+| PATCH | `/{id}` | Amend a `DRAFT` (`row_version` required) | `journal.create_manual` |
+| POST | `/{id}/submit` | Submit for approval | `journal.submit` |
+| POST | `/{id}/approve` | Approve and post (a second person) | `journal.approve` |
+| POST | `/{id}/reject` | Reject back to `DRAFT`, reason | `journal.approve` |
+| POST | `/{id}/cancel` | Withdraw a `DRAFT` (its maker) | `journal.create_manual` |
+| POST | `/{id}/cancel-stranded` | Administrator cancel, reason | `accounting_draft.cancel` |
+
+The list is a **keyset** page, `{items, next_cursor, page_size}`: newest first by the
+time-ordered id, the cursor is the last id of the page (not sealed: an id carries nothing a
+caller may not see and every query is tenant-filtered), `next_cursor` is null on a short page,
+and a malformed `cursor`, an unknown `status` or a `size` outside `1..100` is
+`400 invalid_parameter`. `revisions` is an offset page (`page`, `size`), a size outside
+`1..100` or a negative page is `400 invalid_parameter` too (the platform's page interceptor answers
+before the service's own `422` can). There is no date filter yet
+(ADR 0051 section 6). Reads are tenant-wide `journal.view`.
+
+Create takes `title` (at most 200 characters), `narrative` (at most 500), optional
+`external_reference`, `branch_id`, `transaction_date`, `value_date` and `posting_date`
+(`dd-MM-yyyy`) and `lines` (1 to 200). A line is `side` (`DEBIT` or `CREDIT`), `account_id`,
+`amount` (a decimal string with at most 6 decimals, never a JSON number), `currency_code` and
+`narrative`, numbered by position; a `null` element of `lines` is `400 invalid_json`. Amounts are
+returned as stored, to six decimals (`"100.000000"`), never rescaled.
+
+A line also takes an optional conversion (ADR 0050 decision 8), the **pair**
+`functional_per_unit_rate` (functional units per one unit of the line's currency, so `1 USD = 129.5
+KES` is `"129.5"`: positive, at most 10 integer and 10 fractional digits) and `functional_amount`
+(the line's amount in the tenant's functional currency: positive, at most 17 integer and 6
+fractional digits), both decimal strings. A malformed one (zero, negative, an exponent, a comma, too
+many digits) is `400 validation_failed`. Create and `PATCH` read an account's currency from the
+account, which holds exactly one: a line in another is `422
+accounting.leg_currency_not_account_currency`. A line in the functional currency omits both and is
+stored with rate `1` and its own amount. A line in another currency may omit both while the journal
+is a `DRAFT`; `submit` (and approval) refuses it with `422 accounting.exchange_rate_required`, and
+so is a line that declares one of the pair without the other, at any step. A pair that disagrees
+with `amount` is `422 accounting.functional_amount_mismatch` (the functional amount is `amount x
+rate` rounded half-even at the functional currency's minor unit, so a rate written the other way
+round is refused here). A line is returned with both fields, the rate at its storage scale
+(`"1.0000000000"`), `null` for both on a draft foreign line that has none yet; the `revisions` lines
+carry them as the replaced version held them. The other conversion codes of `PostingErrorCodes`
+apply to these routes as to a posting: `exchange_rate_invalid` (a rate that is not exactly `1` on a
+functional-currency line), `functional_amount_rounds_to_zero` and `fx_rounding_line_invalid` (a line
+on the `FX_ROUNDING` account that is not a rounding residue), all 422.
+`PATCH` tells absent from
+null: an absent field is unchanged, `lines` replaces the whole set, and only
+`external_reference`, `branch_id` and the three dates may be an explicit `null` (they clear).
+An explicit `null` for `title`, `narrative`, `lines` or `row_version` is a `400`, and so is an
+empty body. Every mutation takes an `Idempotency-Key` and runs `SERIALIZABLE`: a replay of
+`approve` returns the stored answer and posts once, the key reused for another request is `409`,
+and an exhausted retry is `409 accounting.posting_retries_exhausted`. `approve` answers
+`{manual_journal, journal_entry_id, entry_number, business_date, line_count}`.
+
+A draft may name a branch that has since closed: approval then answers
+`409 accounting.branch_not_postable`. **Approve from a session selected on the journal's
+branch** (selecting a branch needs a branch assignment), as a reversal is: a tenant-wide or
+other-branch session is `403 accounting.manual_journal_branch_mismatch`, and a journal that
+names no branch is approved from any session. The caller and tenant come from the request
+context. Main problem codes (all `accounting.`):
+`manual_journal_not_found` (404, also for another tenant's id); `manual_journal_stale`,
+`manual_journal_not_editable` and `manual_journal_transition_not_allowed` (409);
+`manual_journal_self_approval` and `manual_journal_not_the_maker` (403, separation of duties);
+`manual_journal_branch_mismatch` (403);
+`manual_journal_lines_invalid`, `manual_journal_external_reference_invalid`,
+`manual_journal_reason_required`, `draft_cancel_reason_required`,
+`branch_not_in_organisation`, `leg_currency_not_account_currency`, `exchange_rate_required`,
+`exchange_rate_invalid`, `functional_amount_mismatch`, `functional_amount_rounds_to_zero` and
+`fx_rounding_line_invalid` (422).
+
 ## Maker-Checker Tenant Onboarding
 
 Tenant onboarding is a platform workflow:

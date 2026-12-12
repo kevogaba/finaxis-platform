@@ -84,4 +84,7 @@ object ApiPaths {
 
     /** Posting-rule version endpoint namespace. */
     const val ACCOUNTING_POSTING_RULE_VERSIONS = "$ACCOUNTING/posting-rule-versions"
+
+    /** Manual-journal endpoint namespace. */
+    const val ACCOUNTING_MANUAL_JOURNALS = "$ACCOUNTING/manual-journals"
 }

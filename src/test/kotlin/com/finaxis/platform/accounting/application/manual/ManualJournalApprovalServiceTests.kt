@@ -173,6 +173,44 @@ class ManualJournalApprovalServiceTests : ManualJournalServiceTestFixture() {
     }
 
     @Test
+    fun `a branch journal is approved only from a session selected on that branch`() {
+        val journal = seed(status = ManualJournalStatus.PENDING_APPROVAL)
+        makers.performedBy(journal.id, ManualJournalTransition.SUBMIT, MAKER)
+
+        listOf(null, uuidV7()).forEach { selected ->
+            val command =
+                ManualJournalTransitionCommand(
+                    context = actingAs(CHECKER, branchId = selected),
+                    journalId = journal.id,
+                    reason = "Reviewed",
+                )
+            val failure = assertFailsWith<ForbiddenOperationException> { service.approve(command) }
+            assertEquals(PostingErrorCodes.MANUAL_JOURNAL_BRANCH_MISMATCH, failure.code)
+        }
+        assertTrue(postings.entries.isEmpty())
+        assertTrue(auditEvents.isEmpty())
+
+        service.approve(move(journal, CHECKER, reason = "Reviewed"))
+        assertEquals(1, postings.entries.size)
+    }
+
+    @Test
+    fun `a branchless journal is approved from a tenant-wide session`() {
+        val journal = seed(status = ManualJournalStatus.PENDING_APPROVAL, branchId = null)
+        makers.performedBy(journal.id, ManualJournalTransition.SUBMIT, MAKER)
+        val command =
+            ManualJournalTransitionCommand(
+                context = actingAs(CHECKER, branchId = null),
+                journalId = journal.id,
+                reason = "Reviewed",
+            )
+
+        service.approve(command)
+
+        assertEquals(1, postings.entries.size)
+    }
+
+    @Test
     fun `the actor who submitted a manual journal cannot approve it`() {
         val journal = seed(status = ManualJournalStatus.PENDING_APPROVAL)
         makers.performedBy(journal.id, ManualJournalTransition.SUBMIT, CHECKER)

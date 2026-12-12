@@ -133,6 +133,34 @@ class ManualJournalServiceTests : ManualJournalServiceTestFixture() {
     }
 
     @Test
+    fun `a draft naming a branch outside the tenant is refused, on create and on amend`() {
+        val foreign = uuidV7()
+        tenantLookup.foreignBranches += foreign
+
+        val created =
+            assertFailsWith<InvalidOperationException> {
+                service.create(
+                    CreateManualJournalCommand(actingAs(MAKER), content(branchId = foreign)),
+                )
+            }
+        assertEquals(PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION, created.code)
+
+        val draft = seed()
+        val amended =
+            assertFailsWith<InvalidOperationException> {
+                service.amend(
+                    AmendManualJournalCommand(
+                        context = actingAs(MAKER),
+                        journalId = draft.id,
+                        expectedRowVersion = draft.rowVersion,
+                        content = content(branchId = foreign),
+                    ),
+                )
+            }
+        assertEquals(PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION, amended.code)
+    }
+
+    @Test
     fun `a line naming an account the tenant does not hold is refused before anything is stored`() {
         val unknown = uuidV7()
 
@@ -648,6 +676,9 @@ abstract class ManualJournalServiceTestFixture {
     /** The chart of accounts the service validates lines against, recording its lookups. */
     internal val accounts = harness.accounts
 
+    /** The tenant lookup; add a branch to `foreignBranches` to make it another tenant's. */
+    internal val tenantLookup = harness.tenants
+
     /** The ledger write port, holding whatever an approval posted. */
     internal val postings = harness.postings
 
@@ -755,8 +786,9 @@ abstract class ManualJournalServiceTestFixture {
     internal fun actingAs(
         actorId: UUID,
         organisationId: UUID = ORGANISATION,
+        branchId: UUID? = BRANCH,
     ): AccountingContext {
-        val context = AccountingContext(organisationId, BRANCH, actorId, CORRELATION)
+        val context = AccountingContext(organisationId, branchId, actorId, CORRELATION)
         contextLookup.context = context
         return context
     }

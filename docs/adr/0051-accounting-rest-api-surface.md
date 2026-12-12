@@ -102,6 +102,18 @@ Each item below records one decision from the design (its reference is in bracke
    - No other list accepts a raw keyset tuple or a running balance. Reconciliation `listRuns`' raw
      `UUID` cursor is sealed at the adapter.
    - Small configuration lists (fiscal years, periods) stay on the bounded `FiscalCalendarPage`.
+   - **A public, non-secret identifier cursor needs no seal**: an account code, a rule code, a
+     version number or a uuidv7 id (the manual-journal list's) carries nothing a caller may not
+     see, and every query is tenant-filtered. Only a cursor that carries state or a private
+     tuple is sealed.
+   - **Per-aggregate histories are exempt from the keyset rule** and stay offset `ApiPage`s on
+     `HistoryPage`: a period's close requests, a draft's revisions and an account's rebuild
+     evidence. Each is bounded by the one aggregate it belongs to (`HistoryPage`'s KDoc), not by
+     the tenant's volume, so `OFFSET` never has far to skip.
+   - **Deviation, manual-journal date filter:** the list filters by `status` only. The spec also
+     asked for a date range, but a draft's business dates (`posting_date` and the others) are
+     nullable and unindexed, and no migration is allowed in this change, so an honest
+     index-backed range is not possible. It is deferred until an index exists.
 
 7. **Date query parameters (D7).** Query dates use `dd-MM-yyyy`, strictly, as the JSON bodies do.
    The first attempt is the property `spring.mvc.format.date=dd-MM-yyyy`, because properties come

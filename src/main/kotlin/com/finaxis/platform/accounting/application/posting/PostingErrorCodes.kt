@@ -256,6 +256,12 @@ object PostingErrorCodes {
     /** A journal is reversed from the branch it was posted to, not from another one. */
     const val REVERSAL_BRANCH_MISMATCH = "accounting.reversal_branch_mismatch"
 
+    /**
+     * A manual journal that names a branch is approved from a session selected on that branch, as a
+     * reversal is: the journal posts under its branch, which the engine accepts only from there.
+     */
+    const val MANUAL_JOURNAL_BRANCH_MISMATCH = "accounting.manual_journal_branch_mismatch"
+
     /** Two rules match the intent at the same specificity; the configuration must be corrected. */
     const val POSTING_RULE_AMBIGUOUS = "accounting.posting_rule_ambiguous"
 

@@ -1105,7 +1105,8 @@ for, not having been taken at a blessed moment.
 ### Keyset Pagination Contract
 
 Every accounting listing endpoint uses keyset pagination. `OFFSET` is **banned**: at page 5,000 of
-a statement, PostgreSQL still reads and discards the preceding 500,000 rows.
+a statement, PostgreSQL still reads and discards the preceding 500,000 rows. Per-aggregate histories and
+identifier cursors that need no seal are covered by ADR 0051 section 6.
 
 - **Sort key**: `(posting_date DESC, id DESC)`. Total, because `id` is unique.
 - **Predicate**: the row comparison `(posting_date, id) < (:cursor_date, :cursor_id)`, not the
