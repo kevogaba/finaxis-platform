@@ -67,10 +67,19 @@ class GlAccountLifecycleService(
     @Transactional
     fun submit(command: GlAccountTransitionCommand): GlAccount {
         controls.reconcile(command.actorId, command.organisationId)
+        permissions.requireTenantPermission(
+            command.actorId,
+            command.organisationId,
+            AccountingPermissions.GL_ACCOUNT_SUBMIT,
+        )
+        controls.boundReason(
+            attempt(command, AccountingAuditActions.GL_ACCOUNT_SUBMIT),
+            command.reason,
+        )
         return move(
             command,
             GlAccountTransition.SUBMIT,
-            AccountingPermissions.GL_ACCOUNT_SUBMIT,
+            permissionAlreadyChecked = true,
             underLock = {
                 requireAuthor(
                     makers,
@@ -100,6 +109,7 @@ class GlAccountLifecycleService(
         )
         val attempt = attempt(command, AccountingAuditActions.GL_ACCOUNT_APPROVE)
         controls.requireAccountableActor(attempt)
+        controls.boundReason(attempt, command.reason)
         // Under the lock, not before it. See `requireDifferentActorFrom`.
         return move(
             command,

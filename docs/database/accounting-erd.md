@@ -250,8 +250,9 @@ such a draft**, never another maker and never an ordinary checker.
   `AccountingControls.requireAccountableActor` (`accounting.system_actor_refused`) runs after it as
   defence in depth and is reached only if the break-glass check is ever weakened. A missing reason
   is refused through `AccountingControls.requireReason` (`accounting.draft_cancel_reason_required`),
-  and a reason over 500 characters with `accounting.draft_cancel_reason_too_long`, the bound the
-  reversal and the rebuild reasons share. Each `DENIED` row carries codes only.
+  and a reason over 500 characters with `accounting.draft_cancel_reason_too_long`, the one bound
+  every accounting reason shares (`AccountingControls.MAX_REASON_LENGTH`). Each `DENIED` row
+  carries codes only.
 - **`DRAFT` only.** A stranded `PENDING_APPROVAL` draft is first rejected back to `DRAFT` by an
   ordinary checker (with its own reason), then cancelled; `CANCELLED` is terminal in both graphs.
 - **GL account: a new `CANCEL` transition, `DRAFT` → `CANCELLED`**, the fifth status

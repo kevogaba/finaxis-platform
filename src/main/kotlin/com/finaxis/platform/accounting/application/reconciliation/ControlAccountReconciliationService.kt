@@ -311,12 +311,13 @@ class ControlAccountReconciliationService(
                 resourceId = command.runId,
             ),
             command.reason,
-        ) {
-            InvalidOperationException(
-                code = PostingErrorCodes.RECONCILIATION_REASON_REQUIRED,
-                safeDetail = "Resolving a reconciliation break requires a reason.",
-            )
-        }
+            failure = {
+                InvalidOperationException(
+                    code = PostingErrorCodes.RECONCILIATION_REASON_REQUIRED,
+                    safeDetail = "Resolving a reconciliation break requires a reason.",
+                )
+            },
+        )
     }
 
     /**

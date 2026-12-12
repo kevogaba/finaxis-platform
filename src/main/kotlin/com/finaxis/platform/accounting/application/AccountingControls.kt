@@ -33,9 +33,11 @@ import java.util.UUID
  * - [requireBreakGlass]: the break-glass permission check, its refusal audited.
  * - [requireStrandedDraftCancellation]: the administrator's recovery of a draft whose author can
  *   no longer act (#390).
- * - [requireReason]: a mandatory reason (or other mandatory typed text), its absence audited.
- *   Every accounting act that requires a reason checks it here (#389), so a refused attempt is
- *   never invisible.
+ * - [requireReason]: a mandatory reason of at most [MAX_REASON_LENGTH] code points, its absence or
+ *   excess audited. Every accounting act that requires a reason checks it here (#389), so a
+ *   refused attempt is never invisible.
+ * - [requireText]: other mandatory typed text (a title, a narrative), its absence audited, with
+ *   no length cap of its own: the caller's own limits apply.
  *
  * Every refusal here is recorded as a `DENIED` audit row through
  * [AuditService.recordIndependently] before it is raised, so it survives the rollback the refusal
@@ -85,13 +87,48 @@ class AccountingControls(
         }
     }
 
-    /** Refuses a blank or missing [reason] with [failure]. */
+    /**
+     * Refuses a blank or missing [reason] with [failure], and one over [MAX_REASON_LENGTH] code
+     * points (as PostgreSQL's `char_length` counts) with [tooLong], by default
+     * [PostingErrorCodes.REASON_TOO_LONG]. Both refusals are recorded `DENIED`.
+     */
     fun requireReason(
         attempt: ControlAttempt,
         reason: String?,
         failure: () -> ApplicationException,
+        tooLong: () -> ApplicationException = ::reasonTooLong,
     ) {
         if (reason.isNullOrBlank()) {
+            refuse(attempt, failure())
+        }
+        boundReason(attempt, reason, tooLong)
+    }
+
+    /**
+     * Refuses a non-null [reason] over [MAX_REASON_LENGTH] code points with [tooLong], recorded
+     * `DENIED`. A null or blank one passes: use it where a reason is optional but, once given,
+     * is stored.
+     */
+    fun boundReason(
+        attempt: ControlAttempt,
+        reason: String?,
+        tooLong: () -> ApplicationException = ::reasonTooLong,
+    ) {
+        if (reason != null && reason.codePointCount(0, reason.length) > MAX_REASON_LENGTH) {
+            refuse(attempt, tooLong())
+        }
+    }
+
+    /**
+     * Refuses a blank or missing [text] with [failure], recorded `DENIED`. For mandatory typed
+     * text that is not a reason, so it takes no [MAX_REASON_LENGTH] cap.
+     */
+    fun requireText(
+        attempt: ControlAttempt,
+        text: String?,
+        failure: () -> ApplicationException,
+    ) {
+        if (text.isNullOrBlank()) {
             refuse(attempt, failure())
         }
     }
@@ -100,9 +137,9 @@ class AccountingControls(
      * The controls an administrator's cancellation of a stranded draft passes (#390), shared by the
      * GL account and the manual journal so the two cannot drift: the break-glass
      * [AccountingPermissions.ACCOUNTING_DRAFT_CANCEL], a person and never a system-actor sentinel,
-     * and a mandatory reason of at most [MAX_CANCEL_REASON_LENGTH] code points. Each refusal but
-     * the over-long reason is recorded `DENIED`; an over-long reason is a malformed request,
-     * refused unaudited as the reversal and the rebuild refuse theirs. Run before the draft's lock.
+     * and a mandatory reason of at most [MAX_REASON_LENGTH] code points. Each refusal is recorded
+     * `DENIED`, an over-long reason with [PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG].
+     * Run before the draft's lock.
      */
     fun requireStrandedDraftCancellation(
         attempt: ControlAttempt,
@@ -110,20 +147,17 @@ class AccountingControls(
     ) {
         requireBreakGlass(attempt, AccountingPermissions.ACCOUNTING_DRAFT_CANCEL)
         requireAccountableActor(attempt)
-        requireReason(attempt, reason) {
-            InvalidOperationException(
-                code = PostingErrorCodes.DRAFT_CANCEL_REASON_REQUIRED,
-                safeDetail = "Cancelling another author's draft requires a reason.",
-            )
-        }
-        val text = requireNotNull(reason)
-        if (text.codePointCount(0, text.length) > MAX_CANCEL_REASON_LENGTH) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG,
-                safeDetail =
-                    "A cancellation reason is at most $MAX_CANCEL_REASON_LENGTH characters.",
-            )
-        }
+        requireReason(
+            attempt,
+            reason,
+            failure = {
+                InvalidOperationException(
+                    code = PostingErrorCodes.DRAFT_CANCEL_REASON_REQUIRED,
+                    safeDetail = "Cancelling another author's draft requires a reason.",
+                )
+            },
+            tooLong = { reasonTooLong(PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG) },
+        )
     }
 
     /**
@@ -212,11 +246,22 @@ class AccountingControls(
         )
     }
 
-    private companion object {
-        val log = LoggerFactory.getLogger(AccountingControls::class.java)
+    /** The shared reason bound and the class's logger. */
+    companion object {
+        /**
+         * The platform's bound for every accounting reason; matches the bounded columns of V7,
+         * V43 and V47.
+         */
+        const val MAX_REASON_LENGTH = 500
 
-        /** The longest stranded-draft cancellation reason: the reversal's and the rebuild's. */
-        const val MAX_CANCEL_REASON_LENGTH = 500
+        private val log = LoggerFactory.getLogger(AccountingControls::class.java)
+
+        /** The refusal a reason over [MAX_REASON_LENGTH] gets, under [code] (the generic one). */
+        fun reasonTooLong(code: String = PostingErrorCodes.REASON_TOO_LONG): ApplicationException =
+            InvalidOperationException(
+                code = code,
+                safeDetail = "A reason is at most $MAX_REASON_LENGTH characters.",
+            )
     }
 }
 

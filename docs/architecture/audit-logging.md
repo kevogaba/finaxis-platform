@@ -297,7 +297,8 @@ created, but carries the branch it was for (ADR 0031); `posting_rule.reject` app
 - **The daily-balance rebuild's reason lives on its evidence row** (#387). It is still required (a
   blank one is refused with `accounting.daily_balance_rebuild_reason_required` and recorded
   `DENIED`, before the tenant's build lock is taken; one over 500 characters is refused with
-  `accounting.daily_balance_rebuild_reason_too_long`) and the audit row carries its length. An
+  `accounting.daily_balance_rebuild_reason_too_long`, also recorded `DENIED`) and the audit row
+  carries its length. An
   account or branch the tenant does not have is refused next, still before the lock and unaudited
   (`accounting.gl_account_not_found`, `accounting.branch_not_in_organisation`): a malformed
   target, not a missing control. The text goes to `gl_account_daily_balance_rebuild` (`V43`),

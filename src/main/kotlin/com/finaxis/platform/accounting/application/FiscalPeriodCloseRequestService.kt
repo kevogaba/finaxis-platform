@@ -53,8 +53,8 @@ class FiscalPeriodCloseRequestService(
 ) {
     /**
      * Asks for [RequestFiscalPeriodCloseCommand.key]'s close. The period must be `OPEN` and have
-     * no pending request; the reason is required, at most [MAX_REASON_LENGTH] characters, and
-     * becomes the close's reason when a second person approves.
+     * no pending request; the reason is required, at most [AccountingControls.MAX_REASON_LENGTH]
+     * characters, and becomes the close's reason when a second person approves.
      */
     @Transactional
     fun request(command: RequestFiscalPeriodCloseCommand): FiscalPeriodCloseRequestSnapshot {
@@ -234,27 +234,28 @@ class FiscalPeriodCloseRequestService(
 
     /**
      * A required reason: blank is refused and audited `DENIED` through
-     * [AccountingControls.requireReason]; over-long is a malformed request, refused unaudited, as
-     * the reversal's and the rebuild's are.
+     * [AccountingControls.requireReason], and so is one over
+     * [AccountingControls.MAX_REASON_LENGTH] characters, with
+     * [PostingErrorCodes.PERIOD_CLOSE_REASON_TOO_LONG].
      */
     private fun requireBoundedReason(
         attempt: ControlAttempt,
         reason: String?,
     ): String {
-        controls.requireReason(attempt, reason) {
-            InvalidOperationException(
-                code = PostingErrorCodes.PERIOD_REASON_REQUIRED,
-                safeDetail = "This fiscal-period operation requires a reason.",
-            )
-        }
-        val text = requireNotNull(reason)
-        if (text.codePointCount(0, text.length) > MAX_REASON_LENGTH) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.PERIOD_CLOSE_REASON_TOO_LONG,
-                safeDetail = "A close request's reason is at most $MAX_REASON_LENGTH characters.",
-            )
-        }
-        return text
+        controls.requireReason(
+            attempt,
+            reason,
+            failure = {
+                InvalidOperationException(
+                    code = PostingErrorCodes.PERIOD_REASON_REQUIRED,
+                    safeDetail = "This fiscal-period operation requires a reason.",
+                )
+            },
+            tooLong = {
+                AccountingControls.reasonTooLong(PostingErrorCodes.PERIOD_CLOSE_REASON_TOO_LONG)
+            },
+        )
+        return requireNotNull(reason)
     }
 
     private fun requireOpen(period: FiscalPeriodSnapshot) {
@@ -329,8 +330,6 @@ class FiscalPeriodCloseRequestService(
     }
 
     private companion object {
-        /** `chk_fiscal_period_close_request_reason`'s and `..._decision_reason`'s bound. */
-        const val MAX_REASON_LENGTH = 500
         const val RESOURCE_TYPE_FISCAL_PERIOD = "FISCAL_PERIOD"
     }
 }

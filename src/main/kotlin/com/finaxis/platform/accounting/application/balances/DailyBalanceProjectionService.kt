@@ -210,9 +210,10 @@ class DailyBalanceProjectionService(
      * [PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED] and recorded as a `DENIED` audit
      * row, after the permission check (so a stranger learns nothing about the rule) and before the
      * tenant's build lock is taken or anything is read or written. A reason longer than
-     * [MAX_REASON_LENGTH] characters (code points, as the column's `char_length` counts) is refused
-     * with [PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG] at the same point, unaudited,
-     * as a reversal's is: it is a malformed request, not a missing justification.
+     * [AccountingControls.MAX_REASON_LENGTH] characters (code points, as the column's
+     * `char_length` counts) is refused with
+     * [PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG] at the same point and recorded
+     * `DENIED` the same way.
      *
      * The target is checked next, still before the lock and before anything is read or written:
      * an account the tenant does not have is refused with [PostingErrorCodes.GL_ACCOUNT_NOT_FOUND],
@@ -297,21 +298,25 @@ class DailyBalanceProjectionService(
                 action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
                 resourceType = RESOURCE_TYPE,
                 resourceId = command.accountId,
-                branchId = command.branchId,
+                // No branch: it is not validated yet, and a foreign one would fail
+                // `fk_audit_event_branch` and lose the refusal's record.
+                branchId = null,
             )
-        controls.requireReason(attempt, command.reason) {
-            InvalidOperationException(
-                code = PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED,
-                safeDetail = "A daily-balance rebuild requires a reason.",
-            )
-        }
-        if (command.reason.codePointCount(0, command.reason.length) > MAX_REASON_LENGTH) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG,
-                safeDetail =
-                    "A daily-balance rebuild reason is at most $MAX_REASON_LENGTH characters.",
-            )
-        }
+        controls.requireReason(
+            attempt,
+            command.reason,
+            failure = {
+                InvalidOperationException(
+                    code = PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_REQUIRED,
+                    safeDetail = "A daily-balance rebuild requires a reason.",
+                )
+            },
+            tooLong = {
+                AccountingControls.reasonTooLong(
+                    PostingErrorCodes.DAILY_BALANCE_REBUILD_REASON_TOO_LONG,
+                )
+            },
+        )
     }
 
     /**
@@ -563,9 +568,6 @@ class DailyBalanceProjectionService(
 
     private companion object {
         const val RESOURCE_TYPE = "GL_ACCOUNT_DAILY_BALANCE"
-
-        /** What `chk_gl_account_daily_balance_rebuild_reason` stores (`V43`). */
-        const val MAX_REASON_LENGTH = 500
     }
 
     private fun requireBoundedRange(

@@ -6,10 +6,12 @@ import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoun
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
+import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.AccountingReasonRefusals
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -205,6 +207,13 @@ class JournalReversalControlsIntegrationTests(
                 }
             }
         assertEquals(PostingErrorCodes.REVERSAL_REASON_TOO_LONG, tooLong.code)
+        AccountingReasonRefusals.assertOneDeniedRow(
+            dsl,
+            tenant.organisationId,
+            AccountingAuditActions.JOURNAL_REVERSE,
+            PostingErrorCodes.REVERSAL_REASON_TOO_LONG,
+            original.journalEntryId,
+        )
         assertEquals(0, fx.reversalsOf(tenant, original.journalEntryId))
     }
 

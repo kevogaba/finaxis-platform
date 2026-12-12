@@ -2750,8 +2750,10 @@ it). A PATCH carries any of `code`, `name`, `description`, `usage`, `parent_acco
 currency is `400 validation_failed`, an unknown one or one with no minor unit (`XXX`, the metals)
 `422 currency_invalid`, and an unknown designation `400 invalid_json`.
 An empty PATCH is `400 validation_failed`. A lifecycle body is `{"reason": "..."}`, optional on
-the wire; the service says which acts need one (`reject`, `deactivate`, `cancel`); only the stranded-draft
-`cancel` reason is length-bounded today.
+the wire; the service says which acts need one (`reject`, `deactivate`, `cancel`). Any reason,
+required or optional, is bounded to 500 characters: a longer one is
+`422 accounting.reason_too_long` (`accounting.draft_cancel_reason_too_long` for the stranded-draft
+`cancel`), recorded `DENIED`.
 
 **Idempotency.** Every mutation is a `TENANT`-scope idempotent route that runs at `SERIALIZABLE`
 (ADR 0025): a replay with the same `Idempotency-Key` and body returns the original response with
@@ -2765,9 +2767,9 @@ as unknown), `gl_account_duplicate_code` (409), `gl_account_stale` (409, edited 
 `gl_account_header_not_postable`, `gl_account_invalid_parent`, `gl_account_parent_not_active`,
 `gl_account_hierarchy_cycle` and `gl_account_hierarchy_too_deep` (placement),
 `gl_account_self_approval` and `gl_account_not_the_maker` (403, separation of duties),
-`gl_account_reason_required` and `draft_cancel_reason_required` (422), `context_mismatch` (403),
-`currency_invalid` (422), `gl_account_designation_invalid`,
-`control_account_currency_not_functional` and
+`gl_account_reason_required`, `draft_cancel_reason_required`, `reason_too_long` and
+`draft_cancel_reason_too_long` (422), `context_mismatch` (403), `currency_invalid` (422),
+`gl_account_designation_invalid`, `control_account_currency_not_functional` and
 `profit_and_loss_account_currency_not_functional` (422, ADR 0050), and
 `gl_account_designation_taken` (409, another live account holds it) and
 `functional_currency_unavailable` (409).
@@ -2823,8 +2825,9 @@ listing, its detail and every act's answer, is `id`, `fiscal_year_id`, `number`,
 **Acts.** `close` and `close-requests` take `{"reason": "...", "close_before_period_end": false}`;
 `reopen`, `lock` and `reject` take `{"reason": "..."}`. Every body is optional on the wire: the
 service owns which acts need a reason and records a missing one as a `DENIED` audit row, so the
-reason has no DTO constraint. Today only a close request's and a rejection's reason are bounded
-(500 characters, `fiscal_period_close_reason_too_long`); the other acts' reasons are not. `close` is refused with
+reason has no DTO constraint. Every accounting reason, required or optional, is bounded to 500
+characters, and an over-long one is recorded as a `DENIED` audit row (`accounting.reason_too_long`,
+422; a close request's and a rejection's keep `fiscal_period_close_reason_too_long`). `close` is refused with
 `409 accounting.fiscal_period_close_requires_approval` when the tenant's
 `require_maker_checker_for_period_close` setting is `true`, and with
 `409 accounting.fiscal_period_close_request_pending` while a request is pending.
@@ -2843,7 +2846,7 @@ tenant's year or period), `fiscal_period_close_request_not_found` (404),
 `fiscal_period_reconciliation_break`, `fiscal_period_trial_balance_unbalanced`) (409);
 `fiscal_period_self_approval`, `fiscal_period_close_self_approval` and
 `fiscal_period_close_not_the_requester` (403, separation of duties);
-`fiscal_period_reason_required`, `fiscal_period_close_reason_too_long`,
+`fiscal_period_reason_required`, `fiscal_period_close_reason_too_long`, `reason_too_long`,
 `fiscal_year_identity_invalid`, `fiscal_year_too_long`, `fiscal_calendar_bounds_invalid`,
 `fiscal_calendar_period_count_invalid`, `fiscal_period_name_invalid`,
 `fiscal_period_not_contiguous`, `fiscal_period_outside_year` and `fiscal_calendar_page_invalid`
