@@ -16,10 +16,13 @@ import java.util.UUID
  *
  * Keyset rather than offset, because the chart is read by code order and an offset page shifts
  * under a concurrent insert. [nextCursor] is the last row's code; passing it back resumes after it.
+ * [pageSize] is the size the service applied (a store leaves it 0; `ChartOfAccountsService.list`
+ * stamps it), so a caller that sent none learns the platform default.
  */
 data class GlAccountPage(
     val accounts: List<GlAccount>,
     val nextCursor: AccountCode?,
+    val pageSize: Int = 0,
 )
 
 /**

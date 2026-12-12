@@ -138,6 +138,50 @@ curl -fsS \
   -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
 echo
 
+echo "== Reading the chart of accounts (a keyset page: items, next_cursor, page_size) =="
+curl -fsS \
+  "$APP_URL/api/v1/accounting/gl-accounts?size=5" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
+echo
+
+echo "== Creating a draft GL account, then replaying the same Idempotency-Key =="
+GL_ACCOUNT_KEY="$(new_uuid)"
+GL_ACCOUNT_BODY="$(
+  cat <<EOF
+{
+  "code": "SMOKE-$(date +%s)",
+  "name": "Smoke test account",
+  "account_class": "ASSET",
+  "usage": "POSTABLE"
+}
+EOF
+)"
+GL_ACCOUNT_RESPONSE="$(
+  curl -fsS \
+    -X POST "$APP_URL/api/v1/accounting/gl-accounts" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" \
+    -H "Idempotency-Key: $GL_ACCOUNT_KEY" \
+    -H 'Content-Type: application/json' \
+    -d "$GL_ACCOUNT_BODY"
+)"
+GL_ACCOUNT_REPLAY="$(
+  curl -fsS \
+    -X POST "$APP_URL/api/v1/accounting/gl-accounts" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" \
+    -H "Idempotency-Key: $GL_ACCOUNT_KEY" \
+    -H 'Content-Type: application/json' \
+    -d "$GL_ACCOUNT_BODY"
+)"
+GL_ACCOUNT_ID="$(json_field id <<<"$GL_ACCOUNT_RESPONSE")"
+if [[ "$GL_ACCOUNT_ID" != "$(json_field id <<<"$GL_ACCOUNT_REPLAY")" ]]; then
+  echo "FAIL: replayed GL account create returned a different account" >&2
+  exit 1
+fi
+echo "OK: GL account create replayed to the same id: $GL_ACCOUNT_ID"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

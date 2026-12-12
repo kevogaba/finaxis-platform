@@ -21,8 +21,10 @@
       "common::context",
       "common::persistence",
       "common::transitions",
+      "common::web-api",
       "common::web-idempotency",
       "common::web-pagination",
+      "common::web-versioning",
       "jooq"
     })
 package com.finaxis.platform.accounting;

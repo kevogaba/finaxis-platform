@@ -48,11 +48,13 @@ interface AccountingPermissionGuard {
      * Requires [actorId] to hold [permissionCode] for [branchId] within [organisationId], throwing
      * a forbidden-operation failure when the permission is absent.
      *
-     * Note that a tenant-scoped grant satisfies this check for any [branchId]: the underlying
-     * scope condition is `TENANT OR (BRANCH AND branch_id = ?)`, and nothing yet validates that
-     * the branch belongs to the organisation. No accounting service calls this yet, so the check is
-     * latent; the first branch-scoped route must validate the branch through the tenant lookup's
-     * `branchBelongsTo` and add its own test (no issue tracks this).
+     * The check is branch visibility: a tenant-wide grant satisfies it for any [branchId], and a
+     * branch-scope grant satisfies it only for its own branch while that branch is `ACTIVE`
+     * (#242). It does not prove [branchId] belongs to [organisationId], so a route that takes a
+     * branch from a caller calls this before the tenant lookup's `branchBelongsTo`, which gives
+     * a branch-scoped caller the same 403 for an unknown branch as for one it may not see
+     * (ADR 0030 point 5, ADR 0051 decision 9). Issue #52's report and journal reads are the
+     * first routes to call it.
      */
     fun requireBranchPermission(
         actorId: UUID,

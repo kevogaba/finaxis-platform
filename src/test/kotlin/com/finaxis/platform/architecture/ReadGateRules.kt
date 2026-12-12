@@ -1,5 +1,7 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.accounting.application.Patch
+import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.api.ApiJsonCodec
@@ -67,7 +69,7 @@ internal object ReadGateRules {
      * Platform types a web adapter may depend on although they are interfaces, beans or services
      * that cannot authorise, each with why. A value type, a command, a result, an annotation and a
      * governed `*Service` (one that depends on a `*PermissionGuard` or declares a `@GatedRead`
-     * method) need no entry. Six entries today, all found by running the rule on the real code.
+     * method) need no entry. Eight entries today, all found by running the rule on the real code.
      */
     val WEB_DEPENDENCY_ALLOWLIST: Set<String> =
         setOf(
@@ -83,6 +85,15 @@ internal object ReadGateRules {
             ActiveOrganisationContextService::class.java.name,
             AuthSelectionService::class.java.name,
             UserProfileService::class.java.name,
+            // The accounting equivalent of CallerContextResolver, which accounting may not reach
+            // (AccountingBoundaryRuleTests). It is the module's one reader of the ambient caller
+            // and reads nothing from the application, so each accounting controller builds its
+            // commands from it (AccountingCallerContextRuleTests).
+            AccountingContextLookup::class.java.name,
+            // The sealed value a PATCH command carries to tell an absent field from an explicit
+            // null (`Unchanged` or `Set`). An interface only so the two cases share a type: it
+            // has no behaviour, reads nothing and is no port.
+            Patch::class.java.name,
         )
 
     private const val WEB_ADAPTERS = "..adapter.inbound.web.."

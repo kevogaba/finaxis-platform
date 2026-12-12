@@ -262,7 +262,10 @@ invariant the codebase already held rather than forcing a change.
 
 | Missing | Issue |
 | --- | --- |
-| Accounting REST adapters | #52 |
+| The remaining accounting REST adapters (journals, rules, reports and the rest) | #52 |
+
+The chart-of-accounts routes (`/api/v1/accounting/gl-accounts`, ADR 0051) have shipped as the
+first of the #52 stack; the rest follow in the stack.
 
 Every other item this table used to list has shipped: the fiscal-calendar and chart-of-accounts
 schema (#36), the accounting permission catalogue (#34) and the fiscal-period concurrency
@@ -430,8 +433,8 @@ already locked, the dry run hands it an unlocked read memoised per account id.
 (since #122, `accounting.leg_currency_not_account_currency` and the conversion codes in its place),
 `accounting.account_not_postable` and `accounting.unbalanced_posting` where it previously returned
 legs, so any caller that read a green dry run as "the configuration resolves" will see new failures.
-No published API contract moves with it: there is no REST adapter for posting rules yet (#52), so
-the only callers are in-process. `PostingRuleDryRunCommand.mode` chooses how a defect is delivered -
+No published API contract moves with it: there is no REST adapter for posting rules yet (the chart
+routes exist; the rest follow in the #52 stack), so the only callers are in-process. `PostingRuleDryRunCommand.mode` chooses how a defect is delivered -
 `STRICT` (the default) throws exactly what the posting would throw, `REPORT_PROBLEM` returns it on
 `PostingRuleDryRunResult.problem` instead. Lenient reports the **first** problem, not all of them:
 there is one validator and it stops at the first defect, which is the price of the dry run and the

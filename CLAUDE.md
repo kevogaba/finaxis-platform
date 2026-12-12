@@ -23,7 +23,8 @@ with their lifecycles, the journal schema, the synchronous posting engine, versi
 reversal, control-account reconciliation, manual journals, the daily-balance projection, the trial
 balance, GL ledger and financial-statement read models, and the sub-ledger statement contract
 (`docs/architecture/subledger-statements-and-balances.md`) - see
-`docs/architecture/accounting-module-boundary.md`; the recurring job `accounting-proof-sweep`,
+`docs/architecture/accounting-module-boundary.md`; REST adapters from #52 begin with the chart of
+accounts, ADR 0051, the rest following in that stack; the recurring job `accounting-proof-sweep`,
 hosted by lifecycle, proves the daily-balance projection, reconciles every control account and
 proves each tenant's recent journals against their lines (#361, the detector for what the owner
 can write past `V46`'s commit-time check) on a schedule,

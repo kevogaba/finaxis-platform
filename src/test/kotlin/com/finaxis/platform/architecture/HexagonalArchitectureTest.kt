@@ -1,5 +1,7 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
@@ -102,22 +104,30 @@ class HexagonalArchitectureTest {
             .that()
             .resideInAPackage("..adapter.inbound.web..")
             .should()
-            .onlyDependOnClassesThat()
-            .resideInAnyPackage(
-                "..adapter.inbound.web..",
-                "..application..",
-                "..domain..",
-                "com.finaxis.platform.common..",
-                "com.finaxis.platform.lifecycle",
-                "java..",
-                "javax..",
-                "jakarta..",
-                "kotlin..",
-                "com.fasterxml.jackson.annotation..",
-                "org.springframework..",
-                "org.jetbrains.annotations..",
-                "io.swagger..",
-                "tools.jackson..",
+            .onlyDependOnClassesThat(
+                // Exactly one class of accounting's root package, not the package: the
+                // enumeration an account request and response carry, which the module publishes
+                // for other modules. Accounting's adapters and config stay out of reach.
+                JavaClass.Predicates
+                    .equivalentTo(ControlSubledgerKind::class.java)
+                    .or(
+                        JavaClass.Predicates.resideInAnyPackage(
+                            "..adapter.inbound.web..",
+                            "..application..",
+                            "..domain..",
+                            "com.finaxis.platform.common..",
+                            "com.finaxis.platform.lifecycle",
+                            "java..",
+                            "javax..",
+                            "jakarta..",
+                            "kotlin..",
+                            "com.fasterxml.jackson.annotation..",
+                            "org.springframework..",
+                            "org.jetbrains.annotations..",
+                            "io.swagger..",
+                            "tools.jackson..",
+                        ),
+                    ),
             ).check(importedClasses)
     }
 
