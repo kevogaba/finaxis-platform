@@ -147,6 +147,49 @@ class ControlAccountScheduledProofTests {
         assertEquals(ScheduledProofOutcome.BREAK, proof().prove(candidate()).outcome)
     }
 
+    @Test
+    fun `a foreign account's projection is proved over the window and never reconciled`() {
+        soundProjection()
+
+        val result = proof().proveProjection(foreign())
+
+        assertEquals(ForeignProofOutcome.SOUND, result.outcome)
+        verify(projection).proveAsSystem(ORGANISATION, ACCOUNT, TODAY.minusDays(30), TODAY)
+        verify(reconciliation, never()).runAsSystem(any(), any(), any())
+    }
+
+    @Test
+    fun `an unsound foreign projection carries its counts, and one never built is flagged`() {
+        whenever(projection.proveAsSystem(ORGANISATION, ACCOUNT, TODAY.minusDays(30), TODAY))
+            .thenReturn(
+                ProjectionProof(List(2) { drift(it) }, listOf(chainBreak())),
+                ProjectionProof(emptyList(), emptyList(), projectionNotBuilt = true),
+            )
+
+        val unsound = proof().proveProjection(foreign())
+        val notBuilt = proof().proveProjection(foreign())
+
+        assertEquals(ForeignProofOutcome.UNSOUND, unsound.outcome)
+        assertEquals(2, unsound.driftRows)
+        assertEquals(1, unsound.openingChainBreaks)
+        assertEquals(ForeignProofOutcome.SOUND, notBuilt.outcome)
+        assertTrue(notBuilt.projectionNotBuilt)
+        verify(reconciliation, never()).runAsSystem(any(), any(), any())
+    }
+
+    @Test
+    fun `a foreign account of a tenant that cannot transact is not eligible and not proved`() {
+        tenants.postable = false
+
+        assertEquals(
+            ForeignProofOutcome.NOT_ELIGIBLE,
+            proof().proveProjection(foreign()).outcome,
+        )
+        verify(projection, never()).proveAsSystem(any(), any(), any(), any())
+    }
+
+    private fun foreign() = ForeignSweepCandidate(ORGANISATION, ACCOUNT)
+
     private fun soundProjection() {
         whenever(projection.proveAsSystem(ORGANISATION, ACCOUNT, TODAY.minusDays(30), TODAY))
             .thenReturn(ProjectionProof(emptyList(), emptyList()))

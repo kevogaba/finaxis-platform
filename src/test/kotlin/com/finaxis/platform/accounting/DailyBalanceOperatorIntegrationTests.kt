@@ -556,6 +556,9 @@ class DailyBalanceOperatorIntegrationTests(
             .set(
                 GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL,
                 BigDecimal("5.000000"),
+            ).set(
+                GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY,
+                BigDecimal("5.000000"),
             ).where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
             .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(tenant.debitAccountId))
             .execute()
@@ -592,6 +595,7 @@ class DailyBalanceOperatorIntegrationTests(
         dsl
             .update(GL_ACCOUNT_DAILY_BALANCE)
             .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL, BigDecimal("999.000000"))
+            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY, BigDecimal("999.000000"))
             .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(organisationId))
             .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(accountId))
             .execute()

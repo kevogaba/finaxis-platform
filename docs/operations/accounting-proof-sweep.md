@@ -67,10 +67,30 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `journalOrganisationsUnsound`, `unsoundJournals` | > 0: **critical**. A journal disagrees with its lines; nothing in the posting path writes one, so a writer bypassed it or a constraint was off |
 | `journalOrganisationsSound`, `journalOrganisationsNotEligible` | informational |
 | `journalProofsFailed` | > 0: a tenant's journal proof threw |
+| `foreignAccounts` | the run considered none while foreign-currency accounts exist (the foreign step is not running) |
+| `foreignProjectionUnsound`, `foreignDriftRows`, `foreignOpeningChainBreaks` | > 0: a foreign account's projection disagrees with the journal, in either currency |
+| `foreignProofsFailed` | > 0: a foreign account's proof threw |
+| `foreignProjectionSound`, `foreignNotEligible` | informational |
+| `foreignProjectionNotBuilt` | stays > 0 for a tenant beyond its first business days: nothing was built to prove |
 
 The seven outcome counts add up to `controlAccounts`, and the four `journalOrganisations...` counts
 add up to `journalOrganisations`. `projectionNotBuilt` cuts across them (an account in it was still
 reconciled, or counted `noProvider`), and on its own does not make the line a `WARN`.
+
+## Foreign-currency accounts (#443)
+
+After the journal proof, the sweep proves the daily-balance projection of every live (`ACTIVE` or
+`INACTIVE`) account whose currency is not its organisation's base currency, since a control account
+is functional and the control-account step never reaches them. Each account is one read-only
+`REPEATABLE_READ` transaction (`ControlAccountScheduledProof.proveProjection`) running the drift and
+opening-chain proofs over `window-days`, in both currencies, with no reconciliation and no evidence
+row; an unsound projection logs a `WARN`. The run reports `foreignAccounts`,
+`foreignProjectionSound`, `foreignProjectionUnsound`, `foreignNotEligible` and
+`foreignProofsFailed` (which add up to `foreignAccounts`) plus the drift rows and opening-chain
+breaks found and `foreignProjectionNotBuilt`; `foreignProjectionUnsound + foreignProofsFailed`
+count toward `needsAttention`. It has its own window
+and rotation, `max-foreign-accounts-per-run`, in account `id` order, and a failure of one account
+never stops another. The remedy for an unsound account is the operator rebuild of that account.
 
 ## Bounds and locks
 
@@ -81,6 +101,8 @@ reconciled, or counted `noProvider`), and on its own does not make the line a `W
   to push the account at a window's edge into the window already proven). An existing account
   reclassified as a control account, or a draft's classification released, can still delay one
   account by one rotation. The date window is `window-days` (default 31, at most 366).
+  The foreign-currency accounts have their own window of `max-foreign-accounts-per-run`, taken in
+  the same `id` order and rotated by UTC day in the same way.
 - **Tenants.** The journal proof takes at most `max-organisations-per-run` tenants per run, in
   `organisation_id` order (a UUIDv7, so creation order), rotating by UTC day in the same way. Each
   tenant's proof is one range scan of `idx_journal_entry_posting_date` over `window-days`, and each
@@ -102,6 +124,7 @@ reconciled, or counted `noProvider`), and on its own does not make the line a `W
 | `finaxis.accounting.proof-sweep.schedule` | `0 15 3 * * *` | Cron, UTC; daily |
 | `finaxis.accounting.proof-sweep.window-days` | `31` | Days of the projection each run proves (1-366) |
 | `finaxis.accounting.proof-sweep.max-control-accounts-per-run` | `1000` | Accounts per run |
+| `finaxis.accounting.proof-sweep.max-foreign-accounts-per-run` | `1000` | Foreign-currency accounts whose projection one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_FOREIGN_ACCOUNTS`) |
 | `finaxis.accounting.proof-sweep.max-organisations-per-run` | `1000` | Tenants whose journals one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS`) |
 | `finaxis.accounting.reconciliation-tolerance` | `0` | See below |
 

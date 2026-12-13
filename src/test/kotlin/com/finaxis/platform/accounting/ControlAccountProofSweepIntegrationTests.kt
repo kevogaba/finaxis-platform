@@ -11,6 +11,8 @@ import com.finaxis.platform.accounting.application.reconciliation.ControlAccount
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountReconciliationService
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountScheduledProof
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountSweepStore
+import com.finaxis.platform.accounting.application.reconciliation.ForeignProofOutcome
+import com.finaxis.platform.accounting.application.reconciliation.ForeignSweepCandidate
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
 import com.finaxis.platform.accounting.application.reconciliation.ResolveReconciliationCommand
 import com.finaxis.platform.accounting.application.reconciliation.RunReconciliationCommand
@@ -223,6 +225,8 @@ class ControlAccountProofSweepIntegrationTests(
         dsl
             .update(GL_ACCOUNT_DAILY_BALANCE)
             .set(GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL, BigDecimal("999.000000"))
+            // A control account is functional, so its two sets of figures are one set (V51).
+            .set(GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY, BigDecimal("999.000000"))
             .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
             .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(tenant.controlAccountId))
             .execute()
@@ -244,6 +248,7 @@ class ControlAccountProofSweepIntegrationTests(
         dsl
             .update(GL_ACCOUNT_DAILY_BALANCE)
             .set(GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL, BigDecimal("5.000000"))
+            .set(GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY, BigDecimal("5.000000"))
             .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
             .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(tenant.controlAccountId))
             .execute()
@@ -420,6 +425,62 @@ class ControlAccountProofSweepIntegrationTests(
                 .gauge()
                 .value(),
         )
+    }
+
+    @Test
+    fun `a foreign account's projection is proven, caught when its own-currency figures drift`() {
+        val tenant = provisionTenant("sweep-foreign")
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+        postForeign(tenant, usd, "fx-1")
+        rollover.settleDay(tenant.organisationId, tenant.businessDate)
+        val candidate = ForeignSweepCandidate(tenant.organisationId, usd)
+
+        val sound = scheduledProof.proveProjection(candidate)
+
+        assertEquals(ForeignProofOutcome.SOUND, sound.outcome, "$sound")
+        dsl
+            .update(GL_ACCOUNT_DAILY_BALANCE)
+            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY, BigDecimal("999.000000"))
+            .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
+            .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(usd))
+            .execute()
+
+        val unsound = scheduledProof.proveProjection(candidate)
+
+        assertEquals(ForeignProofOutcome.UNSOUND, unsound.outcome, "$unsound")
+        assertTrue(unsound.driftRows >= 1, "$unsound")
+        assertEquals(0, runRows(tenant).size, "a foreign account is never reconciled")
+    }
+
+    @Test
+    fun `the foreign window lists only live foreign accounts, in a stable order`() {
+        val tenant = provisionTenant("sweep-foreign-window")
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+
+        val all = sweepStore.foreignAccounts(Int.MAX_VALUE, 0)
+
+        assertTrue(all.any { it.accountId == usd && it.organisationId == tenant.organisationId })
+        assertFalse(all.any { it.accountId == tenant.cashAccountId }, "KES is functional")
+        assertEquals(all.map { it.accountId }, all.map { it.accountId }.sorted())
+        assertEquals(all.size, sweepStore.countForeignAccounts())
+    }
+
+    @Test
+    fun `a whole sweep counts foreign accounts apart from control accounts`() {
+        val tenant = provisionTenant("sweep-whole-foreign")
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+        postForeign(tenant, usd, "fx-2")
+        rollover.settleDay(tenant.organisationId, tenant.businessDate)
+
+        val run = sweep.run()
+
+        assertTrue(run.foreignAccounts >= 1, "$run")
+        assertEquals(
+            run.foreignAccounts,
+            run.foreignProjectionSound + run.foreignProjectionUnsound + run.foreignNotEligible +
+                run.foreignProofsFailed,
+        )
+        assertEquals(0, run.foreignProofsFailed, "$run")
     }
 
     // ---- helpers ------------------------------------------------------------------------------
@@ -695,6 +756,52 @@ class ControlAccountProofSweepIntegrationTests(
                                 kes(amount),
                                 subledgerReference = "SAV-0001",
                             ),
+                        ),
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** A USD asset leg of 100 at 129.5 against cash, through the engine. */
+    private fun postForeign(
+        tenant: Tenant,
+        usd: UUID,
+        reference: String,
+    ) = RequestContexts.with(
+        RequestContext(
+            tenant = TenantContext(tenant.organisationId),
+            branch = BranchContext(tenant.branchId),
+            actor = ActorContext(MAKER, null, null, null),
+        ),
+    ) {
+        withRequestContext {
+            postings.execute("Posting a sweep scenario's foreign leg") {
+                engine.post(
+                    LedgerPostingRequest(
+                        context = AccountingContext(tenant.organisationId, tenant.branchId, MAKER),
+                        source =
+                            AccountingSourceReference(
+                                "savings",
+                                "SAVINGS_DEPOSIT",
+                                uuidV7(),
+                                reference,
+                            ),
+                        eventCode = "SAVINGS_DEPOSIT",
+                        entryType = JournalEntryType.STANDARD,
+                    ),
+                ) {
+                    ResolvedLegs(
+                        listOf(
+                            PostingLeg(
+                                usd,
+                                PostingSide.DEBIT,
+                                MonetaryAmount(BigDecimal("100.00"), "USD"),
+                                functionalPerUnitRate = BigDecimal("129.5"),
+                                functionalAmount = BigDecimal("12950.00"),
+                            ),
+                            PostingLeg(tenant.cashAccountId, PostingSide.CREDIT, kes("12950.00")),
                         ),
                         null,
                     )

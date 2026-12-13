@@ -14,7 +14,9 @@ package com.finaxis.platform.accounting
  * proof that finds the projection unsound records no reconciliation, because evidence read from a
  * balance known to disagree with the journal would be wrong rather than absent. The same call also
  * proves a bounded window of tenants' journals against their lines (#361), the detector for a
- * journal that does not balance, which PostgreSQL does not refuse at commit. See
+ * journal that does not balance, which PostgreSQL does not refuse at commit. Last it proves the
+ * daily-balance projection of a bounded window of foreign-currency accounts (#443), whose
+ * own-currency figures no control-account proof reaches. See
  * `docs/operations/accounting-proof-sweep.md`.
  */
 fun interface AccountingProofSweep {
@@ -57,6 +59,16 @@ fun interface AccountingProofSweep {
  * @property journalOrganisationsNotEligible tenants with no business date, so no window.
  * @property journalProofsFailed tenants whose journal proof threw.
  * @property unsoundJournals journals whose lines disagree with their header (unbalanced included).
+ * @property foreignAccounts how many foreign-currency accounts' projections this run proved (#443).
+ * @property foreignProjectionSound projections that agreed with the journal and with themselves.
+ * @property foreignProjectionUnsound projections that failed a proof; repair with the operator
+ * rebuild.
+ * @property foreignNotEligible accounts whose tenant is not active or has no business date.
+ * @property foreignProofsFailed accounts whose proof threw.
+ * @property foreignDriftRows rows behind [foreignProjectionUnsound] the journal contradicted.
+ * @property foreignOpeningChainBreaks rows behind it that did not continue their series.
+ * @property foreignProjectionNotBuilt accounts whose tenant never built its projection, so the
+ * proofs checked nothing; cuts across the four outcomes and, alone, needs no attention.
  */
 data class ProofSweepRun(
     val controlAccounts: Int,
@@ -76,15 +88,23 @@ data class ProofSweepRun(
     val journalOrganisationsNotEligible: Int = 0,
     val journalProofsFailed: Int = 0,
     val unsoundJournals: Int = 0,
+    val foreignAccounts: Int = 0,
+    val foreignProjectionSound: Int = 0,
+    val foreignProjectionUnsound: Int = 0,
+    val foreignNotEligible: Int = 0,
+    val foreignProofsFailed: Int = 0,
+    val foreignDriftRows: Int = 0,
+    val foreignOpeningChainBreaks: Int = 0,
+    val foreignProjectionNotBuilt: Int = 0,
 ) {
     /**
-     * Whether anything needs a person: a break, an unsound projection, a journal that disagrees
-     * with its lines, or a failed proof.
+     * Whether anything needs a person: a break, an unsound projection (a control account's or a
+     * foreign-currency account's), a journal that disagrees with its lines, or a failed proof.
      */
     val needsAttention: Boolean
         get() =
             breaks + projectionUnsound + failed + journalOrganisationsUnsound +
-                journalProofsFailed > 0
+                journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed > 0
 
     /** Constants. */
     companion object {

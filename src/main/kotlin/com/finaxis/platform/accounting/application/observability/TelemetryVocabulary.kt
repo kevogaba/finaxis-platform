@@ -269,6 +269,30 @@ enum class SweepFindingKind(
 
     /** Journals whose lines disagree with their header. */
     UNSOUND_JOURNALS(ProofSweepRun::unsoundJournals),
+
+    /** Foreign-currency accounts the sweep considered (#443, ADR 0053 decision 6). */
+    FOREIGN_ACCOUNTS(ProofSweepRun::foreignAccounts),
+
+    /** Foreign-currency accounts whose projection passed both proofs. */
+    FOREIGN_PROJECTION_SOUND(ProofSweepRun::foreignProjectionSound),
+
+    /** Foreign-currency accounts whose projection failed a proof. */
+    FOREIGN_PROJECTION_UNSOUND(ProofSweepRun::foreignProjectionUnsound),
+
+    /** Foreign-currency accounts whose tenant is not eligible (inactive, or no business date). */
+    FOREIGN_NOT_ELIGIBLE(ProofSweepRun::foreignNotEligible),
+
+    /** Foreign-currency accounts whose proof threw. */
+    FOREIGN_PROOFS_FAILED(ProofSweepRun::foreignProofsFailed),
+
+    /** Foreign-currency projection rows that disagreed with the journal. */
+    FOREIGN_DRIFT_ROWS(ProofSweepRun::foreignDriftRows),
+
+    /** Foreign-currency projection rows that did not continue their series. */
+    FOREIGN_OPENING_CHAIN_BREAKS(ProofSweepRun::foreignOpeningChainBreaks),
+
+    /** Foreign-currency accounts whose tenant has never built its projection. */
+    FOREIGN_PROJECTION_NOT_BUILT(ProofSweepRun::foreignProjectionNotBuilt),
     ;
 
     /** The count of [run] that this kind names. */

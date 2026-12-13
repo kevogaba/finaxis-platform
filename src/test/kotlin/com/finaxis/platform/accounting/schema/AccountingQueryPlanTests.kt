@@ -350,7 +350,45 @@ class AccountingQueryPlanTests(
 
         assertNoSeqScan(plan)
         assertUsesIndex(plan, "idx_journal_line_account_date")
+        assertTrue(
+            nodes(plan).any { it["Node Type"].asString() == "Index Only Scan" },
+            "a functional account's build is index-only:\n${plan.toPrettyString()}",
+        )
         assertBlocksUnder(plan, REBUILD_BUDGET)
+    }
+
+    @Test
+    fun `a foreign rebuild adds the own-currency sums and stays bounded by the account`() {
+        // ADR 0053 decision 3: only a foreign account pays for amount, which idx_journal_line_
+        // account_date does not INCLUDE, so each line in range costs a heap fetch. The read is
+        // still one range scan of that one account's rows, never a seq scan, and a functional
+        // account keeps the index-only read above.
+        val plan =
+            explain(
+                """
+                SELECT jl.branch_id,
+                       jl.posting_date,
+                       COALESCE(SUM(jl.functional_amount)
+                                FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit_functional,
+                       COALESCE(SUM(jl.functional_amount)
+                                FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit_functional,
+                       COALESCE(SUM(jl.amount)
+                                FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit_account,
+                       COALESCE(SUM(jl.amount)
+                                FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit_account,
+                       COUNT(*)                                            AS line_count
+                FROM journal_line jl
+                WHERE jl.organisation_id = ? AND jl.gl_account_id = ? AND jl.posting_date >= ?
+                GROUP BY jl.branch_id, jl.posting_date
+                """.trimIndent(),
+                organisationId,
+                accountId,
+                LedgerVolumeFixture.START.plusMonths(23),
+            )
+
+        assertNoSeqScan(plan)
+        assertUsesIndex(plan, "idx_journal_line_account_date")
+        assertBlocksUnder(plan, FOREIGN_REBUILD_BUDGET)
     }
 
     @Test
@@ -647,6 +685,7 @@ class AccountingQueryPlanTests(
         /** Budgets, as `docs/architecture/accounting-foundation.md` states them. */
         const val Q1_BUDGET = 200
         const val REBUILD_BUDGET = 300
+        const val FOREIGN_REBUILD_BUDGET = 300
         const val Q5_BUDGET = 50
         const val Q6_BUDGET = 500
         const val Q7_BUDGET = 200
@@ -955,7 +994,9 @@ class LedgerVolumeFixture(
             INSERT INTO gl_account_daily_balance (
                 organisation_id, gl_account_id, branch_id, currency_code, posting_date,
                 opening_signed_functional, debit_functional, credit_functional, line_count,
-                built_at, built_for_business_date
+                built_at, built_for_business_date,
+                account_currency_code, opening_signed_account_currency,
+                debit_account_currency, credit_account_currency
             )
             SELECT organisation_id, gl_account_id, branch_id, 'KES', posting_date,
                    COALESCE(SUM(debit - credit) OVER (
@@ -963,7 +1004,13 @@ class LedgerVolumeFixture(
                        ORDER BY posting_date
                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
                    ), 0),
-                   debit, credit, lines, NOW(), posting_date
+                   debit, credit, lines, NOW(), posting_date, 'KES',
+                   COALESCE(SUM(debit - credit) OVER (
+                       PARTITION BY gl_account_id, branch_id
+                       ORDER BY posting_date
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+                   ), 0),
+                   debit, credit
             FROM (
                 SELECT jl.organisation_id, jl.gl_account_id, jl.branch_id, jl.posting_date,
                        COALESCE(SUM(jl.functional_amount)

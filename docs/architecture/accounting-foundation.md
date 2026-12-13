@@ -1281,6 +1281,7 @@ a silently edited constant. They are calibrated on the seeded fixture, not on pr
 | Q6 | Control reconciliation, one control account, one business date | 500 |
 | Q7 | Keyset page 50 pages deep in history | 200 |
 | Rebuild | The projection's rebuild aggregate, one account, from a date | 300 |
+| Foreign rebuild | The same aggregate for an account outside the functional currency, which also sums `amount` (a heap fetch per line, #443) | 300 |
 | Watermark | The earliest posting date recorded since the projection watermark | 50 |
 | Q2 | One position's opening balance, no lower date bound | 900 |
 

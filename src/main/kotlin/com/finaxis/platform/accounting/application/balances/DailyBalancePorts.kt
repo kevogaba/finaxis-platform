@@ -24,18 +24,36 @@ data class BalanceKey(
     val currencyCode: String,
 )
 
-/** One projected day of one key, as the store reads and writes it. */
+/**
+ * One projected day of one key, as the store reads and writes it.
+ *
+ * Every amount is held twice: functional, in the tenant's functional currency, and in the account's
+ * own currency ([accountCurrencyCode], ADR 0053). A functional-currency account holds the same
+ * numbers in both, and the schema pins it.
+ */
 data class DailyBalanceRow(
     val key: BalanceKey,
     val postingDate: LocalDate,
+    val accountCurrencyCode: String,
     val openingSignedFunctional: BigDecimal,
     val debitFunctional: BigDecimal,
     val creditFunctional: BigDecimal,
+    val openingSignedAccountCurrency: BigDecimal,
+    val debitAccountCurrency: BigDecimal,
+    val creditAccountCurrency: BigDecimal,
     val lineCount: Int,
 ) {
     /** `opening + debit - credit`, the value the database stores as a generated column. */
     val closingSignedFunctional: BigDecimal
         get() = openingSignedFunctional.add(debitFunctional).subtract(creditFunctional)
+
+    /** The own-currency twin of [closingSignedFunctional], also a generated column. */
+    val closingSignedAccountCurrency: BigDecimal
+        get() =
+            openingSignedAccountCurrency
+                .add(
+                    debitAccountCurrency,
+                ).subtract(creditAccountCurrency)
 }
 
 /**
@@ -44,13 +62,31 @@ data class DailyBalanceRow(
  * Carries no opening balance: the aggregate over `journal_line` knows what moved on a day and
  * nothing about what came before it. Chaining movements into [DailyBalanceRow]s is the service's
  * job, because that is where the previous closing balance is known.
+ *
+ * The own-currency sums are the account's lines' `amount`, read from the journal only for a
+ * foreign-currency account; for a functional-currency account the source copies the functional
+ * sums, which is exact because such a line converts at par.
  */
 data class DailyMovement(
     val key: BalanceKey,
     val postingDate: LocalDate,
+    val accountCurrencyCode: String,
     val debitFunctional: BigDecimal,
     val creditFunctional: BigDecimal,
+    val debitAccountCurrency: BigDecimal,
+    val creditAccountCurrency: BigDecimal,
     val lineCount: Int,
+)
+
+/**
+ * A signed balance in both currencies: the functional one and the account's own.
+ *
+ * What a series opens from when the projection holds no earlier row for it. The two are equal for
+ * a functional-currency account.
+ */
+data class SignedBalances(
+    val functional: BigDecimal,
+    val accountCurrency: BigDecimal,
 )
 
 /** A key the build must recompute, and the earliest posting date it must recompute it from. */
@@ -59,7 +95,12 @@ data class AffectedSeries(
     val fromDate: LocalDate,
 )
 
-/** One row on which the projection and the journal disagree, with both sides shown. */
+/**
+ * One row on which the projection and the journal disagree, with both sides shown.
+ *
+ * The own-currency figures and codes are null exactly where their functional twins are: on the side
+ * that has no row for the day.
+ */
 data class ProjectionDrift(
     val key: BalanceKey,
     val postingDate: LocalDate,
@@ -69,6 +110,12 @@ data class ProjectionDrift(
     val journalDebit: BigDecimal?,
     val journalCredit: BigDecimal?,
     val journalLineCount: Int?,
+    val projectedAccountCurrencyCode: String? = null,
+    val projectedDebitAccountCurrency: BigDecimal? = null,
+    val projectedCreditAccountCurrency: BigDecimal? = null,
+    val journalAccountCurrencyCode: String? = null,
+    val journalDebitAccountCurrency: BigDecimal? = null,
+    val journalCreditAccountCurrency: BigDecimal? = null,
 ) {
     /** What kind of disagreement this is, for the message an operator reads. */
     val kind: DriftKind
@@ -94,7 +141,12 @@ enum class DriftKind {
     /** The projection has a row; the journal has none. A phantom that would inflate a balance. */
     ABSENT_FROM_JOURNAL,
 
-    /** Both exist and their debits, credits or line counts differ. */
+    /**
+     * Both exist and their debits, credits (in either currency) or line counts differ.
+     *
+     * A line in a currency the projected row does not name is not this: the row and the line then
+     * sit under different keys, and each side is reported as missing from the other.
+     */
     AMOUNTS_DISAGREE,
 }
 
@@ -117,7 +169,17 @@ data class OpeningChainBreak(
     val postingDate: LocalDate,
     val recordedOpening: BigDecimal,
     val expectedOpening: BigDecimal,
-)
+    val recordedOpeningAccountCurrency: BigDecimal = recordedOpening,
+    val expectedOpeningAccountCurrency: BigDecimal = expectedOpening,
+) {
+    /** Whether the functional chain is the broken one; the own-currency chain may be too. */
+    val functionalBroken: Boolean
+        get() = recordedOpening.compareTo(expectedOpening) != 0
+
+    /** Whether the own-currency chain is the broken one; the functional chain may be too. */
+    val accountCurrencyBroken: Boolean
+        get() = recordedOpeningAccountCurrency.compareTo(expectedOpeningAccountCurrency) != 0
+}
 
 /**
  * The **journal** side of the projection: everything the rebuild reads from `journal_line`.
@@ -169,7 +231,8 @@ interface LedgerMovementSource {
     fun earliestBusinessDate(organisationId: UUID): LocalDate?
 
     /**
-     * `SUM(signed_functional_amount)` for one key over every line dated strictly before [before].
+     * The signed balance of one key over every line dated strictly before [before], functional and
+     * in the account's own currency ([accountCurrency]).
      *
      * The opening balance a series starts from when the projection holds no earlier row for it —
      * which is every series on a cold start, and any series whose rebuild reaches behind the
@@ -178,13 +241,19 @@ interface LedgerMovementSource {
      * ignored, and neither proof would catch it, because both compare a day's debit, credit and
      * line totals and an opening offset leaves all three untouched.
      *
+     * For a functional-currency account ([accountCurrency] equal to the key's currency) the second
+     * figure is the first, read once and index-only; only a foreign-currency account reads
+     * `amount`, which is outside `idx_journal_line_account_date` and costs a heap fetch per line,
+     * bounded by the account.
+     *
      * Unlike [signedMovement] the branch is part of the key rather than a filter, so a null
      * [BalanceKey.branchId] means **head office** and not every branch.
      */
     fun signedBalanceBefore(
         key: BalanceKey,
         before: LocalDate,
-    ): BigDecimal
+        accountCurrency: String,
+    ): SignedBalances
 
     /**
      * The keys [accountId] has actually moved in the journal, optionally within one branch.
@@ -204,10 +273,16 @@ interface LedgerMovementSource {
         functionalCurrency: String,
     ): List<BalanceKey>
 
-    /** The day-by-day movement of one key from [fromDate] onwards, from `journal_line`. */
+    /**
+     * The day-by-day movement of one key from [fromDate] onwards, from `journal_line`.
+     *
+     * [accountCurrency] is the account's own currency: when it is not the key's functional
+     * currency the read adds the `amount` sums, otherwise it stays index-only.
+     */
     fun movementsFrom(
         key: BalanceKey,
         fromDate: LocalDate,
+        accountCurrency: String,
     ): List<DailyMovement>
 
     /**
@@ -228,6 +303,7 @@ interface LedgerMovementSource {
         accountId: UUID,
         fromDate: LocalDate,
         functionalCurrency: String,
+        accountCurrency: String,
     ): List<DailyMovement>
 
     /**

@@ -167,9 +167,13 @@ class DailyBalanceProjectionIntegrationTests(
         projection.settleDay(tenant.organisationId, day)
 
         // Corrupt one row the way a bug would: a number that no longer matches its journal lines.
+        // Both sets of figures move: a functional-currency account's are one set, pinned by
+        // chk_gl_account_daily_balance_same_currency_identity (a corruption of one alone is refused
+        // by the schema, which `a functional row cannot drift in one currency alone` proves).
         dsl
             .update(GL_ACCOUNT_DAILY_BALANCE)
             .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL, BigDecimal("999.000000"))
+            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY, BigDecimal("999.000000"))
             .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
             .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(tenant.debitAccountId))
             .execute()
@@ -440,6 +444,48 @@ class DailyBalanceProjectionIntegrationTests(
         assertEquals("SUCCESS", record.get(AUDIT_EVENT.OUTCOME))
     }
 
+    @Test
+    fun `a functional row cannot drift in one currency alone, because the schema pins the two`() {
+        val tenant = fixture.createTenant("projection-functional-identity")
+        val day = LocalDate.of(2026, 8, 10)
+        postJournal(tenant, businessDate = day, postingDate = day, amount = "100.000000")
+        projection.settleDay(tenant.organisationId, day)
+
+        JournalSchemaFixture.assertViolates("chk_gl_account_daily_balance_same_currency_identity") {
+            dsl
+                .update(GL_ACCOUNT_DAILY_BALANCE)
+                .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL, BigDecimal("999.000000"))
+                .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
+                .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(tenant.debitAccountId))
+                .execute()
+        }
+    }
+
+    @Test
+    fun `a functional account's build stores its own-currency figures equal to the functional`() {
+        val tenant = fixture.createTenant("projection-functional-own-currency")
+        val first = LocalDate.of(2026, 8, 10)
+        val second = LocalDate.of(2026, 8, 11)
+        postJournal(tenant, businessDate = first, postingDate = first, amount = "100.000000")
+        postJournal(tenant, businessDate = second, postingDate = second, amount = "40.000000")
+
+        projection.settleDay(tenant.organisationId, first)
+        projection.settleDay(tenant.organisationId, second)
+
+        val latest =
+            store.latestRowAsOf(
+                BalanceKey(tenant.organisationId, tenant.debitAccountId, tenant.branchId, "KES"),
+                second,
+            )!!
+        assertEquals("KES", latest.accountCurrencyCode)
+        assertEquals(latest.openingSignedFunctional, latest.openingSignedAccountCurrency)
+        assertEquals(latest.debitFunctional, latest.debitAccountCurrency)
+        assertEquals(BigDecimal("140.000000"), latest.closingSignedAccountCurrency)
+        assertTrue(
+            store.drift(tenant.organisationId, tenant.debitAccountId, first, second).isEmpty(),
+        )
+    }
+
     private fun query(
         organisationId: UUID,
         accountId: UUID,
@@ -456,6 +502,7 @@ class DailyBalanceProjectionIntegrationTests(
         dsl
             .update(GL_ACCOUNT_DAILY_BALANCE)
             .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL, BigDecimal("999.000000"))
+            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY, BigDecimal("999.000000"))
             .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(organisationId))
             .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(accountId))
             .execute()

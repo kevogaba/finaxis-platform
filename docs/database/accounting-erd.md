@@ -2449,11 +2449,10 @@ is small enough to stay in cache, and the gaps are exactly what the as-of read w
 | `built_at` | `TIMESTAMPTZ` | no | When the build last recomputed this row |
 | `built_for_business_date` | `DATE` | no | The tenant business date whose build wrote it. What makes a stale row identifiable without a join |
 
-**Proposed, not migrated (#443):** six own-currency columns beside the functional amounts above,
+**Implemented by `V51` (#443):** six own-currency columns beside the functional amounts above,
 `account_currency_code` and the `_account_currency` mirrors of the opening, debit, credit, movement
-and closing columns. See
-[own-currency balances](#proposed-for-issue-443-own-currency-balances-not-yet-migrated).
-Until that migration lands this table is authoritative and every amount in it is functional.
+and closing columns. See [own-currency balances](#issue-443-own-currency-balances-v51). The
+columns above stay functional; `currency_code` is still the functional currency.
 
 **No `created_by`, no `updated_by`, no `row_version`, and the omission is the design.** Every other
 table here records *which actor* wrote a row, because every other table is written by an actor. A
@@ -2471,7 +2470,7 @@ meaningful creation instant distinct from `built_at`.
 | --- | --- | --- |
 | `uq_gl_account_daily_balance_guid` | `UNIQUE (guid)` | Alternate key, single-column, as `FoundationSchemaGuidTests` requires of every application table |
 | `uq_gl_account_daily_balance_key` | `UNIQUE NULLS NOT DISTINCT (organisation_id, gl_account_id, branch_id, currency_code, posting_date)` | **The grain, and the as-of read path.** `NULLS NOT DISTINCT` because `branch_id` is nullable and two head-office rows for one account on one day must collide rather than coexist — the default `NULLS DISTINCT` would let the projection hold two contradictory balances for the same key and neither would be wrong by the constraint |
-| `fk_gl_account_daily_balance_account` | `FOREIGN KEY (organisation_id, gl_account_id)` | The account is in the same tenant (`INV-8`) |
+| `fk_gl_account_daily_balance_account` | `FOREIGN KEY (organisation_id, gl_account_id)` | The account is in the same tenant (`INV-8`). **Replaced by `V51`** with `fk_gl_account_daily_balance_account_currency`, which also pins the account's currency |
 | `fk_gl_account_daily_balance_branch` | `FOREIGN KEY (organisation_id, branch_id)` | The branch is in the same tenant |
 | `chk_gl_account_daily_balance_debit` | `CHECK (debit_functional >= 0)` | Direction carries the sign (`INV-3`); a side total is never negative |
 | `chk_gl_account_daily_balance_credit` | `CHECK (credit_functional >= 0)` | As above |
@@ -3289,13 +3288,12 @@ bullet; `GlAccountCurrencyIntegrationTests` proves the application's half.
   because every line is in the functional currency.
 - The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
 
-## Proposed for issue #443: own-currency balances (not yet migrated)
+## Issue #443: own-currency balances (`V51`)
 
-**Designed in [ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), migration
-pending.** The ADR is **Proposed**. Nothing below
-exists in the schema yet. It is the shape the #443 migration (the next free version, `V51` after #419
-takes `V50`) will transcribe. Until it lands, `gl_account_daily_balance` holds functional
-amounts only, and the tables above are authoritative.
+**Designed in [ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), implemented by
+`V51__accounting_daily_balance_account_currency.sql`** (the projection, its build, rebuild, proofs
+and the sweep's foreign-account step; the read models that serve these columns are later changes of
+the same stack).
 
 `gl_account_daily_balance.currency_code` keeps its meaning, **the functional currency**, and its
 place in `uq_gl_account_daily_balance_key`. Since `V48` an account holds one currency, so one
@@ -3376,7 +3374,12 @@ nothing is rounded: every `amount` was settled at its currency's minor unit when
   and the earliest row of each key opens at zero.
 - The scheduled `accounting-proof-sweep` adds a projection-only step for every account outside the
   functional currency, since it proves control accounts only and a control account is functional
-  (ADR 0053 decision 6).
+  (ADR 0053 decision 6): `ControlAccountScheduledProof.proveProjection` runs the same drift and
+  opening-chain proofs for one such account, with its own rotation window
+  (`finaxis.accounting.proof-sweep.max-foreign-accounts-per-run`), and `ProofSweepRun` reports
+  `foreignAccounts`, `foreignProjectionSound`, `foreignProjectionUnsound`, `foreignNotEligible`,
+  `foreignProofsFailed`, `foreignDriftRows`, `foreignOpeningChainBreaks` and
+  `foreignProjectionNotBuilt` beside the control-account counts.
 
 ### The migration
 
@@ -3384,23 +3387,28 @@ One transaction, `lock_timeout` 5 s, not idempotent (the `V40` and `V48` precede
 every row's `currency_code` is its organisation's base currency, adds the stored columns nullable,
 and backfills: a functional-currency account's rows copy their functional figures, and a foreign
 account's rows take theirs from `journal_line.amount` (the day's sums, and the signed sum before the
-day for the opening). It **refuses**, naming the account, branch and date, a foreign account's row
-whose `line_count`, functional debit or credit sum, or functional opening differs from the
-journal's for that day, and says the remedy, the operator rebuild of that account. Then it sets `NOT NULL`, adds the generated columns, the CHECKs and the
-replacing foreign key, and asserts the result. Adding a stored generated column rewrites the table
-under `ACCESS EXCLUSIVE`, which blocks reports and the build but not postings; the table is a
-projection and small today, so this should land before the first production tenant. The
-application role's grants on the table are unchanged (`SELECT, INSERT, UPDATE, DELETE`, `V42`).
+day for the opening). It **refuses**, naming the account, branch and date, two things. One is a
+foreign account's row whose `line_count`, functional debit or credit sum, or functional opening
+differs from the journal's for that day. The other is a journal day of a foreign account that
+lies behind a later projected row but has no row of its own: the later row's opening would then
+carry that day's movement, and the own-currency chain could not be continuous. The message says
+the remedy, the operator rebuild of that account. Then the migration sets `NOT NULL`, adds the
+generated columns, the CHECKs and the replacing foreign key (which takes `SHARE ROW EXCLUSIVE` on
+`gl_account` while it validates, blocking chart edits but not postings), and asserts the result.
+Adding a stored generated column rewrites the table under `ACCESS EXCLUSIVE`, which blocks reports
+and the build but not postings; the table is a projection and small today, so this should land
+before the first production tenant. The application role's grants on the table are unchanged
+(`SELECT, INSERT, UPDATE, DELETE`, `V42`).
 
-### What the #443 migration will prove before it merges
+### What the #443 migration proves
 
 - Every new constraint, by name: a row whose own currency is not its account's (`23503`); a
   functional-currency row whose two sets of figures differ (`23514`); a zero own-currency movement.
 - The backfill copies a functional account's figures and derives a foreign account's from the
   journal, so the drift and opening-chain proofs return nothing afterwards.
 - The migration refuses a foreign account's drifted row, naming it: a wrong `line_count`, a wrong
-  functional debit or credit (only `debit_functional` changed, as
-  `DailyBalanceProjectionIntegrationTests` corrupts one) and a wrong functional opening, each.
+  functional debit or credit (only `debit_functional` changed,
+  the one column a defect in the functional build moves) and a wrong functional opening, each.
 - The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
 
 ## Cross-links to implementing issues
@@ -3428,5 +3436,5 @@ application role's grants on the table are unchanged (`SELECT, INSERT, UPDATE, D
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
 | #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
-| #443 | Proposed, not migrated: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs (ADR 0053) |
+| #443 | `V51`: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs (ADR 0053) |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
