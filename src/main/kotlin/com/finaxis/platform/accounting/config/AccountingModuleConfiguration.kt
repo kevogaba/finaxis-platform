@@ -19,6 +19,7 @@ import com.finaxis.platform.accounting.application.ledger.JournalStore
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
 import com.finaxis.platform.accounting.application.posting.PostingService
@@ -26,6 +27,8 @@ import com.finaxis.platform.accounting.application.reconciliation.SubledgerProof
 import com.finaxis.platform.accounting.application.rules.PostingRuleStore
 import com.finaxis.platform.accounting.application.rules.RuleBackedPostingLegResolver
 import com.finaxis.platform.common.audit.AuditService
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.observation.ObservationRegistry
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.Ordered
@@ -119,6 +122,7 @@ class AccountingModuleConfiguration {
         numbers: JournalNumberAllocator,
         clock: Clock,
         snapshots: SnapshotIsolationGuard,
+        telemetry: AccountingTelemetry,
     ) = PostingEngine(
         contextLookup,
         metadata,
@@ -131,7 +135,20 @@ class AccountingModuleConfiguration {
         numbers,
         clock,
         snapshots,
+        telemetry,
     )
+
+    /**
+     * The accounting telemetry (ADR 0052): the one object that writes accounting meters and
+     * observations. Declared here, rather than in the observability package, because Spring hands
+     * it the two registries and this is the only place their types are named. Those are the
+     * Micrometer types the rule test allow-lists for this file as wiring, not as a writer.
+     */
+    @Bean
+    fun accountingTelemetry(
+        registry: MeterRegistry,
+        observations: ObservationRegistry,
+    ): AccountingTelemetry = AccountingTelemetry(registry, observations)
 
     /**
      * Resolves a product module's intent against the rule version effective on the posting date.
@@ -155,6 +172,17 @@ class AccountingModuleConfiguration {
     @Bean
     fun subledgerProofProviderRegistry(providers: List<SubledgerProofProvider>) =
         SubledgerProofProviderRegistry(providers)
+
+    /**
+     * Refuses accounting and business-date meters that carry a tag key outside the allow-list and
+     * caps each key's distinct values (ADR 0052, decision 2). Spring Boot applies every
+     * [com.finaxis.platform.accounting.config.AccountingObservabilityGuard] bean to the registry.
+     * Declared here, not on a property, because no `management.*` property restricts tag keys;
+     * the evidence is in the guard's KDoc.
+     */
+    @Bean
+    fun accountingObservabilityGuard(): AccountingObservabilityGuard =
+        AccountingObservabilityGuard()
 
     /** The public posting API product modules consume. */
     @Bean

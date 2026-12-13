@@ -7,6 +7,10 @@ import com.finaxis.platform.accounting.application.PostingPeriodResolver
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.ResolvedPostingPeriod
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.IntegrityCheck
+import com.finaxis.platform.accounting.application.observability.PostingEntryKind
+import com.finaxis.platform.accounting.application.observability.PostingStage
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
 import com.finaxis.platform.accounting.application.posting.FinancialFact
@@ -145,57 +149,83 @@ class PostingEngine(
     private val numbers: JournalNumberAllocator,
     private val clock: Clock,
     private val snapshots: SnapshotIsolationGuard,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * Records one journal for [request] with the legs [legs] supplies, or records nothing.
      *
      * Returns the existing receipt when the same source reference was already posted with the same
      * fingerprint, so a retry after a lost response is a no-op rather than a duplicate (`INV-7`).
+     * The whole call is one [AccountingTelemetry.posting] and each phase one stage observation;
+     * the telemetry only wraps existing statements and never changes their order (ADR 0052).
      */
     fun post(
         request: LedgerPostingRequest,
         legs: LegProvider,
-    ): PostingReceipt {
-        requireActiveTransaction()
-        // Second statement, and before the claim, for three reasons. The claim's
-        // `ON CONFLICT DO NOTHING` is itself a statement whose semantics change with the isolation
-        // level, so guarding after it would guard a decision already taken under unknown rules.
-        // After the claim, whether a misconfigured caller is refused would depend on whether this
-        // request happens to be a replay, and a misconfiguration that fails the first time and
-        // succeeds on every retry is the worst signal available. And because this engine always
-        // runs inside the caller's transaction - `MANDATORY` on the public service - the
-        // transaction being judged is the *caller's*, the one holding the source mutation that
-        // must commit with the journal or not at all (`INV-12`), so it has to be judged before
-        // this method writes anything into it. Do not move this call later as an
-        // optimisation: at `REPEATABLE READ` and above the guard's own `current_setting` read pins
-        // the transaction snapshot, and moving it changes what every read after it sees.
-        snapshots.requireStableSnapshot(RequiredSnapshotIsolation.SERIALIZABLE, "A posting")
-        val context = reconcileContext(request.context)
-        // Before the claim (PST-18): a value its column cannot store is a named 400 here, where it
-        // used to fail the claim's insert or the header's as a 500. Pure, and a request that broke
-        // a bound never posted, so no replay can be refused by it.
-        PostingRequestBounds.requireRequest(request)
-        requireValidCorrectionTarget(context.organisationId, request)
-        val dates = periods.resolveDates(context.organisationId, request.dates)
-        val functionalCurrency = requireFunctionalCurrency(context.organisationId)
-        val fingerprint =
-            PostingFingerprint.of(
-                request,
-                context.branchId,
-                functionalCurrency,
-            )
+    ): PostingReceipt =
+        telemetry.posting(kindOf(request.entryType)) {
+            requireActiveTransaction()
+            // Second statement, and before the claim, for three reasons. The claim's
+            // `ON CONFLICT DO NOTHING` is itself a statement whose semantics change with the
+            // isolation level, so guarding after it would guard a decision already taken under
+            // unknown rules. After the claim, whether a misconfigured caller is refused would
+            // depend on whether this request happens to be a replay, and a misconfiguration that
+            // fails the first time and succeeds on every retry is the worst signal available. And
+            // because this engine always runs inside the caller's transaction - `MANDATORY` on the
+            // public service - the transaction being judged is the *caller's*, the one holding the
+            // source mutation that must commit with the journal or not at all (`INV-12`), so it has
+            // to be judged before this method writes anything into it. Do not move this call later
+            // as an optimisation: at `REPEATABLE READ` and above the guard's own `current_setting`
+            // read pins the transaction snapshot, and moving it changes what every read after it
+            // sees.
+            snapshots.requireStableSnapshot(RequiredSnapshotIsolation.SERIALIZABLE, "A posting")
+            val validated =
+                telemetry.stage(PostingStage.VALIDATE) {
+                    val context = reconcileContext(request.context)
+                    // Before the claim (PST-18): a value its column cannot store is a named 400
+                    // here, where it used to fail the claim's insert or the header's as a 500.
+                    // Pure, and a request that broke a bound never posted, so no replay can be
+                    // refused by it.
+                    PostingRequestBounds.requireRequest(request)
+                    requireValidCorrectionTarget(context.organisationId, request)
+                    val dates = periods.resolveDates(context.organisationId, request.dates)
+                    val functionalCurrency = requireFunctionalCurrency(context.organisationId)
+                    val fingerprint =
+                        PostingFingerprint.of(
+                            request,
+                            context.branchId,
+                            functionalCurrency,
+                        )
+                    ValidatedPosting(context, dates, functionalCurrency, fingerprint)
+                }
 
-        val claim = claim(newRequest(request, context, dates, functionalCurrency, fingerprint))
-        return when (claim) {
-            is PostingRequestClaim.Existing -> {
-                replay(context, claim.request, fingerprint)
-            }
+            val claim =
+                claim(
+                    newRequest(
+                        request,
+                        validated.context,
+                        validated.dates,
+                        validated.functionalCurrency,
+                        validated.fingerprint,
+                    ),
+                )
+            when (claim) {
+                is PostingRequestClaim.Existing -> {
+                    replay(validated.context, claim.request, validated.fingerprint)
+                }
 
-            is PostingRequestClaim.Claimed -> {
-                postNew(request, context, dates, functionalCurrency, legs, claim.postingRequestId)
+                is PostingRequestClaim.Claimed -> {
+                    postNew(
+                        request,
+                        validated.context,
+                        validated.dates,
+                        validated.functionalCurrency,
+                        legs,
+                        claim.postingRequestId,
+                    )
+                }
             }
         }
-    }
 
     /**
      * Validates and writes a genuinely new posting, now that this transaction alone holds the
@@ -232,8 +262,11 @@ class PostingEngine(
                 dates,
                 request.source,
             )
-        val resolved = legs.legsFor(period.dates)
-        val lockedAccounts = lockAccounts(context.organisationId, resolved.legs)
+        val resolved = telemetry.stage(PostingStage.RESOLVE_RULES) { legs.legsFor(period.dates) }
+        val lockedAccounts =
+            telemetry.stage(PostingStage.LOCK_ACCOUNTS) {
+                lockAccounts(context.organisationId, resolved.legs)
+            }
         // [lockAccounts] has already refused every account it could not read, so this map is total
         // over the legs and [PostingLegsPolicy]'s missing-account branch cannot fire here. That
         // branch exists for the dry run, which looks accounts up without locking them.
@@ -243,33 +276,35 @@ class PostingEngine(
         // maker's declarations and are recomputed; the public port always posts STANDARD, whose
         // legs the posting rule converted from the facts' rates (ADR 0050 decision 4).
         val settled =
-            when (request.entryType) {
-                JournalEntryType.REVERSAL -> {
-                    PostingLegsPolicy.settleReversal(
-                        resolved.legs,
-                        functionalCurrency,
-                        lockedAccounts::get,
-                    )
-                }
+            telemetry.stage(PostingStage.SETTLE) {
+                when (request.entryType) {
+                    JournalEntryType.REVERSAL -> {
+                        PostingLegsPolicy.settleReversal(
+                            resolved.legs,
+                            functionalCurrency,
+                            lockedAccounts::get,
+                        )
+                    }
 
-                JournalEntryType.MANUAL -> {
-                    PostingLegsPolicy.settle(
-                        resolved.legs,
-                        functionalCurrency,
-                        LegConversion.DECLARED,
-                        lockedAccounts::get,
-                        LegConversionPolicy.boundsFxRoundingLine(request.entryType),
-                    )
-                }
+                    JournalEntryType.MANUAL -> {
+                        PostingLegsPolicy.settle(
+                            resolved.legs,
+                            functionalCurrency,
+                            LegConversion.DECLARED,
+                            lockedAccounts::get,
+                            LegConversionPolicy.boundsFxRoundingLine(request.entryType),
+                        )
+                    }
 
-                JournalEntryType.STANDARD -> {
-                    PostingLegsPolicy.settle(
-                        resolved.legs,
-                        functionalCurrency,
-                        LegConversion.ALLOCATED,
-                        lockedAccounts::get,
-                        LegConversionPolicy.boundsFxRoundingLine(request.entryType),
-                    )
+                    JournalEntryType.STANDARD -> {
+                        PostingLegsPolicy.settle(
+                            resolved.legs,
+                            functionalCurrency,
+                            LegConversion.ALLOCATED,
+                            lockedAccounts::get,
+                            LegConversionPolicy.boundsFxRoundingLine(request.entryType),
+                        )
+                    }
                 }
             }
 
@@ -301,13 +336,20 @@ class PostingEngine(
         val period = prepared.period
         val settled = prepared.settled
         val postedAt = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        val entryNumber = allocateNumber(context.organisationId)
+        val entryNumber =
+            telemetry.stage(PostingStage.NUMBER_ALLOCATION) {
+                allocateNumber(context.organisationId)
+            }
         val journalEntryId =
-            journals.insertJournalEntry(
-                newJournalEntry(prepared, postingRequestId, entryNumber, postedAt),
-            )
-        journals.insertJournalLines(newJournalLines(prepared, journalEntryId))
-        verifyHeaderAgainstLines(context.organisationId, journalEntryId, prepared)
+            telemetry.stage(PostingStage.WRITE_VERIFY) {
+                val id =
+                    journals.insertJournalEntry(
+                        newJournalEntry(prepared, postingRequestId, entryNumber, postedAt),
+                    )
+                journals.insertJournalLines(newJournalLines(prepared, id))
+                verifyHeaderAgainstLines(context.organisationId, id, prepared)
+                id
+            }
         journals.markPosted(
             context.organisationId,
             postingRequestId,
@@ -732,17 +774,32 @@ class PostingEngine(
         val settled = prepared.settled
         val lineCount = settled.legs.size
         val stored = journals.sumLines(organisationId, journalEntryId, headerDimensions(prepared))
-        check(
+        val totalsAgree =
             stored.debitFunctional.compareTo(settled.totalDebit) == 0 &&
                 stored.creditFunctional.compareTo(settled.totalCredit) == 0 &&
-                stored.lineCount == lineCount,
-        ) {
+                stored.lineCount == lineCount
+        // Recorded before the check throws, and without its message: the message embeds amounts.
+        if (!totalsAgree) {
+            telemetry.integrityViolation(
+                IntegrityCheck.JOURNAL_VERIFICATION,
+                organisationId,
+                journalEntryId,
+            )
+        }
+        check(totalsAgree) {
             "journal_entry $journalEntryId header (${settled.totalDebit}/" +
                 "${settled.totalCredit}/$lineCount) does not match its lines " +
                 "(${stored.debitFunctional}/${stored.creditFunctional}/" +
                 "${stored.lineCount}); the posting is rolled back"
         }
         val mismatched = stored.divergentLines.mismatched
+        if (mismatched.isNotEmpty()) {
+            telemetry.integrityViolation(
+                IntegrityCheck.JOURNAL_VERIFICATION,
+                organisationId,
+                journalEntryId,
+            )
+        }
         check(mismatched.isEmpty()) {
             "journal_entry $journalEntryId has lines that disagree with their header on " +
                 "${mismatched.joinToString()}; the posting is rolled back"
@@ -766,6 +823,14 @@ class PostingEngine(
         }
     }
 
+    /** What the validating stage establishes before the claim, handed on as one value. */
+    private data class ValidatedPosting(
+        val context: AccountingContext,
+        val dates: AccountingDates,
+        val functionalCurrency: String,
+        val fingerprint: String,
+    )
+
     /** Everything validated after the claim, handed to the write step as one value. */
     private data class Prepared(
         val request: LedgerPostingRequest,
@@ -776,3 +841,11 @@ class PostingEngine(
         val postingRuleVersionId: UUID?,
     )
 }
+
+/** The posting-entry kind the telemetry tags a posting with (ADR 0052, decision 1). */
+private fun kindOf(type: JournalEntryType): PostingEntryKind =
+    when (type) {
+        JournalEntryType.STANDARD -> PostingEntryKind.STANDARD
+        JournalEntryType.MANUAL -> PostingEntryKind.MANUAL
+        JournalEntryType.REVERSAL -> PostingEntryKind.REVERSAL
+    }

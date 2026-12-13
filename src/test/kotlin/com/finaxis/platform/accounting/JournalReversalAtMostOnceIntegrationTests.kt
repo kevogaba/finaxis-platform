@@ -11,11 +11,13 @@ import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.LockOverlapProbe
+import com.finaxis.platform.accounting.support.PostingMeterReads
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.persistence.AdvisoryLockNamespace
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -54,6 +56,7 @@ class JournalReversalAtMostOnceIntegrationTests(
     private val postings: PostingTransactionBoundary,
     private val journals: JournalReadStore,
     private val dsl: DSLContext,
+    private val meterRegistry: MeterRegistry,
     transactionManager: PlatformTransactionManager,
     engine: PostingEngine,
     organisationProvisioningService: OrganisationProvisioningService,
@@ -148,6 +151,47 @@ class JournalReversalAtMostOnceIntegrationTests(
      * from this entry point (the boundary translates an exhausted budget into its own named
      * conflict), so a refusal of either racer is a regression, not a variant (PST-16).
      */
+    @Test
+    fun `an already-reversed journal records rejected reversal_refused, once`() {
+        val tenant = fx.provisionTenant("reversal-again-meter")
+        val original = fx.postOriginal(tenant)
+        fx.inContext(tenant, tenant.checker) {
+            postingService.reverse(fx.command(tenant, original.journalEntryId, reason = "First"))
+        }
+        val attempts = PostingMeterReads.attempts(meterRegistry, "reversal", "rejected")
+        val refused = PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused")
+        val conflicts = PostingMeterReads.rejections(meterRegistry, "reversal", "request_conflict")
+
+        val second =
+            assertFailsWith<ConflictException> {
+                fx.inContext(tenant, tenant.checker) {
+                    postingService.reverse(
+                        fx.command(
+                            tenant,
+                            original.journalEntryId,
+                            reason = "Second",
+                            dates = PostingDateRequest(postingDate = tenant.businessDate),
+                        ),
+                    )
+                }
+            }
+
+        assertEquals(PostingErrorCodes.JOURNAL_ALREADY_REVERSED, second.code)
+        assertEquals(
+            attempts + 1,
+            PostingMeterReads.attempts(meterRegistry, "reversal", "rejected"),
+        )
+        assertEquals(
+            refused + 1,
+            PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused"),
+        )
+        assertEquals(
+            conflicts,
+            PostingMeterReads.rejections(meterRegistry, "reversal", "request_conflict"),
+            "the engine's conflict is the same refusal, not a second one",
+        )
+    }
+
     @Test
     fun `a journal is reversed at most once by two overlapping reversers`() {
         val tenant = fx.provisionTenant("reversal-once-concurrent")

@@ -12,12 +12,14 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.AccountingReasonRefusals
+import com.finaxis.platform.accounting.support.PostingMeterReads
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -42,6 +44,7 @@ import kotlin.test.assertNotNull
 class JournalReversalControlsIntegrationTests(
     private val postingService: PostingService,
     private val dsl: DSLContext,
+    private val meterRegistry: MeterRegistry,
     postings: PostingTransactionBoundary,
     engine: PostingEngine,
     organisationProvisioningService: OrganisationProvisioningService,
@@ -76,6 +79,69 @@ class JournalReversalControlsIntegrationTests(
 
         assertEquals(PostingErrorCodes.JOURNAL_SELF_REVERSAL, failure.code)
         assertEquals(0, fx.reversalsOf(tenant, original.journalEntryId))
+    }
+
+    @Test
+    fun `a self-reversal records rejected reversal_refused, counted once`() {
+        val tenant = fx.provisionTenant("reversal-self-meter")
+        val original = fx.postOriginal(tenant)
+        fx.grantDirectly(
+            tenant.organisationId,
+            JournalReversalFixture.MAKER,
+            AccountingPermissions.JOURNAL_REVERSE,
+        )
+        val attempts = PostingMeterReads.attempts(meterRegistry, "reversal", "rejected")
+        val refused = PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused")
+
+        assertFailsWith<ForbiddenOperationException> {
+            fx.inContext(tenant, JournalReversalFixture.MAKER) {
+                postingService.reverse(
+                    fx.command(tenant, original.journalEntryId, reason = "Oops"),
+                )
+            }
+        }
+
+        assertEquals(
+            attempts + 1,
+            PostingMeterReads.attempts(meterRegistry, "reversal", "rejected"),
+        )
+        assertEquals(
+            refused + 1,
+            PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused"),
+        )
+    }
+
+    @Test
+    fun `a reversal refused by a closed period is counted by the engine once, not as refused`() {
+        val tenant = fx.provisionTenant("reversal-closed-meter")
+        val original = fx.postOriginal(tenant)
+        fx.setPeriodStatus(tenant, "CLOSED")
+        val attempts = PostingMeterReads.attempts(meterRegistry, "reversal", "rejected")
+        val closed = PostingMeterReads.rejections(meterRegistry, "reversal", "period_closed")
+        val refused = PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused")
+
+        val failure =
+            assertFailsWith<ConflictException> {
+                fx.inContext(tenant, tenant.checker) {
+                    postingService.reverse(
+                        fx.command(tenant, original.journalEntryId, reason = "Late"),
+                    )
+                }
+            }
+
+        assertEquals(PostingErrorCodes.PERIOD_CLOSED, failure.code)
+        assertEquals(
+            attempts + 1,
+            PostingMeterReads.attempts(meterRegistry, "reversal", "rejected"),
+        )
+        assertEquals(
+            closed + 1,
+            PostingMeterReads.rejections(meterRegistry, "reversal", "period_closed"),
+        )
+        assertEquals(
+            refused,
+            PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused"),
+        )
     }
 
     @Test

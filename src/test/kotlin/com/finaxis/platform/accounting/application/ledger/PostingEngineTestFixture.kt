@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.ledger
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.PostingPeriodResolver
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.domain.AccountingContext
@@ -22,6 +23,8 @@ import com.finaxis.platform.accounting.support.PostingLockJournal
 import com.finaxis.platform.accounting.support.RecordingFunctionalCurrencyLock
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import io.micrometer.observation.tck.TestObservationRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -56,6 +59,9 @@ abstract class PostingEngineTestFixture {
     internal val journals = FakeJournalStore()
     internal val numbers = FakeNumberAllocator()
     private val clock = Clock.fixed(NOW, ZoneOffset.UTC)
+    internal val meters = SimpleMeterRegistry()
+    internal val observations = TestObservationRegistry.create()
+    internal val telemetry = AccountingTelemetry(meters, observations)
     internal val engine =
         PostingEngine(
             contextLookup,
@@ -79,6 +85,7 @@ abstract class PostingEngineTestFixture {
             numbers,
             clock,
             PermissiveSnapshots(),
+            telemetry,
         )
 
     @BeforeEach

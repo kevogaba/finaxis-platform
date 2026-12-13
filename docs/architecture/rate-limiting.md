@@ -26,7 +26,7 @@ finaxis:
       # accounting-report have the same three keys (defaults in the table below)
     paths:
       enabled: true
-      excluded: [/, /actuator/health/**, /actuator/prometheus, /error, /scalar/**,
+      excluded: [/, /actuator/health/**, /error, /scalar/**,
                  /v3/api-docs/**, /swagger-ui/**]
       rules:                 # first matching method and path wins
         - { method: GET, path: /api/v1/tenant/audit-events/export, policy: tenant-export }

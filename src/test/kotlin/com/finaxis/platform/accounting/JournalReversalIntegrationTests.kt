@@ -16,6 +16,7 @@ import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.AccountingAuditScan
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
+import com.finaxis.platform.accounting.support.PostingMeterReads
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
@@ -23,6 +24,7 @@ import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -56,6 +58,7 @@ class JournalReversalIntegrationTests(
     private val journals: JournalReadStore,
     private val dsl: DSLContext,
     private val transactionManager: PlatformTransactionManager,
+    private val meterRegistry: MeterRegistry,
     engine: PostingEngine,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
@@ -67,6 +70,26 @@ class JournalReversalIntegrationTests(
             JournalSchemaFixture(dsl),
             postings,
         )
+
+    @Test
+    fun `a reversal records posted with entry_type REVERSAL and no rejection`() {
+        val tenant = fx.provisionTenant("reversal-posted-meter")
+        val original = fx.postOriginal(tenant)
+        val posted = PostingMeterReads.attempts(meterRegistry, "reversal", "posted")
+        val rejected = PostingMeterReads.attempts(meterRegistry, "reversal", "rejected")
+        val refused = PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused")
+
+        fx.inContext(tenant, tenant.checker) {
+            postingService.reverse(fx.command(tenant, original.journalEntryId, reason = "Undo"))
+        }
+
+        assertEquals(posted + 1, PostingMeterReads.attempts(meterRegistry, "reversal", "posted"))
+        assertEquals(rejected, PostingMeterReads.attempts(meterRegistry, "reversal", "rejected"))
+        assertEquals(
+            refused,
+            PostingMeterReads.rejections(meterRegistry, "reversal", "reversal_refused"),
+        )
+    }
 
     @Test
     fun `a reversal exactly offsets the original and leaves its rows untouched`() {

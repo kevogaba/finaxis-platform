@@ -252,11 +252,11 @@ management:
   endpoints:
     web:
       exposure:
+        # metrics and prometheus are deliberately absent: metrics leave the process only by OTLP
+        # push, so no scrape endpoint is served on any replica (ADR 0052, decision 8).
         include:
           - health
           - info
-          - metrics
-          - prometheus
   endpoint:
     health:
       probes:
@@ -289,7 +289,28 @@ management:
       # default (4.1 did, e.g. `http.server.requests.active`, `outbox.record.process.active`);
       # keep them so the upgrade changes no exported metric.
       include-active-long-task-timer: true
+    distribution:
+      # The posting duration timer (ADR 0052, decision 1) exports explicit-bucket histograms, and
+      # the SLO boundaries put a bucket on the 20 ms posting p99 threshold of
+      # docs/architecture/accounting-foundation.md, so the alert reads a bucket, not an estimate.
+      percentiles-histogram:
+        "finaxis.accounting.posting.duration": true
+      slo:
+        "finaxis.accounting.posting.duration":
+          - 5ms
+          - 10ms
+          - 20ms
+          - 50ms
+          - 100ms
+          - 250ms
+          - 1s
   tracing:
+    # Exemplars (ADR 0052, decision 7): a counter or timer sample carries the trace and span id of
+    # the sampled span it was recorded in, and nothing else. Boot's default, stated here so the
+    # choice is visible. `none` switches them off; `all` would also link unsampled traces, which
+    # were never exported, so the link would point at nothing.
+    exemplars:
+      include: sampled-traces
     propagation:
       type: b3
     sampling:
@@ -309,6 +330,13 @@ management:
       endpoint: http://localhost:4318
     resource-attributes:
       service.name: ${OTEL_SERVICE_NAME:finaxis-platform}
+      # The per-replica identity (ADR 0052, decision 6): two replicas exporting cumulative sums
+      # under one resource would overwrite each other's series. Read from the environment, not
+      # `${random.uuid}`, which can resolve to a different value for each binding, so metrics,
+      # traces and logs of one replica would disagree. HOSTNAME is the default on Docker and
+      # Kubernetes (the container or pod name), unique per replica; FINAXIS_SERVICE_INSTANCE_ID
+      # overrides it where a platform sets its own identity.
+      service.instance.id: ${FINAXIS_SERVICE_INSTANCE_ID:${HOSTNAME:local}}
       service.namespace: ${OTEL_SERVICE_NAMESPACE:finaxis}
       service.version: ${FINAXIS_SERVICE_VERSION:0.0.1-SNAPSHOT}
       deployment.environment.name: ${FINAXIS_DEPLOYMENT_ENVIRONMENT:local}
@@ -342,6 +370,14 @@ management:
         batch-size: ${FINAXIS_OTEL_METRICS_BATCH_SIZE:10000}
         connect-timeout: 5s
         read-timeout: 10s
+        # OpenTelemetry's conventions (ADR 0052, decision 6). Boot's defaults are the same for the
+        # first two; the time unit is not. Owner decision, 2026-12-13: seconds, so every time meter
+        # exports its values in seconds (the unit label is `seconds`, Micrometer's TimeUnit name,
+        # not UCUM `s`). This changes the unit of already-exported meters (for example
+        # http.server.requests), which dashboards must read in seconds from this release.
+        aggregation-temporality: cumulative
+        histogram-flavor: explicit-bucket-histogram
+        base-time-unit: seconds
   logging:
     export:
       otlp:
@@ -483,7 +519,6 @@ finaxis:
       excluded:
         - /
         - /actuator/health/**
-        - /actuator/prometheus
         - /error
         - /scalar/**
         - /v3/api-docs/**

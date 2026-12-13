@@ -4,6 +4,9 @@ import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.PostingEntryKind
+import com.finaxis.platform.accounting.application.observability.RejectionReason
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
@@ -16,6 +19,7 @@ import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -96,6 +100,7 @@ class JournalReversalService(
     private val auditService: AuditService,
     private val preparers: ManualJournalPreparerLookup,
     private val controls: AccountingControls,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * Reverses the named journal with an equal-and-opposite one; see the class KDoc.
@@ -128,9 +133,13 @@ class JournalReversalService(
         requireReason(command, attempt)
 
         locks.lockForReversal(organisationId, command.originalJournalEntryId)
-        val original = requireReversible(organisationId, command)
-        requireDifferentActorFromTheMakers(original, attempt)
-        requireNotDatedBeforeOriginal(original, command.dates.postingDate)
+        val original =
+            refusedBeforeEngine {
+                val journal = requireReversible(organisationId, command)
+                requireDifferentActorFromTheMakers(journal, attempt)
+                requireNotDatedBeforeOriginal(journal, command.dates.postingDate)
+                journal
+            }
         val reversalContext = reversalContextFor(command.context, ambient, original)
         val request =
             LedgerPostingRequest(
@@ -164,6 +173,22 @@ class JournalReversalService(
         recordAudit(command, reversalContext, original.id, receipt)
         return receipt
     }
+
+    /**
+     * Runs the checks that refuse a reversal before [PostingEngine.post] is called, and counts a
+     * refusal mapped to [RejectionReason.REVERSAL_REFUSED] once. The engine counts every refusal it
+     * raises itself, so only what is thrown out here is recorded here (ADR 0052); the exception is
+     * rethrown as the same instance.
+     */
+    private fun <T> refusedBeforeEngine(check: () -> T): T =
+        try {
+            check()
+        } catch (refusal: ApplicationException) {
+            if (RejectionReason.of(refusal.code) == RejectionReason.REVERSAL_REFUSED) {
+                telemetry.refused(PostingEntryKind.REVERSAL, RejectionReason.REVERSAL_REFUSED)
+            }
+            throw refusal
+        }
 
     /**
      * Answers a reversal of an already-reversed journal (PST-20, #398): the original receipt, with

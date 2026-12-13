@@ -1,6 +1,9 @@
 package com.finaxis.platform.accounting.application.ledger
 
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.TransactionOutcome
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import org.springframework.dao.ConcurrencyFailureException
 import org.springframework.dao.OptimisticLockingFailureException
@@ -88,6 +91,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 class PostingTransactionBoundary(
     private val transaction: SerializablePostingTransaction,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * Runs [work] in one `SERIALIZABLE` transaction. [operation] names it in refusals and logs.
@@ -137,11 +141,18 @@ class PostingTransactionBoundary(
         operation: String,
         work: () -> T,
     ): T {
+        // Every run of this body is one attempt, so a retry after a serialization failure counts
+        // again while only the run that commits counts COMMITTED (ADR 0052, decision 1).
+        telemetry.transaction(TransactionOutcome.ATTEMPT)
         check(!TransactionSynchronizationManager.isActualTransactionActive()) {
             "$operation must own its transaction so a serialization failure can be retried by " +
                 "re-running it; entering it from inside one makes the retry impossible."
         }
-        return transaction.run(work)
+        val committed = transaction.run(work)
+        // Reached only when run returned, which the transaction proxy does after the commit; a
+        // commit-time failure throws out of run and is never counted as committed.
+        telemetry.transaction(TransactionOutcome.COMMITTED)
+        return committed
     }
 
     /**
@@ -160,12 +171,14 @@ class PostingTransactionBoundary(
         failure: ConcurrencyFailureException,
         operation: String,
         @Suppress("UNUSED_PARAMETER") work: () -> T,
-    ): T =
+    ): T {
+        telemetry.transaction(TransactionOutcome.RETRIES_EXHAUSTED)
         throw ConflictException(
             code = PostingErrorCodes.POSTING_RETRIES_EXHAUSTED,
             safeDetail = "$operation lost a serialization race on every attempt; retry it.",
             cause = failure,
         )
+    }
 
     /**
      * Hands a row-version conflict back untouched.
@@ -185,7 +198,10 @@ class PostingTransactionBoundary(
         failure: OptimisticLockingFailureException,
         @Suppress("UNUSED_PARAMETER") operation: String,
         @Suppress("UNUSED_PARAMETER") work: () -> T,
-    ): T = throw failure
+    ): T {
+        telemetry.transaction(outcomeOf(failure))
+        throw failure
+    }
 
     /**
      * Hands anything else back exactly as it was thrown.
@@ -205,5 +221,20 @@ class PostingTransactionBoundary(
         failure: Throwable,
         @Suppress("UNUSED_PARAMETER") operation: String,
         @Suppress("UNUSED_PARAMETER") work: () -> T,
-    ): T = throw failure
+    ): T {
+        telemetry.transaction(outcomeOf(failure))
+        throw failure
+    }
+
+    /**
+     * The transaction outcome of a failure that ended a run without committing: an accounting
+     * refusal is [TransactionOutcome.REFUSED], anything else [TransactionOutcome.ERROR]. The
+     * failure's message is never read (ADR 0052, decision 9).
+     */
+    private fun outcomeOf(failure: Throwable): TransactionOutcome =
+        if (failure is ApplicationException) {
+            TransactionOutcome.REFUSED
+        } else {
+            TransactionOutcome.ERROR
+        }
 }
