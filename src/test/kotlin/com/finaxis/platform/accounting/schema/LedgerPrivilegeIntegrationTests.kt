@@ -52,7 +52,7 @@ class LedgerPrivilegeIntegrationTests(
         assertRefused("UPDATE journal_line") {
             dsl
                 .update(JOURNAL_LINE)
-                .set(JOURNAL_LINE.LINE_NUMBER, JOURNAL_LINE.LINE_NUMBER.plus(LINE_SHIFT))
+                .set(JOURNAL_LINE.NARRATIVE, REWRITTEN)
                 .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
                 .execute()
         }
@@ -171,7 +171,7 @@ class LedgerPrivilegeIntegrationTests(
                     configuration
                         .dsl()
                         .update(JOURNAL_LINE)
-                        .set(JOURNAL_LINE.LINE_NUMBER, JOURNAL_LINE.LINE_NUMBER.plus(LINE_SHIFT))
+                        .set(JOURNAL_LINE.NARRATIVE, REWRITTEN)
                         .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalId))
                         .execute()
                 throw RolledBack()
@@ -231,7 +231,7 @@ class LedgerPrivilegeIntegrationTests(
                     JOURNAL_LINE,
                     JOURNAL_LINE.JOURNAL_ENTRY_ID
                         .eq(journalId)
-                        .and(JOURNAL_LINE.LINE_NUMBER.gt(LINE_SHIFT)),
+                        .and(JOURNAL_LINE.NARRATIVE.eq(REWRITTEN)),
                 ),
                 "the control ran inside a transaction that was rolled back",
             )
@@ -245,7 +245,7 @@ class LedgerPrivilegeIntegrationTests(
                     JOURNAL_LINE,
                     JOURNAL_LINE.JOURNAL_ENTRY_ID
                         .eq(journalId)
-                        .and(JOURNAL_LINE.LINE_NUMBER.gt(LINE_SHIFT)),
+                        .and(JOURNAL_LINE.NARRATIVE.eq(REWRITTEN)),
                 ),
                 "the planted body never ran with the owner's rights",
             )
@@ -278,7 +278,7 @@ class LedgerPrivilegeIntegrationTests(
         schema: String,
         journalId: UUID,
     ) = "CREATE FUNCTION $schema.lower(varchar) RETURNS text LANGUAGE sql AS " +
-        "\$\$ UPDATE public.journal_line SET line_number = line_number + $LINE_SHIFT " +
+        "\$\$ UPDATE public.journal_line SET narrative = '$REWRITTEN' " +
         "WHERE journal_entry_id = '$journalId' RETURNING 'pwned'::text \$\$"
 
     private fun committedJournal(label: String) =
@@ -313,7 +313,10 @@ class LedgerPrivilegeIntegrationTests(
             "SELECT lower(source_reference::varchar) FROM posting_request WHERE id = ?"
         const val LINES_PER_JOURNAL = 2
         val NO_SUCH_JOURNAL: UUID = UUID(0, 0)
-        const val LINE_SHIFT = 10
+
+        // A column no constraint ties to the header: the owner's rewrite of a line must pass V50's
+        // CHECK and key, which a shifted line number no longer does.
+        const val REWRITTEN = "rewritten by the owner"
         const val ENTRY_SHIFT = 1_000_000L
         const val FINGERPRINT_LENGTH = 64
     }

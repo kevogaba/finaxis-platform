@@ -158,7 +158,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V12__accounting_manual_journal_external_reference.sql` — `manual_journal.external_reference`:
   one bounded column, so a document number has somewhere to live other than inside the narrative
 - `V13__accounting_journal_line_append_guard.sql` — `fn_journal_line_append_guard` and
-  `trg_journal_line_append_guard`, **the repository's first trigger** (`V46` adds the second): an
+  `trg_journal_line_append_guard`, the repository's first trigger, **dropped by `V50`** (#419: its
+  join to `journal_entry` took a relation-level `SIREAD` lock over every tenant's headers, so
+  postings in different tenants aborted each other under `SERIALIZABLE`; `V50` holds the same rule
+  declaratively, ADR 0052): an
   `AFTER INSERT … FOR EACH STATEMENT` guard on `journal_line` refusing any statement that leaves a
   journal holding more lines than its header's `line_count` declares. It closes the late append
   `REVOKE UPDATE, DELETE` cannot reach; because `line_count` is itself mutable, it is complete only
@@ -648,20 +651,21 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V46__accounting_journal_entry_balanced_at_commit.sql` — **one function and one deferred
   constraint trigger, no table, no data, no grant** (#361, ADR 0047, after #119 measured its cost):
   `fn_journal_entry_balanced` and `trg_journal_entry_balanced`, `CONSTRAINT TRIGGER ... AFTER INSERT
-  ON journal_entry DEFERRABLE INITIALLY DEFERRED FOR EACH ROW`, **the repository's second trigger**.
-  At commit it refuses (`23514`, naming the journal, never an amount) any journal inserted in the
-  transaction whose lines do not number `line_count` or do not sum to
-  `total_debit_functional`/`total_credit_functional`; so an empty or under-count header no longer
-  commits. Deferred because a journal is whole only at the end of its transaction, which is why ADR
-  0047 amends ADR 0024's condition four (and ADR 0020's rejection of a deferred trigger on cost).
-  The engine's verification read refuses the same journal first, so through the posting path it
-  never fires. `SECURITY INVOKER` with `search_path = pg_catalog, public, pg_temp`; `SET CONSTRAINTS
-  ... IMMEDIATE` only moves the check earlier. It fires on a new header, not on a line (a line added
-  later to an earlier journal is `V13`'s and the proof's), and binds the application role, not the
-  owner or a superuser, so the scheduled header-versus-lines proof stays. Proves the existing ledger
-  with the same predicate first and refuses to install over a violation (a repair is an accounting
-  decision); asserts its shape in-file; one transaction, `lock_timeout` 5 s. **A test fixture writes
-  a journal's header and lines in one transaction** (`JournalSchemaFixture.inTransaction` or
+  ON journal_entry DEFERRABLE INITIALLY DEFERRED FOR EACH ROW`, **the repository's only trigger
+  since `V50` dropped `V13`'s** (the second when it was added). At commit it refuses (`23514`,
+  naming the journal, never an amount) any journal inserted in the transaction whose lines do not
+  number `line_count` or do not sum to `total_debit_functional`/`total_credit_functional`; so an
+  empty or under-count header no longer commits. Deferred because a journal is whole only at the end
+  of its transaction, which is why ADR 0047 amends ADR 0024's condition four (and ADR 0020's
+  rejection of a deferred trigger on cost). The engine's verification read refuses the same journal
+  first, so through the posting path it never fires. `SECURITY INVOKER` with `search_path =
+  pg_catalog, public, pg_temp`; `SET CONSTRAINTS ... IMMEDIATE` only moves the check earlier. It
+  fires on a new header, not on a line (a line added later to an earlier journal is for `V50`'s key
+  to refuse and the proof to report), and binds the application role, not the owner or a superuser,
+  so the scheduled header-versus-lines proof stays. Proves the existing ledger with the same
+  predicate first and refuses to install over a violation (a repair is an accounting decision);
+  asserts its shape in-file; one transaction, `lock_timeout` 5 s. **A test fixture writes a
+  journal's header and lines in one transaction** (`JournalSchemaFixture.inTransaction` or
   `insertBalancedJournal`); an incomplete journal is asserted inside `inRolledBackTransaction`, and
   a defect a proof must report is committed as the owner with
   `JournalSchemaFixture.plantBypassingTriggers` (every trigger skipped). Such plants are committed
@@ -732,6 +736,31 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (a low-volume table, V45's precedent); asserts its pre- and post-conditions in-file (the
   index definition included). Not idempotent, on purpose (V43/V47's precedent): an index of that
   name already present fails the precondition.
+- `V50__accounting_journal_line_count_constraint.sql` — **one column, one CHECK, a rebuilt key and
+  the drop of `V13`'s trigger, no table, no grant** (#419, ADR 0052):
+  `journal_line.entry_line_count` (`INTEGER NOT NULL`, no default, backfilled from the header's
+  `line_count`), `chk_journal_line_number_within_count` (`line_number BETWEEN 1 AND
+  entry_line_count`), and `uq_journal_entry_line_agreement` / `fk_journal_line_entry_agreement`
+  rebuilt **with the same names** over seven columns, the header's `line_count` and the line's
+  `entry_line_count` last. With `uq_journal_line_entry_number` a journal can never hold more lines
+  than it declares: the next number fails the CHECK (`23514`), a repeated one the unique (`23505`),
+  a line claiming a count of its own the key (`23503`), and the header's `line_count` cannot be
+  updated under its lines (`23503`, the owner included), which closes `V13`'s limit (a) for every
+  role. `V46` still holds the exact count and the sums at commit. `trg_journal_line_append_guard`
+  and `fn_journal_line_append_guard` are **dropped**: a trigger that reads `journal_entry` takes a
+  relation-level `SIREAD` lock over every tenant's headers under `SERIALIZABLE` (ADR 0052's
+  evidence), and **after `V50` the repository has exactly one trigger, `V46`'s**; a new ledger rule
+  is a key or a CHECK first (ADR 0024's condition one). The engine's line insert sets the column
+  from the header's count (`NewJournalLine.entryLineCount`); **a test fixture that inserts a
+  `journal_line` sets `entry_line_count`** (`JournalSchemaFixture.insertJournalLine` reads the
+  header's unless told otherwise), or the insert fails the key. No grant: `INSERT` on `journal_line`
+  covers the column. The journal-number allocator's `UPDATE reference_sequence` is **left to the
+  optimiser** (owner decision, ADR 0052): while the table is a few pages it is seq-scanned, which is
+  a relation-level lock, so two tenants posting at once can still conflict until the table grows; no
+  planner override. Backfills and rebuilds under `ACCESS EXCLUSIVE` with `lock_timeout` 5 s
+  (V40/V48's precedent, for a small ledger); refuses, naming the first `journal_line`, a ledger
+  holding a line numbered above its header's count; asserts its pre- and post-conditions in-file;
+  not idempotent.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -789,6 +818,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V47` is the fiscal-period close request (one table).
 `V48` is the per-account currency and the `FX_ROUNDING` designation (columns, no table).
 `V49` is the manual-journal posting-date index (one index).
+`V50` is the journal line-count key replacing `V13`'s trigger (a column, a CHECK, the rebuilt key).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

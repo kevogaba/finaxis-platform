@@ -14,14 +14,14 @@ so later work cannot accidentally couple a product module to ledger persistence.
 ## What this module owns
 
 - The general ledger: chart of accounts, fiscal calendar, posting requests, journals and journal
-  lines — all designed in [the accounting schema](../database/accounting-erd.md). Every table
-  that document designs now exists: `V6` created the fiscal calendar and the chart of accounts,
-  `V7` the journal tables (`posting_request`, `journal_entry`, `journal_line`), `V8` the
-  posting-rule tables, `V9` control accounts and their reconciliation evidence, `V10` manual-journal
-  drafts, `V11`–`V13` their hardening (one control account per class, the manual-journal external
-  reference, the journal-line append guard), `V14` the daily-balance projection and `V15` the
-  branch trial-balance index. `V16` carries no schema change, only a corrected column comment,
-  and `V17` admits a `CANCELLED` posting-rule version.
+  lines — all designed in [the accounting schema](../database/accounting-erd.md). Every table that
+  document designs now exists: `V6` created the fiscal calendar and the chart of accounts, `V7` the
+  journal tables (`posting_request`, `journal_entry`, `journal_line`), `V8` the posting-rule tables,
+  `V9` control accounts and their reconciliation evidence, `V10` manual-journal drafts, `V11`–`V13`
+  their hardening (one control account per class, the manual-journal external reference, the
+  journal-line append guard, replaced by `V50`'s line-count key), `V14` the daily-balance projection
+  and `V15` the branch trial-balance index. `V16` carries no schema change, only a corrected column
+  comment, and `V17` admits a `CANCELLED` posting-rule version.
 - The public posting API product modules consume.
 - The narrow ports foundation modules implement on accounting's behalf.
 

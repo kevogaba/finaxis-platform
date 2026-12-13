@@ -121,13 +121,17 @@ class AccountCurrencySchemaIntegrationTests(
             )
 
             // The key still holds on the functional currency and the posting date (the period
-            // and the branch are JournalIntegrityAttackTests').
+            // and the branch are JournalIntegrityAttackTests'). Against an open journal, declaring
+            // three lines and holding none, because a line is numbered within its header's count
+            // (V50) and the CHECK would answer first against the full one above; deferred again
+            // so the transaction, which is rolled back, never asks it to be whole.
+            dsl.execute("SET CONSTRAINTS trg_journal_entry_balanced DEFERRED")
+            val open = journal.insertJournalEntry(tenant, lineCount = 3)
             assertViolates(AGREEMENT_KEY) {
                 journal.inTransaction {
                     it.insertJournalLine(
                         tenant,
-                        journalId,
-                        lineNumber = 3,
+                        open,
                         currencyCode = "KES",
                         functionalCurrencyCode = "USD",
                     )
@@ -135,12 +139,7 @@ class AccountCurrencySchemaIntegrationTests(
             }
             assertViolates(AGREEMENT_KEY) {
                 journal.inTransaction {
-                    it.insertJournalLine(
-                        tenant,
-                        journalId,
-                        lineNumber = 3,
-                        postingDate = PERIOD_DAY.plusDays(1),
-                    )
+                    it.insertJournalLine(tenant, open, postingDate = PERIOD_DAY.plusDays(1))
                 }
             }
         }
@@ -183,7 +182,8 @@ class AccountCurrencySchemaIntegrationTests(
             keys.getValue("uq_gl_account_currency_key").get("columns"),
         )
         assertEquals(
-            "organisation_id,id,fiscal_period_id,posting_date,functional_currency_code,branch_key",
+            "organisation_id,id,fiscal_period_id,posting_date,functional_currency_code," +
+                "branch_key,line_count",
             keys.getValue("uq_journal_entry_line_agreement").get("columns"),
         )
     }

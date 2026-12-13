@@ -105,7 +105,7 @@ class DatabaseApplicationRolePrivilegeCheckTests {
 
     @Test
     fun `a column-level UPDATE on the journal header is refused`() {
-        // line_count is the column V13's append guard trusts (ADR 0024).
+        // line_count is the column V50's line-count key and V46's commit check trust (ADR 0052).
         owner("GRANT UPDATE (line_count) ON public.journal_entry TO $login")
 
         contextAsLogin().run { context ->

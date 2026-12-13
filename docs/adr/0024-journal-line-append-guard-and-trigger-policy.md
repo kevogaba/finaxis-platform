@@ -35,6 +35,18 @@ aggregate at commit, with its cost measured by the posting benchmark and recorde
 admits it. The sentence below calling a deferred `CONSTRAINT TRIGGER` a failure "on both halves"
 is read against that amendment. `V13`'s limits are restated against it in ADR 0047.
 
+**The `V13` trigger itself is replaced by [ADR
+0052](0052-journal-line-count-constraint-replaces-append-guard.md) (issue #419).** `V50` drops
+`trg_journal_line_append_guard` and `fn_journal_line_append_guard` and holds the same rule with a
+declarative key (`journal_line.entry_line_count`, the rebuilt agreement key and a `CHECK` on the
+line number): the guard's join to `journal_entry` took a relation-level `SIREAD` lock over every
+tenant's headers, so postings in different tenants aborted each other under `SERIALIZABLE`. The
+decision here that a trigger is admitted only against these conditions stands, and condition one
+(*is a declarative alternative genuinely unable to state the property?*) is exactly what ADR 0052
+re-asked: for a count bounded by the header's own declaration, it can. Read every passage below
+about the guard's behaviour, cost and limits as the state between `V13` and `V50`; the repository
+now has one trigger, `V46`'s.
+
 ## Context
 
 Issue #54 will `REVOKE UPDATE, DELETE ON journal_entry, journal_line` from a least-privilege
