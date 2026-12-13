@@ -526,6 +526,86 @@ class AccountingQueryPlanTests(
     }
 
     @Test
+    fun `a tenant-wide own-currency movement is one tight range scan per named account`() {
+        // ADR 0053 decision 4: the trial balance reads `amount` for the tenant's foreign-currency
+        // accounts only, and `amount` is outside idx_journal_line_account_date's INCLUDE list, so
+        // each line in the window costs a heap fetch. The read must still be bounded by the named
+        // accounts and the window: a correlated range scan of the account index per account, never
+        // a sweep of the ledger. Ten accounts stand for the tenant's foreign ones.
+        val plan =
+            explain(
+                """
+                SELECT a.id, m.debit, m.credit
+                FROM gl_account a
+                CROSS JOIN LATERAL (
+                    SELECT COALESCE(SUM(jl.amount)
+                                    FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit,
+                           COALESCE(SUM(jl.amount)
+                                    FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit
+                    FROM journal_line jl
+                    WHERE jl.organisation_id = ? AND jl.gl_account_id = a.id
+                      AND jl.posting_date BETWEEN ? AND ?
+                ) m
+                WHERE a.organisation_id = ? AND a.id IN (${namedAccounts()})
+                """.trimIndent(),
+                organisationId,
+                LedgerVolumeFixture.START.plusMonths(6),
+                LedgerVolumeFixture.START.plusMonths(7).minusDays(1),
+                organisationId,
+            )
+
+        assertNoSeqScan(plan)
+        assertUsesIndex(plan, "idx_journal_line_account_date")
+        assertBlocksUnder(plan, OWN_CURRENCY_BUDGET)
+    }
+
+    @Test
+    fun `a branch own-currency movement is one range scan of that branch's rows`() {
+        // The branch shape of the same read: grouped, restricted to the named accounts, with a
+        // heap fetch for each of their lines. With few accounts named the planner probes the
+        // account-leading index and filters the branch (V15's branch index is the alternative
+        // when many are named), so either serves; what must hold is that it reads by index and
+        // stays inside the block budget, which the branch's whole window (Q4) also fits.
+        val plan =
+            explain(
+                """
+                SELECT gl_account_id,
+                       COALESCE(SUM(amount) FILTER (WHERE direction = 'DEBIT'), 0)  AS debit,
+                       COALESCE(SUM(amount) FILTER (WHERE direction = 'CREDIT'), 0) AS credit
+                FROM journal_line
+                WHERE organisation_id = ? AND branch_id = ?
+                  AND gl_account_id IN (${namedAccounts()})
+                  AND posting_date BETWEEN ? AND ?
+                GROUP BY gl_account_id
+                """.trimIndent(),
+                organisationId,
+                branchId,
+                LedgerVolumeFixture.START.plusMonths(6),
+                LedgerVolumeFixture.START.plusMonths(7).minusDays(1),
+            )
+
+        assertNoSeqScan(plan)
+        val used = nodes(plan).mapNotNull { it["Index Name"]?.asString() }.toSet()
+        assertTrue(
+            used.any { it in BRANCH_OWN_CURRENCY_INDEXES },
+            "expected one of $BRANCH_OWN_CURRENCY_INDEXES, plan used $used:\n" +
+                plan.toPrettyString(),
+        )
+        assertBlocksUnder(plan, OWN_CURRENCY_BRANCH_BUDGET)
+    }
+
+    /** Ten of the fixture's accounts, as a quoted `IN` list, standing for the foreign ones. */
+    private fun namedAccounts(): String =
+        dsl
+            .select(GL_ACCOUNT.ID)
+            .from(GL_ACCOUNT)
+            .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .orderBy(GL_ACCOUNT.ACCOUNT_CODE)
+            .limit(NAMED_ACCOUNTS)
+            .fetch(GL_ACCOUNT.ID)
+            .joinToString(", ") { "'$it'" }
+
+    @Test
     fun `a trial balance's opening balance is one index probe per key, whatever the history`() {
         // The promise gl_account_daily_balance was created to keep, asserted now that the fixture
         // seeds it: an opening balance for the whole chart is one backward range scan per key
@@ -535,7 +615,8 @@ class AccountingQueryPlanTests(
         val plan =
             explain(
                 """
-                SELECT s.gl_account_id, c.closing_signed_functional
+                SELECT s.gl_account_id, c.closing_signed_functional,
+                       c.closing_signed_account_currency
                 FROM (
                     SELECT a.id AS gl_account_id, b.id AS branch_id
                     FROM gl_account a
@@ -543,7 +624,7 @@ class AccountingQueryPlanTests(
                     WHERE a.organisation_id = ?
                 ) s
                 JOIN LATERAL (
-                    SELECT d.closing_signed_functional
+                    SELECT d.closing_signed_functional, d.closing_signed_account_currency
                     FROM gl_account_daily_balance d
                     WHERE d.organisation_id = ?
                       AND d.gl_account_id = s.gl_account_id
@@ -739,6 +820,13 @@ class AccountingQueryPlanTests(
          */
         const val LONG_LIVED_POSITION = "SAV-LONG"
         const val Q4_BUDGET = 4_000
+
+        /** Ten named accounts over one month, and over one branch's month. */
+        const val NAMED_ACCOUNTS = 10
+        const val OWN_CURRENCY_BUDGET = 400
+        const val OWN_CURRENCY_BRANCH_BUDGET = 400
+        val BRANCH_OWN_CURRENCY_INDEXES =
+            setOf("idx_journal_line_branch_account_date", "idx_journal_line_account_date")
 
         /**
          * The opening-balance probe: 500 accounts crossed with 40 branches, one index descent each.

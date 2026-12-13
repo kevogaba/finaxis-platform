@@ -101,7 +101,8 @@ class TrialBalanceExportControllerTests
 
             val records = body.split("\r\n")
             assertEquals(TrialBalanceCsv.COLUMNS.joinToString(","), records[0])
-            assertTrue(records[1].endsWith("ASSET,0,1000.100000,0,1000.100000,1000.100000,0"))
+            assertTrue(records[1].contains("ASSET,0,1000.100000,0,1000.100000,1000.100000,0,KES,"))
+            assertTrue(records[1].endsWith(",KES,0,1000.100000,0,1000.100000"))
             assertEquals("", records[2], "records end with CRLF")
             val query = argumentCaptor<TrialBalanceQuery>()
             verify(exports).exportTrialBalance(query.capture())
@@ -235,6 +236,7 @@ class TrialBalanceExportControllerTests
 
         private fun trialBalance(branchId: UUID?) =
             TrialBalance(
+                functionalCurrencyCode = "KES",
                 organisationId = organisationId,
                 branchId = branchId,
                 fiscalPeriodId = null,
@@ -251,6 +253,11 @@ class TrialBalanceExportControllerTests
                             debitMovement = BigDecimal("1000.100000"),
                             creditMovement = BigDecimal("0"),
                             closingSigned = BigDecimal("1000.100000"),
+                            accountCurrencyCode = "KES",
+                            accountCurrencyOpeningSigned = BigDecimal("0"),
+                            accountCurrencyDebitMovement = BigDecimal("1000.100000"),
+                            accountCurrencyCreditMovement = BigDecimal("0"),
+                            accountCurrencyClosingSigned = BigDecimal("1000.100000"),
                         ),
                     ),
                 totalDebit = BigDecimal("1000.100000"),

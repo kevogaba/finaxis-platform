@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.AccountingAuditScan
+import com.finaxis.platform.accounting.support.ForeignCurrencyJournals
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -32,6 +33,7 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -93,26 +95,15 @@ class ReportExportApiIntegrationTests(
         val rows = records.dropLast(1)
         assertEquals(
             "account_id,account_code,account_name,account_class,opening_signed," +
-                "debit_movement,credit_movement,closing_signed,closing_debit,closing_credit",
+                "debit_movement,credit_movement,closing_signed,closing_debit,closing_credit," +
+                "account_currency_code,account_currency_opening_signed," +
+                "account_currency_debit_movement,account_currency_credit_movement," +
+                "account_currency_closing_signed",
             rows.first(),
         )
         val lines = report.get("lines").values().toList()
         assertEquals(lines.size, rows.size - 1)
-        lines.forEachIndexed { i, line ->
-            val cells = rows[i + 1].split(",")
-            assertEquals(line.text("account_id"), cells[0])
-            assertEquals(line.text("account_code"), cells[1])
-            assertEquals(line.text("account_name"), cells[2])
-            assertEquals(line.text("account_class"), cells[3])
-            listOf(
-                "opening_signed",
-                "debit_movement",
-                "credit_movement",
-                "closing_signed",
-                "closing_debit",
-                "closing_credit",
-            ).forEachIndexed { j, field -> assertEquals(line.text(field), cells[4 + j], field) }
-        }
+        lines.forEachIndexed { i, line -> assertCsvRowMatches(line, rows[i + 1].split(",")) }
         assertTrue(rows.any { it.contains(",1010,") && it.contains("-125.500000") })
 
         val byPeriod =
@@ -123,6 +114,66 @@ class ReportExportApiIntegrationTests(
             )
         assertEquals(200, byPeriod.status)
         assertEquals(response.contentAsString, byPeriod.contentAsString)
+    }
+
+    @Test
+    fun `a foreign account exports its own-currency figures beside the functional ones`() {
+        val tenant = tenant("exp-foreign")
+        val usd = schema.insertAccount(tenant.organisationId, "1990", "ASSET", "USD")
+        // Two accounts in all, the row cap this context sets: the foreign one and the cash counter.
+        ForeignCurrencyJournals(schema).post(
+            JournalSchemaFixture.Tenant(
+                organisationId = tenant.organisationId,
+                branchId = tenant.branchId,
+                fiscalPeriodId = tenant.periodId,
+                debitAccountId = usd,
+                creditAccountId = tenant.cashAccountId,
+            ),
+            usd,
+            "100",
+            "129.5",
+            tenant.businessDate,
+        )
+        val exporter = exporter(tenant, "exp-foreign-user")
+
+        val scope = window(tenant)
+        val report = getJson(tenant, tenant.checker, "$BASE/trial-balance?$scope")
+        val response = export(tenant, exporter, "$BASE/trial-balance/export?$scope")
+
+        assertEquals(200, response.status, response.contentAsString)
+        val rows = response.contentAsString.split("\r\n").dropLast(1)
+        val lines = report.get("lines").values().toList()
+        lines.forEachIndexed { i, line -> assertCsvRowMatches(line, rows[i + 1].split(",")) }
+        val foreign = rows.single { it.contains(",1990,") }.split(",")
+        assertEquals("USD", foreign[10])
+        assertEquals(0, BigDecimal("12950").compareTo(BigDecimal(foreign[7])))
+        assertEquals(0, BigDecimal("100").compareTo(BigDecimal(foreign[14])))
+        assertEquals("KES", report.text("functional_currency_code"))
+    }
+
+    private fun assertCsvRowMatches(
+        line: JsonNode,
+        cells: List<String>,
+    ) {
+        assertEquals(line.text("account_id"), cells[0])
+        assertEquals(line.text("account_code"), cells[1])
+        assertEquals(line.text("account_name"), cells[2])
+        assertEquals(line.text("account_class"), cells[3])
+        listOf(
+            "opening_signed",
+            "debit_movement",
+            "credit_movement",
+            "closing_signed",
+            "closing_debit",
+            "closing_credit",
+        ).forEachIndexed { j, field -> assertEquals(line.text(field), cells[4 + j], field) }
+        listOf(
+            "account_currency_code",
+            "account_currency_opening_signed",
+            "account_currency_debit_movement",
+            "account_currency_credit_movement",
+            "account_currency_closing_signed",
+        ).forEachIndexed { j, field -> assertEquals(line.text(field), cells[10 + j], field) }
     }
 
     @Test

@@ -17,7 +17,11 @@ import java.util.UUID
 class ForeignCurrencyJournals(
     private val fixture: JournalSchemaFixture,
 ) {
-    /** One journal: [amount] of [currency] on [account] at [rate], the counter in functional. */
+    /**
+     * One journal: [amount] of [currency] on [account] at [rate], the counter in functional.
+     * [functionalAmount] overrides the converted amount, as a rate that cannot be written exactly
+     * does.
+     */
     @Suppress("LongParameterList")
     fun post(
         tenant: JournalSchemaFixture.Tenant,
@@ -29,9 +33,12 @@ class ForeignCurrencyJournals(
         direction: String = "DEBIT",
         branchId: UUID? = tenant.branchId,
         currency: String = "USD",
+        functionalAmount: String? = null,
     ) {
         val foreign = BigDecimal(amount)
-        val functional = foreign.multiply(BigDecimal(rate)).setScale(SCALE)
+        val functional =
+            functionalAmount?.let { BigDecimal(it) }
+                ?: foreign.multiply(BigDecimal(rate)).setScale(SCALE)
         val opposite = if (direction == "DEBIT") "CREDIT" else "DEBIT"
         fixture.inTransaction { journal ->
             val entryId =

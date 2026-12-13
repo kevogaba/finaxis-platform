@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.reporting
 
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountUsage
 import java.math.BigDecimal
@@ -8,6 +9,16 @@ import java.util.UUID
 
 /** One account's debit and credit movement over a date range, as the aggregate returns it. */
 data class AccountMovement(
+    val accountId: UUID,
+    val debit: BigDecimal,
+    val credit: BigDecimal,
+)
+
+/**
+ * One foreign-currency account's debit and credit movement over a date range in **its own
+ * currency** (the sums of `journal_line.amount`, ADR 0053), as the aggregate returns it.
+ */
+data class AccountCurrencyMovement(
     val accountId: UUID,
     val debit: BigDecimal,
     val credit: BigDecimal,
@@ -48,6 +59,25 @@ interface LedgerReportingQueries {
         fromDate: LocalDate?,
         toDate: LocalDate,
     ): List<AccountMovement>
+
+    /**
+     * The own-currency movement of the named accounts over the same range [movementsByAccount]
+     * reads, the sums of `amount` (ADR 0053 decisions 4 and 8).
+     *
+     * **Only for the accounts named, which are the tenant's foreign-currency ones**: `amount` is in
+     * neither report index's `INCLUDE` list, so this read fetches the heap for each line of those
+     * accounts in the range, and a functional-currency account's own-currency movement is its
+     * functional movement already (`chk_journal_line_same_currency_identity`), so it is never
+     * asked for. Bounded by account and date as [movementsByAccount] is, and with no account named
+     * it reads nothing. Returns only accounts that moved.
+     */
+    fun accountCurrencyMovements(
+        organisationId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate?,
+        toDate: LocalDate,
+        accountIds: Collection<UUID>,
+    ): List<AccountCurrencyMovement>
 
     /**
      * One keyset page of an account's movements, **oldest first**, at most [pageSize] rows.
@@ -138,7 +168,8 @@ interface LedgerReportingQueries {
  */
 fun interface BalanceCheckpointQueries {
     /**
-     * Every account's closing balance in the projection at [checkpointDate].
+     * Every account's closing balance in the projection at [checkpointDate], in both currencies:
+     * the functional one and the account's own (ADR 0053), from the same row.
      *
      * **One date for the whole scope, not one per account.** A projected series carries its
      * balance forward — the row is written only on a day that moved — so "the latest row on or
@@ -156,7 +187,7 @@ fun interface BalanceCheckpointQueries {
         branchId: UUID?,
         currencyCode: String,
         checkpointDate: LocalDate,
-    ): Map<UUID, BigDecimal>
+    ): Map<UUID, SignedBalances>
 }
 
 /**

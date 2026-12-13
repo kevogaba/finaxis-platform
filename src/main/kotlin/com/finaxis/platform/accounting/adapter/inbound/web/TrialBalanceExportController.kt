@@ -55,9 +55,13 @@ class TrialBalanceExportController(
                 "`accounting_report.export` and its view `accounting_report.view`: tenant-wide " +
                 "without `branch_id`, at that branch with one. Columns, in order: account_id, " +
                 "account_code, account_name, account_class, opening_signed, debit_movement, " +
-                "credit_movement, closing_signed, closing_debit, closing_credit; amounts are " +
-                "plain decimal strings in the functional currency, as in the JSON report. A " +
-                "text cell starting with = + - @ TAB or CR is prefixed with a single quote. More " +
+                "credit_movement, closing_signed, closing_debit, closing_credit, " +
+                "account_currency_code, account_currency_opening_signed, " +
+                "account_currency_debit_movement, account_currency_credit_movement, " +
+                "account_currency_closing_signed; amounts are plain decimal strings, as in the " +
+                "JSON report: the six amounts up to closing_credit in the functional currency, " +
+                "the last four in the account's own currency. A text cell starting with = + - @ " +
+                "TAB or CR is prefixed with a single quote. More " +
                 "accounts than `finaxis.accounting.report-export-max-rows` (10,000 by default) " +
                 "is refused with `accounting.report_export_too_large`, never truncated. Each " +
                 "export writes one `accounting_report.export` audit row (scope and row count, " +

@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.finaxis.platform.accounting.application.reporting.AccountCurrencyMovement
 import com.finaxis.platform.accounting.application.reporting.AccountMovement
 import com.finaxis.platform.accounting.application.reporting.JournalDetail
 import com.finaxis.platform.accounting.application.reporting.JournalDetailLine
@@ -13,6 +14,7 @@ import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.Record
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
@@ -119,6 +121,63 @@ class JooqLedgerReportingQueries(
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .fetch { movement(it.value1(), it.value2(), it.value3()) }
             .filterNotNull()
+    }
+
+    /**
+     * The own-currency twin of [movementsByAccount], for the named foreign-currency accounts only
+     * and with the same two shapes: a grouped aggregate over `idx_journal_line_branch_account_date`
+     * for a branch, a `LATERAL` per named account over `idx_journal_line_account_date` for the
+     * tenant. `amount` is outside both indexes' `INCLUDE` lists, so each line of a named account in
+     * the window costs a heap fetch; the account list bounds it (ADR 0053 decision 4).
+     */
+    override fun accountCurrencyMovements(
+        organisationId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate?,
+        toDate: LocalDate,
+        accountIds: Collection<UUID>,
+    ): List<AccountCurrencyMovement> {
+        if (accountIds.isEmpty()) {
+            return emptyList()
+        }
+        val debit = sideSum(DEBIT_DIRECTION, JOURNAL_LINE.AMOUNT).`as`(DEBIT)
+        val credit = sideSum(CREDIT_DIRECTION, JOURNAL_LINE.AMOUNT).`as`(CREDIT)
+        val rows =
+            if (branchId == null) {
+                val movement =
+                    DSL
+                        .select(debit, credit)
+                        .from(JOURNAL_LINE)
+                        .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
+                        .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(GL_ACCOUNT.ID))
+                        .and(window(fromDate, toDate))
+                        .asTable(MOVEMENT)
+                dsl
+                    .select(
+                        GL_ACCOUNT.ID,
+                        movement.field(DEBIT, BigDecimal::class.java),
+                        movement.field(CREDIT, BigDecimal::class.java),
+                    ).from(GL_ACCOUNT)
+                    .crossJoin(DSL.lateral(movement))
+                    .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                    .and(GL_ACCOUNT.ID.`in`(accountIds))
+                    .fetch()
+            } else {
+                dsl
+                    .select(JOURNAL_LINE.GL_ACCOUNT_ID, debit, credit)
+                    .from(JOURNAL_LINE)
+                    .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
+                    .and(JOURNAL_LINE.BRANCH_ID.eq(branchId))
+                    .and(JOURNAL_LINE.GL_ACCOUNT_ID.`in`(accountIds))
+                    .and(window(fromDate, toDate))
+                    .groupBy(JOURNAL_LINE.GL_ACCOUNT_ID)
+                    .fetch()
+            }
+        return rows.mapNotNull { row ->
+            movement(row.value1(), row.value2(), row.value3())?.let {
+                AccountCurrencyMovement(it.accountId, it.debit, it.credit)
+            }
+        }
     }
 
     @Suppress("LongParameterList")
@@ -379,19 +438,21 @@ class JooqLedgerReportingQueries(
      * A filtered aggregate rather than a `CASE`, so the two sides are one pass over the same rows,
      * and over the two columns the read-path indexes already carry in their `INCLUDE` lists.
      * Summing `signed_functional_amount` instead would be shorter and would cost a heap fetch per
-     * row, because that generated column is in no index.
+     * row, because that generated column is in no index. [sideSum] takes the summed column as a
+     * parameter: `amount`, for the own-currency read, is in neither index's `INCLUDE`, so that
+     * read pays the heap fetch and is asked only for the accounts that need it.
      */
     private fun debitSum() = sideSum(DEBIT_DIRECTION).`as`(DEBIT)
 
     private fun creditSum() = sideSum(CREDIT_DIRECTION).`as`(CREDIT)
 
-    private fun sideSum(direction: String) =
-        DSL.coalesce(
-            DSL.sum(JOURNAL_LINE.FUNCTIONAL_AMOUNT).filterWhere(
-                JOURNAL_LINE.DIRECTION.eq(direction),
-            ),
-            BigDecimal.ZERO,
-        )
+    private fun sideSum(
+        direction: String,
+        column: Field<BigDecimal?> = JOURNAL_LINE.FUNCTIONAL_AMOUNT,
+    ) = DSL.coalesce(
+        DSL.sum(column).filterWhere(JOURNAL_LINE.DIRECTION.eq(direction)),
+        BigDecimal.ZERO,
+    )
 
     /**
      * An account's movement, or null when it did not move.

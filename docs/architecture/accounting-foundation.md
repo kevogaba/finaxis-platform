@@ -287,17 +287,20 @@ accountable for the rate it declares, recorded on every line and in the fingerpr
 against a reference rate needs a rate table and is deferred.
 
 **What stays functional.** Control accounts and the FX-rounding account are in the functional
-currency, and the sub-ledger proof compares functional balances. Reports, the trial balance and
-`gl_account_daily_balance` stay in functional amounts; journal detail adds each line's currency,
-amount and rate. A foreign account is open for deactivation while either its functional or its
-own-currency balance is non-zero.
+currency, and the sub-ledger proof compares functional balances. Journal detail adds each line's
+currency, amount and rate. A foreign account is open for deactivation while either its functional
+or its own-currency balance is non-zero.
 
-**Proposed: balances in each account's own currency** (#443,
-[ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), not yet migrated).
-`gl_account_daily_balance` gains own-currency columns beside the functional ones, built, rebuilt
-and proven like them and read through the same checkpoint rule, and the account ledger, the trial
-balance, the balance sheet and an account balance route show an account's own-currency figure
-beside the functional one. Totals stay functional.
+**Balances in each account's own currency** (#443,
+[ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), delivered as a stack).
+`gl_account_daily_balance` carries own-currency columns beside the functional ones, built,
+rebuilt and proven like them and read through the same checkpoint rule. The account ledger and
+the trial balance (with its CSV export) show an account's own-currency figure beside the
+functional one: the ledger carries both running balances, and the trial balance adds an
+`account_currency_*` figure to each line, reading `amount` only for the tenant's foreign-currency
+accounts (the foreign set is derived inside `LedgerBalanceSnapshot` from the chart's currencies,
+never named by a caller). Totals stay functional. The balance sheet and an account balance route
+are still functional only.
 
 ## Accounting Dates And Timestamps
 
@@ -1286,6 +1289,8 @@ a silently edited constant. They are calibrated on the seeded fixture, not on pr
 | Q7 | Keyset page 50 pages deep in history | 200 |
 | Rebuild | The projection's rebuild aggregate, one account, from a date | 300 |
 | Foreign rebuild | The same aggregate for an account outside the functional currency, which also sums `amount` (a heap fetch per line, #443) | 300 |
+| Own-currency movement | The trial balance's `amount` aggregate for ten named foreign accounts, one month, tenant-wide (a `LATERAL` per account) | 400 |
+| Own-currency movement, branch | The same for one branch (grouped; the planner serves it from either report index) | 400 |
 | Watermark | The earliest posting date recorded since the projection watermark | 50 |
 | Q2 | One position's opening balance, no lower date bound | 900 |
 

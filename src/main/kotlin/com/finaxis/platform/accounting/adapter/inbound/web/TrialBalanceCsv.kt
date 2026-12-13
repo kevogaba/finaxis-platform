@@ -5,7 +5,10 @@ import com.finaxis.platform.accounting.application.reporting.TrialBalanceLine
 
 /**
  * The CSV form of the trial-balance export (ADR 0051): RFC 4180, CRLF records, no byte-order mark,
- * a header row and one record per account, in the JSON report's order and with its columns.
+ * a header row and one record per account, in the JSON report's order and with its columns. The
+ * five own-currency columns (ADR 0053 decision 13) are **appended** after `closing_credit`, so a
+ * consumer reading by position keeps its first ten. The report-level `functional_currency_code` is
+ * not a column: the file has no report-level fields, and the JSON report states it.
  *
  * Amounts are the plain decimal strings the JSON report shows, never rescaled. Every text cell goes
  * through [cell], in this order: (a) a cell whose first character is `=`, `+`, `-`, `@`, TAB or CR
@@ -30,6 +33,11 @@ internal object TrialBalanceCsv {
             "closing_signed",
             "closing_debit",
             "closing_credit",
+            "account_currency_code",
+            "account_currency_opening_signed",
+            "account_currency_debit_movement",
+            "account_currency_credit_movement",
+            "account_currency_closing_signed",
         )
 
     private const val RECORD_END = "\r\n"
@@ -55,6 +63,11 @@ internal object TrialBalanceCsv {
             line.closingSigned.toPlainString(),
             line.closingDebit.toPlainString(),
             line.closingCredit.toPlainString(),
+            cell(line.accountCurrencyCode),
+            line.accountCurrencyOpeningSigned.toPlainString(),
+            line.accountCurrencyDebitMovement.toPlainString(),
+            line.accountCurrencyCreditMovement.toPlainString(),
+            line.accountCurrencyClosingSigned.toPlainString(),
         ).joinToString(",") + RECORD_END
 
     /** One text cell, formula-guarded and RFC 4180 quoted as the class comment says. */
