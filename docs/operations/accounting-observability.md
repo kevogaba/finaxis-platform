@@ -197,7 +197,10 @@ for `journal_verification`, the fiscal period id for `period_close_trial_balance
   `projection_unsound`, `no_provider`, `not_eligible`, `failed`, `drift_rows`,
   `opening_chain_breaks`, `projection_not_built`, `journal_organisations`,
   `journal_organisations_sound`, `journal_organisations_unsound`,
-  `journal_organisations_not_eligible`, `journal_proofs_failed`, `unsound_journals`.
+  `journal_organisations_not_eligible`, `journal_proofs_failed`, `unsound_journals`,
+  `foreign_accounts`, `foreign_projection_sound`, `foreign_projection_unsound`,
+  `foreign_not_eligible`, `foreign_proofs_failed`, `foreign_drift_rows`,
+  `foreign_opening_chain_breaks`, `foreign_projection_not_built` (the foreign-currency half, #443).
 - Meaning: the count of that kind in the latest sweep this replica ran. It is a gauge, not a
   counter, so the value is the count itself. A rotation window publishes only that window's counts.
 - Prometheus: `finaxis_accounting_proof_sweep_findings` (no suffix; the annotation is not exported).

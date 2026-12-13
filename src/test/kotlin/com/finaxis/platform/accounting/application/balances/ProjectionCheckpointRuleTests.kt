@@ -175,7 +175,8 @@ class ProjectionCheckpointRuleTests {
         override fun signedBalanceBefore(
             key: BalanceKey,
             before: LocalDate,
-        ): BigDecimal = unread()
+            accountCurrency: String,
+        ): SignedBalances = unread()
 
         override fun journalSeriesOf(
             organisationId: UUID,
@@ -187,6 +188,7 @@ class ProjectionCheckpointRuleTests {
         override fun movementsFrom(
             key: BalanceKey,
             fromDate: LocalDate,
+            accountCurrency: String,
         ): List<DailyMovement> = unread()
 
         override fun movementsForAccountFrom(
@@ -194,6 +196,7 @@ class ProjectionCheckpointRuleTests {
             accountId: UUID,
             fromDate: LocalDate,
             functionalCurrency: String,
+            accountCurrency: String,
         ): List<DailyMovement> = unread()
 
         override fun signedMovement(

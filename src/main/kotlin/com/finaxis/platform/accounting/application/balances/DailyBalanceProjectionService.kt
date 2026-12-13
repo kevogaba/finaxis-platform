@@ -145,22 +145,41 @@ class DailyBalanceProjectionService(
     ) {
         val first = series.minOf { it.fromDate }
         val currency = series.first().key.currencyCode
+        val organisationId = series.first().key.organisationId
+        val accountCurrency = accountCurrencyOf(organisationId, accountId)
         val byKey =
             journal
                 .movementsForAccountFrom(
-                    series.first().key.organisationId,
+                    organisationId,
                     accountId,
                     first,
                     currency,
+                    accountCurrency,
                 ).groupBy { it.key }
         series.forEach { affected ->
             val movements =
                 byKey[affected.key]
                     .orEmpty()
                     .filter { !it.postingDate.isBefore(affected.fromDate) }
-            rebuildSeries(affected, businessDate, movements)
+            rebuildSeries(affected, businessDate, accountCurrency, movements)
         }
     }
+
+    /**
+     * The account's own currency (`gl_account.currency_code`, `V48`), which picks the build's read:
+     * a foreign-currency account reads `amount` from the journal, a functional-currency one copies
+     * its functional sums and stays index-only (ADR 0053 decision 3).
+     *
+     * The projection row's foreign key refuses any other value, so an absent account is a defect
+     * and not a case to guess a currency for.
+     */
+    private fun accountCurrencyOf(
+        organisationId: UUID,
+        accountId: UUID,
+    ): String =
+        checkNotNull(accounts.findById(organisationId, accountId)) {
+            "The projection was asked to build an account the chart does not hold."
+        }.currencyCode
 
     /**
      * The earliest business date this build must cover, or null when the tenant has never posted.
@@ -258,7 +277,10 @@ class DailyBalanceProjectionService(
                         )
                     }
             val stamp = repairStamp(command)
-            series.forEach { rebuildSeries(AffectedSeries(it, command.fromDate), stamp) }
+            val accountCurrency = accountCurrencyOf(command.organisationId, command.accountId)
+            series.forEach {
+                rebuildSeries(AffectedSeries(it, command.fromDate), stamp, accountCurrency)
+            }
             // The operator's reason is free text, and the audit row is read by every audit.view
             // holder and kept for seven years, so the row carries its length and not its text
             // (#366). The text goes to the rebuild's own evidence row, read under
@@ -535,15 +557,27 @@ class DailyBalanceProjectionService(
      * Such a projection chains consistently from a false origin, so every row is out by the same
      * amount and neither proof reports it: both compare a day's debit, credit and line totals,
      * which an opening offset leaves untouched.
+     *
+     * Both currencies are carried together: the own-currency opening comes from the same previous
+     * row, or from the same journal read, as the functional one, and the identity CHECK refuses a
+     * functional-currency account whose two sets of figures differ.
      */
     private fun rebuildSeries(
         series: AffectedSeries,
         builtForBusinessDate: LocalDate,
-        movements: List<DailyMovement> = journal.movementsFrom(series.key, series.fromDate),
+        accountCurrency: String,
+        movements: List<DailyMovement> =
+            journal.movementsFrom(series.key, series.fromDate, accountCurrency),
     ) {
+        val previous = store.lastRowBefore(series.key, series.fromDate)
         val opening =
-            store.lastRowBefore(series.key, series.fromDate)?.closingSignedFunctional
-                ?: journal.signedBalanceBefore(series.key, series.fromDate)
+            previous?.let {
+                SignedBalances(
+                    it.closingSignedFunctional,
+                    it.closingSignedAccountCurrency,
+                )
+            }
+                ?: journal.signedBalanceBefore(series.key, series.fromDate, accountCurrency)
         store.deleteFrom(series.key, series.fromDate)
         var running = opening
         val rows =
@@ -552,12 +586,17 @@ class DailyBalanceProjectionService(
                     DailyBalanceRow(
                         key = series.key,
                         postingDate = movement.postingDate,
-                        openingSignedFunctional = running,
+                        accountCurrencyCode = accountCurrency,
+                        openingSignedFunctional = running.functional,
                         debitFunctional = movement.debitFunctional,
                         creditFunctional = movement.creditFunctional,
+                        openingSignedAccountCurrency = running.accountCurrency,
+                        debitAccountCurrency = movement.debitAccountCurrency,
+                        creditAccountCurrency = movement.creditAccountCurrency,
                         lineCount = movement.lineCount,
                     )
-                running = row.closingSignedFunctional
+                running =
+                    SignedBalances(row.closingSignedFunctional, row.closingSignedAccountCurrency)
                 row
             }
         if (rows.isNotEmpty()) {

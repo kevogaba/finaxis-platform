@@ -19,8 +19,14 @@ data class SweepCandidate(
     val kind: ControlSubledgerKind,
 )
 
+/** One foreign-currency account whose projection the sweep proves: its tenant and its account. */
+data class ForeignSweepCandidate(
+    val organisationId: UUID,
+    val accountId: UUID,
+)
+
 /**
- * Enumerates the control accounts the scheduled sweep proves.
+ * Enumerates the control accounts, and the foreign-currency accounts, the scheduled sweep proves.
  *
  * Deliberately cross-tenant: the sweep is the platform's own job, like the scheduled advance and
  * the audit retention job, and every proof it starts from a candidate is tenant-scoped. Bounded by
@@ -37,6 +43,18 @@ interface ControlAccountSweepStore {
         limit: Int,
         offset: Int,
     ): List<SweepCandidate>
+
+    /**
+     * How many accounts that can hold lines (`ACTIVE` or `INACTIVE`) are outside their tenant's
+     * functional currency, across every tenant (ADR 0053 decision 6).
+     */
+    fun countForeignAccounts(): Int
+
+    /** Those accounts in creation (id) order, skipping [offset], at most [limit]. */
+    fun foreignAccounts(
+        limit: Int,
+        offset: Int,
+    ): List<ForeignSweepCandidate>
 }
 
 /**
@@ -55,6 +73,11 @@ interface ControlAccountSweepStore {
  * Then the journal half ([JournalIntegrityProofSweep], #361): a bounded window of tenants, each
  * tenant's journals proven against their lines. It runs whether or not a tenant has a control
  * account, because a journal that does not balance is a defect in any ledger.
+ *
+ * Last, the foreign-currency half (#443, ADR 0053 decision 6): a bounded window of accounts outside
+ * their tenant's functional currency, each one's projection proven by the same two proofs and with
+ * no reconciliation (a foreign account is never a control account), because nothing else would
+ * prove a foreign account's own-currency figures unless a person asked.
  *
  * The returned [ProofSweepRun] is the export: counts a monitoring rule can alert on. A failure is
  * logged by its code or class name, never its message (the V24 rule), because a message can carry
@@ -80,11 +103,37 @@ class ControlAccountProofSweep(
 
         val tally = Tally()
         window.forEach { tally.add(proveOne(it)) }
-        val run = tally.toRun(window.size, journals.run())
-        report(run, total)
+        val journalTally = journals.run()
+        val foreign = proveForeignWindow()
+        val foreignTotal = foreign.total
+        val run = tally.toRun(window.size, journalTally, foreign)
+        report(run, total, foreignTotal)
         telemetry.sweepRun(run)
         return run
     }
+
+    /** The next window of foreign-currency accounts, each proven in its own transaction. */
+    private fun proveForeignWindow(): ForeignTally {
+        val limit = properties.maxForeignAccountsPerRun
+        val total = candidates.countForeignAccounts()
+        val offset = ProofSweepWindow.offset(total, limit, ProofSweepWindow.day(clock))
+        return ForeignTally(total, candidates.foreignAccounts(limit, offset).map(::proveForeign))
+    }
+
+    /** One foreign account's projection proof, or [ForeignProjectionProof.FAILED] when it threw. */
+    @Suppress("TooGenericExceptionCaught")
+    private fun proveForeign(candidate: ForeignSweepCandidate): ForeignProjectionProof =
+        try {
+            proof.proveProjection(candidate)
+        } catch (ex: RuntimeException) {
+            log.warn(
+                "Proof sweep of foreign-currency account {} of organisation {} failed: {}",
+                candidate.accountId,
+                candidate.organisationId,
+                (ex as? ApplicationException)?.code ?: ex.javaClass.name,
+            )
+            ForeignProjectionProof.FAILED
+        }
 
     /**
      * One account's proof, or [ScheduledProof.FAILED] when it threw.
@@ -109,13 +158,16 @@ class ControlAccountProofSweep(
     private fun report(
         run: ProofSweepRun,
         total: Int,
+        foreignTotal: Int,
     ) {
         val format =
             "Accounting proof sweep: {} of {} control account(s): matched {}, tolerance-matched " +
                 "{}, breaks {}, projection unsound {} ({} drift row(s), {} opening-chain " +
                 "break(s)), no provider {}, not eligible {}, failed {}; projection not built {}; " +
                 "journals of {} tenant(s): sound {}, unsound {} ({} journal(s)), not " +
-                "eligible {}, failed {}"
+                "eligible {}, failed {}; foreign-currency accounts {} of {}: sound {}, " +
+                "unsound {} ({} drift row(s), {} opening-chain break(s)), not eligible {}, " +
+                "failed {}, projection not built {}"
         val arguments =
             arrayOf<Any>(
                 run.controlAccounts,
@@ -136,6 +188,15 @@ class ControlAccountProofSweep(
                 run.unsoundJournals,
                 run.journalOrganisationsNotEligible,
                 run.journalProofsFailed,
+                run.foreignAccounts,
+                foreignTotal,
+                run.foreignProjectionSound,
+                run.foreignProjectionUnsound,
+                run.foreignDriftRows,
+                run.foreignOpeningChainBreaks,
+                run.foreignNotEligible,
+                run.foreignProofsFailed,
+                run.foreignProjectionNotBuilt,
             )
         if (run.needsAttention) {
             log.warn(format, *arguments)
@@ -160,9 +221,13 @@ class ControlAccountProofSweep(
             }
         }
 
+        // One named argument per counter of ProofSweepRun, which is what makes it readable; the
+        // length is the count of counters, not logic.
+        @Suppress("LongMethod")
         fun toRun(
             considered: Int,
             journals: JournalSweepTally,
+            foreign: ForeignTally,
         ) = ProofSweepRun(
             controlAccounts = considered,
             matched = count(ScheduledProofOutcome.MATCHED),
@@ -181,9 +246,30 @@ class ControlAccountProofSweep(
             journalOrganisationsNotEligible = journals.notEligible,
             journalProofsFailed = journals.failed,
             unsoundJournals = journals.unsoundJournals,
+            foreignAccounts = foreign.accounts,
+            foreignProjectionSound = foreign.count(ForeignProofOutcome.SOUND),
+            foreignProjectionUnsound = foreign.count(ForeignProofOutcome.UNSOUND),
+            foreignNotEligible = foreign.count(ForeignProofOutcome.NOT_ELIGIBLE),
+            foreignProofsFailed = foreign.count(ForeignProofOutcome.FAILED),
+            foreignDriftRows = foreign.driftRows,
+            foreignOpeningChainBreaks = foreign.openingChainBreaks,
+            foreignProjectionNotBuilt = foreign.notBuilt,
         )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0
+    }
+
+    /** Adds the foreign-currency half's outcomes up. */
+    private class ForeignTally(
+        val total: Int,
+        private val proofs: List<ForeignProjectionProof>,
+    ) {
+        val accounts: Int get() = proofs.size
+        val driftRows: Int get() = proofs.sumOf { it.driftRows }
+        val openingChainBreaks: Int get() = proofs.sumOf { it.openingChainBreaks }
+        val notBuilt: Int get() = proofs.count { it.projectionNotBuilt }
+
+        fun count(outcome: ForeignProofOutcome) = proofs.count { it.outcome == outcome }
     }
 
     private companion object {

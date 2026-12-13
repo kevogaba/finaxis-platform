@@ -56,6 +56,41 @@ data class ScheduledProof(
     }
 }
 
+/** How the sweep disposed of one foreign-currency account's projection (#443). */
+enum class ForeignProofOutcome {
+    /** Both proofs found nothing (or the tenant has no projection yet: see the flag). */
+    SOUND,
+
+    /** A proof found drift or a broken opening chain; no evidence is recorded. */
+    UNSOUND,
+
+    /** The tenant is not active, or has no business date. */
+    NOT_ELIGIBLE,
+
+    /** The proof threw; see the log. */
+    FAILED,
+}
+
+/**
+ * One foreign-currency account's projection proof and what it found.
+ *
+ * [projectionNotBuilt] is orthogonal to [outcome]: the tenant had no daily-balance projection, so
+ * the proofs checked nothing and the account is reported [ForeignProofOutcome.SOUND] with the flag
+ * set (#392's rule for control accounts).
+ */
+data class ForeignProjectionProof(
+    val outcome: ForeignProofOutcome,
+    val driftRows: Int = 0,
+    val openingChainBreaks: Int = 0,
+    val projectionNotBuilt: Boolean = false,
+) {
+    /** Constants. */
+    companion object {
+        /** A proof that threw. */
+        val FAILED = ForeignProjectionProof(ForeignProofOutcome.FAILED)
+    }
+}
+
 /**
  * One control account's scheduled proof, in one `REPEATABLE READ` transaction (#362).
  *
@@ -120,6 +155,47 @@ class ControlAccountScheduledProof(
                 ScheduledProof(ScheduledProofOutcome.NO_PROVIDER)
             }
         return proved.copy(projectionNotBuilt = findings.projectionNotBuilt)
+    }
+
+    /**
+     * Proves one foreign-currency account's projection, in one `REPEATABLE READ` transaction
+     * (#443, ADR 0053 decision 6): the drift proof and the opening-chain proof over the same window
+     * as [prove], by the same code, and **nothing else**. A foreign account is never a control
+     * account (a control account is functional, ADR 0050 decision 10), so there is no
+     * reconciliation to run and no evidence row to write; the proofs read and write nothing.
+     * A finding is a `WARN` naming the account, and the remedy is the operator rebuild.
+     */
+    @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
+    fun proveProjection(candidate: ForeignSweepCandidate): ForeignProjectionProof {
+        val organisationId = candidate.organisationId
+        val businessDate =
+            eligibleBusinessDate(organisationId)
+                ?: return ForeignProjectionProof(ForeignProofOutcome.NOT_ELIGIBLE)
+        val from = businessDate.minusDays(properties.windowDays - 1L)
+        val findings =
+            projection.proveAsSystem(organisationId, candidate.accountId, from, businessDate)
+        if (!findings.sound) {
+            log.warn(
+                "Daily-balance projection of foreign-currency account {} of organisation {} is " +
+                    "unsound over {}..{}: {} drift row(s), {} opening-chain break(s). Repair it " +
+                    "with the operator rebuild.",
+                candidate.accountId,
+                organisationId,
+                from,
+                businessDate,
+                findings.drift.size,
+                findings.openingChainBreaks.size,
+            )
+            return ForeignProjectionProof(
+                ForeignProofOutcome.UNSOUND,
+                findings.drift.size,
+                findings.openingChainBreaks.size,
+            )
+        }
+        return ForeignProjectionProof(
+            ForeignProofOutcome.SOUND,
+            projectionNotBuilt = findings.projectionNotBuilt,
+        )
     }
 
     /** The tenant's business date, or null when it cannot transact or has none to prove as of. */

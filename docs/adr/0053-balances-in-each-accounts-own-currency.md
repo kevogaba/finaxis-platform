@@ -250,7 +250,13 @@ The next free migration (`V51`, after #419's `V50`; take the next free number wh
    rebuild for that account (`reconciliation.run`), then migrate again. A rebuild is the documented
    repair of a derived table, not an accounting decision, but figures derived from the journal
    beside stale functional ones would make a row that is wrong in one currency and right in the
-   other. Owner question 6.
+   other. Owner question 6. **The same refusal covers a journal day of a foreign account that lies
+   behind a later projected row but has no row of its own** (implementation note, #443): the
+   later row's recorded opening would then include that day's movement, so a backfill that
+   derives the openings from the journal could not leave the own-currency chain continuous, and
+   when the day nets to zero functionally but not in the account's currency the functional
+   comparison above cannot see it. The message names the account, branch and date, and the remedy
+   is the same rebuild.
 5. `SET NOT NULL`; `ADD COLUMN` the two generated columns; the CHECKs and the replacing foreign key
    of decision 2 (which validate every row); the restated comments.
 6. **Postconditions, asserted in-file:** no `NULL`; each functional-account row equals its

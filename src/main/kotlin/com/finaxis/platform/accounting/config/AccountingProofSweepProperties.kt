@@ -34,6 +34,13 @@ data class AccountingProofSweepProperties(
      * order, as the control accounts rotate.
      */
     val maxOrganisationsPerRun: Int = DEFAULT_MAX_ORGANISATIONS,
+    /**
+     * The most foreign-currency accounts (not control accounts: an account outside its tenant's
+     * functional currency) whose projection one run proves (ADR 0053 decision 6). When more exist,
+     * each UTC day's run takes the next window of this many, in creation (`id`) order, as the
+     * control accounts rotate.
+     */
+    val maxForeignAccountsPerRun: Int = DEFAULT_MAX_FOREIGN_ACCOUNTS,
 ) {
     init {
         require(windowDays in 1..MAXIMUM_WINDOW_DAYS) {
@@ -44,6 +51,9 @@ data class AccountingProofSweepProperties(
         }
         require(maxOrganisationsPerRun > 0) {
             "finaxis.accounting.proof-sweep.max-organisations-per-run must be positive."
+        }
+        require(maxForeignAccountsPerRun > 0) {
+            "finaxis.accounting.proof-sweep.max-foreign-accounts-per-run must be positive."
         }
     }
 
@@ -60,5 +70,8 @@ data class AccountingProofSweepProperties(
 
         /** A thousand tenants: one bounded, index-range proof each over `window-days`. */
         const val DEFAULT_MAX_ORGANISATIONS: Int = 1000
+
+        /** A thousand foreign-currency accounts: the two projection proofs each, no evidence. */
+        const val DEFAULT_MAX_FOREIGN_ACCOUNTS: Int = 1000
     }
 }

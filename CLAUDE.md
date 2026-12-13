@@ -31,7 +31,8 @@ balance, account ledger with its sealed cursor, roll-up, balance sheet, income s
 branch-aware for `accounting_report.view` and rate-limited by `accounting-report`) and a bounded
 trial-balance CSV export (`accounting_report.export`, rate-limited by `tenant-export`), ADR 0051;
 the recurring job `accounting-proof-sweep`, hosted by lifecycle, proves the daily-balance
-projection, reconciles every control account and
+projection, reconciles every control account, proves the projection of every foreign-currency
+account (#443) and
 proves each tenant's recent journals against their lines (#361, the detector for what the owner
 can write past `V46`'s commit-time check) on a schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
@@ -762,6 +763,29 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (V40/V48's precedent, for a small ledger); refuses, naming the first `journal_line`, a ledger
   holding a line numbered above its header's count; asserts its pre- and post-conditions in-file;
   not idempotent.
+- `V51__accounting_daily_balance_account_currency.sql` — **columns, constraints and a backfill, no
+  table, no grant, no trigger** (#443, ADR 0053): `gl_account_daily_balance` keeps
+  `currency_code` as the functional currency and gains `account_currency_code`,
+  `opening_signed_account_currency`, `debit_account_currency` and `credit_account_currency` (all
+  `NOT NULL`) and the generated `movement_signed_account_currency` and
+  `closing_signed_account_currency`, so a foreign-currency
+  account's balance is kept in its own currency. A functional account stores them too, equal to its
+  functional figures, which `chk_gl_account_daily_balance_same_currency_identity` pins (so a test
+  cannot corrupt only the functional columns of a functional account's row: corrupt both).
+  `fk_gl_account_daily_balance_account_currency` **replaces** `fk_gl_account_daily_balance_account`
+  over `V48`'s `uq_gl_account_currency_key`, and four CHECKs (`..._account_currency`, `..._debit`,
+  `..._credit`, `..._movement`) mirror the functional ones. The build copies a functional account's
+  sums (so its index-only plan stays) and sums `amount` only for a foreign account (a heap fetch per
+  line, bounded by the account: `AccountingQueryPlanTests`); the rebuild, the drift proof and the
+  opening-chain proof read both sets, and the sweep proves every live foreign account's projection
+  as its own step with its own counts and window (`ControlAccountScheduledProof.proveProjection`,
+  `finaxis.accounting.proof-sweep.max-foreign-accounts-per-run`). The migration **refuses**, naming
+  account, branch and date, a foreign account's row that disagrees with the journal on
+  `line_count`, the functional sums or the functional opening, and a foreign journal day behind a
+  later projected row that has no row of its own (the remedy is the operator rebuild of that
+  account), and a ledger whose projection is not in the base currency. Not idempotent, one
+  transaction, `lock_timeout` 5 s. A rolling deploy's old instance fails its build with `23502`
+  (accepted). No read model, report or API changes: those follow in the stack.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -820,6 +844,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V48` is the per-account currency and the `FX_ROUNDING` designation (columns, no table).
 `V49` is the manual-journal posting-date index (one index).
 `V50` is the journal line-count key replacing `V13`'s trigger (a column, a CHECK, the rebuilt key).
+`V51` is the daily-balance projection's own-currency columns (columns, CHECKs, a replaced key).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

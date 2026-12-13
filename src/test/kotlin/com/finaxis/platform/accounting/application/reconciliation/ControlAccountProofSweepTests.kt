@@ -155,6 +155,91 @@ class ControlAccountProofSweepTests {
     }
 
     @Test
+    fun `foreign accounts are proved after the control accounts and counted by outcome`() {
+        store.foreign = foreignCandidates(5)
+        val outcomes =
+            listOf(
+                ForeignProjectionProof(ForeignProofOutcome.SOUND, projectionNotBuilt = true),
+                ForeignProjectionProof(ForeignProofOutcome.SOUND),
+                ForeignProjectionProof(
+                    ForeignProofOutcome.UNSOUND,
+                    driftRows = 3,
+                    openingChainBreaks = 2,
+                ),
+                ForeignProjectionProof(ForeignProofOutcome.NOT_ELIGIBLE),
+                ForeignProjectionProof.FAILED,
+            )
+        outcomes.forEachIndexed { index, outcome ->
+            whenever(proof.proveProjection(store.foreign[index])).thenReturn(outcome)
+        }
+
+        val run = sweepWith().run()
+
+        assertEquals(0, run.controlAccounts, "a foreign account is not a control account")
+        assertEquals(5, run.foreignAccounts)
+        assertEquals(2, run.foreignProjectionSound)
+        assertEquals(1, run.foreignProjectionUnsound)
+        assertEquals(1, run.foreignNotEligible)
+        assertEquals(1, run.foreignProofsFailed)
+        assertEquals(3, run.foreignDriftRows)
+        assertEquals(2, run.foreignOpeningChainBreaks)
+        assertEquals(1, run.foreignProjectionNotBuilt)
+        assertEquals(
+            run.foreignAccounts,
+            run.foreignProjectionSound + run.foreignProjectionUnsound + run.foreignNotEligible +
+                run.foreignProofsFailed,
+            "each foreign account is in exactly one count",
+        )
+        assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `an unsound foreign projection, or a failed foreign proof, needs attention alone`() {
+        store.foreign = foreignCandidates(1)
+        whenever(proof.proveProjection(store.foreign[0]))
+            .thenReturn(ForeignProjectionProof(ForeignProofOutcome.UNSOUND, driftRows = 1))
+        assertTrue(sweepWith().run().needsAttention)
+
+        whenever(proof.proveProjection(store.foreign[0])).thenReturn(ForeignProjectionProof.FAILED)
+        assertTrue(sweepWith().run().needsAttention)
+
+        whenever(proof.proveProjection(store.foreign[0]))
+            .thenReturn(
+                ForeignProjectionProof(ForeignProofOutcome.SOUND, projectionNotBuilt = true),
+            )
+        assertFalse(sweepWith().run().needsAttention, "a projection not built is not a finding")
+    }
+
+    @Test
+    fun `a foreign account that throws is counted failed and stops none of the others`() {
+        store.foreign = foreignCandidates(3)
+        whenever(proof.proveProjection(store.foreign[0]))
+            .thenReturn(ForeignProjectionProof(ForeignProofOutcome.SOUND))
+        whenever(proof.proveProjection(store.foreign[1])).thenThrow(IllegalStateException("boom"))
+        whenever(proof.proveProjection(store.foreign[2]))
+            .thenReturn(ForeignProjectionProof(ForeignProofOutcome.SOUND))
+
+        val run = sweepWith().run()
+
+        assertEquals(3, run.foreignAccounts)
+        assertEquals(2, run.foreignProjectionSound)
+        assertEquals(1, run.foreignProofsFailed)
+    }
+
+    @Test
+    fun `the foreign window is bounded by its own limit and rotates by day`() {
+        store.foreign = foreignCandidates(5)
+        val properties = AccountingProofSweepProperties(maxForeignAccountsPerRun = 2)
+        whenever(proof.proveProjection(any()))
+            .thenReturn(ForeignProjectionProof(ForeignProofOutcome.SOUND))
+
+        (0L..3L).forEach { sweepWith(properties, day = it).run() }
+
+        assertEquals(listOf(2 to 0, 2 to 2, 2 to 4, 2 to 0), store.foreignWindowsRead)
+        assertTrue(store.windowsRead.all { it.first == 1000 }, "the control window is unchanged")
+    }
+
+    @Test
     fun `a clean sweep needs no attention`() {
         store.accounts = candidates(2)
         store.accounts.forEach {
@@ -217,6 +302,9 @@ class ControlAccountProofSweepTests {
         journals,
     )
 
+    private fun foreignCandidates(count: Int) =
+        List(count) { ForeignSweepCandidate(UUID(2, it.toLong()), UUID(3, it.toLong())) }
+
     private fun candidates(count: Int) =
         List(count) {
             SweepCandidate(
@@ -240,6 +328,19 @@ class ControlAccountProofSweepTests {
         ): List<SweepCandidate> {
             windowsRead += limit to offset
             return accounts.drop(offset).take(limit)
+        }
+
+        var foreign: List<ForeignSweepCandidate> = emptyList()
+        val foreignWindowsRead = mutableListOf<Pair<Int, Int>>()
+
+        override fun countForeignAccounts(): Int = foreign.size
+
+        override fun foreignAccounts(
+            limit: Int,
+            offset: Int,
+        ): List<ForeignSweepCandidate> {
+            foreignWindowsRead += limit to offset
+            return foreign.drop(offset).take(limit)
         }
     }
 

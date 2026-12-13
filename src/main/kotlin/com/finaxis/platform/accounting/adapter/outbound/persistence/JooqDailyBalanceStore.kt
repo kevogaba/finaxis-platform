@@ -8,9 +8,11 @@ import com.finaxis.platform.accounting.application.balances.DailyMovement
 import com.finaxis.platform.accounting.application.balances.LedgerMovementSource
 import com.finaxis.platform.accounting.application.balances.OpeningChainBreak
 import com.finaxis.platform.accounting.application.balances.ProjectionDrift
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
+import org.jooq.BatchBindStep
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.Field
@@ -45,6 +47,51 @@ internal fun earliestPostingDate(bounded: Boolean): Field<LocalDate> =
         JOURNAL_ENTRY.POSTING_DATE
     }
 
+/** The batch's one prepared statement: every column of a projection row, bound per row. */
+private fun insertTemplate(dsl: DSLContext): BatchBindStep =
+    dsl.batch(
+        dsl
+            .insertInto(
+                GL_ACCOUNT_DAILY_BALANCE,
+                GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID,
+                GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID,
+                GL_ACCOUNT_DAILY_BALANCE.BRANCH_ID,
+                GL_ACCOUNT_DAILY_BALANCE.CURRENCY_CODE,
+                GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE,
+                GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL,
+                GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL,
+                GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL,
+                GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE,
+                GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY,
+                GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY,
+                GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY,
+                GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT,
+                GL_ACCOUNT_DAILY_BALANCE.BUILT_AT,
+                GL_ACCOUNT_DAILY_BALANCE.BUILT_FOR_BUSINESS_DATE,
+            ).values(
+                null as UUID?,
+                null as UUID?,
+                null as UUID?,
+                null as String?,
+                null as LocalDate?,
+                null as BigDecimal?,
+                null as BigDecimal?,
+                null as BigDecimal?,
+                null as String?,
+                null as BigDecimal?,
+                null as BigDecimal?,
+                null as BigDecimal?,
+                null as Int?,
+                null as OffsetDateTime?,
+                null as LocalDate?,
+            ),
+    )
+
+private fun branchMatches(
+    field: Field<UUID?>,
+    branchId: UUID?,
+): Condition = branchId?.let { field.eq(it) } ?: field.isNull
+
 /**
  * The projection's persistence, and the `journal_line` aggregates it is rebuilt from.
  *
@@ -58,6 +105,12 @@ internal fun earliestPostingDate(bounded: Boolean): Field<LocalDate> =
  * and `branch_id` — so the grouping never leaves the index. `functional_currency_code` is
  * deliberately not grouped on anywhere except the drift proof: it is in neither the index key nor
  * its `INCLUDE` list, so a `GROUP BY` over it would force a heap fetch for every line in range.
+ *
+ * **`amount` is read only for a foreign-currency account** (ADR 0053 decision 3). It is outside the
+ * index's `INCLUDE` list, so summing it costs a heap fetch per line; a functional-currency account
+ * converts at par, so its own-currency figures are its functional ones and its reads stay
+ * index-only. The drift proof reads every account's `amount`, as it already pays the heap for
+ * `functional_currency_code`.
  */
 @Component
 class JooqDailyBalanceStore(
@@ -133,13 +186,14 @@ class JooqDailyBalanceStore(
     override fun movementsFrom(
         key: BalanceKey,
         fromDate: LocalDate,
-    ): List<DailyMovement> =
-        dsl
+        accountCurrency: String,
+    ): List<DailyMovement> {
+        val foreign = accountCurrency != key.currencyCode
+        return dsl
             .select(
-                JOURNAL_LINE.POSTING_DATE,
-                debitSum(),
-                creditSum(),
-                DSL.count().`as`(LINES),
+                listOf<Field<*>>(JOURNAL_LINE.POSTING_DATE, debitSum(), creditSum()) +
+                    accountCurrencySums(foreign) +
+                    DSL.count().`as`(LINES),
             ).from(JOURNAL_LINE)
             .where(JOURNAL_LINE.ORGANISATION_ID.eq(key.organisationId))
             .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(key.accountId))
@@ -147,16 +201,8 @@ class JooqDailyBalanceStore(
             .and(branchMatches(JOURNAL_LINE.BRANCH_ID, key.branchId))
             .groupBy(JOURNAL_LINE.POSTING_DATE)
             .orderBy(JOURNAL_LINE.POSTING_DATE)
-            .fetch { record ->
-                DailyMovement(
-                    key = key,
-                    postingDate = record[JOURNAL_LINE.POSTING_DATE]!!,
-                    debitFunctional = record.get(DEBIT, BigDecimal::class.java) ?: BigDecimal.ZERO,
-                    creditFunctional =
-                        record.get(CREDIT, BigDecimal::class.java) ?: BigDecimal.ZERO,
-                    lineCount = record.get(LINES, Int::class.java) ?: 0,
-                )
-            }
+            .fetch { record -> movementOf(key, accountCurrency, foreign, record) }
+    }
 
     override fun projectionWatermark(organisationId: UUID): LocalDate? =
         dsl
@@ -237,14 +283,17 @@ class JooqDailyBalanceStore(
         accountId: UUID,
         fromDate: LocalDate,
         functionalCurrency: String,
-    ): List<DailyMovement> =
-        dsl
+        accountCurrency: String,
+    ): List<DailyMovement> {
+        val foreign = accountCurrency != functionalCurrency
+        return dsl
             .select(
-                JOURNAL_LINE.BRANCH_ID,
-                JOURNAL_LINE.POSTING_DATE,
-                debitSum(),
-                creditSum(),
-                DSL.count().`as`(LINES),
+                listOf<Field<*>>(
+                    JOURNAL_LINE.BRANCH_ID,
+                    JOURNAL_LINE.POSTING_DATE,
+                    debitSum(),
+                    creditSum(),
+                ) + accountCurrencySums(foreign) + DSL.count().`as`(LINES),
             ).from(JOURNAL_LINE)
             .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId))
@@ -252,21 +301,54 @@ class JooqDailyBalanceStore(
             .groupBy(JOURNAL_LINE.BRANCH_ID, JOURNAL_LINE.POSTING_DATE)
             .orderBy(JOURNAL_LINE.POSTING_DATE)
             .fetch { record ->
-                DailyMovement(
-                    key =
-                        BalanceKey(
-                            organisationId = organisationId,
-                            accountId = accountId,
-                            branchId = record[JOURNAL_LINE.BRANCH_ID],
-                            currencyCode = functionalCurrency,
-                        ),
-                    postingDate = record[JOURNAL_LINE.POSTING_DATE]!!,
-                    debitFunctional = record.get(DEBIT, BigDecimal::class.java) ?: BigDecimal.ZERO,
-                    creditFunctional =
-                        record.get(CREDIT, BigDecimal::class.java) ?: BigDecimal.ZERO,
-                    lineCount = record.get(LINES, Int::class.java) ?: 0,
+                movementOf(
+                    BalanceKey(
+                        organisationId = organisationId,
+                        accountId = accountId,
+                        branchId = record[JOURNAL_LINE.BRANCH_ID],
+                        currencyCode = functionalCurrency,
+                    ),
+                    accountCurrency,
+                    foreign,
+                    record,
                 )
             }
+    }
+
+    /**
+     * One day's movement from a grouped record, whose own-currency sums are present only when
+     * [foreign]; otherwise they are the functional sums, exact because a functional-currency line
+     * converts at par.
+     */
+    private fun movementOf(
+        key: BalanceKey,
+        accountCurrency: String,
+        foreign: Boolean,
+        record: Record,
+    ): DailyMovement {
+        val debit = record.get(DEBIT, BigDecimal::class.java) ?: BigDecimal.ZERO
+        val credit = record.get(CREDIT, BigDecimal::class.java) ?: BigDecimal.ZERO
+        return DailyMovement(
+            key = key,
+            postingDate = record[JOURNAL_LINE.POSTING_DATE]!!,
+            accountCurrencyCode = accountCurrency,
+            debitFunctional = debit,
+            creditFunctional = credit,
+            debitAccountCurrency =
+                if (foreign) {
+                    record.get(DEBIT_ACCOUNT, BigDecimal::class.java) ?: BigDecimal.ZERO
+                } else {
+                    debit
+                },
+            creditAccountCurrency =
+                if (foreign) {
+                    record.get(CREDIT_ACCOUNT, BigDecimal::class.java) ?: BigDecimal.ZERO
+                } else {
+                    credit
+                },
+            lineCount = record.get(LINES, Int::class.java) ?: 0,
+        )
+    }
 
     override fun earliestBusinessDate(organisationId: UUID): LocalDate? =
         dsl
@@ -278,16 +360,46 @@ class JooqDailyBalanceStore(
     override fun signedBalanceBefore(
         key: BalanceKey,
         before: LocalDate,
-    ): BigDecimal =
-        dsl
-            .select(
-                DSL.coalesce(DSL.sum(JOURNAL_LINE.SIGNED_FUNCTIONAL_AMOUNT), BigDecimal.ZERO),
-            ).from(JOURNAL_LINE)
-            .where(JOURNAL_LINE.ORGANISATION_ID.eq(key.organisationId))
-            .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(key.accountId))
-            .and(JOURNAL_LINE.POSTING_DATE.lt(before))
-            .and(branchMatches(JOURNAL_LINE.BRANCH_ID, key.branchId))
-            .fetchOne(0, BigDecimal::class.java) ?: BigDecimal.ZERO
+        accountCurrency: String,
+    ): SignedBalances {
+        val foreign = accountCurrency != key.currencyCode
+        val functional =
+            DSL.coalesce(
+                DSL.sum(JOURNAL_LINE.SIGNED_FUNCTIONAL_AMOUNT),
+                BigDecimal.ZERO,
+            )
+        // `journal_line` has no generated signed own-currency column, and adding one would rewrite
+        // the ledger's largest table, so the sign is applied here.
+        val own =
+            DSL.coalesce(
+                DSL.sum(
+                    DSL
+                        .case_()
+                        .`when`(JOURNAL_LINE.DIRECTION.eq("DEBIT"), JOURNAL_LINE.AMOUNT)
+                        .otherwise(JOURNAL_LINE.AMOUNT.neg()),
+                ),
+                BigDecimal.ZERO,
+            )
+        val record =
+            dsl
+                .select(if (foreign) listOf(functional, own) else listOf(functional))
+                .from(JOURNAL_LINE)
+                .where(JOURNAL_LINE.ORGANISATION_ID.eq(key.organisationId))
+                .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(key.accountId))
+                .and(JOURNAL_LINE.POSTING_DATE.lt(before))
+                .and(branchMatches(JOURNAL_LINE.BRANCH_ID, key.branchId))
+                .fetchOne()
+        val signedFunctional = record?.get(0, BigDecimal::class.java) ?: BigDecimal.ZERO
+        return SignedBalances(
+            functional = signedFunctional,
+            accountCurrency =
+                if (foreign) {
+                    record?.get(1, BigDecimal::class.java) ?: BigDecimal.ZERO
+                } else {
+                    signedFunctional
+                },
+        )
+    }
 
     override fun deleteFrom(
         key: BalanceKey,
@@ -315,36 +427,8 @@ class JooqDailyBalanceStore(
         // by calling `values(...)` in a loop and discarding what it returns. jOOQ's builder happens
         // to be mutable, so the discarding form works today; a batch says what it means and does
         // not depend on that.
-        dsl
-            .batch(
-                dsl
-                    .insertInto(
-                        GL_ACCOUNT_DAILY_BALANCE,
-                        GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID,
-                        GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID,
-                        GL_ACCOUNT_DAILY_BALANCE.BRANCH_ID,
-                        GL_ACCOUNT_DAILY_BALANCE.CURRENCY_CODE,
-                        GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE,
-                        GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL,
-                        GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL,
-                        GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL,
-                        GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT,
-                        GL_ACCOUNT_DAILY_BALANCE.BUILT_AT,
-                        GL_ACCOUNT_DAILY_BALANCE.BUILT_FOR_BUSINESS_DATE,
-                    ).values(
-                        null as UUID?,
-                        null as UUID?,
-                        null as UUID?,
-                        null as String?,
-                        null as LocalDate?,
-                        null as BigDecimal?,
-                        null as BigDecimal?,
-                        null as BigDecimal?,
-                        null as Int?,
-                        null as OffsetDateTime?,
-                        null as LocalDate?,
-                    ),
-            ).let { template ->
+        insertTemplate(dsl)
+            .let { template ->
                 rows.fold(template) { batch, row ->
                     batch.bind(
                         row.key.organisationId,
@@ -355,6 +439,10 @@ class JooqDailyBalanceStore(
                         row.openingSignedFunctional,
                         row.debitFunctional,
                         row.creditFunctional,
+                        row.accountCurrencyCode,
+                        row.openingSignedAccountCurrency,
+                        row.debitAccountCurrency,
+                        row.creditAccountCurrency,
                         row.lineCount,
                         stamped,
                         builtForBusinessDate,
@@ -385,34 +473,7 @@ class JooqDailyBalanceStore(
         dsl
             // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
-                """
-                WITH chained AS (
-                    SELECT branch_id,
-                           currency_code,
-                           posting_date,
-                           opening_signed_functional,
-                           COALESCE(
-                               pg_catalog.lag(closing_signed_functional) OVER (
-                                   PARTITION BY branch_id, currency_code
-                                   ORDER BY posting_date
-                               ),
-                               -- Scaled like the column it stands in for: a bare 0 comes back at
-                               -- scale 0, and BigDecimal.equals is scale-sensitive, so a caller
-                               -- comparing a genuine zero opening against this would disagree.
-                               0::NUMERIC(23, 6)
-                           ) AS expected_opening
-                    FROM public.gl_account_daily_balance
-                    WHERE organisation_id = ?
-                      AND gl_account_id = ?
-                      AND posting_date <= ?
-                )
-                SELECT branch_id, currency_code, posting_date,
-                       opening_signed_functional, expected_opening
-                FROM chained
-                WHERE posting_date >= ?
-                  AND opening_signed_functional IS DISTINCT FROM expected_opening
-                ORDER BY branch_id, currency_code, posting_date
-                """.trimIndent(),
+                OPENING_CHAIN_SQL,
                 organisationId,
                 accountId,
                 toDate,
@@ -430,6 +491,10 @@ class JooqDailyBalanceStore(
                     recordedOpening =
                         record.get("opening_signed_functional", BigDecimal::class.java)!!,
                     expectedOpening = record.get("expected_opening", BigDecimal::class.java)!!,
+                    recordedOpeningAccountCurrency =
+                        record.get("opening_signed_account_currency", BigDecimal::class.java)!!,
+                    expectedOpeningAccountCurrency =
+                        record.get("expected_opening_account_currency", BigDecimal::class.java)!!,
                 )
             }
 
@@ -453,6 +518,7 @@ class JooqDailyBalanceStore(
             // matching head office without it.
             .on(sides.storedBranchKey.eq(sides.journalBranchKey))
             .and(sides.storedCurrency.eq(sides.journalCurrency))
+            .and(sides.storedAccountCurrency.eq(sides.journalAccountCurrency))
             .and(sides.storedDate.eq(sides.journalDate))
             .where(sides.disagreement)
             .fetch { sides.toDrift(organisationId, accountId, it) }
@@ -461,7 +527,7 @@ class JooqDailyBalanceStore(
     /**
      * The two sides of the proof's join, with their fields resolved once.
      *
-     * A holder rather than a dozen locals inside [drift], because the same twelve fields are needed
+     * A holder rather than two dozen locals inside [drift], because the same fields are needed
      * three times over - in the projection, in the join predicate and in the mapper - and repeating
      * `stored.field(...)` at each site is where a mismatched pair would hide.
      */
@@ -476,6 +542,9 @@ class JooqDailyBalanceStore(
         val storedDebit = stored.field(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL)!!
         val storedCredit = stored.field(GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL)!!
         val storedLines = stored.field(GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT)!!
+        val storedAccountCurrency = stored.field(GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE)!!
+        val storedDebitOwn = stored.field(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY)!!
+        val storedCreditOwn = stored.field(GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY)!!
         val journalBranch = rebuilt.field(JOURNAL_LINE.BRANCH_ID)!!
         val journalBranchKey = rebuilt.field(BRANCH_KEY, UUID::class.java)!!
         val journalCurrency = rebuilt.field(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE)!!
@@ -483,6 +552,9 @@ class JooqDailyBalanceStore(
         val journalDebit = rebuilt.field(DEBIT, BigDecimal::class.java)!!
         val journalCredit = rebuilt.field(CREDIT, BigDecimal::class.java)!!
         val journalLines = rebuilt.field(LINES, Int::class.java)!!
+        val journalAccountCurrency = rebuilt.field(LINE_CURRENCY, String::class.java)!!
+        val journalDebitOwn = rebuilt.field(DEBIT_ACCOUNT, BigDecimal::class.java)!!
+        val journalCreditOwn = rebuilt.field(CREDIT_ACCOUNT, BigDecimal::class.java)!!
 
         /** Every field the proof returns, in the order the mapper reads them. */
         val selected =
@@ -499,14 +571,23 @@ class JooqDailyBalanceStore(
                 journalDebit,
                 journalCredit,
                 journalLines,
+                storedAccountCurrency,
+                storedDebitOwn,
+                storedCreditOwn,
+                journalAccountCurrency,
+                journalDebitOwn,
+                journalCreditOwn,
             )
 
         /**
-         * The three ways the two sides can disagree.
+         * The ways the two sides can disagree.
          *
          * The first two disjuncts are what a plain inner join would lose: a day the journal has and
          * the projection does not is a build that never ran, and a day the projection has and the
-         * journal does not is a phantom that would be added into a balance.
+         * journal does not is a phantom that would be added into a balance. The own-currency sums
+         * are compared beside the functional ones, so a row whose functional figures agree and
+         * whose own-currency figures do not is drift; a line in a currency the row does not name
+         * does not join, so it surfaces as one of the first two.
          */
         val disagreement: Condition =
             storedDate
@@ -515,6 +596,8 @@ class JooqDailyBalanceStore(
                 .or(storedDebit.ne(journalDebit))
                 .or(storedCredit.ne(journalCredit))
                 .or(storedLines.ne(journalLines))
+                .or(storedDebitOwn.ne(journalDebitOwn))
+                .or(storedCreditOwn.ne(journalCreditOwn))
 
         /** One disagreeing row, taking its identity from whichever side produced it. */
         fun toDrift(
@@ -536,16 +619,24 @@ class JooqDailyBalanceStore(
             journalDebit = record[journalDebit],
             journalCredit = record[journalCredit],
             journalLineCount = record[journalLines],
+            projectedAccountCurrencyCode = record[storedAccountCurrency]?.trim(),
+            projectedDebitAccountCurrency = record[storedDebitOwn],
+            projectedCreditAccountCurrency = record[storedCreditOwn],
+            journalAccountCurrencyCode = record[journalAccountCurrency]?.trim(),
+            journalDebitAccountCurrency = record[journalDebitOwn],
+            journalCreditAccountCurrency = record[journalCreditOwn],
         )
     }
 
     /**
      * The journal aggregate the projection is supposed to equal, as a derived table.
      *
-     * This is the one place `functional_currency_code` **is** grouped on. A proof runs per period
+     * This is the one place `functional_currency_code` **is** grouped on, and the one place a
+     * line's own `currency_code` and `amount` are read for every account. A proof runs per period
      * rather than per rollover, so it can afford the heap fetch the grouping costs, and it is where
-     * a tenant that somehow held two functional currencies would surface as a mismatch rather than
-     * as a silently merged sum.
+     * a tenant that somehow held two functional currencies, or an account holding a line in
+     * another currency than its own, would surface as a mismatch rather than as a silently
+     * merged sum.
      */
     private fun rebuiltSide(
         organisationId: UUID,
@@ -557,9 +648,12 @@ class JooqDailyBalanceStore(
             JOURNAL_LINE.BRANCH_ID,
             DSL.coalesce(JOURNAL_LINE.BRANCH_ID, HEAD_OFFICE_KEY).`as`(BRANCH_KEY),
             JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE,
+            JOURNAL_LINE.CURRENCY_CODE.`as`(LINE_CURRENCY),
             JOURNAL_LINE.POSTING_DATE,
             debitSum(),
             creditSum(),
+            debitAccountSum(),
+            creditAccountSum(),
             DSL.count().`as`(LINES),
         ).from(JOURNAL_LINE)
         .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
@@ -568,6 +662,7 @@ class JooqDailyBalanceStore(
         .groupBy(
             JOURNAL_LINE.BRANCH_ID,
             JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE,
+            JOURNAL_LINE.CURRENCY_CODE,
             JOURNAL_LINE.POSTING_DATE,
         ).asTable(DSL.name("journal"))
 
@@ -585,6 +680,9 @@ class JooqDailyBalanceStore(
             GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE,
             GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL,
             GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL,
+            GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE,
+            GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY,
+            GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY,
             GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT,
         ).from(GL_ACCOUNT_DAILY_BALANCE)
         .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(organisationId))
@@ -613,11 +711,6 @@ class JooqDailyBalanceStore(
      * backwards through it. It is bounded by one series' history instead of the account's whole
      * cross-branch history, which is the property the checkpoint depends on.
      */
-    private fun branchMatches(
-        field: Field<UUID?>,
-        branchId: UUID?,
-    ): Condition = branchId?.let { field.eq(it) } ?: field.isNull
-
     private fun latestRow(
         key: BalanceKey,
         dateBound: org.jooq.Condition,
@@ -628,6 +721,10 @@ class JooqDailyBalanceStore(
                 GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL,
                 GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL,
                 GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL,
+                GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE,
+                GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY,
+                GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY,
+                GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY,
                 GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT,
             ).from(GL_ACCOUNT_DAILY_BALANCE)
             .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(key.organisationId))
@@ -645,6 +742,14 @@ class JooqDailyBalanceStore(
                         record[GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL]!!,
                     debitFunctional = record[GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL]!!,
                     creditFunctional = record[GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL]!!,
+                    accountCurrencyCode =
+                        record[GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE]!!.trim(),
+                    openingSignedAccountCurrency =
+                        record[GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY]!!,
+                    debitAccountCurrency =
+                        record[GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY]!!,
+                    creditAccountCurrency =
+                        record[GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY]!!,
                     lineCount = record[GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT]!!,
                 )
             }
@@ -663,7 +768,70 @@ class JooqDailyBalanceStore(
         val HEAD_OFFICE_KEY: UUID = UUID(0L, 0L)
         const val DEBIT = "debit_functional"
         const val CREDIT = "credit_functional"
+        const val DEBIT_ACCOUNT = "debit_account_currency"
+        const val CREDIT_ACCOUNT = "credit_account_currency"
+        const val LINE_CURRENCY = "line_currency_code"
         const val LINES = "line_count"
+
+        /** The own-currency and functional opening chain, one `lag` per currency. */
+        const val OPENING_CHAIN_SQL =
+            """
+            WITH chained AS (
+                SELECT branch_id,
+                       currency_code,
+                       posting_date,
+                       opening_signed_functional,
+                       opening_signed_account_currency,
+                       COALESCE(
+                           pg_catalog.lag(closing_signed_functional) OVER (
+                               PARTITION BY branch_id, currency_code
+                               ORDER BY posting_date
+                           ),
+                           -- Scaled like the column it stands in for: a bare 0 comes back at
+                           -- scale 0, and BigDecimal.equals is scale-sensitive, so a caller
+                           -- comparing a genuine zero opening against this would disagree.
+                           0::NUMERIC(23, 6)
+                       ) AS expected_opening,
+                       COALESCE(
+                           pg_catalog.lag(closing_signed_account_currency) OVER (
+                               PARTITION BY branch_id, currency_code
+                               ORDER BY posting_date
+                           ),
+                           0::NUMERIC(23, 6)
+                       ) AS expected_opening_account_currency
+                FROM public.gl_account_daily_balance
+                WHERE organisation_id = ?
+                  AND gl_account_id = ?
+                  AND posting_date <= ?
+            )
+            SELECT branch_id, currency_code, posting_date,
+                   opening_signed_functional, expected_opening,
+                   opening_signed_account_currency, expected_opening_account_currency
+            FROM chained
+            WHERE posting_date >= ?
+              AND (opening_signed_functional IS DISTINCT FROM expected_opening
+                OR opening_signed_account_currency
+                       IS DISTINCT FROM expected_opening_account_currency)
+            ORDER BY branch_id, currency_code, posting_date
+            """
+
+        /** The own-currency sums, which only a foreign-currency account's build reads. */
+        fun accountCurrencySums(foreign: Boolean): List<Field<*>> =
+            if (foreign) listOf(debitAccountSum(), creditAccountSum()) else emptyList()
+
+        fun debitAccountSum() =
+            DSL
+                .coalesce(
+                    DSL.sum(JOURNAL_LINE.AMOUNT).filterWhere(JOURNAL_LINE.DIRECTION.eq("DEBIT")),
+                    BigDecimal.ZERO,
+                ).`as`(DEBIT_ACCOUNT)
+
+        fun creditAccountSum() =
+            DSL
+                .coalesce(
+                    DSL.sum(JOURNAL_LINE.AMOUNT).filterWhere(JOURNAL_LINE.DIRECTION.eq("CREDIT")),
+                    BigDecimal.ZERO,
+                ).`as`(CREDIT_ACCOUNT)
 
         fun debitSum() =
             DSL

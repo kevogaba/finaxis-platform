@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.schema
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.PERIOD_DAY
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertViolates
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
@@ -105,13 +106,19 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
         // Sparseness is not a convention the build is trusted to honour. A zero row would answer
         // an as-of read for a day the account did not move, which is exactly what the "latest row
         // wins" reasoning assumes cannot happen.
+        // A foreign account, so the own-currency figures can stand apart from the zero functional
+        // ones: on a functional account V51's identity check and own-currency twin fire first.
+        val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
         assertViolates("chk_gl_account_daily_balance_movement") {
             insertRow(
                 tenant.organisationId,
-                tenant.debitAccountId,
+                usd,
                 tenant.branchId,
                 debit = "0.000000",
                 credit = "0.000000",
+                accountCurrency = "USD",
+                ownDebit = "100.000000",
+                ownCredit = "30.000000",
             )
         }
         assertViolates("chk_gl_account_daily_balance_line_count") {
@@ -124,20 +131,25 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
         val tenant = fixture.createTenant("daily-balance-checks")
         val other = fixture.createTenant("daily-balance-checks-other")
 
+        val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
         assertViolates("chk_gl_account_daily_balance_debit") {
             insertRow(
                 tenant.organisationId,
-                tenant.debitAccountId,
+                usd,
                 tenant.branchId,
                 debit = "-1.000000",
+                accountCurrency = "USD",
+                ownDebit = "100.000000",
             )
         }
         assertViolates("chk_gl_account_daily_balance_credit") {
             insertRow(
                 tenant.organisationId,
-                tenant.debitAccountId,
+                usd,
                 tenant.branchId,
                 credit = "-1.000000",
+                accountCurrency = "USD",
+                ownCredit = "30.000000",
             )
         }
         assertViolates("chk_gl_account_daily_balance_currency") {
@@ -148,11 +160,186 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
                 currency = "ke1",
             )
         }
-        assertViolates("fk_gl_account_daily_balance_account") {
+        // V51 replaced V14's fk_gl_account_daily_balance_account: the key says the account is the
+        // tenant's and that the row's own currency is the account's.
+        assertViolates("fk_gl_account_daily_balance_account_currency") {
             insertRow(tenant.organisationId, other.debitAccountId, tenant.branchId)
         }
         assertViolates("fk_gl_account_daily_balance_branch") {
             insertRow(tenant.organisationId, tenant.debitAccountId, other.branchId)
+        }
+    }
+
+    @Test
+    fun `a foreign account's row holds its own-currency figures apart`() {
+        val tenant = fixture.createTenant("daily-balance-own-currency")
+        val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+
+        // 100.00 USD debit and 30.00 USD credit, opening 40.00 USD, at rates that make the
+        // functional figures anything but a copy.
+        insertRow(
+            tenant.organisationId,
+            usd,
+            tenant.branchId,
+            opening = "5180.000000",
+            debit = "12950.000000",
+            credit = "3900.000000",
+            accountCurrency = "USD",
+            ownOpening = "40.000000",
+            ownDebit = "100.000000",
+            ownCredit = "30.000000",
+        )
+
+        val stored =
+            dsl
+                .select(
+                    GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE,
+                    GL_ACCOUNT_DAILY_BALANCE.MOVEMENT_SIGNED_ACCOUNT_CURRENCY,
+                    GL_ACCOUNT_DAILY_BALANCE.CLOSING_SIGNED_ACCOUNT_CURRENCY,
+                    GL_ACCOUNT_DAILY_BALANCE.CLOSING_SIGNED_FUNCTIONAL,
+                ).from(GL_ACCOUNT_DAILY_BALANCE)
+                .where(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(usd))
+                .fetchOne()!!
+        assertEquals("USD", stored[GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE]!!.trim())
+        assertEquals(
+            BigDecimal("70.000000"),
+            stored[GL_ACCOUNT_DAILY_BALANCE.MOVEMENT_SIGNED_ACCOUNT_CURRENCY],
+        )
+        assertEquals(
+            BigDecimal("110.000000"),
+            stored[GL_ACCOUNT_DAILY_BALANCE.CLOSING_SIGNED_ACCOUNT_CURRENCY],
+        )
+        assertEquals(
+            BigDecimal("14230.000000"),
+            stored[GL_ACCOUNT_DAILY_BALANCE.CLOSING_SIGNED_FUNCTIONAL],
+        )
+    }
+
+    @Test
+    fun `a functional account's own-currency figures are generated like its functional ones`() {
+        val tenant = fixture.createTenant("daily-balance-own-currency-functional")
+
+        insertRow(
+            tenant.organisationId,
+            tenant.debitAccountId,
+            tenant.branchId,
+            opening = "40.000000",
+        )
+
+        val stored =
+            dsl
+                .select(
+                    GL_ACCOUNT_DAILY_BALANCE.MOVEMENT_SIGNED_ACCOUNT_CURRENCY,
+                    GL_ACCOUNT_DAILY_BALANCE.CLOSING_SIGNED_ACCOUNT_CURRENCY,
+                ).from(GL_ACCOUNT_DAILY_BALANCE)
+                .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(tenant.organisationId))
+                .fetchOne()!!
+        assertEquals(
+            BigDecimal("70.000000"),
+            stored[GL_ACCOUNT_DAILY_BALANCE.MOVEMENT_SIGNED_ACCOUNT_CURRENCY],
+        )
+        assertEquals(
+            BigDecimal("110.000000"),
+            stored[GL_ACCOUNT_DAILY_BALANCE.CLOSING_SIGNED_ACCOUNT_CURRENCY],
+        )
+    }
+
+    @Test
+    fun `a functional-currency row whose two sets of figures differ is refused, field by field`() {
+        val tenant = fixture.createTenant("daily-balance-identity")
+        val account = tenant.debitAccountId
+
+        // Each of the three stored figures alone, because the CHECK has to compare all three: a
+        // row that disagreed in only one would otherwise be a silent drift between the two sets.
+        assertViolates("chk_gl_account_daily_balance_same_currency_identity") {
+            insertRow(tenant.organisationId, account, tenant.branchId, ownOpening = "1.000000")
+        }
+        assertViolates("chk_gl_account_daily_balance_same_currency_identity") {
+            insertRow(tenant.organisationId, account, tenant.branchId, ownDebit = "99.000000")
+        }
+        assertViolates("chk_gl_account_daily_balance_same_currency_identity") {
+            insertRow(tenant.organisationId, account, tenant.branchId, ownCredit = "29.000000")
+        }
+    }
+
+    @Test
+    fun `an own-currency side total, currency shape and movement are checked by name`() {
+        val tenant = fixture.createTenant("daily-balance-own-currency-checks")
+        val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+
+        assertViolates("chk_gl_account_daily_balance_account_currency_debit") {
+            insertRow(
+                tenant.organisationId,
+                usd,
+                tenant.branchId,
+                accountCurrency = "USD",
+                ownDebit = "-1.000000",
+            )
+        }
+        assertViolates("chk_gl_account_daily_balance_account_currency_credit") {
+            insertRow(
+                tenant.organisationId,
+                usd,
+                tenant.branchId,
+                accountCurrency = "USD",
+                ownCredit = "-1.000000",
+            )
+        }
+        assertViolates("chk_gl_account_daily_balance_account_currency") {
+            insertRow(
+                tenant.organisationId,
+                usd,
+                tenant.branchId,
+                accountCurrency = "us1",
+            )
+        }
+        // Functional figures move, own-currency figures do not: the own-currency side of
+        // sparseness, which the functional CHECK cannot see.
+        assertViolates("chk_gl_account_daily_balance_account_currency_movement") {
+            insertRow(
+                tenant.organisationId,
+                usd,
+                tenant.branchId,
+                accountCurrency = "USD",
+                ownDebit = "0.000000",
+                ownCredit = "0.000000",
+            )
+        }
+    }
+
+    @Test
+    fun `a row whose own currency is not its account's is refused, in either direction`() {
+        val tenant = fixture.createTenant("daily-balance-account-currency-key")
+        val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+
+        // A USD account claimed to be a KES one, and a KES account claimed to be a USD one: the
+        // second is a foreign-currency row (so the identity check does not fire) that only the
+        // key can refuse.
+        assertViolates("fk_gl_account_daily_balance_account_currency") {
+            insertRow(tenant.organisationId, usd, tenant.branchId, accountCurrency = "KES")
+        }
+        assertViolates("fk_gl_account_daily_balance_account_currency") {
+            insertRow(
+                tenant.organisationId,
+                tenant.debitAccountId,
+                tenant.branchId,
+                accountCurrency = "USD",
+                ownOpening = "40.000000",
+            )
+        }
+    }
+
+    @Test
+    fun `an account's currency cannot be updated under its projection rows`() {
+        val tenant = fixture.createTenant("daily-balance-currency-freeze")
+        insertRow(tenant.organisationId, tenant.debitAccountId, tenant.branchId)
+
+        assertViolates("fk_gl_account_daily_balance_account_currency") {
+            dsl
+                .update(GL_ACCOUNT)
+                .set(GL_ACCOUNT.CURRENCY_CODE, "USD")
+                .where(GL_ACCOUNT.ID.eq(tenant.debitAccountId))
+                .execute()
         }
     }
 
@@ -167,6 +354,10 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
         credit: String = "30.000000",
         lineCount: Int = 2,
         currency: String = "KES",
+        accountCurrency: String = "KES",
+        ownOpening: String = opening,
+        ownDebit: String = debit,
+        ownCredit: String = credit,
     ) {
         dsl
             .insertInto(GL_ACCOUNT_DAILY_BALANCE)
@@ -178,6 +369,10 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
             .set(GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL, BigDecimal(opening))
             .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL, BigDecimal(debit))
             .set(GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL, BigDecimal(credit))
+            .set(GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE, accountCurrency)
+            .set(GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY, BigDecimal(ownOpening))
+            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY, BigDecimal(ownDebit))
+            .set(GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY, BigDecimal(ownCredit))
             .set(GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT, lineCount)
             .set(GL_ACCOUNT_DAILY_BALANCE.BUILT_AT, OffsetDateTime.now())
             .set(GL_ACCOUNT_DAILY_BALANCE.BUILT_FOR_BUSINESS_DATE, postingDate)
