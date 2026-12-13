@@ -268,7 +268,7 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 | --- | --- | --- |
 | Email | **Yes** | `FINAXIS_EMAIL_ENABLED` (default `false`) [^email] |
 | API docs (Scalar/OpenAPI) public exposure | **Yes** [^api-docs] | `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` (default `true`) |
-| Sentry | **Yes** | `FINAXIS_SENTRY_ENABLED` (default `true`), `FINAXIS_SENTRY_DSN`, `FINAXIS_DEPLOYMENT_ENVIRONMENT` |
+| Sentry | **Yes** | `FINAXIS_SENTRY_ENABLED` (default `true`), `FINAXIS_SENTRY_DSN`, `FINAXIS_DEPLOYMENT_ENVIRONMENT`; also `FINAXIS_SENTRY_ENABLE_CACHE_TRACING`, `FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO` (sends the principal and client IP, see production-hardening.md), `FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE` (all default `true`) |
 | OTel endpoints/sampling/resource attributes | **Yes** | `OTEL_EXPORTER_OTLP_*_ENDPOINT`, `FINAXIS_TRACING_SAMPLING_PROBABILITY` [^otel-endpoints] |
 | OTel master on/off + per-signal export | **No** — CI build-time only [^otel] | not a Coolify variable |
 | Keycloak admin (user provisioning into Keycloak) | **No** — CI build-time only [^keycloak-admin] | not a Coolify variable |

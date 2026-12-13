@@ -396,6 +396,31 @@ management:
 sentry:
   enabled: false
   dsn: ""
+  # Traces Spring Cache operations (the Redis-backed caches) as spans.
+  enable-cache-tracing: ${FINAXIS_SENTRY_ENABLE_CACHE_TRACING:true}
+  # Fine-grained replacement for the deprecated send-default-pii. Only user-info is on: the
+  # authenticated principal name and the client IP are attached to events. Owner decision, see
+  # docs/security/production-hardening.md ("Sentry user information").
+  # Every other category is pinned off explicitly on purpose: setting ANY data-collection field
+  # puts the SDK in explicit mode (DataCollection.isExplicitlyConfigured), where each unset
+  # category defaults ON (database query data, file paths, GraphQL document and variables, HTTP
+  # bodies, every cookie) instead of following send-default-pii=false. A category the SDK adds
+  # later is caught by SentryConfigurationTests, which compares the resolver with the old state.
+  # URL query parameters and HTTP headers stay unset: their unset value (an empty deny-list) is
+  # the same in both modes.
+  data-collection:
+    user-info: ${FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO:true}
+    database-query-data: false
+    file-paths: false
+    cookies:
+      mode: off
+    http-bodies: []
+    graphql:
+      document: false
+      variables: false
+  # Names the release after git.commit.id from the generated git.properties (none if absent; set
+  # SENTRY_RELEASE or sentry.release to name it otherwise).
+  use-git-commit-id-as-release: ${FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE:true}
 
 finaxis:
   database:
