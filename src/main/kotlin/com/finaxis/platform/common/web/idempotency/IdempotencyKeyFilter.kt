@@ -60,7 +60,7 @@ class IdempotencyKeyFilter(
                 request,
                 response,
                 HttpStatus.BAD_REQUEST,
-                "INVALID_IDEMPOTENCY_KEY",
+                "invalid_idempotency_key",
                 "Idempotency-Key must be a valid UUID.",
             )
             return
@@ -71,7 +71,7 @@ class IdempotencyKeyFilter(
                 request,
                 response,
                 HttpStatus.CONTENT_TOO_LARGE,
-                "REQUEST_BODY_TOO_LARGE",
+                "request_body_too_large",
                 "The request body exceeds the allowed size.",
             )
             return
@@ -134,7 +134,7 @@ class IdempotencyBodyFilter(
                     request,
                     response,
                     HttpStatus.CONTENT_TOO_LARGE,
-                    "REQUEST_BODY_TOO_LARGE",
+                    "request_body_too_large",
                     "The request body exceeds the allowed size.",
                 )
                 return

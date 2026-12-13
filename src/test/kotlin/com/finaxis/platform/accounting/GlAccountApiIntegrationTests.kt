@@ -236,7 +236,7 @@ class GlAccountApiIntegrationTests(
 
         create(tenant, tenant.maker, "1020", key).andExpect {
             status { isConflict() }
-            jsonPath("$.code") { value("IDEMPOTENCY_KEY_REUSED") }
+            jsonPath("$.code") { value("idempotency_key_reused") }
         }
 
         assertEquals(1, rowCount(tenant.organisationId))

@@ -1,6 +1,7 @@
 package com.finaxis.platform.iam.adapter.inbound.security
 
 import com.finaxis.platform.PostgresTestConfiguration
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -40,6 +41,39 @@ class ContentSecurityPolicyWithPublicDocsIntegrationTests {
                 )
             }
         }
+    }
+}
+
+/**
+ * Scalar's default fonts come from fonts.scalar.com, which the docs policy's `font-src 'self'
+ * data:` refuses with a console error per font file; `scalar.with-default-fonts=false` keeps the
+ * page on system fonts. The page's own HTML must also name no foreign origin to load.
+ */
+@Import(PostgresTestConfiguration::class)
+@SpringBootTest(
+    properties = [
+        "finaxis.security.headers.content-security-policy=$CONFIGURED_POLICY",
+        "finaxis.security.api-docs.public-access-enabled=true",
+    ],
+)
+@AutoConfigureMockMvc
+class ScalarPageUnderDocsPolicyIntegrationTests {
+    @Autowired
+    private lateinit var mockMvc: MockMvc
+
+    @Test
+    fun `the scalar page asks for no font and names no origin the docs policy refuses`() {
+        val html =
+            mockMvc
+                .get("/scalar")
+                .andExpect { status { isOk() } }
+                .andReturn()
+                .response.contentAsString
+
+        assertThat(html).contains("\"withDefaultFonts\":false")
+        assertThat(html).doesNotContainPattern("""(?:src|href)=["']https?://""")
+        assertThat(html).contains("\"telemetry\":false")
+        mockMvc.get("/scalar/scalar.js").andExpect { status { isOk() } }
     }
 }
 

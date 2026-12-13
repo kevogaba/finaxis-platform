@@ -14,16 +14,14 @@ open class RateLimitKeyResolver {
     private val pathMatcher = AntPathMatcher()
 
     /**
-     * Resolves the request identity and associated token-bucket policy.
+     * Resolves the request identity and associated token-bucket policy; a request no rule names
+     * is charged to the `unmatched` policy, never left unlimited.
      */
     open fun resolve(
         request: HttpServletRequest,
         properties: RateLimitProperties,
-    ): RateLimitResolution {
-        val path = request.servletPath.ifBlank { request.requestURI }
-        val policyId =
-            resolvePolicyId(request, properties)
-                ?: return NoRateLimitPolicy(request.method, path)
+    ): RateLimitIdentity {
+        val policyId = resolvePolicyId(request, properties) ?: RateLimitPolicyId.UNMATCHED
         val policy = properties.policies.getValue(policyId)
         val authentication = SecurityContextHolder.getContext().authentication
         val authenticatedKey = authentication?.authenticatedRateLimitKey()
@@ -49,9 +47,12 @@ open class RateLimitKeyResolver {
         properties: RateLimitProperties,
     ): RateLimitPolicyId? {
         val path = request.servletPath.ifBlank { request.requestURI }
+        // Spring MVC answers HEAD with the GET handler (which does all of GET's work and drops the
+        // body), so HEAD is charged to the GET rule's bucket, never to `unmatched`.
+        val method = if (request.method.equals(HEAD, ignoreCase = true)) GET else request.method
         return properties.paths.rules
             .firstOrNull { rule ->
-                rule.method.equals(request.method, ignoreCase = true) &&
+                rule.method.equals(method, ignoreCase = true) &&
                     pathMatcher.match(rule.path, path)
             }?.policy
     }
@@ -80,6 +81,8 @@ open class RateLimitKeyResolver {
     }
 
     private companion object {
+        const val HEAD = "HEAD"
+        const val GET = "GET"
         private const val GLOBAL_TENANT = "global"
     }
 }

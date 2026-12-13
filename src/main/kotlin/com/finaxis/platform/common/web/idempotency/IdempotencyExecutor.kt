@@ -93,7 +93,7 @@ class IdempotencyExecutor(
 
             IdempotencyAcquisition.InProgress -> {
                 throw ConflictException(
-                    code = "IDEMPOTENCY_REQUEST_IN_PROGRESS",
+                    code = "idempotency_request_in_progress",
                     safeDetail = "A request with this idempotency key is already in progress.",
                 )
             }

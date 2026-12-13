@@ -169,7 +169,7 @@ class IdempotencyExecutorTests(
                     executor.execute(scope, key, mismatch) { successResponse() }
                 }
 
-            assertEquals("IDEMPOTENCY_KEY_REUSED", failure.code)
+            assertEquals("idempotency_key_reused", failure.code)
         }
     }
 

@@ -134,7 +134,7 @@ class JooqIdempotencyStoreTests(
                 }
             }
 
-        assertEquals("IDEMPOTENCY_KEY_REUSED", failure.code)
+        assertEquals("idempotency_key_reused", failure.code)
     }
 
     @Test
@@ -153,7 +153,7 @@ class JooqIdempotencyStoreTests(
                 }
             }
 
-        assertEquals("IDEMPOTENCY_KEY_REUSED", failure.code)
+        assertEquals("idempotency_key_reused", failure.code)
     }
 
     @Test

@@ -640,3 +640,11 @@ And `AccountingContextLookup.reconcile` fails closed on a **partial** ambient id
 without an organisation, or the reverse), with `accounting.context_mismatch`, instead of letting the
 command's identity stand as it does with no identity at all (a background job, or the request
 metadata the security filter installs while it loads a principal).
+
+## Amendment (2026-12-13): problem codes are lower snake case
+
+The upper-case codes this record names (`IDEMPOTENCY_REQUEST_IN_PROGRESS`, and the siblings
+`IDEMPOTENCY_KEY_REUSED`, `INVALID_IDEMPOTENCY_KEY`) are now `idempotency_request_in_progress`,
+`idempotency_key_reused` and `invalid_idempotency_key`, with `invalid_query_encoding` and
+`request_body_too_large`, so every problem code follows one convention
+(`docs/architecture/api-governance.md`). The behaviour above is unchanged; only the spelling is.

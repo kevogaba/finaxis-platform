@@ -254,7 +254,10 @@ class AuthSelectionReplayHandler(
  */
 @RestController
 @RequestMapping(ApiPaths.AUTH)
-@Tag(name = "Authentication Context")
+@Tag(
+    name = "Authentication Context",
+    description = "Discovery and selection of the active organisation and branch",
+)
 class AuthController(
     private val service: AuthSelectionService,
 ) {

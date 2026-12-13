@@ -72,6 +72,15 @@ class RateLimitPropertiesTests {
     }
 
     @Test
+    fun `the unmatched policy is the same in yaml and in code`() {
+        val yaml = bindApplicationYaml().policies.getValue(RateLimitPolicyId.UNMATCHED)
+        val code = RateLimitProperties().policies.getValue(RateLimitPolicyId.UNMATCHED)
+
+        assertEquals("unmatched", RateLimitPolicyId.UNMATCHED.externalId)
+        assertEquals(code, yaml)
+    }
+
+    @Test
     fun `the export path rule precedes the tenant read catch all in yaml and in code`() {
         val yamlRules = bindApplicationYaml().paths.rules
         listOf(yamlRules, RateLimitPathProperties().rules).forEach { rules ->

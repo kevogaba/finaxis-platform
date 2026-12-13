@@ -77,7 +77,7 @@ class CanonicalRequestHasherTests {
                 hasher.fingerprint(request("broken=%GG", "{}"))
             }
 
-        assertEquals("INVALID_QUERY_ENCODING", failure.code)
+        assertEquals("invalid_query_encoding", failure.code)
     }
 
     @Test

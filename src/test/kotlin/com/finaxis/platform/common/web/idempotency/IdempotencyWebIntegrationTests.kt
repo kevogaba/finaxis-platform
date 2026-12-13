@@ -199,7 +199,7 @@ class IdempotencyWebIntegrationTests {
                 }.andExpect {
                     status { isBadRequest() }
                     content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
-                    jsonPath("$.code") { value("INVALID_IDEMPOTENCY_KEY") }
+                    jsonPath("$.code") { value("invalid_idempotency_key") }
                     jsonPath("$.detail") { value("Idempotency-Key must be a valid UUID.") }
                 }.andReturn()
 
@@ -221,7 +221,7 @@ class IdempotencyWebIntegrationTests {
                     content = organisationBody()
                 }.andExpect {
                     status { isBadRequest() }
-                    jsonPath("$.code") { value("INVALID_IDEMPOTENCY_KEY") }
+                    jsonPath("$.code") { value("invalid_idempotency_key") }
                 }.andReturn()
 
         assertThat(UUID.fromString(result.response.getHeader(IDEMPOTENCY_KEY_HEADER))).isNotNull()
@@ -238,7 +238,7 @@ class IdempotencyWebIntegrationTests {
                     content = """{"padding":"${"x".repeat(600)}"}"""
                 }.andExpect {
                     status { isContentTooLarge() }
-                    jsonPath("$.code") { value("REQUEST_BODY_TOO_LARGE") }
+                    jsonPath("$.code") { value("request_body_too_large") }
                 }.andReturn()
 
         assertThat(
@@ -266,7 +266,7 @@ class IdempotencyWebIntegrationTests {
                 ).andExpect(
                     org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .jsonPath("$.code")
-                        .value("REQUEST_BODY_TOO_LARGE"),
+                        .value("request_body_too_large"),
                 ).andReturn()
 
         assertThat(UUID.fromString(result.response.getHeader(IDEMPOTENCY_KEY_HEADER))).isNotNull()
@@ -310,7 +310,7 @@ class IdempotencyWebIntegrationTests {
             }.andExpect {
                 status { isConflict() }
                 header { string(IDEMPOTENCY_KEY_HEADER, key.toString()) }
-                jsonPath("$.code") { value("IDEMPOTENCY_KEY_REUSED") }
+                jsonPath("$.code") { value("idempotency_key_reused") }
             }
     }
 

@@ -241,21 +241,36 @@ class ApiExceptionHandler(
             exception,
         )
 
-    /** Maps unsupported HTTP methods on existing routes to a public client error. */
+    /**
+     * Maps unsupported HTTP methods on existing routes to a public client error, with the `Allow`
+     * header RFC 9110 section 15.5.6 requires on every 405.
+     */
     @ExceptionHandler(HttpRequestMethodNotSupportedException::class)
     fun methodNotAllowed(
         exception: HttpRequestMethodNotSupportedException,
         request: HttpServletRequest,
-    ): ResponseEntity<ApiProblem> =
-        response(
-            problem(
-                HttpStatus.METHOD_NOT_ALLOWED,
-                "method_not_allowed",
-                "The request method is not supported.",
-                request,
-            ),
-            exception,
-        )
+    ): ResponseEntity<ApiProblem> {
+        val refusal =
+            response(
+                problem(
+                    HttpStatus.METHOD_NOT_ALLOWED,
+                    "method_not_allowed",
+                    "The request method is not supported.",
+                    request,
+                ),
+                exception,
+            )
+        val allowed = exception.supportedHttpMethods.orEmpty()
+        return if (allowed.isEmpty()) {
+            refusal
+        } else {
+            ResponseEntity
+                .status(refusal.statusCode)
+                .headers(refusal.headers)
+                .allow(*allowed.toTypedArray())
+                .body(refusal.body)
+        }
+    }
 
     /**
      * Maps unhandled failures. The server log keeps the exception class and its message-free stack

@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 @RequestMapping(ApiPaths.AUTH)
-@Tag(name = "User Profile")
+@Tag(name = "User Profile", description = "The authenticated caller's own profile")
 class UserProfileController(
     private val service: UserProfileService,
 ) {
