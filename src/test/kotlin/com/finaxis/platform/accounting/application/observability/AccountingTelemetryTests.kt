@@ -283,7 +283,7 @@ class AccountingTelemetryTests {
             },
         )
         disabled.transaction(TransactionOutcome.COMMITTED)
-        disabled.integrityViolation(IntegrityCheck.PROJECTION_DRIFT, UUID.randomUUID())
+        disabled.integrityViolation(IntegrityCheck.TRIAL_BALANCE, UUID.randomUUID())
     }
 
     @Test

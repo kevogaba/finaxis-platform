@@ -50,8 +50,9 @@ here mutates a journal, resolves a break or advances a date.
 ## What it emits
 
 One result per run, returned by `AccountingProofSweep.run()` and logged as one line (`INFO`, or
-`WARN` when something needs a person), as counts a monitoring rule can alert on (#53; no metrics
-infrastructure is added here):
+`WARN` when something needs a person), as counts a monitoring rule can alert on. Since #53 the same
+counts are the `finaxis.accounting.proof_sweep.findings` gauges (ADR 0052, decision 5); the alert
+rules and runbooks are in [accounting-observability.md](accounting-observability.md):
 
 | Count | Alert when |
 | --- | --- |

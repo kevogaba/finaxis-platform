@@ -381,9 +381,9 @@ Nothing used to predict it. Now:
   With a calendar, a stop short of the next day, a `FUTURE` or a `CLOSED` period holds the tenant
   back.
 - **The alert hook for #53.** Each blocked day logs a `WARN` naming the organisation, the date left
-  and the outcome, on every run it persists, and the run's `skipped` map counts it by outcome. No
-  metrics infrastructure is added, as for the proof sweep
-  ([operations](../operations/accounting-proof-sweep.md)).
+  and the outcome, on every run it persists, and the run's `skipped` map counts it by outcome. The
+  run also publishes the `finaxis.lifecycle.business_date.blocked_organisations` gauge (ADR 0052;
+  see [accounting-observability](../operations/accounting-observability.md)).
 - **A person's advance is not refused** (ADR 0038: a person may advance past a readiness finding)
   but logs the same `WARN` when the date it arrives at has no open period.
 

@@ -166,12 +166,6 @@ enum class IntegrityCheck {
 
     /** The trial balance refused a period close. */
     PERIOD_CLOSE_TRIAL_BALANCE,
-
-    /** A persisted journal fails its soundness proof. */
-    PERSISTED_UNSOUND_JOURNAL,
-
-    /** The daily-balance projection disagrees with the journal. */
-    PROJECTION_DRIFT,
 }
 
 /**
