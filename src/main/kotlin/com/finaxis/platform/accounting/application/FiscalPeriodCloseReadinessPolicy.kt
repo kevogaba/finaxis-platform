@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingCloseReadiness
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
 import com.finaxis.platform.accounting.config.AccountingProperties
@@ -59,6 +61,7 @@ class FiscalPeriodCloseReadinessPolicy(
     private val predecessors: FiscalPeriodPredecessorStore,
     private val ledger: LedgerReportingQueries,
     private val properties: AccountingProperties,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * Refuses the close with a named conflict when any guard fails, or returns the evidence it
@@ -160,6 +163,13 @@ class FiscalPeriodCloseReadinessPolicy(
         val debit = movements.fold(BigDecimal.ZERO) { sum, movement -> sum.add(movement.debit) }
         val credit = movements.fold(BigDecimal.ZERO) { sum, movement -> sum.add(movement.credit) }
         if (debit.compareTo(credit) != 0) {
+            // Recorded only here, where the close is actually refused: the readiness report never
+            // reaches this guard, and one close attempt reaches it once (ADR 0052, decision 9).
+            telemetry.integrityViolation(
+                IntegrityCheck.PERIOD_CLOSE_TRIAL_BALANCE,
+                period.key.organisationId,
+                period.key.fiscalPeriodId,
+            )
             throw ConflictException(
                 code = PostingErrorCodes.PERIOD_TRIAL_BALANCE_UNBALANCED,
                 safeDetail =

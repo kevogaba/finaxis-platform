@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -64,6 +66,7 @@ class LedgerReportingService(
     private val pagination: PaginationProperties,
     private val snapshots: SnapshotIsolationGuard,
     private val cursors: LedgerPageCursors,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * A trial balance for the scope, proven balanced before it is returned.
@@ -126,6 +129,7 @@ class LedgerReportingService(
                 }.filterNot { it.isDormant }
                 .sortedBy { it.accountCode }
         return provenBalanced(
+            query.organisationId,
             TrialBalance(
                 organisationId = query.organisationId,
                 branchId = query.branchId,
@@ -406,8 +410,12 @@ class LedgerReportingService(
             asOfDate = fromDate.minusDays(1),
         )
 
-    private fun provenBalanced(balance: TrialBalance): TrialBalance {
+    private fun provenBalanced(
+        organisationId: UUID,
+        balance: TrialBalance,
+    ): TrialBalance {
         if (!balance.balanced) {
+            telemetry.integrityViolation(IntegrityCheck.TRIAL_BALANCE, organisationId)
             throw ConflictException(
                 code = PostingErrorCodes.TRIAL_BALANCE_UNBALANCED,
                 safeDetail =

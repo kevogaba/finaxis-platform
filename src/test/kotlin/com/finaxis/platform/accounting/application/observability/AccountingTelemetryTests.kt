@@ -3,12 +3,15 @@ package com.finaxis.platform.accounting.application.observability
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.MissingPermissionException
 import io.micrometer.common.KeyValue
+import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.Observation
 import io.micrometer.observation.ObservationHandler
@@ -21,10 +24,15 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import org.slf4j.LoggerFactory
+import java.lang.ref.Reference
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.stream.Stream
+import kotlin.reflect.full.primaryConstructor
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -337,6 +345,202 @@ class AccountingTelemetryTests {
         assertEquals(RejectionReason.OTHER, RejectionReason.of("accounting.invented"))
     }
 
+    @Test
+    fun `sweepRun publishes every ProofSweepRun count as a gauge and refreshes last_run`() {
+        val clock = MovableClock(T1)
+        val timed = AccountingTelemetry(registry, observations, clock)
+
+        timed.sweepRun(distinctRun())
+
+        assertEquals(EXPECTED_FINDINGS, findingGauges())
+        assertEquals(T1.epochSecond.toDouble(), lastRunGauge())
+        // Gauges read their holders weakly: keep the instance reachable past the reads.
+        Reference.reachabilityFence(timed)
+    }
+
+    @Test
+    fun `the first sweep registers every gauge already holding its value, never a placeholder`() {
+        val valueAtRegistration = mutableMapOf<String, Double>()
+        registry.config().onMeterAdded { meter ->
+            if (meter is Gauge && meter.id.name.startsWith(SWEEP_PREFIX)) {
+                val key = meter.id.getTag("kind") ?: meter.id.name
+                valueAtRegistration[key] = meter.value()
+            }
+        }
+        val timed = AccountingTelemetry(registry, observations, MovableClock(T1))
+
+        timed.sweepRun(distinctRun())
+
+        assertEquals(
+            EXPECTED_FINDINGS + (LAST_RUN to T1.epochSecond.toDouble()),
+            valueAtRegistration,
+            "each gauge must hold its first value when it is registered",
+        )
+        assertEquals(EXPECTED_FINDINGS, findingGauges())
+        assertEquals(T1.epochSecond.toDouble(), lastRunGauge())
+        Reference.reachabilityFence(timed)
+    }
+
+    @Test
+    fun `a disabled sweep does not refresh last_run`() {
+        val clock = MovableClock(T1)
+        val timed = AccountingTelemetry(registry, observations, clock)
+        timed.sweepRun(distinctRun())
+
+        clock.instant = T2
+        timed.sweepRun(ProofSweepRun.NONE)
+
+        assertEquals(T1.epochSecond.toDouble(), lastRunGauge(), "the timestamp is unchanged")
+        assertEquals(EXPECTED_FINDINGS, findingGauges(), "no finding moved either")
+    }
+
+    @Test
+    fun `a sweep that found nothing is still a sweep and refreshes last_run`() {
+        val clock = MovableClock(T1)
+        val timed = AccountingTelemetry(registry, observations, clock)
+
+        timed.sweepRun(ProofSweepRun(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+
+        assertEquals(T1.epochSecond.toDouble(), lastRunGauge())
+    }
+
+    @Test
+    fun `a second sweepRun updates the same gauge, not a new one`() {
+        val clock = MovableClock(T1)
+        val timed = AccountingTelemetry(registry, observations, clock)
+        timed.sweepRun(distinctRun())
+
+        clock.instant = T2
+        timed.sweepRun(
+            ProofSweepRun(
+                controlAccounts = 99,
+                matched = 98,
+                toleranceMatched = 0,
+                breaks = 0,
+                projectionUnsound = 0,
+                noProvider = 0,
+                notEligible = 1,
+                failed = 0,
+                driftRows = 0,
+                openingChainBreaks = 0,
+                projectionNotBuilt = 0,
+            ),
+        )
+
+        assertEquals(
+            1,
+            registry
+                .find(FINDINGS)
+                .tags("kind", "control_accounts")
+                .gauges()
+                .size,
+            "one meter per kind",
+        )
+        assertEquals(
+            99.0,
+            registry
+                .get(FINDINGS)
+                .tags("kind", "control_accounts")
+                .gauge()
+                .value(),
+        )
+        assertEquals(T2.epochSecond.toDouble(), lastRunGauge())
+    }
+
+    @Test
+    fun `reconciliationRun counts by trigger and status`() {
+        telemetry.reconciliationRun(RunTrigger.MANUAL, ReconciliationOutcome.MATCHED)
+        telemetry.reconciliationRun(RunTrigger.SCHEDULED, ReconciliationOutcome.BREAK)
+        telemetry.reconciliationRun(RunTrigger.SCHEDULED, ReconciliationOutcome.BREAK)
+
+        assertEquals(1.0, reconciliationRuns("manual", "matched"))
+        assertEquals(2.0, reconciliationRuns("scheduled", "break"))
+        assertNull(
+            registry
+                .find(RECONCILIATION_RUNS)
+                .tags("trigger", "manual", "status", "break")
+                .counter(),
+        )
+    }
+
+    @Test
+    fun `every reconciliation status maps to the outcome of the same name`() {
+        ReconciliationStatus.entries.forEach { status ->
+            assertEquals(status.name, ReconciliationOutcome.of(status).name)
+        }
+    }
+
+    @Test
+    fun `every count of ProofSweepRun has exactly one finding kind, by its snake_case name`() {
+        val countFields =
+            ProofSweepRun::class
+                .primaryConstructor!!
+                .parameters
+                .filter { it.type.classifier == Int::class }
+                .map { it.name!!.toSnakeCase() }
+                .toSet()
+
+        assertEquals(
+            countFields,
+            SweepFindingKind.entries.map { it.tag() }.toSet(),
+            "a new count on ProofSweepRun needs a SweepFindingKind constant",
+        )
+    }
+
+    private fun distinctRun() =
+        ProofSweepRun(
+            controlAccounts = 1,
+            matched = 2,
+            toleranceMatched = 3,
+            breaks = 4,
+            projectionUnsound = 5,
+            noProvider = 6,
+            notEligible = 7,
+            failed = 8,
+            driftRows = 9,
+            openingChainBreaks = 10,
+            projectionNotBuilt = 11,
+            journalOrganisations = 12,
+            journalOrganisationsSound = 13,
+            journalOrganisationsUnsound = 14,
+            journalOrganisationsNotEligible = 15,
+            journalProofsFailed = 16,
+            unsoundJournals = 17,
+        )
+
+    private fun findingGauges(): Map<String, Double> =
+        SweepFindingKind.entries.associate { kind ->
+            kind.tag() to
+                registry
+                    .get(FINDINGS)
+                    .tags("kind", kind.tag())
+                    .gauge()
+                    .value()
+        }
+
+    private fun lastRunGauge(): Double = registry.get(LAST_RUN).gauge().value()
+
+    private fun reconciliationRuns(
+        trigger: String,
+        status: String,
+    ): Double =
+        registry
+            .get(RECONCILIATION_RUNS)
+            .tags("trigger", trigger, "status", status)
+            .counter()
+            .count()
+
+    /** A clock whose instant the test moves, so the timestamp gauge can be shown unchanged. */
+    private class MovableClock(
+        var instant: Instant,
+    ) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = this
+
+        override fun instant(): Instant = instant
+    }
+
     private fun receipt(replayed: Boolean) =
         PostingReceipt(
             postingRequestId = UUID.randomUUID(),
@@ -427,6 +631,19 @@ class AccountingTelemetryTests {
         private const val TRANSACTIONS = "finaxis.accounting.posting.transactions"
         private const val VIOLATIONS = "finaxis.accounting.integrity.violations"
         private const val STAGE = "finaxis.accounting.posting.stage"
+        private const val RECONCILIATION_RUNS = "finaxis.accounting.reconciliation.runs"
+        private const val FINDINGS = "finaxis.accounting.proof_sweep.findings"
+        private const val LAST_RUN = "finaxis.accounting.proof_sweep.last_run_epoch_seconds"
+        private const val SWEEP_PREFIX = "finaxis.accounting.proof_sweep."
+        private val T1: Instant = Instant.parse("2026-12-13T08:00:00Z")
+        private val T2: Instant = Instant.parse("2026-12-13T09:00:00Z")
+
+        /** The gauge value each kind must hold after [distinctRun], keyed by its tag. */
+        private val EXPECTED_FINDINGS: Map<String, Double> =
+            (1..17).associate { SweepFindingKind.entries[it - 1].tag() to it.toDouble() }
+
+        private fun String.toSnakeCase(): String =
+            replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase()
 
         @JvmStatic
         fun mappedCodes(): Stream<Arguments> =

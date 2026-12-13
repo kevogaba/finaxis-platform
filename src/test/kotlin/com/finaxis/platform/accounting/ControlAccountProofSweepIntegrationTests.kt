@@ -45,6 +45,7 @@ import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.BeforeEach
@@ -95,6 +96,7 @@ class ControlAccountProofSweepIntegrationTests(
     private val engine: PostingEngine,
     private val postings: PostingTransactionBoundary,
     private val savings: SweepSavingsProvider,
+    private val meters: MeterRegistry,
     private val dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
@@ -160,6 +162,7 @@ class ControlAccountProofSweepIntegrationTests(
         post(tenant, "dep-1", "1000.00")
         rollover.settleDay(tenant.organisationId, tenant.businessDate)
         savings.balance = BigDecimal("-950.00")
+        val breaksBefore = scheduledRuns("break")
 
         val result = scheduledProof.prove(candidate(tenant))
 
@@ -167,6 +170,7 @@ class ControlAccountProofSweepIntegrationTests(
         assertEquals(ScheduledProofOutcome.BREAK, result.outcome)
         val run = onlyRun(tenant)
         assertEquals(ReconciliationStatus.BREAK, run.status)
+        assertEquals(breaksBefore + 1, scheduledRuns("break"), "the system's break is counted")
         assertEquals(0, auditRows(tenant, "reconciliation.tolerance_match").size)
         val resolved =
             withRequestContext {
@@ -399,9 +403,34 @@ class ControlAccountProofSweepIntegrationTests(
         )
         assertEquals(0, run.failed, "no account's proof may have thrown: $run")
         assertEquals(ReconciliationStatus.MATCHED, onlyRun(tenant).status)
+        // The gauges hold the run that was just returned, not the sum of any earlier run.
+        assertEquals(
+            run.controlAccounts.toDouble(),
+            meters
+                .get("finaxis.accounting.proof_sweep.findings")
+                .tags("kind", "control_accounts")
+                .gauge()
+                .value(),
+        )
+        assertEquals(
+            run.journalOrganisations.toDouble(),
+            meters
+                .get("finaxis.accounting.proof_sweep.findings")
+                .tags("kind", "journal_organisations")
+                .gauge()
+                .value(),
+        )
     }
 
     // ---- helpers ------------------------------------------------------------------------------
+
+    /** The scheduled reconciliation runs of [status], as the meter counts them. */
+    private fun scheduledRuns(status: String): Double =
+        meters
+            .find("finaxis.accounting.reconciliation.runs")
+            .tags("trigger", "scheduled", "status", status)
+            .counter()
+            ?.count() ?: 0.0
 
     /** The stand-in for a product module's subsidiary ledger, as in the reconciliation suite. */
     class SweepSavingsProvider(

@@ -28,6 +28,7 @@ import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -72,6 +73,7 @@ class FiscalPeriodLifecycleIntegrationTests(
     private val periods: FiscalPeriodStateStore,
     private val dsl: DSLContext,
     private val clock: Clock,
+    private val meters: MeterRegistry,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
@@ -343,6 +345,33 @@ class FiscalPeriodLifecycleIntegrationTests(
         )
     }
 
+    @Test
+    fun `a close is metered as succeeded, and a refused close as refused`() {
+        // The shared context's registry outlives each test, so the assertions read the change.
+        val key = provisionPeriod("meter", FiscalPeriodStatus.FUTURE)
+        val succeeded = transitionCount("close", "succeeded")
+        val refused = transitionCount("close", "refused")
+
+        withRequestContext { lifecycle.open(command(key, MAKER, reason = "Period begins")) }
+        assertFailsWith<InvalidOperationException> {
+            withRequestContext { lifecycle.close(command(key, MAKER)) }
+        }
+        withRequestContext { lifecycle.close(command(key, MAKER, reason = "Month end")) }
+
+        assertEquals(succeeded + 1.0, transitionCount("close", "succeeded"))
+        assertEquals(refused + 1.0, transitionCount("close", "refused"))
+    }
+
+    private fun transitionCount(
+        transition: String,
+        outcome: String,
+    ): Double =
+        meters
+            .find(PERIOD_TRANSITIONS)
+            .tags("transition", transition, "outcome", outcome)
+            .counter()
+            ?.count() ?: 0.0
+
     private fun provisionPeriod(
         label: String,
         status: FiscalPeriodStatus,
@@ -447,6 +476,8 @@ class FiscalPeriodLifecycleIntegrationTests(
             .filterNotNull()
 
     private companion object {
+        const val PERIOD_TRANSITIONS = "finaxis.accounting.period.transitions"
+
         /**
          * Mid-September 2026 at 09:00 UTC: after the fixture's August period ends, so a close
          * needs no override, and the same local date in every zone a tenant is seeded with.

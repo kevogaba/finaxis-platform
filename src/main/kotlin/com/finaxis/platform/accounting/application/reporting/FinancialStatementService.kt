@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountUsage
@@ -67,6 +69,7 @@ class FinancialStatementService(
     private val tenants: AccountingTenantLookup,
     private val permissions: AccountingPermissionGuard,
     private val snapshots: SnapshotIsolationGuard,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * The statement of financial position at a date, proven balanced before it is returned.
@@ -107,6 +110,7 @@ class FinancialStatementService(
         val expenses = section(StatementSection.EXPENSES, bySection)
         val currentEarnings = income.total.subtract(expenses.total)
         return proven(
+            query.organisationId,
             BalanceSheet(
                 organisationId = query.organisationId,
                 branchId = query.branchId,
@@ -231,8 +235,12 @@ class FinancialStatementService(
             .filter { it.account.accountUsage == AccountUsage.POSTABLE }
             .associateBy { it.account.accountId }
 
-    private fun proven(statement: BalanceSheet): BalanceSheet {
+    private fun proven(
+        organisationId: UUID,
+        statement: BalanceSheet,
+    ): BalanceSheet {
         if (!statement.balanced) {
+            telemetry.integrityViolation(IntegrityCheck.BALANCE_SHEET, organisationId)
             throw ConflictException(
                 code = PostingErrorCodes.BALANCE_SHEET_UNBALANCED,
                 safeDetail =

@@ -9,12 +9,14 @@ import com.finaxis.platform.accounting.application.reporting.FinancialStatementS
 import com.finaxis.platform.accounting.application.reporting.IncomeStatementQuery
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.PostingMeterReads
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MEMBERSHIP_PERMISSION
 import com.finaxis.platform.jooq.tables.references.PERMISSION
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -46,6 +48,7 @@ class FinancialStatementCoverageIntegrationTests(
     private val dsl: DSLContext,
     private val database: IsolatedPostgresDatabase,
     private val statements: FinancialStatementService,
+    private val meters: MeterRegistry,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
 
@@ -85,12 +88,19 @@ class FinancialStatementCoverageIntegrationTests(
     }
 
     @Test
-    fun `a balance sheet refuses to return once a corrupted ledger no longer balances`() {
+    fun `an unbalanced balance sheet records integrity check balance_sheet`() {
         val tenant = fixture.createTenant("statement-corrupted")
         val actor = reader(tenant.organisationId, "corrupted")
         val cash = account(tenant.organisationId, "1100", "ASSET")
         val deposits = account(tenant.organisationId, "2100", "LIABILITY")
         val journalId = post(tenant, DAY, cash, deposits, "100.000000")
+        val violationsBefore = PostingMeterReads.integrityViolations(meters, "balance_sheet")
+        statements.balanceSheet(BalanceSheetQuery(tenant.organisationId, actor, asOfDate = DAY))
+        assertEquals(
+            violationsBefore,
+            PostingMeterReads.integrityViolations(meters, "balance_sheet"),
+            "a balanced balance sheet records no integrity violation",
+        )
 
         // Corrupt one line the way a bug would, bypassing the posting engine entirely, on the
         // owner's connection since the application role may not update the ledger (V42): a number
@@ -116,6 +126,11 @@ class FinancialStatementCoverageIntegrationTests(
                 )
             }
         assertEquals(PostingErrorCodes.BALANCE_SHEET_UNBALANCED, failure.code)
+        assertEquals(
+            violationsBefore + 1,
+            PostingMeterReads.integrityViolations(meters, "balance_sheet"),
+            "an unbalanced balance sheet records integrity check balance_sheet once",
+        )
     }
 
     @Test

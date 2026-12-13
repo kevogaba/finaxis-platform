@@ -12,6 +12,7 @@ import com.finaxis.platform.accounting.application.reporting.LedgerReportingServ
 import com.finaxis.platform.accounting.application.reporting.TrialBalanceQuery
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.PostingMeterReads
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -23,6 +24,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBERSHIP_PERMISSION
 import com.finaxis.platform.jooq.tables.references.PERMISSION
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -52,11 +54,14 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// The fixture helpers are shared by every scenario here; a sibling split would copy them.
+@Suppress("LargeClass")
 class LedgerReportingIntegrationTests(
     private val dsl: DSLContext,
     private val database: IsolatedPostgresDatabase,
     private val reports: LedgerReportingService,
     private val projection: DailyBalanceProjectionService,
+    private val meters: MeterRegistry,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
 
@@ -364,10 +369,24 @@ class LedgerReportingIntegrationTests(
     }
 
     @Test
-    fun `a trial balance refuses to answer once the ledger it reads no longer balances`() {
+    fun `an unbalanced trial balance records integrity check trial_balance`() {
         val tenant = fixture.createTenant("report-unbalanced-detection")
         val actor = reader(tenant.organisationId, "unbalanced")
         val journalId = postJournal(tenant, REPORT_DAY, "50.000000")
+        val violationsBefore = PostingMeterReads.integrityViolations(meters, "trial_balance")
+        reports.trialBalance(
+            TrialBalanceQuery(
+                organisationId = tenant.organisationId,
+                actorId = actor,
+                fromDate = REPORT_DAY,
+                toDate = REPORT_DAY,
+            ),
+        )
+        assertEquals(
+            violationsBefore,
+            PostingMeterReads.integrityViolations(meters, "trial_balance"),
+            "a balanced trial balance records no integrity violation",
+        )
 
         // The posting engine enforces INV-4 and refuses an unbalanced posting outright, so this
         // refusal can never be reached through the normal posting API. Corrupting one line's
@@ -401,6 +420,11 @@ class LedgerReportingIntegrationTests(
                 )
             }
         assertEquals(PostingErrorCodes.TRIAL_BALANCE_UNBALANCED, failure.code)
+        assertEquals(
+            violationsBefore + 1,
+            PostingMeterReads.integrityViolations(meters, "trial_balance"),
+            "an unbalanced trial balance records integrity check trial_balance once",
+        )
     }
 
     @Test

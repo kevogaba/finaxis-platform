@@ -1,18 +1,25 @@
 package com.finaxis.platform.accounting.application.observability
 
+import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.MissingPermissionException
 import io.micrometer.core.instrument.Counter
+import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.Observation
 import io.micrometer.observation.ObservationRegistry
 import org.slf4j.LoggerFactory
+import java.time.Clock
+import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The only place in accounting that writes Micrometer meters and observations (ADR 0052).
@@ -26,14 +33,25 @@ import java.util.UUID
  * Two identifiers reach a log line from [integrityViolation], and only there: the organisation and
  * the optional subject, as key-values. Neither becomes a tag.
  *
- * @property registry where the counters and timers are registered.
+ * Gauges are registered once per instance and read a value this class holds, because Micrometer
+ * keeps a gauge's source only weakly. So one instance serves one registry: a second instance over
+ * the same registry would find the first one's gauges already registered and never update them.
+ * The application has one instance, the module configuration's bean.
+ *
+ * @property registry where the counters, timers and gauges are registered.
  * @property observations where the posting stage observations are started.
+ * @property clock the time source of the sweep's last-run timestamp.
  */
 class AccountingTelemetry(
     private val registry: MeterRegistry,
     private val observations: ObservationRegistry,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     private val logger = LoggerFactory.getLogger(AccountingTelemetry::class.java)
+    private val findings = ConcurrentHashMap<SweepFindingKind, AtomicInteger>()
+
+    /** The held value of the last-run gauge, registered by the first sweep; guarded by `this`. */
+    private var lastSweepEpochSeconds: AtomicLong? = null
 
     /**
      * Runs one posting [block] and records how it ended: an attempt counter by entry type and
@@ -157,6 +175,200 @@ class AccountingTelemetry(
             .log(INTEGRITY_MESSAGE)
     }
 
+    /**
+     * Counts one completed reconciliation run by the [trigger] that started it and the [outcome]
+     * the domain gave it (ADR 0052, decision 14). A refused request ends before a run exists and is
+     * not counted here; a failed provider is whatever outcome the domain recorded.
+     */
+    fun reconciliationRun(
+        trigger: RunTrigger,
+        outcome: ReconciliationOutcome,
+    ) {
+        counter(
+            RECONCILIATION_RUNS,
+            UNIT_RUN,
+            "trigger",
+            trigger.tag(),
+            "status",
+            outcome.tag(),
+        ).increment()
+    }
+
+    /**
+     * Publishes one proof sweep's counts as the findings gauges, each holding this run's value,
+     * and stamps the time of this sweep (ADR 0052, decisions 5 and 14). A gauge is not a counter,
+     * so it carries no exemplar and no finding is counted.
+     *
+     * A gauge is registered with the value this sweep publishes, never with a placeholder, so an
+     * export that runs between registration and the first `set` cannot publish a zero.
+     *
+     * A disabled sweep returns [ProofSweepRun.NONE] itself, and that instance is ignored: nothing
+     * was swept, so neither the findings nor the timestamp may move, or "the job is not running"
+     * could never alert. The test is identity, not equality, because a sweep that ran and found
+     * nothing returns counts equal to the constant's, and it must still refresh the timestamp.
+     */
+    fun sweepRun(run: ProofSweepRun) {
+        if (run === ProofSweepRun.NONE) {
+            return
+        }
+        SweepFindingKind.entries.forEach { kind ->
+            publishFinding(kind, kind.countIn(run))
+        }
+        publishLastSweep(clock.instant().epochSecond)
+    }
+
+    /**
+     * Records one fiscal-period transition that ended with [outcome] after [duration]: a counter by
+     * transition and outcome, and a timer with the same tags (ADR 0052, decision 14).
+     */
+    fun periodTransition(
+        transition: FiscalPeriodTransition,
+        outcome: PeriodTransitionOutcome,
+        duration: Duration,
+    ) {
+        val tags = arrayOf("transition", transition.tag(), "outcome", outcome.tag())
+        counter(TRANSITIONS, UNIT_TRANSITION, *tags).increment()
+        Timer
+            .builder(TRANSITION_DURATION)
+            .tags(*tags)
+            .register(registry)
+            .record(duration)
+    }
+
+    /**
+     * Runs one fiscal-period transition [block] and records how it ended through
+     * [periodTransition]: [PeriodTransitionOutcome.SUCCEEDED] when it returns, `REFUSED` when an
+     * accounting refusal ([ApplicationException]) is thrown, and `ERROR` for any other failure. The
+     * failure is rethrown as the same instance, and nothing is read from its message.
+     *
+     * The block runs inside the caller's transaction, so this meter wraps the body and not the
+     * commit: a commit-time failure after the body returns is recorded as succeeded. Detecting
+     * such a failure is the integrity proofs' job, not this meter's.
+     *
+     * A block must not `return` from the enclosing function: it is a plain lambda, so its last
+     * expression is the value. The duration is measured on the monotonic clock and recorded in the
+     * `finally`, after the block's own work and before the caller sees the result.
+     */
+    fun <T> timedPeriodTransition(
+        transition: FiscalPeriodTransition,
+        block: () -> T,
+    ): T =
+        measured(
+            block = block,
+            succeeded = PeriodTransitionOutcome.SUCCEEDED,
+            refused = PeriodTransitionOutcome.REFUSED,
+            failed = PeriodTransitionOutcome.ERROR,
+        ) { outcome, duration -> periodTransition(transition, outcome, duration) }
+
+    /**
+     * Records one projection build of [kind] that ended with [outcome] after [duration]: a timer
+     * and a counter by kind and outcome (ADR 0027 names build duration as a #53 signal; ADR 0052,
+     * decision 14).
+     */
+    fun projectionBuild(
+        kind: ProjectionBuildKind,
+        outcome: ProjectionBuildOutcome,
+        duration: Duration,
+    ) {
+        val tags = arrayOf("kind", kind.tag(), "outcome", outcome.tag())
+        counter(BUILDS, UNIT_BUILD, *tags).increment()
+        Timer
+            .builder(BUILD_DURATION)
+            .tags(*tags)
+            .register(registry)
+            .record(duration)
+    }
+
+    /**
+     * Runs one projection build [block] of [kind] and records it through [projectionBuild]:
+     * [ProjectionBuildOutcome.SUCCEEDED] when it returns. For [ProjectionBuildKind.REBUILD] an
+     * accounting refusal ([ApplicationException]) is [ProjectionBuildOutcome.REFUSED], because an
+     * operator who asked for it is the caller to blame. For [ProjectionBuildKind.SETTLE_DAY] there
+     * is no caller to blame (a background job drives it), so any exception, refusal included, is
+     * [ProjectionBuildOutcome.FAILED]. Every exception is rethrown as the same instance. A build
+     * with nothing to do returns normally and so counts as succeeded.
+     */
+    fun <T> timedProjectionBuild(
+        kind: ProjectionBuildKind,
+        block: () -> T,
+    ): T =
+        measured(
+            block = block,
+            succeeded = ProjectionBuildOutcome.SUCCEEDED,
+            refused =
+                if (kind == ProjectionBuildKind.REBUILD) {
+                    ProjectionBuildOutcome.REFUSED
+                } else {
+                    ProjectionBuildOutcome.FAILED
+                },
+            failed = ProjectionBuildOutcome.FAILED,
+        ) { outcome, duration -> projectionBuild(kind, outcome, duration) }
+
+    /**
+     * The one timing and classification every timed transition and build shares. [refused] names
+     * the outcome of an [ApplicationException]; [failed] names the outcome of anything else that
+     * escapes [block]. The outcome is recorded in `finally`, so an exception that escapes still
+     * records, and the original instance is rethrown.
+     */
+    private fun <O : Any, T> measured(
+        block: () -> T,
+        succeeded: O,
+        refused: O,
+        failed: O,
+        record: (O, Duration) -> Unit,
+    ): T {
+        val started = System.nanoTime()
+        var outcome: O? = null
+        try {
+            return block().also { outcome = succeeded }
+        } catch (refusal: ApplicationException) {
+            outcome = refused
+            throw refusal
+        } finally {
+            record(outcome ?: failed, Duration.ofNanos(System.nanoTime() - started))
+        }
+    }
+
+    /**
+     * Publishes [value] as the findings gauge for [kind]. The gauge is registered on the first use
+     * already holding [value]; a later use sets it.
+     */
+    private fun publishFinding(
+        kind: SweepFindingKind,
+        value: Int,
+    ) {
+        findings
+            .computeIfAbsent(kind) { key ->
+                AtomicInteger(value).also { holder ->
+                    Gauge
+                        .builder(FINDINGS, holder) { it.get().toDouble() }
+                        .baseUnit(UNIT_FINDING)
+                        .tags("kind", key.tag())
+                        .register(registry)
+                }
+            }.set(value)
+    }
+
+    /**
+     * Publishes [epochSeconds] as the last-run gauge. The gauge is registered by the first sweep
+     * already holding its value, so it never exports the zero a placeholder would hold.
+     */
+    @Synchronized
+    private fun publishLastSweep(epochSeconds: Long) {
+        val existing = lastSweepEpochSeconds
+        if (existing != null) {
+            existing.set(epochSeconds)
+            return
+        }
+        lastSweepEpochSeconds =
+            AtomicLong(epochSeconds).also { holder ->
+                Gauge
+                    .builder(LAST_SWEEP, holder) { it.get().toDouble() }
+                    .baseUnit(UNIT_SECOND)
+                    .register(registry)
+            }
+    }
+
     /** A counter for [name] and [unit] with the key-value pairs in [tags], registered on use. */
     private fun counter(
         name: String,
@@ -182,6 +394,18 @@ class AccountingTelemetry(
         private const val UNIT_TRANSACTION = "{transaction}"
         private const val UNIT_VIOLATION = "{violation}"
         private const val INTEGRITY_MESSAGE = "accounting integrity violation"
+        private const val TRANSITIONS = "finaxis.accounting.period.transitions"
+        private const val TRANSITION_DURATION = "finaxis.accounting.period.transition.duration"
+        private const val BUILDS = "finaxis.accounting.projection.builds"
+        private const val BUILD_DURATION = "finaxis.accounting.projection.build.duration"
+        private const val UNIT_TRANSITION = "{transition}"
+        private const val UNIT_BUILD = "{build}"
+        private const val RECONCILIATION_RUNS = "finaxis.accounting.reconciliation.runs"
+        private const val FINDINGS = "finaxis.accounting.proof_sweep.findings"
+        private const val LAST_SWEEP = "finaxis.accounting.proof_sweep.last_run_epoch_seconds"
+        private const val UNIT_RUN = "{run}"
+        private const val UNIT_FINDING = "{finding}"
+        private const val UNIT_SECOND = "s"
 
         /**
          * A telemetry instance that records into a throwaway registry and no observation

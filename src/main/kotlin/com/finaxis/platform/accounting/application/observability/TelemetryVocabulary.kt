@@ -1,6 +1,8 @@
 package com.finaxis.platform.accounting.application.observability
 
+import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
 
 /**
  * The shared tag value of a closed enum: its constant name in lower case (`PERIOD_CLOSED` becomes
@@ -170,4 +172,184 @@ enum class IntegrityCheck {
 
     /** The daily-balance projection disagrees with the journal. */
     PROJECTION_DRIFT,
+}
+
+/**
+ * What started a reconciliation run, as the `trigger` tag of the run counter (ADR 0052,
+ * decision 14). A person's run through the API is [MANUAL]; the platform's sweep is [SCHEDULED].
+ */
+enum class RunTrigger {
+    /** A person with `reconciliation.run` asked for the proof. */
+    MANUAL,
+
+    /** The platform's scheduled proof sweep ran it, attributed to the system actor. */
+    SCHEDULED,
+}
+
+/**
+ * The outcome of one reconciliation run, as the `status` tag of the run counter. It mirrors
+ * [ReconciliationStatus] constant for constant, and [of] is an exhaustive `when` without an
+ * `else`, so a status added to the domain does not compile until it has an outcome here.
+ */
+enum class ReconciliationOutcome {
+    /** The two sides agreed within the run's tolerance. */
+    MATCHED,
+
+    /** The two sides disagreed, and the difference stands. */
+    BREAK,
+
+    /** A break a person other than the runner has signed off. */
+    RESOLVED,
+    ;
+
+    /** Maps a domain [status] to its outcome; the mapping is total by construction. */
+    companion object {
+        /** The outcome that mirrors [status]. */
+        fun of(status: ReconciliationStatus): ReconciliationOutcome =
+            when (status) {
+                ReconciliationStatus.MATCHED -> MATCHED
+                ReconciliationStatus.BREAK -> BREAK
+                ReconciliationStatus.RESOLVED -> RESOLVED
+            }
+    }
+}
+
+/**
+ * One count of a proof sweep, as the `kind` tag of the findings gauge (ADR 0052, decisions 5 and
+ * 14). One
+ * constant per count of [ProofSweepRun], whose tag value is the constant's name in lower case
+ * (`JOURNAL_ORGANISATIONS_UNSOUND` becomes `journal_organisations_unsound`). A reflective test
+ * fails when [ProofSweepRun] gains a count that has no constant here.
+ */
+enum class SweepFindingKind(
+    /** The count of a run that this kind names. */
+    private val select: (ProofSweepRun) -> Int,
+) {
+    /** Control accounts the sweep considered. */
+    CONTROL_ACCOUNTS(ProofSweepRun::controlAccounts),
+
+    /** Control accounts reconciled and equal. */
+    MATCHED(ProofSweepRun::matched),
+
+    /** Control accounts matched only because the configured tolerance covered the difference. */
+    TOLERANCE_MATCHED(ProofSweepRun::toleranceMatched),
+
+    /** Control accounts reconciled and unequal: a new break. */
+    BREAKS(ProofSweepRun::breaks),
+
+    /** Control accounts whose projection failed a proof, so no reconciliation was recorded. */
+    PROJECTION_UNSOUND(ProofSweepRun::projectionUnsound),
+
+    /** Control accounts whose sub-ledger class has no provider yet. */
+    NO_PROVIDER(ProofSweepRun::noProvider),
+
+    /** Control accounts whose tenant is not eligible (inactive, or no business date). */
+    NOT_ELIGIBLE(ProofSweepRun::notEligible),
+
+    /** Control accounts whose proof threw. */
+    FAILED(ProofSweepRun::failed),
+
+    /** Projection rows that disagreed with the journal. */
+    DRIFT_ROWS(ProofSweepRun::driftRows),
+
+    /** Projection rows that did not continue their series. */
+    OPENING_CHAIN_BREAKS(ProofSweepRun::openingChainBreaks),
+
+    /** Control accounts whose tenant has never built its projection. */
+    PROJECTION_NOT_BUILT(ProofSweepRun::projectionNotBuilt),
+
+    /** Tenants whose journals the sweep proved. */
+    JOURNAL_ORGANISATIONS(ProofSweepRun::journalOrganisations),
+
+    /** Tenants whose journals in the window all agree with their lines. */
+    JOURNAL_ORGANISATIONS_SOUND(ProofSweepRun::journalOrganisationsSound),
+
+    /** Tenants with at least one journal that disagrees with its lines. */
+    JOURNAL_ORGANISATIONS_UNSOUND(ProofSweepRun::journalOrganisationsUnsound),
+
+    /** Tenants with no business date, so no window to prove. */
+    JOURNAL_ORGANISATIONS_NOT_ELIGIBLE(ProofSweepRun::journalOrganisationsNotEligible),
+
+    /** Tenants whose journal proof threw. */
+    JOURNAL_PROOFS_FAILED(ProofSweepRun::journalProofsFailed),
+
+    /** Journals whose lines disagree with their header. */
+    UNSOUND_JOURNALS(ProofSweepRun::unsoundJournals),
+    ;
+
+    /** The count of [run] that this kind names. */
+    fun countIn(run: ProofSweepRun): Int = select(run)
+}
+
+/**
+ * The fiscal-period transitions whose duration and outcome are metered, as the `transition` tag
+ * (ADR 0052, decision 14). This enum is the telemetry's own, distinct from the domain's
+ * `FiscalPeriodTransition`, which has no approval: an approved close request runs the domain's
+ * `CLOSE` but is metered as [APPROVE_CLOSE], and [CLOSE] is the direct close only.
+ */
+enum class FiscalPeriodTransition {
+    /** A provisioned period opened for posting. */
+    OPEN,
+
+    /** A period closed directly, without a close request. */
+    CLOSE,
+
+    /** A pending close request approved, which closes its period. */
+    APPROVE_CLOSE,
+
+    /** A closed period reopened. */
+    REOPEN,
+
+    /** A closed period locked permanently. */
+    LOCK,
+}
+
+/**
+ * How one fiscal-period transition ended, as the `outcome` tag of the transition meters. A
+ * transition refused by an accounting control (a permission, a reason, a readiness check, a state
+ * the graph does not allow) is [REFUSED]; any other failure is [ERROR] (ADR 0052, decision 14).
+ */
+enum class PeriodTransitionOutcome {
+    /** The transition committed its state change. */
+    SUCCEEDED,
+
+    /** The transition was refused by an accounting control. */
+    REFUSED,
+
+    /** The transition failed with something that is not an accounting refusal. */
+    ERROR,
+}
+
+/**
+ * What a daily-balance projection build did, as the `kind` tag of the build meters: [SETTLE_DAY]
+ * is the business-date rollover's build of one day, [REBUILD] the operator's repair of one account
+ * (ADR 0052, decision 14).
+ */
+enum class ProjectionBuildKind {
+    /** The business-date rollover settled the projection for one business date. */
+    SETTLE_DAY,
+
+    /** An operator rebuilt the projection of one account from a date forward. */
+    REBUILD,
+}
+
+/**
+ * How one projection build ended, as the `outcome` tag of the build meters (ADR 0052, decision 14).
+ * A build either committed its rows or rolled them back.
+ *
+ * [REFUSED] is produced only by [ProjectionBuildKind.REBUILD]: an operator's request refused by an
+ * accounting control (such as a blank rebuild reason) before any row was touched, and it is not a
+ * build failure. [ProjectionBuildKind.SETTLE_DAY] has no caller to blame, since a background job
+ * drives it, so any exception it throws, including an accounting refusal such as a missing
+ * functional currency, is [FAILED]. A `settle_day` build never records `refused`.
+ */
+enum class ProjectionBuildOutcome {
+    /** The build committed, including a build with nothing to do. */
+    SUCCEEDED,
+
+    /** An operator's rebuild was refused by an accounting control before any row was touched. */
+    REFUSED,
+
+    /** The build failed and rolled back, including any exception a rollover settle throws. */
+    FAILED,
 }
