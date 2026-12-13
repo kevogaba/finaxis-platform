@@ -278,7 +278,7 @@ values are illustrative, to be set by the observability track.
 | W6 | Period-close error | warning | `period.transitions`, `error`, increase > 0 | 15m |
 | W7 | Proof sweep stale | warning | last-run age > 26h, or no sample in 26h | 0m |
 | W8 | Business-date advance blocked | warning | `blocked_organisations` > 0, latest replica | 48h |
-| W9 | Control-account proofs failed | warning | sweep `failed` > 0, latest replica | 26h |
+| W9 | Sweep proofs failed | warning | `failed` or `foreign_proofs_failed`, latest replica | 26h |
 | W10 | Journal proofs failed | warning | sweep `journal_proofs_failed` > 0, latest replica | 26h |
 
 The exemplar column is in the catalogue: A1, W2 to W6 read counters or timers and can carry an
@@ -515,27 +515,31 @@ within the span after the last positive reading, not at once.
   the newest run. The label that names a replica is backend-dependent (`instance` is the mapping we
   expect from an OTLP-to-Prometheus exporter for `service.instance.id`); re-check it in the backend.
 
-### W9. Control-account proofs failed (warning)
+### W9. Sweep proofs failed (warning)
 
 ```
-(finaxis_accounting_proof_sweep_findings{kind="failed"}
+(sum by (instance) (
+    finaxis_accounting_proof_sweep_findings{kind=~"failed|foreign_proofs_failed"})
   and on (instance) topk(1, finaxis_accounting_proof_sweep_last_run_epoch_seconds)) > 0
 ```
 
 `for: 26h`: the condition must hold through two consecutive daily sweeps, so one transient failure,
 which the next sweep retries, does not fire.
 
-- **What it means.** The sweep ran, but one or more control-account proofs threw and recorded no
-  result for their accounts. A sweep that completes and refreshes its last-run gauge can still fail
-  every proof, so W7 does not see it.
-- **First query.** The `failed` count from the latest sweep, and the sweep's summary line for the
-  same day. Then the job's failure records, which carry class names only.
-- **Structured fields to search.** The sweep's summary line (`failed`); the job record's exception
-  class. The count holds no account id.
+- **What it means.** The sweep ran, but one or more of its account proofs threw and recorded no
+  result: a control account's reconciliation (`failed`) or a foreign-currency account's projection
+  proof (`foreign_proofs_failed`, #443). A sweep that completes and refreshes its last-run gauge can
+  still fail every proof, so W7 does not see it.
+- **First query.** The `failed` and `foreign_proofs_failed` counts from the latest sweep, to tell
+  which proof failed, and the sweep's summary line for the same day. Then the job's failure
+  records, which carry class names only.
+- **Structured fields to search.** The sweep's summary line (`failed`, `foreignProofsFailed`); the
+  job record's exception class. The counts hold no account id.
 - **Who acts.** The platform engineer, for the failing proof. The accounting owner, if a
-  reconciliation cannot be proven for a control account.
-- **Never.** Read a failed proof as a clean reconciliation. Never mark the account as matched to
-  clear the count.
+  reconciliation cannot be proven for a control account, or a foreign account's own-currency
+  balances cannot be proven against the journal.
+- **Never.** Read a failed proof as a clean reconciliation or a sound projection. Never mark the
+  account as matched, or rebuild the projection, only to clear the count.
 
 ### W10. Journal proofs failed (warning)
 
@@ -563,6 +567,8 @@ which the next sweep retries, does not fire.
 - **Per-finding severities.** `projection_unsound`, `drift_rows`, `opening_chain_breaks` and
   `projection_not_built` are read in [accounting-proof-sweep.md](accounting-proof-sweep.md) but
   carry no severity here. `projection_unsound` is deliberately left without one. The owner decides.
-  `failed` and `journal_proofs_failed` are W9 and W10.
+  `failed` and `foreign_proofs_failed` are W9, `journal_proofs_failed` is W10. The other foreign
+  findings (`foreign_projection_unsound`, `foreign_drift_rows`, `foreign_opening_chain_breaks`,
+  `foreign_projection_not_built`) follow their functional counterparts: no severity yet.
 - **Follow-ups:** suspense and clearing (#449), numbering and posting-rule window proofs (#450),
   projection freshness (#451).
