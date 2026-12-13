@@ -44,10 +44,16 @@ class TrialBalanceCsvTests {
                 debitMovement = BigDecimal("1E+3"),
                 creditMovement = BigDecimal("0"),
                 closingSigned = BigDecimal("-1.50"),
+                accountCurrencyCode = "KES",
+                accountCurrencyOpeningSigned = BigDecimal("-0.0000001E+3"),
+                accountCurrencyDebitMovement = BigDecimal("1E+3"),
+                accountCurrencyCreditMovement = BigDecimal("0"),
+                accountCurrencyClosingSigned = BigDecimal("-1.50"),
             )
         val file =
             TrialBalanceCsv.render(
                 TrialBalance(
+                    functionalCurrencyCode = "KES",
                     organisationId = uuidV7(),
                     branchId = null,
                     fiscalPeriodId = null,
@@ -66,5 +72,56 @@ class TrialBalanceCsvTests {
         assertEquals("-1.50", record[7])
         assertEquals("0", record[8])
         assertEquals("1.50", record[9])
+    }
+
+    @Test
+    fun `the own-currency columns are appended after closing_credit, a foreign line fills them`() {
+        val line =
+            TrialBalanceLine(
+                accountId = uuidV7(),
+                accountCode = "1020",
+                accountName = "USD nostro",
+                accountClass = AccountClass.ASSET,
+                openingSigned = BigDecimal("0"),
+                debitMovement = BigDecimal("12950.000000"),
+                creditMovement = BigDecimal("0"),
+                closingSigned = BigDecimal("12950.000000"),
+                accountCurrencyCode = "USD",
+                accountCurrencyOpeningSigned = BigDecimal("0"),
+                accountCurrencyDebitMovement = BigDecimal("100.000000"),
+                accountCurrencyCreditMovement = BigDecimal("0"),
+                accountCurrencyClosingSigned = BigDecimal("100.000000"),
+            )
+        val file =
+            TrialBalanceCsv.render(
+                TrialBalance(
+                    functionalCurrencyCode = "KES",
+                    organisationId = uuidV7(),
+                    branchId = null,
+                    fiscalPeriodId = null,
+                    fromDate = LocalDate.of(2027, 1, 1),
+                    toDate = LocalDate.of(2027, 1, 31),
+                    lines = listOf(line),
+                    totalDebit = BigDecimal("12950.000000"),
+                    totalCredit = BigDecimal("12950.000000"),
+                ),
+            )
+
+        val rows = file.split("\r\n")
+        val header = rows[0].split(",")
+        assertEquals(
+            listOf(
+                "closing_credit",
+                "account_currency_code",
+                "account_currency_opening_signed",
+                "account_currency_debit_movement",
+                "account_currency_credit_movement",
+                "account_currency_closing_signed",
+            ),
+            header.drop(9),
+        )
+        assertEquals(15, header.size)
+        val record = rows[1].split(",")
+        assertEquals(listOf("USD", "0", "100.000000", "0", "100.000000"), record.drop(10))
     }
 }

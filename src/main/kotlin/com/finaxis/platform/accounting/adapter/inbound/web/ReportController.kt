@@ -69,7 +69,10 @@ class ReportController(
             "Every account with a balance over either one `fiscal_period_id` or `from` and `to` " +
                 "(dd-MM-yyyy, at most 366 days), never both. Proven balanced or refused. Needs " +
                 "`accounting_report.view`: tenant-wide without `branch_id`, at that branch with " +
-                "one. Amounts are plain decimal strings in the functional currency.",
+                "one. Amounts are plain decimal strings in the functional currency, named by " +
+                "`functional_currency_code`, and each line also carries the account's own " +
+                "currency (`account_currency_code`) with its opening, movements and closing in " +
+                "it (`account_currency_*`); the totals are functional only.",
     )
     @ApiResponses(
         ApiResponse(

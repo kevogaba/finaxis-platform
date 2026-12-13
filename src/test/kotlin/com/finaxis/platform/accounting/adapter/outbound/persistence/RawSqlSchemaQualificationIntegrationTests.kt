@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.PERIOD_DAY
 import com.finaxis.platform.architecture.KotlinSourceText
@@ -117,8 +118,10 @@ class RawSqlSchemaQualificationIntegrationTests(
         }.also { (closings) ->
             assertEquals(
                 mapOf(
-                    tenant.debitAccountId to BigDecimal("70.000000"),
-                    tenant.creditAccountId to BigDecimal("70.000000"),
+                    tenant.debitAccountId to
+                        SignedBalances(BigDecimal("70.000000"), BigDecimal("70.000000")),
+                    tenant.creditAccountId to
+                        SignedBalances(BigDecimal("70.000000"), BigDecimal("70.000000")),
                 ),
                 closings,
             )

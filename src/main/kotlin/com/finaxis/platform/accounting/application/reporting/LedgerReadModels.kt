@@ -13,7 +13,15 @@ import java.util.UUID
  * [closingSigned] is the ledger's own convention — debits positive, credits negative (`INV-3`)
  * — and is what arithmetic is done in. [closingDebit] and [closingCredit] are that same number
  * split for a report column, at most one of them non-zero.
+ *
+ * Those are functional. The `accountCurrency` figures are the same four in the account's own
+ * currency ([accountCurrencyCode]), always present and equal to the functional ones for a
+ * functional-currency account (ADR 0053 decision 8). Totals are functional only.
+ *
+ * `LongParameterList` is suppressed because a line is one report row whose figures are carried in
+ * both currencies; a wrapper would only rename the columns the response and the CSV list flat.
  */
+@Suppress("LongParameterList")
 data class TrialBalanceLine(
     val accountId: UUID,
     val accountCode: String,
@@ -23,6 +31,11 @@ data class TrialBalanceLine(
     val debitMovement: BigDecimal,
     val creditMovement: BigDecimal,
     val closingSigned: BigDecimal,
+    val accountCurrencyCode: String,
+    val accountCurrencyOpeningSigned: BigDecimal,
+    val accountCurrencyDebitMovement: BigDecimal,
+    val accountCurrencyCreditMovement: BigDecimal,
+    val accountCurrencyClosingSigned: BigDecimal,
 ) {
     /**
      * The closing balance in the debit column, or zero when it closes on the credit side.
@@ -37,16 +50,24 @@ data class TrialBalanceLine(
         get() = if (closingSigned.signum() < 0) closingSigned.negate() else BigDecimal.ZERO
 
     /**
-     * True when the account brought nothing in, moved nothing and carries nothing out.
+     * True when the account brought nothing in **in either currency**, moved nothing and carries
+     * nothing out.
      *
      * Such a line contributes to neither total, so printing it is noise — and it does occur: an
      * account whose postings net to zero over its whole life holds projected rows that sum to a
      * zero opening. Dropping it cannot unbalance the report, because a line that adds zero to both
      * columns is the only kind that can safely be dropped.
+     *
+     * Both openings are asked because a foreign account can hold its own currency at a zero
+     * functional balance (bought at one rate, partly sold at another, ADR 0053 decision 8); that
+     * line adds zero to the functional totals and is still a fact the report must show. A line
+     * that moved did so in both currencies, every line having a positive amount and functional
+     * amount, so movement is asked once.
      */
     val isDormant: Boolean
         get() =
             openingSigned.signum() == 0 &&
+                accountCurrencyOpeningSigned.signum() == 0 &&
                 debitMovement.signum() == 0 &&
                 creditMovement.signum() == 0
 }
@@ -60,9 +81,13 @@ data class TrialBalanceLine(
  *
  * [fiscalPeriodId] is set only when the caller named a period rather than dates, so a consumer can
  * tell a statutory period report from an arbitrary window that happens to share its boundaries.
+ *
+ * [functionalCurrencyCode] is the currency of every non-`accountCurrency` figure and of both
+ * totals, which never add two currencies.
  */
 data class TrialBalance(
     val organisationId: UUID,
+    val functionalCurrencyCode: String,
     val branchId: UUID?,
     val fiscalPeriodId: UUID?,
     val fromDate: LocalDate,

@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -85,7 +86,7 @@ class LedgerReportingService(
     @GatedRead
     fun trialBalance(query: TrialBalanceQuery): TrialBalance {
         requireReportView(query.actorId, query.organisationId, query.branchId)
-        // Four to six statements across two stores make one report, and under READ COMMITTED each
+        // Several statements across two stores make one report, and under READ COMMITTED each
         // could see a different snapshot. A journal committing mid-report between the checkpoint
         // and the delta lands in neither, and because a whole balanced journal goes missing the
         // columns still agree - so the balanced check cannot catch it and the report is wrong and
@@ -97,41 +98,12 @@ class LedgerReportingService(
         val scope = resolveScope(query)
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val currency = functionalCurrencyOf(query.organisationId)
-        val accounts = chart.accountsById(query.organisationId)
-        val openings =
-            openingBalances(query.organisationId, query.branchId, currency, scope.fromDate)
-        val movements =
-            ledger
-                .movementsByAccount(
-                    query.organisationId,
-                    query.branchId,
-                    scope.fromDate,
-                    scope.toDate,
-                ).associateBy { it.accountId }
-        val lines =
-            (openings.keys + movements.keys)
-                .mapNotNull { accountId ->
-                    val account = accounts[accountId] ?: return@mapNotNull null
-                    val opening = openings[accountId] ?: BigDecimal.ZERO
-                    val movement = movements[accountId]
-                    val debit = movement?.debit ?: BigDecimal.ZERO
-                    val credit = movement?.credit ?: BigDecimal.ZERO
-                    TrialBalanceLine(
-                        accountId = accountId,
-                        accountCode = account.accountCode,
-                        accountName = account.accountName,
-                        accountClass = account.accountClass,
-                        openingSigned = opening,
-                        debitMovement = debit,
-                        creditMovement = credit,
-                        closingSigned = opening.add(debit).subtract(credit),
-                    )
-                }.filterNot { it.isDormant }
-                .sortedBy { it.accountCode }
+        val lines = trialBalanceLines(query, scope, currency)
         return provenBalanced(
             query.organisationId,
             TrialBalance(
                 organisationId = query.organisationId,
+                functionalCurrencyCode = currency,
                 branchId = query.branchId,
                 fiscalPeriodId = scope.fiscalPeriodId,
                 fromDate = scope.fromDate,
@@ -142,6 +114,87 @@ class LedgerReportingService(
                 totalCredit =
                     lines.fold(BigDecimal.ZERO) { sum, line -> sum.add(line.closingCredit) },
             ),
+        )
+    }
+
+    private fun trialBalanceLines(
+        query: TrialBalanceQuery,
+        scope: ReportScope,
+        currency: String,
+    ): List<TrialBalanceLine> {
+        val accounts = chart.accountsById(query.organisationId)
+        val foreignAccountIds =
+            accounts.values
+                .filter { it.currencyCode != currency }
+                .map { it.accountId }
+                .toSet()
+        val openings =
+            balanceSnapshot.balancesAsOf(
+                organisationId = query.organisationId,
+                branchId = query.branchId,
+                currencyCode = currency,
+                asOfDate = scope.fromDate.minusDays(1),
+            )
+        val movements =
+            ledger
+                .movementsByAccount(
+                    query.organisationId,
+                    query.branchId,
+                    scope.fromDate,
+                    scope.toDate,
+                ).associateBy { it.accountId }
+        // A functional-currency account's own-currency movement is its functional movement; only a
+        // foreign account's is read, from `amount`, for the accounts named (ADR 0053 decision 4).
+        val ownMovements =
+            ledger
+                .accountCurrencyMovements(
+                    query.organisationId,
+                    query.branchId,
+                    scope.fromDate,
+                    scope.toDate,
+                    foreignAccountIds,
+                ).associateBy { it.accountId }
+        return (openings.keys + movements.keys)
+            .mapNotNull { accountId ->
+                val account = accounts[accountId] ?: return@mapNotNull null
+                trialBalanceLine(
+                    account,
+                    currency,
+                    openings[accountId] ?: SignedBalances(BigDecimal.ZERO, BigDecimal.ZERO),
+                    movements[accountId],
+                    ownMovements[accountId],
+                )
+            }.filterNot { it.isDormant }
+            .sortedBy { it.accountCode }
+    }
+
+    private fun trialBalanceLine(
+        account: ReportingAccount,
+        functionalCurrency: String,
+        opening: SignedBalances,
+        movement: AccountMovement?,
+        ownMovement: AccountCurrencyMovement?,
+    ): TrialBalanceLine {
+        val debit = movement?.debit ?: BigDecimal.ZERO
+        val credit = movement?.credit ?: BigDecimal.ZERO
+        val foreign = account.currencyCode != functionalCurrency
+        val ownDebit = if (foreign) ownMovement?.debit ?: BigDecimal.ZERO else debit
+        val ownCredit = if (foreign) ownMovement?.credit ?: BigDecimal.ZERO else credit
+        return TrialBalanceLine(
+            accountId = account.accountId,
+            accountCode = account.accountCode,
+            accountName = account.accountName,
+            accountClass = account.accountClass,
+            openingSigned = opening.functional,
+            debitMovement = debit,
+            creditMovement = credit,
+            closingSigned = opening.functional.add(debit).subtract(credit),
+            accountCurrencyCode = account.currencyCode,
+            accountCurrencyOpeningSigned = opening.accountCurrency,
+            accountCurrencyDebitMovement = ownDebit,
+            accountCurrencyCreditMovement = ownCredit,
+            accountCurrencyClosingSigned =
+                opening.accountCurrency.add(ownDebit).subtract(ownCredit),
         )
     }
 
@@ -413,27 +466,6 @@ class LedgerReportingService(
             )
         }
     }
-
-    /**
-     * Every account's balance at the close of the day before [fromDate], in two statements.
-     *
-     * The checkpoint supplies what the projection already knows; the delta is the journal's
-     * movement over `(checkpoint, fromDate - 1]`, which is bounded by how far the projection lags
-     * — a day or two in a healthy deployment. With no checkpoint at all the delta runs from
-     * inception, which is correct and is the read the projection was built to replace.
-     */
-    private fun openingBalances(
-        organisationId: UUID,
-        branchId: UUID?,
-        currencyCode: String,
-        fromDate: LocalDate,
-    ): Map<UUID, BigDecimal> =
-        balanceSnapshot.signedBalancesAsOf(
-            organisationId = organisationId,
-            branchId = branchId,
-            currencyCode = currencyCode,
-            asOfDate = fromDate.minusDays(1),
-        )
 
     private fun provenBalanced(
         organisationId: UUID,

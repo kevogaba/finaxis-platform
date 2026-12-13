@@ -424,6 +424,7 @@ class ReportControllerTests
 
         private fun trialBalance(branchId: UUID?) =
             TrialBalance(
+                functionalCurrencyCode = "KES",
                 organisationId = organisationId,
                 branchId = branchId,
                 fiscalPeriodId = null,
@@ -440,6 +441,11 @@ class ReportControllerTests
                             debitMovement = BigDecimal("1000.100000"),
                             creditMovement = BigDecimal("0"),
                             closingSigned = BigDecimal("1000.100000"),
+                            accountCurrencyCode = "KES",
+                            accountCurrencyOpeningSigned = BigDecimal("0"),
+                            accountCurrencyDebitMovement = BigDecimal("1000.100000"),
+                            accountCurrencyCreditMovement = BigDecimal("0"),
+                            accountCurrencyClosingSigned = BigDecimal("1000.100000"),
                         ),
                     ),
                 totalDebit = BigDecimal("1000.100000"),

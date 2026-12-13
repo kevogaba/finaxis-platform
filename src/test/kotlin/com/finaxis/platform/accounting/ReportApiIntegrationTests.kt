@@ -83,6 +83,12 @@ class ReportApiIntegrationTests(
         assertEquals("125.500000", cash.text("credit_movement"))
         assertEquals("125.500000", cash.text("closing_credit"))
         assertEquals("0", cash.text("closing_debit"))
+        // Always present, and equal to the functional figures for a functional-currency account.
+        assertEquals("KES", balance.text("functional_currency_code"))
+        assertEquals("KES", cash.text("account_currency_code"))
+        assertEquals("-125.500000", cash.text("account_currency_closing_signed"))
+        assertEquals("125.500000", cash.text("account_currency_credit_movement"))
+        assertEquals("0", cash.text("account_currency_debit_movement"))
         listOf(
             "opening_signed",
             "debit_movement",
@@ -136,6 +142,10 @@ class ReportApiIntegrationTests(
                         "closing_signed",
                         "closing_debit",
                         "closing_credit",
+                        "account_currency_opening_signed",
+                        "account_currency_debit_movement",
+                        "account_currency_credit_movement",
+                        "account_currency_closing_signed",
                     ),
                 "TrialBalanceResponse" to listOf("total_debit", "total_credit"),
                 "LedgerMovementResponse" to

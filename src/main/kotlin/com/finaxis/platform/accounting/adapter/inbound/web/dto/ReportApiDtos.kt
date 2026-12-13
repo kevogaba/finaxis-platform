@@ -21,38 +21,79 @@ private const val FUNCTIONAL_NOTE = "In the functional currency."
 
 /**
  * One account of a trial balance. Every amount is a plain decimal string in the tenant's
- * functional currency, exactly as computed and never rescaled; [openingSigned] and
- * [closingSigned] are signed (debit positive), the movements and the closing columns are not.
+ * functional currency, exactly as computed and never rescaled, except the `account_currency_*`
+ * ones, which are the same figures in the account's own currency (equal to the functional ones for
+ * a functional-currency account); [openingSigned] and [closingSigned] are signed (debit positive),
+ * the movements and the closing columns are not.
  */
 data class TrialBalanceLineResponse(
     val accountId: UUID,
     val accountCode: String,
     val accountName: String,
     val accountClass: AccountClass,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "$FUNCTIONAL_NOTE $SIGNED_NOTE",
+    )
     val openingSigned: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val debitMovement: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val creditMovement: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "$FUNCTIONAL_NOTE $SIGNED_NOTE",
+    )
     val closingSigned: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val closingDebit: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val closingCredit: String,
+    @field:Schema(description = "The account's own currency.", example = "USD")
+    val accountCurrencyCode: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The opening balance in the account's own currency. $SIGNED_NOTE",
+    )
+    val accountCurrencyOpeningSigned: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The debit movement in the account's own currency.",
+    )
+    val accountCurrencyDebitMovement: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The credit movement in the account's own currency.",
+    )
+    val accountCurrencyCreditMovement: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The closing balance in the account's own currency. $SIGNED_NOTE",
+    )
+    val accountCurrencyClosingSigned: String,
 )
 
 /** A trial balance over one window, proven balanced before it is returned. */
 data class TrialBalanceResponse(
+    @field:Schema(
+        description = "The tenant's functional currency: the currency of the totals.",
+        example = "KES",
+    )
+    val functionalCurrencyCode: String,
     val branchId: UUID?,
     val fiscalPeriodId: UUID?,
     val fromDate: LocalDate,
     val toDate: LocalDate,
     val lines: List<TrialBalanceLineResponse>,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val totalDebit: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val totalCredit: String,
     @field:Schema(description = "Always true: an unbalanced ledger is refused, never reported.")
     val balanced: Boolean,
@@ -247,6 +288,7 @@ data class IncomeStatementResponse(
 /** The trial balance as the API shows it, field by field. */
 fun TrialBalance.toResponse() =
     TrialBalanceResponse(
+        functionalCurrencyCode = functionalCurrencyCode,
         branchId = branchId,
         fiscalPeriodId = fiscalPeriodId,
         fromDate = fromDate,
@@ -269,6 +311,11 @@ private fun TrialBalanceLine.toResponse() =
         closingSigned = closingSigned.toPlainString(),
         closingDebit = closingDebit.toPlainString(),
         closingCredit = closingCredit.toPlainString(),
+        accountCurrencyCode = accountCurrencyCode,
+        accountCurrencyOpeningSigned = accountCurrencyOpeningSigned.toPlainString(),
+        accountCurrencyDebitMovement = accountCurrencyDebitMovement.toPlainString(),
+        accountCurrencyCreditMovement = accountCurrencyCreditMovement.toPlainString(),
+        accountCurrencyClosingSigned = accountCurrencyClosingSigned.toPlainString(),
     )
 
 /** The ledger page as the API shows it, field by field. */

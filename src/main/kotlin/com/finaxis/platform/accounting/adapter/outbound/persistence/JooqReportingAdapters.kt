@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.application.reporting.BalanceCheckpointQueries
 import com.finaxis.platform.accounting.application.reporting.ChartReportingQueries
 import com.finaxis.platform.accounting.application.reporting.ReportingAccount
@@ -163,18 +164,30 @@ class JooqBalanceCheckpointQueries(
         branchId: UUID?,
         currencyCode: String,
         checkpointDate: LocalDate,
-    ): Map<UUID, BigDecimal> {
-        val closings = mutableMapOf<UUID, BigDecimal>()
-        branchClosings(organisationId, branchId, currencyCode, checkpointDate)
-            .forEach { (accountId, closing) -> closings.merge(accountId, closing, BigDecimal::add) }
+    ): Map<UUID, SignedBalances> {
+        val closings = mutableMapOf<UUID, SignedBalances>()
+
+        fun add(closing: Pair<UUID, SignedBalances>) {
+            closings.merge(closing.first, closing.second) { a, b ->
+                SignedBalances(
+                    a.functional.add(b.functional),
+                    a.accountCurrency.add(b.accountCurrency),
+                )
+            }
+        }
+        branchClosings(organisationId, branchId, currencyCode, checkpointDate).forEach(::add)
         if (branchId == null) {
-            headOfficeClosings(organisationId, currencyCode, checkpointDate)
-                .forEach { (accountId, closing) ->
-                    closings.merge(accountId, closing, BigDecimal::add)
-                }
+            headOfficeClosings(organisationId, currencyCode, checkpointDate).forEach(::add)
         }
         return closings
     }
+
+    private fun closingOf(record: Record): Pair<UUID, SignedBalances> =
+        record.get(0, UUID::class.java)!! to
+            SignedBalances(
+                functional = record.get(1, BigDecimal::class.java)!!,
+                accountCurrency = record.get(2, BigDecimal::class.java)!!,
+            )
 
     /** The closing balance of every `(account, named branch)` series at the checkpoint. */
     private fun branchClosings(
@@ -182,12 +195,13 @@ class JooqBalanceCheckpointQueries(
         branchId: UUID?,
         currencyCode: String,
         checkpointDate: LocalDate,
-    ): List<Pair<UUID, BigDecimal>> =
+    ): List<Pair<UUID, SignedBalances>> =
         dsl
             // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
-                SELECT s.gl_account_id, c.closing_signed_functional
+                SELECT s.gl_account_id, c.closing_signed_functional,
+                       c.closing_signed_account_currency
                 FROM (
                     SELECT a.id AS gl_account_id, b.id AS branch_id
                     FROM public.gl_account a
@@ -196,7 +210,7 @@ class JooqBalanceCheckpointQueries(
                       AND (CAST(? AS UUID) IS NULL OR b.id = CAST(? AS UUID))
                 ) s
                 JOIN LATERAL (
-                    SELECT d.closing_signed_functional
+                    SELECT d.closing_signed_functional, d.closing_signed_account_currency
                     FROM public.gl_account_daily_balance d
                     WHERE d.organisation_id = ?
                       AND d.gl_account_id = s.gl_account_id
@@ -213,22 +227,22 @@ class JooqBalanceCheckpointQueries(
                 organisationId,
                 currencyCode,
                 checkpointDate,
-            ).fetch { it.get(0, UUID::class.java)!! to it.get(1, BigDecimal::class.java)!! }
+            ).fetch { closingOf(it) }
 
     /** The same for the head-office series, whose `branch_id` is null. */
     private fun headOfficeClosings(
         organisationId: UUID,
         currencyCode: String,
         checkpointDate: LocalDate,
-    ): List<Pair<UUID, BigDecimal>> =
+    ): List<Pair<UUID, SignedBalances>> =
         dsl
             // Schema-qualified: platform_runtime leads the pool's search_path (#391, V42).
             .resultQuery(
                 """
-                SELECT a.id, c.closing_signed_functional
+                SELECT a.id, c.closing_signed_functional, c.closing_signed_account_currency
                 FROM public.gl_account a
                 JOIN LATERAL (
-                    SELECT d.closing_signed_functional
+                    SELECT d.closing_signed_functional, d.closing_signed_account_currency
                     FROM public.gl_account_daily_balance d
                     WHERE d.organisation_id = ?
                       AND d.gl_account_id = a.id
@@ -244,5 +258,5 @@ class JooqBalanceCheckpointQueries(
                 currencyCode,
                 checkpointDate,
                 organisationId,
-            ).fetch { it.get(0, UUID::class.java)!! to it.get(1, BigDecimal::class.java)!! }
+            ).fetch { closingOf(it) }
 }

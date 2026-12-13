@@ -124,6 +124,7 @@ class TrialBalanceExportServiceTests {
         rows: Int,
         branch: UUID? = null,
     ) = TrialBalance(
+        functionalCurrencyCode = "KES",
         organisationId = organisationId,
         branchId = branch,
         fiscalPeriodId = null,
@@ -140,6 +141,11 @@ class TrialBalanceExportServiceTests {
                     debitMovement = BigDecimal.ONE,
                     creditMovement = BigDecimal.ZERO,
                     closingSigned = BigDecimal.ONE,
+                    accountCurrencyCode = "KES",
+                    accountCurrencyOpeningSigned = BigDecimal.ZERO,
+                    accountCurrencyDebitMovement = BigDecimal.ONE,
+                    accountCurrencyCreditMovement = BigDecimal.ZERO,
+                    accountCurrencyClosingSigned = BigDecimal.ONE,
                 )
             },
         totalDebit = BigDecimal.ONE,

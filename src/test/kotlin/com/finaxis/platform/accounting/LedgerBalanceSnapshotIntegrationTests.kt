@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
 import com.finaxis.platform.accounting.application.reporting.LedgerBalanceSnapshot
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingService
@@ -305,6 +306,19 @@ class LedgerBalanceSnapshotIntegrationTests(
             0,
             functional.compareTo(reading.functional),
             "functional of $accountId (branch $branchId, as of $asOf)",
+        )
+        // The tenant-wide read of the same account, from the same journal.
+        val bulk = snapshot.balancesAsOf(tenant.organisationId, branchId, "KES", asOf)
+        val tenantWide = bulk[accountId] ?: SignedBalances(BigDecimal.ZERO, BigDecimal.ZERO)
+        assertEquals(
+            0,
+            own.compareTo(tenantWide.accountCurrency),
+            "tenant-wide own currency of $accountId (branch $branchId, as of $asOf)",
+        )
+        assertEquals(
+            0,
+            functional.compareTo(tenantWide.functional),
+            "tenant-wide functional of $accountId (branch $branchId, as of $asOf)",
         )
     }
 

@@ -3178,6 +3178,14 @@ into equity, so every income and expense posted so far is current earnings. The 
 statements are single documents sized by the tenant's chart (itself listed by the paginated
 `/gl-accounts`), not listings, so they carry no page.
 
+**Trial balance.** The report adds `functional_currency_code`, and each line adds
+`account_currency_code`, `account_currency_opening_signed`, `account_currency_debit_movement`,
+`account_currency_credit_movement` and `account_currency_closing_signed`, the same four figures in
+the account's own currency (always present; equal to the functional ones for a functional-currency
+account). `total_debit` and `total_credit` stay functional: no total adds two currencies. A line is
+left out only when **both** openings are zero and it did not move, so a foreign account holding its
+currency at a zero functional balance is still listed.
+
 **Ledger walk.** The page is `{account_id, branch_id, from_date, to_date,
 functional_currency_code, account_currency_code, opening_signed, account_currency_opening_signed,
 movements, closing_signed, account_currency_closing_signed, next_cursor}` with `size` 1 to the
@@ -3210,10 +3218,15 @@ accounting export) takes exactly the trial balance's parameters (`fiscal_period_
 filename="trial-balance-<from>-<to>.csv"` with `dd-MM-yyyy` dates, `Cache-Control: no-store`).
 Columns, in order: `account_id`, `account_code`, `account_name`, `account_class`,
 `opening_signed`, `debit_movement`, `credit_movement`, `closing_signed`, `closing_debit`,
-`closing_credit`; amounts are the JSON report's plain decimal strings, never rescaled, in the
-functional currency (no currency column: the report has one). A text cell (code, name) starting
-with `=`, `+`, `-`, `@`, TAB or CR is prefixed with a single quote, and one holding a comma, quote
-or line break is RFC 4180 quoted.
+`closing_credit`, then, appended (ADR 0053), `account_currency_code`,
+`account_currency_opening_signed`, `account_currency_debit_movement`,
+`account_currency_credit_movement` and `account_currency_closing_signed`; amounts are the JSON
+report's plain decimal strings, never rescaled: six functional amounts (`opening_signed` to
+`closing_credit`) and four own-currency amounts (the last four columns). The file has no
+report-level fields, so the functional currency is named by the JSON report's
+`functional_currency_code`. The row cap and the audit row are unchanged. A text cell (code, name)
+starting with `=`, `+`, `-`, `@`, TAB or CR is prefixed with a single quote, and one holding a
+comma, quote or line break is RFC 4180 quoted.
 
 It needs **`accounting_report.export`**, which `accounting_report.view` does not imply, and the
 view the catalogue pairs with it, checked first and branch-aware like the reports (with `branch_id`

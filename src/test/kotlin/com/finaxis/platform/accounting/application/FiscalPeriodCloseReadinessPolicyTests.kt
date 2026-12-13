@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.reporting.AccountCurrencyMovement
 import com.finaxis.platform.accounting.application.reporting.AccountMovement
 import com.finaxis.platform.accounting.application.reporting.JournalDetail
 import com.finaxis.platform.accounting.application.reporting.LedgerCursor
@@ -320,6 +321,14 @@ class FiscalPeriodCloseReadinessPolicyTests {
             windows += fromDate to toDate
             return movements
         }
+
+        override fun accountCurrencyMovements(
+            organisationId: UUID,
+            branchId: UUID?,
+            fromDate: LocalDate?,
+            toDate: LocalDate,
+            accountIds: Collection<UUID>,
+        ): List<AccountCurrencyMovement> = error("not read by a close")
 
         override fun movementsForAccount(
             organisationId: UUID,
