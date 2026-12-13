@@ -87,6 +87,8 @@ data class NewJournalLine(
     val organisationId: UUID,
     val journalEntryId: UUID,
     val lineNumber: Int,
+    /** The header's declared `line_count`, which `fk_journal_line_entry_agreement` holds equal. */
+    val entryLineCount: Int,
     val leg: PostingLeg,
     val branchId: UUID?,
     val fiscalPeriodId: UUID,

@@ -784,7 +784,8 @@ tasks.test {
     finalizedBy(tasks.jacocoTestReport)
     // The posting-throughput harness (#119) is slow by construction and measures rather than
     // verifies, so neither `test` nor `check` nor `qualityGate` runs it: `postingBenchmark` does.
-    useJUnitPlatform { excludeTags("benchmark") }
+    // The cross-tenant SSI diagnostic (#419) is likewise only for `ssiDiagnostic`.
+    useJUnitPlatform { excludeTags("benchmark", "ssi-diagnostic") }
 }
 
 // `./gradlew postingBenchmark` runs only the `benchmark`-tagged classes, in one JVM, with JaCoCo's
@@ -812,6 +813,29 @@ val postingBenchmark by tasks.registering(Test::class) {
             .get()
             .asFile.absolutePath,
     )
+    providers.gradlePropertiesPrefixedBy("benchmark.").get().forEach { (key, value) ->
+        systemProperty(key, value)
+    }
+}
+
+// `./gradlew ssiDiagnostic` runs only the `ssi-diagnostic`-tagged class (#419): it reports which
+// SIREAD locks two tenants' postings take and which commit fails, and writes
+// build/benchmark-results/cross-tenant-ssi.txt. It is an instrument, not a measurement, so
+// `postingBenchmark` does not select it. The `-Pbenchmark.diag-*` keys are in
+// docs/development/posting-benchmark.md.
+val ssiDiagnostic by tasks.registering(Test::class) {
+    description = "Runs the cross-tenant SSI lock diagnostic and writes build/benchmark-results."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("ssi-diagnostic") }
+    maxParallelForks = 1
+    outputs.upToDateWhen { false }
+    extensions.configure<JacocoTaskExtension> { isEnabled = false }
+    testLogging { showStandardStreams = true }
     providers.gradlePropertiesPrefixedBy("benchmark.").get().forEach { (key, value) ->
         systemProperty(key, value)
     }

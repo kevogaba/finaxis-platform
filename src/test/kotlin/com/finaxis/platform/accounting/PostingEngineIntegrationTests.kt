@@ -268,7 +268,8 @@ class PostingEngineIntegrationTests(
         // particular the SQL that does the counting - is the production path.
         //
         // Money is the half a dropped line proves, and the database accepts it: a header declaring
-        // two lines over one is an under-count, which `V13` allows. The other half is the
+        // two lines over one is an under-count, which `V50`'s key allows (`V46` refuses it at
+        // commit). The other half is the
         // dimensions `journal_line` denormalises - branch, fiscal period, posting date and the
         // functional currency - which the reporting reads filter and group on directly. (Its
         // transaction currency is its account's since `V48`, `fk_journal_line_account_currency`,

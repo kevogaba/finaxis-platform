@@ -39,6 +39,12 @@ import kotlin.test.fail
 class JournalSchemaFixture(
     private val dsl: DSLContext,
 ) {
+    /**
+     * Runs [block] on this fixture's connection, for a plant that needs a statement the fixture
+     * has no helper for (see [plantBypassingTriggers]).
+     */
+    fun <T> withDsl(block: (DSLContext) -> T): T = block(dsl)
+
     /** A tenant with one open period covering [PERIOD_DAY], a branch and two postable accounts. */
     data class Tenant(
         val organisationId: UUID,
@@ -329,13 +335,17 @@ class JournalSchemaFixture(
         branchId: UUID? = tenant.branchId,
         currencyCode: String = "KES",
         functionalCurrencyCode: String = "KES",
+        entryLineCount: Int? = null,
     ): UUID =
         dsl
             .insertInto(JOURNAL_LINE)
             .set(JOURNAL_LINE.ORGANISATION_ID, tenant.organisationId)
             .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, journalEntryId)
             .set(JOURNAL_LINE.LINE_NUMBER, lineNumber)
-            .set(JOURNAL_LINE.GL_ACCOUNT_ID, glAccountId)
+            .set(
+                JOURNAL_LINE.ENTRY_LINE_COUNT,
+                entryLineCount ?: declaredLineCount(journalEntryId),
+            ).set(JOURNAL_LINE.GL_ACCOUNT_ID, glAccountId)
             .set(JOURNAL_LINE.BRANCH_ID, branchId)
             .set(JOURNAL_LINE.FISCAL_PERIOD_ID, fiscalPeriodId)
             .set(JOURNAL_LINE.POSTING_DATE, postingDate)
@@ -351,6 +361,19 @@ class JournalSchemaFixture(
             .returning(JOURNAL_LINE.ID)
             .fetchOne()!!
             .id!!
+
+    /**
+     * The header's declared `line_count`, which a line copies (`V50`); the fixture default, two,
+     * when no header of that id exists (a test pointing a line at another tenant's journal, where
+     * the foreign key is what must refuse it). A test that wants a line to claim another count
+     * passes `entryLineCount` explicitly.
+     */
+    private fun declaredLineCount(journalEntryId: UUID): Int =
+        dsl
+            .select(JOURNAL_ENTRY.LINE_COUNT)
+            .from(JOURNAL_ENTRY)
+            .where(JOURNAL_ENTRY.ID.eq(journalEntryId))
+            .fetchOne(JOURNAL_ENTRY.LINE_COUNT) ?: 2
 
     /**
      * A balanced two-line journal, the positive control every rejection test stands beside.
@@ -461,9 +484,9 @@ class JournalSchemaFixture(
          * Commits what [block] writes as the owner with every trigger skipped
          * (`session_replication_role = replica`): since `V46` the only way to put a journal that
          * disagrees with its lines into the database, for the detectors that must find one. It
-         * skips the foreign keys' triggers and `V13`'s guard too, so a plant must name rows that
-         * exist; the `CHECK` constraints still apply. [ownerDsl] is
-         * `IsolatedPostgresDatabase.ownerDsl`, a superuser.
+         * skips the foreign keys' triggers too, so a plant must name rows that exist and a line may
+         * claim a count its header does not declare; the `CHECK` constraints still apply.
+         * [ownerDsl] is `IsolatedPostgresDatabase.ownerDsl`, a superuser.
          */
         fun <T> plantBypassingTriggers(
             ownerDsl: DSLContext,

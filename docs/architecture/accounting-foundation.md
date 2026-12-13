@@ -4,7 +4,7 @@
 > record for the Finaxis ledger: money, dates, the ledger model, the invariants, the posting
 > lifecycle and the query patterns. It was written before any table existed and creates no schema
 > and no code itself; the issues that followed implemented it, and the sections that describe
-> shipped behaviour (the journal append guard, the daily-balance projection, the reports) say so.
+> shipped behaviour (the journal line-count key, the daily-balance projection, the reports) say so.
 > Implementations follow it rather than re-derive it.
 
 Sources verified on: 2026-08-31.
@@ -337,11 +337,12 @@ posting moves into the wrong month.
 
 ### General Ledger
 
-The general ledger is the **append-only system of record**: a posted journal is never updated,
-never deleted, and — from `V13` — never gains a line after it commits. New *journals* are always
-added; a reversal is exactly that, so "append-only" is the accurate word and "immutable" is not. It
-consists of `journal_entry` (a balanced header) and `journal_line` (one debit or credit against one
-GL account), with `posting_request` in front of them carrying durable source identity and lineage.
+The general ledger is the **append-only system of record**: a posted journal is never updated, never
+deleted, and — from `V13` — never gains a line after it commits (`V13`'s trigger, replaced by
+`V50`'s declarative line-count key, ADR 0052). New *journals* are always added; a reversal is
+exactly that, so "append-only" is the accurate word and "immutable" is not. It consists of
+`journal_entry` (a balanced header) and `journal_line` (one debit or credit against one GL account),
+with `posting_request` in front of them carrying durable source identity and lineage.
 
 A journal is a header plus lines. The header carries what a line cannot: the balanced totals, the
 gapless entry number, the reversal link, the branch, and the fiscal-period binding. Fineract's
@@ -350,8 +351,8 @@ headerless model is rejected precisely because those five things have nowhere to
 
 `journal_line` deliberately denormalises `branch_id`, `posting_date`, `fiscal_period_id` and the
 currency codes from its header. This is safe **only because** the table is never updated, never
-deleted from, and — from `V13`'s `trg_journal_line_append_guard` — never appended to after its
-header has committed: the copies cannot drift from their source, and no line arrives after the
+deleted from, and — from `V13`'s trigger, since `V50` the line-count key — never appended to after
+its header has committed: the copies cannot drift from their source, and no line arrives after the
 verification read that proves they match. It removes a join from every aggregate query in the
 section on performance below.
 
@@ -453,7 +454,7 @@ that supersedes the ADR the invariant comes from, not a code review comment.
 | **INV-2** | Rounding is `HALF_EVEN` at the currency's minor unit; intermediates stay at scale 6; `BigDecimal.divide` without an explicit scale and `RoundingMode` is banned; allocation residue goes to the single `is_residual` leg and the total is never re-rounded, in the functional currency as in the transaction one; a conversion is `amount × rate` rounded once at the functional minor unit, and a caller's rounding residue is an explicit, bounded line to the `FX_ROUNDING` account (ADR 0050) | Static analysis, posting-engine unit tests, posting-rule validation, `PostingLegsPolicy`, `LegConversionPolicy` |
 | **INV-3** | Direction carries the sign. Every line has `direction IN ('DEBIT','CREDIT')` and `amount > 0`; a zero-amount or negative-amount line cannot exist | Column `CHECK` constraints |
 | **INV-4** | For every journal, the sum of `functional_amount` over debit lines equals the sum over credit lines, the total is greater than zero, and there are at least two lines | The posting service, inside the posting transaction, before the entry is visible (see below). Header `CHECK` constraints cover only the header's own columns; since `V46` **PostgreSQL refuses at commit** a new journal whose lines do not number `line_count` or do not sum to its header (`trg_journal_entry_balanced`, #361, ADR 0047). The proof query remains the detector for what the owner can plant past the trigger |
-| **INV-5** | A posted `journal_entry` and its `journal_line` rows are never updated and never deleted, and a committed journal never gains a line. Not physical immutability: a **new** `journal_entry` is always insertable, because that is what a reversal is | For update and delete: no `updated_at`/`updated_by`/`row_version` columns to maintain, plus `REVOKE UPDATE, DELETE` on the application role (#54). For append: `V13`'s `trg_journal_line_append_guard`, a statement-level trigger refusing any statement that leaves a journal holding more lines than its header's `line_count` — complete only together with #54, because `line_count` is itself mutable until that revoke lands ([ADR 0024](../adr/0024-journal-line-append-guard-and-trigger-policy.md)) |
+| **INV-5** | A posted `journal_entry` and its `journal_line` rows are never updated and never deleted, and a committed journal never gains a line. Not physical immutability: a **new** `journal_entry` is always insertable, because that is what a reversal is | For update and delete: no `updated_at`/`updated_by`/`row_version` columns to maintain, plus `REVOKE UPDATE, DELETE` on the application role (#54). For append: `V50`'s line-count key (`journal_line.entry_line_count`, the agreement key and a `CHECK` on the line number; `V13`'s statement-level trigger until then, ADR 0052), which holds a journal to at most its header's `line_count` and stops that count being updated under its lines, for the owner too ([ADR 0024](../adr/0024-journal-line-append-guard-and-trigger-policy.md)) |
 | **INV-6** | The only correction is a reversal followed by a fresh posting. There is no edit path, no `CORRECTION` entry type, and no negative amount | `entry_type` check, `reverses_journal_entry_id`, a partial unique index giving at most one reversal per journal, `INV-5` |
 | **INV-7** | Every journal is traceable to exactly one durable source identity, and re-submitting the same source identity produces no second journal | `posting_request.source_reference` with `UNIQUE (organisation_id, source_module, source_reference)` |
 | **INV-8** | Every accounting row is organisation-scoped, every parent reference is a composite foreign key on `(organisation_id, parent_id)`, and every branch-attributable row carries `branch_id` | Composite foreign keys with `uq_<table>_organisation_id` targets, per [the accounting schema](../database/accounting-erd.md) |
@@ -748,7 +749,9 @@ rejecting it is that step 2 stays application-level, so it must be covered by a 
 the verification read is removed.
 
 The categorical half of that old rejection — *"this repository has zero triggers"* — no longer
-holds. `V13` adds `trg_journal_line_append_guard`, an `AFTER INSERT … FOR EACH STATEMENT` trigger on
+holds. `V13` added `trg_journal_line_append_guard` (dropped by `V50`, ADR 0052: the same rule is a
+declarative key now, because the trigger's read of `journal_entry` made tenants abort each other
+under `SERIALIZABLE`), an `AFTER INSERT … FOR EACH STATEMENT` trigger on
 `journal_line` that refuses a statement leaving any journal holding **more** lines than its header's
 `line_count` declares. See
 [ADR 0024](../adr/0024-journal-line-append-guard-and-trigger-policy.md) for when a trigger is

@@ -138,9 +138,8 @@ class JooqJournalStoreIntegrationTests(
         // transaction, where the application sees its own rows.
         fixture.inRolledBackTransaction {
             // Declared counts, not the fixture's default of two: these journals really do hold
-            // three lines, and trg_journal_line_append_guard (V13) refuses a journal that outgrows
-            // its own header. The empty one keeps the default - it gets no lines, which the guard
-            // permits.
+            // three lines, and a line numbered past its header's count is refused (V50). The empty
+            // one keeps the default - it gets no lines.
             val debits = fixture.insertJournalEntry(tenant, lineCount = LINES_PER_JOURNAL)
             val credits = fixture.insertJournalEntry(tenant, lineCount = LINES_PER_JOURNAL)
             val empty = fixture.insertJournalEntry(tenant)

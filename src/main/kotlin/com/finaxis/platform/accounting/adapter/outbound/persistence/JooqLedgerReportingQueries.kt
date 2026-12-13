@@ -276,8 +276,9 @@ class JooqLedgerReportingQueries(
     /**
      * A journal's lines in line order, joined to their account codes.
      *
-     * Bounded without a page and deliberately so: `chk_journal_entry_line_count` and the
-     * append guard hold a journal to the line count its header declares, so "one journal's lines"
+     * Bounded without a page and deliberately so: `chk_journal_entry_line_count`, `V50`'s
+     * line-count key and `V46`'s commit-time check hold a journal to the line count its header
+     * declares, so "one journal's lines"
      * is a bounded read in a way that "an account's lines" never is.
      */
     private fun linesOf(

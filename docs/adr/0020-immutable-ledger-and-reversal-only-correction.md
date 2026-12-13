@@ -47,13 +47,13 @@ raise-exception trigger is still **rejected**, but on its merits rather than on 
 `REVOKE` states the same prohibition declaratively, is visible in `\dp` to anyone auditing the
 grant, and needs no function body read to understand. What does **not** follow, and what an earlier
 revision of this paragraph implied, is that a trigger is never the right instrument over these
-tables. `REVOKE UPDATE, DELETE` leaves **append** open — a transaction holding only `INSERT` can
-add a line to a journal that committed long ago — and
-[ADR 0024](0024-journal-line-append-guard-and-trigger-policy.md) closes that with a statement-level
-trigger in `V13`, and states the standard a trigger has to meet to be admitted at all. This ADR is
-**amended** by 0024, not superseded: every decision recorded here still stands. Note also that
-neither instrument makes the ledger physically immutable — a **new** `journal_entry` is always
-insertable, because that is what a reversal is.
+tables. `REVOKE UPDATE, DELETE` leaves **append** open — a transaction holding only `INSERT` can add
+a line to a journal that committed long ago — and [ADR
+0024](0024-journal-line-append-guard-and-trigger-policy.md) closes that with a statement-level
+trigger in `V13` (replaced by `V50`'s declarative key, ADR 0052), and states the standard a trigger
+has to meet to be admitted at all. This ADR is **amended** by 0024, not superseded: every decision
+recorded here still stands. Note also that neither instrument makes the ledger physically immutable
+— a **new** `journal_entry` is always insertable, because that is what a reversal is.
 
 **The double-entry invariant is enforced by a denormalised balanced header**, because it is a
 cross-row property and cannot be a single `CHECK`. `journal_entry` carries

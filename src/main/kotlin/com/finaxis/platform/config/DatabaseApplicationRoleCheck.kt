@@ -15,7 +15,8 @@ import java.sql.Array as SqlArray
  * ledger (issue #359, `V42`; widened by #391): the owner of `journal_line`, a member of that owner,
  * a superuser, or a role holding more on a table `V42` narrows than `V42` leaves it
  * ([NarrowedTablePrivileges]): `UPDATE`, `DELETE` or `TRUNCATE` at table level (on
- * `journal_entry` too, whose mutable `line_count` V13's append guard trusts, ADR 0024), or a
+ * `journal_entry` too, whose mutable `line_count` V50's line-count key and V46's commit-time check
+ * trust, ADR 0052), or a
  * column-level `UPDATE` beyond `posting_request`'s and the reconciliation evidence's documented
  * columns. PostgreSQL never applies a `REVOKE` to the owner or a superuser, so such a connection
  * would run with every ledger `REVOKE` moot and nothing would say so. The likeliest way there is an

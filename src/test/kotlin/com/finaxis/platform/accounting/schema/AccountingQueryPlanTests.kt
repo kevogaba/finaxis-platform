@@ -876,21 +876,15 @@ class LedgerVolumeFixture(
      * lines and two credit lines of 50.00 each against four accounts chosen by `n`, so every
      * journal balances at 100.00 and every account receives a spread of lines.
      *
-     * **Inserted in batches, so the seed does not depend on how much memory the machine will
-     * give one join.** `V13`'s append guard is an `AFTER INSERT … FOR EACH STATEMENT` trigger
-     * that counts the lines of every journal the statement touched, matching `journal_line`
-     * against the statement's transition table. A transition table is a tuplestore — no indexes
-     * and no statistics — so the planner sizes it at its default guess however many rows it
-     * actually holds. Seeding all [JOURNALS] journals in one statement hands that join 200,000
-     * rows on both sides against an estimate of a thousand, and what the misestimate costs is not
-     * fixed: CI runs the whole quality gate on this fixture in under ten minutes, while a
-     * memory-constrained sandbox spent over forty on that single statement before it was killed.
-     *
-     * Batching removes the dependence on that guess, and it is the more faithful shape anyway:
-     * production inserts one journal's lines per statement, so the guard is never asked the
-     * question one big statement asks it. Nothing about the seeded data changes — `n` still runs
-     * from 1 to [JOURNALS] across the batches, so entry numbers and source references stay unique
-     * and the rows are identical to what one statement produced.
+     * **Inserted in batches, so no one statement is asked to hold the whole ledger.** Seeding
+     * all [JOURNALS] journals in one statement would put 200,000 lines through a single insert:
+     * one huge write set, one long-held snapshot and every deferred `V46` check queued to the one
+     * commit. (Until `V50` the statement-level `V13` append-guard trigger, whose join against its
+     * transition table was sized by a default guess, was the larger reason; it is gone, and the
+     * batches stay because they are the more faithful shape anyway.) Production inserts one
+     * journal's lines per statement. Nothing about the seeded data changes: `n` still runs from 1
+     * to [JOURNALS] across the batches, so entry numbers and source references stay unique and
+     * the rows are identical to what one statement produced.
      */
     private fun seedJournals(organisationId: UUID) {
         var first = 1
@@ -939,11 +933,11 @@ class LedgerVolumeFixture(
         const val JOURNALS = 50_000
 
         /**
-         * Journals per seeding statement, so `V13`'s statement-scoped append guard stays cheap.
+         * Journals per seeding statement, so no one statement carries the whole ledger.
          *
-         * Two thousand journals is eight thousand lines - large enough that the seed is twenty-five
-         * statements rather than fifty thousand, and small enough that the guard's join against the
-         * statement's transition table is a hash join over a few thousand rows.
+         * Two thousand journals is eight thousand lines - large enough that the seed is
+         * twenty-five statements rather than fifty thousand, and small enough that each statement
+         * stays a modest write set.
          */
         const val JOURNAL_BATCH = 2_000
         const val BRANCHES = 40
@@ -1031,12 +1025,12 @@ class LedgerVolumeFixture(
                 RETURNING id
             )
             INSERT INTO journal_line (
-                organisation_id, journal_entry_id, line_number, gl_account_id, branch_id,
-                fiscal_period_id, posting_date, direction, currency_code, amount,
+                organisation_id, journal_entry_id, line_number, entry_line_count, gl_account_id,
+                branch_id, fiscal_period_id, posting_date, direction, currency_code, amount,
                 functional_currency_code, functional_amount, exchange_rate, source_module,
                 subledger_reference, created_at
             )
-            SELECT ?, r.journal_id, leg, a.id, r.branch_id, r.period_id, r.posting_date,
+            SELECT ?, r.journal_id, leg, 4, a.id, r.branch_id, r.period_id, r.posting_date,
                    CASE WHEN leg <= 2 THEN 'DEBIT' ELSE 'CREDIT' END,
                    'KES', 50, 'KES', 50, 1, 'savings',
                    -- One position in every hundred journals carries a dedicated reference, so the

@@ -93,7 +93,7 @@ class JournalSchemaIntegrationTests(
     fun `a zero or negative line amount is rejected`() {
         val tenant = fixture.createTenant("journal-amount")
         // A committed, balanced parent: since V46 a header commits only with its lines. Each
-        // CHECK below is evaluated before the row exists, so V13's guard never sees these.
+        // CHECK below is evaluated before the row exists.
         val journalId = fixture.insertBalancedJournal(tenant)
 
         assertViolates("chk_journal_line_amount") {
@@ -220,37 +220,29 @@ class JournalSchemaIntegrationTests(
 
         // A line naming another tenant's account, journal or period.
         //
-        // Each of these appends line 3 to a journal that already holds the two its header
-        // declares, so V13's trg_journal_line_append_guard would refuse them too. The foreign key
-        // is what comes back because PostgreSQL queues an immediate RI check as each row is
-        // inserted and queues the AFTER ... FOR EACH STATEMENT event only when the statement
-        // finishes, so the key always fires first. Declaring any of these keys
-        // DEFERRABLE INITIALLY DEFERRED - or deferring one with SET CONSTRAINTS - would move its
-        // check past the guard, and these three assertions would start reporting the guard's
-        // message instead of the constraint they name. Merely marking a key DEFERRABLE does not:
-        // it stays INITIALLY IMMEDIATE.
-        // V48 replaced V7's fk_journal_line_account with fk_journal_line_account_currency, which
-        // still names the tenant and the account first.
-        assertViolates("fk_journal_line_account_currency") {
-            fixture.insertJournalLine(
-                tenant,
-                journalId,
-                lineNumber = 3,
-                glAccountId = other.debitAccountId,
-            )
+        // The journal is open (it declares three lines and holds none), because a line must be
+        // numbered within its header's declared count (V50): against a full journal the CHECK,
+        // which PostgreSQL evaluates before the row exists, would answer before any foreign key.
+        // The foreign keys' immediate RI checks fire as the row is inserted.
+        fixture.inRolledBackTransaction { journal ->
+            val open = journal.insertJournalEntry(tenant, lineCount = 3)
+            // V48 replaced V7's fk_journal_line_account with fk_journal_line_account_currency,
+            // which still names the tenant and the account first.
+            assertViolates("fk_journal_line_account_currency") {
+                journal.inTransaction {
+                    it.insertJournalLine(tenant, open, glAccountId = other.debitAccountId)
+                }
+            }
+            assertViolates("fk_journal_line_fiscal_period") {
+                journal.inTransaction {
+                    it.insertJournalLine(tenant, open, fiscalPeriodId = other.fiscalPeriodId)
+                }
+            }
         }
         // V40 replaced V7's fk_journal_line_entry with the agreement key, which still names the
         // tenant and the journal first, so a line pointing at another tenant's journal lands here.
         assertViolates("fk_journal_line_entry_agreement") {
-            fixture.insertJournalLine(tenant, otherJournalId, lineNumber = 3)
-        }
-        assertViolates("fk_journal_line_fiscal_period") {
-            fixture.insertJournalLine(
-                tenant,
-                journalId,
-                lineNumber = 3,
-                fiscalPeriodId = other.fiscalPeriodId,
-            )
+            fixture.insertJournalLine(tenant, otherJournalId, lineNumber = 1)
         }
         // A journal bound to another tenant's period, branch or request.
         assertViolates("fk_journal_entry_fiscal_period") {
@@ -286,7 +278,7 @@ class JournalSchemaIntegrationTests(
     fun `line numbers are unique within a journal`() {
         val tenant = fixture.createTenant("journal-line-number")
         // Lines 1 and 2 committed with their header; each refusal below is raised by the
-        // constraint it names before V13's statement-level guard runs.
+        // constraint it names.
         val journalId = fixture.insertBalancedJournal(tenant)
 
         assertViolates("uq_journal_line_entry_number") {
@@ -405,13 +397,13 @@ class JournalSchemaIntegrationTests(
                 dsl.execute(
                     """
                     INSERT INTO journal_line (
-                        organisation_id, journal_entry_id, line_number, gl_account_id,
-                        fiscal_period_id, posting_date, direction, currency_code, amount,
-                        functional_currency_code, functional_amount, exchange_rate,
+                        organisation_id, journal_entry_id, line_number, entry_line_count,
+                        gl_account_id, fiscal_period_id, posting_date, direction, currency_code,
+                        amount, functional_currency_code, functional_amount, exchange_rate,
                         signed_functional_amount, source_module, created_at
                     )
-                    VALUES (?, ?, 1, ?, ?, ?, 'DEBIT', 'KES', 100, 'KES', 100, 1, 100, 'savings',
-                            NOW())
+                    VALUES (?, ?, 1, 2, ?, ?, ?, 'DEBIT', 'KES', 100, 'KES', 100, 1, 100,
+                            'savings', NOW())
                     """.trimIndent(),
                     tenant.organisationId,
                     journalId,
@@ -486,13 +478,14 @@ class JournalSchemaIntegrationTests(
             "exactly one key from journal_line to journal_entry: V7's was replaced, not kept",
         )
         val key = keyColumns.getValue("fk_journal_line_entry_agreement")
-        assertEquals(false, key.get("condeferrable"), "checked per row, before the V13 guard")
+        assertEquals(false, key.get("condeferrable"), "checked per row, not at commit")
         assertEquals(true, key.get("convalidated"))
         assertEquals(
             "organisation_id,journal_entry_id,fiscal_period_id,posting_date," +
-                "functional_currency_code,branch_key",
+                "functional_currency_code,branch_key,entry_line_count",
             key.get("columns"),
-            "V48 rebuilt the key without the transaction currency, so a journal may hold several",
+            "V48 rebuilt the key without the transaction currency, so a journal may hold " +
+                "several, and V50 added the declared line count",
         )
         listOf("journal_entry", "journal_line").forEach { table ->
             assertEquals(

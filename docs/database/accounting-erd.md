@@ -31,7 +31,7 @@ sentence.
 | `V10` | `manual_journal`, `manual_journal_line`, one transition log | #48 |
 | `V11` | `uq_gl_account_control_kind` replacing `idx_gl_account_control` | #91 |
 | `V12` | `manual_journal.external_reference` | #92 |
-| `V13` | `fn_journal_line_append_guard` and `trg_journal_line_append_guard` on `journal_line` | #95 |
+| `V13` | `fn_journal_line_append_guard` and `trg_journal_line_append_guard` on `journal_line` — **dropped by `V50`**, see [the line-count key](#the-line-count-key-v50) | #95 |
 | `V14` | `gl_account_daily_balance`, `idx_journal_entry_business_date` and `idx_gl_account_daily_balance_watermark` | #47 |
 | `V15` | `idx_journal_line_branch_account_date` | #49 |
 | `V16` | `COMMENT ON COLUMN posting_request.request_fingerprint`, superseding `V7`'s comment, which listed the resolved legs | #128 |
@@ -41,6 +41,7 @@ sentence.
 | `V45` | `chk_gl_account_status` widened for `CANCELLED`; `uq_gl_account_organisation_code` rebuilt as a partial unique index excluding `CANCELLED`; the `accounting_draft.cancel` permission — see [stranded drafts](#a-stranded-draft-is-cancelled-by-an-administrator-390) | #390 |
 | `V46` | `fn_journal_entry_balanced` and the deferred constraint trigger `trg_journal_entry_balanced` on `journal_entry` — see [commit-time balance](#commit-time-balance-v46) | #361 |
 | `V47` | `fiscal_period_close_request`, its partial unique index and the application role's grants — see [the issue #379 table](#column-definitions-for-the-issue-379-table) | #379 |
+| `V50` | `journal_line.entry_line_count`, `chk_journal_line_number_within_count`, the agreement key rebuilt with the declared line count, and **the drop of `trg_journal_line_append_guard` and `fn_journal_line_append_guard`** — see [the line-count key](#the-line-count-key-v50) | #419 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
 described in `CLAUDE.md`.
@@ -122,9 +123,9 @@ exist yet, and accounting holds no foreign key into them.
 
 *"No update, no delete"* is the accurate claim about the journal tables, not *"immutable"*. A
 **new** `journal_entry` can always be inserted — a reversal is exactly that — and until `V13`
-nothing stopped a **line** being added to a journal that had already committed.
-[`trg_journal_line_append_guard`](#trg_journal_line_append_guard) is what closes the second case;
-the first is the ledger working as designed. See
+nothing stopped a **line** being added to a journal that had already committed. `V13`'s trigger
+closed the second case and `V50`'s [line-count key](#the-line-count-key-v50) replaced it; the first
+is the ledger working as designed. See
 [audit columns and immutability](#audit-columns-and-immutability).
 
 ## Identifier conventions
@@ -463,10 +464,10 @@ been reversed"* a one-index question.
 journal — to guard against a concurrent second reversal, say — is refused with `42501`
 (`LedgerPrivilegeIntegrationTests` proves it).
 
-`V13`'s append guard inherits that constraint. It cannot take `SELECT … FOR UPDATE` on the header it
-counts against, so its count is evaluated with no lock at all — limit (b) under
-[`trg_journal_line_append_guard`](#trg_journal_line_append_guard). The same revoke that makes the
-append guard matter is what makes the lock that would harden it unavailable.
+`V13`'s append guard inherited that constraint: it could not take `SELECT … FOR UPDATE` on the
+header it counted against, so its count was evaluated with no lock at all — limit (b) under
+[`trg_journal_line_append_guard`](#trg_journal_line_append_guard). `V50` replaced the guard with a
+key, which needs no lock, and the limit is gone with it.
 
 Every serialisation the engine needs is therefore taken on a **mutable** row or an advisory lock:
 `reference_sequence` for the gapless number, `posting_request` under `FOR UPDATE` for the
@@ -1182,9 +1183,9 @@ composite foreign key on `(organisation_id, <parent_id>)` with the `uq_<table>_o
 target declared in the same `CREATE TABLE`.
 
 One later migration belongs to this section rather than to one of its own: `V13`'s
-[`trg_journal_line_append_guard`](#trg_journal_line_append_guard) is issue #95's, but it guards
-`journal_line` and is specified here, after what `V7` proves, so that everything constraining a
-journal reads in one place.
+[`trg_journal_line_append_guard`](#trg_journal_line_append_guard) was issue #95's, and `V50`'s
+[line-count key](#the-line-count-key-v50) replaced it. Both guard `journal_line` and are specified
+here, after what `V7` proves, so that everything constraining a journal reads in one place.
 
 ### `posting_request`
 
@@ -1274,9 +1275,9 @@ rule version"* first has an answer. This table receives one row per financial tr
 
 The balanced header. Never updated and never deleted once committed: no `updated_at`, no
 `updated_by`, no `row_version`, and `REVOKE UPDATE, DELETE` from the application role by `V42`.
-`line_count` is still a plain column, so only the owner can raise it; that is what completes `V13`'s
-append guard against the application — see limit (a) under
-[`trg_journal_line_append_guard`](#trg_journal_line_append_guard).
+`line_count` is still a plain column, but since `V50` it is part of the agreement key's target, so
+it cannot be raised under lines that carry the old count, by the owner either — see [the line-count
+key](#the-line-count-key-v50).
 
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
@@ -1356,15 +1357,16 @@ query that would filter by period filters by the indexed date instead; and branc
 
 ### `journal_line`
 
-One debit or credit against one GL account. The largest table in the schema — roughly 800,000
-rows a day at the design envelope — and the one every aggregate reads, so it deliberately
-denormalises `branch_id`, `fiscal_period_id`, `posting_date` and the currency codes from its
-header. From `V40` the copies are held equal to the header's by a composite foreign key
-([header agreement](#header-agreement-and-the-journal-proofs-v40)), so they cannot disagree at
-insert and — because that key also stops the header's copy changing under its lines — cannot drift
-by an `UPDATE` of those columns either. What the key does not see is a line being **added**: from
-`V13`, [`trg_journal_line_append_guard`](#trg_journal_line_append_guard) stops a line being added to
-a journal that has already committed with the lines it declared. A late append would otherwise
+One debit or credit against one GL account. The largest table in the schema — roughly 800,000 rows a
+day at the design envelope — and the one every aggregate reads, so it deliberately denormalises
+`branch_id`, `fiscal_period_id`, `posting_date` and the currency codes from its header. From `V40`
+the copies are held equal to the header's by a composite foreign key ([header
+agreement](#header-agreement-and-the-journal-proofs-v40)), so they cannot disagree at insert and —
+because that key also stops the header's copy changing under its lines — cannot drift by an `UPDATE`
+of those columns either. Since `V50` the key also carries the header's declared line count
+(`entry_line_count`), which, with the line number's `CHECK`, stops a line being **added** to a
+journal that has already committed with the lines it declared ([the line-count
+key](#the-line-count-key-v50); `V13`'s trigger did this until then). A late append would otherwise
 change a journal's balance and its line count without any protected row being touched.
 
 | Column | Type | Null | Meaning |
@@ -1471,6 +1473,13 @@ rather than a paragraph.
 
 ### `trg_journal_line_append_guard`
 
+> **Dropped by `V50` (#419, [ADR 0052](../adr/0052-journal-line-count-constraint-replaces-append-guard.md)).**
+> This section records what `V13` shipped and why; [the line-count key](#the-line-count-key-v50)
+> is what holds the rule now. The trigger's join to `journal_entry` took a relation-level `SIREAD`
+> lock over every tenant's headers, so postings in different tenants aborted each other with
+> `40001`. Nothing below this note describes live schema, and the limits it lists are superseded
+> there.
+
 `V42`'s `REVOKE UPDATE, DELETE` (issue #359, closing #54) stops a committed journal being altered or
 removed by the application role. It does not
 stop one being **appended to**. A transaction holding only `INSERT` on `journal_line` can add a
@@ -1480,8 +1489,8 @@ protected row is touched, and the journal's balance and its line count change an
 transaction that creates the journal and is never run again; the header-versus-lines proof query
 would only *detect* it, after the fact.
 
-`V13` closes it with the repository's first trigger (`V46` adds the second, on `journal_entry`).
-It is statement-level, reads the
+`V13` closed it with the repository's first trigger (`V46` added the second, on
+`journal_entry`; `V50` has since dropped this one). It was statement-level, reads the
 inserted rows from a transition table, and holds exactly one predicate. This is the whole of it, and
 `V13` transcribes it verbatim:
 
@@ -1740,6 +1749,50 @@ the guard working on a fixture that was describing itself wrongly, not a concess
 `FinancialTransactionAtomicityFixture` needs no new probe: the trigger's only effects are raising or
 not raising, so there is no durable write for a probe to observe.
 
+### The line-count key (`V50`)
+
+Issue #419, [ADR 0052](../adr/0052-journal-line-count-constraint-replaces-append-guard.md). It
+replaces `V13`'s trigger, which is **dropped**, with declarative constraints that read nothing but
+the row being written and the header it names.
+
+| Object | Definition | Purpose |
+| --- | --- | --- |
+| `journal_line.entry_line_count` | `INTEGER NOT NULL`, no default, backfilled from the header | The header's declared `line_count`, copied |
+| `chk_journal_line_number_within_count` | `CHECK (line_number BETWEEN 1 AND entry_line_count)` | A line is numbered inside the count it carries |
+| `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, functional_currency_code, branch_key, line_count)` | The foreign-key target; same name, `line_count` added |
+| `fk_journal_line_entry_agreement` | The same seven columns, `journal_line.entry_line_count` against `journal_entry.line_count` | A line's count is its header's |
+
+With `V7`'s `uq_journal_line_entry_number` `(organisation_id, journal_entry_id, line_number)`, a
+journal can never hold more than `line_count` lines. An actor holding only `INSERT` has three ways
+to try, each refused by a different constraint: the next number (`line_count + 1`) fails the
+`CHECK` (`23514`); a repeated number fails the unique (`23505`); a line claiming a count of its own
+fails the key (`23503`). The header's `line_count` cannot be updated under its lines either
+(`23503`), the owner included, which closes `V13`'s limit (a) for every role. `V46`'s deferred
+trigger still enforces the exact count and the sums at commit, and the header-versus-lines proof
+still detects what the owner plants with every trigger skipped.
+
+**Why not the trigger.** `fn_journal_line_append_guard` joined its transition table to
+`journal_entry`; its plan read the header table by sequential scan or by a full primary-key scan,
+and under `SERIALIZABLE` that read is a relation-level `SIREAD` lock covering every tenant's
+headers. Any other tenant's concurrent header insert then formed a read-write conflict with it. The
+key reads one header row through its own tenant's index. Measurements are in the ADR.
+
+**Cost and refusal.** The backfill rewrites `journal_line` and the key is rebuilt under
+`ACCESS EXCLUSIVE` with `lock_timeout` 5 s, as `V40` and `V48` do, so it is meant for a ledger that
+is small or empty. It refuses, naming the first line, to migrate a ledger holding a line numbered
+above its header's count: a repair is an accounting decision. One transaction, not idempotent.
+After `V50` the repository has **one** trigger, `V46`'s.
+
+**A test fixture that inserts a `journal_line` sets `entry_line_count`** to its header's
+`line_count`, or the insert fails the key. `JournalSchemaFixture.insertJournalLine` reads it from
+the header unless a test passes one.
+
+**Tests.** `JournalLineCountConstraintIntegrationTests` (every append shape refused by the
+constraint that owns it; the legitimate write shapes; the `CHECK` dropped in a rolled-back owner
+transaction to show it is what refuses; no trigger on `journal_line`) and
+`JournalLineCountMigrationIntegrationTests` (the backfill and the refusal, on a scratch database
+migrated to `V49`).
+
 ### Header agreement and the journal proofs (`V40`)
 
 Issue #360. The accounting review's attack scripts, run against `postgres:18.4` and `19`, found
@@ -1844,7 +1897,7 @@ the proof reports.
 | Property | After `V40` | Detected by | Closed by |
 | --- | --- | --- | --- |
 | Debits equal credits over a journal's lines, and the lines sum to the header's totals (`INV-4`) | **Refused at commit since `V46`** for every new journal (`trg_journal_entry_balanced`, `23514`). Not re-checked when lines are added to a journal committed earlier, and not binding on the owner, who can disable the trigger or write under `session_replication_role = replica` | The header-versus-lines proof, run nightly by `accounting-proof-sweep` over `window-days` (#361), and a period close (`PERIOD_TRIAL_BALANCE_UNBALANCED`) | `V46` (#361, ADR 0047); the owner's credentials are operational |
-| A journal holds exactly `line_count` lines | Over-count refused by `V13`. Under-count, a header with no lines included, **refused at commit since `V46`**. A journal the owner planted under-counted can still be completed by a later transaction, because `V46` fires on a new header, not on a line | The header-versus-lines proof (nightly, see above), until the journal is completed | `V13` and `V46` |
+| A journal holds exactly `line_count` lines | Over-count refused by `V50`'s line-count key (`V13`'s trigger until then). Under-count, a header with no lines included, **refused at commit since `V46`**. A journal the owner planted under-counted can still be completed by a later transaction, because `V46` fires on a new header, not on a line | The header-versus-lines proof (nightly, see above), until the journal is completed | `V50` and `V46` |
 | Posted rows are never updated or deleted | **Enforced for the application role** by `V42` (`42501`); the owner, which only Flyway uses, can still rewrite, move or delete them | Both proofs | `V42` (#359, #54); the owner's credentials are operational |
 | Gapless entry numbering | Unique and positive only; any positive number is accepted and a number can be rewritten | The numbering proofs | Nothing prevents it; the proofs detect it |
 | `posting_date` lies inside the period's dates, and the period was open | **Not enforced.** A journal can be bound to a locked period, or to one that excludes its date | Nothing | An engine rule (`PostingPeriodResolver`); not planned as a constraint |
@@ -1886,7 +1939,8 @@ disagreeing-line count to what that query compared.
 
 `JournalIntegrityAttackTests` promotes the review's attack script to a permanent suite. Every
 scenario is either **refused**, asserting the named constraint (`fk_journal_line_entry_agreement`,
-`chk_journal_line_same_currency_identity`, the two `*_branch_not_nil` checks, `V13`'s guard), or
+`chk_journal_line_same_currency_identity`, the two `*_branch_not_nil` checks, and since `V50` the
+line-count `CHECK` in the append's place), or
 **accepted and reported**, asserting both the acceptance and the proof's row: a line filed against
 another period, posting date, currency or functional currency than its header; a `NULL` branch under
 a branched header, a branch under a branchless one and a different branch; a same-currency line at
@@ -1920,10 +1974,11 @@ path the trigger never fires; it is what holds a write that does not go through 
 - **Cost.** Measured by the #119 harness and recorded in ADR 0047: below the harness's resolution
   at 2, 10 and 200 legs, and no added serialization conflicts.
 - **Limits.** It fires on a new header, never on a line, so a line added to a journal committed
-  earlier is `V13`'s to refuse (over-count) and the proof's to report; it binds the application role
-  (`V42` gives it no `TRIGGER` privilege and no ownership), not the owner or a superuser; and it
-  judges no row that existed before `V46`, which is why `V46` first proves the existing ledger with
-  the same predicate and refuses to install over a journal that already breaks it.
+  earlier is `V50`'s key to refuse (over-count, `V13`'s trigger until then) and the proof's to
+  report; it binds the application role (`V42` gives it no `TRIGGER` privilege and no ownership),
+  not the owner or a superuser; and it judges no row that existed before `V46`, which is why `V46`
+  first proves the existing ledger with the same predicate and refuses to install over a journal
+  that already breaks it.
 - **Tests.** A fixture writes a header and its lines in one transaction
   (`JournalSchemaFixture.inTransaction`, or `insertBalancedJournal`); a deliberately incomplete
   journal is asserted inside a rolled-back transaction (`inRolledBackTransaction`), and a defect the

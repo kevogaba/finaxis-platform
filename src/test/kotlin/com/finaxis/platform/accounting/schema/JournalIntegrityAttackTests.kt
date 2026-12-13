@@ -346,36 +346,40 @@ class JournalIntegrityAttackTests(
     // ---- late append ----------------------------------------------------------------------------
 
     @Test
-    fun `a line appended beyond the declared count is refused by the append guard`() {
+    fun `a line appended beyond the declared count is refused by the line-count constraint`() {
         val tenant = fixture.createTenant("attack-late-append")
         val journalId = fixture.insertBalancedJournal(tenant)
 
-        val failure =
-            assertFailsWith<DataIntegrityViolationException> {
-                fixture.insertJournalLine(
-                    tenant,
-                    journalId,
-                    lineNumber = 3,
-                    glAccountId = tenant.creditAccountId,
-                    direction = "CREDIT",
-                )
-            }
+        assertViolates("chk_journal_line_number_within_count") {
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 3,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+            )
+        }
+        // The same append claiming a count of its own is the agreement key's.
+        assertViolates(AGREEMENT_KEY) {
+            fixture.insertJournalLine(
+                tenant,
+                journalId,
+                lineNumber = 3,
+                entryLineCount = 3,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+            )
+        }
 
-        assertTrue(
-            failure.mostSpecificCause.message
-                .orEmpty()
-                .contains("declares line_count 2"),
-        )
         assertEquals(2, linesOf(journalId))
         assertEquals(emptySet(), reportedJournals(tenant), "nothing was appended to report")
     }
 
     @Test
-    fun `an append behind a raised line_count needs the owner and is reported by the proof`() {
-        // V13's limit (a): the count it compares against is itself writable. Raising it first and
-        // appending second gets past the guard, and no other constraint looks at the sum. V42
-        // closes it for the application (no UPDATE on journal_entry); the owner can still raise
-        // the count, and the proof reports what follows.
+    fun `a raised line_count is refused for the application and for the owner`() {
+        // V13's limit (a), closed by V50: the count a line carries is part of the agreement key,
+        // so raising the header's under its lines is refused for every role, the owner included.
+        // V42 already keeps UPDATE on journal_entry from the application.
         val tenant = fixture.createTenant("attack-raised-count")
         val journalId = fixture.insertBalancedJournal(tenant)
 
@@ -386,21 +390,16 @@ class JournalIntegrityAttackTests(
                 .where(JOURNAL_ENTRY.ID.eq(journalId))
                 .execute()
         }
-        owner
-            .update(JOURNAL_ENTRY)
-            .set(JOURNAL_ENTRY.LINE_COUNT, 3)
-            .where(JOURNAL_ENTRY.ID.eq(journalId))
-            .execute()
-        fixture.insertJournalLine(
-            tenant,
-            journalId,
-            lineNumber = 3,
-            direction = "DEBIT",
-            amount = FIVE,
-        )
+        assertViolates(AGREEMENT_KEY) {
+            owner
+                .update(JOURNAL_ENTRY)
+                .set(JOURNAL_ENTRY.LINE_COUNT, 3)
+                .where(JOURNAL_ENTRY.ID.eq(journalId))
+                .execute()
+        }
 
-        assertEquals(3, linesOf(journalId))
-        assertEquals(setOf(journalId), reportedJournals(tenant))
+        assertEquals(2, linesOf(journalId))
+        assertEquals(emptySet(), reportedJournals(tenant))
     }
 
     @Test
@@ -504,8 +503,11 @@ class JournalIntegrityAttackTests(
     @Test
     fun `a line moved to another journal is the owner's alone and reported on both journals`() {
         // The agreement key names a header, not a particular one: a line whose period, date,
-        // currencies and branch match another journal's can be pointed at it. V13's guard fires on
-        // INSERT only, so nothing refuses the move except V42's missing UPDATE privilege.
+        // currencies and branch match another journal's can be pointed at it. V42 refuses the
+        // application the UPDATE. The owner is stopped by the line-count CHECK while the target is
+        // full (V50: a line must be numbered within its own declared count), so the plant that
+        // the proof must find is made with every trigger skipped, the foreign key's included, by
+        // raising the target's declared count under its lines and moving the line in as its third.
         val tenant = fixture.createTenant("attack-move-line")
         val source = fixture.insertBalancedJournal(tenant)
         val target = fixture.insertBalancedJournal(tenant)
@@ -522,12 +524,30 @@ class JournalIntegrityAttackTests(
         }
         assertEquals(emptySet(), reportedJournals(tenant), "the refused move left no trace")
 
-        owner
-            .update(JOURNAL_LINE)
-            .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, target)
-            .set(JOURNAL_LINE.LINE_NUMBER, 3)
-            .where(JOURNAL_LINE.ID.eq(moved))
-            .execute()
+        assertViolates("chk_journal_line_number_within_count") {
+            owner
+                .update(JOURNAL_LINE)
+                .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, target)
+                .set(JOURNAL_LINE.LINE_NUMBER, 3)
+                .where(JOURNAL_LINE.ID.eq(moved))
+                .execute()
+        }
+        assertViolates(AGREEMENT_KEY) {
+            owner
+                .update(JOURNAL_LINE)
+                .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, target)
+                .set(JOURNAL_LINE.LINE_NUMBER, 3)
+                .set(JOURNAL_LINE.ENTRY_LINE_COUNT, 3)
+                .where(JOURNAL_LINE.ID.eq(moved))
+                .execute()
+        }
+        assertEquals(
+            emptySet(),
+            reportedJournals(tenant),
+            "the owner's refused moves left no trace",
+        )
+
+        plantMoveOfThirdLine(target, moved)
 
         assertEquals(1, linesOf(source))
         assertEquals(3, linesOf(target))
@@ -578,6 +598,39 @@ class JournalIntegrityAttackTests(
     }
 
     // ---- helpers --------------------------------------------------------------------------------
+
+    /**
+     * The plant leaves no declared constraint broken, so it commits nothing a later test in the
+     * shared database could trip over: the target's header, its lines' copies and the moved line
+     * all declare three lines, and the moved line is the target's third. What the plant defeats is
+     * only V46's commit-time sums (a trigger), which is what the proof reads.
+     */
+    private fun plantMoveOfThirdLine(
+        target: UUID,
+        moved: UUID,
+    ) {
+        JournalSchemaFixture.plantBypassingTriggers(owner) { planter ->
+            planter.withDsl { planting ->
+                planting
+                    .update(JOURNAL_ENTRY)
+                    .set(JOURNAL_ENTRY.LINE_COUNT, 3)
+                    .where(JOURNAL_ENTRY.ID.eq(target))
+                    .execute()
+                planting
+                    .update(JOURNAL_LINE)
+                    .set(JOURNAL_LINE.ENTRY_LINE_COUNT, 3)
+                    .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(target))
+                    .execute()
+                planting
+                    .update(JOURNAL_LINE)
+                    .set(JOURNAL_LINE.JOURNAL_ENTRY_ID, target)
+                    .set(JOURNAL_LINE.LINE_NUMBER, 3)
+                    .set(JOURNAL_LINE.ENTRY_LINE_COUNT, 3)
+                    .where(JOURNAL_LINE.ID.eq(moved))
+                    .execute()
+            }
+        }
+    }
 
     /** The ids of the journals the header-versus-lines proof reports for the scenario's month. */
     private fun reportedJournals(tenant: Tenant): Set<UUID> =

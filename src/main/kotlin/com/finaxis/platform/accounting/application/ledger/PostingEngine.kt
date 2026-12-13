@@ -361,6 +361,7 @@ class PostingEngine(
             organisationId = prepared.context.organisationId,
             journalEntryId = journalEntryId,
             lineNumber = index + 1,
+            entryLineCount = prepared.settled.legs.size,
             leg = leg,
             branchId = prepared.context.branchId,
             fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,

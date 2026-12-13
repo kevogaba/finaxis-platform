@@ -174,7 +174,8 @@ post/s and p50 11.1 / 11.4 ms. 200 legs gave 9.8 / 8.7 post/s and p50 100.5 / 11
 - An unbalanced journal can no longer be committed by the application role, by any path. #54's
   row for the balance invariant can move from "detected" to "prevented, and detected".
 - The repository has two triggers. Both are guards that only refuse, each admitted against ADR
-  0024's conditions, and the second under the amended condition four.
+  0024's conditions, and the second under the amended condition four. (`V50`, ADR 0052, later
+  dropped `V13`'s: this is the repository's one trigger now.)
 - Every test that writes a journal outside the engine changes in the migration pull request. That
   is the price ADR 0020 named; it is paid once, by a shared helper.
 - The posting benchmark gains a reusable `variants` mechanism. A future trigger or index on the

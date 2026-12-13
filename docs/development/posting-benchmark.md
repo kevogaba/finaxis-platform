@@ -96,6 +96,42 @@ variants in the same position, as ADR 0047 did.
 The `journal-balance-trigger` variant is the #361 candidate that ADR 0047 measured: a deferred
 constraint trigger holding each journal to its lines at commit.
 
+## Cross-tenant serialization failures (#419)
+
+Postings in different tenants aborted each other (`40001`) under `SERIALIZABLE`. The harness found
+it: spread over many tenants at concurrency 8, the baseline exhausted its retries on 62 to 74
+postings per thousand while the same load in one tenant per cell did not conflict across tenants
+at all. The cause was two relation-level `SIREAD` locks, and
+[ADR 0052](../adr/0052-journal-line-count-constraint-replaces-append-guard.md) records the
+diagnosis, the evidence and the decisions: `V50` replaced `V13`'s append-guard trigger with a
+declarative key (the trigger's join to `journal_entry` read the whole table's worth of every
+tenant's headers), and the journal-number allocator's `UPDATE reference_sequence` is left to the
+optimiser (a sequential scan while the table is a few pages).
+
+The `reference-sequence-padded` variant is the experiment that isolates the second lock: it pads
+`reference_sequence` with inert counters until the planner prefers the unique index for the
+allocator, then `remove.sql` takes them away. On a migrated database (`V50` or later) the
+comparison `baseline,reference-sequence-padded` (and, for order effects, the reverse) with
+`-Pbenchmark.fan-out=single,spread -Pbenchmark.overlap=disjoint -Pbenchmark.concurrency=1,8` shows
+the counter's share of what is left: `baseline` still conflicts across tenants in `spread`, the
+padded variant does not.
+
+`CrossTenantSerializationDiagnostic` is the instrument that finds such a lock rather than inferring
+it from a failure rate. It is tagged `ssi-diagnostic` (so neither `test` nor `postingBenchmark` runs
+it) and not a pass/fail test: it posts once in tenant A and once in tenant B in two open
+`SERIALIZABLE` transactions, lists every `SIREAD` lock each statement added (diffing `pg_locks` per
+statement, trigger and RI-check locks included), the write set of each transaction, which of one's
+locks the other's writes conflict with, and which commit fails. Run it with
+
+```
+./gradlew ssiDiagnostic
+```
+
+and read `build/benchmark-results/cross-tenant-ssi.txt`. A relation-level lock (`(r) relation *`) on
+a table another tenant writes to is the finding; after `V50` the only one left in a posting is
+`reference_sequence` while it is small. `-Pbenchmark.diag-variants=<name>` installs variants before
+the rounds and `-Pbenchmark.diag-filler-postings=<n>` puts a tenant with rows between A and B.
+
 ## When the numbers move
 
 Until the CI workflow (#119, Part 3) publishes a baseline, compare against a run of the base branch
