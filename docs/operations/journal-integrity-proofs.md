@@ -71,8 +71,8 @@ the owner planted incomplete. Treat it as an incident, not as a posting defect.
 each tenant's last `window-days` of posting dates and counts what it finds
 (`journalOrganisationsUnsound`, `unsoundJournals`), which is what #53 alerts on.
 `JournalIntegrityProofIntegrationTests` requires the scheduled query and this file to list the same
-rows. The numbering proofs and the posting-rule window proof are not scheduled yet; alerting on them
-is #53's.
+rows. The numbering proofs and the posting-rule window proof are not scheduled yet (#450), so they
+have no metric and no alert ([accounting-observability.md](accounting-observability.md)).
 
 ## Reading a row
 

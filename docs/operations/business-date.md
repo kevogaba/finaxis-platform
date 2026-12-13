@@ -223,7 +223,9 @@ reports `NEXT_PERIOD_NOT_YET_OPEN` until the period covering the next day is ope
 bounded, tenant-scoped existence reads with no lock (the account read runs only when no year
 exists, served by `idx_gl_account_organisation_status`), so a first year created while a run is in
 flight only starts the protection at the next run. This is the alert hook #53 reads: the `WARN`
-line and the outcome counts, no metrics infrastructure. A person's advance is not refused for the
+line and the `finaxis.lifecycle.business_date.blocked_organisations` gauge (ADR 0052; alert and
+runbook in [accounting-observability.md](accounting-observability.md)). A person's advance is not
+refused for the
 same reason (a person may advance past a readiness finding) but logs a `WARN` when the date it
 arrives at has no open period (and none for a tenant that has not adopted accounting).
 `DRY_RUN` asks the same question under the same rules (#394: `previewAdvanceAsSystem`, which

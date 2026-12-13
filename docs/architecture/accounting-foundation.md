@@ -1304,7 +1304,7 @@ changes in the same commit as the number in the test.
 | #50 | Q2 and Q7: the sub-ledger statement contract product modules implement, in [subsidiary-ledger statements and balances](subledger-statements-and-balances.md) | `INV-15` |
 | #51 | The balance sheet and income statement over #47 and #49, classified from `account_class`, with their balancing proofs | `INV-4`, `INV-15` |
 | #52 | REST contracts for the accounting endpoints | `INV-15` |
-| #53 | Observability: posting latency, lock wait, reconciliation outcomes, designed in [ADR 0052](../adr/0052-accounting-observability.md) | `INV-12`, `INV-14` |
+| #53 | Observability: [ADR 0052](../adr/0052-accounting-observability.md), alerts and [runbooks](../operations/accounting-observability.md) | `INV-12`, `INV-14` |
 | #54 | The `REVOKE UPDATE, DELETE` operational prerequisite and the partitioning threshold | `INV-5` |
 | #34 | Accounting permission codes | `INV-10` |
 

@@ -2,6 +2,8 @@ package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.lifecycle.domain.BusinessDateCalendar
+import io.micrometer.core.instrument.Gauge
+import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -9,8 +11,12 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** What the scheduled advance did with one organisation's business date for one day (#277). */
 enum class ScheduledAdvanceOutcome {
@@ -134,10 +140,30 @@ class BusinessDateAutoAdvance(
     private val businessDates: BusinessDateService,
     private val properties: BusinessDateAutoAdvanceProperties,
     private val clock: Clock,
+    private val registry: MeterRegistry,
 ) {
     private val warnedWhileOff = AtomicBoolean(false)
 
-    /** Runs the advance once over every candidate, as the configured mode allows. */
+    /**
+     * The held value of each period outcome's gauge, registered by the first run that publishes it.
+     * Micrometer keeps a gauge's source only weakly, so the holders live here, one per outcome.
+     */
+    private val blocked = ConcurrentHashMap<ScheduledAdvanceOutcome, AtomicInteger>()
+
+    /**
+     * The held value of the last-run gauge. Held here, not only by Micrometer, because the registry
+     * keeps a gauge's source only weakly.
+     */
+    private val lastRunEpochSeconds = AtomicLong()
+
+    /** Whether the last-run gauge is registered; it is registered by the first non-`OFF` run. */
+    private val lastRunRegistered = AtomicBoolean(false)
+
+    /**
+     * Runs the advance once over every candidate, as the configured mode allows. A run that is not
+     * `OFF` (a dry run included) publishes the blocked gauges, zero for an outcome it did not skip;
+     * an `OFF` run publishes nothing, so the gauge is absent rather than a false zero.
+     */
     fun run(): AutoAdvanceRun {
         val mode = properties.mode
         val limit = properties.maxOrganisationsPerRun
@@ -160,6 +186,8 @@ class BusinessDateAutoAdvance(
             result.stoppedBy?.let { skipped.merge(it, 1, Int::plus) }
         }
         val run = AutoAdvanceRun(mode, found.size, advanced, skipped)
+        publishBlocked(skipped)
+        publishLastRun(clock.instant().epochSecond)
         log.info(
             "Scheduled business-date advance ({}): {} candidate(s), {} day(s) advanced, " +
                 "stopped by {}",
@@ -228,11 +256,51 @@ class BusinessDateAutoAdvance(
     }
 
     /**
+     * Publishes the time of this non-`OFF` run as `finaxis.lifecycle.business_date.advance.
+     * last_run_epoch_seconds` (no tags), so an alert can tell a fresh reading from one a replica
+     * held since it last ran. The value is set before the gauge is registered, so the first export
+     * never reads a placeholder zero. A dry run publishes it too: it is a run of the job.
+     */
+    private fun publishLastRun(epochSeconds: Long) {
+        lastRunEpochSeconds.set(epochSeconds)
+        if (lastRunRegistered.compareAndSet(false, true)) {
+            Gauge
+                .builder(ADVANCE_LAST_RUN, lastRunEpochSeconds) { it.get().toDouble() }
+                .baseUnit(UNIT_SECOND)
+                .register(registry)
+        }
+    }
+
+    /**
+     * Publishes one `blocked_organisations` gauge per period outcome, valued at how many
+     * organisations this run skipped for it (zero when none), so a cleared block reads zero again.
+     * A gauge is registered by the first run with its value already held, never a placeholder zero.
+     * One instance serves one registry: a second instance over the same registry would find the
+     * first one's gauges already registered and never update them.
+     */
+    private fun publishBlocked(skipped: Map<String, Int>) {
+        PERIOD_BLOCKS.forEach { outcome ->
+            val value = skipped[outcome.name] ?: 0
+            blocked
+                .computeIfAbsent(outcome) { key ->
+                    AtomicInteger(value).also { holder ->
+                        Gauge
+                            .builder(BLOCKED_ORGANISATIONS, holder) { it.get().toDouble() }
+                            .baseUnit(UNIT_ORGANISATION)
+                            .tags("outcome", key.name.lowercase(Locale.ROOT))
+                            .register(registry)
+                    }
+                }.set(value)
+        }
+    }
+
+    /**
      * The alert hook for #53 (COA-14): an advance stopped because accounting has no open period for
      * the next date is a posting outage waiting for the date to arrive, so it is a `WARN` naming
      * the organisation, the date left and the outcome, every run it persists, and the run's
-     * `skipped` map counts it by outcome. No metrics infrastructure is added; a log rule or the
-     * count is what an alert reads, as for the proof sweep.
+     * `skipped` map counts it by outcome. The run also publishes the
+     * `finaxis.lifecycle.business_date.blocked_organisations` gauge, one value per outcome (see
+     * `publishBlocked` and docs/operations/accounting-observability.md).
      */
     private fun alertWhenPeriodBlocked(
         organisationId: UUID,
@@ -311,6 +379,11 @@ class BusinessDateAutoAdvance(
         /** The reason every scheduled advance records in its history and audit row. */
         const val REASON = "Scheduled advance (business_date_auto_advance_enabled)"
         const val INVALID_ZONE = "INVALID_ZONE"
+        const val BLOCKED_ORGANISATIONS = "finaxis.lifecycle.business_date.blocked_organisations"
+        const val UNIT_ORGANISATION = "{organisation}"
+        const val ADVANCE_LAST_RUN =
+            "finaxis.lifecycle.business_date.advance.last_run_epoch_seconds"
+        const val UNIT_SECOND = "s"
         const val FAILED = "FAILED"
     }
 }

@@ -21,6 +21,9 @@ import com.finaxis.platform.lifecycle.application.OrganisationProvisioningServic
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.domain.TenantSettingValueType
+import io.micrometer.core.instrument.Gauge
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -31,9 +34,12 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -285,16 +291,138 @@ class BusinessDateAutoAdvanceIntegrationTests(
         assertEquals(LOCAL_TODAY, businessDate(noCalendar), "no calendar: not held back")
     }
 
+    @Test
+    fun `a run that skips on next_period_missing publishes the blocked gauge for that outcome`() {
+        val registry = SimpleMeterRegistry()
+        val missing = tenantWithoutPeriodAfter(START.plusDays(1), null)
+
+        autoAdvance(Mode.ON, store = only(missing), registry = registry).run()
+
+        assertEquals(1.0, blockedGauge(registry, "next_period_missing"))
+        assertEquals(0.0, blockedGauge(registry, "next_period_not_yet_open"))
+        assertEquals(0.0, blockedGauge(registry, "next_period_closed"))
+        val ids = registry.find(BLOCKED_ORGANISATIONS).gauges()
+        assertEquals(
+            setOf("next_period_missing", "next_period_not_yet_open", "next_period_closed"),
+            ids.map { it.id.getTag("outcome") }.toSet(),
+            "only the period outcomes are meters",
+        )
+        ids.forEach { gauge ->
+            val value = gauge.id.getTag("outcome").orEmpty()
+            assertTrue(!UUID_OR_DIGITS.containsMatchIn(value), "no id or number in $value")
+        }
+    }
+
+    @Test
+    fun `a later run with none blocked returns the blocked gauge to zero`() {
+        val registry = SimpleMeterRegistry()
+        val missing = tenantWithoutPeriodAfter(START.plusDays(1), null)
+        val advance = autoAdvance(Mode.ON, store = only(missing), registry = registry)
+        advance.run()
+        assertEquals(1.0, blockedGauge(registry, "next_period_missing"))
+
+        period(missing, 2, START.plusDays(2), START.plusDays(60), "OPEN")
+        val run = advance.run()
+
+        assertEquals(emptyMap(), run.skipped)
+        assertEquals(LOCAL_TODAY, businessDate(missing))
+        assertEquals(0.0, blockedGauge(registry, "next_period_missing"))
+    }
+
+    @Test
+    fun `two organisations blocked by the same outcome publish two`() {
+        val registry = SimpleMeterRegistry()
+        val first = tenantWithoutPeriodAfter(START.plusDays(1), null)
+        val second = tenantWithoutPeriodAfter(START.plusDays(1), null)
+
+        autoAdvance(Mode.ON, store = only(first, second), registry = registry).run()
+
+        assertEquals(2.0, blockedGauge(registry, "next_period_missing"))
+    }
+
+    @Test
+    fun `a disabled run publishes no blocked gauge`() {
+        val registry = SimpleMeterRegistry()
+        tenantWithoutPeriodAfter(START.plusDays(1), null)
+
+        autoAdvance(Mode.OFF, registry = registry).run()
+
+        assertEquals(emptyList(), registry.find(BLOCKED_ORGANISATIONS).gauges())
+    }
+
+    @Test
+    fun `a run publishes the epoch second of its clock as the advance last-run gauge, untagged`() {
+        val registry = SimpleMeterRegistry()
+
+        autoAdvance(Mode.ON, registry = registry).run()
+
+        val gauge = assertNotNull(lastRunGauge(registry))
+        assertEquals(CLOCK.instant().epochSecond.toDouble(), gauge.value())
+        assertEquals(emptyList(), gauge.id.tags, "the last-run gauge carries no tags")
+        assertEquals("s", gauge.id.baseUnit)
+    }
+
+    @Test
+    fun `a later run of the same instance moves the advance last-run gauge`() {
+        val registry = SimpleMeterRegistry()
+        val clock = MovableClock(CLOCK.instant())
+        val advance = autoAdvance(Mode.ON, registry = registry, clock = clock)
+        advance.run()
+        clock.now = CLOCK.instant().plusSeconds(7200)
+
+        advance.run()
+
+        val gauge = assertNotNull(lastRunGauge(registry))
+        assertEquals(clock.now.epochSecond.toDouble(), gauge.value())
+    }
+
+    @Test
+    fun `a dry run publishes the advance last-run gauge as a run of the job`() {
+        val registry = SimpleMeterRegistry()
+
+        autoAdvance(Mode.DRY_RUN, registry = registry).run()
+
+        val gauge = assertNotNull(lastRunGauge(registry))
+        assertEquals(CLOCK.instant().epochSecond.toDouble(), gauge.value())
+    }
+
+    @Test
+    fun `a disabled run publishes no advance last-run gauge`() {
+        val registry = SimpleMeterRegistry()
+
+        autoAdvance(Mode.OFF, registry = registry).run()
+
+        assertNull(lastRunGauge(registry))
+    }
+
     private fun autoAdvance(
         mode: Mode,
         maxSteps: Int = 7,
         store: AutoAdvanceCandidateStore = candidates,
+        registry: MeterRegistry = SimpleMeterRegistry(),
+        clock: Clock = CLOCK,
     ) = BusinessDateAutoAdvance(
         store,
         businessDates,
         BusinessDateAutoAdvanceProperties(mode = mode, maxStepsPerRun = maxSteps),
-        CLOCK,
+        clock,
+        registry,
     )
+
+    /** The held value of the last-run gauge, or null when it is not registered. */
+    private fun lastRunGauge(registry: MeterRegistry): Gauge? =
+        registry.find(ADVANCE_LAST_RUN).gauge()
+
+    /** The held value of the blocked-advance gauge for [outcome], or null when not registered. */
+    private fun blockedGauge(
+        registry: MeterRegistry,
+        outcome: String,
+    ): Double? =
+        registry
+            .find(BLOCKED_ORGANISATIONS)
+            .tag("outcome", outcome)
+            .gauge()
+            ?.value()
 
     /**
      * A candidate store that offers only [organisations], as the database holds them now: the
@@ -443,11 +571,26 @@ class BusinessDateAutoAdvanceIntegrationTests(
         return id
     }
 
+    /** A clock the test moves between runs of one advance instance. */
+    private class MovableClock(
+        var now: Instant,
+    ) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = this
+
+        override fun instant(): Instant = now
+    }
+
     private companion object {
         val START: LocalDate = LocalDate.parse("2026-11-01")
 
         /** 22:30 UTC is 01:30 the next day in Nairobi: the local date, not the UTC one, counts. */
         val CLOCK: Clock = Clock.fixed(Instant.parse("2026-11-03T22:30:00Z"), ZoneOffset.UTC)
         val LOCAL_TODAY: LocalDate = LocalDate.parse("2026-11-04")
+        const val BLOCKED_ORGANISATIONS = "finaxis.lifecycle.business_date.blocked_organisations"
+        const val ADVANCE_LAST_RUN =
+            "finaxis.lifecycle.business_date.advance.last_run_epoch_seconds"
+        val UUID_OR_DIGITS = Regex("[0-9]|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}")
     }
 }

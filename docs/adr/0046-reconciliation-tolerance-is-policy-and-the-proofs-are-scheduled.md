@@ -53,7 +53,9 @@ its ledger side had leaned on.
    of control accounts a day, each in its own `REPEATABLE READ` transaction, taking no locks: the
    drift proof and the opening-chain proof over a bounded window, then the reconciliation **only if
    both are clean**, recorded as the system. It returns counts for #53 and adds no metrics
-   infrastructure. Lifecycle hosts the trigger and accounting does the work, as for ADR 0027, and
+   infrastructure. *Note, 2026-12-13 (#53): the counts are now gauges; see ADR 0052 and
+   `docs/operations/accounting-observability.md`.* Lifecycle hosts the trigger and accounting does
+   the work, as for ADR 0027, and
    the two permission-free entry points are callable only by the sweep's per-account class, which
    `ScheduledProofRuleTests` enforces. An operator's own proof range is capped at 366 days.
 5. **The proof port has a conformance suite.** `SubledgerProofContract` defines sign, null branch
@@ -124,7 +126,9 @@ its ledger side had leaned on.
 - **A projection never built is now visible.** The ruling above stands - such a tenant passes the
   projection proofs and is reconciled from the journal - but passing no longer looks like proving:
   `ProjectionProof.projectionNotBuilt`, `ScheduledProof.projectionNotBuilt` and the sweep's
-  `projectionNotBuilt` count say so, for #53 to alert on. It is not in `needsAttention`, because the
+  `projectionNotBuilt` count say so, for #53 to alert on. *Note, 2026-12-13 (#53): they are gauges
+  now; see ADR 0052 and `docs/operations/accounting-observability.md`.* It is not in
+  `needsAttention`, because the
   account was still reconciled correctly; a monitoring rule decides how long a tenant may stay
   unbuilt.
 - **The rotation no longer skips an account when the set grows.** The window is an offset into the

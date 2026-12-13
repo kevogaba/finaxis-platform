@@ -36,7 +36,8 @@ proves each tenant's recent journals against their lines (#361, the detector for
 can write past `V46`'s commit-time check) on a schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
-wiring), `config`.
+wiring), `config`. #53's meters (ADR 0052), their alert documentation and runbooks exist
+(`docs/operations/accounting-observability.md`; no alert rules file is committed).
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
