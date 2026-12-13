@@ -11,6 +11,9 @@ import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountStore
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.ReconciliationOutcome
+import com.finaxis.platform.accounting.application.observability.RunTrigger
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -71,6 +74,7 @@ class ControlAccountReconciliationService(
     private val pagination: PaginationProperties,
     private val clock: Clock,
     private val controls: AccountingControls,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
      * Runs one proof and records it, matched or broken.
@@ -91,13 +95,16 @@ class ControlAccountReconciliationService(
             command.organisationId,
             AccountingPermissions.RECONCILIATION_RUN,
         )
-        return prove(
-            command.organisationId,
-            command.accountId,
-            command.asOfDate,
-            command.branchId,
-            command.actorId,
-        )
+        val run =
+            prove(
+                command.organisationId,
+                command.accountId,
+                command.asOfDate,
+                command.branchId,
+                command.actorId,
+            )
+        telemetry.reconciliationRun(RunTrigger.MANUAL, ReconciliationOutcome.of(run.status))
+        return run
     }
 
     /**
@@ -115,7 +122,11 @@ class ControlAccountReconciliationService(
         organisationId: UUID,
         accountId: UUID,
         asOfDate: LocalDate,
-    ): ReconciliationRun = prove(organisationId, accountId, asOfDate, null, SystemActor.ID)
+    ): ReconciliationRun {
+        val run = prove(organisationId, accountId, asOfDate, null, SystemActor.ID)
+        telemetry.reconciliationRun(RunTrigger.SCHEDULED, ReconciliationOutcome.of(run.status))
+        return run
+    }
 
     private fun prove(
         organisationId: UUID,

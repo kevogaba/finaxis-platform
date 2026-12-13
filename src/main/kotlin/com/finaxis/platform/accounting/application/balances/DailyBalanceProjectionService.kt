@@ -7,6 +7,8 @@ import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountStore
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.ProjectionBuildKind
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
@@ -99,6 +101,7 @@ class DailyBalanceProjectionService(
     private val controls: AccountingControls,
     private val rebuilds: DailyBalanceRebuildLog,
     private val accounts: GlAccountStore,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) : AccountingDayRollover {
     /**
      * Settles the projection for the journals [organisationId] recorded on [businessDate].
@@ -113,15 +116,17 @@ class DailyBalanceProjectionService(
         organisationId: UUID,
         businessDate: LocalDate,
     ) {
-        lock.lockForBuild(organisationId)
-        val currency = requireFunctionalCurrency(organisationId)
-        val from = buildWindowStart(organisationId, businessDate) ?: return
-        journal
-            .seriesAffectedBetween(organisationId, from, businessDate, currency)
-            .groupBy { it.key }
-            .map { (key, seen) -> AffectedSeries(key, seen.minOf { it.fromDate }) }
-            .groupBy { it.key.accountId }
-            .forEach { (accountId, series) -> rebuildAccount(accountId, series, businessDate) }
+        telemetry.timedProjectionBuild(ProjectionBuildKind.SETTLE_DAY) {
+            lock.lockForBuild(organisationId)
+            val currency = requireFunctionalCurrency(organisationId)
+            val from = buildWindowStart(organisationId, businessDate) ?: return@timedProjectionBuild
+            journal
+                .seriesAffectedBetween(organisationId, from, businessDate, currency)
+                .groupBy { it.key }
+                .map { (key, seen) -> AffectedSeries(key, seen.minOf { it.fromDate }) }
+                .groupBy { it.key.accountId }
+                .forEach { (accountId, series) -> rebuildAccount(accountId, series, businessDate) }
+        }
     }
 
     /**
@@ -229,66 +234,68 @@ class DailyBalanceProjectionService(
      * reason's text lives there and only there; [DailyBalanceRebuildHistoryService] reads it back.
      */
     @Transactional
-    fun rebuild(command: RebuildDailyBalancesCommand): Int {
-        controls.reconcile(command.actorId, command.organisationId)
-        permissions.requireTenantPermission(
-            command.actorId,
-            command.organisationId,
-            AccountingPermissions.RECONCILIATION_RUN,
-        )
-        requireReason(command)
-        requireTarget(command)
-        lock.lockForBuild(command.organisationId)
-        val currency = requireFunctionalCurrency(command.organisationId)
-        val series =
-            store
-                .seriesOf(command.organisationId, command.accountId, command.branchId)
-                .ifEmpty {
-                    journal.journalSeriesOf(
-                        command.organisationId,
-                        command.accountId,
-                        command.branchId,
-                        currency,
-                    )
-                }
-        val stamp = repairStamp(command)
-        series.forEach { rebuildSeries(AffectedSeries(it, command.fromDate), stamp) }
-        // The operator's reason is free text, and the audit row is read by every audit.view holder
-        // and kept for seven years, so the row carries its length and not its text (#366). The
-        // text goes to the rebuild's own evidence row, read under reconciliation.view (#387).
-        rebuilds.record(
-            DailyBalanceRebuild(
-                organisationId = command.organisationId,
-                accountId = command.accountId,
-                branchId = command.branchId,
-                fromDate = command.fromDate,
-                reason = command.reason,
-                seriesRebuilt = series.size,
-                builtForBusinessDate = stamp,
-                actorId = command.actorId,
-                rebuiltAt = clock.instant(),
-            ),
-        )
-        auditService.record(
-            AccountingAuditCommands.success(
-                actorId = command.actorId,
-                organisationId = command.organisationId,
-                branchId = command.branchId,
-                action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
-                resourceType = RESOURCE_TYPE,
-                resourceId = command.accountId,
-                severity = AuditSeverity.CRITICAL,
-                facts =
-                    AccountingAuditCommands.reasonLength(command.reason) +
-                        mapOf(
-                            AccountingAuditCommands.FROM_DATE to command.fromDate.toString(),
-                            AccountingAuditCommands.SERIES_REBUILT to series.size.toString(),
-                            AccountingAuditCommands.BUILT_FOR_BUSINESS_DATE to stamp.toString(),
-                        ),
-            ),
-        )
-        return series.size
-    }
+    fun rebuild(command: RebuildDailyBalancesCommand): Int =
+        telemetry.timedProjectionBuild(ProjectionBuildKind.REBUILD) {
+            controls.reconcile(command.actorId, command.organisationId)
+            permissions.requireTenantPermission(
+                command.actorId,
+                command.organisationId,
+                AccountingPermissions.RECONCILIATION_RUN,
+            )
+            requireReason(command)
+            requireTarget(command)
+            lock.lockForBuild(command.organisationId)
+            val currency = requireFunctionalCurrency(command.organisationId)
+            val series =
+                store
+                    .seriesOf(command.organisationId, command.accountId, command.branchId)
+                    .ifEmpty {
+                        journal.journalSeriesOf(
+                            command.organisationId,
+                            command.accountId,
+                            command.branchId,
+                            currency,
+                        )
+                    }
+            val stamp = repairStamp(command)
+            series.forEach { rebuildSeries(AffectedSeries(it, command.fromDate), stamp) }
+            // The operator's reason is free text, and the audit row is read by every audit.view
+            // holder and kept for seven years, so the row carries its length and not its text
+            // (#366). The text goes to the rebuild's own evidence row, read under
+            // reconciliation.view (#387).
+            rebuilds.record(
+                DailyBalanceRebuild(
+                    organisationId = command.organisationId,
+                    accountId = command.accountId,
+                    branchId = command.branchId,
+                    fromDate = command.fromDate,
+                    reason = command.reason,
+                    seriesRebuilt = series.size,
+                    builtForBusinessDate = stamp,
+                    actorId = command.actorId,
+                    rebuiltAt = clock.instant(),
+                ),
+            )
+            auditService.record(
+                AccountingAuditCommands.success(
+                    actorId = command.actorId,
+                    organisationId = command.organisationId,
+                    branchId = command.branchId,
+                    action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
+                    resourceType = RESOURCE_TYPE,
+                    resourceId = command.accountId,
+                    severity = AuditSeverity.CRITICAL,
+                    facts =
+                        AccountingAuditCommands.reasonLength(command.reason) +
+                            mapOf(
+                                AccountingAuditCommands.FROM_DATE to command.fromDate.toString(),
+                                AccountingAuditCommands.SERIES_REBUILT to series.size.toString(),
+                                AccountingAuditCommands.BUILT_FOR_BUSINESS_DATE to stamp.toString(),
+                            ),
+                ),
+            )
+            series.size
+        }
 
     private fun requireReason(command: RebuildDailyBalancesCommand) {
         val attempt =

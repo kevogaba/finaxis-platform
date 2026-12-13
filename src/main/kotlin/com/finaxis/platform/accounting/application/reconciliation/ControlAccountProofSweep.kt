@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.reconciliation
 import com.finaxis.platform.accounting.AccountingProofSweep
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.ProofSweepRun
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ApplicationException
 import org.slf4j.Logger
@@ -66,6 +67,7 @@ class ControlAccountProofSweep(
     private val properties: AccountingProofSweepProperties,
     private val clock: Clock,
     private val journals: JournalIntegrityProofSweep,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) : AccountingProofSweep {
     override fun run(): ProofSweepRun {
         if (!properties.enabled) {
@@ -80,6 +82,7 @@ class ControlAccountProofSweep(
         window.forEach { tally.add(proveOne(it)) }
         val run = tally.toRun(window.size, journals.run())
         report(run, total)
+        telemetry.sweepRun(run)
         return run
     }
 

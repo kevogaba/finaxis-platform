@@ -22,6 +22,12 @@ internal object PostingMeterReads {
         reason: String,
     ): Double = counter(registry, REJECTIONS, "entry_type", entryType, "reason", reason)
 
+    /** The integrity-violation counter of [check] (ADR 0052, decision 9). */
+    fun integrityViolations(
+        registry: MeterRegistry,
+        check: String,
+    ): Double = counter(registry, VIOLATIONS, "check", check)
+
     private fun counter(
         registry: MeterRegistry,
         name: String,
@@ -35,4 +41,5 @@ internal object PostingMeterReads {
 
     private const val ATTEMPTS = "finaxis.accounting.posting.attempts"
     private const val REJECTIONS = "finaxis.accounting.posting.rejections"
+    private const val VIOLATIONS = "finaxis.accounting.integrity.violations"
 }

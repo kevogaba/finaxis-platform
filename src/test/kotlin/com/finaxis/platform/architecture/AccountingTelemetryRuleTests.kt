@@ -1,17 +1,28 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.FiscalPeriodTransition
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
+import com.finaxis.platform.accounting.application.observability.PeriodTransitionOutcome
 import com.finaxis.platform.accounting.application.observability.PostingEntryKind
 import com.finaxis.platform.accounting.application.observability.PostingStage
+import com.finaxis.platform.accounting.application.observability.ProjectionBuildKind
+import com.finaxis.platform.accounting.application.observability.ProjectionBuildOutcome
+import com.finaxis.platform.accounting.application.observability.ReconciliationOutcome
+import com.finaxis.platform.accounting.application.observability.RejectionReason
+import com.finaxis.platform.accounting.application.observability.RunTrigger
 import com.finaxis.platform.accounting.application.observability.TransactionOutcome
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.config.AccountingObservabilityGuard
 import com.finaxis.platform.common.application.ConflictException
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.ObservationRegistry
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.lang.reflect.Modifier
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -73,20 +84,7 @@ class AccountingTelemetryRuleTests {
         val telemetry = AccountingTelemetry(registry, ObservationRegistry.NOOP)
         val sentinelOrganisation = UUID.randomUUID()
 
-        PostingEntryKind.entries.forEach { kind ->
-            telemetry.posting(kind) { receipt(replayed = false) }
-            telemetry.posting(kind) { receipt(replayed = true) }
-            refuse(telemetry, kind, ConflictException(code = PostingErrorCodes.PERIOD_CLOSED))
-            refuse(
-                telemetry,
-                kind,
-                ConflictException(code = "accounting.dynamic-$sentinelOrganisation"),
-            )
-            refuse(telemetry, kind, IllegalStateException("12345.67"))
-        }
-        PostingStage.entries.forEach { telemetry.stage(it) { } }
-        TransactionOutcome.entries.forEach { telemetry.transaction(it) }
-        IntegrityCheck.entries.forEach { telemetry.integrityViolation(it, sentinelOrganisation) }
+        driveEveryPublicMethod(telemetry, sentinelOrganisation)
 
         val accountingMeters =
             registry.meters.filter {
@@ -134,6 +132,109 @@ class AccountingTelemetryRuleTests {
         assertFalse(DECIMAL_AMOUNT.containsMatchIn(allText), "an amount reached a meter")
     }
 
+    /**
+     * Calls every public method of [telemetry] at least once, with the sentinel identifier. A
+     * public method that is added without being driven here fails the reflective test below,
+     * so the scan below cannot silently skip it.
+     */
+    private fun driveEveryPublicMethod(
+        telemetry: AccountingTelemetry,
+        sentinelOrganisation: UUID,
+    ) {
+        drivePostingsAndChecks(telemetry, sentinelOrganisation)
+        driveSweep(telemetry)
+        drivePeriodTransitionsAndBuilds(telemetry)
+    }
+
+    @Test
+    fun `every public method of AccountingTelemetry is driven by the tag rule`() {
+        val publicMethods =
+            AccountingTelemetry::class.java.declaredMethods
+                .filter { Modifier.isPublic(it.modifiers) && !Modifier.isStatic(it.modifiers) }
+                .filterNot { it.isSynthetic || it.name.startsWith("get") }
+                .map { it.name }
+                .toSet()
+
+        assertEquals(
+            DRIVEN_METHODS,
+            publicMethods,
+            "a public method of AccountingTelemetry must be driven by driveEveryPublicMethod and " +
+                "listed in DRIVEN_METHODS, or its tags are not checked",
+        )
+    }
+
+    private fun drivePostingsAndChecks(
+        telemetry: AccountingTelemetry,
+        sentinelOrganisation: UUID,
+    ) {
+        PostingEntryKind.entries.forEach { kind ->
+            telemetry.posting(kind) { receipt(replayed = false) }
+            telemetry.posting(kind) { receipt(replayed = true) }
+            telemetry.refused(kind, RejectionReason.OTHER)
+            refuse(telemetry, kind, ConflictException(code = PostingErrorCodes.PERIOD_CLOSED))
+            refuse(
+                telemetry,
+                kind,
+                ConflictException(code = "accounting.dynamic-$sentinelOrganisation"),
+            )
+            refuse(telemetry, kind, IllegalStateException("12345.67"))
+        }
+        PostingStage.entries.forEach { telemetry.stage(it) { } }
+        TransactionOutcome.entries.forEach { telemetry.transaction(it) }
+        IntegrityCheck.entries.forEach { telemetry.integrityViolation(it, sentinelOrganisation) }
+        RunTrigger.entries.forEach { trigger ->
+            ReconciliationOutcome.entries.forEach { telemetry.reconciliationRun(trigger, it) }
+        }
+    }
+
+    private fun driveSweep(telemetry: AccountingTelemetry) {
+        telemetry.sweepRun(
+            ProofSweepRun(
+                controlAccounts = 3,
+                matched = 1,
+                toleranceMatched = 0,
+                breaks = 1,
+                projectionUnsound = 0,
+                noProvider = 0,
+                notEligible = 0,
+                failed = 1,
+                driftRows = 0,
+                openingChainBreaks = 0,
+                projectionNotBuilt = 0,
+                journalOrganisations = 2,
+                journalOrganisationsSound = 1,
+                journalOrganisationsUnsound = 1,
+                journalOrganisationsNotEligible = 0,
+                journalProofsFailed = 0,
+                unsoundJournals = 4,
+            ),
+        )
+        telemetry.sweepRun(ProofSweepRun.NONE)
+    }
+
+    private fun drivePeriodTransitionsAndBuilds(telemetry: AccountingTelemetry) {
+        FiscalPeriodTransition.entries.forEach { transition ->
+            PeriodTransitionOutcome.entries.forEach { outcome ->
+                telemetry.periodTransition(transition, outcome, Duration.ofMillis(3))
+            }
+            telemetry.timedPeriodTransition(transition) { receipt(replayed = false) }
+            runCatching {
+                telemetry.timedPeriodTransition(transition) {
+                    throw ConflictException(code = PostingErrorCodes.PERIOD_CLOSED)
+                }
+            }
+        }
+        ProjectionBuildKind.entries.forEach { kind ->
+            ProjectionBuildOutcome.entries.forEach { outcome ->
+                telemetry.projectionBuild(kind, outcome, Duration.ofMillis(3))
+            }
+            telemetry.timedProjectionBuild(kind) { Unit }
+            runCatching {
+                telemetry.timedProjectionBuild(kind) { throw IllegalStateException("98765.43") }
+            }
+        }
+    }
+
     /** Runs a posting that fails with [failure], as a caller's refused or failed posting would. */
     private fun refuse(
         telemetry: AccountingTelemetry,
@@ -163,37 +264,30 @@ class AccountingTelemetryRuleTests {
         const val CONFIG_PATH = "accounting/config/AccountingModuleConfiguration.kt"
         const val MICROMETER_IMPORT = "import io.micrometer"
 
-        val ALLOWED_TAG_KEYS =
-            setOf(
-                "entry_type",
-                "outcome",
-                "reason",
-                "stage",
-                "check",
-                "trigger",
-                "status",
-                "transition",
-                "kind",
-                "error",
-                "module.identifier",
-            )
-
-        /** The keys accounting code writes itself; the other two are framework-added. */
-        val WRITTEN_KEYS =
-            setOf(
-                "entry_type",
-                "outcome",
-                "reason",
-                "stage",
-                "check",
-                "trigger",
-                "status",
-                "transition",
-                "kind",
-            )
+        /** The guard's list, read rather than copied, so the two cannot drift. */
+        val ALLOWED_TAG_KEYS: Set<String> = AccountingObservabilityGuard.ALLOWED_TAG_KEYS
 
         /** Keys added by the framework to observation timers, not by accounting code. */
         val FRAMEWORK_KEYS = setOf("error", "module.identifier")
+
+        /** The keys accounting code writes itself: the allow-listed keys less the framework's. */
+        val WRITTEN_KEYS: Set<String> = ALLOWED_TAG_KEYS - FRAMEWORK_KEYS
+
+        /** The public methods [driveEveryPublicMethod] calls; the reflective test compares them. */
+        val DRIVEN_METHODS =
+            setOf(
+                "posting",
+                "refused",
+                "stage",
+                "transaction",
+                "integrityViolation",
+                "reconciliationRun",
+                "sweepRun",
+                "periodTransition",
+                "timedPeriodTransition",
+                "projectionBuild",
+                "timedProjectionBuild",
+            )
 
         val CLOSED_VALUE = Regex("^[a-z_]+$")
 

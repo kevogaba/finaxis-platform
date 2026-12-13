@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.reporting.AccountMovement
 import com.finaxis.platform.accounting.application.reporting.JournalDetail
 import com.finaxis.platform.accounting.application.reporting.LedgerCursor
@@ -17,6 +18,8 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.common.application.ConflictException
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import io.micrometer.observation.ObservationRegistry
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -36,6 +39,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
     private val readiness = FakeReadiness()
     private val predecessors = FakePredecessors()
     private val ledger = FakeLedger()
+    private val meters = SimpleMeterRegistry()
 
     private val period =
         FiscalPeriodSnapshot(
@@ -190,6 +194,32 @@ class FiscalPeriodCloseReadinessPolicyTests {
     }
 
     @Test
+    fun `a close refused for an unbalanced period records period_close_trial_balance`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        ledger.movements =
+            listOf(AccountMovement(UUID.randomUUID(), BigDecimal("5"), BigDecimal.ZERO))
+
+        assertEquals("accounting.fiscal_period_trial_balance_unbalanced", refusal())
+
+        assertEquals(1.0, violations("period_close_trial_balance"))
+    }
+
+    @Test
+    fun `a balanced close and a refusal of another guard record no integrity violation`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        ledger.movements =
+            listOf(
+                AccountMovement(UUID.randomUUID(), BigDecimal("7"), BigDecimal.ZERO),
+                AccountMovement(UUID.randomUUID(), BigDecimal.ZERO, BigDecimal("7")),
+            )
+        policy().requireReady(period, beforePeriodEnd = false)
+        readiness.pending = 1
+        assertEquals("accounting.fiscal_period_pending_manual_journals", refusal())
+
+        assertEquals(0.0, violations("period_close_trial_balance"))
+    }
+
+    @Test
     fun `evidence round trips through the transition-log metadata`() {
         businessDates.date = LocalDate.of(2027, 3, 1)
         ledger.movements =
@@ -217,7 +247,21 @@ class FiscalPeriodCloseReadinessPolicyTests {
         }.code
 
     private fun policy(properties: AccountingProperties = AccountingProperties()) =
-        FiscalPeriodCloseReadinessPolicy(businessDates, readiness, predecessors, ledger, properties)
+        FiscalPeriodCloseReadinessPolicy(
+            businessDates,
+            readiness,
+            predecessors,
+            ledger,
+            properties,
+            AccountingTelemetry(meters, ObservationRegistry.NOOP),
+        )
+
+    private fun violations(check: String): Double =
+        meters
+            .find("finaxis.accounting.integrity.violations")
+            .tags("check", check)
+            .counter()
+            ?.count() ?: 0.0
 
     private class FakeBusinessDates : AccountingBusinessDateLookup {
         var date: LocalDate? = LocalDate.of(2027, 3, 1)

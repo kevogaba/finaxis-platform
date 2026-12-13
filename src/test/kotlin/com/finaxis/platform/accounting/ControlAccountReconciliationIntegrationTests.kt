@@ -18,6 +18,7 @@ import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATIO
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -50,6 +51,7 @@ import kotlin.test.assertNotNull
 class ControlAccountReconciliationIntegrationTests(
     private val reconciliation: ControlAccountReconciliationService,
     private val savings: FakeSavingsLedger,
+    private val meters: MeterRegistry,
     private val dsl: DSLContext,
     engine: PostingEngine,
     postings: PostingTransactionBoundary,
@@ -70,6 +72,30 @@ class ControlAccountReconciliationIntegrationTests(
     fun resetProvider() {
         savings.reset()
     }
+
+    @Test
+    fun `a manual run records trigger manual and the status it was given`() {
+        val tenant = fx.provisionTenant("control-manual-meter")
+        fx.post(tenant, "dep-1", "1000.00")
+        val matchedBefore = manualRuns("matched")
+        val breakBefore = manualRuns("break")
+
+        savings.balance = BigDecimal("-1000.00")
+        withRequestContext { reconciliation.run(fx.runCommand(tenant)) }
+        savings.balance = BigDecimal("-900.00")
+        withRequestContext { reconciliation.run(fx.runCommand(tenant)) }
+
+        assertEquals(matchedBefore + 1, manualRuns("matched"))
+        assertEquals(breakBefore + 1, manualRuns("break"))
+    }
+
+    /** The manual reconciliation runs of [status], as the meter counts them. */
+    private fun manualRuns(status: String): Double =
+        meters
+            .find("finaxis.accounting.reconciliation.runs")
+            .tags("trigger", "manual", "status", status)
+            .counter()
+            ?.count() ?: 0.0
 
     @Test
     fun `a matching proof and a break are deterministic and recorded as evidence`() {

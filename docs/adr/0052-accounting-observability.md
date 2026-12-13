@@ -2,13 +2,14 @@
 
 ## Status
 
-Accepted as the design for #53, under epic #55. The decisions below are implemented by PR A of the
-stack named in "Delivery": decisions 1 to 4 and 6 to 9 (the posting meters, the stage
-observations, the integrity event, the OTLP export, the exemplars and the exposure change) are in
-PR A. Decision 5 (the proof-sweep gauges) is not, and projection freshness and suspense thresholds
-are follow-ups (decisions 12 and 13). No alert rule, Prometheus rules file or dashboard is
-committed (see "Alert rules are documentation only"). The owner decided the alert-rule question on
-2026-12-13.
+Accepted as the design for #53, under epic #55. The decisions below are implemented by the stack
+named in "Delivery". PR A implements decisions 1 to 4 and 6 to 9 (the posting meters, the stage
+observations, the integrity event, the OTLP export, the exemplars and the exposure change). PR B
+implements decision 5 (the proof-sweep gauges), decision 14 (the reconciliation, period-transition
+and projection-build meters) and the integrity-violation sites of decision 9. PR C adds the
+blocked-advance gauge and the runbook. Projection freshness and suspense thresholds are follow-ups
+(decisions 12 and 13). No alert rule, Prometheus rules file or dashboard is committed (see "Alert
+rules are documentation only"). The owner decided the alert-rule question on 2026-12-13.
 
 Date: 2026-12-13
 
@@ -243,15 +244,64 @@ clearing figure.
 ### 13. The projection's freshness and the proof rules' schedule are follow-ups
 
 ADR 0027 names projection freshness and build duration as #53 signals. Projection freshness is
-follow-up issue #451, and PR A does not measure it.
+follow-up issue #451. Build duration is measured by decision 14; freshness is not.
 
-Schedule numbering and the rule-window proofs are follow-up issue #450. PR A does not measure them.
+Schedule numbering and the rule-window proofs are follow-up issue #450. They are not measured here.
+
+### 14. Reconciliation, period-transition and projection-build meters
+
+The meters below are registered by `AccountingTelemetry`, the only writer of accounting meters
+(decision 2). Each tag value is a constant of an enum in `TelemetryVocabulary.kt`.
+
+- `finaxis.accounting.reconciliation.runs{trigger,status}` (counter, unit `{run}`): one increment
+  per completed run. `trigger` is `manual` (a person with `reconciliation.run`) or `scheduled` (the
+  proof sweep). `status` is `matched`, `break` or `resolved`, mirroring `ReconciliationStatus`. A
+  refused request ends before a run exists and is not counted.
+- `finaxis.accounting.proof_sweep.findings{kind}` (gauge, unit `{finding}`): one gauge per count of
+  `ProofSweepRun`, holding the latest sweep's value. The `kind` values are the snake-case names of
+  the counts (`breaks`, `drift_rows`, `unsound_journals`, and the rest).
+- `finaxis.accounting.proof_sweep.last_run_epoch_seconds` (gauge, unit `s`): the time of the latest
+  sweep that ran. A disabled sweep changes neither gauge (decision 5).
+- `finaxis.accounting.period.transitions{transition,outcome}` (counter, unit `{transition}`) and
+  `finaxis.accounting.period.transition.duration` (timer, unit `s`), with the same tags.
+  `transition` is `open`, `close`, `approve_close`, `reopen` or `lock`. `outcome` is `succeeded`
+  (the body returned), `refused` (an accounting refusal, `ApplicationException`) or `error`
+  (anything else).
+- `finaxis.accounting.projection.builds{kind,outcome}` (counter, unit `{build}`) and
+  `finaxis.accounting.projection.build.duration` (timer, unit `s`). `kind` is `settle_day` (the
+  business-date rollover) or `rebuild` (an operator's repair). `outcome` is `succeeded`, `refused`
+  or `failed`. Only `rebuild` can record `refused`: a rollover has no caller to blame, so any
+  exception a `settle_day` build throws, a refusal included, is `failed`.
+
+The outcome of a timed call is recorded in its `finally`, and the original exception is rethrown as
+the same instance.
+
+For the runbook, two caveats apply to these meters, and they are the reason an alert must not read
+them as an error rate.
+
+- **Retries.** The period, reconciliation and projection meters record inside the body of a
+  transaction that the idempotency layer may retry after a serialization failure (`40001`). A retry
+  therefore counts again. `period.transitions{outcome=error}` also counts each serialization failure
+  that a retry then recovers from, so it fires under normal close contention. A commit-time `40001`
+  after the body has returned is counted `succeeded`, and when the retry succeeds it is counted
+  `succeeded` again, so `succeeded` and `reconciliation.runs` can over-count by one. Alerts read
+  `period.transitions{outcome=refused}` and the integrity meters, never `outcome=error` as an error
+  rate. `succeeded` means the body reached its end, not that the commit landed.
+- **Replicas.** The proof sweep is a recurring JobRunr job, and any one replica runs each tick.
+  Each replica therefore exports the gauge values of the last sweep it ran, and a replica that did
+  not run the latest sweep exports an ageing `last_run`. An alert must reduce across replicas to
+  the series with the greatest `last_run` (or take `max` over a window longer than the sweep's
+  rotation), never a per-series `breaks > 0`, which would fire on a replica that swept a break
+  long ago and never clear. The sweep's rotating window also publishes only that window's counts,
+  so `breaks` can read `0` while a break in an account outside the window stands. An alert on the
+  findings is a maximum over the rotation, not an instant value.
 
 ## Delivery
 
-PR A, the telemetry core and the posting path, in the accounting observability plan, implements the
-decisions named in "Status". The decisions are not changed by the implementation; a change to one
-is made by amending this ADR first.
+PR A, the telemetry core and the posting path, implements decisions 1 to 4 and 6 to 9. PR B, the
+sweep, reconciliation, period-transition, projection-build and integrity-site meters, implements
+decisions 5 and 14. PR C adds the blocked-advance gauge and the runbook. The decisions are not
+changed by the implementation; a change to one is made by amending this ADR first.
 
 The observability work adds no Flyway migration. The latest migration is `V49`, and it adds no
 table, column or grant.
