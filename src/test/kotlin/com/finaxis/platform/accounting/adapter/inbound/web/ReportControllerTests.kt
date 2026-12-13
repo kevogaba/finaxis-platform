@@ -288,7 +288,13 @@ class ReportControllerTests
                     status { isOk() }
                     jsonPath("$.as_of_date") { value("31-01-2027") }
                     jsonPath("$.assets.section") { value("ASSETS") }
+                    jsonPath("$.functional_currency_code") { value("EUR") }
                     jsonPath("$.assets.lines[0].amount") { value("40.250000") }
+                    jsonPath("$.assets.lines[0].account_currency_code") { value("USD") }
+                    jsonPath("$.assets.lines[0].account_currency_signed_amount") {
+                        value("12.500000")
+                    }
+                    jsonPath("$.assets.lines[0].account_currency_amount") { value("12.500000") }
                     jsonPath("$.current_earnings") { value("40.250000") }
                     jsonPath("$.total_assets") { value("40.250000") }
                     jsonPath("$.balanced") { value(true) }
@@ -316,6 +322,7 @@ class ReportControllerTests
                     jsonPath("$.fiscal_period_id") { value(period.toString()) }
                     jsonPath("$.net_income") { value("-3.000000") }
                     jsonPath("$.expenses.section") { value("EXPENSES") }
+                    jsonPath("$.expenses.lines[0].account_currency_code") { doesNotExist() }
                 }
 
             val query = argumentCaptor<IncomeStatementQuery>()
@@ -493,6 +500,7 @@ class ReportControllerTests
             section: StatementSection,
             accountClass: AccountClass,
             amount: String,
+            ownCurrency: Boolean = true,
         ) = FinancialStatementSectionView(
             section = section,
             lines =
@@ -509,6 +517,10 @@ class ReportControllerTests
                             depth = 0,
                             signedAmount = BigDecimal(amount),
                             amount = BigDecimal(amount),
+                            accountCurrencyCode = "USD".takeIf { ownCurrency },
+                            accountCurrencySignedAmount =
+                                BigDecimal("12.500000").takeIf { ownCurrency },
+                            accountCurrencyAmount = BigDecimal("12.500000").takeIf { ownCurrency },
                         ),
                     )
                 },
@@ -518,6 +530,7 @@ class ReportControllerTests
         private fun balanceSheet() =
             BalanceSheet(
                 organisationId = organisationId,
+                functionalCurrencyCode = "EUR",
                 branchId = null,
                 asOfDate = LocalDate.of(2027, 1, 31),
                 assets = section(StatementSection.ASSETS, AccountClass.ASSET, "40.250000"),
@@ -535,8 +548,9 @@ class ReportControllerTests
                 fiscalPeriodId = period,
                 fromDate = LocalDate.of(2027, 1, 1),
                 toDate = LocalDate.of(2027, 1, 31),
-                income = section(StatementSection.INCOME, AccountClass.INCOME, "0"),
-                expenses = section(StatementSection.EXPENSES, AccountClass.EXPENSE, "3.000000"),
+                income = section(StatementSection.INCOME, AccountClass.INCOME, "0", false),
+                expenses =
+                    section(StatementSection.EXPENSES, AccountClass.EXPENSE, "3.000000", false),
                 netIncome = BigDecimal("-3.000000"),
             )
     }

@@ -394,8 +394,8 @@ The owner answered on 2026-12-12, choosing the recommended option each time.
 
 ## Deferred, each its own issue
 
-- Transaction-currency balances and reporting per account: #443. Designed in
-  [ADR 0053](0053-balances-in-each-accounts-own-currency.md) (Proposed), which adds own-currency
+- Transaction-currency balances and reporting per account: #443. Delivered by
+  [ADR 0053](0053-balances-in-each-accounts-own-currency.md) (Accepted), which adds own-currency
   columns to `gl_account_daily_balance` and amends decision 10's "Reports" bullet.
 - Rate tables and a reference-rate tolerance gate (decision 12): #444.
 - Revaluation and FX gain or loss (the issue's own out-of-scope list, and decision 10's income,

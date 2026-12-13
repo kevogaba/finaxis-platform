@@ -785,7 +785,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   later projected row that has no row of its own (the remedy is the operator rebuild of that
   account), and a ledger whose projection is not in the base currency. Not idempotent, one
   transaction, `lock_timeout` 5 s. A rolling deploy's old instance fails its build with `23502`
-  (accepted). No read model, report or API changes: those follow in the stack.
+  (accepted). The reads followed with no migration (ADR 0053, Accepted): the account ledger, trial
+  balance (and its CSV), balance sheet and `GET /api/v1/accounting/gl-accounts/{id}/balance` show
+  an account's own-currency figure beside the functional one (`account_currency_*`, always
+  present, equal to the functional figure for a functional account; totals stay functional), the
+  ledger cursor is `v2`, and the income statement and roll-up are unchanged.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,

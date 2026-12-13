@@ -449,6 +449,7 @@ class AccountingReportingSnapshotIsolationRuleTests {
             listOf(
                 "FinancialStatementService.balanceSheet",
                 "FinancialStatementService.incomeStatement",
+                "LedgerReportingService.accountBalance",
                 "LedgerReportingService.accountLedger",
                 "LedgerReportingService.rollup",
                 "LedgerReportingService.trialBalance",

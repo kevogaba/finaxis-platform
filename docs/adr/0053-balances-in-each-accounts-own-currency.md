@@ -2,11 +2,12 @@
 
 ## Status
 
-**Proposed** (2026-12-13) for #443, under epic #55. This record and the ERD section it adds are
-the design: no migration, route or code lands with them. The owner made two decisions before it
-was written and settled the six questions it could not settle from the code (see "Owner
-decisions" and "Owner questions"): each recommendation was taken.
-The implementation is the stack in "Implementation PR stack".
+**Accepted** (2026-12-13) for #443, under epic #55. This record and the ERD section it adds were
+the design; the stack in "Implementation PR stack" has landed (`V51`, the build and proofs, the
+account ledger and its `v2` cursor, the trial balance and its export, the balance sheet and
+`GET /api/v1/accounting/gl-accounts/{id}/balance`). The owner made two decisions before it was
+written and settled the six questions it could not settle from the code (see "Owner decisions"
+and "Owner questions"): each recommendation was taken.
 
 Date: 2026-12-13
 
@@ -473,7 +474,7 @@ Each PR is one conventional commit on its base, green on its own base (`./gradle
    identical 403s; contract test; `docs/api/foundation-api.md`.
 
 PRs 2-4 each update `docs/api/foundation-api.md` for their routes and the #443 checklist. ADR 0053
-moves to Accepted with the last of them.
+moved to Accepted with the last of them.
 
 ## Owner decisions
 

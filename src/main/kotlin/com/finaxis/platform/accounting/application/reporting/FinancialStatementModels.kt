@@ -76,6 +76,11 @@ enum class FinancialStatementKind {
  * [depth] and [parentAccountId] place the line in the tenant's own hierarchy. Only **postable**
  * accounts appear: a header account holds no lines, so giving it a line of its own is how a roll-up
  * comes to double-count.
+ *
+ * A balance-sheet line also carries the account's own currency (ADR 0053 decision 8):
+ * [accountCurrencyCode] and the same balance in it, signed and presented. For a functional-currency
+ * account they equal [signedAmount] and [amount]. An income-statement line leaves all three null:
+ * a statement of performance stays functional.
  */
 data class FinancialStatementLine(
     val accountId: UUID,
@@ -86,6 +91,9 @@ data class FinancialStatementLine(
     val depth: Int,
     val signedAmount: BigDecimal,
     val amount: BigDecimal,
+    val accountCurrencyCode: String? = null,
+    val accountCurrencySignedAmount: BigDecimal? = null,
+    val accountCurrencyAmount: BigDecimal? = null,
 )
 
 /**
@@ -131,6 +139,7 @@ data class FinancialStatementSectionView(
  */
 data class BalanceSheet(
     val organisationId: UUID,
+    val functionalCurrencyCode: String,
     val branchId: UUID?,
     val asOfDate: LocalDate,
     val assets: FinancialStatementSectionView,
