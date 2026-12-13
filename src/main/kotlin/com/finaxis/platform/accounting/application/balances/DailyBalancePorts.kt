@@ -307,11 +307,16 @@ interface LedgerMovementSource {
     ): List<DailyMovement>
 
     /**
-     * `SUM(signed_functional_amount)` over `journal_line` for the account, after [afterDate]
-     * exclusive and up to [toDate] inclusive.
+     * The signed movement of the account's `journal_line` rows after [afterDate] exclusive and up
+     * to [toDate] inclusive: `SUM(signed_functional_amount)` and, beside it, the signed `amount`
+     * (debit positive) in the account's own currency (ADR 0053 decision 4).
      *
      * The **delta** of a checkpoint-plus-delta read. A null [branchId] applies no branch predicate,
-     * as the port it serves requires.
+     * as the port it serves requires. `signed_functional_amount` is in no index, so the read
+     * already fetches the heap for every line in range; summing `amount` in the same scan costs
+     * nothing more, and for a functional-currency account the two are equal line by line
+     * (`chk_journal_line_same_currency_identity`), so no branch on the account's currency is
+     * needed. The tenant-wide read, which is index-only, makes that choice (PR 3).
      */
     fun signedMovement(
         organisationId: UUID,
@@ -319,7 +324,7 @@ interface LedgerMovementSource {
         branchId: UUID?,
         afterDate: LocalDate,
         toDate: LocalDate,
-    ): BigDecimal
+    ): SignedBalances
 
     /**
      * The earliest posting date touched by any journal recorded **on or after**

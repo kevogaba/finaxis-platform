@@ -1141,7 +1141,8 @@ means anything read forward from an opening balance), and it carries the running
 to page. Two properties follow, both added for BAL-04:
 
 - **The balance is server-sealed, never client-supplied.** The page cursor is
-  `v1.<payload>.<mac>`: the keyset position, the running balance after it, the snapshot token of
+  `v1.<payload>.<mac>`: the keyset position, **both** running balances after it (functional and
+  in the account's own currency, ADR 0053), the snapshot token of
   the page that sealed it and an expiry, bound to the actor, tenant, account, branch and window,
   under an HMAC-SHA256 keyed by `finaxis.accounting.ledger-cursor.secret` (`LedgerPageCursors`). A
   balance a client could write would be added to every row of the page and come back looking
@@ -1149,7 +1150,10 @@ to page. Two properties follow, both added for BAL-04:
   wrote. A token that was altered,
   forged with another key, expired (`finaxis.accounting.ledger-cursor.ttl`, 30 minutes) or offered
   for another actor, account, branch or window is refused with
-  `accounting.report_cursor_invalid`. It is integrity-protected, **not** confidential. The secret
+  `accounting.report_cursor_invalid`. The ledger's format version is its purpose label,
+  `finaxis.accounting.ledger-cursor.v2` since the own-currency balance joined the sealed fields: a
+  cursor sealed under the `v1` label is refused as invalid (never stale) and the walk restarts. It
+  is integrity-protected, **not** confidential. The secret
   has no default in the `production` profile (`FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET`; startup
   fails without it). The snapshot lists every transaction in flight in the whole database, so a
   cursor grows with write concurrency: each id is written as its distance from the one before it,

@@ -173,11 +173,14 @@ class ReportController(
         description =
             "The lines posted to one account from `from` to `to` (dd-MM-yyyy, at most 366 " +
                 "days), oldest first, with the opening balance, each line's running balance and " +
-                "the closing balance of the page. `cursor` is the `next_cursor` of the previous " +
-                "page: an opaque token sealed for this caller, account, branch and window, sent " +
-                "back unchanged with the same filters. A token that was forged, expired or " +
-                "issued for another walk is refused, and a walk the ledger outran (a line " +
-                "recorded behind the cursor) is refused as stale; restart from the first page. " +
+                "the closing balance of the page, in the functional currency and beside it in " +
+                "the account's own currency (`account_currency_*`, equal to the functional " +
+                "figures for a functional-currency account). `cursor` is the `next_cursor` of " +
+                "the previous page: an opaque token sealed for this caller, account, branch " +
+                "and window, sent back unchanged with the same filters. A token that was " +
+                "forged, expired or issued for another walk is refused, and a walk the ledger " +
+                "outran (a line recorded behind the cursor) is refused as stale; restart from " +
+                "the first page. " +
                 "Needs `accounting_report.view`: tenant-wide without `branch_id`, at that " +
                 "branch with one.",
     )

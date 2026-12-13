@@ -79,9 +79,13 @@ data class TrialBalance(
 /**
  * One movement on a general-ledger account, with the running balance after it.
  *
- * [runningBalanceSigned] is filled in by the service as it walks the page; the port that reads the
- * rows leaves it at zero, because a running balance is a property of where the row sits in a
- * statement rather than of the journal line itself.
+ * [debit] and [credit] are functional amounts. [accountCurrencyDebit] and [accountCurrencyCredit]
+ * are the line's `amount` in the account's own currency on its side, zero on the other (ADR 0053
+ * decision 8); for a functional-currency account they equal [debit] and [credit].
+ *
+ * [runningBalanceSigned] and [accountCurrencyRunningBalanceSigned] are filled in by the service as
+ * it walks the page; the port that reads the rows leaves them at zero, because a running balance
+ * is a property of where the row sits in a statement rather than of the journal line itself.
  */
 data class LedgerMovement(
     val lineId: UUID,
@@ -95,26 +99,39 @@ data class LedgerMovement(
     val narrative: String?,
     val sourceModule: String,
     val subledgerReference: String?,
+    val accountCurrencyDebit: BigDecimal,
+    val accountCurrencyCredit: BigDecimal,
     val runningBalanceSigned: BigDecimal = BigDecimal.ZERO,
+    val accountCurrencyRunningBalanceSigned: BigDecimal = BigDecimal.ZERO,
 )
 
 /**
  * One page of an account's ledger: the balance it starts from, the movements, and the balance it
- * ends at.
+ * ends at, in the tenant's functional currency ([functionalCurrencyCode]) and in the account's own
+ * ([accountCurrencyCode], ADR 0053).
  *
  * [nextCursor] is null on the last page, so a caller looping until null terminates rather than
- * asking forever. It is **opaque and sealed**: it carries [closingSigned] (the balance the next
- * page continues from) and the snapshot this page was read in under an HMAC, so a caller walking
- * forward never needs a second as-of read and never supplies a balance of its own.
+ * asking forever. It is **opaque and sealed**: it carries [closingSigned] and
+ * [accountCurrencyClosingSigned] (the balances the next page continues from) and the snapshot this
+ * page was read in under an HMAC, so a caller walking forward never needs a second as-of read and
+ * never supplies a balance of its own.
+ *
+ * `LongParameterList` is suppressed because a page is one response document, whose every figure
+ * is carried in both currencies; splitting it would only move the fields into a wrapper.
  */
+@Suppress("LongParameterList")
 data class AccountLedgerPage(
     val accountId: UUID,
     val branchId: UUID?,
     val fromDate: LocalDate,
     val toDate: LocalDate,
+    val functionalCurrencyCode: String,
+    val accountCurrencyCode: String,
     val openingSigned: BigDecimal,
+    val accountCurrencyOpeningSigned: BigDecimal,
     val movements: List<LedgerMovement>,
     val closingSigned: BigDecimal,
+    val accountCurrencyClosingSigned: BigDecimal,
     val nextCursor: String?,
 )
 

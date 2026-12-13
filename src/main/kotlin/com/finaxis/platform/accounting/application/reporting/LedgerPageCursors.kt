@@ -36,7 +36,9 @@ data class LedgerPageScope(
  * the snapshot the previous page was read in.
  *
  * [runningBalance] is **sealed**, never supplied: it is the number the previous page closed at,
- * written by this service and returned by it only if the seal verifies. [recordedThrough] is the
+ * written by this service and returned by it only if the seal verifies.
+ * [accountCurrencyRunningBalance] is the same balance in the account's own currency (ADR 0053
+ * decision 10), sealed with it. [recordedThrough] is the
  * `pg_snapshot` of the page that sealed the cursor, **replaced by every page** with its own: the
  * stale-cursor check asks what the ledger recorded since that page read, so a line a later page
  * served is already in the snapshot the following page is compared against.
@@ -44,6 +46,7 @@ data class LedgerPageScope(
 data class LedgerPageResume(
     val after: LedgerCursor,
     val runningBalance: BigDecimal,
+    val accountCurrencyRunningBalance: BigDecimal,
     val recordedThrough: String,
 )
 
@@ -67,9 +70,14 @@ data class LedgerPageResume(
  * ## Format
  *
  * `v1.<payload>.<mac>`, each part base64url without padding; the payload is the fields joined by
- * `|` (none can contain one: identifiers, dates, a plain-string decimal, an epoch second and the
+ * `|` (none can contain one: identifiers, dates, two plain-string decimals, an epoch second and the
  * snapshot, written by [SnapshotText] in digits, colons and commas). The MAC covers a purpose label
  * as well as the payload, so the same key could not make a token of any other kind verify here.
+ *
+ * The envelope prefix `v1` is shared with the sub-ledger statement cursor and stays. The ledger's
+ * own format version is its **purpose label**, `finaxis.accounting.ledger-cursor.v2` since the
+ * own-currency running balance joined the sealed fields (ADR 0053 decision 10): a token sealed
+ * under the `v1` label does not verify, and is refused as invalid, never as stale.
  *
  * ## Size
  *
@@ -113,6 +121,7 @@ class LedgerPageCursors(
                 resume.after.postingDate.toString(),
                 resume.after.lineId.toString(),
                 resume.runningBalance.toPlainString(),
+                resume.accountCurrencyRunningBalance.toPlainString(),
             ),
             SnapshotText.compact(resume.recordedThrough),
         )
@@ -233,6 +242,7 @@ class LedgerPageCursors(
             LedgerPageResume(
                 after = LedgerCursor(LocalDate.parse(fields[DATE]), UUID.fromString(fields[LINE])),
                 runningBalance = BigDecimal(fields[BALANCE]),
+                accountCurrencyRunningBalance = BigDecimal(fields[ACCOUNT_CURRENCY_BALANCE]),
                 recordedThrough = SnapshotText.expand(fields[LEDGER_FIELDS]),
             ).takeIf { scopeOf(fields) == scope }
         }.getOrNull()
@@ -260,7 +270,7 @@ class LedgerPageCursors(
 
     private companion object {
         const val VERSION = "v1"
-        const val PURPOSE = "finaxis.accounting.ledger-cursor.v1"
+        const val PURPOSE = "finaxis.accounting.ledger-cursor.v2"
         const val ALGORITHM = "HmacSHA256"
         const val SEPARATOR = "|"
         const val NO_BRANCH = "-"
@@ -270,7 +280,7 @@ class LedgerPageCursors(
         const val TOKEN_MAC = 2
 
         /**
-         * What [open] reads at most, and so what [seal] may return: about 420 characters of fixed
+         * What [open] reads at most, and so what [seal] may return: about 450 characters of fixed
          * fields and seal, and about three for each transaction in flight (see [SnapshotText]).
          * It stays under a servlet container's default 8 KB request-line limit, the cursor being
          * a query parameter.
@@ -286,7 +296,8 @@ class LedgerPageCursors(
         const val DATE = 6
         const val LINE = 7
         const val BALANCE = 8
-        const val LEDGER_FIELDS = 9
+        const val ACCOUNT_CURRENCY_BALANCE = 9
+        const val LEDGER_FIELDS = 10
 
         /**
          * `xmin:xmax:xip,xip,...`: digits, colons and commas, as `pg_current_snapshot()` prints.

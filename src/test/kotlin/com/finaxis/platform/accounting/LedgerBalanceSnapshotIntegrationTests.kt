@@ -1,12 +1,14 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
 import com.finaxis.platform.accounting.application.reporting.LedgerBalanceSnapshot
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingService
 import com.finaxis.platform.accounting.application.reporting.TrialBalanceQuery
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.ForeignCurrencyJournals
 import com.finaxis.platform.accounting.support.ReportReaderFixture
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import org.jooq.DSLContext
@@ -34,7 +36,10 @@ import kotlin.test.assertEquals
  *   caught it (BAL-02: it must be in the balance before the next build, and counted once after);
  * - head-office (null-branch) postings beside a named branch's;
  * - a named branch's balance with a projection;
- * - the trial balance itself, the report a person reads, over the same late journals.
+ * - the trial balance itself, the report a person reads, over the same late journals;
+ * - a foreign-currency account's balance in its own currency (#443, ADR 0053 decision 4), through
+ *   the per-account reader, against `SUM(amount)` taken off `journal_line`, over every one of the
+ *   scenarios above.
  *
  * The oracle is the point of the comparison: both reads share the rule now, so agreeing with each
  * other would prove nothing, and the number they must equal is the one the journal holds.
@@ -46,11 +51,13 @@ class LedgerBalanceSnapshotIntegrationTests(
     private val dsl: DSLContext,
     private val snapshot: LedgerBalanceSnapshot,
     private val reader: LedgerBalanceQuery,
+    private val accountBalances: AccountBalanceQuery,
     private val projection: DailyBalanceProjectionService,
     private val reports: LedgerReportingService,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
     private val readers = ReportReaderFixture(dsl)
+    private val foreign = ForeignCurrencyJournals(fixture)
 
     @Test
     fun `a posting backdated onto a projected day after the build is in both balances`() {
@@ -211,6 +218,119 @@ class LedgerBalanceSnapshotIntegrationTests(
             "the first branch: its own 100 and the 5 recorded late onto the second day",
         )
     }
+
+    @Test
+    fun `a foreign account's own-currency balance equals the journal's sum in every scenario`() {
+        val tenant = fixture.createTenant("snapshot-own-currency")
+        val other = fixture.insertBranch(tenant.organisationId, "BR2")
+        val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+        foreign.post(tenant, usd, "100", "129.5", FIRST)
+        foreign.post(tenant, usd, "30", "129.5", FIRST, branchId = other)
+        foreign.post(tenant, usd, "20", "130", FIRST, branchId = null)
+        projection.settleDay(tenant.organisationId, FIRST)
+        foreign.post(tenant, usd, "40", "130", SECOND, direction = "CREDIT")
+        projection.settleDay(tenant.organisationId, SECOND)
+
+        // Recorded on the third day and dated on the first, at a third rate: behind every
+        // projected row, so it is in the delta of both currencies and in neither checkpoint.
+        foreign.post(tenant, usd, "7", "131", THIRD, FIRST)
+        // A straggler business-dated behind the watermark, committed after its build, in a branch
+        // and in head office.
+        foreign.post(tenant, usd, "5", "132", FIRST, FIRST, branchId = other)
+        foreign.post(tenant, usd, "3", "132", FIRST, FIRST, branchId = null)
+
+        listOf(null, tenant.branchId, other).forEach { branch ->
+            listOf(FIRST, SECOND, THIRD).forEach { asOf ->
+                assertOwnAgrees(tenant, usd, branch, asOf)
+            }
+        }
+        assertEquals(
+            0,
+            BigDecimal("125").compareTo(
+                accountBalances
+                    .balancesAsOf(
+                        tenant.organisationId,
+                        usd,
+                        null,
+                        SECOND,
+                    ).accountCurrency,
+            ),
+            "100 + 30 + 20 - 40 + 7 + 5 + 3, in USD, whatever the rates",
+        )
+
+        projection.settleDay(tenant.organisationId, THIRD)
+        listOf(null, tenant.branchId, other).forEach { branch ->
+            listOf(FIRST, SECOND, THIRD).forEach { asOf ->
+                assertOwnAgrees(tenant, usd, branch, asOf)
+            }
+        }
+    }
+
+    @Test
+    fun `a functional account's own-currency balance is its functional balance`() {
+        val tenant = fixture.createTenant("snapshot-own-currency-functional")
+        post(tenant, business = FIRST, posting = FIRST, amount = "100")
+        projection.settleDay(tenant.organisationId, FIRST)
+        post(tenant, business = SECOND, posting = FIRST, amount = "7")
+
+        val reading =
+            accountBalances.balancesAsOf(
+                tenant.organisationId,
+                tenant.debitAccountId,
+                null,
+                SECOND,
+            )
+
+        assertEquals(0, BigDecimal("107").compareTo(reading.functional))
+        assertEquals(0, reading.functional.compareTo(reading.accountCurrency))
+    }
+
+    /** Both figures of the per-account reader equal the journal's sums, `amount` and functional. */
+    private fun assertOwnAgrees(
+        tenant: JournalSchemaFixture.Tenant,
+        accountId: UUID,
+        branchId: UUID?,
+        asOf: LocalDate,
+    ) {
+        val reading = accountBalances.balancesAsOf(tenant.organisationId, accountId, branchId, asOf)
+        val own = ownOracle(tenant.organisationId, accountId, branchId, asOf)
+        val functional = oracle(tenant.organisationId, branchId, asOf)[accountId] ?: BigDecimal.ZERO
+        assertEquals(
+            0,
+            own.compareTo(reading.accountCurrency),
+            "own currency of $accountId (branch $branchId, as of $asOf): journal $own, read " +
+                reading.accountCurrency,
+        )
+        assertEquals(
+            0,
+            functional.compareTo(reading.functional),
+            "functional of $accountId (branch $branchId, as of $asOf)",
+        )
+    }
+
+    /** The journal's own signed `amount` for one account up to [asOf]: no projection. */
+    private fun ownOracle(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOf: LocalDate,
+    ): BigDecimal =
+        dsl
+            .select(
+                DSL.coalesce(
+                    DSL.sum(
+                        DSL
+                            .`when`(JOURNAL_LINE.DIRECTION.eq("DEBIT"), JOURNAL_LINE.AMOUNT)
+                            .otherwise(JOURNAL_LINE.AMOUNT.neg()),
+                    ),
+                    BigDecimal.ZERO,
+                ),
+            ).from(JOURNAL_LINE)
+            .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId))
+            .and(JOURNAL_LINE.POSTING_DATE.le(asOf))
+            .and(branchId?.let { JOURNAL_LINE.BRANCH_ID.eq(it) } ?: DSL.noCondition())
+            .fetchOne(0, BigDecimal::class.java) ?: BigDecimal.ZERO
 
     /** Both reads, for the tenant or one branch, equal the journal's own sum for every account. */
     private fun assertAgrees(

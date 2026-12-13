@@ -141,6 +141,7 @@ class JooqLedgerReportingQueries(
                 JOURNAL_LINE.BRANCH_ID,
                 JOURNAL_LINE.DIRECTION,
                 JOURNAL_LINE.FUNCTIONAL_AMOUNT,
+                JOURNAL_LINE.AMOUNT,
                 JOURNAL_LINE.NARRATIVE,
                 JOURNAL_LINE.SOURCE_MODULE,
                 JOURNAL_LINE.SUBLEDGER_REFERENCE,
@@ -331,6 +332,7 @@ class JooqLedgerReportingQueries(
     private fun toMovement(record: Record): LedgerMovement {
         val debit = record.get(JOURNAL_LINE.DIRECTION) == DEBIT_DIRECTION
         val amount = record.get(JOURNAL_LINE.FUNCTIONAL_AMOUNT)!!
+        val ownAmount = record.get(JOURNAL_LINE.AMOUNT)!!
         return LedgerMovement(
             lineId = record.get(JOURNAL_LINE.ID)!!,
             journalEntryId = record.get(JOURNAL_LINE.JOURNAL_ENTRY_ID)!!,
@@ -343,6 +345,8 @@ class JooqLedgerReportingQueries(
             narrative = record.get(JOURNAL_LINE.NARRATIVE),
             sourceModule = record.get(JOURNAL_LINE.SOURCE_MODULE)!!,
             subledgerReference = record.get(JOURNAL_LINE.SUBLEDGER_REFERENCE),
+            accountCurrencyDebit = if (debit) ownAmount else BigDecimal.ZERO,
+            accountCurrencyCredit = if (debit) BigDecimal.ZERO else ownAmount,
         )
     }
 

@@ -5,10 +5,10 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
-import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.common.application.ConflictException
@@ -59,7 +59,7 @@ class LedgerReportingService(
     private val ledger: LedgerReportingQueries,
     private val chart: ChartReportingQueries,
     private val balanceSnapshot: LedgerBalanceSnapshot,
-    private val balances: LedgerBalanceQuery,
+    private val balances: AccountBalanceQuery,
     private val periods: FiscalPeriodStateStore,
     private val tenants: AccountingTenantLookup,
     private val permissions: AccountingPermissionGuard,
@@ -194,7 +194,7 @@ class LedgerReportingService(
         requireReportView(query.actorId, query.organisationId, query.branchId)
         requireRange(query.fromDate, query.toDate)
         requireBranchInOrganisation(query.organisationId, query.branchId)
-        requireAccount(query.organisationId, query.accountId)
+        val account = requireAccount(query.organisationId, query.accountId)
         val pageSize = requirePageSize(query.pageSize)
         snapshots.requireStableSnapshot(
             RequiredSnapshotIsolation.REPEATABLE_READ,
@@ -210,15 +210,17 @@ class LedgerReportingService(
         }
         // Only on the first page. A later page already knows where it starts, and recomputing the
         // as-of opening only to discard it pays for a checkpoint read and, on a tenant with
-        // nothing projected, a scan from inception - once per page of the walk.
+        // nothing projected, a scan from inception - once per page of the walk. Both currencies
+        // come from one checkpoint and one delta (ADR 0053 decision 4).
         val opening =
-            resume?.runningBalance
-                ?: balances.signedBalanceAsOf(
-                    organisationId = query.organisationId,
-                    accountId = query.accountId,
-                    branchId = query.branchId,
-                    asOfDate = query.fromDate.minusDays(1),
-                )
+            resume?.let { OpeningBalances(it.runningBalance, it.accountCurrencyRunningBalance) }
+                ?: balances
+                    .balancesAsOf(
+                        organisationId = query.organisationId,
+                        accountId = query.accountId,
+                        branchId = query.branchId,
+                        asOfDate = query.fromDate.minusDays(1),
+                    ).let { OpeningBalances(it.functional, it.accountCurrency) }
         // One row more than the page, so "is there a next page" is answered by the same read
         // rather than by a count over the remainder of the range.
         val fetched =
@@ -231,7 +233,17 @@ class LedgerReportingService(
                 after = resume?.after,
                 pageSize = pageSize + 1,
             )
-        return pageOf(query, PageRead(opening, fetched, pageSize, snapshot))
+        return pageOf(
+            query,
+            PageRead(
+                opening = opening,
+                fetched = fetched,
+                pageSize = pageSize,
+                snapshot = snapshot,
+                functionalCurrencyCode = functionalCurrencyOf(query.organisationId),
+                accountCurrencyCode = account.currencyCode,
+            ),
+        )
     }
 
     /**
@@ -242,11 +254,19 @@ class LedgerReportingService(
         query: AccountLedgerQuery,
         read: PageRead,
     ): AccountLedgerPage {
-        var running = read.opening
+        var running = read.opening.functional
+        var runningOwn = read.opening.accountCurrency
         val movements =
             read.fetched.take(read.pageSize).map { movement ->
                 running = running.add(movement.debit).subtract(movement.credit)
-                movement.copy(runningBalanceSigned = running)
+                runningOwn =
+                    runningOwn.add(movement.accountCurrencyDebit).subtract(
+                        movement.accountCurrencyCredit,
+                    )
+                movement.copy(
+                    runningBalanceSigned = running,
+                    accountCurrencyRunningBalanceSigned = runningOwn,
+                )
             }
         val hasMore = read.fetched.size > read.pageSize
         return AccountLedgerPage(
@@ -254,9 +274,13 @@ class LedgerReportingService(
             branchId = query.branchId,
             fromDate = query.fromDate,
             toDate = query.toDate,
-            openingSigned = read.opening,
+            functionalCurrencyCode = read.functionalCurrencyCode,
+            accountCurrencyCode = read.accountCurrencyCode,
+            openingSigned = read.opening.functional,
+            accountCurrencyOpeningSigned = read.opening.accountCurrency,
             movements = movements,
             closingSigned = running,
+            accountCurrencyClosingSigned = runningOwn,
             nextCursor =
                 movements.lastOrNull().takeIf { hasMore }?.let {
                     cursors.seal(
@@ -264,6 +288,7 @@ class LedgerReportingService(
                         LedgerPageResume(
                             after = LedgerCursor(it.postingDate, it.lineId),
                             runningBalance = running,
+                            accountCurrencyRunningBalance = runningOwn,
                             recordedThrough = read.snapshot,
                         ),
                     )
@@ -507,14 +532,12 @@ class LedgerReportingService(
     private fun requireAccount(
         organisationId: UUID,
         accountId: UUID,
-    ) {
-        if (chart.find(organisationId, accountId) == null) {
-            throw ResourceNotFoundException(
+    ): ReportingAccount =
+        chart.find(organisationId, accountId)
+            ?: throw ResourceNotFoundException(
                 code = PostingErrorCodes.GL_ACCOUNT_NOT_FOUND,
                 safeDetail = "No such account exists for this organisation.",
             )
-        }
-    }
 
     private fun functionalCurrencyOf(organisationId: UUID): String =
         tenants.functionalCurrencyOf(organisationId)
@@ -564,12 +587,20 @@ class LedgerReportingService(
     )
 }
 
-/** What one ledger page was read as: its opening balance, its rows and its own snapshot token. */
+/** A walk's opening balance in the two currencies. */
+private data class OpeningBalances(
+    val functional: BigDecimal,
+    val accountCurrency: BigDecimal,
+)
+
+/** What one ledger page was read as: its opening balances, its rows and its own snapshot token. */
 private data class PageRead(
-    val opening: BigDecimal,
+    val opening: OpeningBalances,
     val fetched: List<LedgerMovement>,
     val pageSize: Int,
     val snapshot: String,
+    val functionalCurrencyCode: String,
+    val accountCurrencyCode: String,
 )
 
 /** A resolved reporting window, whichever way the caller named it. */

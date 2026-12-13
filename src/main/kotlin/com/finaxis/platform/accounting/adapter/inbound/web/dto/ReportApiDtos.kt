@@ -17,6 +17,7 @@ import java.util.UUID
 private const val AMOUNT_EXAMPLE = "1000.000000"
 
 private const val SIGNED_NOTE = "Signed: debit positive, credit negative."
+private const val FUNCTIONAL_NOTE = "In the functional currency."
 
 /**
  * One account of a trial balance. Every amount is a plain decimal string in the tenant's
@@ -57,7 +58,12 @@ data class TrialBalanceResponse(
     val balanced: Boolean,
 )
 
-/** One line of an account's ledger, with the running balance after it. */
+/**
+ * One line of an account's ledger, with the running balance after it. [debit], [credit] and
+ * [runningBalanceSigned] are in the tenant's functional currency; the `account_currency_*` fields
+ * are the same line in the account's own currency, equal to them for a functional-currency
+ * account.
+ */
 data class LedgerMovementResponse(
     val lineId: UUID,
     val journalEntryId: UUID,
@@ -66,15 +72,38 @@ data class LedgerMovementResponse(
     val entryType: String,
     val postingDate: LocalDate,
     val branchId: UUID?,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val debit: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val credit: String,
     val narrative: String?,
     val sourceModule: String,
     val subledgerReference: String?,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "$FUNCTIONAL_NOTE $SIGNED_NOTE",
+    )
     val runningBalanceSigned: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The line's amount in the account's own currency when a debit, else 0.",
+    )
+    val accountCurrencyDebit: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The line's amount in the account's own currency when a credit, else 0.",
+    )
+    val accountCurrencyCredit: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description =
+            "The running balance after this line in the account's own currency. $SIGNED_NOTE",
+    )
+    val accountCurrencyRunningBalanceSigned: String,
 )
 
 /**
@@ -88,18 +117,42 @@ data class AccountLedgerPageResponse(
     val fromDate: LocalDate,
     val toDate: LocalDate,
     @field:Schema(
+        description = "The tenant's functional currency, of every amount not `account_currency_*`.",
+        example = "KES",
+    )
+    val functionalCurrencyCode: String,
+    @field:Schema(description = "The account's own currency.", example = "USD")
+    val accountCurrencyCode: String,
+    @field:Schema(
         type = "string",
         example = AMOUNT_EXAMPLE,
-        description = "The balance before the window's first line. $SIGNED_NOTE",
+        description =
+            "The functional balance before the window's first line. $SIGNED_NOTE",
     )
     val openingSigned: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description =
+            "The balance before the window's first line in the account's own currency. " +
+                SIGNED_NOTE,
+    )
+    val accountCurrencyOpeningSigned: String,
     val movements: List<LedgerMovementResponse>,
     @field:Schema(
         type = "string",
         example = AMOUNT_EXAMPLE,
-        description = "The balance after this page's last line. $SIGNED_NOTE",
+        description = "The functional balance after this page's last line. $SIGNED_NOTE",
     )
     val closingSigned: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description =
+            "The balance after this page's last line in the account's own currency. " +
+                SIGNED_NOTE,
+    )
+    val accountCurrencyClosingSigned: String,
     val nextCursor: String?,
 )
 
@@ -225,9 +278,13 @@ fun AccountLedgerPage.toResponse() =
         branchId = branchId,
         fromDate = fromDate,
         toDate = toDate,
+        functionalCurrencyCode = functionalCurrencyCode,
+        accountCurrencyCode = accountCurrencyCode,
         openingSigned = openingSigned.toPlainString(),
+        accountCurrencyOpeningSigned = accountCurrencyOpeningSigned.toPlainString(),
         movements = movements.map { it.toResponse() },
         closingSigned = closingSigned.toPlainString(),
+        accountCurrencyClosingSigned = accountCurrencyClosingSigned.toPlainString(),
         nextCursor = nextCursor,
     )
 
@@ -245,6 +302,10 @@ private fun LedgerMovement.toResponse() =
         sourceModule = sourceModule,
         subledgerReference = subledgerReference,
         runningBalanceSigned = runningBalanceSigned.toPlainString(),
+        accountCurrencyDebit = accountCurrencyDebit.toPlainString(),
+        accountCurrencyCredit = accountCurrencyCredit.toPlainString(),
+        accountCurrencyRunningBalanceSigned =
+            accountCurrencyRunningBalanceSigned.toPlainString(),
     )
 
 /** The roll-up as the API shows it, field by field. */
