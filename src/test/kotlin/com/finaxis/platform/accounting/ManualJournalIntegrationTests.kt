@@ -22,6 +22,7 @@ import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
+import com.finaxis.platform.accounting.support.PostingMeterReads
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -47,6 +48,7 @@ import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
+import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -72,12 +74,14 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+@Suppress("LargeClass")
 class ManualJournalIntegrationTests(
     private val manual: ManualJournalService,
     private val postingService: PostingService,
     private val ledger: JournalReadStore,
     private val dsl: DSLContext,
     private val transactionManager: PlatformTransactionManager,
+    private val meterRegistry: MeterRegistry,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
@@ -241,6 +245,30 @@ class ManualJournalIntegrationTests(
                 )
             }
         assertEquals(ManualJournalStatus.CANCELLED, cancelled.status)
+    }
+
+    @Test
+    fun `an unbalanced manual-journal draft records rejected unbalanced with entry_type MANUAL`() {
+        val tenant = fx.provisionTenant("manual-unbalanced-meter")
+        val attempts = PostingMeterReads.attempts(meterRegistry, "manual", "rejected")
+        val unbalanced = PostingMeterReads.rejections(meterRegistry, "manual", "unbalanced")
+
+        assertFailsWith<InvalidOperationException> {
+            fx.inContext(tenant, ManualJournalFixture.MAKER) {
+                manual.create(
+                    CreateManualJournalCommand(
+                        fx.context(tenant, ManualJournalFixture.MAKER),
+                        fx.content(tenant, "10.00", credit = "9.00"),
+                    ),
+                )
+            }
+        }
+
+        assertEquals(attempts + 1, PostingMeterReads.attempts(meterRegistry, "manual", "rejected"))
+        assertEquals(
+            unbalanced + 1,
+            PostingMeterReads.rejections(meterRegistry, "manual", "unbalanced"),
+        )
     }
 
     @Test

@@ -8,7 +8,6 @@ data class RateLimitPathProperties(
     val excluded: List<String> =
         listOf(
             "/actuator/health/**",
-            "/actuator/prometheus",
             "/error",
             "/scalar/**",
             "/v3/api-docs/**",

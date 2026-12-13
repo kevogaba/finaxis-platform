@@ -14,6 +14,9 @@ import com.finaxis.platform.accounting.application.ledger.LedgerPostingRequest
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
+import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.PostingEntryKind
+import com.finaxis.platform.accounting.application.observability.RejectionReason
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
@@ -30,6 +33,7 @@ import com.finaxis.platform.accounting.domain.ManualJournalTransition
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.GatedRead
@@ -81,7 +85,9 @@ import java.util.UUID
  * checker's approval is the human check of the rate (decision 12).
  */
 @Service
-@Suppress("TooManyFunctions", "LongParameterList")
+// LargeClass: the telemetry refusal in `validateLines` (ADR 0052) took the class past the budget;
+// the rest of the class is the lifecycle, and splitting it would move the lock protocol apart.
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class ManualJournalService(
     private val journals: ManualJournalStore,
     private val revisionStore: ManualJournalRevisionStore,
@@ -96,6 +102,7 @@ class ManualJournalService(
     private val boundary: PostingTransactionBoundary,
     private val controls: AccountingControls,
     private val pagination: PaginationProperties,
+    private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /** Creates a draft with its lines. */
     @Transactional
@@ -731,12 +738,23 @@ class ManualJournalService(
                 GlAccountPostingPolicy.requireManualPostingAllowed(account)
                 account
             }
-        return ManualJournalLineConversion.convertLines(
-            lines,
-            accountsById,
-            functionalCurrency(organisationId),
-            completeness,
-        )
+        return try {
+            ManualJournalLineConversion.convertLines(
+                lines,
+                accountsById,
+                functionalCurrency(organisationId),
+                completeness,
+            )
+        } catch (refusal: ApplicationException) {
+            // The balance check runs here, before the engine is reached, so the engine never counts
+            // it: this is the one place a draft, its amendment, its submission and its approval are
+            // refused as unbalanced (ADR 0052). Only that reason is recorded; the exception is
+            // rethrown as the same instance.
+            if (RejectionReason.of(refusal.code) == RejectionReason.UNBALANCED) {
+                telemetry.refused(PostingEntryKind.MANUAL, RejectionReason.UNBALANCED)
+            }
+            throw refusal
+        }
     }
 
     private fun functionalCurrency(organisationId: UUID): String =

@@ -1,0 +1,479 @@
+package com.finaxis.platform.accounting.application.observability
+
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.MissingPermissionException
+import io.micrometer.common.KeyValue
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import io.micrometer.observation.Observation
+import io.micrometer.observation.ObservationHandler
+import io.micrometer.observation.tck.TestObservationRegistry
+import io.micrometer.observation.tck.TestObservationRegistryAssert
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.MethodSource
+import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+import java.util.stream.Stream
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNotSame
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class AccountingTelemetryTests {
+    private val registry = SimpleMeterRegistry()
+    private val observations = TestObservationRegistry.create()
+    private val telemetry = AccountingTelemetry(registry, observations)
+    private val logger = LoggerFactory.getLogger(AccountingTelemetry::class.java) as Logger
+    private val appender = ListAppender<ILoggingEvent>()
+
+    @BeforeEach
+    fun attachAppender() {
+        appender.start()
+        logger.addAppender(appender)
+    }
+
+    @AfterEach
+    fun detachAppender() {
+        logger.detachAppender(appender)
+    }
+
+    @Test
+    fun `posting records posted and the entry type tag`() {
+        val result = telemetry.posting(PostingEntryKind.STANDARD) { receipt(replayed = false) }
+
+        assertEquals(false, result.replayed)
+        assertEquals(1.0, attempts("standard", "posted"))
+        assertEquals(0, rejectionsFor("standard").size)
+        assertEquals(1L, durationCount("standard", "posted"))
+    }
+
+    @Test
+    fun `a replayed receipt records outcome replayed`() {
+        telemetry.posting(PostingEntryKind.MANUAL) { receipt(replayed = true) }
+
+        assertEquals(1.0, attempts("manual", "replayed"))
+        assertEquals(0, rejectionsFor("manual").size)
+    }
+
+    @Test
+    fun `posting records a rejection reason from the error code`() {
+        assertFailsWith<ConflictException> {
+            telemetry.posting(PostingEntryKind.STANDARD) {
+                throw ConflictException(code = PostingErrorCodes.PERIOD_CLOSED)
+            }
+        }
+
+        assertEquals(1.0, attempts("standard", "rejected"))
+        assertEquals(1.0, rejections("standard", "period_closed"))
+    }
+
+    @Test
+    fun `an unmapped or dynamic error code is reason other`() {
+        val dynamic = "accounting.refused-${UUID.randomUUID()}"
+        assertFailsWith<ConflictException> {
+            telemetry.posting(PostingEntryKind.REVERSAL) {
+                throw ConflictException(code = dynamic)
+            }
+        }
+        assertFailsWith<ConflictException> {
+            telemetry.posting(PostingEntryKind.REVERSAL) {
+                throw ConflictException(code = "accounting.not_a_known_code")
+            }
+        }
+
+        assertEquals(2.0, rejections("reversal", "other"))
+        assertTrue(
+            registry.find(REJECTIONS).counters().all { counter ->
+                counter.id.tags.none { it.value.contains(dynamic) }
+            },
+        )
+    }
+
+    @Test
+    fun `a prior-period refusal is reason prior_period_denied`() {
+        assertFailsWith<MissingPermissionException> {
+            telemetry.posting(PostingEntryKind.STANDARD) {
+                throw MissingPermissionException(AccountingPermissions.JOURNAL_POST_PRIOR_PERIOD)
+            }
+        }
+
+        assertEquals(1.0, rejections("standard", "prior_period_denied"))
+    }
+
+    @Test
+    fun `another missing permission is reason other, not prior_period_denied`() {
+        assertFailsWith<MissingPermissionException> {
+            telemetry.posting(PostingEntryKind.STANDARD) {
+                throw MissingPermissionException("journal.post")
+            }
+        }
+
+        assertEquals(1.0, rejections("standard", "other"))
+        assertEquals(
+            emptyList(),
+            registry.find(REJECTIONS).tags("reason", "prior_period_denied").counters(),
+        )
+    }
+
+    @Test
+    fun `posting rethrows the identical exception instance`() {
+        val refusal = ConflictException(code = PostingErrorCodes.UNBALANCED_POSTING)
+
+        val thrown =
+            assertFailsWith<ConflictException> {
+                telemetry.posting(PostingEntryKind.STANDARD) { throw refusal }
+            }
+
+        assertSame(refusal, thrown)
+    }
+
+    @Test
+    fun `a non-application failure records outcome error and no rejection`() {
+        val failure = IllegalStateException("amount 98765.43 did not balance")
+
+        val thrown =
+            assertFailsWith<IllegalStateException> {
+                telemetry.posting(PostingEntryKind.STANDARD) { throw failure }
+            }
+
+        assertSame(failure, thrown)
+        assertEquals(1.0, attempts("standard", "error"))
+        assertEquals(1L, durationCount("standard", "error"))
+        assertEquals(0, rejectionsFor("standard").size)
+    }
+
+    @Test
+    fun `stage records an observation tagged with only the stage key`() {
+        val stopped = collectStoppedStages()
+
+        val value = telemetry.stage(PostingStage.VALIDATE) { "done" }
+
+        assertEquals("done", value)
+        TestObservationRegistryAssert
+            .assertThat(observations)
+            .hasNumberOfObservationsWithNameEqualTo(STAGE, 1)
+            .hasAnObservationWithAKeyValue("stage", "validate")
+        assertEquals(listOf(listOf("stage")), stopped.map { it.lowCardinalityKeys })
+        assertEquals(emptyList(), stopped.single().highCardinalityKeys)
+    }
+
+    @Test
+    fun `stage rethrows the identical failure and still stops the observation`() {
+        val failure = IllegalArgumentException("boom")
+
+        val thrown =
+            assertFailsWith<IllegalArgumentException> {
+                telemetry.stage(PostingStage.SETTLE) { throw failure }
+            }
+
+        assertSame(failure, thrown)
+        TestObservationRegistryAssert
+            .assertThat(observations)
+            .hasNumberOfObservationsWithNameEqualTo(STAGE, 1)
+    }
+
+    @Test
+    fun `a stage failure reaches the observation as a message-free stand-in`() {
+        val failure = IllegalStateException("journal header (123.45/678.90) does not match")
+        val recorded = mutableListOf<Throwable?>()
+        observations.observationConfig().observationHandler(
+            object : ObservationHandler<Observation.Context> {
+                override fun supportsContext(context: Observation.Context) = true
+
+                override fun onStop(context: Observation.Context) {
+                    if (context.name == STAGE) recorded += context.error
+                }
+            },
+        )
+
+        val thrown =
+            assertFailsWith<IllegalStateException> {
+                telemetry.stage(PostingStage.SETTLE) { throw failure }
+            }
+
+        assertSame(failure, thrown, "the caller receives the original instance")
+        val onObservation = recorded.single()
+        assertNotNull(onObservation)
+        assertNotSame(failure, onObservation)
+        assertEquals("IllegalStateException", onObservation.message)
+        assertNull(onObservation.cause)
+        assertEquals(0, onObservation.stackTrace.size, "no stack trace is exported")
+        assertFalse(onObservation.message.orEmpty().contains("123.45"))
+        assertFalse(onObservation.message.orEmpty().contains("678.90"))
+        assertFalse(onObservation.message.orEmpty().contains("does not match"))
+    }
+
+    @Test
+    fun `transaction counts every attempt and one commit`() {
+        telemetry.transaction(TransactionOutcome.ATTEMPT)
+        telemetry.transaction(TransactionOutcome.ATTEMPT)
+        telemetry.transaction(TransactionOutcome.COMMITTED)
+
+        assertEquals(2.0, transactions("attempt"))
+        assertEquals(1.0, transactions("committed"))
+    }
+
+    @Test
+    fun `integrity violation increments the check counter and logs no message text`() {
+        val org = UUID.randomUUID()
+        val subject = UUID.randomUUID()
+
+        telemetry.integrityViolation(IntegrityCheck.JOURNAL_VERIFICATION, org, subject)
+
+        assertEquals(
+            1.0,
+            registry
+                .get(VIOLATIONS)
+                .tags("check", "journal_verification")
+                .counter()
+                .count(),
+        )
+        val event = appender.list.single()
+        assertEquals("accounting integrity violation", event.formattedMessage)
+        assertEquals(org.toString(), event.keyValue("organisation_id"))
+        assertEquals(subject.toString(), event.keyValue("subject_id"))
+        assertEquals("journal_verification", event.keyValue("check"))
+        assertNull(event.throwableProxy)
+        assertTrue(event.formattedMessage.none { it.isDigit() })
+    }
+
+    @Test
+    fun `an integrity violation with no subject logs a null subject key`() {
+        telemetry.integrityViolation(IntegrityCheck.TRIAL_BALANCE, UUID.randomUUID())
+
+        assertEquals(null, appender.list.single().keyValue("subject_id"))
+    }
+
+    @Test
+    fun `the disabled instance runs the block, rethrows and records nothing`() {
+        val disabled = AccountingTelemetry.disabled()
+        val failure = ConflictException(code = PostingErrorCodes.PERIOD_NOT_FOUND)
+
+        assertEquals(
+            "ok",
+            disabled.stage(PostingStage.LOCK_ACCOUNTS) { "ok" },
+        )
+        assertSame(
+            failure,
+            assertFailsWith<ConflictException> {
+                disabled.posting(PostingEntryKind.STANDARD) { throw failure }
+            },
+        )
+        disabled.transaction(TransactionOutcome.COMMITTED)
+        disabled.integrityViolation(IntegrityCheck.PROJECTION_DRIFT, UUID.randomUUID())
+    }
+
+    @Test
+    fun `a refusal before the engine records rejected and its reason, and no timer`() {
+        telemetry.refused(PostingEntryKind.MANUAL, RejectionReason.UNBALANCED)
+
+        assertEquals(1.0, attempts("manual", "rejected"))
+        assertEquals(1.0, rejections("manual", "unbalanced"))
+        assertTrue(registry.find(DURATION).timers().isEmpty(), "no duration is timed")
+    }
+
+    @Test
+    fun `a refusal before the engine adds no meter beyond the attempt and rejection counters`() {
+        telemetry.refused(PostingEntryKind.REVERSAL, RejectionReason.REVERSAL_REFUSED)
+
+        assertEquals(
+            setOf(ATTEMPTS, REJECTIONS),
+            registry.meters.map { it.id.name }.toSet(),
+        )
+        assertEquals(1.0, attempts("reversal", "rejected"))
+        assertEquals(1.0, rejections("reversal", "reversal_refused"))
+    }
+
+    @Test
+    fun `a reversal whose request conflicts is the already-reversed refusal`() {
+        assertFailsWith<ConflictException> {
+            telemetry.posting(PostingEntryKind.REVERSAL) {
+                throw ConflictException(code = PostingErrorCodes.POSTING_REQUEST_CONFLICT)
+            }
+        }
+        assertFailsWith<ConflictException> {
+            telemetry.posting(PostingEntryKind.STANDARD) {
+                throw ConflictException(code = PostingErrorCodes.POSTING_REQUEST_CONFLICT)
+            }
+        }
+
+        assertEquals(1.0, rejections("reversal", "reversal_refused"))
+        assertNull(
+            registry
+                .find(REJECTIONS)
+                .tags("entry_type", "reversal", "reason", "request_conflict")
+                .counter(),
+        )
+        assertEquals(1.0, rejections("standard", "request_conflict"))
+    }
+
+    @ParameterizedTest(name = "{0} maps to {1}")
+    @MethodSource("mappedCodes")
+    fun `each mapped error code is its closed reason`(
+        code: String,
+        expected: RejectionReason,
+    ) {
+        assertEquals(expected, RejectionReason.of(code))
+    }
+
+    @Test
+    fun `a null or unknown error code is reason other`() {
+        assertEquals(RejectionReason.OTHER, RejectionReason.of(null))
+        assertEquals(RejectionReason.OTHER, RejectionReason.of("accounting.invented"))
+    }
+
+    private fun receipt(replayed: Boolean) =
+        PostingReceipt(
+            postingRequestId = UUID.randomUUID(),
+            journalEntryId = UUID.randomUUID(),
+            journalReference = "JRN-1",
+            businessDate = LocalDate.of(2026, 12, 1),
+            postedAt = Instant.parse("2026-12-01T00:00:00Z"),
+            lineCount = 2,
+            replayed = replayed,
+        )
+
+    private fun attempts(
+        entryType: String,
+        outcome: String,
+    ): Double =
+        registry
+            .get(ATTEMPTS)
+            .tags("entry_type", entryType, "outcome", outcome)
+            .counter()
+            .count()
+
+    private fun rejections(
+        entryType: String,
+        reason: String,
+    ): Double =
+        registry
+            .get(REJECTIONS)
+            .tags("entry_type", entryType, "reason", reason)
+            .counter()
+            .count()
+
+    private fun rejectionsFor(entryType: String) =
+        registry
+            .find(REJECTIONS)
+            .tags("entry_type", entryType)
+            .counters()
+
+    private fun durationCount(
+        entryType: String,
+        outcome: String,
+    ): Long =
+        registry
+            .get(DURATION)
+            .tags("entry_type", entryType, "outcome", outcome)
+            .timer()
+            .count()
+
+    private fun transactions(outcome: String): Double =
+        registry
+            .get(TRANSACTIONS)
+            .tags("outcome", outcome)
+            .counter()
+            .count()
+
+    private class StoppedStage(
+        val lowCardinalityKeys: List<String>,
+        val highCardinalityKeys: List<String>,
+    )
+
+    /** Registers a handler that captures the key names of each stage observation as it stops. */
+    private fun collectStoppedStages(): List<StoppedStage> {
+        val stopped = mutableListOf<StoppedStage>()
+        observations.observationConfig().observationHandler(
+            object : ObservationHandler<Observation.Context> {
+                override fun supportsContext(context: Observation.Context) = true
+
+                override fun onStop(context: Observation.Context) {
+                    if (context.name == STAGE) {
+                        stopped +=
+                            StoppedStage(
+                                context.lowCardinalityKeyValues.map(KeyValue::getKey),
+                                context.highCardinalityKeyValues.map(KeyValue::getKey),
+                            )
+                    }
+                }
+            },
+        )
+        return stopped
+    }
+
+    private fun ILoggingEvent.keyValue(key: String): String? =
+        keyValuePairs.singleOrNull { it.key == key }?.value?.toString()
+
+    companion object {
+        private const val ATTEMPTS = "finaxis.accounting.posting.attempts"
+        private const val REJECTIONS = "finaxis.accounting.posting.rejections"
+        private const val DURATION = "finaxis.accounting.posting.duration"
+        private const val TRANSACTIONS = "finaxis.accounting.posting.transactions"
+        private const val VIOLATIONS = "finaxis.accounting.integrity.violations"
+        private const val STAGE = "finaxis.accounting.posting.stage"
+
+        @JvmStatic
+        fun mappedCodes(): Stream<Arguments> =
+            Stream.of(
+                Arguments.of(PostingErrorCodes.UNBALANCED_POSTING, RejectionReason.UNBALANCED),
+                Arguments.of(PostingErrorCodes.PERIOD_CLOSED, RejectionReason.PERIOD_CLOSED),
+                Arguments.of(PostingErrorCodes.PERIOD_NOT_FOUND, RejectionReason.PERIOD_NOT_FOUND),
+                Arguments.of(
+                    PostingErrorCodes.PERIOD_NOT_YET_OPEN,
+                    RejectionReason.PERIOD_NOT_YET_OPEN,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE,
+                    RejectionReason.BUSINESS_DATE_UNAVAILABLE,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.ACCOUNT_NOT_POSTABLE,
+                    RejectionReason.ACCOUNT_NOT_POSTABLE,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.POSTING_RULE_NOT_FOUND,
+                    RejectionReason.RULE_NOT_FOUND,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.POSTING_RULE_AMBIGUOUS,
+                    RejectionReason.RULE_AMBIGUOUS,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.POSTING_REQUEST_CONFLICT,
+                    RejectionReason.REQUEST_CONFLICT,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.JOURNAL_ALREADY_REVERSED,
+                    RejectionReason.REVERSAL_REFUSED,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.REVERSAL_NOT_REVERSIBLE,
+                    RejectionReason.REVERSAL_REFUSED,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.JOURNAL_SELF_REVERSAL,
+                    RejectionReason.REVERSAL_REFUSED,
+                ),
+                Arguments.of(
+                    PostingErrorCodes.REVERSAL_DATE_BEFORE_ORIGINAL,
+                    RejectionReason.REVERSAL_REFUSED,
+                ),
+            )
+    }
+}
