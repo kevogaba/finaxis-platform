@@ -18,6 +18,7 @@ import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.api.ApiProblemFactory
 import com.finaxis.platform.common.web.api.WebJsonConfiguration
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.common.web.versioning.ApiVersioningConfiguration
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -55,6 +56,7 @@ import kotlin.reflect.full.findAnnotation
     ApiJsonCodec::class,
     ApiProblemFactory::class,
     ApiExceptionHandler::class,
+    ApiVersioningConfiguration::class,
     AuditEventControllerTests.TestSecurityConfiguration::class,
     AuditEventController::class,
 )

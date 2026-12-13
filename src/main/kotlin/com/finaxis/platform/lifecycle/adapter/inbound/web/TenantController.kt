@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController
  * REST controller for tenant-facing current organisation operations.
  */
 @RestController
-@RequestMapping(ApiPaths.TENANT)
+@RequestMapping(ApiPaths.Routes.TENANT, version = ApiPaths.VERSION)
 @Tag(name = "Current Tenant", description = "Active tenant metadata endpoints")
 @SecurityRequirement(name = "bearer-key")
 class TenantController(

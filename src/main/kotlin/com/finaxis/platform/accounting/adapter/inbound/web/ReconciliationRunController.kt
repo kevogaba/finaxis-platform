@@ -37,7 +37,7 @@ import java.util.UUID
  * the body carries only the reason, whose requirement, bound and `DENIED` audit the service owns.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_RECONCILIATION_RUNS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_RECONCILIATION_RUNS, version = ApiPaths.VERSION)
 @Tag(name = "Reconciliation", description = "Control-account reconciliation APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

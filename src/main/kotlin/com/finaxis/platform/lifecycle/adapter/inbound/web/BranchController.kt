@@ -67,7 +67,7 @@ import java.util.UUID
  * REST controller for tenant-facing branch management operations.
  */
 @RestController
-@RequestMapping(ApiPaths.BRANCHES)
+@RequestMapping(ApiPaths.Routes.BRANCHES, version = ApiPaths.VERSION)
 @Tag(name = "Branches", description = "Tenant branch management APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

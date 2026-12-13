@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.web
 
+import com.finaxis.platform.common.web.versioning.ApiPaths
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider
 import org.springframework.core.type.filter.AnnotationTypeFilter
 import org.springframework.core.type.filter.RegexPatternTypeFilter
@@ -39,3 +40,10 @@ private fun scanPlatformTypes(
 private fun isTestClasspathType(type: Class<*>): Boolean =
     type.protectionDomain.codeSource.location.path
         .contains("/test/")
+
+/**
+ * The path Springdoc publishes for a handler mapping pattern: a versioned controller is mapped
+ * under `/api/{version}` and published under the version it declares.
+ */
+internal fun publishedPath(pattern: String): String =
+    pattern.replace("/api/{version}/", "${ApiPaths.API_V1}/")

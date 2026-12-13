@@ -48,7 +48,7 @@ import java.util.UUID
  * opened: a replayed key returns the stored answer and records no second run.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_CONTROL_ACCOUNTS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_CONTROL_ACCOUNTS, version = ApiPaths.VERSION)
 @Tag(name = "Reconciliation", description = "Control-account reconciliation APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

@@ -66,7 +66,7 @@ import java.util.UUID
  * tolerance field exists in the body. A retry of the key replays the stored response.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_JOURNALS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_JOURNALS, version = ApiPaths.VERSION)
 @Tag(name = "Journals", description = "Posted-journal APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

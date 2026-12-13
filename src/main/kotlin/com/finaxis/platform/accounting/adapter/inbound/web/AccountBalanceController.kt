@@ -33,7 +33,7 @@ import java.util.UUID
  * detail needs `gl_account.view`, which says nothing about who may see a balance.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_GL_ACCOUNTS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_GL_ACCOUNTS, version = ApiPaths.VERSION)
 @Tag(name = "Accounting reports", description = "Trial balance, ledger and statement APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

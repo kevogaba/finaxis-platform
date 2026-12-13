@@ -52,7 +52,7 @@ import java.util.UUID
  * REST controller for tenant-facing membership lifecycle operations.
  */
 @RestController
-@RequestMapping(ApiPaths.MEMBERSHIPS)
+@RequestMapping(ApiPaths.Routes.MEMBERSHIPS, version = ApiPaths.VERSION)
 @Tag(name = "Memberships", description = "Tenant membership lifecycle APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

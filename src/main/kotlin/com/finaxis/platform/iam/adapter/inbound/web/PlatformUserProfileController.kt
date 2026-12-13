@@ -32,7 +32,7 @@ import java.util.UUID
 
 /** Edits of a global user account's profile (#161), by the platform. */
 @RestController
-@RequestMapping(ApiPaths.PLATFORM_USERS)
+@RequestMapping(ApiPaths.Routes.PLATFORM_USERS, version = ApiPaths.VERSION)
 @Tag(name = "Platform Users", description = "Platform-wide user lifecycle APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

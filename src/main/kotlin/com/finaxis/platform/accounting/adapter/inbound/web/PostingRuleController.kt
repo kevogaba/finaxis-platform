@@ -63,7 +63,7 @@ import java.util.UUID
  * same boundary (decision 4): it joins it harmlessly and a replay returns the stored answer.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_POSTING_RULES)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_POSTING_RULES, version = ApiPaths.VERSION)
 @Tag(name = "Posting rules", description = "Posting-rule and version APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

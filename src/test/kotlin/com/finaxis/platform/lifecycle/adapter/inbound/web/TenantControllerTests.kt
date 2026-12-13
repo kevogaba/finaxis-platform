@@ -6,6 +6,7 @@ import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.api.ApiProblemFactory
 import com.finaxis.platform.common.web.api.WebJsonConfiguration
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.common.web.versioning.ApiVersioningConfiguration
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapFailureCode
@@ -46,6 +47,7 @@ import java.util.UUID
     ApiJsonCodec::class,
     ApiProblemFactory::class,
     ApiExceptionHandler::class,
+    ApiVersioningConfiguration::class,
     TenantControllerTests.TestSecurityConfiguration::class,
     TenantController::class,
 )

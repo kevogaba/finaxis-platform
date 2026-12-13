@@ -50,7 +50,7 @@ import java.util.UUID
 
 /** REST controller for tenant-facing user role assignments. */
 @RestController
-@RequestMapping(ApiPaths.ROLE_ASSIGNMENTS)
+@RequestMapping(ApiPaths.Routes.ROLE_ASSIGNMENTS, version = ApiPaths.VERSION)
 @Tag(name = "Role assignments", description = "Tenant user role-assignment APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

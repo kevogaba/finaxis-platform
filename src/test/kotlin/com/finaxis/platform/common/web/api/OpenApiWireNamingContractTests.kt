@@ -1,6 +1,7 @@
 package com.finaxis.platform.common.web.api
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.web.publishedPath
 import com.finaxis.platform.common.web.scanRestControllers
 import com.finaxis.platform.iam.adapter.inbound.web.dto.AssignRoleRequest
 import com.finaxis.platform.iam.adapter.inbound.web.dto.CreateRoleRequest
@@ -223,9 +224,14 @@ class OpenApiWireNamingContractTests
                     .filter { (_, handler) -> handler.beanType in controllers }
                     .filter { (_, handler) -> handler.method.returnType == ApiPage::class.java }
                     .flatMap { (mapping, _) ->
-                        mapping.pathPatternsCondition?.patternValues.orEmpty().flatMap { path ->
-                            mapping.methodsCondition.methods.map { path to it.name.lowercase() }
-                        }
+                        mapping.pathPatternsCondition
+                            ?.patternValues
+                            .orEmpty()
+                            .map(
+                                ::publishedPath,
+                            ).flatMap { path ->
+                                mapping.methodsCondition.methods.map { path to it.name.lowercase() }
+                            }
                     }
             return patternsToMethods
         }

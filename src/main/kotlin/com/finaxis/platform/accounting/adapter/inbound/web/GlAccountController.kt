@@ -60,7 +60,7 @@ import java.util.UUID
  * its result back through the gated [ChartOfAccountsService.get].
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_GL_ACCOUNTS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_GL_ACCOUNTS, version = ApiPaths.VERSION)
 @Tag(name = "Chart of accounts", description = "General-ledger account APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

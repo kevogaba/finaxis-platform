@@ -50,7 +50,7 @@ import java.util.UUID
  * REST controller for tenant-facing user invitation and lookup operations.
  */
 @RestController
-@RequestMapping(ApiPaths.TENANT_USERS)
+@RequestMapping(ApiPaths.Routes.TENANT_USERS, version = ApiPaths.VERSION)
 @Tag(name = "Tenant Users", description = "Tenant user invitation and lookup APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

@@ -29,7 +29,7 @@ import java.util.UUID
 
 /** Recovery of a member's invitation (#274): run failed provisioning again, or resend the email. */
 @RestController
-@RequestMapping(ApiPaths.MEMBERSHIPS)
+@RequestMapping(ApiPaths.Routes.MEMBERSHIPS, version = ApiPaths.VERSION)
 @Tag(name = "Memberships", description = "Tenant membership lifecycle APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

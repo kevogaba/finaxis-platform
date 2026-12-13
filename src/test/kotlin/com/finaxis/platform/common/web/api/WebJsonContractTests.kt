@@ -2,6 +2,7 @@ package com.finaxis.platform.common.web.api
 
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionActor
+import com.finaxis.platform.common.web.versioning.ApiVersioningConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -31,6 +32,7 @@ import kotlin.test.assertFalse
     WebJsonConfiguration::class,
     ApiJsonCodec::class,
     ApiProblemFactory::class,
+    ApiVersioningConfiguration::class,
     WebJsonContractTests.ContractController::class,
     WebJsonContractTests.InternalMapperConfiguration::class,
 )

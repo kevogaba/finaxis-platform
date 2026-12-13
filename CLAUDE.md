@@ -1053,7 +1053,12 @@ Do not invent accounting tables or columns outside those documents.
 ## API governance
 
 - All public endpoints versioned under `/api/v1`, `/api/v2`, … — never add an unversioned
-  public endpoint. The one intentional exception is RFC 9728's fixed-path, public
+  public endpoint. Versioning is Spring's native path-segment API versioning
+  (`spring.mvc.apiversion.*`, `ApiVersioningConfiguration`): every controller maps
+  `ApiPaths.Routes.X` (relative, prefixed `/api/{version}`) with `version = ApiPaths.VERSION`
+  (`ApiPaths.X` stays the absolute URL for clients and tests), an unsupported version is
+  `400 unsupported_api_version`, and paths outside `/api` are not versioned (`docs/architecture/api-versioning.md`). The one
+  intentional exception is RFC 9728's fixed-path, public
   `GET /.well-known/oauth-protected-resource`, served by Spring Security, not a controller (see
   `docs/api/foundation-api.md`). Document all public APIs with Springdoc/OpenAPI; route API
   errors through centralized exception handling.

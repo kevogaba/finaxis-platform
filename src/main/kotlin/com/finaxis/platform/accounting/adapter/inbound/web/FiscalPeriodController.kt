@@ -55,7 +55,7 @@ import java.util.UUID
  * and record their refusals, so the bodies carry no constraint that would answer first.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING, version = ApiPaths.VERSION)
 @Tag(name = "Fiscal periods", description = "Fiscal period lifecycle and close request APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

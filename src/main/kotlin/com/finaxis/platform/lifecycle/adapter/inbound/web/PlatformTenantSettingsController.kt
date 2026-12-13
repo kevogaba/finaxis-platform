@@ -43,7 +43,10 @@ import java.util.UUID
  * (`audit_retention_days`), for a tenant the administrator is not a member of (#273).
  */
 @RestController
-@RequestMapping("${ApiPaths.PLATFORM_TENANTS}/{tenant_id}/settings")
+@RequestMapping(
+    "${ApiPaths.Routes.PLATFORM_TENANTS}/{tenant_id}/settings",
+    version = ApiPaths.VERSION,
+)
 @Tag(
     name = "Platform Tenant Settings",
     description = "Reserved platform administration of a tenant's platform-only settings",

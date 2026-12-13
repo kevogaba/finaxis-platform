@@ -59,7 +59,7 @@ import java.util.UUID
 
 /** REST controller for tenant-facing role and role-permission administration. */
 @RestController
-@RequestMapping(ApiPaths.ROLES)
+@RequestMapping(ApiPaths.Routes.ROLES, version = ApiPaths.VERSION)
 @Tag(name = "Roles", description = "Tenant role and role-permission APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

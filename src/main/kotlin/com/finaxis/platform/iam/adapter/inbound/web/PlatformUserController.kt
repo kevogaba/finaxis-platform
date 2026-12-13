@@ -53,7 +53,7 @@ import java.util.UUID
  * REST controller for platform administration of users nested under a tenant.
  */
 @RestController
-@RequestMapping("${ApiPaths.PLATFORM_TENANTS}/{tenant_id}/users")
+@RequestMapping("${ApiPaths.Routes.PLATFORM_TENANTS}/{tenant_id}/users", version = ApiPaths.VERSION)
 @Tag(name = "Platform Tenant Users", description = "Platform administration of tenant users")
 @SecurityRequirement(name = "bearer-key")
 @Validated
@@ -164,7 +164,7 @@ class PlatformUserController(
  * This is separate from [PlatformUserController] because Spring combines class and method mappings.
  */
 @RestController
-@RequestMapping(ApiPaths.PLATFORM_USERS)
+@RequestMapping(ApiPaths.Routes.PLATFORM_USERS, version = ApiPaths.VERSION)
 @Tag(name = "Platform Users", description = "Platform-wide user lifecycle APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

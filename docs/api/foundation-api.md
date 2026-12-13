@@ -303,7 +303,10 @@ Problem codes are lower snake case (dots for a module namespace). Client-visible
 codes that were upper case are now `idempotency_key_reused`, `invalid_idempotency_key`,
 `idempotency_request_in_progress`, `invalid_query_encoding` and `request_body_too_large`.
 
-Framework-level errors include `authentication_required`, `access_denied`,
+Framework-level errors include `unsupported_api_version` (400: the path below `/api` names a
+version the API does not serve, such as `/api/v2/...` or `/api/vX/...`, or a segment that is no version at all; Spring's
+native path-segment API versioning, see [API Versioning](../architecture/api-versioning.md)),
+`authentication_required`, `access_denied`,
 `invalid_active_tenant_context`, `rate_limit_exceeded`, `rate_limiter_unavailable` (only when
 `fail-open` is `false`; the default is `true`, `FINAXIS_RATE_LIMIT_FAIL_OPEN`, so a Redis outage
 admits the request), and `request_rejected` (400: Spring Security's firewall refused the

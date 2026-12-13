@@ -1,6 +1,7 @@
 package com.finaxis.platform.common.web.api
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.web.publishedPath
 import com.finaxis.platform.common.web.scanRestControllers
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeAll
@@ -55,9 +56,14 @@ class OpenApiDocumentIntegrityTests {
                 .filterValues { it.beanType in controllers }
                 .keys
                 .flatMap { mapping ->
-                    mapping.pathPatternsCondition?.patternValues.orEmpty().flatMap { path ->
-                        mapping.methodsCondition.methods.map { "${it.name.lowercase()} $path" }
-                    }
+                    mapping.pathPatternsCondition
+                        ?.patternValues
+                        .orEmpty()
+                        .map(
+                            ::publishedPath,
+                        ).flatMap { path ->
+                            mapping.methodsCondition.methods.map { "${it.name.lowercase()} $path" }
+                        }
                 }.toSet()
         operations =
             document
@@ -71,6 +77,17 @@ class OpenApiDocumentIntegrityTests {
                     }
                 }.filter { "${it.method} ${it.path}" in platformRoutes }
         assertThat(operations).describedAs("operations read from the document").isNotEmpty
+    }
+
+    @Test
+    fun `native api versioning leaks no version path parameter into the published paths`() {
+        val paths = document.path("paths").propertyNames().toList()
+
+        assertThat(paths).isNotEmpty
+        assertThat(paths).noneMatch { it.contains("{version}") }
+        assertThat(paths.filter { it.startsWith("/api/") }).allMatch { it.startsWith("/api/v1/") }
+        assertThat(operations.flatMap { it.node.path("parameters").toList() })
+            .noneMatch { it.path("name").asString() == "version" }
     }
 
     @Test

@@ -57,7 +57,7 @@ import java.util.UUID
  * offset [ApiPage] the calendar's own pages already carry.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_FISCAL_YEARS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_FISCAL_YEARS, version = ApiPaths.VERSION)
 @Tag(name = "Fiscal calendar", description = "Fiscal year and period creation APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

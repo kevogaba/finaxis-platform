@@ -62,7 +62,7 @@ import java.util.UUID
  * `SERIALIZABLE` transaction, which the service's snapshot guard accepts.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_POSTING_RULE_VERSIONS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_POSTING_RULE_VERSIONS, version = ApiPaths.VERSION)
 @Tag(name = "Posting rules", description = "Posting-rule and version APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

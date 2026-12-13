@@ -38,7 +38,7 @@ import org.springframework.web.bind.annotation.RestController
 
 /** REST controller for setup-level configuration settings in the active tenant. */
 @RestController
-@RequestMapping(ApiPaths.TENANT_SETTINGS)
+@RequestMapping(ApiPaths.Routes.TENANT_SETTINGS, version = ApiPaths.VERSION)
 @Tag(name = "Tenant Settings", description = "Tenant setup-level configuration settings")
 @SecurityRequirement(name = "bearer-key")
 @Validated

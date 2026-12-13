@@ -35,7 +35,7 @@ import java.util.UUID
  * `audit.view` in the PLATFORM organisation.
  */
 @RestController
-@RequestMapping(ApiPaths.PLATFORM)
+@RequestMapping(ApiPaths.Routes.PLATFORM, version = ApiPaths.VERSION)
 @Tag(
     name = "Platform Audit Events",
     description = "Platform operator reads of the platform and per-tenant audit logs",
