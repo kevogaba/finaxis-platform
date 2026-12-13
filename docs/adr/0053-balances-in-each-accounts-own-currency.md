@@ -173,8 +173,11 @@ amounts read.
 
 - **The checkpoint half is free.** The `LATERAL` probe and the per-key read already fetch the row
   for `closing_signed_functional`; `closing_signed_account_currency` is on the same tuple.
-- **The delta half** reads `amount` for a foreign account only. A functional account's own-currency
-  delta is its functional delta (decision 2). The tenant-wide read (`LedgerBalanceSnapshot`) issues
+- **The delta half** of the tenant-wide read touches `amount` for a foreign account only. A
+  functional account's own-currency delta is its functional delta (decision 2). The per-account
+  read (`DailyBalanceReader`) always sums `amount` in the same scan that sums the functional
+  amount, which costs nothing extra for one account and needs no foreign-or-not decision. The
+  tenant-wide read (`LedgerBalanceSnapshot`) issues
   its existing index-only delta for the whole chart, plus one bounded read of `amount` restricted to
   the tenant's foreign-currency accounts (`gl_account_id = ANY(...)`), and only when the tenant has
   any. A tenant with none pays nothing.

@@ -167,10 +167,19 @@ class ReportControllerTests
                     status { isOk() }
                     jsonPath("$.account_id") { value(account.toString()) }
                     jsonPath("$.opening_signed") { value("5.000000") }
+                    jsonPath("$.functional_currency_code") { value("KES") }
+                    jsonPath("$.account_currency_code") { value("USD") }
+                    jsonPath("$.account_currency_opening_signed") { value("0.040000") }
                     jsonPath("$.movements[0].entry_number") { value("7") }
                     jsonPath("$.movements[0].debit") { value("1000.100000") }
                     jsonPath("$.movements[0].running_balance_signed") { value("1005.100000") }
+                    jsonPath("$.movements[0].account_currency_debit") { value("7.700000") }
+                    jsonPath("$.movements[0].account_currency_credit") { value("0") }
+                    jsonPath("$.movements[0].account_currency_running_balance_signed") {
+                        value("7.740000")
+                    }
                     jsonPath("$.closing_signed") { value("1005.100000") }
+                    jsonPath("$.account_currency_closing_signed") { value("7.740000") }
                     jsonPath("$.next_cursor") { value("sealed.cursor.token") }
                 }
 
@@ -445,7 +454,10 @@ class ReportControllerTests
             branchId = null,
             fromDate = LocalDate.of(2027, 1, 1),
             toDate = LocalDate.of(2027, 1, 31),
+            functionalCurrencyCode = "KES",
+            accountCurrencyCode = "USD",
             openingSigned = BigDecimal("5.000000"),
+            accountCurrencyOpeningSigned = BigDecimal("0.040000"),
             movements =
                 listOf(
                     LedgerMovement(
@@ -460,10 +472,14 @@ class ReportControllerTests
                         narrative = "Rent",
                         sourceModule = "accounting",
                         subledgerReference = null,
+                        accountCurrencyDebit = BigDecimal("7.700000"),
+                        accountCurrencyCredit = BigDecimal("0"),
                         runningBalanceSigned = BigDecimal("1005.100000"),
+                        accountCurrencyRunningBalanceSigned = BigDecimal("7.740000"),
                     ),
                 ),
             closingSigned = BigDecimal("1005.100000"),
+            accountCurrencyClosingSigned = BigDecimal("7.740000"),
             nextCursor = next,
         )
 

@@ -199,7 +199,10 @@ interface ChartReportingQueries {
     ): List<ReportingAccountNode>
 }
 
-/** An account as a report names it. */
+/**
+ * An account as a report names it. [currencyCode] is the account's own currency
+ * (`gl_account.currency_code`), the one its lines are in (ADR 0053).
+ */
 data class ReportingAccount(
     val accountId: UUID,
     val accountCode: String,
@@ -207,6 +210,7 @@ data class ReportingAccount(
     val accountClass: AccountClass,
     val accountUsage: AccountUsage,
     val isContraAccount: Boolean,
+    val currencyCode: String,
 )
 
 /** An account with its place in the chart, as the recursive descent returns it. */

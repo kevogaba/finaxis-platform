@@ -89,6 +89,7 @@ class DailyBalanceReader(
     private val seriesMovement: LedgerSeriesMovementSource,
     private val checkpointRule: ProjectionCheckpointRule,
 ) : LedgerBalanceQuery,
+    AccountBalanceQuery,
     LedgerPositionQuery {
     override fun signedBalanceAsOf(
         organisationId: UUID,
@@ -106,15 +107,30 @@ class DailyBalanceReader(
         accountId: UUID,
         branchId: UUID?,
         asOfDate: LocalDate,
-    ): LedgerBalanceReading {
+    ): LedgerBalanceReading =
+        balancesAsOf(organisationId, accountId, branchId, asOfDate).let {
+            LedgerBalanceReading(it.functional, it.checkpointDate, it.projectionWatermark)
+        }
+
+    /**
+     * Both balances from **one checkpoint and one delta** (ADR 0053 decision 4): each series' row
+     * carries its closing in both currencies, and the delta sums both over the same lines.
+     */
+    override fun balancesAsOf(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOfDate: LocalDate,
+    ): AccountBalanceReading {
         val (checkpointDate, watermark) = checkpointRule.at(organisationId, asOfDate)
         val checkpoint =
             store
                 .seriesOf(organisationId, accountId, branchId)
-                .fold(BigDecimal.ZERO) { total, key ->
-                    total.add(
-                        store.latestRowAsOf(key, checkpointDate)?.closingSignedFunctional
-                            ?: BigDecimal.ZERO,
+                .mapNotNull { key -> store.latestRowAsOf(key, checkpointDate) }
+                .fold(SignedBalances(BigDecimal.ZERO, BigDecimal.ZERO)) { total, row ->
+                    SignedBalances(
+                        total.functional.add(row.closingSignedFunctional),
+                        total.accountCurrency.add(row.closingSignedAccountCurrency),
                     )
                 }
         val delta =
@@ -125,7 +141,12 @@ class DailyBalanceReader(
                 afterDate = checkpointDate,
                 toDate = asOfDate,
             )
-        return LedgerBalanceReading(checkpoint.add(delta), checkpointDate, watermark)
+        return AccountBalanceReading(
+            functional = checkpoint.functional.add(delta.functional),
+            accountCurrency = checkpoint.accountCurrency.add(delta.accountCurrency),
+            checkpointDate = checkpointDate,
+            projectionWatermark = watermark,
+        )
     }
 
     /**

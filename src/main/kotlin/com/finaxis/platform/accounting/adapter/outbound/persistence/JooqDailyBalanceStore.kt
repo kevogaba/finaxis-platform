@@ -217,10 +217,18 @@ class JooqDailyBalanceStore(
         branchId: UUID?,
         afterDate: LocalDate,
         toDate: LocalDate,
-    ): BigDecimal =
+    ): SignedBalances =
         dsl
             .select(
                 DSL.coalesce(DSL.sum(JOURNAL_LINE.SIGNED_FUNCTIONAL_AMOUNT), BigDecimal.ZERO),
+                DSL.coalesce(
+                    DSL.sum(
+                        DSL
+                            .`when`(JOURNAL_LINE.DIRECTION.eq("DEBIT"), JOURNAL_LINE.AMOUNT)
+                            .otherwise(JOURNAL_LINE.AMOUNT.neg()),
+                    ),
+                    BigDecimal.ZERO,
+                ),
             ).from(JOURNAL_LINE)
             .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId))
@@ -230,7 +238,9 @@ class JooqDailyBalanceStore(
                 branchId
                     ?.let { JOURNAL_LINE.BRANCH_ID.eq(it) }
                     ?: DSL.noCondition(),
-            ).fetchOne(0, BigDecimal::class.java) ?: BigDecimal.ZERO
+            ).fetchOne()
+            ?.let { SignedBalances(it.value1() ?: BigDecimal.ZERO, it.value2() ?: BigDecimal.ZERO) }
+            ?: SignedBalances(BigDecimal.ZERO, BigDecimal.ZERO)
 
     /**
      * `MIN(posting_date)` over the journals recorded after the watermark.

@@ -3160,10 +3160,14 @@ however it is named (422 `accounting.report_range_too_wide`; `to` before `from` 
 `as_of`. All take an optional `branch_id`; the roll-up also an optional `root_account_id` (404
 `accounting.gl_account_not_found` for one the tenant does not have).
 
-**Money.** Every amount is a plain decimal **string** in the functional currency, exactly as
-computed and never rescaled (`"-125.500000"`), typed `string` in the OpenAPI document. `*_signed`
-fields are signed, debit positive and credit negative; `debit_movement`, `credit_movement`,
-`closing_debit` and `closing_credit` are not. The trial balance and the balance sheet are proven
+**Money.** Every amount is a plain decimal **string**, typed `string` in the OpenAPI document,
+exactly as computed and never rescaled (`"-125.500000"`). Every amount is in the functional
+currency except the `account_currency_*` fields beside them (ADR 0053): the same figure in the
+account's own currency, named by the line's or page's `account_currency_code`, always present and
+equal to the functional figure for a functional-currency account. A report that has such fields
+also names its `functional_currency_code`, and its totals stay functional only (no total adds two
+currencies). `*_signed` fields are signed, debit positive and credit negative;
+`debit_movement`, `credit_movement`, `closing_debit` and `closing_credit` are not. The trial balance and the balance sheet are proven
 balanced before they are returned (`balanced` is always `true`; an unbalanced ledger is refused,
 409 `accounting.trial_balance_unbalanced` for the trial balance and
 `accounting.balance_sheet_unbalanced` for the sheet). Amounts keep the ledger's stored scale and
@@ -3174,12 +3178,18 @@ into equity, so every income and expense posted so far is current earnings. The 
 statements are single documents sized by the tenant's chart (itself listed by the paginated
 `/gl-accounts`), not listings, so they carry no page.
 
-**Ledger walk.** The page is `{account_id, branch_id, from_date, to_date, opening_signed,
-movements, closing_signed, next_cursor}` with `size` 1 to the platform maximum (anything else is
-400 `invalid_parameter`, from the platform's pagination check). `next_cursor` is **opaque and
-HMAC-sealed** (`finaxis.accounting.ledger-cursor.secret`): it carries the running balance, so a
-client never
-supplies one, and it is bound to the caller, the account, the branch and the window. A cursor that
+**Ledger walk.** The page is `{account_id, branch_id, from_date, to_date,
+functional_currency_code, account_currency_code, opening_signed, account_currency_opening_signed,
+movements, closing_signed, account_currency_closing_signed, next_cursor}` with `size` 1 to the
+platform maximum (anything else is 400 `invalid_parameter`, from the platform's pagination check).
+A movement adds `account_currency_debit` and `account_currency_credit` (its amount in the
+account's own currency on its side, `"0"` on the other) and
+`account_currency_running_balance_signed`. `next_cursor` is **opaque and HMAC-sealed**
+(`finaxis.accounting.ledger-cursor.secret`): it carries both running balances, so a client never
+supplies one, and it is bound to the caller, the account, the branch and the window. Its format
+changed with the own-currency balance (purpose label `finaxis.accounting.ledger-cursor.v2`): a
+cursor issued before that release is 422 `accounting.report_cursor_invalid`, answered by
+restarting from the first page. A cursor that
 is forged, expired or issued to another actor or for another account, branch or window is 422
 `accounting.report_cursor_invalid`; a walk the ledger outran (a line recorded behind the cursor
 since the previous page read) is 422 `accounting.report_cursor_stale`, and either is answered by

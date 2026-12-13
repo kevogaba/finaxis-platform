@@ -38,6 +38,7 @@ class JooqChartReportingQueries(
                 GL_ACCOUNT.ACCOUNT_CLASS,
                 GL_ACCOUNT.ACCOUNT_USAGE,
                 GL_ACCOUNT.IS_CONTRA_ACCOUNT,
+                GL_ACCOUNT.CURRENCY_CODE,
             ).from(GL_ACCOUNT)
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .fetch()
@@ -55,6 +56,7 @@ class JooqChartReportingQueries(
                 GL_ACCOUNT.ACCOUNT_CLASS,
                 GL_ACCOUNT.ACCOUNT_USAGE,
                 GL_ACCOUNT.IS_CONTRA_ACCOUNT,
+                GL_ACCOUNT.CURRENCY_CODE,
             ).from(GL_ACCOUNT)
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .and(GL_ACCOUNT.ID.eq(accountId))
@@ -92,7 +94,7 @@ class JooqChartReportingQueries(
                     WHERE a.organisation_id = ? AND w.depth < ?
                 )
                 SELECT a.id, a.account_code, a.account_name, a.account_class, a.account_usage,
-                       a.is_contra_account, a.parent_account_id, w.depth
+                       a.is_contra_account, a.currency_code, a.parent_account_id, w.depth
                 FROM walk w
                 JOIN public.gl_account a ON a.organisation_id = ? AND a.id = w.id
                 ORDER BY a.account_code
@@ -119,6 +121,7 @@ class JooqChartReportingQueries(
             accountClass = AccountClass.valueOf(record.get("account_class", String::class.java)!!),
             accountUsage = AccountUsage.valueOf(record.get("account_usage", String::class.java)!!),
             isContraAccount = record.get("is_contra_account", Boolean::class.java)!!,
+            currencyCode = record.get("currency_code", String::class.java)!!,
         )
 }
 

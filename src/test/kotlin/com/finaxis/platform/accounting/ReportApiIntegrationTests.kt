@@ -138,8 +138,22 @@ class ReportApiIntegrationTests(
                         "closing_credit",
                     ),
                 "TrialBalanceResponse" to listOf("total_debit", "total_credit"),
-                "LedgerMovementResponse" to listOf("debit", "credit", "running_balance_signed"),
-                "AccountLedgerPageResponse" to listOf("opening_signed", "closing_signed"),
+                "LedgerMovementResponse" to
+                    listOf(
+                        "debit",
+                        "credit",
+                        "running_balance_signed",
+                        "account_currency_debit",
+                        "account_currency_credit",
+                        "account_currency_running_balance_signed",
+                    ),
+                "AccountLedgerPageResponse" to
+                    listOf(
+                        "opening_signed",
+                        "closing_signed",
+                        "account_currency_opening_signed",
+                        "account_currency_closing_signed",
+                    ),
                 "AccountRollupNodeResponse" to listOf("own_signed", "subtree_signed"),
                 "FinancialStatementLineResponse" to listOf("signed_amount", "amount"),
                 "FinancialStatementSectionResponse" to listOf("total"),
@@ -173,6 +187,18 @@ class ReportApiIntegrationTests(
         assertEquals(2, first.get("movements").size())
         assertEquals("-3.000000", first.text("closing_signed"))
         assertEquals("-1.000000", first.get("movements").get(0).text("running_balance_signed"))
+        // The cash account is in the functional currency, so its own-currency figures are the
+        // functional ones, always present (ADR 0053 decision 8).
+        assertEquals("KES", first.text("functional_currency_code"))
+        assertEquals("KES", first.text("account_currency_code"))
+        assertEquals("0", first.text("account_currency_opening_signed"))
+        assertEquals("-3.000000", first.text("account_currency_closing_signed"))
+        assertEquals(
+            "-1.000000",
+            first.get("movements").get(0).text("account_currency_running_balance_signed"),
+        )
+        assertEquals("1.000000", first.get("movements").get(0).text("account_currency_credit"))
+        assertEquals("0", first.get("movements").get(0).text("account_currency_debit"))
         assertEquals("MANUAL", first.get("movements").get(0).text("entry_type"))
         assertTrue(
             first

@@ -44,6 +44,7 @@ class LedgerPageCursorsTests {
         LedgerPageResume(
             after = LedgerCursor(LocalDate.of(2026, 8, 12), UUID.randomUUID()),
             runningBalance = BigDecimal("-1234.560000"),
+            accountCurrencyRunningBalance = BigDecimal("-9.500000"),
             recordedThrough = "4294968063:4294968065:4294968063",
         )
 
@@ -83,6 +84,45 @@ class LedgerPageCursorsTests {
         val rewritten = encode(fields.joinToString("|"))
 
         assertRefused { cursors.open("$version.$rewritten.$mac", scope) }
+    }
+
+    @Test
+    fun `the own-currency balance a client rewrites is refused even with the original seal`() {
+        val (version, payload, mac) = cursors.seal(scope, resume).split(".")
+        val fields = String(decode(payload), StandardCharsets.UTF_8).split("|").toMutableList()
+        assertEquals("-9.500000", fields[ACCOUNT_CURRENCY_BALANCE_FIELD])
+        fields[ACCOUNT_CURRENCY_BALANCE_FIELD] = "1.000000"
+        val rewritten = encode(fields.joinToString("|"))
+
+        assertRefused { cursors.open("$version.$rewritten.$mac", scope) }
+    }
+
+    @Test
+    fun `a cursor of the v1 ledger format is refused as invalid, not stale`() {
+        // What the previous release sealed: nine fields under the v1 purpose label, the envelope
+        // prefix the sub-ledger statement cursor still shares.
+        val old =
+            cursors.sealFields(
+                V1_PURPOSE,
+                currentFields().dropLast(1),
+                COMPACT_SNAPSHOT,
+            )
+
+        assertTrue(old.startsWith("v1."), "the envelope is unchanged")
+        assertRefused("a v1 ledger cursor") { cursors.open(old, scope) }
+    }
+
+    @Test
+    fun `the purpose label alone refuses a cursor sealed under the v1 label`() {
+        // Every field of today's format, under the old label: only the purpose can refuse it.
+        val relabelled =
+            cursors.sealFields(
+                V1_PURPOSE,
+                currentFields(),
+                COMPACT_SNAPSHOT,
+            )
+
+        assertRefused("a full-format token under the v1 label") { cursors.open(relabelled, scope) }
     }
 
     @Test
@@ -213,6 +253,21 @@ class LedgerPageCursorsTests {
         return "$first:${first + inFlight * spacing + 2}:${ids.joinToString(",")}"
     }
 
+    /** The ten fields [LedgerPageCursors.seal] writes, in its order. */
+    private fun currentFields() =
+        listOf(
+            scope.organisationId.toString(),
+            scope.actorId.toString(),
+            scope.accountId.toString(),
+            scope.branchId.toString(),
+            scope.fromDate.toString(),
+            scope.toDate.toString(),
+            resume.after.postingDate.toString(),
+            resume.after.lineId.toString(),
+            resume.runningBalance.toPlainString(),
+            resume.accountCurrencyRunningBalance.toPlainString(),
+        )
+
     private fun assertRefused(
         what: String = "the cursor",
         open: () -> Unit,
@@ -249,7 +304,12 @@ class LedgerPageCursorsTests {
     private companion object {
         const val SECRET = "unit-test-ledger-cursor-secret-of-at-least-32-characters"
         const val OTHER_SECRET = "another-unit-test-ledger-cursor-secret-of-32-plus-characters"
+        const val V1_PURPOSE = "finaxis.accounting.ledger-cursor.v1"
+
+        // `resume.recordedThrough` as the cursor stores it: each in-flight id as its distance.
+        const val COMPACT_SNAPSHOT = "4294968063:4294968065:0"
         const val BALANCE_FIELD = 8
+        const val ACCOUNT_CURRENCY_BALANCE_FIELD = 9
         const val MAXIMUM_LENGTH_PLUS = 5000
         const val SPACING = 7
         const val IMPOSSIBLE_IN_FLIGHT = 5000

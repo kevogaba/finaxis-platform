@@ -205,7 +205,7 @@ class ProjectionCheckpointRuleTests {
             branchId: UUID?,
             afterDate: LocalDate,
             toDate: LocalDate,
-        ): BigDecimal = unread()
+        ): SignedBalances = unread()
 
         private fun <T> unread(): T = error("the checkpoint rule reads only the earliest date")
     }
