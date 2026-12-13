@@ -292,15 +292,15 @@ currency, amount and rate. A foreign account is open for deactivation while eith
 or its own-currency balance is non-zero.
 
 **Balances in each account's own currency** (#443,
-[ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), delivered as a stack).
+[ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), Accepted, `V51`).
 `gl_account_daily_balance` carries own-currency columns beside the functional ones, built,
-rebuilt and proven like them and read through the same checkpoint rule. The account ledger and
-the trial balance (with its CSV export) show an account's own-currency figure beside the
-functional one: the ledger carries both running balances, and the trial balance adds an
-`account_currency_*` figure to each line, reading `amount` only for the tenant's foreign-currency
-accounts (the foreign set is derived inside `LedgerBalanceSnapshot` from the chart's currencies,
-never named by a caller). Totals stay functional. The balance sheet and an account balance route
-are still functional only.
+rebuilt and proven like them and read through the same checkpoint rule. The account ledger, the
+trial balance (with its CSV export), the balance sheet and an account balance route show an
+account's own-currency figure beside the functional one: the ledger carries both running
+balances, and the trial balance and the balance sheet add an `account_currency_*` figure to each
+line, reading `amount` only for the tenant's foreign-currency accounts (the foreign set is derived
+inside `LedgerBalanceSnapshot` from the chart's currencies, never named by a caller). Totals stay
+functional.
 
 ## Accounting Dates And Timestamps
 

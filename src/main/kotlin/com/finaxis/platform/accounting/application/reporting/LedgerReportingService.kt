@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.reporting
 
+import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
@@ -67,6 +68,7 @@ class LedgerReportingService(
     private val pagination: PaginationProperties,
     private val snapshots: SnapshotIsolationGuard,
     private val cursors: LedgerPageCursors,
+    private val businessDates: AccountingBusinessDateLookup,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -114,6 +116,45 @@ class LedgerReportingService(
                 totalCredit =
                     lines.fold(BigDecimal.ZERO) { sum, line -> sum.add(line.closingCredit) },
             ),
+        )
+    }
+
+    /**
+     * One account's balance as of the tenant's business date, in the functional currency and in
+     * the account's own (ADR 0053 decision 9).
+     *
+     * Authorised like the reports (`accounting_report.view` at the branch the query names, or
+     * tenant-wide, asked before the branch is looked up so an unknown and a forbidden branch read
+     * alike). Both figures come from one checkpoint plus its bounded delta, in one
+     * `REPEATABLE_READ` transaction, so they describe the same ledger. The date is the business
+     * date, never the caller's.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun accountBalance(query: AccountBalanceReadQuery): AccountBalanceView {
+        requireReportView(query.actorId, query.organisationId, query.branchId)
+        requireBranchInOrganisation(query.organisationId, query.branchId)
+        val account = requireAccount(query.organisationId, query.accountId)
+        snapshots.requireStableSnapshot(
+            RequiredSnapshotIsolation.REPEATABLE_READ,
+            "An account balance",
+        )
+        val asOf =
+            businessDates.currentBusinessDate(query.organisationId)?.businessDate
+                ?: throw ConflictException(
+                    code = PostingErrorCodes.BUSINESS_DATE_UNAVAILABLE,
+                    safeDetail = "The organisation has no initialised business date.",
+                )
+        val reading =
+            balances.balancesAsOf(query.organisationId, query.accountId, query.branchId, asOf)
+        return AccountBalanceView(
+            accountId = account.accountId,
+            branchId = query.branchId,
+            asOfDate = asOf,
+            functionalCurrencyCode = functionalCurrencyOf(query.organisationId),
+            balanceSigned = reading.functional,
+            accountCurrencyCode = account.currencyCode,
+            accountCurrencyBalanceSigned = reading.accountCurrency,
         )
     }
 
@@ -713,3 +754,22 @@ data class AccountRollupQuery(
             toDate = toDate,
         )
 }
+
+/** One account's balance as of the business date, optionally within one branch. */
+data class AccountBalanceReadQuery(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val accountId: UUID,
+    val branchId: UUID? = null,
+)
+
+/** An account's signed balance in the functional currency and in its own, as of [asOfDate]. */
+data class AccountBalanceView(
+    val accountId: UUID,
+    val branchId: UUID?,
+    val asOfDate: LocalDate,
+    val functionalCurrencyCode: String,
+    val balanceSigned: BigDecimal,
+    val accountCurrencyCode: String,
+    val accountCurrencyBalanceSigned: BigDecimal,
+)

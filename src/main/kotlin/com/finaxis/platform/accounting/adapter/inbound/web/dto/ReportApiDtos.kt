@@ -1,8 +1,8 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
+import com.finaxis.platform.accounting.application.reporting.AccountBalanceView
 import com.finaxis.platform.accounting.application.reporting.AccountLedgerPage
 import com.finaxis.platform.accounting.application.reporting.AccountRollupNode
-import com.finaxis.platform.accounting.application.reporting.BalanceSheet
 import com.finaxis.platform.accounting.application.reporting.FinancialStatementLine
 import com.finaxis.platform.accounting.application.reporting.FinancialStatementSectionView
 import com.finaxis.platform.accounting.application.reporting.IncomeStatement
@@ -18,6 +18,9 @@ private const val AMOUNT_EXAMPLE = "1000.000000"
 
 private const val SIGNED_NOTE = "Signed: debit positive, credit negative."
 private const val FUNCTIONAL_NOTE = "In the functional currency."
+private const val PRESENTED_NOTE =
+    "As the statement presents it: a liability, equity or income account reads positive when " +
+        "its balance is a credit."
 
 /**
  * One account of a trial balance. Every amount is a plain decimal string in the tenant's
@@ -220,7 +223,7 @@ data class AccountRollupResponse(
     val items: List<AccountRollupNodeResponse>,
 )
 
-/** One account's line in a statement section. */
+/** One account's line in an income-statement section, in the functional currency. */
 data class FinancialStatementLineResponse(
     val accountId: UUID,
     val accountCode: String,
@@ -228,49 +231,22 @@ data class FinancialStatementLineResponse(
     val accountClass: AccountClass,
     val parentAccountId: UUID?,
     val depth: Int,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = SIGNED_NOTE)
-    val signedAmount: String,
     @field:Schema(
         type = "string",
         example = AMOUNT_EXAMPLE,
-        description =
-            "As the statement presents it: a liability, equity or income account " +
-                "reads positive when its balance is a credit.",
+        description = "$FUNCTIONAL_NOTE $SIGNED_NOTE",
     )
+    val signedAmount: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = PRESENTED_NOTE)
     val amount: String,
 )
 
-/** One section of a statement: its lines and their total. */
+/** One section of an income statement: its lines and their total. */
 data class FinancialStatementSectionResponse(
     val section: String,
     val lines: List<FinancialStatementLineResponse>,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE, description = FUNCTIONAL_NOTE)
     val total: String,
-)
-
-/**
- * A balance sheet at one date. [currentEarnings] is **profit since inception**: until a year-end
- * close exists (#370) nothing closes income and expense into equity, so every income and expense
- * posted so far is current earnings.
- */
-data class BalanceSheetResponse(
-    val branchId: UUID?,
-    val asOfDate: LocalDate,
-    val assets: FinancialStatementSectionResponse,
-    val liabilities: FinancialStatementSectionResponse,
-    val equity: FinancialStatementSectionResponse,
-    @field:Schema(
-        type = "string",
-        example = AMOUNT_EXAMPLE,
-        description = "Profit since inception, income less expense (#370: no year-end close yet).",
-    )
-    val currentEarnings: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
-    val totalAssets: String,
-    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
-    val totalLiabilitiesAndEquity: String,
-    @field:Schema(description = "Always true: an unbalanced sheet is refused, never reported.")
-    val balanced: Boolean,
 )
 
 /** An income statement over one window. */
@@ -391,20 +367,6 @@ private fun FinancialStatementLine.toResponse() =
         amount = amount.toPlainString(),
     )
 
-/** The balance sheet as the API shows it, field by field. */
-fun BalanceSheet.toResponse() =
-    BalanceSheetResponse(
-        branchId = branchId,
-        asOfDate = asOfDate,
-        assets = assets.toResponse(),
-        liabilities = liabilities.toResponse(),
-        equity = equity.toResponse(),
-        currentEarnings = currentEarnings.toPlainString(),
-        totalAssets = totalAssets.toPlainString(),
-        totalLiabilitiesAndEquity = totalLiabilitiesAndEquity.toPlainString(),
-        balanced = balanced,
-    )
-
 /** The income statement as the API shows it, field by field. */
 fun IncomeStatement.toResponse() =
     IncomeStatementResponse(
@@ -415,4 +377,45 @@ fun IncomeStatement.toResponse() =
         income = income.toResponse(),
         expenses = expenses.toResponse(),
         netIncome = netIncome.toPlainString(),
+    )
+
+/**
+ * One account's balance as of the tenant's business date, in the functional currency and in the
+ * account's own (ADR 0053). For a functional-currency account the two figures are equal.
+ */
+data class AccountBalanceResponse(
+    val accountId: UUID,
+    val branchId: UUID?,
+    val asOfDate: LocalDate,
+    @field:Schema(
+        description = "The tenant's functional currency, of `balance_signed`.",
+        example = "KES",
+    )
+    val functionalCurrencyCode: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "$FUNCTIONAL_NOTE $SIGNED_NOTE",
+    )
+    val balanceSigned: String,
+    @field:Schema(description = "The account's own currency.", example = "USD")
+    val accountCurrencyCode: String,
+    @field:Schema(
+        type = "string",
+        example = AMOUNT_EXAMPLE,
+        description = "The balance in the account's own currency. $SIGNED_NOTE",
+    )
+    val accountCurrencyBalanceSigned: String,
+)
+
+/** The account balance as the API shows it, field by field. */
+fun AccountBalanceView.toResponse() =
+    AccountBalanceResponse(
+        accountId = accountId,
+        branchId = branchId,
+        asOfDate = asOfDate,
+        functionalCurrencyCode = functionalCurrencyCode,
+        balanceSigned = balanceSigned.toPlainString(),
+        accountCurrencyCode = accountCurrencyCode,
+        accountCurrencyBalanceSigned = accountCurrencyBalanceSigned.toPlainString(),
     )

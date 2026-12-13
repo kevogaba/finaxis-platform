@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -95,14 +96,15 @@ class FinancialStatementService(
         )
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
+        val currency = functionalCurrencyOf(query.organisationId)
         val balances =
-            balanceSnapshot.signedBalancesAsOf(
+            balanceSnapshot.balancesAsOf(
                 organisationId = query.organisationId,
                 branchId = query.branchId,
-                currencyCode = functionalCurrencyOf(query.organisationId),
+                currencyCode = currency,
                 asOfDate = query.asOfDate,
             )
-        val bySection = sections(accounts, balances)
+        val bySection = sections(accounts, balances, ownCurrency = true)
         val assets = section(StatementSection.ASSETS, bySection)
         val liabilities = section(StatementSection.LIABILITIES, bySection)
         val equity = section(StatementSection.EQUITY, bySection)
@@ -113,6 +115,7 @@ class FinancialStatementService(
             query.organisationId,
             BalanceSheet(
                 organisationId = query.organisationId,
+                functionalCurrencyCode = currency,
                 branchId = query.branchId,
                 asOfDate = query.asOfDate,
                 assets = assets,
@@ -155,8 +158,11 @@ class FinancialStatementService(
                     query.branchId,
                     scope.fromDate,
                     scope.toDate,
-                ).associate { it.accountId to it.debit.subtract(it.credit) }
-        val bySection = sections(accounts, movements)
+                ).associate {
+                    val net = it.debit.subtract(it.credit)
+                    it.accountId to SignedBalances(net, net)
+                }
+        val bySection = sections(accounts, movements, ownCurrency = false)
         val income = section(StatementSection.INCOME, bySection)
         val expenses = section(StatementSection.EXPENSES, bySection)
         return IncomeStatement(
@@ -174,26 +180,37 @@ class FinancialStatementService(
     /**
      * Groups accounts into sections, dropping the ones with nothing to report.
      *
-     * A zero line contributes to no total and to no reader's understanding, and dropping it cannot
-     * change a section's total — which is the only kind of line that can safely be dropped.
+     * A line is dropped only when both its functional and its own-currency balance are zero: a
+     * foreign account whose functional balance has revalued to zero still holds an amount, and
+     * hiding it would hide that the account is not empty. Dropping a zero line cannot change a
+     * section's total, which is the only kind of line that can safely be dropped. With
+     * [ownCurrency] false (the income statement) the own-currency fields stay null.
      */
     private fun sections(
         accounts: Map<UUID, ReportingAccountNode>,
-        amounts: Map<UUID, BigDecimal>,
+        amounts: Map<UUID, SignedBalances>,
+        ownCurrency: Boolean,
     ): Map<StatementSection, List<FinancialStatementLine>> =
         amounts
             .mapNotNull { (accountId, signed) ->
                 val node = accounts[accountId] ?: return@mapNotNull null
-                if (signed.signum() == 0) return@mapNotNull null
+                if (signed.functional.signum() == 0 && signed.accountCurrency.signum() == 0) {
+                    return@mapNotNull null
+                }
+                val accountClass = node.account.accountClass
                 FinancialStatementLine(
                     accountId = accountId,
                     accountCode = node.account.accountCode,
                     accountName = node.account.accountName,
-                    accountClass = node.account.accountClass,
+                    accountClass = accountClass,
                     parentAccountId = node.parentAccountId,
                     depth = node.depth,
-                    signedAmount = signed,
-                    amount = presented(node.account.accountClass, signed),
+                    signedAmount = signed.functional,
+                    amount = presented(accountClass, signed.functional),
+                    accountCurrencyCode = node.account.currencyCode.takeIf { ownCurrency },
+                    accountCurrencySignedAmount = signed.accountCurrency.takeIf { ownCurrency },
+                    accountCurrencyAmount =
+                        presented(accountClass, signed.accountCurrency).takeIf { ownCurrency },
                 )
             }.sortedBy { it.accountCode }
             .groupBy { StatementSection.of(it.accountClass) }

@@ -2714,6 +2714,7 @@ always the active context; no body carries an actor, an organisation or an id.
 | GET    | `/`                | Chart in code order; `control` filters | `gl_account.view` | keyset page |
 | GET    | `/{id}`            | Get one account                  | `gl_account.view`               | item     |
 | GET    | `/{id}/ancestry`   | Ancestors, root first            | `gl_account.view`               | `{"items": [...]}` |
+| GET    | `/{id}/balance`    | Balance as of the business date (see Reports) | `accounting_report.view`, branch-aware | item |
 | POST   | `/`                | Create a `DRAFT` account (201)   | `gl_account.create`             | mutation |
 | PATCH  | `/{id}`            | Amend an account                 | `gl_account.update`             | mutation |
 | POST   | `/{id}/submit`     | Submit a draft for approval      | `gl_account.submit`             | mutation |
@@ -3149,6 +3150,32 @@ The routes carry no `@PreAuthorize` gate, and the caller is always the active co
 | GET | `/account-rollup` | The chart beneath a root with each node's own and subtree movement |
 | GET | `/balance-sheet` | Assets, liabilities, equity and current earnings as of a date |
 | GET | `/income-statement` | Income, expenses and net income over a period or a window |
+
+A **balance-sheet** line adds `account_currency_code`, `account_currency_signed_amount` and
+`account_currency_amount` (ADR 0053): the account's balance in its own currency, signed and as the
+statement presents it, equal to `signed_amount` and `amount` for a functional-currency account, and
+the sheet names its `functional_currency_code`. A line is shown when **either** its functional or
+its own-currency balance is non-zero, so a foreign account whose functional balance has revalued
+to nil still appears; the section totals, `current_earnings` and the balanced proof stay
+functional. An **income-statement** line has none of these fields: a statement of performance
+stays functional.
+
+##### Account balance
+
+`GET /api/v1/accounting/gl-accounts/{id}/balance` (ADR 0053 decision 9) returns one account's
+signed balance as of the tenant's **business date** (never a caller's date):
+`{account_id, branch_id, as_of_date, functional_currency_code, balance_signed,
+account_currency_code, account_currency_balance_signed}`, both figures plain decimal strings from
+one checkpoint-plus-delta read in one snapshot. It needs `accounting_report.view`, branch-aware
+like the reports (tenant-wide without `branch_id`, at that branch with one, asked before the branch
+is looked up, so an unknown and a forbidden branch are the same 403); an unknown account (or
+another tenant's) is 404 `accounting.gl_account_not_found` and a branch that is not the tenant's
+422 `accounting.branch_not_in_organisation`, both for a caller the view already admits. An account
+the chart holds in any state, a header or a `CANCELLED` draft included, reads a zero balance, as
+the account ledger does, not a 404. A business date that is not initialised is 409
+`accounting.business_date_unavailable`. It is not a
+field of the chart's `gl_account.view` detail, carries no `@PreAuthorize` gate, adds no permission
+code, and is rate-limited by `tenant-read`.
 
 **Windows and dates.** Dates are strict `dd-MM-yyyy` (an ISO or impossible date is 400
 `invalid_parameter`, a missing required one 400 `missing_parameter`). The trial balance, roll-up

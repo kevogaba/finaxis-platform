@@ -35,19 +35,6 @@ class LedgerBalanceSnapshot(
     private val chart: ChartReportingQueries,
 ) {
     /**
-     * The functional balances at the close of [asOfDate]: [balancesAsOf] without the own-currency
-     * half, for a read that needs only the functional figure.
-     */
-    fun signedBalancesAsOf(
-        organisationId: UUID,
-        branchId: UUID?,
-        currencyCode: String,
-        asOfDate: LocalDate,
-    ): Map<UUID, BigDecimal> =
-        compose(organisationId, branchId, currencyCode, asOfDate, emptySet())
-            .mapValues { it.value.functional }
-
-    /**
      * Balances at the close of [asOfDate] in both currencies (ADR 0053 decision 4).
      *
      * The projection's checkpoint carries both closings on the same row, so that half is free. The
@@ -76,16 +63,6 @@ class LedgerBalanceSnapshot(
                 .filter { it.currencyCode != currencyCode }
                 .map { it.accountId }
                 .toSet()
-        return compose(organisationId, branchId, currencyCode, asOfDate, foreignAccountIds)
-    }
-
-    private fun compose(
-        organisationId: UUID,
-        branchId: UUID?,
-        currencyCode: String,
-        asOfDate: LocalDate,
-        foreignAccountIds: Set<UUID>,
-    ): Map<UUID, SignedBalances> {
         val checkpointDate = checkpointRule.at(organisationId, asOfDate).date
         val balances =
             checkpoints

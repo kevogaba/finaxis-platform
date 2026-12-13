@@ -378,7 +378,9 @@ class LedgerBalanceSnapshotIntegrationTests(
         branchId: UUID?,
         asOf: LocalDate,
     ): Map<UUID, BigDecimal> =
-        snapshot.signedBalancesAsOf(tenant.organisationId, branchId, "KES", asOf)
+        snapshot
+            .balancesAsOf(tenant.organisationId, branchId, "KES", asOf)
+            .mapValues { it.value.functional }
 
     /** The journal's own signed sum per account up to [asOf]: no projection, no checkpoint. */
     private fun oracle(

@@ -22,7 +22,7 @@ import kotlin.test.assertEquals
  * returns a sheet for which it is false, so any sheet a test can hold has already satisfied it.
  * Recomputing the same totals through [LedgerReportingService.trialBalance] would not close that
  * gap either - `trialBalance` opens its own totals with the very same
- * [LedgerBalanceSnapshot.signedBalancesAsOf] a balance sheet calls, and that primitive's own KDoc
+ * [LedgerBalanceSnapshot.balancesAsOf] a balance sheet calls, and that primitive's own KDoc
  * names its checkpoint-plus-delta arithmetic as the subtlest piece of the whole reporting stack; a
  * defect there would make both reads wrong identically, so a cross-check against
  * [LedgerReportingService] would not close that tautology. This instead sums `journal_line`

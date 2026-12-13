@@ -132,45 +132,7 @@ class ReportApiIntegrationTests(
                 .andReturn()
                 .response.contentAsString
         val schemas = json.readTree(body).get("components").get("schemas")
-        val money =
-            mapOf(
-                "TrialBalanceLineResponse" to
-                    listOf(
-                        "opening_signed",
-                        "debit_movement",
-                        "credit_movement",
-                        "closing_signed",
-                        "closing_debit",
-                        "closing_credit",
-                        "account_currency_opening_signed",
-                        "account_currency_debit_movement",
-                        "account_currency_credit_movement",
-                        "account_currency_closing_signed",
-                    ),
-                "TrialBalanceResponse" to listOf("total_debit", "total_credit"),
-                "LedgerMovementResponse" to
-                    listOf(
-                        "debit",
-                        "credit",
-                        "running_balance_signed",
-                        "account_currency_debit",
-                        "account_currency_credit",
-                        "account_currency_running_balance_signed",
-                    ),
-                "AccountLedgerPageResponse" to
-                    listOf(
-                        "opening_signed",
-                        "closing_signed",
-                        "account_currency_opening_signed",
-                        "account_currency_closing_signed",
-                    ),
-                "AccountRollupNodeResponse" to listOf("own_signed", "subtree_signed"),
-                "FinancialStatementLineResponse" to listOf("signed_amount", "amount"),
-                "FinancialStatementSectionResponse" to listOf("total"),
-                "BalanceSheetResponse" to
-                    listOf("current_earnings", "total_assets", "total_liabilities_and_equity"),
-                "IncomeStatementResponse" to listOf("net_income"),
-            )
+        val money = moneyFields()
         money.forEach { (schemaName, fields) ->
             fields.forEach { field ->
                 val type =
@@ -182,7 +144,79 @@ class ReportApiIntegrationTests(
                 assertEquals("string", type.asString(), "$schemaName.$field is a string")
             }
         }
+        // ADR 0053 decision 8: a balance-sheet line's own-currency fields are always present, so
+        // the document marks them required and never nullable.
+        val lineSchema = schemas.get("BalanceSheetLineResponse")
+        listOf(
+            "account_currency_code",
+            "account_currency_signed_amount",
+            "account_currency_amount",
+        ).forEach { field ->
+            assertTrue(
+                lineSchema.get("required").values().any { it.asString() == field },
+                "BalanceSheetLineResponse.$field is required",
+            )
+            assertEquals(
+                "string",
+                lineSchema
+                    .get("properties")
+                    .get(field)
+                    .get("type")
+                    .asString(),
+                "BalanceSheetLineResponse.$field is a plain string",
+            )
+        }
     }
+
+    private fun moneyFields(): Map<String, List<String>> =
+        mapOf(
+            "TrialBalanceLineResponse" to
+                listOf(
+                    "opening_signed",
+                    "debit_movement",
+                    "credit_movement",
+                    "closing_signed",
+                    "closing_debit",
+                    "closing_credit",
+                    "account_currency_opening_signed",
+                    "account_currency_debit_movement",
+                    "account_currency_credit_movement",
+                    "account_currency_closing_signed",
+                ),
+            "TrialBalanceResponse" to listOf("total_debit", "total_credit"),
+            "LedgerMovementResponse" to
+                listOf(
+                    "debit",
+                    "credit",
+                    "running_balance_signed",
+                    "account_currency_debit",
+                    "account_currency_credit",
+                    "account_currency_running_balance_signed",
+                ),
+            "AccountLedgerPageResponse" to
+                listOf(
+                    "opening_signed",
+                    "closing_signed",
+                    "account_currency_opening_signed",
+                    "account_currency_closing_signed",
+                ),
+            "AccountRollupNodeResponse" to listOf("own_signed", "subtree_signed"),
+            "FinancialStatementLineResponse" to listOf("signed_amount", "amount"),
+            "BalanceSheetLineResponse" to
+                listOf(
+                    "signed_amount",
+                    "amount",
+                    "account_currency_signed_amount",
+                    "account_currency_amount",
+                ),
+            "BalanceSheetSectionResponse" to listOf("total"),
+            "AccountBalanceResponse" to
+                listOf("balance_signed", "account_currency_balance_signed"),
+            "FinancialStatementSectionResponse" to listOf("total"),
+            "BalanceSheetResponse" to
+                listOf("current_earnings", "total_assets", "total_liabilities_and_equity"),
+            "IncomeStatementResponse" to listOf("net_income"),
+        )
 
     @Test
     fun `the ledger is a sealed keyset walk whose closing balance is the sum of the lines`() {
