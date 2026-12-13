@@ -292,6 +292,13 @@ currency, and the sub-ledger proof compares functional balances. Reports, the tr
 amount and rate. A foreign account is open for deactivation while either its functional or its
 own-currency balance is non-zero.
 
+**Proposed: balances in each account's own currency** (#443,
+[ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), not yet migrated).
+`gl_account_daily_balance` gains own-currency columns beside the functional ones, built, rebuilt
+and proven like them and read through the same checkpoint rule, and the account ledger, the trial
+balance, the balance sheet and an account balance route show an account's own-currency figure
+beside the functional one. Totals stay functional.
+
 ## Accounting Dates And Timestamps
 
 Five temporal columns exist and each answers exactly one question. Confusing them is the most

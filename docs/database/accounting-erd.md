@@ -2449,6 +2449,12 @@ is small enough to stay in cache, and the gaps are exactly what the as-of read w
 | `built_at` | `TIMESTAMPTZ` | no | When the build last recomputed this row |
 | `built_for_business_date` | `DATE` | no | The tenant business date whose build wrote it. What makes a stale row identifiable without a join |
 
+**Proposed, not migrated (#443):** six own-currency columns beside the functional amounts above,
+`account_currency_code` and the `_account_currency` mirrors of the opening, debit, credit, movement
+and closing columns. See
+[own-currency balances](#proposed-for-issue-443-own-currency-balances-not-yet-migrated).
+Until that migration lands this table is authoritative and every amount in it is functional.
+
 **No `created_by`, no `updated_by`, no `row_version`, and the omission is the design.** Every other
 table here records *which actor* wrote a row, because every other table is written by an actor. A
 projection row is written by a rebuild, from journal lines that already carry their own actor, and
@@ -3283,6 +3289,120 @@ bullet; `GlAccountCurrencyIntegrationTests` proves the application's half.
   because every line is in the functional currency.
 - The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
 
+## Proposed for issue #443: own-currency balances (not yet migrated)
+
+**Designed in [ADR 0053](../adr/0053-balances-in-each-accounts-own-currency.md), migration
+pending.** The ADR is **Proposed**. Nothing below
+exists in the schema yet. It is the shape the #443 migration (the next free version, `V51` after #419
+takes `V50`) will transcribe. Until it lands, `gl_account_daily_balance` holds functional
+amounts only, and the tables above are authoritative.
+
+`gl_account_daily_balance.currency_code` keeps its meaning, **the functional currency**, and its
+place in `uq_gl_account_daily_balance_key`. Since `V48` an account holds one currency, so one
+account's rows carry one functional and one own currency, equal exactly when the account is in the
+functional currency. The new columns state the second.
+
+### `gl_account_daily_balance` additions
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `account_currency_code` | `CHAR(3)` | no | The account's own currency, `gl_account.currency_code`. Equal to `currency_code` exactly when the account is in the functional currency |
+| `opening_signed_account_currency` | `NUMERIC(23, 6)` | no | This key's closing own-currency balance on its previous row, carried forward; `0` when the key has no earlier row |
+| `debit_account_currency` | `NUMERIC(23, 6)` | no | Sum of `amount` over the day's `DEBIT` lines |
+| `credit_account_currency` | `NUMERIC(23, 6)` | no | Sum of `amount` over the day's `CREDIT` lines |
+| `movement_signed_account_currency` | `NUMERIC(23, 6)` | no | **Generated**, `debit_account_currency - credit_account_currency` |
+| `closing_signed_account_currency` | `NUMERIC(23, 6)` | no | **Generated**, `opening_signed_account_currency + debit_account_currency - credit_account_currency` |
+
+A functional-currency account stores them too, equal to its functional figures: one reader for
+every account, and the equality is a CHECK rather than a convention (ADR 0053 decision 2).
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `fk_gl_account_daily_balance_account_currency` | `FOREIGN KEY (organisation_id, gl_account_id, account_currency_code) REFERENCES gl_account (organisation_id, id, currency_code)`, **replacing** `fk_gl_account_daily_balance_account` | The account is the tenant's and the row's own currency is the account's, in one key over `V48`'s `uq_gl_account_currency_key` (the `fk_journal_line_account_currency` technique) |
+| `chk_gl_account_daily_balance_same_currency_identity` | `CHECK (account_currency_code <> currency_code OR (opening_signed_account_currency = opening_signed_functional AND debit_account_currency = debit_functional AND credit_account_currency = credit_functional))` | A functional-currency account's two sets of figures are one set: the projection's mirror of `chk_journal_line_same_currency_identity` |
+| `chk_gl_account_daily_balance_account_currency` | `CHECK (account_currency_code ~ '^[A-Z]{3}$')` | The schema's currency convention |
+| `chk_gl_account_daily_balance_account_currency_debit` | `CHECK (debit_account_currency >= 0)` | Direction carries the sign (`INV-3`) |
+| `chk_gl_account_daily_balance_account_currency_credit` | `CHECK (credit_account_currency >= 0)` | As above |
+| `chk_gl_account_daily_balance_account_currency_movement` | `CHECK (debit_account_currency > 0 OR credit_account_currency > 0)` | Sparseness from the own-currency side: every line has `amount > 0` |
+
+No index is added and the key is unchanged: `account_currency_code` depends on `gl_account_id`, and
+every read of the new columns reads a row it already reads for the functional ones.
+
+### The rebuild query, own-currency half
+
+The functional rebuild query above is unchanged, and a functional-currency account's own-currency
+figures are its functional ones. For an account outside the functional currency the build adds two
+sums, and with them a heap fetch per line, since `amount` is not in
+`idx_journal_line_account_date`'s `INCLUDE` list:
+
+```sql
+SELECT jl.organisation_id,
+       jl.gl_account_id,
+       jl.branch_id,
+       jl.posting_date,
+       COALESCE(SUM(jl.functional_amount)
+                FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit_functional,
+       COALESCE(SUM(jl.functional_amount)
+                FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit_functional,
+       COALESCE(SUM(jl.amount)
+                FILTER (WHERE jl.direction = 'DEBIT'), 0)  AS debit_account_currency,
+       COALESCE(SUM(jl.amount)
+                FILTER (WHERE jl.direction = 'CREDIT'), 0) AS credit_account_currency,
+       COUNT(*)                                            AS line_count
+FROM public.journal_line jl
+WHERE jl.organisation_id = :organisation_id
+  AND jl.gl_account_id = :gl_account_id
+  AND jl.posting_date >= :from_date
+GROUP BY jl.organisation_id,
+         jl.gl_account_id,
+         jl.branch_id,
+         jl.posting_date
+ORDER BY jl.branch_id, jl.posting_date;
+```
+
+Summing `amount` within one account is exact, because every line of an account is in that
+account's one currency (`fk_journal_line_account_currency`). No sum passes through a rate and
+nothing is rounded: every `amount` was settled at its currency's minor unit when posted.
+
+### The proofs, own-currency half
+
+- The **drift proof** adds the two own-currency sums to its journal side, grouped by the line's
+  `currency_code`, and `account_currency_code` and the two own-currency columns to its stored side.
+  The join adds `account_currency_code` to the line's `currency_code`, and the disagreement adds
+  `debit_account_currency <> debit_total_account_currency` and its credit twin. A sound projection
+  still returns zero rows.
+- The **opening-chain proof** adds the own-currency chain: each row's
+  `opening_signed_account_currency` equals the previous row's `closing_signed_account_currency`,
+  and the earliest row of each key opens at zero.
+- The scheduled `accounting-proof-sweep` adds a projection-only step for every account outside the
+  functional currency, since it proves control accounts only and a control account is functional
+  (ADR 0053 decision 6).
+
+### The migration
+
+One transaction, `lock_timeout` 5 s, not idempotent (the `V40` and `V48` precedent). It asserts that
+every row's `currency_code` is its organisation's base currency, adds the stored columns nullable,
+and backfills: a functional-currency account's rows copy their functional figures, and a foreign
+account's rows take theirs from `journal_line.amount` (the day's sums, and the signed sum before the
+day for the opening). It **refuses**, naming the account, branch and date, a foreign account's row
+whose `line_count`, functional debit or credit sum, or functional opening differs from the
+journal's for that day, and says the remedy, the operator rebuild of that account. Then it sets `NOT NULL`, adds the generated columns, the CHECKs and the
+replacing foreign key, and asserts the result. Adding a stored generated column rewrites the table
+under `ACCESS EXCLUSIVE`, which blocks reports and the build but not postings; the table is a
+projection and small today, so this should land before the first production tenant. The
+application role's grants on the table are unchanged (`SELECT, INSERT, UPDATE, DELETE`, `V42`).
+
+### What the #443 migration will prove before it merges
+
+- Every new constraint, by name: a row whose own currency is not its account's (`23503`); a
+  functional-currency row whose two sets of figures differ (`23514`); a zero own-currency movement.
+- The backfill copies a functional account's figures and derives a foreign account's from the
+  journal, so the drift and opening-chain proofs return nothing afterwards.
+- The migration refuses a foreign account's drifted row, naming it: a wrong `line_count`, a wrong
+  functional debit or credit (only `debit_functional` changed, as
+  `DailyBalanceProjectionIntegrationTests` corrupts one) and a wrong functional opening, each.
+- The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
+
 ## Cross-links to implementing issues
 
 | Issue | Implements |
@@ -3308,4 +3428,5 @@ bullet; `GlAccountCurrencyIntegrationTests` proves the application's half.
 | #360 | `V40`: the line-to-header agreement key, the same-currency identity check, the three journal proofs under `docs/operations/sql/` and `JournalIntegrityAttackTests`. Commit-time balance is #361; immutability is #359 |
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
 | #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
+| #443 | Proposed, not migrated: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs (ADR 0053) |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
