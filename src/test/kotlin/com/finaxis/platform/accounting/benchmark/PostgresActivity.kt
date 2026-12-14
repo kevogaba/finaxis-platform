@@ -34,6 +34,7 @@ data class PostgresCounters(
             listOf("journal_entry", "journal_line", "posting_request", "reference_sequence")
 
         private val DATABASE_COUNTERS = listOf("xact_commit", "xact_rollback", "deadlocks")
+        private val WAL_COUNTERS = listOf("wal_records", "wal_bytes")
         private val TABLE_COUNTERS = listOf("n_tup_ins", "n_tup_upd", "seq_scan", "idx_scan")
 
         /**
@@ -59,6 +60,19 @@ data class PostgresCounters(
                             DATABASE_COUNTERS.associateWith(rows::getLong)
                         }
                     }
+            // Cluster-wide, unlike the view above: the harness owns the shared server for the run
+            // (see the class that calls this), so the difference is the cell's own WAL.
+            val wal =
+                connection.createStatement().use { statement ->
+                    statement
+                        .executeQuery(
+                            "SELECT wal_records, wal_bytes::bigint AS wal_bytes" +
+                                " FROM pg_catalog.pg_stat_wal",
+                        ).use { rows ->
+                            check(rows.next()) { "pg_stat_wal has no row" }
+                            WAL_COUNTERS.associateWith(rows::getLong)
+                        }
+                }
             val tables =
                 connection
                     .prepareStatement(
@@ -82,7 +96,7 @@ data class PostgresCounters(
                             }
                         }
                     }
-            return PostgresCounters(database, tables)
+            return PostgresCounters(database + wal, tables)
         }
     }
 }

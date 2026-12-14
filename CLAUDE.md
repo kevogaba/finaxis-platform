@@ -39,6 +39,10 @@ can write past `V46`'s commit-time check) on a schedule,
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. #53's meters (ADR 0052), their alert documentation and runbooks exist
 (`docs/operations/accounting-observability.md`; no alert rules file is committed).
+The accounting go/no-go gate (#54) is recorded in `docs/architecture/accounting-readiness-report.md`:
+GO, with two conditions (the bootstrap identities are dealt with before a real environment is
+exposed, and a product slice retries `accounting.posting_retries_exhausted`). Read its known limits
+before building a balance-bearing product on the posting path.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
