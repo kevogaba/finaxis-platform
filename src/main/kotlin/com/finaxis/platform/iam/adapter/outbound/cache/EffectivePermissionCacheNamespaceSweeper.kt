@@ -1,8 +1,9 @@
 package com.finaxis.platform.iam.adapter.outbound.cache
 
+import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.cache.CacheManager
-import org.springframework.data.redis.cache.RedisCacheManager
+import org.springframework.data.redis.cache.RedisCacheWriter
 import org.springframework.data.redis.core.ScanOptions
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.stereotype.Component
@@ -15,8 +16,12 @@ import org.springframework.stereotype.Component
  * instance reads once its release is replaced and which would otherwise linger until each entry's
  * time-to-live ran out. Deleting all of them is safe: an entry is only ever a cache of
  * rows, so an instance of an older release still running during a rolling deploy merely
- * repopulates its own namespace from the database. Does nothing unless the application cache is a
- * [RedisCacheManager], so it never touches Redis for a Caffeine, concurrent-map or no-op cache.
+ * repopulates its own namespace from the database. Does nothing unless the permission cache is
+ * Redis-backed, so it never touches Redis for a Caffeine, concurrent-map or no-op cache. That is
+ * read from the cache's native cache, a [RedisCacheWriter], and not from the manager's type,
+ * because Sentry's cache tracing (`sentry.enable-cache-tracing`) wraps the manager and its
+ * caches, hiding the [org.springframework.data.redis.cache.RedisCacheManager] but forwarding
+ * `getNativeCache`.
  */
 @Component
 class EffectivePermissionCacheNamespaceSweeper(
@@ -29,7 +34,8 @@ class EffectivePermissionCacheNamespaceSweeper(
      */
     fun sweepAllVersions(): Int {
         val template = redis.ifAvailable
-        if (cacheManager !is RedisCacheManager || template == null) {
+        val nativeCache = cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)?.nativeCache
+        if (nativeCache !is RedisCacheWriter || template == null) {
             return 0
         }
         val options =

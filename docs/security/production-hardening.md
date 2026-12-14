@@ -54,8 +54,9 @@ Tomcat's CIDR form, which resolves each header entry through DNS.
 - **Never read, from anyone:** the RFC 7239 `Forwarded` header and `X-Forwarded-Prefix`. A proxy
   that strips a path prefix is not supported by this setting. This holds for today's
   configuration: enabling springdoc's swagger-ui would bring back a reader of both
-  (`ForwardedHeaderUtils`), enabling Sentry's send-default-pii would record the left-most,
-  client-chosen `X-Forwarded-For` as the user's address, and a separate `management.server.port`
+  (`ForwardedHeaderUtils`), Sentry's user information (`sentry.data-collection.user-info`, on by owner decision, see
+  "Sentry user information") can record the left-most, client-chosen `X-Forwarded-For` as the
+  user's address, and a separate `management.server.port`
   builds a second Tomcat this customizer is not proven to narrow. Re-check before turning any on.
 - **Every strategy but `web-server` is refused at startup**, unset included; the message names
   `server.request.header.forwarded.strategy` and the required `web-server`. `framework` installs
@@ -242,3 +243,40 @@ as the other. `FINAXIS_PROTECTED_RESOURCE_URL` has no production default either 
 recommended, not required: unset, startup logs a `WARN` (see "Protected-resource metadata").
 
 This document is linked from `CLAUDE.md`.
+
+## Sentry user information
+
+Owner decision: `sentry.data-collection.user-info` is `true` by default
+(`FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO`), so an event Sentry reports for a request carries the
+authenticated user and the client address. This is the fine-grained replacement for the deprecated
+`send-default-pii`, which the repository never set. It only matters while Sentry is enabled
+(`FINAXIS_SENTRY_ENABLED`, `sentry.dsn`); it is off in local development.
+
+- **Sent:** the authenticated principal's name (the JWT subject, an opaque identifier rather than
+  an email or a name) and the client IP address. The SDK may read that address from
+  `X-Forwarded-For`, whose left-most entry is client-chosen, so treat it as indicative only, not as
+  the trusted address `TrustedProxyValveCustomizer` resolves.
+- **Not sent:** bearer tokens, cookies, request and response bodies, database query data, file
+  paths and GraphQL documents and variables. Only user information is collected. Every other
+  category is pinned off **explicitly** in `application.yaml` (`database-query-data`,
+  `file-paths`, `cookies.mode: off`, `http-bodies: []`, `graphql.document` and `.variables`)
+  because of the SDK's explicit-mode defaults: setting any `data-collection` field makes
+  `DataCollection.isExplicitlyConfigured()` true, and `DataCollectionResolver` then resolves
+  every unset category to **on** instead of following `send-default-pii` (false). URL query
+  parameters and HTTP headers are left unset: their unset value (an empty deny-list, filtered by
+  the SDK's own sensitive-name rules) is the same in both modes. `SentryConfigurationTests`
+  compares every method of the effective resolver with a `send-default-pii=false` baseline and
+  allows only `isUserInfo` to differ, so a category a later SDK adds fails the build until it is
+  pinned. The audit log and the application's own logs are unchanged.
+- **Turn it off** with `FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO=false`, no rebuild.
+
+Cache tracing wraps the Spring `CacheManager` and its caches, so code must never test the
+manager's type to find a Redis cache: `EffectivePermissionCacheNamespaceSweeper` reads the cache's
+native cache instead (`EffectivePermissionCacheNamespaceIntegrationTests` pins it).
+
+Two related options default on, each with its own switch: `FINAXIS_SENTRY_ENABLE_CACHE_TRACING`
+(spans for Spring Cache operations) and `FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE` (the release
+is `git.commit.id` from the `git.properties` the build generates into the jar). A build with no
+`.git` directory has no `git.properties`, so the release is then unset: set `SENTRY_RELEASE` (or
+`sentry.release`) there. The image is built by `bootBuildImage` from the CI checkout's jar, which
+carries the file.

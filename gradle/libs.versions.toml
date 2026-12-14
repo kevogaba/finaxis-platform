@@ -12,6 +12,7 @@ keycloakAdminClientVersion = "26.0.13"
 springDoc = "3.2.1"
 sentryPluginVersion = "6.27.0"
 sentryVersion = "8.66.0"
+gitPropertiesPluginVersion = "4.0.2"
 opentelemetryInstrumentationAlphaVersion = "2.34.0-alpha"
 detektVersion = "2.0.0-alpha.6"
 spotlessVersion = "8.12.0"
@@ -40,6 +41,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlinVersion" }
 kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlinVersion" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlinVersion" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalVmVersion" }
+git-properties = { id = "com.gorylenko.gradle-git-properties", version.ref = "gitPropertiesPluginVersion" }
 sentry-jvm = { id = "io.sentry.jvm.gradle", version.ref = "sentryPluginVersion" }
 detekt = { id = "dev.detekt", version.ref = "detektVersion" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotlessVersion" }

@@ -48,6 +48,7 @@ plugins {
     alias(libs.plugins.spring.dependency.management)
     alias(libs.plugins.graalvm.native)
     alias(libs.plugins.sentry.jvm)
+    alias(libs.plugins.git.properties)
 }
 
 group = "com.finaxis"
@@ -1132,6 +1133,15 @@ tasks.register("qualityGate") {
 
 tasks.check {
     dependsOn("staticAnalysis")
+}
+
+// Writes git.properties into the jar (BOOT-INF/classes) so Spring Boot's GitProperties bean exists
+// and Sentry's `sentry.use-git-commit-id-as-release` can name the release after the commit. A
+// build without a .git directory (a Docker build context) still succeeds, without the file.
+gitProperties {
+    failOnNoGitDirectory = false
+    // Only what the application reads; the default also writes the committer's name and e-mail.
+    keys = listOf("git.branch", "git.commit.id", "git.commit.id.abbrev", "git.commit.time")
 }
 
 sentry {

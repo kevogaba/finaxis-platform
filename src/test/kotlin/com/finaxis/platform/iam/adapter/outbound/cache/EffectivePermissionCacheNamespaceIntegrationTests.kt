@@ -2,10 +2,15 @@ package com.finaxis.platform.iam.adapter.outbound.cache
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
+import io.sentry.NoOpScopes
+import io.sentry.spring7.cache.SentryCacheManagerWrapper
 import org.awaitility.Awaitility.await
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.doReturn
+import org.mockito.kotlin.mock
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.cache.CacheManager
 import org.springframework.context.annotation.Import
@@ -112,6 +117,26 @@ class EffectivePermissionCacheNamespaceIntegrationTests(
         assertEquals(emptySet(), redis.keys(EffectivePermissionCacheNamespace.ALL_VERSIONS_PATTERN))
         assertEquals("other cache", redis.opsForValue().get("iam.unrelated:v19::keep"))
         redis.delete("iam.unrelated:v19::keep")
+    }
+
+    @Test
+    fun `the sweep still finds a Redis cache that Sentry's cache tracing wraps`() {
+        val wrapped = SentryCacheManagerWrapper(managerAt("19"), NoOpScopes.getInstance())
+        wrapped.putAndAwait("a:none", setOf("y"))
+        val redisProvider =
+            mock<ObjectProvider<StringRedisTemplate>> {
+                on { ifAvailable } doReturn
+                    redis
+            }
+
+        val removed =
+            EffectivePermissionCacheNamespaceSweeper(
+                wrapped,
+                redisProvider,
+            ).sweepAllVersions()
+
+        assertTrue(removed >= 1, "removed $removed")
+        assertEquals(emptySet(), redis.keys(EffectivePermissionCacheNamespace.ALL_VERSIONS_PATTERN))
     }
 
     /**
