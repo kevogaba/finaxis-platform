@@ -49,10 +49,11 @@ listing shape; their conventions are in
 `/api/v1` is the baseline namespace. New versions should be introduced as new path namespaces such
 as `/api/v2`, with compatibility rules documented in an ADR or migration note.
 
-The project currently uses explicit path constants in `ApiPaths` because it makes the canonical
-namespace obvious and keeps existing Springdoc and MockMvc tests simple. Spring Framework 7 native
-API versioning remains available for future handler-level version negotiation if the route surface
-becomes large enough to justify it.
+Versioning is Spring Framework 7's native path-segment API versioning
+(`spring.mvc.apiversion.*`, a `{version}` prefix below `/api` and `version = ApiPaths.VERSION` on every
+controller mapping), with the public paths unchanged and still written out in `ApiPaths`. An unsupported or malformed version
+is `400 unsupported_api_version`; paths outside `/api` (actuator, API docs, Scalar,
+`/.well-known/...`) are not versioned. See [API Versioning](api-versioning.md).
 
 ## Error Shape
 

@@ -20,13 +20,28 @@ private const val API_PREFIX = "/api/v"
 
 class ApiVersioningArchitectureTest {
     @Test
-    fun `all public rest controllers are mapped under an explicit api version`() {
+    fun `every public rest controller declares the api version and a path relative to it`() {
         val violations =
-            scanRestControllers().mapNotNull(::unversionedControllerMapping)
+            scanRestControllers().mapNotNull { type ->
+                val mapping = type.kotlin.findAnnotation<RequestMapping>()
+                when {
+                    mapping == null -> "${type.name} has no mapping"
+
+                    mapping.version != ApiPaths.VERSION -> "${type.name} version=${mapping.version}"
+
+                    (mapping.value + mapping.path).let { paths ->
+                        paths.isEmpty() || paths.any { it.startsWith("/api") }
+                    } -> "${type.name} must map a path relative to the version"
+
+                    !ApiVersioningConfiguration.declaresVersion(type) -> "${type.name} unprefixed"
+
+                    else -> null
+                }
+            }
 
         assertTrue(
             violations.isEmpty(),
-            "Public controllers must use /api/vN paths: ${violations.joinToString()}",
+            "Controllers map ApiPaths.Routes with version = ApiPaths.VERSION: $violations",
         )
     }
 
@@ -104,19 +119,6 @@ class ApiVersioningArchitectureTest {
         assertFalse(isUnversionedApiExample("Source: src/main/kotlin/web/api/ApiProblem.kt"))
         assertTrue(isUnversionedApiExample("Call /api/auth/me after login."))
         assertFalse(isUnversionedApiExample("Call /api/v1/auth/me after login."))
-    }
-
-    private fun unversionedControllerMapping(javaType: Class<*>): String? {
-        val type = javaType.kotlin
-        if (type.findAnnotation<RestController>() == null) {
-            return null
-        }
-        val mapping =
-            type.findAnnotation<RequestMapping>() ?: return "${javaType.name} has no mapping"
-        val paths = mapping.value.toList() + mapping.path.toList()
-        return paths
-            .takeIf { it.isEmpty() || it.any { path -> !path.startsWith(API_PREFIX) } }
-            ?.let { "${javaType.name} -> ${it.ifEmpty { listOf("<empty>") }}" }
     }
 
     private fun mutationViolations(types: List<Class<*>>): List<String> =

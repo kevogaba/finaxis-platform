@@ -56,7 +56,10 @@ import java.util.UUID
  * REST controller for platform administration of nested tenant branches.
  */
 @RestController
-@RequestMapping("${ApiPaths.PLATFORM_TENANTS}/{tenant_id}/branches")
+@RequestMapping(
+    "${ApiPaths.Routes.PLATFORM_TENANTS}/{tenant_id}/branches",
+    version = ApiPaths.VERSION,
+)
 @Tag(
     name = "Platform Tenant Branches",
     description = "Reserved platform administration of nested tenant branches",

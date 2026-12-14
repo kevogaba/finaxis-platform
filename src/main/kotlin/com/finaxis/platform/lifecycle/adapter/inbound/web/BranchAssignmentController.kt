@@ -45,7 +45,7 @@ import java.util.UUID
  * REST controller for tenant-facing user branch-assignment operations.
  */
 @RestController
-@RequestMapping(ApiPaths.BRANCH_ASSIGNMENTS)
+@RequestMapping(ApiPaths.Routes.BRANCH_ASSIGNMENTS, version = ApiPaths.VERSION)
 @Tag(name = "Branch assignments", description = "Tenant user branch-assignment APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

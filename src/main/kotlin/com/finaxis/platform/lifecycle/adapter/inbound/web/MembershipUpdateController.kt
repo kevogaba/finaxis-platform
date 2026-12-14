@@ -30,7 +30,7 @@ import java.util.UUID
 
 /** Edits of a tenant membership's type and primary branch (#161). */
 @RestController
-@RequestMapping(ApiPaths.MEMBERSHIPS)
+@RequestMapping(ApiPaths.Routes.MEMBERSHIPS, version = ApiPaths.VERSION)
 @Tag(name = "Memberships", description = "Tenant membership lifecycle APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

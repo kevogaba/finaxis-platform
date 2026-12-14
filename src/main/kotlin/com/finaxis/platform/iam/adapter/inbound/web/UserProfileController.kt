@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController
  * REST adapter for authenticated user profile and tenant-context details.
  */
 @RestController
-@RequestMapping(ApiPaths.AUTH)
+@RequestMapping(ApiPaths.Routes.AUTH, version = ApiPaths.VERSION)
 @Tag(name = "User Profile", description = "The authenticated caller's own profile")
 class UserProfileController(
     private val service: UserProfileService,

@@ -48,7 +48,7 @@ import org.springframework.web.bind.annotation.RestController
 
 /** REST controller for controlled tenant business-date and close-of-business operations. */
 @RestController
-@RequestMapping(ApiPaths.BUSINESS_DATE)
+@RequestMapping(ApiPaths.Routes.BUSINESS_DATE, version = ApiPaths.VERSION)
 @Tag(
     name = "Business Date",
     description = "Controlled organisation business date and close-of-business operations",

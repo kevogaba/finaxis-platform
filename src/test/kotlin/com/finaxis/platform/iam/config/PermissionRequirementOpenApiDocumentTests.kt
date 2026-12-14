@@ -2,6 +2,7 @@ package com.finaxis.platform.iam.config
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.common.web.publishedPath
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -96,11 +97,16 @@ class PermissionRequirementOpenApiDocumentTests
                 val expression = gate(handler) ?: return@flatMap emptyList()
                 if (!expression.contains("hasAnyAuthority")) return@flatMap emptyList()
                 val codes = AUTHORITY.findAll(expression).map { it.groupValues[1] }.toList()
-                mapping.pathPatternsCondition?.patternValues.orEmpty().flatMap { path ->
-                    mapping.methodsCondition.methods.map { method ->
-                        Route(path, method.name.lowercase(), codes)
+                mapping.pathPatternsCondition
+                    ?.patternValues
+                    .orEmpty()
+                    .map(
+                        ::publishedPath,
+                    ).flatMap { path ->
+                        mapping.methodsCondition.methods.map { method ->
+                            Route(path, method.name.lowercase(), codes)
+                        }
                     }
-                }
             }
 
         private fun gate(handler: HandlerMethod): String? =

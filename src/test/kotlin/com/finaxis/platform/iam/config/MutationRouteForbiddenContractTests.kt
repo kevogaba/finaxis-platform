@@ -2,6 +2,7 @@ package com.finaxis.platform.iam.config
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.common.web.publishedPath
 import com.finaxis.platform.common.web.scanRestControllers
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.port.outbound.PermissionViewRequirementQueries
@@ -126,12 +127,17 @@ class MutationRouteForbiddenContractTests
             return handlerMapping.handlerMethods
                 .filterValues { it.beanType in controllers }
                 .flatMap { (mapping, handler) ->
-                    mapping.pathPatternsCondition?.patternValues.orEmpty().flatMap { path ->
-                        mapping.methodsCondition.methods
-                            .map { HttpMethod.valueOf(it.name) }
-                            .filter { it in MUTATION_METHODS }
-                            .map { Route(path, it) to handler }
-                    }
+                    mapping.pathPatternsCondition
+                        ?.patternValues
+                        .orEmpty()
+                        .map(
+                            ::publishedPath,
+                        ).flatMap { path ->
+                            mapping.methodsCondition.methods
+                                .map { HttpMethod.valueOf(it.name) }
+                                .filter { it in MUTATION_METHODS }
+                                .map { Route(path, it) to handler }
+                        }
                 }.toMap()
         }
 

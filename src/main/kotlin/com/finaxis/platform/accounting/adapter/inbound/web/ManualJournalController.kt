@@ -68,7 +68,7 @@ import java.util.UUID
  * journal is posted once.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_MANUAL_JOURNALS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_MANUAL_JOURNALS, version = ApiPaths.VERSION)
 @Tag(name = "Manual journals", description = "Manual-journal APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

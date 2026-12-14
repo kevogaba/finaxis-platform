@@ -14,6 +14,7 @@ import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.idempotency.IdempotencyProperties
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.common.web.versioning.ApiVersioningConfiguration
 import com.finaxis.platform.iam.adapter.inbound.web.dto.InviteUserRequest
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
@@ -67,6 +68,7 @@ private const val EXCLUDE_MODULITH_RUNTIME =
     ApiJsonCodec::class,
     ApiProblemFactory::class,
     ApiExceptionHandler::class,
+    ApiVersioningConfiguration::class,
     TenantUserControllerTests.TestSecurityConfiguration::class,
     TenantUserController::class,
 )

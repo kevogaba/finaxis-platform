@@ -56,6 +56,16 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+    # Spring Framework's native API versioning, path-segment strategy: the version is segment 1 of
+    # /api/v1/..., so the public URLs are unchanged. The resolver (limited to /api/ paths), the strict
+    # `v<N>` parser and the /api/{version} controller prefix are code, see
+    # ApiVersioningConfiguration, because no property expresses them. `required` stays false: a request outside /api has no version, so `true` would refuse
+    # /actuator, /v3/api-docs and /scalar; an unsupported or malformed version is refused
+    # (400) by the framework. docs/architecture/api-versioning.md.
+    apiversion:
+      supported: v1
+      detect-supported: false
+      required: false
     async:
       # Only the audit CSV export runs asynchronously (StreamingResponseBody, ADR 0039): up to
       # 10,000 rows is a second or two of reads, so two minutes is generous for a slow client and

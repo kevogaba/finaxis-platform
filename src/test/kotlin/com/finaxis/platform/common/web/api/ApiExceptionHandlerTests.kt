@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.HttpMediaTypeNotSupportedException
+import org.springframework.web.accept.InvalidApiVersionException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
@@ -55,6 +56,20 @@ class ApiExceptionHandlerTests {
             )
 
         assertProblem(response.body!!, 400, "invalid_json", "Malformed request body.")
+        assertFalse(response.body!!.detail.contains("secret"))
+    }
+
+    @Test
+    fun `an api version the framework refuses is a 400 that does not echo it`() {
+        val response =
+            handler.unsupportedApiVersion(InvalidApiVersionException("v2-secret"), request())
+
+        assertProblem(
+            response.body!!,
+            400,
+            "unsupported_api_version",
+            "The requested API version is not supported.",
+        )
         assertFalse(response.body!!.detail.contains("secret"))
     }
 

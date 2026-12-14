@@ -9,6 +9,7 @@ import com.finaxis.platform.common.web.api.WebJsonConfiguration
 import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.common.web.versioning.ApiVersioningConfiguration
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.eq
@@ -43,6 +44,7 @@ import java.util.UUID
     ApiJsonCodec::class,
     ApiProblemFactory::class,
     ApiExceptionHandler::class,
+    ApiVersioningConfiguration::class,
     FoundationIamTestSecurityConfiguration::class,
     RoleController::class,
     RoleAssignmentController::class,

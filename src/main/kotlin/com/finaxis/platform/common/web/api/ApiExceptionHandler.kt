@@ -15,6 +15,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.FieldError
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.HttpRequestMethodNotSupportedException
+import org.springframework.web.accept.InvalidApiVersionException
+import org.springframework.web.accept.MissingApiVersionException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -225,6 +227,32 @@ class ApiExceptionHandler(
             exception,
         )
 
+    /**
+     * Maps a version Spring's native API versioning refuses (`/api/v2/...`, `/api/vX/...`, a path
+     * with no usable version segment) to a 400. The version is not echoed: it is caller input.
+     */
+    @ExceptionHandler(InvalidApiVersionException::class)
+    fun unsupportedApiVersion(
+        exception: InvalidApiVersionException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiProblem> = response(unsupportedApiVersionProblem(request), exception)
+
+    /** Maps a request that names no API version where one is required to a 400. */
+    @ExceptionHandler(MissingApiVersionException::class)
+    fun missingApiVersion(
+        exception: MissingApiVersionException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiProblem> =
+        response(
+            problem(
+                HttpStatus.BAD_REQUEST,
+                "missing_api_version",
+                "The request does not name an API version.",
+                request,
+            ),
+            exception,
+        )
+
     /** Maps an unsupported content type to the public problem representation. */
     @ExceptionHandler(HttpMediaTypeNotSupportedException::class)
     fun unsupportedMediaType(
@@ -299,6 +327,14 @@ class ApiExceptionHandler(
             exception,
         )
     }
+
+    private fun unsupportedApiVersionProblem(request: HttpServletRequest): ApiProblem =
+        problem(
+            HttpStatus.BAD_REQUEST,
+            "unsupported_api_version",
+            "The requested API version is not supported.",
+            request,
+        )
 
     private fun problem(
         status: HttpStatus,

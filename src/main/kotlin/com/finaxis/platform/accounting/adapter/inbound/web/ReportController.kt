@@ -50,7 +50,7 @@ import java.util.UUID
  * untouched.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_REPORTS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_REPORTS, version = ApiPaths.VERSION)
 @Tag(name = "Accounting reports", description = "Trial balance, ledger and statement APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

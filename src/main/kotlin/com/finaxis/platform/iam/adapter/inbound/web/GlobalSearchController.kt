@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController
  * authorisation, and a coarse gate here would hide types the caller may in fact view.
  */
 @RestController
-@RequestMapping(ApiPaths.SEARCH)
+@RequestMapping(ApiPaths.Routes.SEARCH, version = ApiPaths.VERSION)
 @Tag(name = "Tenant Search", description = "Tenant-wide directory search")
 @SecurityRequirement(name = "bearer-key")
 class GlobalSearchController(

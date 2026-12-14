@@ -36,7 +36,7 @@ import java.util.UUID
  * is checked, so a refusal is a real status code and never a partial body.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_REPORTS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_REPORTS, version = ApiPaths.VERSION)
 @Tag(name = "Accounting reports", description = "Trial balance, ledger and statement APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

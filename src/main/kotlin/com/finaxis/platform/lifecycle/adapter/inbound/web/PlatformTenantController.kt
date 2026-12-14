@@ -70,7 +70,7 @@ import java.util.UUID
  * REST controller for platform-level tenant organisation administration.
  */
 @RestController
-@RequestMapping(ApiPaths.PLATFORM_TENANTS)
+@RequestMapping(ApiPaths.Routes.PLATFORM_TENANTS, version = ApiPaths.VERSION)
 @Tag(
     name = "Platform Tenant Administration",
     description = "Platform lifecycle endpoints for tenant organisation onboarding and governance",

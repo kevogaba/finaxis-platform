@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 
 /** REST controller for the tenant pending-approval counts behind an approvals badge. */
 @RestController
-@RequestMapping(ApiPaths.TENANT_APPROVALS)
+@RequestMapping(ApiPaths.Routes.TENANT_APPROVALS, version = ApiPaths.VERSION)
 @Tag(
     name = "Approvals",
     description = "Counts of pending approvals the caller could act on; not an inbox",

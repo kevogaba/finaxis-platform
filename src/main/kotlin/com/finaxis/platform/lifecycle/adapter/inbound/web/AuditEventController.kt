@@ -42,7 +42,7 @@ import java.util.UUID
 
 /** REST controller for tenant audit event administration queries. */
 @RestController
-@RequestMapping(ApiPaths.AUDIT_EVENTS)
+@RequestMapping(ApiPaths.Routes.AUDIT_EVENTS, version = ApiPaths.VERSION)
 @Tag(name = "Audit Events", description = "Tenant audit event administration")
 @SecurityRequirement(name = "bearer-key")
 @Validated

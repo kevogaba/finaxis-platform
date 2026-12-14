@@ -138,10 +138,23 @@ class DeniedAccessAuditor(
         return allowed
     }
 
-    /** The matched route pattern, never the raw path: a path can carry ids and personal data. */
-    private fun route(request: HttpServletRequest): String =
-        (request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) as? String)
-            ?: UNMATCHED_ROUTE
+    /**
+     * The matched route pattern, never the raw path: a path can carry ids and personal data. The
+     * `{version}` of `/api/{version}/...` is written as the version the request named, which the
+     * strict parser has already limited to `v` and digits, so a stored route reads `/api/v1/...`.
+     */
+    private fun route(request: HttpServletRequest): String {
+        val pattern =
+            request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) as? String
+                ?: return UNMATCHED_ROUTE
+
+        @Suppress("UNCHECKED_CAST")
+        val variables =
+            request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE)
+                as? Map<String, String>
+        val version = variables?.get("version")
+        return if (version == null) pattern else pattern.replace("{version}", version)
+    }
 
     private companion object {
         const val ACTION = "api.access_denied"

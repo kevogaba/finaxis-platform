@@ -31,7 +31,7 @@ import java.util.UUID
  * `reconciliation.view` by the gated service.
  */
 @RestController
-@RequestMapping(ApiPaths.ACCOUNTING_DAILY_BALANCE_REBUILDS)
+@RequestMapping(ApiPaths.Routes.ACCOUNTING_DAILY_BALANCE_REBUILDS, version = ApiPaths.VERSION)
 @Tag(name = "Reconciliation", description = "Control-account reconciliation APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

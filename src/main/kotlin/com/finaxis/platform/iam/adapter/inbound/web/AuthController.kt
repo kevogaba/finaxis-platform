@@ -253,7 +253,7 @@ class AuthSelectionReplayHandler(
  * REST adapter for active organisation and branch selection.
  */
 @RestController
-@RequestMapping(ApiPaths.AUTH)
+@RequestMapping(ApiPaths.Routes.AUTH, version = ApiPaths.VERSION)
 @Tag(
     name = "Authentication Context",
     description = "Discovery and selection of the active organisation and branch",

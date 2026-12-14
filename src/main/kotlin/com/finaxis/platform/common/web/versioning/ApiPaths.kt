@@ -4,102 +4,216 @@ package com.finaxis.platform.common.web.versioning
  * Canonical public API path constants.
  */
 object ApiPaths {
+    /**
+     * The version segment of the baseline API, as it appears in the URL. It is also the `version`
+     * every controller mapping declares, so Spring's native API versioning
+     * (`ApiVersioningConfiguration`) and the path cannot drift apart.
+     */
+    const val VERSION = "v1"
+
     /** Baseline public API namespace. */
-    const val API_V1 = "/api/v1"
+    const val API_V1 = "/api/$VERSION"
+
+    /**
+     * The mapping of every controller, relative to the version: Spring prefixes it with
+     * `/api/{version}` (`ApiVersioningConfiguration`), and each controller declares
+     * `version = VERSION`. A path is written here once; the absolute constants below, which
+     * clients, `Location` headers and tests use, are derived from it.
+     */
+    object Routes {
+        /** Authentication and active-context API namespace. */
+        const val AUTH = "/auth"
+
+        /** Reserved platform administration namespace. */
+        const val PLATFORM = "/platform"
+
+        /** Platform tenant administration endpoint namespace. */
+        const val PLATFORM_TENANTS = "$PLATFORM/tenants"
+
+        /** Platform-organisation audit log endpoint namespace (read-only). */
+        const val PLATFORM_AUDIT_EVENTS = "$PLATFORM/audit-events"
+
+        /** Platform pending-approval count endpoint namespace (read-only badge counts). */
+        const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
+
+        /** Active tenant endpoint namespace. */
+        const val TENANT = "/tenant"
+
+        /** Branch management endpoint namespace. */
+        const val BRANCHES = "/branches"
+
+        /** Tenant membership management endpoint namespace. */
+        const val MEMBERSHIPS = "$TENANT/memberships"
+
+        /** Tenant branch-assignment management endpoint namespace. */
+        const val BRANCH_ASSIGNMENTS = "$TENANT/branch-assignments"
+
+        /** Tenant role management endpoint namespace. */
+        const val ROLES = "$TENANT/roles"
+
+        /** Tenant role-assignment management endpoint namespace. */
+        const val ROLE_ASSIGNMENTS = "$TENANT/role-assignments"
+
+        /** Tenant permission catalogue endpoint namespace. */
+        const val PERMISSIONS = "$TENANT/permissions"
+
+        /** Tenant user management endpoint namespace. */
+        const val TENANT_USERS = "$TENANT/users"
+
+        /** Platform-wide user lifecycle endpoint namespace. */
+        const val PLATFORM_USERS = "$PLATFORM/users"
+
+        /** Tenant setup-level settings endpoint namespace. */
+        const val TENANT_SETTINGS = "$TENANT/settings"
+
+        /** Tenant controlled business date endpoint namespace (singleton resource). */
+        const val BUSINESS_DATE = "$TENANT/business-date"
+
+        /** Tenant pending-approval count endpoint namespace (read-only badge counts). */
+        const val TENANT_APPROVALS = "$TENANT/approvals"
+
+        /** Tenant global search endpoint (one bounded page per directory type, read-only). */
+        const val SEARCH = "$TENANT/search"
+
+        /** Tenant audit event administration endpoint namespace. */
+        const val AUDIT_EVENTS = "$TENANT/audit-events"
+
+        /** Accounting endpoint namespace. */
+        const val ACCOUNTING = "/accounting"
+
+        /** Chart-of-accounts (general-ledger account) endpoint namespace. */
+        const val ACCOUNTING_GL_ACCOUNTS = "$ACCOUNTING/gl-accounts"
+
+        /** Fiscal-year (calendar) endpoint namespace. */
+        const val ACCOUNTING_FISCAL_YEARS = "$ACCOUNTING/fiscal-years"
+
+        /** Fiscal-period endpoint namespace. */
+        const val ACCOUNTING_FISCAL_PERIODS = "$ACCOUNTING/fiscal-periods"
+
+        /** Fiscal-period close-request decision endpoint namespace. */
+        const val ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS =
+            "$ACCOUNTING/fiscal-period-close-requests"
+
+        /** Posting-rule endpoint namespace. */
+        const val ACCOUNTING_POSTING_RULES = "$ACCOUNTING/posting-rules"
+
+        /** Posting-rule version endpoint namespace. */
+        const val ACCOUNTING_POSTING_RULE_VERSIONS = "$ACCOUNTING/posting-rule-versions"
+
+        /** Manual-journal endpoint namespace. */
+        const val ACCOUNTING_MANUAL_JOURNALS = "$ACCOUNTING/manual-journals"
+
+        /** Posted-journal (search, detail, lineage and reversal) endpoint namespace. */
+        const val ACCOUNTING_JOURNALS = "$ACCOUNTING/journals"
+
+        /** Control-account endpoint namespace (reconciliation runs are a sub-resource of one). */
+        const val ACCOUNTING_CONTROL_ACCOUNTS = "$ACCOUNTING/control-accounts"
+
+        /** Reconciliation-run endpoint namespace (a run's sign-off). */
+        const val ACCOUNTING_RECONCILIATION_RUNS = "$ACCOUNTING/reconciliation-runs"
+
+        /** Daily-balance rebuild history endpoint namespace (read-only). */
+        const val ACCOUNTING_DAILY_BALANCE_REBUILDS = "$ACCOUNTING/daily-balance-rebuilds"
+
+        /** Accounting report (trial balance, ledger, roll-up and statements) endpoint namespace. */
+        const val ACCOUNTING_REPORTS = "$ACCOUNTING/reports"
+    }
 
     /** Authentication and active-context API namespace. */
-    const val AUTH = "$API_V1/auth"
+    const val AUTH = "$API_V1${Routes.AUTH}"
 
     /** Reserved platform administration namespace. */
-    const val PLATFORM = "$API_V1/platform"
+    const val PLATFORM = "$API_V1${Routes.PLATFORM}"
 
     /** Platform tenant administration endpoint namespace. */
-    const val PLATFORM_TENANTS = "$PLATFORM/tenants"
+    const val PLATFORM_TENANTS = "$API_V1${Routes.PLATFORM_TENANTS}"
 
     /** Platform-organisation audit log endpoint namespace (read-only). */
-    const val PLATFORM_AUDIT_EVENTS = "$PLATFORM/audit-events"
+    const val PLATFORM_AUDIT_EVENTS = "$API_V1${Routes.PLATFORM_AUDIT_EVENTS}"
 
     /** Platform pending-approval count endpoint namespace (read-only badge counts). */
-    const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
+    const val PLATFORM_APPROVALS = "$API_V1${Routes.PLATFORM_APPROVALS}"
 
     /** Active tenant endpoint namespace. */
-    const val TENANT = "$API_V1/tenant"
+    const val TENANT = "$API_V1${Routes.TENANT}"
 
     /** Branch management endpoint namespace. */
-    const val BRANCHES = "$API_V1/branches"
+    const val BRANCHES = "$API_V1${Routes.BRANCHES}"
 
     /** Tenant membership management endpoint namespace. */
-    const val MEMBERSHIPS = "$TENANT/memberships"
+    const val MEMBERSHIPS = "$API_V1${Routes.MEMBERSHIPS}"
 
     /** Tenant branch-assignment management endpoint namespace. */
-    const val BRANCH_ASSIGNMENTS = "$TENANT/branch-assignments"
+    const val BRANCH_ASSIGNMENTS = "$API_V1${Routes.BRANCH_ASSIGNMENTS}"
 
     /** Tenant role management endpoint namespace. */
-    const val ROLES = "$TENANT/roles"
+    const val ROLES = "$API_V1${Routes.ROLES}"
 
     /** Tenant role-assignment management endpoint namespace. */
-    const val ROLE_ASSIGNMENTS = "$TENANT/role-assignments"
+    const val ROLE_ASSIGNMENTS = "$API_V1${Routes.ROLE_ASSIGNMENTS}"
 
     /** Tenant permission catalogue endpoint namespace. */
-    const val PERMISSIONS = "$TENANT/permissions"
+    const val PERMISSIONS = "$API_V1${Routes.PERMISSIONS}"
 
     /** Tenant user management endpoint namespace. */
-    const val TENANT_USERS = "$TENANT/users"
+    const val TENANT_USERS = "$API_V1${Routes.TENANT_USERS}"
 
     /** Platform-wide user lifecycle endpoint namespace. */
-    const val PLATFORM_USERS = "$PLATFORM/users"
+    const val PLATFORM_USERS = "$API_V1${Routes.PLATFORM_USERS}"
 
     /** Tenant setup-level settings endpoint namespace. */
-    const val TENANT_SETTINGS = "$TENANT/settings"
+    const val TENANT_SETTINGS = "$API_V1${Routes.TENANT_SETTINGS}"
 
     /** Tenant controlled business date endpoint namespace (singleton resource). */
-    const val BUSINESS_DATE = "$TENANT/business-date"
+    const val BUSINESS_DATE = "$API_V1${Routes.BUSINESS_DATE}"
 
     /** Tenant pending-approval count endpoint namespace (read-only badge counts). */
-    const val TENANT_APPROVALS = "$TENANT/approvals"
+    const val TENANT_APPROVALS = "$API_V1${Routes.TENANT_APPROVALS}"
 
     /** Tenant global search endpoint (one bounded page per directory type, read-only). */
-    const val SEARCH = "$TENANT/search"
+    const val SEARCH = "$API_V1${Routes.SEARCH}"
 
     /** Tenant audit event administration endpoint namespace. */
-    const val AUDIT_EVENTS = "$TENANT/audit-events"
+    const val AUDIT_EVENTS = "$API_V1${Routes.AUDIT_EVENTS}"
 
     /** Accounting endpoint namespace. */
-    const val ACCOUNTING = "$API_V1/accounting"
+    const val ACCOUNTING = "$API_V1${Routes.ACCOUNTING}"
 
     /** Chart-of-accounts (general-ledger account) endpoint namespace. */
-    const val ACCOUNTING_GL_ACCOUNTS = "$ACCOUNTING/gl-accounts"
+    const val ACCOUNTING_GL_ACCOUNTS = "$API_V1${Routes.ACCOUNTING_GL_ACCOUNTS}"
 
     /** Fiscal-year (calendar) endpoint namespace. */
-    const val ACCOUNTING_FISCAL_YEARS = "$ACCOUNTING/fiscal-years"
+    const val ACCOUNTING_FISCAL_YEARS = "$API_V1${Routes.ACCOUNTING_FISCAL_YEARS}"
 
     /** Fiscal-period endpoint namespace. */
-    const val ACCOUNTING_FISCAL_PERIODS = "$ACCOUNTING/fiscal-periods"
+    const val ACCOUNTING_FISCAL_PERIODS = "$API_V1${Routes.ACCOUNTING_FISCAL_PERIODS}"
 
     /** Fiscal-period close-request decision endpoint namespace. */
-    const val ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS = "$ACCOUNTING/fiscal-period-close-requests"
+    const val ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS =
+        "$API_V1${Routes.ACCOUNTING_FISCAL_PERIOD_CLOSE_REQUESTS}"
 
     /** Posting-rule endpoint namespace. */
-    const val ACCOUNTING_POSTING_RULES = "$ACCOUNTING/posting-rules"
+    const val ACCOUNTING_POSTING_RULES = "$API_V1${Routes.ACCOUNTING_POSTING_RULES}"
 
     /** Posting-rule version endpoint namespace. */
-    const val ACCOUNTING_POSTING_RULE_VERSIONS = "$ACCOUNTING/posting-rule-versions"
+    const val ACCOUNTING_POSTING_RULE_VERSIONS = "$API_V1${Routes.ACCOUNTING_POSTING_RULE_VERSIONS}"
 
     /** Manual-journal endpoint namespace. */
-    const val ACCOUNTING_MANUAL_JOURNALS = "$ACCOUNTING/manual-journals"
+    const val ACCOUNTING_MANUAL_JOURNALS = "$API_V1${Routes.ACCOUNTING_MANUAL_JOURNALS}"
 
     /** Posted-journal (search, detail, lineage and reversal) endpoint namespace. */
-    const val ACCOUNTING_JOURNALS = "$ACCOUNTING/journals"
+    const val ACCOUNTING_JOURNALS = "$API_V1${Routes.ACCOUNTING_JOURNALS}"
 
     /** Control-account endpoint namespace (reconciliation runs are a sub-resource of one). */
-    const val ACCOUNTING_CONTROL_ACCOUNTS = "$ACCOUNTING/control-accounts"
+    const val ACCOUNTING_CONTROL_ACCOUNTS = "$API_V1${Routes.ACCOUNTING_CONTROL_ACCOUNTS}"
 
     /** Reconciliation-run endpoint namespace (a run's sign-off). */
-    const val ACCOUNTING_RECONCILIATION_RUNS = "$ACCOUNTING/reconciliation-runs"
+    const val ACCOUNTING_RECONCILIATION_RUNS = "$API_V1${Routes.ACCOUNTING_RECONCILIATION_RUNS}"
 
     /** Daily-balance rebuild history endpoint namespace (read-only). */
-    const val ACCOUNTING_DAILY_BALANCE_REBUILDS = "$ACCOUNTING/daily-balance-rebuilds"
+    const val ACCOUNTING_DAILY_BALANCE_REBUILDS =
+        "$API_V1${Routes.ACCOUNTING_DAILY_BALANCE_REBUILDS}"
 
     /** Accounting report (trial balance, ledger, roll-up and statements) endpoint namespace. */
-    const val ACCOUNTING_REPORTS = "$ACCOUNTING/reports"
+    const val ACCOUNTING_REPORTS = "$API_V1${Routes.ACCOUNTING_REPORTS}"
 }

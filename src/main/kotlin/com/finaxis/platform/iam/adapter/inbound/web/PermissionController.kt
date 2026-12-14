@@ -32,7 +32,7 @@ import java.util.UUID
 
 /** REST controller for the immutable permission catalogue. */
 @RestController
-@RequestMapping(ApiPaths.PERMISSIONS)
+@RequestMapping(ApiPaths.Routes.PERMISSIONS, version = ApiPaths.VERSION)
 @Tag(name = "Permissions", description = "Immutable permission catalogue APIs")
 @SecurityRequirement(name = "bearer-key")
 @Validated

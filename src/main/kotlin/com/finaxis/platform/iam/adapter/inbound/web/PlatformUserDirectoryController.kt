@@ -34,7 +34,7 @@ import java.util.UUID
  * [PlatformUserLifecycleController], which owns the POST transitions.
  */
 @RestController
-@RequestMapping(ApiPaths.PLATFORM_USERS)
+@RequestMapping(ApiPaths.Routes.PLATFORM_USERS, version = ApiPaths.VERSION)
 @Tag(name = "Platform User Directory", description = "Platform-wide read of user accounts")
 @SecurityRequirement(name = "bearer-key")
 @Validated

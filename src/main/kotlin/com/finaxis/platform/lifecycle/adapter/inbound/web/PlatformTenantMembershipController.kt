@@ -39,7 +39,10 @@ import java.util.UUID
  * the way out when no tenant user other than the inviter can approve.
  */
 @RestController
-@RequestMapping("${ApiPaths.PLATFORM_TENANTS}/{tenant_id}/memberships")
+@RequestMapping(
+    "${ApiPaths.Routes.PLATFORM_TENANTS}/{tenant_id}/memberships",
+    version = ApiPaths.VERSION,
+)
 @Tag(
     name = "Platform Tenant Memberships",
     description = "Reserved platform checker of tenant membership invitations",
