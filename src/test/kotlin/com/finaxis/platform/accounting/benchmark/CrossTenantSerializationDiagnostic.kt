@@ -45,7 +45,9 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import javax.sql.DataSource
+import kotlin.concurrent.withLock
 
 /**
  * #419 diagnostic, not a test: which SIREAD (predicate) locks make postings in two different
@@ -769,13 +771,14 @@ class CrossTenantSerializationDiagnostic(
 
         fun reset() {
             steps.clear()
-            synchronized(turn) {
+            turn.withLock {
                 current = "A"
                 done.clear()
             }
         }
 
-        private val turn = Object()
+        private val turn = ReentrantLock()
+        private val turned = turn.newCondition()
         private var current = "A"
         private val done = mutableSetOf<String>()
 
@@ -789,9 +792,9 @@ class CrossTenantSerializationDiagnostic(
             val tx = name.get()
             name.remove()
             if (tx != null) {
-                synchronized(turn) {
+                turn.withLock {
                     done += tx
-                    turn.notifyAll()
+                    turned.signalAll()
                 }
             }
         }
@@ -799,20 +802,20 @@ class CrossTenantSerializationDiagnostic(
         override fun executeStart(ctx: ExecuteContext) {
             val tx = name.get() ?: return
             if (!LOCKSTEP) return
-            synchronized(turn) {
+            turn.withLock {
                 val other = if (tx == "A") "B" else "A"
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(LOCKSTEP_WAIT_SECONDS)
                 while (current != tx && other !in done && System.nanoTime() < deadline) {
-                    turn.wait(LOCKSTEP_POLL_MILLIS)
+                    turned.await(LOCKSTEP_POLL_MILLIS, TimeUnit.MILLISECONDS)
                 }
             }
         }
 
         private fun pass(tx: String) {
             if (!LOCKSTEP) return
-            synchronized(turn) {
+            turn.withLock {
                 current = if (tx == "A") "B" else "A"
-                turn.notifyAll()
+                turned.signalAll()
             }
         }
 

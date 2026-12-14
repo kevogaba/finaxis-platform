@@ -299,7 +299,7 @@ object SharedTestContainers {
         }
 
         override fun close() {
-            runCatching {
+            ignoringFailure {
                 postgres.admin { c ->
                     c.createStatement().use {
                         it.execute(
@@ -340,7 +340,7 @@ object SharedTestContainers {
         override fun getSslBundle(): SslBundle? = null
 
         override fun close() {
-            runCatching { rabbitManagement("DELETE", "/api/vhosts/$name") }
+            ignoringFailure { rabbitManagement("DELETE", "/api/vhosts/$name") }
         }
     }
 

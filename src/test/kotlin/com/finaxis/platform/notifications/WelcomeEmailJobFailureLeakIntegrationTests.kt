@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.ignoringFailure
 import com.finaxis.platform.notifications.adapter.outbound.jobrunr.SendWelcomeEmailJobRequest
 import com.finaxis.platform.notifications.adapter.outbound.jobrunr.SendWelcomeEmailJobRequestHandler
 import com.finaxis.platform.notifications.application.port.outbound.WelcomeEmailRecipientDirectory
@@ -171,7 +172,7 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
         } finally {
             root.detachAppender(appender)
             // The context is cached for later test classes: stop JobRunr retrying the job.
-            runCatching { storageProvider.deletePermanently(jobId) }
+            ignoringFailure { storageProvider.deletePermanently(jobId) }
         }
     }
 

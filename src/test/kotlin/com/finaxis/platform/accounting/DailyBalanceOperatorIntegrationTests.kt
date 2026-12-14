@@ -341,7 +341,7 @@ class DailyBalanceOperatorIntegrationTests(
             .fetch(AUDIT_EVENT.METADATA_JSONB)
             .mapNotNull { it?.data() }
             .map { json ->
-                ObjectMapper().readTree(json).fields().asSequence().associate { (key, value) ->
+                ObjectMapper().readTree(json).properties().associate { (key, value) ->
                     key to value.asText()
                 }
             }

@@ -810,7 +810,7 @@ tasks.test {
 // build/benchmark-results/posting-throughput.json. Every `-Pbenchmark.<key>=<value>` reaches the
 // test JVM as the system property `benchmark.<key>`; the keys are in
 // docs/development/posting-benchmark.md.
-val postingBenchmark by tasks.registering(Test::class) {
+tasks.register<Test>("postingBenchmark") {
     description = "Runs the posting-throughput harness and writes build/benchmark-results."
     group = "verification"
     testClassesDirs =
@@ -840,7 +840,7 @@ val postingBenchmark by tasks.registering(Test::class) {
 // build/benchmark-results/cross-tenant-ssi.txt. It is an instrument, not a measurement, so
 // `postingBenchmark` does not select it. The `-Pbenchmark.diag-*` keys are in
 // docs/development/posting-benchmark.md.
-val ssiDiagnostic by tasks.registering(Test::class) {
+tasks.register<Test>("ssiDiagnostic") {
     description = "Runs the cross-tenant SSI lock diagnostic and writes build/benchmark-results."
     group = "verification"
     testClassesDirs =

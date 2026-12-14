@@ -1240,4 +1240,9 @@ both JaCoCo verifications + `bootJar`). Individually: `spotlessCheck`, `ktlintCh
 - Max line length 100 across Kotlin/Java/Gradle/YAML/XML/Markdown where feasible.
 - Prefer cleanup over suppressions; keep any unavoidable suppression narrow and explained.
 - Do not bypass, disable, weaken, or suppress these checks without documenting why.
+- **A compiler or Gradle warning is unacceptable in production code, and in test code, unless the
+  owner has explicitly allowed it.** Kotlin, Java and Gradle (deprecations included) must report
+  none; fix the cause instead of suppressing it. A warning the owner explicitly allows gets the
+  narrowest `@Suppress`, with the reason beside it. The build cache hides compiler warnings, so
+  check with `--rerun-tasks --no-build-cache --warning-mode all`.
 - See `docs/development/static-analysis.md`.

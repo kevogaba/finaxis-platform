@@ -524,7 +524,7 @@ class ReportApiIntegrationTests(
         val unknownBranch = "$BASE/trial-balance?${window(tenant)}&branch_id=${uuidV7()}"
         getRaw(tenant, tenant.checker, unknownBranch)
             .andExpect {
-                status { isUnprocessableEntity() }
+                status { isUnprocessableContent() }
                 jsonPath("$.code") { value(PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION) }
             }
     }

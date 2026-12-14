@@ -145,7 +145,7 @@ class NativeApiVersioningIntegrationTests(
                         ?.patternValues
                         .orEmpty()
                         .any { it.startsWith("/api/") }
-                }.filterKeys { it.versionCondition == null }
+                }.filterKeys { it.versionCondition.isEmpty }
                 .values
                 .filter { it.beanType.name.startsWith("com.finaxis.platform.") }
                 .filterNot {

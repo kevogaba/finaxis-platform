@@ -149,9 +149,11 @@ class FoundationOpenApiConfiguration {
             ModelConverters
                 .getInstance()
                 .resolveAsResolvedSchema(AnnotatedType(T::class.java).resolveAsRef(false))
-        requireNotNull(resolved.referencedSchemas)[T::class.simpleName]
-            ?: error("Swagger could not resolve the ${T::class.simpleName} OpenAPI schema.")
-        resolved.referencedSchemas.forEach(::addSchemas)
+        val schemas = requireNotNull(resolved.referencedSchemas)
+        check(schemas.containsKey(T::class.simpleName)) {
+            "Swagger could not resolve the ${T::class.simpleName} OpenAPI schema."
+        }
+        schemas.forEach(::addSchemas)
         return this
     }
 

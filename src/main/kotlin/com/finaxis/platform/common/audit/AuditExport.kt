@@ -185,7 +185,7 @@ internal fun writeExportAudit(
                     errorClass?.let { put("error_class", it) }
                 },
         )
-    val write = {
+    val write: () -> Unit = {
         try {
             if (independently) {
                 auditService.recordIndependently(command)

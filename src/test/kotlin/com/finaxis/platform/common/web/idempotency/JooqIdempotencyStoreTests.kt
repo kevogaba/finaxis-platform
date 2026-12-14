@@ -3,6 +3,7 @@ package com.finaxis.platform.common.web.idempotency
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.ignoringFailure
 import com.finaxis.platform.jooq.tables.references.API_IDEMPOTENCY_RECORD
 import org.jooq.DSLContext
 import org.junit.jupiter.api.BeforeEach
@@ -160,7 +161,7 @@ class JooqIdempotencyStoreTests(
     fun `rolled back acquisition leaves no durable record`() {
         val command = acquireCommand()
 
-        runCatching {
+        ignoringFailure {
             inTransaction<Unit> {
                 store.acquire(command)
                 error("business mutation failed")

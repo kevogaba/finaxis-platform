@@ -244,7 +244,7 @@ object FiscalCalendarPlanner {
                 )
             }
         periods.forEach { PeriodRules.require(it.startDate, it.endDate, it.name) }
-        periods.zipWithNext { earlier, later ->
+        for ((earlier, later) in periods.zipWithNext()) {
             if (later.startDate != earlier.endDate.plusDays(1)) {
                 throw InvalidOperationException(
                     code = PERIOD_NOT_CONTIGUOUS,

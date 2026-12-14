@@ -444,7 +444,7 @@ class JournalApiIntegrationTests(
                 .toSet(),
         )
         getRaw(tenant, tenant.checker, search(tenant, "branch_id=${uuidV7()}")).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION) }
         }
     }

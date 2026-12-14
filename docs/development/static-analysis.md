@@ -7,7 +7,7 @@ The build is Kotlin-first, but the toolchain is ready for future Java source.
 
 - Gradle is a single-project Kotlin DSL build.
 - Java toolchain is Java 25.
-- Kotlin is 2.4.10.
+- Kotlin is 2.5.0.
 - Spring Boot is 4.1.0.
 - Spring Modulith is managed by the existing Spring Modulith BOM.
 
