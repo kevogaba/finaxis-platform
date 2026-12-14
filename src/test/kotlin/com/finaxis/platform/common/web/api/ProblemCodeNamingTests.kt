@@ -44,20 +44,30 @@ class ProblemCodeNamingTests {
     @Test
     fun `every problem code the application writes is lower snake case`() {
         val texts = sources().map { it.readText() to it.fileName.toString() }
-        val declared =
+        // Several files declare a constant of the same name (`NOT_FOUND` is a problem code in two
+        // services and an HTTP status in the OpenAPI customizer), so a use resolves to the
+        // declaration in its own file and, failing that, to every file's declaration of the name:
+        // one global map would take whichever file the walk happened to read last.
+        val declaredIn: (String) -> Map<String, String> = { text ->
+            constants.findAll(text).associate { it.groupValues[1] to it.groupValues[2] }
+        }
+        val declaredAnywhere =
             texts
-                .flatMap { (text, _) ->
-                    constants.findAll(text).map { it.groupValues[1] to it.groupValues[2] }
-                }.toMap()
+                .flatMap { (text, _) -> declaredIn(text).entries }
+                .groupBy({ it.key }, { it.value })
         val viaLiteral =
             texts.flatMap { (text, _) ->
                 literals.flatMap { rule -> rule.findAll(text).map { it.groupValues[1] } }
             }
         val viaConstant =
             texts.flatMap { (text, _) ->
+                val local = declaredIn(text)
                 constantUse
                     .findAll(text)
-                    .mapNotNull { declared[it.groupValues[1]] }
+                    .flatMap { use ->
+                        val name = use.groupValues[1]
+                        local[name]?.let(::listOf) ?: declaredAnywhere[name].orEmpty()
+                    }
                     // a constant holding a sentence is a message handed to a non-problem exception
                     .filterNot { value -> value.any(Char::isWhitespace) }
             }
