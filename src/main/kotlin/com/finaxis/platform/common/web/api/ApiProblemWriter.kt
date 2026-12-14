@@ -12,10 +12,13 @@ class ApiProblemWriter(
     private val problemFactory: ApiProblemFactory,
     private val apiJsonCodec: ApiJsonCodec,
 ) {
+    // Public API called with named arguments by filters and tests; kept as is.
+
     /**
      * Writes a safe RFC 9457 response for a failure outside MVC exception handling. [instance]
      * is the request path unless the caller must not echo it (a path the firewall refused).
      */
+    @Suppress("LongParameterList")
     fun write(
         request: HttpServletRequest,
         response: HttpServletResponse,

@@ -56,7 +56,8 @@ import java.util.UUID
  * one that takes the database down.
  */
 @Service
-@Suppress("TooManyFunctions")
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("TooManyFunctions", "LongParameterList")
 class LedgerReportingService(
     private val ledger: LedgerReportingQueries,
     private val chart: ChartReportingQueries,

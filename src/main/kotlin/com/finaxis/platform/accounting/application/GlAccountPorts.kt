@@ -253,6 +253,8 @@ interface GlAccountWriteStore {
         actorId: UUID,
     ): Boolean
 
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * Moves an account's status, and only its status, as a compare-and-set on [from]. The one
      * exception: a move to `CANCELLED` also releases a control classification (#390), so a
@@ -263,6 +265,7 @@ interface GlAccountWriteStore {
      * deactivation. It needs no row lock precisely because the condition *is* the check, and it
      * returns false rather than throwing so the caller can name the conflict in its own vocabulary.
      */
+    @Suppress("LongParameterList")
     fun updateStatus(
         organisationId: UUID,
         accountId: UUID,

@@ -304,6 +304,7 @@ internal class PostingRuleFixture(
      * than the tenant's functional currency, and the second asks for a defect as data instead of
      * as a throw. Both default to what every pre-existing caller already asked for.
      */
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     fun dryRun(
         tenant: Tenant,
         principal: String,
@@ -327,6 +328,7 @@ internal class PostingRuleFixture(
      * the same question; the event code and product class that intent also carries are dropped,
      * because preview bypasses the selection that would have consumed them.
      */
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     fun preview(
         tenant: Tenant,
         versionId: UUID,

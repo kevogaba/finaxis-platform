@@ -33,7 +33,7 @@ import kotlin.test.assertEquals
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class MultiCurrencyJournalProofIntegrationTests(
-    private val dsl: DSLContext,
+    dsl: DSLContext,
     private val journals: JournalStore,
     private val integrity: JournalIntegrityStore,
     private val database: IsolatedPostgresDatabase,

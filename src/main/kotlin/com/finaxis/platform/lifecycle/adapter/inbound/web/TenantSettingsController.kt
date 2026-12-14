@@ -369,7 +369,7 @@ class TenantSettingsController(
     fun deactivateSetting(
         @PathVariable key: String,
         @RequestBody(required = false) @Valid request: DeactivateTenantSettingRequest?,
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<Nothing> {
         val caller = CallerContextResolver.getTenantCaller()
         tenantSettingsService.deactivate(
             DeactivateTenantSettingCommand(

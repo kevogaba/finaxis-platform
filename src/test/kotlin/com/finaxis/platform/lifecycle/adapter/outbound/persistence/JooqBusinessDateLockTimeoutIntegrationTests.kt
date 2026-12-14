@@ -41,12 +41,14 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class JooqBusinessDateLockTimeoutIntegrationTests(
     private val postingTransactions: PostingTransactionBoundary,
     private val businessDateStore: BusinessDateStore,
     private val lockTimeout: TransactionLockTimeout,
     private val transactionManager: PlatformTransactionManager,
-    private val dsl: DSLContext,
+    dsl: DSLContext,
     engine: PostingEngine,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {

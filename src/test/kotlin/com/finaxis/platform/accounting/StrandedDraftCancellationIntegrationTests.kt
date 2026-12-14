@@ -65,6 +65,8 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class StrandedDraftCancellationIntegrationTests(
     private val lifecycle: GlAccountLifecycleService,
     private val chart: ChartOfAccountsService,
@@ -316,11 +318,7 @@ class StrandedDraftCancellationIntegrationTests(
         listOf(null, "   ").forEach { reason ->
             val failure =
                 assertFailsWith<ApplicationException> {
-                    asRequest(tenant.organisationId, tenant.admin) {
-                        lifecycle.cancelStranded(
-                            glCommand(tenant, stranded.id, tenant.admin, reason),
-                        )
-                    }
+                    cancelAsAdmin(tenant, stranded.id, reason)
                 }
             assertEquals(PostingErrorCodes.DRAFT_CANCEL_REASON_REQUIRED, failure.code)
         }
@@ -335,11 +333,7 @@ class StrandedDraftCancellationIntegrationTests(
         )
         val tooLong =
             assertFailsWith<ApplicationException> {
-                asRequest(tenant.organisationId, tenant.admin) {
-                    lifecycle.cancelStranded(
-                        glCommand(tenant, stranded.id, tenant.admin, "x".repeat(REASON_LIMIT + 1)),
-                    )
-                }
+                cancelAsAdmin(tenant, stranded.id, "x".repeat(REASON_LIMIT + 1))
             }
         assertEquals(PostingErrorCodes.DRAFT_CANCEL_REASON_TOO_LONG, tooLong.code)
         assertEquals(
@@ -585,6 +579,7 @@ class StrandedDraftCancellationIntegrationTests(
         return ChartTenant(organisationId, author, approver, admin)
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun draft(
         tenant: ChartTenant,
         actor: UUID,
@@ -622,6 +617,14 @@ class StrandedDraftCancellationIntegrationTests(
         return asRequest(tenant.organisationId, tenant.approver) {
             lifecycle.approve(glCommand(tenant, header.id, tenant.approver, null))
         }
+    }
+
+    private fun cancelAsAdmin(
+        tenant: ChartTenant,
+        accountId: UUID,
+        reason: String?,
+    ) = asRequest(tenant.organisationId, tenant.admin) {
+        lifecycle.cancelStranded(glCommand(tenant, accountId, tenant.admin, reason))
     }
 
     private fun glCommand(

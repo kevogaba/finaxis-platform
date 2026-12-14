@@ -80,36 +80,36 @@ class AuditEventFilterIntegrationTests
                         seedEvent(
                             organisationId,
                             "$marker.approve",
-                            outcome = "DENIED",
-                            severity = "HIGH",
-                            branchId = branchId,
-                            reason = "Maker cannot approve 100%",
                             minutesAgo = 50,
+                            detail =
+                                EventDetail(
+                                    outcome = "DENIED",
+                                    severity = "HIGH",
+                                    branchId = branchId,
+                                    reason = "Maker cannot approve 100%",
+                                ),
                         ),
                     failureCritical =
                         seedEvent(
                             organisationId,
                             "$marker.post",
-                            outcome = "FAILURE",
-                            severity = "CRITICAL",
                             minutesAgo = 40,
+                            detail = EventDetail(outcome = "FAILURE", severity = "CRITICAL"),
                         ),
                     successLowOnOtherBranch =
                         seedEvent(
                             organisationId,
                             "${marker}x.update",
-                            severity = "LOW",
-                            branchId = otherBranchId,
                             minutesAgo = 30,
+                            detail = EventDetail(severity = "LOW", branchId = otherBranchId),
                         ),
                     userWithSubject =
                         seedEvent(
                             organisationId,
                             "$marker.update",
-                            actorUserId = tenantAAdmin,
-                            actorSubject = "kc-$marker",
-                            entityType = "POLICY_$marker",
                             minutesAgo = 20,
+                            detail = EventDetail(entityType = "POLICY_$marker"),
+                            actor = EventActor(userId = tenantAAdmin, subject = "kc-$marker"),
                         ),
                     oldSystem =
                         seedEvent(
@@ -135,20 +135,18 @@ class AuditEventFilterIntegrationTests
             val s = Scenario()
             val tenant = Route(ApiPaths.AUDIT_EVENTS, token(s.tenantAAdmin, s.tenantA))
 
-            assertFilter(s, tenant, s.rowsA, mapOf("outcome" to "DENIED"), s.rowsA.deniedHigh) {
+            assertFilter(s, tenant, mapOf("outcome" to "DENIED"), s.rowsA.deniedHigh) {
                 it.text("outcome") == AuditOutcome.DENIED.name
             }
             assertFilter(
                 s,
                 tenant,
-                s.rowsA,
                 mapOf("severity" to "critical"),
                 s.rowsA.failureCritical,
             ) { it.text("severity") == AuditSeverity.CRITICAL.name }
             assertFilter(
                 s,
                 tenant,
-                s.rowsA,
                 mapOf("min_severity" to "HIGH"),
                 s.rowsA.deniedHigh,
                 s.rowsA.failureCritical,
@@ -156,21 +154,18 @@ class AuditEventFilterIntegrationTests
             assertFilter(
                 s,
                 tenant,
-                s.rowsA,
                 mapOf("branch_id" to s.branchA.toString()),
                 s.rowsA.deniedHigh,
             ) { it.text("branch_id") == s.branchA.toString() }
             assertFilter(
                 s,
                 tenant,
-                s.rowsA,
                 mapOf("actor_subject" to "kc-${s.marker}"),
                 s.rowsA.userWithSubject,
             ) { it.text("actor_external_subject") == "kc-${s.marker}" }
             assertFilter(
                 s,
                 tenant,
-                s.rowsA,
                 mapOf("actor_type" to "USER"),
                 s.rowsA.userWithSubject,
             ) { it.text("actor_type") == AuditActorType.USER.name }
@@ -270,13 +265,12 @@ class AuditEventFilterIntegrationTests
                     token(s.platformAdmin, PlatformOrganisation.ID),
                 )
 
-            assertFilter(s, route, s.rowsA, mapOf("outcome" to "DENIED"), s.rowsA.deniedHigh) {
+            assertFilter(s, route, mapOf("outcome" to "DENIED"), s.rowsA.deniedHigh) {
                 it.text("outcome") == "DENIED"
             }
             assertFilter(
                 s,
                 route,
-                s.rowsA,
                 mapOf("min_severity" to "high"),
                 s.rowsA.deniedHigh,
                 s.rowsA.failureCritical,
@@ -284,14 +278,12 @@ class AuditEventFilterIntegrationTests
             assertFilter(
                 s,
                 route,
-                s.rowsA,
                 mapOf("branch_id" to s.branchA.toString()),
                 s.rowsA.deniedHigh,
             ) { it.text("branch_id") == s.branchA.toString() }
             assertFilter(
                 s,
                 route,
-                s.rowsA,
                 mapOf("actor_type" to "SYSTEM"),
                 s.rowsA.deniedHigh,
                 s.rowsA.failureCritical,
@@ -484,14 +476,13 @@ class AuditEventFilterIntegrationTests
         )
 
         /**
-         * [expected] are on the page, every other seeded row of [rows] that fails [predicate] is
+         * [expected] are on the page, every other seeded row of tenant A that fails [predicate] is
          * not, every item satisfies [predicate] and belongs to the route's organisation, and no
          * row of tenant B ever appears.
          */
         private fun assertFilter(
             s: Scenario,
             route: Route,
-            rows: Rows,
             parameters: Map<String, String>,
             vararg expected: UUID,
             predicate: (JsonNode) -> Boolean,
@@ -501,14 +492,11 @@ class AuditEventFilterIntegrationTests
             expected.forEach { assertTrue(it in returned, "$parameters must return $it") }
             items.forEach { assertTrue(predicate(it), "$parameters returned ${it.text("id")}") }
             val organisations = items.map { it.text("organisation_id") }.toSet()
-            assertEquals(setOf(rows.organisation(s)), organisations, "$parameters organisations")
+            assertEquals(setOf(s.tenantA.toString()), organisations, "$parameters organisations")
             (s.rowsB.all + s.rowsB.oldSystem).forEach {
                 assertTrue(it !in returned, "$parameters leaked tenant B row $it")
             }
         }
-
-        private fun Rows.organisation(s: Scenario): String =
-            if (this == s.rowsA) s.tenantA.toString() else PlatformOrganisation.ID.toString()
 
         private fun assertExactly(
             route: Route,
@@ -597,17 +585,27 @@ class AuditEventFilterIntegrationTests
             return id
         }
 
+        /** What a seeded audit event records about the act, apart from its action and age. */
+        private data class EventDetail(
+            val outcome: String = "SUCCESS",
+            val severity: String = "INFO",
+            val branchId: UUID? = null,
+            val entityType: String = "ORGANISATION",
+            val reason: String? = null,
+        )
+
+        /** Who a seeded audit event names as its actor; none means the system. */
+        private data class EventActor(
+            val userId: UUID? = null,
+            val subject: String? = null,
+        )
+
         private fun seedEvent(
             organisationId: UUID,
             action: String,
-            outcome: String = "SUCCESS",
-            severity: String = "INFO",
-            branchId: UUID? = null,
-            actorUserId: UUID? = null,
-            actorSubject: String? = null,
-            entityType: String = "ORGANISATION",
-            reason: String? = null,
             minutesAgo: Long,
+            detail: EventDetail = EventDetail(),
+            actor: EventActor = EventActor(),
         ): UUID {
             val id = uuidV7()
             dsl
@@ -615,16 +613,16 @@ class AuditEventFilterIntegrationTests
                 .set(AUDIT_EVENT.ID, id)
                 .set(AUDIT_EVENT.ORGANISATION_ID, organisationId)
                 .set(AUDIT_EVENT.EVENT_TIME, OffsetDateTime.now().minusMinutes(minutesAgo))
-                .set(AUDIT_EVENT.ACTOR_TYPE, if (actorUserId == null) "SYSTEM" else "USER")
-                .set(AUDIT_EVENT.ACTOR_USER_ID, actorUserId)
-                .set(AUDIT_EVENT.ACTOR_EXTERNAL_SUBJECT, actorSubject)
-                .set(AUDIT_EVENT.BRANCH_ID, branchId)
+                .set(AUDIT_EVENT.ACTOR_TYPE, if (actor.userId == null) "SYSTEM" else "USER")
+                .set(AUDIT_EVENT.ACTOR_USER_ID, actor.userId)
+                .set(AUDIT_EVENT.ACTOR_EXTERNAL_SUBJECT, actor.subject)
+                .set(AUDIT_EVENT.BRANCH_ID, detail.branchId)
                 .set(AUDIT_EVENT.EVENT_TYPE, action)
-                .set(AUDIT_EVENT.ENTITY_TYPE, entityType)
+                .set(AUDIT_EVENT.ENTITY_TYPE, detail.entityType)
                 .set(AUDIT_EVENT.ACTION, action)
-                .set(AUDIT_EVENT.OUTCOME, outcome)
-                .set(AUDIT_EVENT.SEVERITY, severity)
-                .set(AUDIT_EVENT.REASON, reason)
+                .set(AUDIT_EVENT.OUTCOME, detail.outcome)
+                .set(AUDIT_EVENT.SEVERITY, detail.severity)
+                .set(AUDIT_EVENT.REASON, detail.reason)
                 .execute()
             return id
         }

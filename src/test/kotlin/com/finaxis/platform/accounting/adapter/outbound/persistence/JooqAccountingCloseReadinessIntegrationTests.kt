@@ -358,6 +358,7 @@ class JooqAccountingCloseReadinessIntegrationTests(
             .execute()
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun run(
         organisationId: UUID,
         accountId: UUID,

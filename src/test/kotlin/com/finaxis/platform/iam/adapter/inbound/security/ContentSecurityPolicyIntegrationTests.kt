@@ -25,10 +25,9 @@ private const val CONFIGURED_POLICY = "default-src 'none'"
     ],
 )
 @AutoConfigureMockMvc
-class ContentSecurityPolicyWithPublicDocsIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class ContentSecurityPolicyWithPublicDocsIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `a docs-compatible policy replaces the configured one while docs are public`() {
         mockMvc.get("/actuator/health").andExpect {
@@ -57,10 +56,9 @@ class ContentSecurityPolicyWithPublicDocsIntegrationTests {
     ],
 )
 @AutoConfigureMockMvc
-class ScalarPageUnderDocsPolicyIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class ScalarPageUnderDocsPolicyIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `the scalar page asks for no font and names no origin the docs policy refuses`() {
         val html =
@@ -89,10 +87,9 @@ class ScalarPageUnderDocsPolicyIntegrationTests {
     ],
 )
 @AutoConfigureMockMvc
-class ContentSecurityPolicyWithPrivateDocsIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class ContentSecurityPolicyWithPrivateDocsIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `the configured policy applies unchanged while docs require authentication`() {
         mockMvc.get("/actuator/health").andExpect {

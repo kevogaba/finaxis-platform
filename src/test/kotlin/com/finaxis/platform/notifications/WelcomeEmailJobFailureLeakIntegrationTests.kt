@@ -55,18 +55,16 @@ import kotlin.test.assertTrue
     ],
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+@MockitoBean(types = [EmailGateway::class])
+// A spy, so the other tests still resolve the real recipient.
+@MockitoSpyBean(types = [WelcomeEmailRecipientDirectory::class])
 class WelcomeEmailJobFailureLeakIntegrationTests(
     private val scheduler: JobRequestScheduler,
     private val storageProvider: StorageProvider,
     private val dsl: DSLContext,
+    private val emailGateway: EmailGateway,
+    private val recipientDirectory: WelcomeEmailRecipientDirectory,
 ) {
-    @MockitoBean
-    private lateinit var emailGateway: EmailGateway
-
-    // A spy, so the other tests still resolve the real recipient.
-    @MockitoSpyBean
-    private lateinit var recipientDirectory: WelcomeEmailRecipientDirectory
-
     @Test
     fun `a retryable welcome email failure stores and logs no exception text`() {
         whenever(emailGateway.send(any())).thenThrow(
@@ -215,10 +213,10 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
     }
 
     private fun render(event: ILoggingEvent): String =
-        event.formattedMessage + (event.throwableProxy?.let { proxyText(it) } ?: "")
+        event.formattedMessage + event.throwableProxy?.let { proxyText(it) }.orEmpty()
 
     private fun proxyText(proxy: ch.qos.logback.classic.spi.IThrowableProxy): String =
-        proxy.message.orEmpty() + (proxy.cause?.let { proxyText(it) } ?: "")
+        proxy.message.orEmpty() + proxy.cause?.let { proxyText(it) }.orEmpty()
 
     private class CapturedFailure(
         val failed: FailedState,

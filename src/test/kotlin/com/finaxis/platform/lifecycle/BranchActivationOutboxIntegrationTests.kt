@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class BranchActivationOutboxIntegrationTests(
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val branchProvisioningService: BranchProvisioningService,
     private val outboxRecords: OutboxRecordRepository,
     private val dsl: DSLContext,

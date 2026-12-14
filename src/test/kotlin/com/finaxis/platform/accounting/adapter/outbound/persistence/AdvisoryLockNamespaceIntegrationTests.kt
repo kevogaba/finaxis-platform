@@ -49,7 +49,7 @@ class AdvisoryLockNamespaceIntegrationTests(
                             WHERE locktype = 'advisory' AND pid = pg_backend_pid()
                             ORDER BY objsubid
                             """.trimIndent(),
-                        ).map { it.get(0, Int::class.java) }
+                        ).map { row -> row.get(0, Int::class.java) }
                 },
             )
 

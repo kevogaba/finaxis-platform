@@ -14,10 +14,9 @@ import org.springframework.test.web.servlet.options
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-class SecurityHeadersIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class SecurityHeadersIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `public responses include the baseline security headers`() {
         mockMvc

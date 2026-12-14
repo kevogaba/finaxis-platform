@@ -25,10 +25,9 @@ import kotlin.test.assertTrue
     ],
 )
 @AutoConfigureMockMvc
-class CorsEnabledSecurityIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class CorsEnabledSecurityIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `enabled cors accepts configured origin preflight requests`() {
         mockMvc

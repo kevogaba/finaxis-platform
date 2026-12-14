@@ -67,6 +67,8 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class RawSqlSchemaQualificationIntegrationTests(
     private val dsl: DSLContext,
     private val glAccounts: JooqGlAccountStore,
@@ -309,7 +311,7 @@ class RawSqlSchemaQualificationIntegrationTests(
             status.setRollbackOnly()
             assertEquals(before, after, "a relation in platform_runtime changed the answer")
             before
-        }!!
+        }
 
     private fun insertHeader(
         organisationId: UUID,

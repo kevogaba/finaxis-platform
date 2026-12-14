@@ -215,7 +215,7 @@ class JournalSchemaIntegrationTests(
     fun `cross-tenant lines journals and reversals are impossible`() {
         val tenant = fixture.createTenant("journal-tenant-a")
         val other = fixture.createTenant("journal-tenant-b")
-        val journalId = fixture.insertBalancedJournal(tenant)
+        fixture.insertBalancedJournal(tenant)
         val otherJournalId = fixture.insertBalancedJournal(other)
 
         // A line naming another tenant's account, journal or period.

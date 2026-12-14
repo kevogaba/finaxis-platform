@@ -802,8 +802,7 @@ class BranchControllerTests
                 targetBranchId,
                 tenantId,
                 "{\"branch_name\":\"Riverside\"}",
-                selectedBranchId = selectedBranchId,
-                userId = callerId,
+                acting = Acting(selectedBranchId, callerId),
             ).andExpect {
                 status { isOk() }
                 jsonPath("$.id") { value(targetBranchId.toString()) }
@@ -833,8 +832,7 @@ class BranchControllerTests
             returnBranch(
                 targetBranchId,
                 tenantId,
-                selectedBranchId = selectedBranchId,
-                userId = callerId,
+                acting = Acting(selectedBranchId, callerId),
             ).andExpect {
                 status { isOk() }
                 jsonPath("$.id") { value(targetBranchId.toString()) }
@@ -1150,20 +1148,29 @@ class BranchControllerTests
             with(authentication(tenantToken(permissions, tenantId, branchId)))
         }
 
+        /** The caller's selected branch and user, for a request made from another branch. */
+        private data class Acting(
+            val selectedBranchId: UUID?,
+            val userId: UUID = uuidV7(),
+        )
+
         private fun returnBranch(
             branchId: UUID,
             tenantId: UUID,
             permissions: Set<String> = setOf("branch.approve"),
-            selectedBranchId: UUID? = branchId,
             body: String? = REASON_BODY,
-            userId: UUID = uuidV7(),
+            acting: Acting = Acting(branchId),
         ) = mockMvc.post("${ApiPaths.BRANCHES}/$branchId/return") {
             header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
             if (body != null) {
                 contentType = MediaType.APPLICATION_JSON
                 content = body
             }
-            with(authentication(tenantToken(permissions, tenantId, selectedBranchId, userId)))
+            with(
+                authentication(
+                    tenantToken(permissions, tenantId, acting.selectedBranchId, acting.userId),
+                ),
+            )
         }
 
         private fun patch(
@@ -1171,15 +1178,18 @@ class BranchControllerTests
             tenantId: UUID,
             body: String?,
             permissions: Set<String> = setOf("branch.update"),
-            selectedBranchId: UUID? = branchId,
-            userId: UUID = uuidV7(),
+            acting: Acting = Acting(branchId),
         ) = mockMvc.patch("${ApiPaths.BRANCHES}/$branchId") {
             header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
             if (body != null) {
                 contentType = MediaType.APPLICATION_JSON
                 content = body
             }
-            with(authentication(tenantToken(permissions, tenantId, selectedBranchId, userId)))
+            with(
+                authentication(
+                    tenantToken(permissions, tenantId, acting.selectedBranchId, acting.userId),
+                ),
+            )
         }
 
         private fun captureUpdate(): UpdateBranchCommand {

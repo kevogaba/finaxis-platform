@@ -120,7 +120,8 @@ class JooqPostingRuleStore(
             .set(POSTING_RULE.UPDATED_AT, now)
             .set(POSTING_RULE.UPDATED_BY, rule.actorId)
             .returning()
-            .fetchOne()!!
+            .fetchOne()
+            .requireValue()
             .let(::toRule)
     }
 
@@ -192,7 +193,8 @@ class JooqPostingRuleStore(
             .set(POSTING_RULE_VERSION.UPDATED_AT, now)
             .set(POSTING_RULE_VERSION.UPDATED_BY, version.actorId)
             .returning()
-            .fetchOne()!!
+            .fetchOne()
+            .requireValue()
             .let(::toVersion)
     }
 
@@ -295,67 +297,67 @@ class JooqPostingRuleStore(
                 POSTING_RULE_LEG.UPDATED_AT,
                 POSTING_RULE_LEG.UPDATED_BY,
             )
-        legs.forEach { leg ->
-            insert.values(
-                organisationId,
-                versionId,
-                leg.legNumber,
-                leg.side.name,
-                leg.accountResolution.name,
-                leg.accountId,
-                leg.amountSource,
-                leg.amountPercentage,
-                leg.isResidual,
-                leg.narrative,
-                now,
-                actorId,
-                now,
-                actorId,
-            )
-        }
-        insert.execute()
+        legs
+            .fold(insert) { step, leg ->
+                step.values(
+                    organisationId,
+                    versionId,
+                    leg.legNumber,
+                    leg.side.name,
+                    leg.accountResolution.name,
+                    leg.accountId,
+                    leg.amountSource,
+                    leg.amountPercentage,
+                    leg.isResidual,
+                    leg.narrative,
+                    now,
+                    actorId,
+                    now,
+                    actorId,
+                )
+            }.execute()
     }
 
     private fun toRule(record: PostingRuleRecord) =
         PostingRule(
-            id = record.id!!,
-            organisationId = record.organisationId!!,
-            code = record.ruleCode!!,
-            name = record.ruleName!!,
+            id = record.id.requireValue(),
+            organisationId = record.organisationId.requireValue(),
+            code = record.ruleCode.requireValue(),
+            name = record.ruleName.requireValue(),
             description = record.description,
             selector =
                 PostingRuleSelector(
-                    eventCode = record.eventCode!!,
+                    eventCode = record.eventCode.requireValue(),
                     productClass = record.productClass,
                     currencyCode = record.currencyCode,
                 ),
-            rowVersion = record.rowVersion!!,
+            rowVersion = record.rowVersion.requireValue(),
         )
 
     private fun toVersion(record: PostingRuleVersionRecord) =
         PostingRuleVersion(
-            id = record.id!!,
-            organisationId = record.organisationId!!,
-            ruleId = record.postingRuleId!!,
-            versionNumber = record.versionNumber!!,
-            status = PostingRuleVersionStatus.valueOf(record.status!!),
-            effectiveFrom = record.effectiveFrom!!,
+            id = record.id.requireValue(),
+            organisationId = record.organisationId.requireValue(),
+            ruleId = record.postingRuleId.requireValue(),
+            versionNumber = record.versionNumber.requireValue(),
+            status = PostingRuleVersionStatus.valueOf(record.status.requireValue()),
+            effectiveFrom = record.effectiveFrom.requireValue(),
             effectiveTo = record.effectiveTo,
             description = record.description,
             statusReason = record.statusReason,
-            rowVersion = record.rowVersion!!,
+            rowVersion = record.rowVersion.requireValue(),
             createdBy = record.createdBy,
         )
 
     private fun toLeg(record: PostingRuleLegRecord) =
         PostingRuleLeg(
-            legNumber = record.legNumber!!,
-            side = PostingSide.valueOf(record.direction!!),
-            accountResolution = AccountResolution.valueOf(record.accountResolution!!),
-            accountId = record.glAccountId!!,
-            amountSource = record.amountSource!!,
-            amountPercentage = record.amountPercentage!!,
-            isResidual = record.isResidual!!,
+            legNumber = record.legNumber.requireValue(),
+            side = PostingSide.valueOf(record.direction.requireValue()),
+            accountResolution = AccountResolution.valueOf(record.accountResolution.requireValue()),
+            accountId = record.glAccountId.requireValue(),
+            amountSource = record.amountSource.requireValue(),
+            amountPercentage = record.amountPercentage.requireValue(),
+            isResidual = record.isResidual.requireValue(),
             narrative = record.narrative,
         )
 

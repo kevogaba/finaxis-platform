@@ -49,6 +49,8 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class AuditRetentionIntegrationTests(
     private val dsl: DSLContext,
     private val store: AuditRetentionStore,
@@ -70,11 +72,13 @@ class AuditRetentionIntegrationTests(
         val draftBranch = branch(tenant, "DRAFT")
         val activeBranch = branch(tenant, "ACTIVE")
         val routine = List(3) { audit(tenant, OLD) }
-        val denied = audit(tenant, OLD, outcome = "DENIED")
-        val high = audit(tenant, OLD, severity = "HIGH")
+        val denied = audit(tenant, OLD, AuditShape(outcome = "DENIED"))
+        val high = audit(tenant, OLD, AuditShape(severity = "HIGH"))
         val recent = audit(tenant, RECENT)
-        val stillRead = audit(tenant, OLD, action = "branch.update", branchEntity = draftBranch)
-        val settled = audit(tenant, OLD, action = "branch.update", branchEntity = activeBranch)
+        val stillRead =
+            audit(tenant, OLD, AuditShape(action = "branch.update", branchEntity = draftBranch))
+        val settled =
+            audit(tenant, OLD, AuditShape(action = "branch.update", branchEntity = activeBranch))
         val otherTenant = audit(untouched, OLD)
 
         val run = retention(Mode.ON, batchSize = 2).run()
@@ -336,13 +340,18 @@ class AuditRetentionIntegrationTests(
         return id
     }
 
+    /** What an audit row says, apart from whose it is and when it happened. */
+    private data class AuditShape(
+        val action: String = "test.routine",
+        val outcome: String = "SUCCESS",
+        val severity: String = "INFO",
+        val branchEntity: UUID? = null,
+    )
+
     private fun audit(
         organisationId: UUID,
         at: OffsetDateTime,
-        action: String = "test.routine",
-        outcome: String = "SUCCESS",
-        severity: String = "INFO",
-        branchEntity: UUID? = null,
+        shape: AuditShape = AuditShape(),
     ): UUID {
         val id = uuidV7()
         dsl
@@ -353,11 +362,11 @@ class AuditRetentionIntegrationTests(
             .set(AUDIT_EVENT.ACTOR_USER_ID, admin)
             .set(AUDIT_EVENT.ACTOR_TYPE, "USER")
             .set(AUDIT_EVENT.EVENT_TYPE, "TEST")
-            .set(AUDIT_EVENT.ENTITY_TYPE, if (branchEntity == null) "TEST" else "BRANCH")
-            .set(AUDIT_EVENT.ENTITY_ID, branchEntity)
-            .set(AUDIT_EVENT.ACTION, action)
-            .set(AUDIT_EVENT.OUTCOME, outcome)
-            .set(AUDIT_EVENT.SEVERITY, severity)
+            .set(AUDIT_EVENT.ENTITY_TYPE, if (shape.branchEntity == null) "TEST" else "BRANCH")
+            .set(AUDIT_EVENT.ENTITY_ID, shape.branchEntity)
+            .set(AUDIT_EVENT.ACTION, shape.action)
+            .set(AUDIT_EVENT.OUTCOME, shape.outcome)
+            .set(AUDIT_EVENT.SEVERITY, shape.severity)
             .execute()
         return id
     }

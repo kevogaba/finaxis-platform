@@ -4,7 +4,6 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipal
@@ -44,7 +43,6 @@ class PlatformOrganisationProtectionIntegrationTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
-        private val apiJsonCodec: ApiJsonCodec,
         private val dsl: DSLContext,
         organisationProvisioningService: OrganisationProvisioningService,
     ) {

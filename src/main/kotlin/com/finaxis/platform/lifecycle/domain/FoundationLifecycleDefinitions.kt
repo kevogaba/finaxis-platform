@@ -117,7 +117,7 @@ enum class MembershipLifecycleTransition {
 
 /** Mutable transition target owned by the lifecycle application service. */
 class LifecycleAggregate<S : Enum<S>>(
-    private val id: UUID,
+    id: UUID,
     override var state: S,
     override val aggregateType: String,
     /** Owning organisation for tenant-scoped aggregates; null for global aggregates like users. */

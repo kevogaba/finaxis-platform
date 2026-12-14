@@ -49,19 +49,12 @@ import java.util.UUID
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-class BranchPinningIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var contextService: ActiveOrganisationContextService
-
-    @Autowired
-    private lateinit var dsl: DSLContext
-
-    @Autowired
-    private lateinit var cacheManager: CacheManager
-
+class BranchPinningIntegrationTests(
+    @Autowired private val contextService: ActiveOrganisationContextService,
+    @Autowired private val dsl: DSLContext,
+    @Autowired private val mockMvc: MockMvc,
+    @Autowired private val cacheManager: CacheManager,
+) {
     private val createdRoleIds = mutableListOf<UUID>()
     private val withheldPermissionIds = mutableListOf<UUID>()
     private val createdBranchIds = mutableListOf<UUID>()

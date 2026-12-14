@@ -141,7 +141,8 @@ class JooqReconciliationRunStore(
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.UPDATED_AT, now)
             .set(CONTROL_ACCOUNT_RECONCILIATION_RUN.UPDATED_BY, run.actorId)
             .returning()
-            .fetchOne()!!
+            .fetchOne()
+            .requireValue()
             .let(::toRun)
     }
 
@@ -215,19 +216,19 @@ class JooqReconciliationRunStore(
 
     private fun toRun(record: ControlAccountReconciliationRunRecord) =
         ReconciliationRun(
-            id = record.id!!,
-            organisationId = record.organisationId!!,
-            accountId = record.glAccountId!!,
+            id = record.id.requireValue(),
+            organisationId = record.organisationId.requireValue(),
+            accountId = record.glAccountId.requireValue(),
             branchId = record.branchId,
-            kind = ControlSubledgerKind.valueOf(record.controlSubledgerKind!!),
-            asOfDate = record.asOfDate!!,
-            currencyCode = record.currencyCode!!,
-            glBalance = record.glBalance!!,
-            subledgerBalance = record.subledgerBalance!!,
-            difference = record.difference!!,
-            tolerance = record.tolerance!!,
-            status = ReconciliationStatus.valueOf(record.status!!),
-            provider = record.provider!!,
+            kind = ControlSubledgerKind.valueOf(record.controlSubledgerKind.requireValue()),
+            asOfDate = record.asOfDate.requireValue(),
+            currencyCode = record.currencyCode.requireValue(),
+            glBalance = record.glBalance.requireValue(),
+            subledgerBalance = record.subledgerBalance.requireValue(),
+            difference = record.difference.requireValue(),
+            tolerance = record.tolerance.requireValue(),
+            status = ReconciliationStatus.valueOf(record.status.requireValue()),
+            provider = record.provider.requireValue(),
             detail =
                 objectMapper
                     .readerFor(
@@ -237,11 +238,11 @@ class JooqReconciliationRunStore(
                             Any::class.java,
                         ),
                     ).with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-                    .readValue(record.subledgerDetailJsonb!!.data()),
+                    .readValue(record.subledgerDetailJsonb.requireValue().data()),
             resolutionReason = record.resolutionReason,
             resolvedBy = record.resolvedBy,
             resolvedAt = record.resolvedAt?.toInstant(),
             runBy = record.createdBy,
-            runAt = record.createdAt!!.toInstant(),
+            runAt = record.createdAt.requireValue().toInstant(),
         )
 }

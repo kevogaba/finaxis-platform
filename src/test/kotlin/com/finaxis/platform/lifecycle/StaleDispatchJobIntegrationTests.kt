@@ -72,11 +72,12 @@ import kotlin.test.assertTrue
     StaleDispatchJobIntegrationTests.StepGuardConfiguration::class,
 )
 @SpringBootTest
-@Suppress("LargeClass")
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LargeClass", "LongParameterList")
 class StaleDispatchJobIntegrationTests
     @Autowired
     constructor(
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
         private val dsl: DSLContext,
         private val userProvisioningService: UserProvisioningService,
         private val keycloakHandler: KeycloakUserProvisioningJobRequestHandler,

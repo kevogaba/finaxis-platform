@@ -64,6 +64,7 @@ import kotlin.test.assertNull
     AccountingWebTestConfiguration::class,
     JournalController::class,
 )
+@MockitoBean(types = [PostingLineageService::class])
 class JournalControllerTests
     @Autowired
     constructor(
@@ -74,9 +75,6 @@ class JournalControllerTests
 
         @MockitoBean
         private lateinit var queries: JournalQueryService
-
-        @MockitoBean
-        private lateinit var lineages: PostingLineageService
 
         @MockitoBean
         private lateinit var posting: PostingService

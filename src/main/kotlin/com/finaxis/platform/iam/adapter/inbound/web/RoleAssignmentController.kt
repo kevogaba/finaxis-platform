@@ -90,6 +90,8 @@ class RoleAssignmentController(
             content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchRoleAssignments(
         @RequestParam(required = false, name = "user_id") userId: UUID?,
         @RequestParam(required = false, name = "role_id") roleId: UUID?,

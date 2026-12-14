@@ -569,6 +569,7 @@ class GlAccountApiIntegrationTests(
             .contentAsString
             .let { ApiResult(json.readTree(it)) }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun create(
         tenant: Tenant,
         actor: UUID,
@@ -615,6 +616,7 @@ class GlAccountApiIntegrationTests(
             .contentAsString
             .let { ApiResult(json.readTree(it)) }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun post(
         tenant: Tenant,
         actor: UUID,
@@ -716,7 +718,7 @@ class GlAccountApiIntegrationTests(
     private class ApiResult(
         private val root: tools.jackson.databind.JsonNode,
     ) {
-        fun node(field: String) = root.get(field)
+        fun node(field: String): tools.jackson.databind.JsonNode = root.get(field)
 
         fun text(field: String): String = root.get(field).asString()
 

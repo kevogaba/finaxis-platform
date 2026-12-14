@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class OrganisationSettingsUpdatedOutboxIntegrationTests(
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val tenantSettingsService: TenantSettingsService,
     private val outboxRecords: OutboxRecordRepository,
     private val dsl: DSLContext,

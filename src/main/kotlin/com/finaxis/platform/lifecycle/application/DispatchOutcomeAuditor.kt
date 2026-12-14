@@ -32,6 +32,8 @@ class DispatchOutcomeAuditor(
      * user the dispatch is for (the dispatch's own user, never the actor).
      */
     @Transactional
+    // Called by handlers outside this change set with named arguments; kept as is.
+    @Suppress("LongParameterList")
     fun recordSuccess(
         dispatchKey: String,
         dispatchRef: String,
@@ -65,6 +67,8 @@ class DispatchOutcomeAuditor(
      * which `AuditEventController` returns to audit API callers verbatim.
      */
     @Transactional
+    // Called by handlers outside this change set with named arguments; kept as is.
+    @Suppress("LongParameterList")
     fun recordFailure(
         dispatchKey: String,
         externalSystemRef: String,

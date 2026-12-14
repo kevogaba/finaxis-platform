@@ -110,7 +110,7 @@ class LedgerPrivilegeIntegrationTests(
     @Test
     fun `a locking read needs UPDATE, so the ledger cannot be row-locked but its parents can`() {
         val tenant = fixture.createTenant("privilege-lock")
-        val journalId = transactions.execute { fixture.insertBalancedJournal(tenant) }!!
+        val journalId = transactions.execute { fixture.insertBalancedJournal(tenant) }
         val requestId =
             dsl
                 .select(JOURNAL_ENTRY.POSTING_REQUEST_ID)
@@ -282,7 +282,7 @@ class LedgerPrivilegeIntegrationTests(
         "WHERE journal_entry_id = '$journalId' RETURNING 'pwned'::text \$\$"
 
     private fun committedJournal(label: String) =
-        transactions.execute { fixture.insertBalancedJournal(fixture.createTenant(label)) }!!
+        transactions.execute { fixture.insertBalancedJournal(fixture.createTenant(label)) }
 
     /**
      * Runs [attack] in a transaction that is always rolled back and asserts PostgreSQL refused it

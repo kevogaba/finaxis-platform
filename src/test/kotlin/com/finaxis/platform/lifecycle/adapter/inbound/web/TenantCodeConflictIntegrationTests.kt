@@ -61,13 +61,15 @@ import kotlin.test.assertNotEquals
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class TenantCodeConflictIntegrationTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
         private val apiJsonCodec: ApiJsonCodec,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
         private val lifecycleService: FoundationLifecycleService,
         private val lifecycleStore: OrganisationLifecycleProvisioningStore,
         private val bootstrapStore: OrganisationBootstrapStore,

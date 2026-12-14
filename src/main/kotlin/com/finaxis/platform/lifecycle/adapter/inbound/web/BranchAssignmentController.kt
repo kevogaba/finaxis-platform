@@ -105,6 +105,8 @@ class BranchAssignmentController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchBranchAssignments(
         @RequestParam(required = false, name = "branch_id") branchId: UUID?,
         @RequestParam(required = false, name = "assignment_type") assignmentType: String?,

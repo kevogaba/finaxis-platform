@@ -27,10 +27,9 @@ import kotlin.test.assertNotNull
     ],
 )
 @AutoConfigureMockMvc
-class ProtectedResourceMetadataIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class ProtectedResourceMetadataIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `an anonymous caller gets the configured document as JSON`() {
         mockMvc.get(METADATA_PATH).andExpectDocument()

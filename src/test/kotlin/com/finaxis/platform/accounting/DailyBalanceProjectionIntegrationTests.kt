@@ -6,7 +6,6 @@ import com.finaxis.platform.accounting.application.balances.BalanceKey
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
 import com.finaxis.platform.accounting.application.balances.DailyBalanceStore
 import com.finaxis.platform.accounting.application.balances.DriftKind
-import com.finaxis.platform.accounting.application.balances.ProveDailyBalancesQuery
 import com.finaxis.platform.accounting.application.balances.RebuildDailyBalancesCommand
 import com.finaxis.platform.accounting.application.reconciliation.LedgerBalanceQuery
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
@@ -484,28 +483,6 @@ class DailyBalanceProjectionIntegrationTests(
         assertTrue(
             store.drift(tenant.organisationId, tenant.debitAccountId, first, second).isEmpty(),
         )
-    }
-
-    private fun query(
-        organisationId: UUID,
-        accountId: UUID,
-        fromDate: LocalDate,
-        toDate: LocalDate,
-        actorId: UUID,
-    ) = ProveDailyBalancesQuery(organisationId, accountId, fromDate, toDate, actorId)
-
-    /** Makes a row disagree with the journal lines it aggregates, the way a defect would. */
-    private fun corrupt(
-        organisationId: UUID,
-        accountId: UUID,
-    ) {
-        dsl
-            .update(GL_ACCOUNT_DAILY_BALANCE)
-            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL, BigDecimal("999.000000"))
-            .set(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY, BigDecimal("999.000000"))
-            .where(GL_ACCOUNT_DAILY_BALANCE.ORGANISATION_ID.eq(organisationId))
-            .and(GL_ACCOUNT_DAILY_BALANCE.GL_ACCOUNT_ID.eq(accountId))
-            .execute()
     }
 
     /**

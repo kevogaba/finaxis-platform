@@ -147,7 +147,12 @@ class JooqFiscalCalendarStore(
             .orderBy(ACCOUNTING_FISCAL_PERIOD.END_DATE.desc())
             .limit(1)
             .fetchOne()
-            ?.let { FiscalPeriodTail(number = it.value1()!!, endDate = it.value2()!!) }
+            ?.let {
+                FiscalPeriodTail(
+                    number = it.value1().requireValue(),
+                    endDate = it.value2().requireValue(),
+                )
+            }
 
     private fun selectYear() =
         dsl
@@ -161,11 +166,11 @@ class JooqFiscalCalendarStore(
 
     private fun toYear(row: Record5<UUID?, UUID?, String?, LocalDate?, LocalDate?>) =
         FiscalYearSnapshot(
-            id = row.value1()!!,
-            organisationId = row.value2()!!,
-            code = row.value3()!!,
-            startDate = row.value4()!!,
-            endDate = row.value5()!!,
+            id = row.value1().requireValue(),
+            organisationId = row.value2().requireValue(),
+            code = row.value3().requireValue(),
+            startDate = row.value4().requireValue(),
+            endDate = row.value5().requireValue(),
         )
 
     override fun periodsOf(
@@ -185,10 +190,10 @@ class JooqFiscalCalendarStore(
             .fetch()
             .map {
                 FiscalPeriodSnapshot(
-                    key = FiscalPeriodKey(organisationId, it.value1()!!),
-                    startDate = it.value2()!!,
-                    endDate = it.value3()!!,
-                    status = FiscalPeriodStatus.valueOf(it.value4()!!),
+                    key = FiscalPeriodKey(organisationId, it.value1().requireValue()),
+                    startDate = it.value2().requireValue(),
+                    endDate = it.value3().requireValue(),
+                    status = FiscalPeriodStatus.valueOf(it.value4().requireValue()),
                 )
             }
 }

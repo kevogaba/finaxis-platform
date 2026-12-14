@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting
 
+import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.adapter.outbound.persistence.FiscalCalendarFixture
@@ -62,6 +63,8 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class FiscalPeriodCloseRequestIntegrationTests(
     private val lifecycle: FiscalPeriodLifecycleService,
     private val requests: FiscalPeriodCloseRequestService,
@@ -486,7 +489,7 @@ class FiscalPeriodCloseRequestIntegrationTests(
                 FISCAL_PERIOD_CLOSE_REQUEST.FISCAL_PERIOD_ID.eq(key.fiscalPeriodId),
             )
 
-        fun closeLogMetadata() =
+        fun closeLogMetadata(): JsonNode =
             ObjectMapper().readTree(
                 dsl
                     .select(FISCAL_PERIOD_TRANSITION_LOG.METADATA_JSONB)
@@ -498,7 +501,7 @@ class FiscalPeriodCloseRequestIntegrationTests(
                     ?.data(),
             )
 
-        fun auditMetadata(action: String) =
+        fun auditMetadata(action: String): JsonNode =
             ObjectMapper().readTree(
                 dsl
                     .select(AUDIT_EVENT.METADATA_JSONB)

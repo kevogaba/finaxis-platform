@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
 class PermissionViewGapReportTests(
     private val jdbcTemplate: JdbcTemplate,
     private val dsl: DSLContext,
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
 ) {
     private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
@@ -246,12 +246,12 @@ class PermissionViewGapReportTests(
                         .fetchOne()
                         ?.id,
                 )
-            permissionCodes.forEach { code ->
+            permissionCodes.forEach { permissionCode ->
                 dsl
                     .insertInto(ROLE_PERMISSION)
                     .set(ROLE_PERMISSION.ORGANISATION_ID, organisationId)
                     .set(ROLE_PERMISSION.ROLE_ID, roleId)
-                    .set(ROLE_PERMISSION.PERMISSION_ID, permissionId(code))
+                    .set(ROLE_PERMISSION.PERMISSION_ID, permissionId(permissionCode))
                     .set(ROLE_PERMISSION.GRANTED_AT, now)
                     .set(ROLE_PERMISSION.CREATED_AT, now)
                     .set(ROLE_PERMISSION.UPDATED_AT, now)

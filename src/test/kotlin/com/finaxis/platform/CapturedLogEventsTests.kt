@@ -31,7 +31,7 @@ class CapturedLogEventsTests {
             }
         started.await()
         try {
-            repeat(SNAPSHOTS) { appender.snapshot().forEach { it.formattedMessage } }
+            repeat(SNAPSHOTS) { appender.snapshot().forEach { event -> event.formattedMessage } }
         } finally {
             stop.set(true)
             writer.join()

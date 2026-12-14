@@ -12,7 +12,6 @@ import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionException
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
-import com.finaxis.platform.common.transitions.TransitionGraph
 import com.finaxis.platform.common.transitions.TransitionGuardException
 import com.finaxis.platform.common.transitions.TransitionNotAllowedException
 import com.finaxis.platform.common.transitions.TransitionResult
@@ -51,11 +50,14 @@ class FoundationLifecycleService(
                 ?: throw ResourceNotFoundException(safeDetail = "Organisation was not found.")
         aggregate.transitionReason = command.command.reason
         return executeTransition(
-            aggregate = aggregate,
-            transition = command.transition,
-            graph = FoundationLifecycleDefinitions.organisationGraph(),
-            command = contextualise(command.command, command.organisationId, null),
-            persist = writer::saveOrganisation,
+            TransitionExecution(
+                aggregate = aggregate,
+                transition = command.transition,
+                graph = FoundationLifecycleDefinitions.organisationGraph(),
+                command = contextualise(command.command, command.organisationId, null),
+                persist = writer::saveOrganisation,
+                actor = actor(),
+            ),
             organisationId = command.organisationId,
             subjectUserId = null,
         )
@@ -71,16 +73,19 @@ class FoundationLifecycleService(
                 )
         aggregate.transitionReason = command.command.reason
         return executeTransition(
-            aggregate = aggregate,
-            transition = command.transition,
-            graph =
-                FoundationLifecycleDefinitions.branchGraph(
-                    prerequisites,
-                    command.organisationId,
-                    command.branchId,
-                ),
-            command = contextualise(command.command, command.organisationId, command.branchId),
-            persist = writer::saveBranch,
+            TransitionExecution(
+                aggregate = aggregate,
+                transition = command.transition,
+                graph =
+                    FoundationLifecycleDefinitions.branchGraph(
+                        prerequisites,
+                        command.organisationId,
+                        command.branchId,
+                    ),
+                command = contextualise(command.command, command.organisationId, command.branchId),
+                persist = writer::saveBranch,
+                actor = actor(),
+            ),
             organisationId = command.organisationId,
             subjectUserId = null,
         )
@@ -94,11 +99,14 @@ class FoundationLifecycleService(
                 ?: throw ResourceNotFoundException(safeDetail = "User account was not found.")
         aggregate.transitionReason = command.command.reason
         return executeTransition(
-            aggregate = aggregate,
-            transition = command.transition,
-            graph = FoundationLifecycleDefinitions.userGraph(prerequisites, command.userId),
-            command = contextualise(command.command, command.organisationId, command.branchId),
-            persist = writer::saveUser,
+            TransitionExecution(
+                aggregate = aggregate,
+                transition = command.transition,
+                graph = FoundationLifecycleDefinitions.userGraph(prerequisites, command.userId),
+                command = contextualise(command.command, command.organisationId, command.branchId),
+                persist = writer::saveUser,
+                actor = actor(),
+            ),
             organisationId = command.organisationId,
             // A USER_ACCOUNT aggregate's id is the user (#186): the account is the subject.
             subjectUserId = command.userId,
@@ -116,17 +124,25 @@ class FoundationLifecycleService(
         aggregate.transitionReason = command.command.reason
         val userId = aggregateUserId(command.organisationId, command.membershipId)
         return executeTransition(
-            aggregate = aggregate,
-            transition = command.transition,
-            graph =
-                FoundationLifecycleDefinitions.membershipGraph(
-                    prerequisites,
-                    command.organisationId,
-                    userId,
-                ),
-            command =
-                contextualise(command.command, command.organisationId, command.branchId, userId),
-            persist = writer::saveMembership,
+            TransitionExecution(
+                aggregate = aggregate,
+                transition = command.transition,
+                graph =
+                    FoundationLifecycleDefinitions.membershipGraph(
+                        prerequisites,
+                        command.organisationId,
+                        userId,
+                    ),
+                command =
+                    contextualise(
+                        command.command,
+                        command.organisationId,
+                        command.branchId,
+                        userId,
+                    ),
+                persist = writer::saveMembership,
+                actor = actor(),
+            ),
             organisationId = command.organisationId,
             // The member is the subject of the membership's row, though it is keyed by membership.
             subjectUserId = userId,
@@ -147,35 +163,18 @@ class FoundationLifecycleService(
      * transition commits, or a rejected/failed record when a guard, policy, or FSM check throws.
      */
     private fun <S : Enum<S>, T : Enum<T>> executeTransition(
-        aggregate: LifecycleAggregate<S>,
-        transition: T,
-        graph: TransitionGraph<S, T, LifecycleAggregate<S>>,
-        command: TransitionCommand,
-        persist: (LifecycleAggregate<S>) -> LifecycleAggregate<S>,
+        execution: TransitionExecution<S, T, LifecycleAggregate<S>>,
         organisationId: UUID,
         subjectUserId: UUID?,
     ): TransitionResult<S, T, LifecycleAggregate<S>> {
-        val fromState = aggregate.state.name
+        val fromState = execution.aggregate.state.name
         val result =
             try {
-                transitionExecutor.execute(
-                    TransitionExecution(
-                        aggregate = aggregate,
-                        transition = transition,
-                        graph = graph,
-                        command = command,
-                        actor = actor(),
-                        persist = persist,
-                    ),
-                )
+                transitionExecutor.execute(execution)
             } catch (ex: TransitionException) {
                 recordTransitionFailure(
-                    aggregate,
-                    transition,
-                    fromState,
-                    organisationId,
-                    subjectUserId,
-                    command,
+                    execution,
+                    FailedTransition(fromState, organisationId, subjectUserId),
                     ex,
                 )
                 throw mapTransitionFailure(ex)
@@ -222,14 +221,12 @@ class FoundationLifecycleService(
         }
 
     private fun <S : Enum<S>, T : Enum<T>> recordTransitionFailure(
-        aggregate: LifecycleAggregate<S>,
-        transition: T,
-        fromState: String,
-        organisationId: UUID,
-        subjectUserId: UUID?,
-        command: TransitionCommand,
+        execution: TransitionExecution<S, T, LifecycleAggregate<S>>,
+        failed: FailedTransition,
         ex: TransitionException,
     ) {
+        val aggregate = execution.aggregate
+        val (fromState, organisationId, subjectUserId) = failed
         // Recorded in a new transaction (recordIndependently) because this method's caller
         // rethrows ex, which rolls back the enclosing @Transactional transition(...) call - without
         // that isolation this audit row would be rolled back along with it.
@@ -239,7 +236,7 @@ class FoundationLifecycleService(
                 tenantId = organisationId,
                 aggregateType = aggregate.aggregateType,
                 aggregateId = aggregate.aggregateId,
-                transition = transition.name,
+                transition = execution.transition.name,
                 fromState = fromState,
                 toState = TRANSITION_NOT_REACHED,
                 branchId = aggregateBranchId(aggregate.aggregateType, aggregate.aggregateId),
@@ -251,7 +248,7 @@ class FoundationLifecycleService(
                         AuditOutcome.FAILURE
                     },
                 reason = ex.toAuditFailureReason(),
-                requestId = command.requestId,
+                requestId = execution.command.requestId,
             ),
         )
     }
@@ -300,7 +297,7 @@ class FoundationLifecycleService(
                         ORGANISATION_ID to organisationId.toString(),
                         BRANCH_ID to branchId?.toString(),
                     ) +
-                    (userId?.let { mapOf(USER_ID to it.toString()) } ?: emptyMap()),
+                    userId?.let { mapOf(USER_ID to it.toString()) }.orEmpty(),
         )
 
     private fun actor(): TransitionActor =
@@ -349,3 +346,10 @@ typealias MembershipTransitionResult =
         MembershipLifecycleTransition,
         LifecycleAggregate<MembershipLifecycleState>,
     >
+
+/** What the audit row of a rejected transition needs besides the execution itself. */
+private data class FailedTransition(
+    val fromState: String,
+    val organisationId: UUID,
+    val subjectUserId: UUID?,
+)

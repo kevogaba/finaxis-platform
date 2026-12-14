@@ -78,6 +78,8 @@ fun interface LegProvider {
     fun legsFor(dates: AccountingDates): ResolvedLegs
 }
 
+// Constructor injection of collaborators; splitting the class is a separate design change.
+
 /**
  * The single synchronous path that turns resolved legs into an immutable, balanced journal.
  *
@@ -137,6 +139,7 @@ fun interface LegProvider {
  * `organisation.base_currency_code` is the draft amendment, which refuses any organisation that is
  * not `DRAFT` and so can never overlap a posting at all.
  */
+@Suppress("LongParameterList")
 class PostingEngine(
     private val contextLookup: AccountingContextLookup,
     private val metadata: PostingMetadataLookup,
@@ -215,14 +218,7 @@ class PostingEngine(
                 }
 
                 is PostingRequestClaim.Claimed -> {
-                    postNew(
-                        request,
-                        validated.context,
-                        validated.dates,
-                        validated.functionalCurrency,
-                        legs,
-                        claim.postingRequestId,
-                    )
+                    postNew(request, validated, legs, claim.postingRequestId)
                 }
             }
         }
@@ -241,12 +237,13 @@ class PostingEngine(
      */
     private fun postNew(
         request: LedgerPostingRequest,
-        context: AccountingContext,
-        dates: AccountingDates,
-        functionalCurrency: String,
+        validated: ValidatedPosting,
         legs: LegProvider,
         postingRequestId: UUID,
     ): PostingReceipt {
+        val context = validated.context
+        val dates = validated.dates
+        val functionalCurrency = validated.functionalCurrency
         // First lock of the chain, and shared, so postings do not wait on each other. It is a
         // genuinely new posting that can be a tenant's first, and therefore the one a concurrent
         // base_currency change must not interleave with; a replay takes no lock here at all. The
@@ -277,35 +274,12 @@ class PostingEngine(
         // legs the posting rule converted from the facts' rates (ADR 0050 decision 4).
         val settled =
             telemetry.stage(PostingStage.SETTLE) {
-                when (request.entryType) {
-                    JournalEntryType.REVERSAL -> {
-                        PostingLegsPolicy.settleReversal(
-                            resolved.legs,
-                            functionalCurrency,
-                            lockedAccounts::get,
-                        )
-                    }
-
-                    JournalEntryType.MANUAL -> {
-                        PostingLegsPolicy.settle(
-                            resolved.legs,
-                            functionalCurrency,
-                            LegConversion.DECLARED,
-                            lockedAccounts::get,
-                            LegConversionPolicy.boundsFxRoundingLine(request.entryType),
-                        )
-                    }
-
-                    JournalEntryType.STANDARD -> {
-                        PostingLegsPolicy.settle(
-                            resolved.legs,
-                            functionalCurrency,
-                            LegConversion.ALLOCATED,
-                            lockedAccounts::get,
-                            LegConversionPolicy.boundsFxRoundingLine(request.entryType),
-                        )
-                    }
-                }
+                settleLegs(
+                    request.entryType,
+                    resolved.legs,
+                    functionalCurrency,
+                    lockedAccounts::get,
+                )
             }
 
         return writeJournal(
@@ -841,6 +815,43 @@ class PostingEngine(
         val postingRuleVersionId: UUID?,
     )
 }
+
+/**
+ * Converts the resolved legs to the journal's currency under the policy of its entry type: a
+ * reversal mirrors the original's conversion, a manual journal's declared rates are kept, and
+ * a standard one's are allocated from the posting rule's facts.
+ */
+private fun settleLegs(
+    entryType: JournalEntryType,
+    legs: List<PostingLeg>,
+    functionalCurrency: String,
+    accountOf: (UUID) -> GlAccount?,
+): SettledLegs =
+    when (entryType) {
+        JournalEntryType.REVERSAL -> {
+            PostingLegsPolicy.settleReversal(legs, functionalCurrency, accountOf)
+        }
+
+        JournalEntryType.MANUAL -> {
+            PostingLegsPolicy.settle(
+                legs,
+                functionalCurrency,
+                LegConversion.DECLARED,
+                accountOf,
+                LegConversionPolicy.boundsFxRoundingLine(entryType),
+            )
+        }
+
+        JournalEntryType.STANDARD -> {
+            PostingLegsPolicy.settle(
+                legs,
+                functionalCurrency,
+                LegConversion.ALLOCATED,
+                accountOf,
+                LegConversionPolicy.boundsFxRoundingLine(entryType),
+            )
+        }
+    }
 
 /** The posting-entry kind the telemetry tags a posting with (ADR 0052, decision 1). */
 private fun kindOf(type: JournalEntryType): PostingEntryKind =

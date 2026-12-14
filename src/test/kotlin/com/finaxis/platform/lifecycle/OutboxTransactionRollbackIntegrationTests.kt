@@ -40,7 +40,7 @@ import kotlin.test.assertFalse
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class OutboxTransactionRollbackIntegrationTests(
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val tenantSettingsService: TenantSettingsService,
     private val outboxRecords: OutboxRecordRepository,
     private val dsl: DSLContext,

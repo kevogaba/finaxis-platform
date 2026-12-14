@@ -89,6 +89,8 @@ import java.util.UUID
  * right place to learn it.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class DailyBalanceProjectionService(
     private val store: DailyBalanceStore,
     private val journal: LedgerMovementSource,
@@ -281,43 +283,52 @@ class DailyBalanceProjectionService(
             series.forEach {
                 rebuildSeries(AffectedSeries(it, command.fromDate), stamp, accountCurrency)
             }
-            // The operator's reason is free text, and the audit row is read by every audit.view
-            // holder and kept for seven years, so the row carries its length and not its text
-            // (#366). The text goes to the rebuild's own evidence row, read under
-            // reconciliation.view (#387).
-            rebuilds.record(
-                DailyBalanceRebuild(
-                    organisationId = command.organisationId,
-                    accountId = command.accountId,
-                    branchId = command.branchId,
-                    fromDate = command.fromDate,
-                    reason = command.reason,
-                    seriesRebuilt = series.size,
-                    builtForBusinessDate = stamp,
-                    actorId = command.actorId,
-                    rebuiltAt = clock.instant(),
-                ),
-            )
-            auditService.record(
-                AccountingAuditCommands.success(
-                    actorId = command.actorId,
-                    organisationId = command.organisationId,
-                    branchId = command.branchId,
-                    action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
-                    resourceType = RESOURCE_TYPE,
-                    resourceId = command.accountId,
-                    severity = AuditSeverity.CRITICAL,
-                    facts =
-                        AccountingAuditCommands.reasonLength(command.reason) +
-                            mapOf(
-                                AccountingAuditCommands.FROM_DATE to command.fromDate.toString(),
-                                AccountingAuditCommands.SERIES_REBUILT to series.size.toString(),
-                                AccountingAuditCommands.BUILT_FOR_BUSINESS_DATE to stamp.toString(),
-                            ),
-                ),
-            )
+            recordRebuild(command, series.size, stamp)
             series.size
         }
+
+    /** Appends the rebuild's evidence row and its audit row, in the rebuild's transaction. */
+    private fun recordRebuild(
+        command: RebuildDailyBalancesCommand,
+        seriesRebuilt: Int,
+        stamp: LocalDate,
+    ) {
+        // The operator's reason is free text, and the audit row is read by every audit.view
+        // holder and kept for seven years, so the row carries its length and not its text
+        // (#366). The text goes to the rebuild's own evidence row, read under
+        // reconciliation.view (#387).
+        rebuilds.record(
+            DailyBalanceRebuild(
+                organisationId = command.organisationId,
+                accountId = command.accountId,
+                branchId = command.branchId,
+                fromDate = command.fromDate,
+                reason = command.reason,
+                seriesRebuilt = seriesRebuilt,
+                builtForBusinessDate = stamp,
+                actorId = command.actorId,
+                rebuiltAt = clock.instant(),
+            ),
+        )
+        auditService.record(
+            AccountingAuditCommands.success(
+                actorId = command.actorId,
+                organisationId = command.organisationId,
+                branchId = command.branchId,
+                action = AccountingAuditActions.DAILY_BALANCE_REBUILD,
+                resourceType = RESOURCE_TYPE,
+                resourceId = command.accountId,
+                severity = AuditSeverity.CRITICAL,
+                facts =
+                    AccountingAuditCommands.reasonLength(command.reason) +
+                        mapOf(
+                            AccountingAuditCommands.FROM_DATE to command.fromDate.toString(),
+                            AccountingAuditCommands.SERIES_REBUILT to seriesRebuilt.toString(),
+                            AccountingAuditCommands.BUILT_FOR_BUSINESS_DATE to stamp.toString(),
+                        ),
+            ),
+        )
+    }
 
     private fun requireReason(command: RebuildDailyBalancesCommand) {
         val attempt =

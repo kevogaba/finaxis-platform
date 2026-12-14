@@ -77,10 +77,8 @@ class AuditExportTimeoutEndToEndTests
     constructor(
         private val dsl: DSLContext,
         organisationProvisioningService: OrganisationProvisioningService,
+        @LocalServerPort private val port: Int,
     ) {
-        @LocalServerPort
-        private var port: Int = 0
-
         @MockitoSpyBean
         private lateinit var queries: AuditEventQueries
 

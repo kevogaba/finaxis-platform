@@ -152,6 +152,7 @@ class LedgerOwnCurrencyIntegrationTests(
         actual: BigDecimal,
     ) = assertEquals(0, expected.compareTo(actual), "expected $expected, got $actual")
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun ledger(
         tenant: JournalSchemaFixture.Tenant,
         actor: UUID,

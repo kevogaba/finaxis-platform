@@ -71,7 +71,7 @@ class SubledgerDetailPolicyTests {
             "naïve",
             mapOf("a" to 1),
             listOf(1, 2),
-            arrayOf(1),
+            intArrayOf(1),
             0.5,
             0.5f,
             Any(),

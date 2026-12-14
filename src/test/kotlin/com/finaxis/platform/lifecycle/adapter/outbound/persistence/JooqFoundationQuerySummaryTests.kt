@@ -91,10 +91,12 @@ class JooqFoundationQuerySummaryTests(
                 org,
                 "Westlands",
                 "ACTIVE",
-                parent = parent,
-                timezone = "Africa/Kampala",
-                openedOn = LocalDate.of(2026, 3, 1),
-                closedOn = LocalDate.of(2026, 9, 30),
+                BranchOptions(
+                    parent = parent,
+                    timezone = "Africa/Kampala",
+                    openedOn = LocalDate.of(2026, 3, 1),
+                    closedOn = LocalDate.of(2026, 9, 30),
+                ),
             )
         val alice = insertUser("alice")
         val bob = insertUser("bob")
@@ -129,12 +131,14 @@ class JooqFoundationQuerySummaryTests(
         val outsider = insertUser("outsider")
         insertMembership(org, maker, "ACTIVE")
         insertMembership(org, resubmitter, "ACTIVE")
-        val made = insertBranch(org, "Made", "PENDING_APPROVAL", createdBy = maker)
+        val made = insertBranch(org, "Made", "PENDING_APPROVAL", BranchOptions(createdBy = maker))
         insertSubmit(org, made, maker, NOW.plusDays(1))
         insertSubmit(org, made, resubmitter, NOW.plusDays(2))
-        val bootstrapped = insertBranch(org, "Head Office", "ACTIVE", createdBy = SystemActor.ID)
-        val platformMade = insertBranch(org, "Platform", "DRAFT", createdBy = outsider)
-        val neverSubmitted = insertBranch(org, "Draft", "DRAFT", createdBy = maker)
+        val bootstrapped =
+            insertBranch(org, "Head Office", "ACTIVE", BranchOptions(createdBy = SystemActor.ID))
+        val platformMade =
+            insertBranch(org, "Platform", "DRAFT", BranchOptions(createdBy = outsider))
+        val neverSubmitted = insertBranch(org, "Draft", "DRAFT", BranchOptions(createdBy = maker))
 
         val items = store.searchBranches(org, BranchFilter(), null).items.associateBy { it.id }
 
@@ -233,15 +237,20 @@ class JooqFoundationQuerySummaryTests(
         return id
     }
 
+    /** The optional columns of a branch inserted by [insertBranch]. */
+    private data class BranchOptions(
+        val parent: UUID? = null,
+        val createdBy: UUID? = null,
+        val timezone: String = "Africa/Nairobi",
+        val openedOn: LocalDate? = null,
+        val closedOn: LocalDate? = null,
+    )
+
     private fun insertBranch(
         organisationId: UUID,
         name: String,
         status: String,
-        parent: UUID? = null,
-        createdBy: UUID? = null,
-        timezone: String = "Africa/Nairobi",
-        openedOn: LocalDate? = null,
-        closedOn: LocalDate? = null,
+        options: BranchOptions = BranchOptions(),
     ): UUID {
         val id = uuidV7()
         dsl
@@ -250,13 +259,13 @@ class JooqFoundationQuerySummaryTests(
             .set(BRANCH.ORGANISATION_ID, organisationId)
             .set(BRANCH.BRANCH_CODE, "b-$id")
             .set(BRANCH.BRANCH_NAME, name)
-            .set(BRANCH.BRANCH_TYPE, if (parent == null) "HEAD_OFFICE" else "BRANCH")
-            .set(BRANCH.PARENT_BRANCH_ID, parent)
+            .set(BRANCH.BRANCH_TYPE, if (options.parent == null) "HEAD_OFFICE" else "BRANCH")
+            .set(BRANCH.PARENT_BRANCH_ID, options.parent)
             .set(BRANCH.STATUS, status)
-            .set(BRANCH.TIMEZONE, timezone)
-            .set(BRANCH.OPENED_ON, openedOn)
-            .set(BRANCH.CLOSED_ON, closedOn)
-            .set(BRANCH.CREATED_BY, createdBy)
+            .set(BRANCH.TIMEZONE, options.timezone)
+            .set(BRANCH.OPENED_ON, options.openedOn)
+            .set(BRANCH.CLOSED_ON, options.closedOn)
+            .set(BRANCH.CREATED_BY, options.createdBy)
             .set(BRANCH.CREATED_AT, NOW)
             .set(BRANCH.UPDATED_AT, NOW)
             .execute()

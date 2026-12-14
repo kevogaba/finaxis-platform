@@ -64,7 +64,7 @@ class JooqFoundationLifecyclePersistence(
             ?.let { row ->
                 LifecycleAggregate(
                     id,
-                    OrganisationLifecycleState.valueOf(row.value1()!!),
+                    OrganisationLifecycleState.valueOf(row.value1().requireStatus()),
                     ORGANISATION_TYPE,
                     organisationId = id,
                     rowVersion = row.value2(),
@@ -84,7 +84,7 @@ class JooqFoundationLifecyclePersistence(
             ?.let { row ->
                 LifecycleAggregate(
                     branchId,
-                    BranchLifecycleState.valueOf(row.value1()!!),
+                    BranchLifecycleState.valueOf(row.value1().requireStatus()),
                     BRANCH_TYPE,
                     organisationId = organisationId,
                     rowVersion = row.value2(),
@@ -100,7 +100,7 @@ class JooqFoundationLifecyclePersistence(
             ?.let { row ->
                 LifecycleAggregate(
                     userId,
-                    UserLifecycleState.valueOf(row.value1()!!),
+                    UserLifecycleState.valueOf(row.value1().requireStatus()),
                     USER_TYPE,
                     rowVersion = row.value2(),
                 )
@@ -121,7 +121,7 @@ class JooqFoundationLifecyclePersistence(
             ?.let { row ->
                 LifecycleAggregate(
                     membershipId,
-                    MembershipLifecycleState.valueOf(row.value1()!!),
+                    MembershipLifecycleState.valueOf(row.value1().requireStatus()),
                     MEMBERSHIP_TYPE,
                     organisationId = organisationId,
                     rowVersion = row.value2(),
@@ -382,9 +382,7 @@ class JooqFoundationLifecyclePersistence(
 
             BRANCH_TYPE -> {
                 saveBranchLog(
-                    dsl,
-                    clock,
-                    objectMapper,
+                    LogSink(dsl, clock, objectMapper),
                     log,
                     organisationId,
                     requireNotNull(branchId),
@@ -392,11 +390,11 @@ class JooqFoundationLifecyclePersistence(
             }
 
             USER_TYPE -> {
-                saveUserLog(dsl, clock, objectMapper, log, organisationId, branchId)
+                saveUserLog(LogSink(dsl, clock, objectMapper), log, organisationId, branchId)
             }
 
             MEMBERSHIP_TYPE -> {
-                saveMembershipLog(dsl, clock, objectMapper, log, organisationId, branchId)
+                saveMembershipLog(LogSink(dsl, clock, objectMapper), log, organisationId, branchId)
             }
 
             else -> {
@@ -546,6 +544,13 @@ private class JooqLifecyclePrerequisites(
     }
 }
 
+/** The collaborators a transition-log insert needs, passed together. */
+private data class LogSink(
+    val dsl: DSLContext,
+    val clock: Clock,
+    val objectMapper: ObjectMapper,
+)
+
 private fun saveOrganisationLog(
     dsl: DSLContext,
     clock: Clock,
@@ -575,13 +580,12 @@ private fun saveOrganisationLog(
 }
 
 private fun saveBranchLog(
-    dsl: DSLContext,
-    clock: Clock,
-    objectMapper: ObjectMapper,
+    sink: LogSink,
     log: TransitionLog,
     organisationId: UUID,
     branchId: UUID,
 ) {
+    val (dsl, clock, objectMapper) = sink
     val now = clock.instant().atOffset(ZoneOffset.UTC)
     dsl
         .insertInto(BRANCH_TRANSITION_LOG)
@@ -605,13 +609,12 @@ private fun saveBranchLog(
 }
 
 private fun saveUserLog(
-    dsl: DSLContext,
-    clock: Clock,
-    objectMapper: ObjectMapper,
+    sink: LogSink,
     log: TransitionLog,
     organisationId: UUID,
     branchId: UUID?,
 ) {
+    val (dsl, clock, objectMapper) = sink
     val now = clock.instant().atOffset(ZoneOffset.UTC)
     dsl
         .insertInto(USER_ACCOUNT_TRANSITION_LOG)
@@ -635,13 +638,12 @@ private fun saveUserLog(
 }
 
 private fun saveMembershipLog(
-    dsl: DSLContext,
-    clock: Clock,
-    objectMapper: ObjectMapper,
+    sink: LogSink,
     log: TransitionLog,
     organisationId: UUID,
     branchId: UUID?,
 ) {
+    val (dsl, clock, objectMapper) = sink
     val now = clock.instant().atOffset(ZoneOffset.UTC)
     dsl
         .insertInto(USER_ORGANISATION_MEMBERSHIP_TRANSITION_LOG)
@@ -667,6 +669,9 @@ private fun saveMembershipLog(
             JSONB.jsonb(objectMapper.writeValueAsString(log.metadata)),
         ).execute()
 }
+
+private fun String?.requireStatus(): String =
+    checkNotNull(this) { "Lifecycle status column is null" }
 
 private fun String.toUuidOrNull(): UUID? = runCatching(UUID::fromString).getOrNull()
 

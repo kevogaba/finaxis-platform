@@ -43,6 +43,8 @@ import kotlin.test.assertFailsWith
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class ReversalPolicyIntegrationTests(
     private val postingService: PostingService,
     private val productTransactions: PostingTransactions,

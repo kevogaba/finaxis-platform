@@ -27,10 +27,13 @@ class ApiProblemFactory {
             request = request,
         )
 
+    // Public API called with named arguments by filters and tests; kept as is.
+
     /**
      * Creates a framework or transport error from only safe public values. [instance] is the
      * request path unless the caller must not echo it.
      */
+    @Suppress("LongParameterList")
     fun problem(
         status: HttpStatus,
         code: String,

@@ -42,19 +42,12 @@ private const val LOCAL_MEMBERSHIP_ID = "55555555-5555-5555-5555-555555555555"
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-class AuthFlowIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var contextService: ActiveOrganisationContextService
-
-    @Autowired
-    private lateinit var dsl: DSLContext
-
-    @Autowired
-    private lateinit var cacheManager: CacheManager
-
+class AuthFlowIntegrationTests(
+    @Autowired private val contextService: ActiveOrganisationContextService,
+    @Autowired private val dsl: DSLContext,
+    @Autowired private val mockMvc: MockMvc,
+    @Autowired private val cacheManager: CacheManager,
+) {
     @BeforeEach
     fun resetSeedState() {
         dsl

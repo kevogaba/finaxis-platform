@@ -183,9 +183,9 @@ class JooqFiscalPeriodStateStore(
 
     private fun toSnapshot(row: Record5<UUID?, UUID?, LocalDate?, LocalDate?, String?>) =
         FiscalPeriodSnapshot(
-            key = FiscalPeriodKey(row.value2()!!, row.value1()!!),
-            startDate = row.value3()!!,
-            endDate = row.value4()!!,
-            status = FiscalPeriodStatus.valueOf(row.value5()!!),
+            key = FiscalPeriodKey(row.value2().requireValue(), row.value1().requireValue()),
+            startDate = row.value3().requireValue(),
+            endDate = row.value4().requireValue(),
+            status = FiscalPeriodStatus.valueOf(row.value5().requireValue()),
         )
 }

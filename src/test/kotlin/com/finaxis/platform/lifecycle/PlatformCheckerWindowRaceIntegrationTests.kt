@@ -37,6 +37,7 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
@@ -458,7 +459,7 @@ class PlatformCheckerWindowRaceIntegrationTests(
     private companion object {
         val WAIT: Duration = Duration.ofSeconds(30)
         const val POLL_MILLIS = 20L
-        val executor = Executors.newCachedThreadPool()
+        val executor: ExecutorService = Executors.newCachedThreadPool()
 
         /** The lock the window check takes, held by the rival. */
         const val ORGANISATION_LOCK = "SELECT id FROM organisation WHERE id = ? FOR NO KEY UPDATE"

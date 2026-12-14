@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.assertViolates
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
@@ -280,7 +281,7 @@ class ManualJournalSchemaIntegrationTests(
     ): UUID =
         dsl
             .insertInto(MANUAL_JOURNAL)
-            .apply { if (guid != null) set(MANUAL_JOURNAL.GUID, guid) }
+            .set(MANUAL_JOURNAL.GUID, guid ?: uuidV7())
             .set(MANUAL_JOURNAL.ORGANISATION_ID, organisationId)
             .set(MANUAL_JOURNAL.BRANCH_ID, branchId)
             .set(MANUAL_JOURNAL.TITLE, title)
@@ -310,7 +311,7 @@ class ManualJournalSchemaIntegrationTests(
     ): UUID =
         dsl
             .insertInto(MANUAL_JOURNAL_LINE)
-            .apply { if (guid != null) set(MANUAL_JOURNAL_LINE.GUID, guid) }
+            .set(MANUAL_JOURNAL_LINE.GUID, guid ?: uuidV7())
             .set(MANUAL_JOURNAL_LINE.ORGANISATION_ID, tenant.organisationId)
             .set(MANUAL_JOURNAL_LINE.MANUAL_JOURNAL_ID, draft)
             .set(MANUAL_JOURNAL_LINE.LINE_NUMBER, number)
@@ -338,7 +339,7 @@ class ManualJournalSchemaIntegrationTests(
     ): UUID =
         dsl
             .insertInto(MANUAL_JOURNAL_TRANSITION_LOG)
-            .apply { if (guid != null) set(MANUAL_JOURNAL_TRANSITION_LOG.GUID, guid) }
+            .set(MANUAL_JOURNAL_TRANSITION_LOG.GUID, guid ?: uuidV7())
             .set(MANUAL_JOURNAL_TRANSITION_LOG.ORGANISATION_ID, organisationId)
             .set(MANUAL_JOURNAL_TRANSITION_LOG.ENTITY_ID, entityId)
             .set(MANUAL_JOURNAL_TRANSITION_LOG.TRANSITION_NAME, transitionName)

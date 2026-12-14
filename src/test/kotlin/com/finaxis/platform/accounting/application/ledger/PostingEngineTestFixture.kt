@@ -43,7 +43,7 @@ import kotlin.test.assertTrue
  * Each test gets a fresh instance, as JUnit creates one per test: the fakes in
  * `PostingEngineFakes.kt` are stateful, and nothing here is shared between tests.
  */
-abstract class PostingEngineTestFixture {
+open class PostingEngineTestFixture {
     internal val context = AccountingContext(ORGANISATION_ID, BRANCH_ID, ACTOR_ID, "corr-1")
     private val contextLookup = FakeContextLookup(context)
     internal var ambientRequestId: String? = REQUEST_ID
@@ -109,6 +109,7 @@ abstract class PostingEngineTestFixture {
         )
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     internal fun request(
         context: AccountingContext = this.context,
         source: AccountingSourceReference = SOURCE_1,

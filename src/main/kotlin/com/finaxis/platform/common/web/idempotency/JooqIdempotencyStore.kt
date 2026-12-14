@@ -35,7 +35,7 @@ class JooqIdempotencyStore(
                 IdempotencyAcquisition.Acquired
             }
 
-            record.expiresAt!!.toInstant() <= command.now -> {
+            expiresAtOf(record) <= command.now -> {
                 delete(command.scope, command.key)
                 insert(command)
                 IdempotencyAcquisition.Acquired
@@ -192,12 +192,16 @@ class JooqIdempotencyStore(
         }
     }
 
+    private fun expiresAtOf(record: ApiIdempotencyRecordRecord): Instant =
+        checkNotNull(record.expiresAt) { "idempotency expires_at is null" }.toInstant()
+
     private fun reacquireIfStale(
         record: ApiIdempotencyRecordRecord,
         command: IdempotencyAcquireCommand,
     ): IdempotencyAcquisition {
         val staleBefore = command.now.minus(command.inProgressTimeout)
-        if (record.createdAt!!.toInstant() > staleBefore) {
+        val createdAt = checkNotNull(record.createdAt) { "idempotency created_at is null" }
+        if (createdAt.toInstant() > staleBefore) {
             return IdempotencyAcquisition.InProgress
         }
         dsl

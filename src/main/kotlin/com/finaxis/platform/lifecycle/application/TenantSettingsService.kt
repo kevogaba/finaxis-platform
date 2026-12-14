@@ -28,6 +28,8 @@ import java.util.UUID
  * are permission-gated per setting, and are audited with sensitive values redacted.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class TenantSettingsService(
     private val lifecycleStore: OrganisationLifecycleProvisioningStore,
     private val settingsStore: OrganisationSettingsStore,
@@ -63,9 +65,7 @@ class TenantSettingsService(
             command.actorId,
             command.key,
             definition.sensitive,
-            beforeValue = before?.value,
-            afterValue = canonical,
-            reason = command.reason,
+            SettingChange(before?.value, canonical, command.reason),
         )
         publish(command.organisationId, command.actorId, command.key, "TenantSettingsUpdated")
         return view(command.key, definition, stored = null, rawValue = canonical)
@@ -93,9 +93,7 @@ class TenantSettingsService(
             command.actorId,
             command.key,
             definition.sensitive,
-            beforeValue = before?.value,
-            afterValue = null,
-            reason = command.reason,
+            SettingChange(before?.value, null, command.reason),
         )
         publish(command.organisationId, command.actorId, command.key, "TenantSettingDeactivated")
     }
@@ -352,10 +350,9 @@ class TenantSettingsService(
         actorId: UUID,
         key: String,
         sensitive: Boolean,
-        beforeValue: String?,
-        afterValue: String?,
-        reason: String?,
+        change: SettingChange,
     ) {
+        val (beforeValue, afterValue, reason) = change
         auditService.recordSettingsChange(
             actorId = actorId,
             tenantId = organisationId,
@@ -450,3 +447,10 @@ class TenantSettingsService(
         const val UNKNOWN_VALUE_TYPE = "STRING"
     }
 }
+
+/** A setting's value before and after a change, and the reason given for it. */
+private data class SettingChange(
+    val beforeValue: String?,
+    val afterValue: String?,
+    val reason: String?,
+)

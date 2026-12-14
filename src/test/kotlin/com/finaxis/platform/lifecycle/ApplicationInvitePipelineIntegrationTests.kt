@@ -81,8 +81,10 @@ import kotlin.test.assertTrue
     ],
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class ApplicationInvitePipelineIntegrationTests(
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val branchProvisioningService: BranchProvisioningService,
     private val userProvisioningService: UserProvisioningService,
     private val storageProvider: StorageProvider,

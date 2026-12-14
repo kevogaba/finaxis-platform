@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class TrialBalanceOwnCurrencyIntegrationTests(
-    private val dsl: DSLContext,
+    dsl: DSLContext,
     private val reports: LedgerReportingService,
     private val projection: DailyBalanceProjectionService,
 ) {

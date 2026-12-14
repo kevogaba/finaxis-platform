@@ -68,6 +68,8 @@ class PermissionController(
             content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchPermissions(
         @RequestParam(required = false) q: String?,
         @RequestParam(required = false, name = "risk_level") riskLevel: String?,

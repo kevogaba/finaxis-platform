@@ -43,7 +43,7 @@ class JooqChartReportingQueries(
             ).from(GL_ACCOUNT)
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .fetch()
-            .associate { it.get(GL_ACCOUNT.ID)!! to toAccount(it) }
+            .associate { it.get(GL_ACCOUNT.ID).requireValue() to toAccount(it) }
 
     override fun find(
         organisationId: UUID,

@@ -27,17 +27,13 @@ import tools.jackson.databind.JsonNode
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class OpenApiDocumentIntegrityTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var apiJsonCodec: ApiJsonCodec
-
+class OpenApiDocumentIntegrityTests(
+    @Autowired private val apiJsonCodec: ApiJsonCodec,
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
-    private lateinit var handlerMapping: RequestMappingHandlerMapping
-
+    private val handlerMapping: RequestMappingHandlerMapping,
+    @Autowired private val mockMvc: MockMvc,
+) {
     private lateinit var document: JsonNode
     private lateinit var operations: List<Operation>
 

@@ -1017,8 +1017,10 @@ class JooqBranchAssignmentStore(
             .fetchOne()
             ?.let {
                 MembershipSnapshot(
-                    MembershipLifecycleState.valueOf(it.value1()!!),
-                    MembershipType.valueOf(it.value2()!!),
+                    MembershipLifecycleState.valueOf(
+                        checkNotNull(it.value1()) { "membership_status is null" },
+                    ),
+                    MembershipType.valueOf(checkNotNull(it.value2()) { "membership_type is null" }),
                 )
             }
 

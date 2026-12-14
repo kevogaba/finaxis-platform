@@ -63,6 +63,8 @@ import java.util.UUID
  * [GlAccountCurrencyPolicy] states those rules, asked here alongside the control-class ones.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class ChartOfAccountsService(
     private val accounts: GlAccountStore,
     private val writes: GlAccountWriteStore,

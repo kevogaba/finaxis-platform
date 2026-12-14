@@ -54,6 +54,8 @@ import kotlin.test.assertFailsWith
     ],
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class InvitationRecoveryIntegrationTests(
     organisationProvisioningService: OrganisationProvisioningService,
     branchProvisioningService: BranchProvisioningService,

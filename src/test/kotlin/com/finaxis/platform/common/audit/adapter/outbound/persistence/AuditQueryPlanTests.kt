@@ -256,7 +256,7 @@ class AuditQueryPlanTests(
     }
 
     private fun nodes(plan: JsonNode): Sequence<JsonNode> =
-        sequenceOf(plan) + (plan["Plans"]?.asSequence() ?: emptySequence()).flatMap(::nodes)
+        sequenceOf(plan) + plan["Plans"]?.asSequence().orEmpty().flatMap(::nodes)
 
     private companion object {
         const val SEEDED_ROWS = 20_000

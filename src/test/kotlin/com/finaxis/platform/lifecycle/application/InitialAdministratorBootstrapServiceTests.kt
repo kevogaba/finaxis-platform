@@ -196,7 +196,7 @@ class InitialAdministratorBootstrapServiceTests {
     @Test
     fun `a failed dispatch whose job is requeued runs again and is not republished`() {
         val existingUserId = UUID.randomUUID()
-        val record = failedProvisioningRecord(existingUserId)
+        failedProvisioningRecord(existingUserId)
         val inviteKey = "$orgId:$existingUserId:KEYCLOAK_PROVISIONING"
         whenever(userProvisioningStore.dispatchStatus(inviteKey)).thenReturn("FAILED")
         whenever(requeuer.requeueIfFailed(deterministicJobId(inviteKey)))

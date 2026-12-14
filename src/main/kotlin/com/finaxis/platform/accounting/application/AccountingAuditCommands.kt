@@ -400,7 +400,7 @@ object AccountingAuditCommands {
             branchId = branchId,
             facts =
                 mapOf(REFUSAL_CODE to refusalCode) +
-                    (permissionCode?.let { mapOf(PERMISSION_CODE to it) } ?: emptyMap()),
+                    permissionCode?.let { mapOf(PERMISSION_CODE to it) }.orEmpty(),
         )
 
     /**

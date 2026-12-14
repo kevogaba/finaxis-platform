@@ -97,6 +97,8 @@ class AuditEventController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchAuditEvents(
         @RequestParam(required = false, name = "entity_type") entityType: String?,
         @RequestParam(required = false, name = "entity_id") entityId: UUID?,
@@ -249,6 +251,8 @@ class AuditEventController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun exportAuditEvents(
         @RequestParam(required = false, name = "entity_type") entityType: String?,
         @RequestParam(required = false, name = "entity_id") entityId: UUID?,

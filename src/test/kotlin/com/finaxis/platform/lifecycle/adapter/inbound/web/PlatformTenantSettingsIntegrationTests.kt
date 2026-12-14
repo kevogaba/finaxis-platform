@@ -40,7 +40,7 @@ class PlatformTenantSettingsIntegrationTests
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
     ) {
         private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 

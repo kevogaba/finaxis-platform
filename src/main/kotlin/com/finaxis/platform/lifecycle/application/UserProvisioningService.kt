@@ -35,6 +35,8 @@ import java.util.UUID
  * approval emits durable outbox events for downstream workers and all status changes use the FSM.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class UserProvisioningService(
     private val lifecycleService: FoundationLifecycleService,
     private val store: UserProvisioningStore,
@@ -118,11 +120,13 @@ class UserProvisioningService(
                 organisationId = command.organisationId,
                 action = "user.invite",
                 actorId = command.invitedBy,
-                resourceType = USER,
-                resourceId = userId,
-                requestId = command.requestId,
-                metadata = mapOf(MEMBERSHIP_ID to membershipId.toString()),
-                subjectUserId = userId,
+                resource = AuditResource(USER, userId),
+                details =
+                    UserAuditDetails(
+                        requestId = command.requestId,
+                        metadata = mapOf(MEMBERSHIP_ID to membershipId.toString()),
+                        subjectUserId = userId,
+                    ),
             )
         }
         return UserInvitationResult(userId, membershipId, snapshot.userStatus, snapshot.status)
@@ -257,17 +261,20 @@ class UserProvisioningService(
             organisationId = command.organisationId,
             action = "user.approve",
             actorId = command.approvedBy,
-            resourceType = USER,
-            resourceId = snapshot.userId,
-            reason = command.reason?.value,
-            requestId = command.requestId,
-            metadata =
-                mapOf(
-                    MEMBERSHIP_ID to snapshot.id.toString(),
-                    "membershipActivated" to membershipActivated.toString(),
-                ) + checkerScopeMetadata(command.scope) + selfApprovalMetadata(selfApproved),
-            subjectUserId = snapshot.userId,
-            severity = if (selfApproved) AuditSeverity.HIGH else null,
+            resource = AuditResource(USER, snapshot.userId),
+            details =
+                UserAuditDetails(
+                    reason = command.reason?.value,
+                    requestId = command.requestId,
+                    metadata =
+                        mapOf(
+                            MEMBERSHIP_ID to snapshot.id.toString(),
+                            "membershipActivated" to membershipActivated.toString(),
+                        ) + checkerScopeMetadata(command.scope) +
+                            selfApprovalMetadata(selfApproved),
+                    subjectUserId = snapshot.userId,
+                    severity = if (selfApproved) AuditSeverity.HIGH else null,
+                ),
         )
         val approved = store.requireMembership(command.organisationId, command.membershipId)
         return UserApprovalResult(
@@ -408,17 +415,19 @@ class UserProvisioningService(
             organisationId = command.organisationId,
             action = "membership.assignments_revoked",
             actorId = command.actorId,
-            resourceType = MEMBERSHIP,
-            resourceId = command.membershipId,
-            reason = command.reason.value,
-            requestId = command.requestId,
-            metadata =
-                mapOf(
-                    USER_ID to snapshot.userId.toString(),
-                    "branchAssignmentsRevoked" to branchRevocations.toString(),
-                    "roleAssignmentsRevoked" to roleRevocations.toString(),
+            resource = AuditResource(MEMBERSHIP, command.membershipId),
+            details =
+                UserAuditDetails(
+                    reason = command.reason.value,
+                    requestId = command.requestId,
+                    metadata =
+                        mapOf(
+                            USER_ID to snapshot.userId.toString(),
+                            "branchAssignmentsRevoked" to branchRevocations.toString(),
+                            "roleAssignmentsRevoked" to roleRevocations.toString(),
+                        ),
+                    subjectUserId = snapshot.userId,
                 ),
-            subjectUserId = snapshot.userId,
         )
     }
 
@@ -680,14 +689,15 @@ class UserProvisioningService(
         organisationId: UUID,
         action: String,
         actorId: UUID,
-        resourceType: String,
-        resourceId: UUID,
-        reason: String? = null,
-        requestId: String? = null,
-        metadata: Map<String, String> = emptyMap(),
-        subjectUserId: UUID? = null,
-        severity: AuditSeverity? = null,
+        resource: AuditResource,
+        details: UserAuditDetails = UserAuditDetails(),
     ) {
+        val (resourceType, resourceId) = resource
+        val reason = details.reason
+        val requestId = details.requestId
+        val metadata = details.metadata
+        val subjectUserId = details.subjectUserId
+        val severity = details.severity
         auditService.record(
             AuditCommand(
                 actorType = USER,
@@ -840,3 +850,18 @@ private fun UserProvisioningStore.requireMembership(
     membershipId: UUID,
 ): MembershipProvisioningSnapshot =
     membershipSnapshot(organisationId, membershipId) ?: throw ResourceNotFoundException()
+
+/** The audited resource: its type and identifier. */
+private data class AuditResource(
+    val type: String,
+    val id: UUID,
+)
+
+/** The optional parts of a user-provisioning audit row. */
+private data class UserAuditDetails(
+    val reason: String? = null,
+    val requestId: String? = null,
+    val metadata: Map<String, String> = emptyMap(),
+    val subjectUserId: UUID? = null,
+    val severity: AuditSeverity? = null,
+)

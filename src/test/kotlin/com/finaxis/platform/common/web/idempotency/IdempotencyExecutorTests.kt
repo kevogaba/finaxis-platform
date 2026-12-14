@@ -331,7 +331,7 @@ class IdempotencyExecutorTests(
                     executions.incrementAndGet()
                     successResponse()
                 }
-            }!!
+            }
         }
 
         val first = attempt()

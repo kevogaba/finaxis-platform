@@ -64,6 +64,8 @@ import kotlin.test.assertEquals
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class PlatformCheckedOnboardingIntegrationTests
     @Autowired
     constructor(

@@ -20,9 +20,9 @@ import java.util.UUID
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-class UnmatchedPathIntegrationTests {
-    @Autowired private lateinit var mockMvc: MockMvc
-
+class UnmatchedPathIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `an anonymous request to an unknown API path is 401, not 404`() {
         mockMvc

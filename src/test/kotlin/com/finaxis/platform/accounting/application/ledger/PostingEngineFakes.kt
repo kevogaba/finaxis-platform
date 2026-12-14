@@ -244,6 +244,8 @@ internal class FakeGlAccountStore(
 internal class FakeJournalStore :
     JournalStore,
     JournalReadStore {
+    // Constructor injection of collaborators; splitting the class is a separate design change.
+    @Suppress("LongParameterList")
     class StoredRequest(
         val id: UUID,
         val sourceModule: String,

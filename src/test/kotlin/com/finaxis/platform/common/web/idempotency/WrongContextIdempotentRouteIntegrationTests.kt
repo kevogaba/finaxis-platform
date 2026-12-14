@@ -30,10 +30,9 @@ import java.util.UUID
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-class WrongContextIdempotentRouteIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class WrongContextIdempotentRouteIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     private fun localJwt() = jwt().jwt { token -> token.subject(LOCAL_USER_SUBJECT) }
 
     private fun tenantContextToken(): String {

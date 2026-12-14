@@ -65,8 +65,7 @@ class FoundationOpenApiContractTests
                     documentedRoutes += route
                     assertOperationContract(path, method, operation)
                     assertOperationSpecificContract(
-                        path,
-                        method,
+                        route,
                         pathItem,
                         operation,
                         components,
@@ -99,13 +98,13 @@ class FoundationOpenApiContractTests
         }
 
         private fun assertOperationSpecificContract(
-            path: String,
-            method: HttpMethod,
+            route: OperationRoute,
             pathItem: JsonNode,
             operation: JsonNode,
             components: JsonNode,
             handler: HandlerMethod,
         ) {
+            val (path, method) = route
             if (method in MUTATION_METHODS) {
                 assertThat(handler.hasMethodAnnotation(IdempotentMutation::class.java))
                     .withFailMessage("%s %s IdempotentMutation annotation", method, path)

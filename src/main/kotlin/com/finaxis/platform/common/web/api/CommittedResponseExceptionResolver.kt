@@ -61,21 +61,14 @@ class CommittedResponseExceptionResolver :
         val message =
             "Failure after the response started, aborting the transfer for {} ({}): " +
                 "exceptionClass={} rootCauseClass={}"
-        val arguments =
-            arrayOf<Any>(
-                request.requestURI,
-                request.dispatcherType,
-                ex.javaClass.name,
-                ex.rootCauseClassNameOrUnavailable(),
-            )
-        if (ex.isClientAbort()) {
-            logger.debug(
-                message,
-                *arguments,
-            )
-        } else {
-            logger.warn(message, *arguments)
-        }
+        val event = if (ex.isClientAbort()) logger.atDebug() else logger.atWarn()
+        event
+            .setMessage(message)
+            .addArgument(request.requestURI)
+            .addArgument(request.dispatcherType)
+            .addArgument(ex.javaClass.name)
+            .addArgument(ex.rootCauseClassNameOrUnavailable())
+            .log()
         throw ResponseAbortedException(ex.javaClass.name)
     }
 

@@ -94,6 +94,8 @@ import javax.sql.DataSource
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class CrossTenantSerializationDiagnostic(
     private val engine: PostingEngine,
     private val postings: PostingTransactionBoundary,
@@ -256,7 +258,7 @@ class CrossTenantSerializationDiagnostic(
         val bReady = CountDownLatch(1)
         val aCommit = CountDownLatch(1)
         val bCommit = CountDownLatch(1)
-        val pids = arrayOfNulls<Int>(2)
+        val pids = MutableList<Int?>(2) { null }
         val results = arrayOfNulls<String>(2)
         Executors.newFixedThreadPool(2).use { pool ->
             val fa =
@@ -308,7 +310,7 @@ class CrossTenantSerializationDiagnostic(
         listener.reset()
         val ready = names.map { CountDownLatch(1) }
         val commit = names.map { CountDownLatch(1) }
-        val pids = arrayOfNulls<Int>(names.size)
+        val pids = MutableList<Int?>(names.size) { null }
         val results = arrayOfNulls<String>(names.size)
         Executors.newFixedThreadPool(names.size).use { pool ->
             val futures =
@@ -363,7 +365,7 @@ class CrossTenantSerializationDiagnostic(
         tenant: PostingTenantFixture.Tenant,
         legs: List<PostingLeg>,
         listener: LockDiffListener,
-        pids: Array<Int?>,
+        pids: MutableList<Int?>,
         index: Int,
         ready: CountDownLatch,
         commit: CountDownLatch,
@@ -400,7 +402,7 @@ class CrossTenantSerializationDiagnostic(
     @Suppress("CyclomaticComplexMethod") // instrument code
     private fun report(
         listener: LockDiffListener,
-        pids: Array<Int?>,
+        pids: MutableList<Int?>,
     ) {
         listener.steps.forEach { step ->
             log("-- [${step.tx}] ${step.sql.take(SQL_PREVIEW)}")
@@ -762,7 +764,8 @@ class CrossTenantSerializationDiagnostic(
         private val backend = ThreadLocal<Int?>()
         private val before = ThreadLocal<Set<Siread>>()
         val steps = java.util.concurrent.CopyOnWriteArrayList<Step>()
-        val captured = java.util.Collections.synchronizedSet(linkedSetOf<String>())
+        val captured: MutableSet<String> =
+            java.util.Collections.synchronizedSet(linkedSetOf<String>())
 
         fun reset() {
             steps.clear()

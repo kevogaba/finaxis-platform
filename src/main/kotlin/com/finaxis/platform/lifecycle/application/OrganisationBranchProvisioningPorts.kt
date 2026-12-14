@@ -221,10 +221,13 @@ interface OrganisationSettingsStore {
         key: String,
     ): StoredSetting?
 
+    // Port signature shared by adapters and fakes; a parameter object is a separate change.
+
     /**
      * Closes the open row for [key], inserts a typed replacement, and returns the row closed while
      * holding the per-key lock; null means no row was currently effective.
      */
+    @Suppress("LongParameterList")
     fun upsertSetting(
         organisationId: UUID,
         key: String,

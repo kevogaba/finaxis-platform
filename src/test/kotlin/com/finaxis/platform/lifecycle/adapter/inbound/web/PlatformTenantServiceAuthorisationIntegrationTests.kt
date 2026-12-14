@@ -82,8 +82,12 @@ class PlatformTenantServiceAuthorisationIntegrationTests
                 // time, never 404 or the platform-organisation 409, and no write.
                 listOf(target, uuidV7(), PlatformOrganisation.ID).forEach { tenantId ->
                     val path = route.path(tenantId)
-                    send(route.method, path, route.body, actor, route.permission, key)
-                        .andExpect { forbiddenNaming("tenant.view") }
+                    send(
+                        Call(route.method, path, route.body),
+                        actor,
+                        route.permission,
+                        key,
+                    ).andExpect { forbiddenNaming("tenant.view") }
                 }
 
                 assertEquals(before, footprint(actor, target), route.permission)
@@ -102,8 +106,12 @@ class PlatformTenantServiceAuthorisationIntegrationTests
             val key = uuidV7()
 
             val path = ApiPaths.PLATFORM_TENANTS
-            send(HttpMethod.POST, path, tenantBody(), actor, "tenant.create", key)
-                .andExpect { forbiddenNaming("tenant.view") }
+            send(
+                Call(HttpMethod.POST, path, tenantBody()),
+                actor,
+                "tenant.create",
+                key,
+            ).andExpect { forbiddenNaming("tenant.view") }
 
             assertEquals(0, tenantsWithCode(TENANT_CODE))
             assertEquals(0, idempotencyRows(key))
@@ -335,11 +343,14 @@ class PlatformTenantServiceAuthorisationIntegrationTests
             permission: String,
         ): Decision {
             val response =
-                send(HttpMethod.POST, "$BASE/$tenant/$action", body, actor, permission)
-                    .andExpect {
-                        status { isOk() }
-                        jsonPath("$.bootstrap_status") { exists() }
-                    }.andReturn()
+                send(
+                    Call(HttpMethod.POST, "$BASE/$tenant/$action", body),
+                    actor,
+                    permission,
+                ).andExpect {
+                    status { isOk() }
+                    jsonPath("$.bootstrap_status") { exists() }
+                }.andReturn()
                     .response
                     .contentAsString
             return Decision(
@@ -382,18 +393,23 @@ class PlatformTenantServiceAuthorisationIntegrationTests
         private fun newTenant(label: String): UUID =
             fixture.createActiveOrganisation(label, seedUser("$label-owner"))
 
+        /** The request a route is exercised with. */
+        private data class Call(
+            val method: HttpMethod,
+            val path: String,
+            val body: String,
+        )
+
         private fun send(
-            method: HttpMethod,
-            path: String,
-            body: String,
+            call: Call,
             actor: UUID,
             permission: String,
             key: UUID = uuidV7(),
         ): ResultActionsDsl =
-            mockMvc.request(method, path) {
+            mockMvc.request(call.method, call.path) {
                 header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, key.toString())
                 contentType = MediaType.APPLICATION_JSON
-                content = body
+                content = call.body
                 with(authentication(platformToken(actor, permission)))
             }
 

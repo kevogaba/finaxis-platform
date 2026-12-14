@@ -154,6 +154,7 @@ class FiscalPeriodCloseRequestSchemaIntegrationTests(
             .fetchSingle()
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun insert(
         tenant: Tenant,
         status: String = "PENDING",

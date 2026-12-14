@@ -35,7 +35,8 @@ import java.util.UUID
 
 /** Coordinates organisation-scoped role, permission, and user-role assignment administration. */
 @Service
-@Suppress("TooManyFunctions") // One cohesive role-administration service.
+// One cohesive role-administration service; constructor injection of collaborators.
+@Suppress("TooManyFunctions", "LongParameterList")
 class RoleManagementService(
     private val persistence: IamAdministrationPersistence,
     private val auditService: AuditService,
@@ -67,7 +68,11 @@ class RoleManagementService(
                 command.description,
                 command.actorId,
             )
-        audit(command.organisationId, roleId, "role.create", command.actorId, command.requestId)
+        audit(
+            RoleActor(command.organisationId, command.actorId, command.requestId),
+            roleId,
+            "role.create",
+        )
         return RoleResult(roleId, RoleStatus.ACTIVE)
     }
 
@@ -91,11 +96,9 @@ class RoleManagementService(
             command.actorId,
         )
         audit(
-            command.organisationId,
+            RoleActor(command.organisationId, command.actorId, command.requestId),
             command.roleId,
             "role.update",
-            command.actorId,
-            command.requestId,
         )
         return RoleResult(command.roleId, role.status)
     }
@@ -104,10 +107,7 @@ class RoleManagementService(
     @Transactional
     fun activateRole(command: ActivateRole): RoleResult =
         transition(
-            command.organisationId,
-            command.roleId,
-            command.actorId,
-            command.requestId,
+            RoleTarget(command.organisationId, command.roleId, command.actorId, command.requestId),
             "role.activate",
         ) { RoleTransition.ACTIVATE }
 
@@ -115,10 +115,7 @@ class RoleManagementService(
     @Transactional
     fun deactivateRole(command: DeactivateRole): RoleResult =
         transition(
-            command.organisationId,
-            command.roleId,
-            command.actorId,
-            command.requestId,
+            RoleTarget(command.organisationId, command.roleId, command.actorId, command.requestId),
             "role.deactivate",
         ) { RoleTransition.DEACTIVATE }
 
@@ -133,10 +130,7 @@ class RoleManagementService(
     @Transactional
     fun archiveRole(command: ArchiveRole): RoleResult =
         transition(
-            command.organisationId,
-            command.roleId,
-            command.actorId,
-            command.requestId,
+            RoleTarget(command.organisationId, command.roleId, command.actorId, command.requestId),
             "role.archive",
         ) { status ->
             if (status == RoleStatus.DISABLED) {
@@ -178,15 +172,16 @@ class RoleManagementService(
         // The holders read above: the role lock keeps the set unchanged until commit.
         holders.forEach(permissionCacheInvalidator::evictMembership)
         audit(
-            command.organisationId,
+            RoleActor(command.organisationId, command.actorId, command.requestId),
             command.roleId,
             "role.assign_permission",
-            command.actorId,
-            command.requestId,
-            mapOf(
-                "permissionCode" to command.permissionCode,
-                "riskLevel" to
-                    (persistence.permissionRiskLevel(command.permissionCode) ?: "UNKNOWN"),
+            AuditExtras(
+                metadata =
+                    mapOf(
+                        "permissionCode" to command.permissionCode,
+                        "riskLevel" to
+                            (persistence.permissionRiskLevel(command.permissionCode) ?: "UNKNOWN"),
+                    ),
             ),
         )
     }
@@ -222,12 +217,10 @@ class RoleManagementService(
         )
         invalidateRoleMemberships(command.organisationId, command.roleId)
         audit(
-            command.organisationId,
+            RoleActor(command.organisationId, command.actorId, command.requestId),
             command.roleId,
             "role.remove_permission",
-            command.actorId,
-            command.requestId,
-            mapOf("permissionCode" to permissionCode),
+            AuditExtras(metadata = mapOf("permissionCode" to permissionCode)),
         )
     }
 
@@ -282,26 +275,32 @@ class RoleManagementService(
                 command.actorId,
             )
         permissionCacheInvalidator.evictMembership(membership.id)
-        audit(
-            command.organisationId,
-            assignmentId,
-            "user.assign_role",
-            command.actorId,
-            command.requestId,
-            assignmentMetadata(
-                command.organisationId,
-                command.roleId,
-                command.scopeType,
-                command.branchId,
-            ),
-            "USER_ROLE_ASSIGNMENT",
-            branchId = assignmentBranchId(command.scopeType, command.branchId),
-            // The assignee is the subject, not the administrator who assigned the role (#186).
-            subjectUserId = command.userId,
-        )
+        auditAssignment(command, assignmentId)
         publishAssignment(command, ASSIGN, INACTIVE, ACTIVE, ROLE_ASSIGNED_TARGET)
         return RoleAssignmentResult(assignmentId, ACTIVE)
     }
+
+    private fun auditAssignment(
+        command: AssignRoleToUser,
+        assignmentId: UUID,
+    ) = audit(
+        RoleActor(command.organisationId, command.actorId, command.requestId),
+        assignmentId,
+        "user.assign_role",
+        AuditExtras(
+            metadata =
+                assignmentMetadata(
+                    command.organisationId,
+                    command.roleId,
+                    command.scopeType,
+                    command.branchId,
+                ),
+            resourceType = "USER_ROLE_ASSIGNMENT",
+            branchId = assignmentBranchId(command.scopeType, command.branchId),
+            // The assignee is the subject, not the administrator who assigned the role (#186).
+            subjectUserId = command.userId,
+        ),
+    )
 
     /** Revokes an active role assignment, preserving an idempotent no-op for absent assignments. */
     @Transactional
@@ -336,20 +335,21 @@ class RoleManagementService(
             permissionCacheInvalidator.evictMembership(it.id)
         }
         audit(
-            command.organisationId,
+            RoleActor(command.organisationId, command.actorId, command.requestId),
             assignmentId,
             "user.revoke_role",
-            command.actorId,
-            command.requestId,
-            assignmentMetadata(
-                command.organisationId,
-                command.roleId,
-                command.scopeType,
-                command.branchId,
+            AuditExtras(
+                metadata =
+                    assignmentMetadata(
+                        command.organisationId,
+                        command.roleId,
+                        command.scopeType,
+                        command.branchId,
+                    ),
+                resourceType = "USER_ROLE_ASSIGNMENT",
+                branchId = assignmentBranchId(command.scopeType, command.branchId),
+                subjectUserId = command.userId,
             ),
-            "USER_ROLE_ASSIGNMENT",
-            branchId = assignmentBranchId(command.scopeType, command.branchId),
-            subjectUserId = command.userId,
         )
         publishRevocation(command)
     }
@@ -405,13 +405,14 @@ class RoleManagementService(
      * before anything is written or audited.
      */
     private fun transition(
-        organisationId: UUID,
-        roleId: UUID,
-        actorId: UUID,
-        requestId: String?,
+        target: RoleTarget,
         permissionCode: String,
         pick: (RoleStatus) -> RoleTransition,
     ): RoleResult {
+        val organisationId = target.organisationId
+        val roleId = target.roleId
+        val actorId = target.actorId
+        val requestId = target.requestId
         requireTenantPermission(actorId, organisationId, permissionCode)
         // Locked, so of two concurrent calls the second reads the state the first left and is a
         // clean 409, not a stale `row_version` write that surfaces as a 500, and so an archive
@@ -606,16 +607,16 @@ class RoleManagementService(
     }
 
     private fun audit(
-        organisationId: UUID,
+        actor: RoleActor,
         resourceId: UUID,
         action: String,
-        actorId: UUID,
-        requestId: String?,
-        metadata: Map<String, String> = emptyMap(),
-        resourceType: String = "ROLE",
-        branchId: UUID? = null,
-        subjectUserId: UUID? = null,
+        extras: AuditExtras = AuditExtras(),
     ) {
+        val (organisationId, actorId, requestId) = actor
+        val metadata = extras.metadata
+        val resourceType = extras.resourceType
+        val branchId = extras.branchId
+        val subjectUserId = extras.subjectUserId
         auditService.record(
             AuditCommand(
                 actorType = "USER",
@@ -661,7 +662,7 @@ class RoleManagementService(
         roleId: UUID,
         scopeType: RoleScopeType,
         branchId: UUID?,
-    ): String = "$userId:$roleId:$scopeType" + (branchId?.let { ":$it" } ?: "")
+    ): String = "$userId:$roleId:$scopeType" + branchId?.let { ":$it" }.orEmpty()
 
     private fun publishAssignment(
         command: AssignRoleToUser,
@@ -767,3 +768,26 @@ private fun mayRevoke(
 private fun <T : Any> T?.orResourceNotFound(
     safeDetail: String = "The requested resource was not found.",
 ): T = this ?: throw ResourceNotFoundException(safeDetail = safeDetail)
+
+/** The role a service act targets and who acts, for the shared transition path. */
+private data class RoleTarget(
+    val organisationId: UUID,
+    val roleId: UUID,
+    val actorId: UUID,
+    val requestId: String?,
+)
+
+/** Who acts, in which organisation, and under which request, for an audit row. */
+private data class RoleActor(
+    val organisationId: UUID,
+    val actorId: UUID,
+    val requestId: String?,
+)
+
+/** The optional parts of a role audit row. */
+private data class AuditExtras(
+    val metadata: Map<String, String> = emptyMap(),
+    val resourceType: String = "ROLE",
+    val branchId: UUID? = null,
+    val subjectUserId: UUID? = null,
+)

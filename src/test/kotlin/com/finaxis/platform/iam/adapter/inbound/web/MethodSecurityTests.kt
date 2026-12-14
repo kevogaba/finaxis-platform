@@ -33,22 +33,13 @@ import kotlin.test.Test
     MethodSecurityAuthorizer::class,
     MethodSecurityTests.ProtectedController::class,
 )
-class MethodSecurityTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @MockitoBean
-    private lateinit var contextResolver: ActiveOrganisationContextResolver
-
-    @MockitoBean
-    private lateinit var principalLoader: AppPrincipalLoader
-
-    @MockitoBean
-    private lateinit var apiProblemWriter: ApiProblemWriter
-
-    @MockitoBean
-    private lateinit var clientIpResolver: ClientIpResolver
-
+@MockitoBean(types = [ActiveOrganisationContextResolver::class])
+@MockitoBean(types = [AppPrincipalLoader::class])
+@MockitoBean(types = [ApiProblemWriter::class])
+@MockitoBean(types = [ClientIpResolver::class])
+class MethodSecurityTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `controller protected by PreAuthorize rejects missing permission`() {
         mockMvc

@@ -58,13 +58,14 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @AutoConfigureMockMvc
 // LargeClass, TooManyFunctions: one real-Postgres fixture holds every scenario of step 6c.
-@Suppress("LargeClass", "TooManyFunctions")
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LargeClass", "TooManyFunctions", "LongParameterList")
 class AssignmentLookupsByKeyIntegrationTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
         private val branchProvisioningService: BranchProvisioningService,
         private val roleManagementService: RoleManagementService,
         private val permissionGuard: PermissionGuard,

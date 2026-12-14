@@ -191,6 +191,7 @@ internal class ManualJournalFixture(
             .id!!
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     fun content(
         tenant: Tenant,
         debit: String,

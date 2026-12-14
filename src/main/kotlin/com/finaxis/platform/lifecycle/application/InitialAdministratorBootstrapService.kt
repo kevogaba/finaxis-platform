@@ -17,7 +17,8 @@ import java.util.UUID
  * Service coordinating the asynchronous bootstrapping of the organisation's initial administrator.
  */
 @Service
-@Suppress("TooGenericExceptionCaught")
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("TooGenericExceptionCaught", "LongParameterList")
 class InitialAdministratorBootstrapService(
     private val adminBootstrapStore: InitialAdministratorBootstrapStore,
     private val bootstrapStore: OrganisationBootstrapStore,

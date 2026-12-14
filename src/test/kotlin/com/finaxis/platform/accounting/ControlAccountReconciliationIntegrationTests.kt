@@ -48,6 +48,8 @@ import kotlin.test.assertNotNull
 )
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class ControlAccountReconciliationIntegrationTests(
     private val reconciliation: ControlAccountReconciliationService,
     private val savings: FakeSavingsLedger,

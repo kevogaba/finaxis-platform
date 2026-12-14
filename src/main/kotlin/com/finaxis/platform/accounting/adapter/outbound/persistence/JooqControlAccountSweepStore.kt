@@ -77,21 +77,22 @@ class JooqControlAccountSweepStore(
         limit: Int,
         offset: Int,
     ): List<ForeignSweepCandidate> =
-        foreignPairs()?.let { pairs ->
-            dsl
-                .select(GL_ACCOUNT.ORGANISATION_ID, GL_ACCOUNT.ID)
-                .from(GL_ACCOUNT)
-                .where(isForeign(pairs))
-                .orderBy(GL_ACCOUNT.ID)
-                .limit(limit)
-                .offset(offset)
-                .fetch { record ->
-                    ForeignSweepCandidate(
-                        organisationId = requireNotNull(record[GL_ACCOUNT.ORGANISATION_ID]),
-                        accountId = requireNotNull(record[GL_ACCOUNT.ID]),
-                    )
-                }
-        } ?: emptyList()
+        foreignPairs()
+            ?.let { pairs ->
+                dsl
+                    .select(GL_ACCOUNT.ORGANISATION_ID, GL_ACCOUNT.ID)
+                    .from(GL_ACCOUNT)
+                    .where(isForeign(pairs))
+                    .orderBy(GL_ACCOUNT.ID)
+                    .limit(limit)
+                    .offset(offset)
+                    .fetch { record ->
+                        ForeignSweepCandidate(
+                            organisationId = requireNotNull(record[GL_ACCOUNT.ORGANISATION_ID]),
+                            accountId = requireNotNull(record[GL_ACCOUNT.ID]),
+                        )
+                    }
+            }.orEmpty()
 
     /**
      * The (organisation, currency) pairs of live accounts whose currency is not the tenant's
@@ -103,8 +104,10 @@ class JooqControlAccountSweepStore(
             .selectDistinct(GL_ACCOUNT.ORGANISATION_ID, GL_ACCOUNT.CURRENCY_CODE)
             .from(GL_ACCOUNT)
             .where(GL_ACCOUNT.STATUS.`in`(LIVE_STATUSES))
-            .fetch { it[GL_ACCOUNT.ORGANISATION_ID]!! to it[GL_ACCOUNT.CURRENCY_CODE]!!.trim() }
-            .filter { (organisationId, currency) ->
+            .fetch {
+                it[GL_ACCOUNT.ORGANISATION_ID].requireValue() to
+                    it[GL_ACCOUNT.CURRENCY_CODE].requireValue().trim()
+            }.filter { (organisationId, currency) ->
                 val own =
                     functional.getOrPut(
                         organisationId,

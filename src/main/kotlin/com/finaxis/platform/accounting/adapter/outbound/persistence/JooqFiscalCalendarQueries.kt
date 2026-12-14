@@ -9,13 +9,13 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.FiscalYearStatus
 import com.finaxis.platform.jooq.tables.records.AccountingFiscalPeriodRecord
+import com.finaxis.platform.jooq.tables.records.AccountingFiscalYearRecord
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
-import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -61,23 +61,16 @@ class JooqFiscalCalendarQueries(
                 .where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(organisationId))
                 .and(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID.`in`(years.map { it.id }))
                 .fetch()
-                .groupBy({ it.value1()!! }) {
+                .groupBy({ it.value1().requireValue() }) {
                     FiscalPeriodSnapshot(
-                        key = FiscalPeriodKey(organisationId, it.value2()!!),
-                        startDate = it.value3()!!,
-                        endDate = it.value4()!!,
-                        status = FiscalPeriodStatus.valueOf(it.value5()!!),
+                        key = FiscalPeriodKey(organisationId, it.value2().requireValue()),
+                        startDate = it.value3().requireValue(),
+                        endDate = it.value4().requireValue(),
+                        status = FiscalPeriodStatus.valueOf(it.value5().requireValue()),
                     )
                 }
         return years.map { year ->
-            summary(
-                year.id!!,
-                year.yearCode!!,
-                year.yearName!!,
-                year.startDate!!,
-                year.endDate!!,
-                byYear[year.id].orEmpty(),
-            )
+            summary(year, byYear[year.id].orEmpty())
         }
     }
 
@@ -112,14 +105,7 @@ class JooqFiscalCalendarQueries(
                     it.status,
                 )
             }
-        return summary(
-            year.id!!,
-            year.yearCode!!,
-            year.yearName!!,
-            year.startDate!!,
-            year.endDate!!,
-            periods,
-        )
+        return summary(year, periods)
     }
 
     @Transactional(readOnly = true)
@@ -153,13 +139,13 @@ class JooqFiscalCalendarQueries(
 
     private fun toView(row: AccountingFiscalPeriodRecord) =
         FiscalPeriodView(
-            id = row.id!!,
-            fiscalYearId = row.fiscalYearId!!,
-            number = row.periodNumber!!,
-            name = row.periodName!!,
-            startDate = row.startDate!!,
-            endDate = row.endDate!!,
-            status = FiscalPeriodStatus.valueOf(row.status!!),
+            id = row.id.requireValue(),
+            fiscalYearId = row.fiscalYearId.requireValue(),
+            number = row.periodNumber.requireValue(),
+            name = row.periodName.requireValue(),
+            startDate = row.startDate.requireValue(),
+            endDate = row.endDate.requireValue(),
+            status = FiscalPeriodStatus.valueOf(row.status.requireValue()),
         )
 
     @Transactional(readOnly = true)
@@ -192,13 +178,20 @@ class JooqFiscalCalendarQueries(
     }
 
     private fun summary(
-        id: UUID,
-        code: String,
-        name: String,
-        start: LocalDate,
-        end: LocalDate,
+        year: AccountingFiscalYearRecord,
         periods: List<FiscalPeriodSnapshot>,
-    ) = FiscalYearSummary(id, code, name, start, end, FiscalYearStatus.derive(start, end, periods))
+    ): FiscalYearSummary {
+        val start = year.startDate.requireValue()
+        val end = year.endDate.requireValue()
+        return FiscalYearSummary(
+            year.id.requireValue(),
+            year.yearCode.requireValue(),
+            year.yearName.requireValue(),
+            start,
+            end,
+            FiscalYearStatus.derive(start, end, periods),
+        )
+    }
 
     private companion object {
         const val MAX_PERIODS_OF_A_YEAR = FiscalCalendarPlanner.MAX_PERIODS_PER_YEAR

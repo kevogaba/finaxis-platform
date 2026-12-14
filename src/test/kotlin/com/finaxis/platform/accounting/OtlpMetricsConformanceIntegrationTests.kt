@@ -484,7 +484,7 @@ internal enum class ExportAwait {
  */
 internal class OtlpExportScenario(
     private val postingTransactions: PostingTransactions,
-    private val engine: PostingEngine,
+    engine: PostingEngine,
     private val dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
     private val tracer: Tracer,

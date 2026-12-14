@@ -39,11 +39,10 @@ import org.springframework.web.bind.annotation.RequestMapping as SpringRequestMa
 )
 @SpringBootTest
 @AutoConfigureMockMvc
-class IdempotencyExactResponseIntegrationTests {
-    @Autowired private lateinit var mockMvc: MockMvc
-
-    @Autowired private lateinit var dsl: DSLContext
-
+class IdempotencyExactResponseIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+    @Autowired private val dsl: DSLContext,
+) {
     @BeforeEach
     fun reset() {
         dsl.deleteFrom(API_IDEMPOTENCY_RECORD).execute()

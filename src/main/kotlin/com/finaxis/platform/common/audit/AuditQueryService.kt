@@ -68,6 +68,8 @@ class AuditQueryService(
 
     /** Lists audit events recorded against one entity within a tenant. */
     @GatedRead
+    // Public gated read with defaulted paging; a parameter object is a separate change.
+    @Suppress("LongParameterList")
     fun listByEntity(
         organisationId: UUID,
         actorId: UUID,
@@ -110,6 +112,8 @@ class AuditQueryService(
 
     /** Lists audit events by action and/or occurrence date range within a tenant. */
     @GatedRead
+    // Public gated read with defaulted paging; a parameter object is a separate change.
+    @Suppress("LongParameterList")
     fun listByActionAndDateRange(
         organisationId: UUID,
         actorId: UUID,
@@ -195,10 +199,12 @@ class AuditQueryService(
             writeExportAudit(
                 auditService,
                 request,
-                AuditOutcome.FAILURE,
-                rowCount = 0,
-                errorClass = null,
-                independently = true,
+                ExportAuditOutcome(
+                    AuditOutcome.FAILURE,
+                    rowCount = 0,
+                    errorClass = null,
+                    independently = true,
+                ),
             )
             throw InvalidRequestException(
                 AUDIT_EXPORT_TOO_LARGE_CODE,

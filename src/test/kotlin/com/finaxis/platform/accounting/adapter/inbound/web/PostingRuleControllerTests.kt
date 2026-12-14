@@ -452,7 +452,7 @@ class PostingRuleControllerTests
             assertNull(legged.effectiveFrom)
             assertEquals(1, legged.legs?.size)
             assertTrue(legged.legs!![0].isResidual)
-            assertEquals(BigDecimal(100), legged.legs!![0].amountPercentage)
+            assertEquals(BigDecimal(100), legged.legs[0].amountPercentage)
         }
 
         @Test
@@ -650,6 +650,25 @@ class PostingRuleControllerTests
             verify(rules, never()).retire(any())
         }
 
+        /** One debit in KES written in scientific notation and one credit converted from USD. */
+        private fun previewLegs() =
+            listOf(
+                PostingLeg(
+                    uuidV7(),
+                    PostingSide.DEBIT,
+                    MonetaryAmount(BigDecimal("1.0E+3"), "KES"),
+                    "Cash",
+                    "ACC-1",
+                ),
+                PostingLeg(
+                    uuidV7(),
+                    PostingSide.CREDIT,
+                    MonetaryAmount(BigDecimal("100.00"), "USD"),
+                    functionalPerUnitRate = BigDecimal("129.5000000000"),
+                    functionalAmount = BigDecimal("12950.00"),
+                ),
+            )
+
         @Test
         fun `preview defaults to REPORT_PROBLEM, reports its problem and prints plain decimals`() {
             val rule = rule("R1", "EVENT_A")
@@ -660,23 +679,7 @@ class PostingRuleControllerTests
                     rule = rule,
                     functionalCurrency = "KES",
                     selectorMatchesFactsCurrency = true,
-                    legs =
-                        listOf(
-                            PostingLeg(
-                                uuidV7(),
-                                PostingSide.DEBIT,
-                                MonetaryAmount(BigDecimal("1.0E+3"), "KES"),
-                                "Cash",
-                                "ACC-1",
-                            ),
-                            PostingLeg(
-                                uuidV7(),
-                                PostingSide.CREDIT,
-                                MonetaryAmount(BigDecimal("100.00"), "USD"),
-                                functionalPerUnitRate = BigDecimal("129.5000000000"),
-                                functionalAmount = BigDecimal("12950.00"),
-                            ),
-                        ),
+                    legs = previewLegs(),
                     problem = PostingRuleDryRunProblem("accounting.account_not_postable", "No."),
                 ),
             ).whenever(rules).previewVersion(any())

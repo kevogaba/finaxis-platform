@@ -116,6 +116,8 @@ class PlatformTenantBranchController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchBranches(
         @PathVariable("tenant_id") tenantId: UUID,
         @RequestParam(required = false) q: String?,

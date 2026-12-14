@@ -148,7 +148,7 @@ dependencies {
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.jobrunr.core) {
         capabilities {
-            requireCapability("org.jobrunr:core-test-fixtures")
+            requireCapability("org.jobrunr:jobrunr-test-fixtures")
         }
     }
     testImplementation("org.testcontainers:testcontainers-grafana")
@@ -355,6 +355,22 @@ detekt {
 
 tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
     jvmTarget = "25"
+}
+
+// detekt 2 evaluates the rules that need the Kotlin Analysis API (`LongParameterList`,
+// `UnusedImport`, `UnsafeCallOnNullableType`, ... about 70 of them) only in the type-resolution
+// tasks, which compile the source set first, and the plain `detekt` task skips them silently.
+// Make it depend on both, so `./gradlew detekt`, `staticAnalysis` and `check` enforce the whole
+// configuration.
+tasks.named("detekt") {
+    dependsOn("detektMain", "detektTest")
+}
+
+// The type-resolution tasks analyse the whole source set, which includes the code jOOQ generates
+// into `build/generated-src` (package `com.finaxis.platform.jooq`). It is output the project cannot
+// edit. The pattern is relative to each source root, so it names the package, not the directory.
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    exclude("com/finaxis/platform/jooq/**")
 }
 
 configurations.matching { it.name == "detekt" }.configureEach {

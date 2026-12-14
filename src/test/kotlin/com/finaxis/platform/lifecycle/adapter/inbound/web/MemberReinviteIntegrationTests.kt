@@ -68,13 +68,14 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-@Suppress("LargeClass")
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LargeClass", "LongParameterList")
 class MemberReinviteIntegrationTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
         private val lifecycleService: FoundationLifecycleService,
         private val userStore: UserProvisioningStore,
         private val branchProvisioningService: BranchProvisioningService,

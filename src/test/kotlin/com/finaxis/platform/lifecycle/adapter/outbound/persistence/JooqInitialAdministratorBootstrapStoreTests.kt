@@ -35,7 +35,7 @@ import kotlin.test.assertNull
 @Transactional
 class JooqInitialAdministratorBootstrapStoreTests(
     private val dsl: DSLContext,
-    private val clock: Clock,
+    clock: Clock,
 ) {
     private val store = JooqInitialAdministratorBootstrapStore(dsl, clock)
 

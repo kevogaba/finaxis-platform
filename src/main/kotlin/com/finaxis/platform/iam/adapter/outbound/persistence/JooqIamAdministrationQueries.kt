@@ -188,21 +188,22 @@ class JooqIamAdministrationQueries(
     ): MembershipDetail? =
         dsl
             .select(
-                USER_ORGANISATION_MEMBERSHIP.ID,
-                USER_ORGANISATION_MEMBERSHIP.ORGANISATION_ID,
-                USER_ORGANISATION_MEMBERSHIP.USER_ID,
-                USER_ACCOUNT.USERNAME,
-                USER_ACCOUNT.EMAIL,
-                USER_ACCOUNT.DISPLAY_NAME,
-                USER_ACCOUNT.STATUS,
-                USER_ORGANISATION_MEMBERSHIP.MEMBERSHIP_STATUS,
-                USER_ORGANISATION_MEMBERSHIP.MEMBERSHIP_TYPE,
-                USER_ORGANISATION_MEMBERSHIP.PRIMARY_BRANCH_ID,
-                USER_ORGANISATION_MEMBERSHIP.CREATED_AT,
-                USER_ORGANISATION_MEMBERSHIP.UPDATED_AT,
-                USER_ORGANISATION_MEMBERSHIP.CREATED_BY,
-                USER_ORGANISATION_MEMBERSHIP.MEMBER_NUMBER,
-                *invitations.fields.toTypedArray(),
+                listOf<Field<*>>(
+                    USER_ORGANISATION_MEMBERSHIP.ID,
+                    USER_ORGANISATION_MEMBERSHIP.ORGANISATION_ID,
+                    USER_ORGANISATION_MEMBERSHIP.USER_ID,
+                    USER_ACCOUNT.USERNAME,
+                    USER_ACCOUNT.EMAIL,
+                    USER_ACCOUNT.DISPLAY_NAME,
+                    USER_ACCOUNT.STATUS,
+                    USER_ORGANISATION_MEMBERSHIP.MEMBERSHIP_STATUS,
+                    USER_ORGANISATION_MEMBERSHIP.MEMBERSHIP_TYPE,
+                    USER_ORGANISATION_MEMBERSHIP.PRIMARY_BRANCH_ID,
+                    USER_ORGANISATION_MEMBERSHIP.CREATED_AT,
+                    USER_ORGANISATION_MEMBERSHIP.UPDATED_AT,
+                    USER_ORGANISATION_MEMBERSHIP.CREATED_BY,
+                    USER_ORGANISATION_MEMBERSHIP.MEMBER_NUMBER,
+                ) + invitations.fields,
             ).from(USER_ORGANISATION_MEMBERSHIP)
             .join(USER_ACCOUNT)
             .on(USER_ORGANISATION_MEMBERSHIP.USER_ID.eq(USER_ACCOUNT.ID))

@@ -26,15 +26,13 @@ import java.util.UUID
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-class NativeApiVersioningIntegrationTests {
-    @Autowired private lateinit var mockMvc: MockMvc
-
-    @Autowired private lateinit var properties: RateLimitProperties
-
+class NativeApiVersioningIntegrationTests(
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
-    private lateinit var handlerMapping: RequestMappingHandlerMapping
-
+    private val handlerMapping: RequestMappingHandlerMapping,
+    @Autowired private val mockMvc: MockMvc,
+    @Autowired private val properties: RateLimitProperties,
+) {
     @Test
     fun `a v1 GET resolves to its controller and answers its own status`() {
         val response = call(HttpMethod.GET, "/api/v1/tenant")

@@ -73,7 +73,7 @@ class ManualJournalApiIntegrationTests(
     private val mockMvc: MockMvc,
     private val dsl: DSLContext,
     private val database: IsolatedPostgresDatabase,
-    private val manual: ManualJournalService,
+    manual: ManualJournalService,
     private val transactionManager: PlatformTransactionManager,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
@@ -324,7 +324,7 @@ class ManualJournalApiIntegrationTests(
         var cursor: String? = null
         var pages = 0
         do {
-            val query = "size=2" + (cursor?.let { "&cursor=$it" } ?: "")
+            val query = "size=2" + cursor?.let { "&cursor=$it" }.orEmpty()
             val page = get(tenant, "$base?$query")
             assertEquals(2, page.node("page_size").asInt())
             seen += page.node("items").values().map { it.text("id") }
@@ -1048,6 +1048,7 @@ class ManualJournalApiIntegrationTests(
 
     private fun functionalAmount(line: JsonNode) = BigDecimal(line.text("functional_amount"))
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun convertedLine(
         side: String,
         account: UUID,
@@ -1108,6 +1109,7 @@ class ManualJournalApiIntegrationTests(
             createBody(tenant, lines, title, reference),
         )
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun act(
         tenant: ManualJournalFixture.Tenant,
         actor: UUID,
@@ -1124,6 +1126,7 @@ class ManualJournalApiIntegrationTests(
             branchId = branchId,
         )
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun postRaw(
         tenant: ManualJournalFixture.Tenant,
         actor: UUID,
@@ -1239,7 +1242,7 @@ class ManualJournalApiIntegrationTests(
 
         fun id(): String = text("id")
 
-        fun date(field: String) =
+        fun date(field: String): java.time.LocalDate =
             java.time.LocalDate.parse(
                 text(field),
                 java.time.format.DateTimeFormatter

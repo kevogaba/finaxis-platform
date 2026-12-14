@@ -2,12 +2,10 @@ package com.finaxis.platform.lifecycle.adapter.outbound.persistence
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.application.ConflictException
-import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.jooq.tables.references.PERMISSION
 import com.finaxis.platform.jooq.tables.references.ROLE
 import com.finaxis.platform.jooq.tables.references.ROLE_PERMISSION
-import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.ApproveOrganisationProvisioningCommand
 import com.finaxis.platform.lifecycle.application.CreateOrganisationDraftCommand
@@ -223,22 +221,6 @@ class TenantRoleReadinessTests(
             )
         }
         return organisationId
-    }
-
-    private fun insertUser(): UUID {
-        val id = uuidV7()
-        val now = OffsetDateTime.now()
-        dsl
-            .insertInto(USER_ACCOUNT)
-            .set(USER_ACCOUNT.ID, id)
-            .set(USER_ACCOUNT.USERNAME, "user-$id")
-            .set(USER_ACCOUNT.EMAIL, "user-$id@example.test")
-            .set(USER_ACCOUNT.DISPLAY_NAME, "Test User")
-            .set(USER_ACCOUNT.STATUS, "ACTIVE")
-            .set(USER_ACCOUNT.CREATED_AT, now)
-            .set(USER_ACCOUNT.UPDATED_AT, now)
-            .execute()
-        return id
     }
 
     private fun statusOf(permissionCode: String): String? =

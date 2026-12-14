@@ -138,12 +138,15 @@ interface PostingRuleVersionStore {
     /** Inserts a `DRAFT` version and returns it with its generated id. */
     fun createVersion(version: NewPostingRuleVersion): PostingRuleVersion
 
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * Replaces the editable fields of a version: effective-from and description. Draft only.
      *
      * A compare-and-set on [expectedRowVersion] as well as on the `DRAFT` status: false when the
      * version has left `DRAFT` or has been amended since the caller read it at that row version.
      */
+    @Suppress("LongParameterList")
     fun updateDraftVersion(
         organisationId: UUID,
         versionId: UUID,
@@ -153,12 +156,15 @@ interface PostingRuleVersionStore {
         actorId: UUID,
     ): Boolean
 
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * Moves a version's status, and optionally closes its window, as a compare-and-set on [from].
      *
      * [effectiveTo] is written only when non-null: activation leaves it alone, supersession and
      * retirement set it. Returns false when the status had already moved.
      */
+    @Suppress("LongParameterList")
     fun updateStatus(
         organisationId: UUID,
         versionId: UUID,

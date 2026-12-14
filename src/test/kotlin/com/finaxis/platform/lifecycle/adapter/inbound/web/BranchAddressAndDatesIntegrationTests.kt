@@ -46,7 +46,7 @@ class BranchAddressAndDatesIntegrationTests
         private val mockMvc: MockMvc,
         private val apiJsonCodec: ApiJsonCodec,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
     ) {
         private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
@@ -70,7 +70,7 @@ class BranchAddressAndDatesIntegrationTests
             val address = mapOf("line1" to "12 Riverside Drive", "city" to "Nairobi")
             val branchId = createBranch(organisationId, maker, address)
 
-            assertTenantGet(organisationId, branchId, maker, "DRAFT", opened = null, closed = null)
+            assertTenantGet(organisationId, branchId, maker, "DRAFT", null to null)
             assertPlatformGet(organisationId, branchId, platformAdmin)
 
             post(
@@ -81,7 +81,7 @@ class BranchAddressAndDatesIntegrationTests
                 "${ApiPaths.BRANCHES}/$branchId/activate",
                 tenantToken(checker, organisationId, "branch.approve"),
             )
-            assertTenantGet(organisationId, branchId, maker, "ACTIVE", "09-03-2031", null)
+            assertTenantGet(organisationId, branchId, maker, "ACTIVE", "09-03-2031" to null)
 
             setBusinessDate(organisationId, LocalDate.of(2031, 4, 21))
             mockMvc
@@ -96,7 +96,7 @@ class BranchAddressAndDatesIntegrationTests
                     jsonPath("$.opened_on") { value("09-03-2031") }
                     jsonPath("$.closed_on") { value("21-04-2031") }
                 }
-            assertTenantGet(organisationId, branchId, maker, "CLOSED", "09-03-2031", "21-04-2031")
+            assertTenantGet(organisationId, branchId, maker, "CLOSED", "09-03-2031" to "21-04-2031")
         }
 
         @Test
@@ -177,8 +177,7 @@ class BranchAddressAndDatesIntegrationTests
             branchId: UUID,
             viewer: UUID,
             status: String,
-            opened: String?,
-            closed: String?,
+            openedAndClosed: Pair<String?, String?>,
         ) {
             mockMvc
                 .get("${ApiPaths.BRANCHES}/$branchId") {
@@ -188,8 +187,8 @@ class BranchAddressAndDatesIntegrationTests
                     jsonPath("$.status") { value(status) }
                     jsonPath("$.address.line1") { value("12 Riverside Drive") }
                     jsonPath("$.address.city") { value("Nairobi") }
-                    jsonPath("$.opened_on") { value(opened) }
-                    jsonPath("$.closed_on") { value(closed) }
+                    jsonPath("$.opened_on") { value(openedAndClosed.first) }
+                    jsonPath("$.closed_on") { value(openedAndClosed.second) }
                 }
         }
 

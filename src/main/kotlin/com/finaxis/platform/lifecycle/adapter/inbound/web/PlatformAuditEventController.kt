@@ -96,6 +96,8 @@ class PlatformAuditEventController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchPlatformAuditEvents(
         @RequestParam(required = false, name = "entity_type") entityType: String?,
         @RequestParam(required = false, name = "entity_id") entityId: UUID?,
@@ -269,6 +271,8 @@ class PlatformAuditEventController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchTenantAuditEvents(
         @PathVariable("tenant_id") tenantId: UUID,
         @RequestParam(required = false, name = "entity_type") entityType: String?,

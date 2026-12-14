@@ -84,7 +84,8 @@ import java.util.UUID
  * argument, and a reader of the result could no longer tell which question had been asked.
  */
 @Service
-@Suppress("TooManyFunctions")
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("TooManyFunctions", "LongParameterList")
 class PostingRuleService(
     private val rules: PostingRuleStore,
     private val accounts: GlAccountStore,

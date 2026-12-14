@@ -74,13 +74,14 @@ import kotlin.test.assertFailsWith
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
-@Suppress("LargeClass", "TooManyFunctions")
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LargeClass", "TooManyFunctions", "LongParameterList")
 class MutationRequiresViewIntegrationTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
         private val permissionGuard: PermissionGuard,
         private val userProvisioningService: UserProvisioningService,
         private val foundationQueryService: FoundationQueryService,
@@ -698,7 +699,6 @@ class MutationRequiresViewIntegrationTests
                 "user.view",
                 preCheck = { permissionGuard.requirePlatformPermission(actor, "user.suspend") },
                 readBack = { iamQueryService.getGlobalUser(target, caller) },
-                afterwards = { iamQueryService.getGlobalUser(target, caller) },
                 organisation = PlatformOrganisation.ID,
             )
         }
@@ -855,7 +855,6 @@ class MutationRequiresViewIntegrationTests
                 "membership.view",
                 preCheck = { permissionGuard.requirePlatformPermission(actor, "user.approve") },
                 readBack = { membership(membershipId, caller) },
-                afterwards = { membership(membershipId, caller) },
                 organisation = PlatformOrganisation.ID,
             )
         }
@@ -881,7 +880,6 @@ class MutationRequiresViewIntegrationTests
                     )
                 },
                 readBack = { foundationQueryService.getBranch(organisationId, branchId, caller) },
-                afterwards = { foundationQueryService.getBranch(organisationId, branchId, caller) },
             )
         }
 
@@ -914,9 +912,6 @@ class MutationRequiresViewIntegrationTests
                     readBack = {
                         foundationQueryService.getBranch(organisationId, branchId, caller)
                     },
-                    afterwards = {
-                        foundationQueryService.getBranch(organisationId, branchId, caller)
-                    },
                 )
             }
         }
@@ -939,9 +934,6 @@ class MutationRequiresViewIntegrationTests
                     "branch.view",
                     preCheck = { permissionGuard.requirePlatformPermission(actor, mutation) },
                     readBack = {
-                        foundationQueryService.getBranch(organisationId, branchId, caller)
-                    },
-                    afterwards = {
                         foundationQueryService.getBranch(organisationId, branchId, caller)
                     },
                     organisation = PlatformOrganisation.ID,
@@ -997,7 +989,6 @@ class MutationRequiresViewIntegrationTests
                 "tenant.view",
                 preCheck = { permissionGuard.requirePlatformPermission(actor, "tenant.suspend") },
                 readBack = { foundationQueryService.getTenant(organisationId, caller) },
-                afterwards = { foundationQueryService.getTenant(organisationId, caller) },
                 organisation = PlatformOrganisation.ID,
             )
         }
@@ -1020,7 +1011,6 @@ class MutationRequiresViewIntegrationTests
                     )
                 },
                 readBack = { membership(membershipId, caller) },
-                afterwards = { membership(membershipId, caller) },
             )
         }
 
@@ -1038,22 +1028,20 @@ class MutationRequiresViewIntegrationTests
                     permissionGuard.requireTenantPermission(actor, organisationId, "role.update")
                 },
                 readBack = { iamQueryService.getRole(organisationId, roleId, caller) },
-                afterwards = { iamQueryService.getRole(organisationId, roleId, caller) },
             )
         }
 
         /**
          * One request context is one `RequestPermissionCache`. After the pre-check passed, the
          * [view] is revoked in the database and the shared cache cleared, so any re-resolution
-         * would now refuse. The read-back still passes (it hits the memo), and a **new** request
-         * is refused with the view named, which proves the revocation was real.
+         * would now refuse. The read-back still passes (it hits the memo), and the same read-back
+         * in a **new** request is refused with the view named, proving the revocation was real.
          */
         private fun assertReadBackUsesPreCheck(
             actor: UUID,
             view: String,
             preCheck: () -> Unit,
             readBack: () -> Unit,
-            afterwards: () -> Unit,
             organisation: UUID = organisationId,
         ) {
             withRequestContext {
@@ -1062,7 +1050,7 @@ class MutationRequiresViewIntegrationTests
                 readBack()
             }
             val refusal =
-                assertFailsWith<MissingPermissionException> { withRequestContext(afterwards) }
+                assertFailsWith<MissingPermissionException> { withRequestContext(readBack) }
             assertEquals(view, refusal.permissionCode)
         }
 

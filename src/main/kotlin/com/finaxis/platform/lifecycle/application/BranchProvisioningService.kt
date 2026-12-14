@@ -33,7 +33,7 @@ import java.util.UUID
 @Service
 // One cohesive branch-lifecycle use-case service: every status change shares the permission,
 // organisation and maker-checker helpers below, and splitting it would change its constructor.
-@Suppress("TooManyFunctions", "LargeClass")
+@Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 class BranchProvisioningService(
     private val lifecycleService: FoundationLifecycleService,
     private val lifecycleStore: BranchLifecycleStore,
@@ -78,7 +78,6 @@ class BranchProvisioningService(
         val branchId = lifecycleStore.createDraft(command.copy(timezone = branchTimezone(command)))
         audit(
             command.organisationId,
-            branchId.toString(),
             branchId,
             "branch.create_draft",
             command.requestedBy.toString(),
@@ -131,11 +130,12 @@ class BranchProvisioningService(
         // Field names only: an address is personal data and a name is not worth repeating.
         audit(
             command.organisationId,
-            command.branchId.toString(),
             command.branchId,
             BRANCH_UPDATE_AUDIT_ACTION,
             command.actorId.toString(),
-            mapOf("changedFields" to command.changedFields.joinToString(",")),
+            BranchAuditDetails(
+                metadata = mapOf("changedFields" to command.changedFields.joinToString(",")),
+            ),
         )
     }
 
@@ -202,11 +202,10 @@ class BranchProvisioningService(
         if (command.scope == ActingScope.PLATFORM) {
             audit(
                 command.organisationId,
-                command.branchId.toString(),
                 command.branchId,
                 "branch.submit_as_platform_checker",
                 command.actorId.toString(),
-                mapOf(CHECKER_SCOPE to ActingScope.PLATFORM.name),
+                BranchAuditDetails(metadata = mapOf(CHECKER_SCOPE to ActingScope.PLATFORM.name)),
             )
         }
     }
@@ -254,22 +253,22 @@ class BranchProvisioningService(
             // approver made or amended the branch and the tenant has switched that rule off.
             audit(
                 command.organisationId,
-                command.branchId.toString(),
                 command.branchId,
                 BRANCH_SELF_APPROVE_AUDIT_ACTION,
                 command.actorId.toString(),
-                severity = AuditSeverity.HIGH,
-                reason = command.reason?.value,
+                BranchAuditDetails(
+                    severity = AuditSeverity.HIGH,
+                    reason = command.reason?.value,
+                ),
             )
         }
         if (command.scope == ActingScope.PLATFORM) {
             audit(
                 command.organisationId,
-                command.branchId.toString(),
                 command.branchId,
                 "branch.activate_as_platform_checker",
                 command.actorId.toString(),
-                mapOf(CHECKER_SCOPE to ActingScope.PLATFORM.name),
+                BranchAuditDetails(metadata = mapOf(CHECKER_SCOPE to ActingScope.PLATFORM.name)),
             )
         }
     }
@@ -318,21 +317,21 @@ class BranchProvisioningService(
         if (withdrawing) {
             audit(
                 command.organisationId,
-                command.branchId.toString(),
                 command.branchId,
                 "branch.withdraw",
                 command.actorId.toString(),
-                reason = command.reason.value,
+                BranchAuditDetails(reason = command.reason.value),
             )
         } else if (platformChecker) {
             audit(
                 command.organisationId,
-                command.branchId.toString(),
                 command.branchId,
                 "branch.return_for_changes_as_platform_checker",
                 command.actorId.toString(),
-                mapOf(CHECKER_SCOPE to ActingScope.PLATFORM.name),
-                command.reason.value,
+                BranchAuditDetails(
+                    metadata = mapOf(CHECKER_SCOPE to ActingScope.PLATFORM.name),
+                    reason = command.reason.value,
+                ),
             )
         }
     }
@@ -496,12 +495,11 @@ class BranchProvisioningService(
         if (written.changed) {
             audit(
                 command.organisationId,
-                command.branchId.toString(),
                 command.branchId,
                 "branch.assign_user",
                 command.assignedBy.toString(),
                 // The user assigned is the subject, not the administrator who assigned them (#186).
-                subjectUserId = command.userId,
+                BranchAuditDetails(subjectUserId = command.userId),
             )
             publishAssignment(command)
         }
@@ -527,11 +525,10 @@ class BranchProvisioningService(
         if (!assignmentStore.revoke(command)) return
         audit(
             command.organisationId,
-            command.branchId.toString(),
             command.branchId,
             "branch.revoke_user",
             command.revokedBy.toString(),
-            subjectUserId = command.userId,
+            BranchAuditDetails(subjectUserId = command.userId),
         )
         eventPublisher.publish(
             ExternalizedTransitionEvent(
@@ -625,15 +622,7 @@ class BranchProvisioningService(
             // Segregation switched off for this tenant's own approvers: nobody is refused, but an
             // approval by the maker or an amender is reported so it is audited HIGH. The platform
             // checker is a platform safeguard (ADR 0028) and is always held to the rule.
-            return actedAsMaker ||
-                (
-                    command.actorId != SystemActor.ID &&
-                        lifecycleStore.hasAmended(
-                            command.organisationId,
-                            command.branchId,
-                            command.actorId,
-                        )
-                )
+            return actedAsMaker || approverHasAmended(command)
         }
         val refusal =
             when {
@@ -644,12 +633,7 @@ class BranchProvisioningService(
                     )
                 }
 
-                command.actorId != SystemActor.ID &&
-                    lifecycleStore.hasAmended(
-                        command.organisationId,
-                        command.branchId,
-                        command.actorId,
-                    ) -> {
+                approverHasAmended(command) -> {
                     ForbiddenOperationException(
                         LifecycleErrorCodes.APPROVER_IS_BRANCH_MODIFIER,
                         LifecycleErrorCodes.APPROVER_IS_BRANCH_MODIFIER_DETAIL,
@@ -677,6 +661,10 @@ class BranchProvisioningService(
         )
         throw refusal
     }
+
+    private fun approverHasAmended(command: ActivateBranchCommand): Boolean =
+        command.actorId != SystemActor.ID &&
+            lifecycleStore.hasAmended(command.organisationId, command.branchId, command.actorId)
 
     /**
      * Whether [actorId] made the branch: its creator, or when [includeSubmitter] the actor of its
@@ -771,15 +759,15 @@ class BranchProvisioningService(
      */
     private fun audit(
         organisationId: java.util.UUID,
-        resourceId: String,
         branchId: java.util.UUID,
         action: String,
         actorId: String,
-        metadata: Map<String, String> = emptyMap(),
-        reason: String? = null,
-        subjectUserId: java.util.UUID? = null,
-        severity: AuditSeverity? = null,
+        details: BranchAuditDetails = BranchAuditDetails(),
     ) {
+        val metadata = details.metadata
+        val reason = details.reason
+        val subjectUserId = details.subjectUserId
+        val severity = details.severity
         auditService.record(
             AuditCommand(
                 actorType = "USER",
@@ -787,7 +775,7 @@ class BranchProvisioningService(
                 tenantId = organisationId.toString(),
                 action = action,
                 resourceType = BRANCH_AUDIT_ENTITY_TYPE,
-                resourceId = resourceId,
+                resourceId = branchId.toString(),
                 branchId = branchId.toString(),
                 subjectUserId = subjectUserId?.toString(),
                 outcome = AuditOutcome.SUCCESS,
@@ -839,3 +827,11 @@ private fun resourceNotFoundUnless(condition: Boolean) {
 }
 
 private fun <T : Any> T?.orResourceNotFound(): T = this ?: throw ResourceNotFoundException()
+
+/** The optional parts of a branch audit row. */
+private data class BranchAuditDetails(
+    val metadata: Map<String, String> = emptyMap(),
+    val reason: String? = null,
+    val subjectUserId: java.util.UUID? = null,
+    val severity: AuditSeverity? = null,
+)

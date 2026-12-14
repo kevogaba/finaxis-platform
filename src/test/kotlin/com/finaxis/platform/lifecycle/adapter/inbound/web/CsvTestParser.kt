@@ -14,7 +14,7 @@ internal object CsvTestParser {
         private val text: String,
     ) {
         private val records = mutableListOf<List<String>>()
-        private var row = mutableListOf<String>()
+        private val row = mutableListOf<String>()
         private val cell = StringBuilder()
         private var quoted = false
         private var started = false
@@ -84,8 +84,8 @@ internal object CsvTestParser {
 
         private fun endRecord() {
             endCell()
-            records += row
-            row = mutableListOf()
+            records += row.toList()
+            row.clear()
         }
     }
 }

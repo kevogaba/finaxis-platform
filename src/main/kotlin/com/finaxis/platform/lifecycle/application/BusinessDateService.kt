@@ -47,7 +47,8 @@ import java.util.UUID
 // One cohesive business-date use-case service: every mutation shares the bounded lock wait, the
 // state checks and the one recording path, and the scheduled advance (#277) must reuse them rather
 // than copy them into a second service.
-@Suppress("TooManyFunctions")
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("TooManyFunctions", "LongParameterList")
 class BusinessDateService(
     private val lifecycleStore: OrganisationLifecycleProvisioningStore,
     private val businessDateStore: BusinessDateStore,

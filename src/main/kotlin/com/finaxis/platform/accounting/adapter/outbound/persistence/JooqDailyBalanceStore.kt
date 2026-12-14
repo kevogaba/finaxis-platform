@@ -140,11 +140,11 @@ class JooqDailyBalanceStore(
                     key =
                         BalanceKey(
                             organisationId = organisationId,
-                            accountId = record[JOURNAL_LINE.GL_ACCOUNT_ID]!!,
+                            accountId = record[JOURNAL_LINE.GL_ACCOUNT_ID].requireValue(),
                             branchId = record[JOURNAL_LINE.BRANCH_ID],
                             currencyCode = functionalCurrency,
                         ),
-                    fromDate = record.get(EARLIEST, LocalDate::class.java)!!,
+                    fromDate = record.get(EARLIEST, LocalDate::class.java).requireValue(),
                 )
             }
 
@@ -179,7 +179,8 @@ class JooqDailyBalanceStore(
                     organisationId = organisationId,
                     accountId = accountId,
                     branchId = record[GL_ACCOUNT_DAILY_BALANCE.BRANCH_ID],
-                    currencyCode = record[GL_ACCOUNT_DAILY_BALANCE.CURRENCY_CODE]!!.trim(),
+                    currencyCode =
+                        record[GL_ACCOUNT_DAILY_BALANCE.CURRENCY_CODE].requireValue().trim(),
                 )
             }
 
@@ -340,7 +341,7 @@ class JooqDailyBalanceStore(
         val credit = record.get(CREDIT, BigDecimal::class.java) ?: BigDecimal.ZERO
         return DailyMovement(
             key = key,
-            postingDate = record[JOURNAL_LINE.POSTING_DATE]!!,
+            postingDate = record[JOURNAL_LINE.POSTING_DATE].requireValue(),
             accountCurrencyCode = accountCurrency,
             debitFunctional = debit,
             creditFunctional = credit,
@@ -495,16 +496,24 @@ class JooqDailyBalanceStore(
                             organisationId = organisationId,
                             accountId = accountId,
                             branchId = record.get("branch_id", UUID::class.java),
-                            currencyCode = record.get("currency_code", String::class.java)!!,
+                            currencyCode =
+                                record.get("currency_code", String::class.java).requireValue(),
                         ),
-                    postingDate = record.get("posting_date", LocalDate::class.java)!!,
+                    postingDate = record.get("posting_date", LocalDate::class.java).requireValue(),
                     recordedOpening =
-                        record.get("opening_signed_functional", BigDecimal::class.java)!!,
-                    expectedOpening = record.get("expected_opening", BigDecimal::class.java)!!,
+                        record
+                            .get("opening_signed_functional", BigDecimal::class.java)
+                            .requireValue(),
+                    expectedOpening =
+                        record.get("expected_opening", BigDecimal::class.java).requireValue(),
                     recordedOpeningAccountCurrency =
-                        record.get("opening_signed_account_currency", BigDecimal::class.java)!!,
+                        record
+                            .get("opening_signed_account_currency", BigDecimal::class.java)
+                            .requireValue(),
                     expectedOpeningAccountCurrency =
-                        record.get("expected_opening_account_currency", BigDecimal::class.java)!!,
+                        record
+                            .get("expected_opening_account_currency", BigDecimal::class.java)
+                            .requireValue(),
                 )
             }
 
@@ -545,26 +554,29 @@ class JooqDailyBalanceStore(
         stored: Table<*>,
         rebuilt: Table<*>,
     ) {
-        val storedBranch = stored.field(GL_ACCOUNT_DAILY_BALANCE.BRANCH_ID)!!
-        val storedBranchKey = stored.field(BRANCH_KEY, UUID::class.java)!!
-        val storedCurrency = stored.field(GL_ACCOUNT_DAILY_BALANCE.CURRENCY_CODE)!!
-        val storedDate = stored.field(GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE)!!
-        val storedDebit = stored.field(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL)!!
-        val storedCredit = stored.field(GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL)!!
-        val storedLines = stored.field(GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT)!!
-        val storedAccountCurrency = stored.field(GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE)!!
-        val storedDebitOwn = stored.field(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY)!!
-        val storedCreditOwn = stored.field(GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY)!!
-        val journalBranch = rebuilt.field(JOURNAL_LINE.BRANCH_ID)!!
-        val journalBranchKey = rebuilt.field(BRANCH_KEY, UUID::class.java)!!
-        val journalCurrency = rebuilt.field(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE)!!
-        val journalDate = rebuilt.field(JOURNAL_LINE.POSTING_DATE)!!
-        val journalDebit = rebuilt.field(DEBIT, BigDecimal::class.java)!!
-        val journalCredit = rebuilt.field(CREDIT, BigDecimal::class.java)!!
-        val journalLines = rebuilt.field(LINES, Int::class.java)!!
-        val journalAccountCurrency = rebuilt.field(LINE_CURRENCY, String::class.java)!!
-        val journalDebitOwn = rebuilt.field(DEBIT_ACCOUNT, BigDecimal::class.java)!!
-        val journalCreditOwn = rebuilt.field(CREDIT_ACCOUNT, BigDecimal::class.java)!!
+        val storedBranch = stored.field(GL_ACCOUNT_DAILY_BALANCE.BRANCH_ID).requireValue()
+        val storedBranchKey = stored.field(BRANCH_KEY, UUID::class.java).requireValue()
+        val storedCurrency = stored.field(GL_ACCOUNT_DAILY_BALANCE.CURRENCY_CODE).requireValue()
+        val storedDate = stored.field(GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE).requireValue()
+        val storedDebit = stored.field(GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL).requireValue()
+        val storedCredit = stored.field(GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL).requireValue()
+        val storedLines = stored.field(GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT).requireValue()
+        val storedAccountCurrency =
+            stored.field(GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE).requireValue()
+        val storedDebitOwn =
+            stored.field(GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY).requireValue()
+        val storedCreditOwn =
+            stored.field(GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY).requireValue()
+        val journalBranch = rebuilt.field(JOURNAL_LINE.BRANCH_ID).requireValue()
+        val journalBranchKey = rebuilt.field(BRANCH_KEY, UUID::class.java).requireValue()
+        val journalCurrency = rebuilt.field(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE).requireValue()
+        val journalDate = rebuilt.field(JOURNAL_LINE.POSTING_DATE).requireValue()
+        val journalDebit = rebuilt.field(DEBIT, BigDecimal::class.java).requireValue()
+        val journalCredit = rebuilt.field(CREDIT, BigDecimal::class.java).requireValue()
+        val journalLines = rebuilt.field(LINES, Int::class.java).requireValue()
+        val journalAccountCurrency = rebuilt.field(LINE_CURRENCY, String::class.java).requireValue()
+        val journalDebitOwn = rebuilt.field(DEBIT_ACCOUNT, BigDecimal::class.java).requireValue()
+        val journalCreditOwn = rebuilt.field(CREDIT_ACCOUNT, BigDecimal::class.java).requireValue()
 
         /** Every field the proof returns, in the order the mapper reads them. */
         val selected =
@@ -620,9 +632,10 @@ class JooqDailyBalanceStore(
                     organisationId = organisationId,
                     accountId = accountId,
                     branchId = record[storedBranch] ?: record[journalBranch],
-                    currencyCode = (record[storedCurrency] ?: record[journalCurrency])!!.trim(),
+                    currencyCode =
+                        (record[storedCurrency] ?: record[journalCurrency]).requireValue().trim(),
                 ),
-            postingDate = (record[storedDate] ?: record[journalDate])!!,
+            postingDate = (record[storedDate] ?: record[journalDate]).requireValue(),
             projectedDebit = record[storedDebit],
             projectedCredit = record[storedCredit],
             projectedLineCount = record[storedLines],
@@ -747,20 +760,25 @@ class JooqDailyBalanceStore(
             .fetchOne { record: Record ->
                 DailyBalanceRow(
                     key = key,
-                    postingDate = record[GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE]!!,
+                    postingDate = record[GL_ACCOUNT_DAILY_BALANCE.POSTING_DATE].requireValue(),
                     openingSignedFunctional =
-                        record[GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL]!!,
-                    debitFunctional = record[GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL]!!,
-                    creditFunctional = record[GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL]!!,
+                        record[GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_FUNCTIONAL].requireValue(),
+                    debitFunctional =
+                        record[GL_ACCOUNT_DAILY_BALANCE.DEBIT_FUNCTIONAL].requireValue(),
+                    creditFunctional =
+                        record[GL_ACCOUNT_DAILY_BALANCE.CREDIT_FUNCTIONAL].requireValue(),
                     accountCurrencyCode =
-                        record[GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE]!!.trim(),
+                        record[GL_ACCOUNT_DAILY_BALANCE.ACCOUNT_CURRENCY_CODE]
+                            .requireValue()
+                            .trim(),
                     openingSignedAccountCurrency =
-                        record[GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY]!!,
+                        record[GL_ACCOUNT_DAILY_BALANCE.OPENING_SIGNED_ACCOUNT_CURRENCY]
+                            .requireValue(),
                     debitAccountCurrency =
-                        record[GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY]!!,
+                        record[GL_ACCOUNT_DAILY_BALANCE.DEBIT_ACCOUNT_CURRENCY].requireValue(),
                     creditAccountCurrency =
-                        record[GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY]!!,
-                    lineCount = record[GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT]!!,
+                        record[GL_ACCOUNT_DAILY_BALANCE.CREDIT_ACCOUNT_CURRENCY].requireValue(),
+                    lineCount = record[GL_ACCOUNT_DAILY_BALANCE.LINE_COUNT].requireValue(),
                 )
             }
 

@@ -88,9 +88,9 @@ class PaginationArchitectureTest {
         }
 
     private fun returnsKeysetPage(returnType: java.lang.reflect.Type?): Boolean =
-        when (val returnType = unwrapped(returnType)) {
-            is Class<*> -> returnType == ApiKeysetPage::class.java
-            is ParameterizedType -> returnType.rawType == ApiKeysetPage::class.java
+        when (val unwrappedType = unwrapped(returnType)) {
+            is Class<*> -> unwrappedType == ApiKeysetPage::class.java
+            is ParameterizedType -> unwrappedType.rawType == ApiKeysetPage::class.java
             else -> false
         }
 
@@ -162,20 +162,20 @@ class PaginationArchitectureTest {
     }
 
     private fun returnsApiPage(returnType: java.lang.reflect.Type?): Boolean =
-        when (val returnType = unwrapped(returnType)) {
-            is Class<*> -> returnType == ApiPage::class.java
-            is ParameterizedType -> returnType.rawType == ApiPage::class.java
+        when (val unwrappedType = unwrapped(returnType)) {
+            is Class<*> -> unwrappedType == ApiPage::class.java
+            is ParameterizedType -> unwrappedType.rawType == ApiPage::class.java
             else -> false
         }
 
     private fun returnsCollection(returnType: java.lang.reflect.Type?): Boolean =
-        when (val returnType = unwrapped(returnType)) {
+        when (val unwrappedType = unwrapped(returnType)) {
             is Class<*> -> {
-                Collection::class.java.isAssignableFrom(returnType)
+                Collection::class.java.isAssignableFrom(unwrappedType)
             }
 
             is ParameterizedType -> {
-                (returnType.rawType as? Class<*>)
+                (unwrappedType.rawType as? Class<*>)
                     ?.let { Collection::class.java.isAssignableFrom(it) }
                     ?: false
             }

@@ -46,7 +46,9 @@ import kotlin.test.assertTrue
 )
 @SpringBootTest
 @AutoConfigureMockMvc
-class BearerChallengeAndRequestIdIntegrationTests {
+class BearerChallengeAndRequestIdIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @TestConfiguration(proxyBeanMethods = false)
     class RejectingJwt {
         @Bean
@@ -62,9 +64,6 @@ class BearerChallengeAndRequestIdIntegrationTests {
                 throw BadJwtException(GARBAGE_MESSAGE)
             }
     }
-
-    @Autowired
-    private lateinit var mockMvc: MockMvc
 
     private val rootLogger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as Logger
     private val appender = ListAppender<ILoggingEvent>()

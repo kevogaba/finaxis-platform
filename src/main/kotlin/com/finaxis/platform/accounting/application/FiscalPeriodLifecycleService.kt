@@ -44,6 +44,8 @@ import com.finaxis.platform.accounting.application.observability.FiscalPeriodTra
  * the maker-checker lookup, not only the period's status.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class FiscalPeriodLifecycleService(
     private val guard: FiscalPeriodStateChangeGuard,
     private val periods: FiscalPeriodStateStore,
