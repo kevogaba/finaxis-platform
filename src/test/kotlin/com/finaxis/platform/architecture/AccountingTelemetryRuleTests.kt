@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.config.AccountingObservabilityGuard
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.ignoringFailure
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.ObservationRegistry
 import org.junit.jupiter.api.Test
@@ -218,7 +219,7 @@ class AccountingTelemetryRuleTests {
                 telemetry.periodTransition(transition, outcome, Duration.ofMillis(3))
             }
             telemetry.timedPeriodTransition(transition) { receipt(replayed = false) }
-            runCatching {
+            ignoringFailure {
                 telemetry.timedPeriodTransition(transition) {
                     throw ConflictException(code = PostingErrorCodes.PERIOD_CLOSED)
                 }
@@ -229,7 +230,7 @@ class AccountingTelemetryRuleTests {
                 telemetry.projectionBuild(kind, outcome, Duration.ofMillis(3))
             }
             telemetry.timedProjectionBuild(kind) { Unit }
-            runCatching {
+            ignoringFailure {
                 telemetry.timedProjectionBuild(kind) { throw IllegalStateException("98765.43") }
             }
         }
@@ -241,7 +242,7 @@ class AccountingTelemetryRuleTests {
         kind: PostingEntryKind,
         failure: Throwable,
     ) {
-        runCatching { telemetry.posting(kind) { throw failure } }
+        ignoringFailure { telemetry.posting(kind) { throw failure } }
     }
 
     private fun receipt(replayed: Boolean) =

@@ -3,6 +3,7 @@ package com.finaxis.platform.foundation
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.ignoringFailure
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.FlywayException
 import org.junit.jupiter.api.Test
@@ -252,8 +253,12 @@ class AuditIndexMigrationTests(
                 val started = System.nanoTime()
                 val migration = executor.submit { scratchFlyway.migrate() }
                 val failure =
-                    runCatching { migration.get(LOCK_WAIT_CEILING.toSeconds(), TimeUnit.SECONDS) }
-                        .exceptionOrNull()
+                    runCatching {
+                        migration.get(
+                            LOCK_WAIT_CEILING.toSeconds(),
+                            TimeUnit.SECONDS,
+                        )
+                    }.exceptionOrNull()
                 val elapsed = Duration.ofNanos(System.nanoTime() - started)
 
                 assertTrue(
@@ -274,7 +279,7 @@ class AuditIndexMigrationTests(
                 // operator retries the deploy and does not run `flyway repair` (the operator page).
                 assertEquals(emptyList(), historyRows(scratch))
             } finally {
-                runCatching { holder.close() }
+                ignoringFailure { holder.close() }
                 executor.shutdownNow()
                 executor.awaitTermination(LOCK_WAIT_CEILING.toSeconds(), TimeUnit.SECONDS)
             }

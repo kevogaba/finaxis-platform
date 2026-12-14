@@ -9,5 +9,5 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
  * amount, account or identifier reaches a log. Use it instead of `!!`, which detekt's
  * `UnsafeCallOnNullableType` refuses.
  */
-internal inline fun <T : Any> T?.requireValue(): T =
+internal fun <T : Any> T?.requireValue(): T =
     checkNotNull(this) { "A column the schema declares NOT NULL was read as null." }

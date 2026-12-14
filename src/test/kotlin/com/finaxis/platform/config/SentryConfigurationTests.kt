@@ -126,9 +126,14 @@ class SentryConfigurationTests {
         }
     }
 
+    // The legacy `sendDefaultPii = false` is the reference these tests compare against, so the
+    // deprecated setter is the thing under test, with no replacement that builds the same baseline.
+    @Suppress("DEPRECATION")
     private fun baselineResolver(): DataCollectionResolver =
         SentryOptions().apply { isSendDefaultPii = false }.dataCollectionResolver
 
+    // See baselineResolver: the deprecated legacy switch is the comparison baseline.
+    @Suppress("DEPRECATION")
     private fun baselineCookies(): String? =
         CookieUtils.filterCookies(
             "customer_details=confidential",

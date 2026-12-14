@@ -91,7 +91,7 @@ class FiscalCalendarIntegrationTests(
         assertEquals(LocalDate.of(2027, 7, 1), stored.first().startDate)
         assertEquals(LocalDate.of(2028, 6, 30), stored.last().endDate)
         assertEquals(LocalDate.of(2028, 2, 29), stored[7].endDate)
-        stored.zipWithNext { earlier, later ->
+        for ((earlier, later) in stored.zipWithNext()) {
             assertEquals(
                 earlier.endDate.plusDays(1),
                 later.startDate,

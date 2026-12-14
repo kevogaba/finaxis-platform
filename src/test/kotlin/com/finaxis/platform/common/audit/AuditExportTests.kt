@@ -11,6 +11,7 @@ import com.finaxis.platform.common.context.CorrelationContext
 import com.finaxis.platform.common.context.RequestContext
 import com.finaxis.platform.common.context.RequestContexts
 import com.finaxis.platform.common.web.api.InvalidPageRequestException
+import com.finaxis.platform.ignoringFailure
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -465,7 +466,7 @@ class AuditExportTests {
         val thread =
             Thread {
                 Thread.currentThread().interrupt()
-                runCatching {
+                ignoringFailure {
                     export.stream(start = {}, batch = { throw java.io.IOException("cancelled") })
                 }
                 flagAfter = Thread.interrupted()

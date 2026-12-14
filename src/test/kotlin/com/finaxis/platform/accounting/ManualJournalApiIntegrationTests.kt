@@ -235,7 +235,7 @@ class ManualJournalApiIntegrationTests(
         act(tenant, tenant.maker, id, "submit", "{}").andExpect { status { isOk() } }
 
         act(tenant, tenant.checker, id, "reject", "{}").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.MANUAL_JOURNAL_REASON_REQUIRED) }
         }
         act(tenant, tenant.checker, id, "reject", """{"reason":"Wrong accounts"}""").andExpect {
@@ -276,7 +276,7 @@ class ManualJournalApiIntegrationTests(
             jsonPath("$.detail") { value("Missing permission: accounting_draft.cancel.") }
         }
         act(tenant, admin, id, "cancel-stranded", "{}").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.DRAFT_CANCEL_REASON_REQUIRED) }
         }
         assertEquals(1, denied(tenant, "journal.cancel_stranded", "forbidden"))
@@ -409,7 +409,7 @@ class ManualJournalApiIntegrationTests(
         assertEquals(null, second.optText("next_cursor"), "a short page ends the walk")
 
         getRaw(tenant, tenant.maker, "$base?from=31-01-2027&to=01-01-2027").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value("accounting.report_range_invalid") }
         }
         listOf("from=2027-01-15", "to=15%2F01%2F2027", "from=32-01-2027", "to=").forEach { query ->
@@ -675,7 +675,7 @@ class ManualJournalApiIntegrationTests(
         assertEquals(0, BigDecimal(kesLine.text("amount")).compareTo(functionalAmount(kesLine)))
 
         act(tenant, tenant.maker, created.id(), "submit", "{}").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.EXCHANGE_RATE_REQUIRED) }
         }
     }
@@ -994,7 +994,7 @@ class ManualJournalApiIntegrationTests(
             id,
             """{"row_version":0,"branch_id":"${theirs.branchId}"}""",
         ).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION) }
         }
         assertEquals(0, snapshot(id)?.get(1)?.toString()?.toInt())

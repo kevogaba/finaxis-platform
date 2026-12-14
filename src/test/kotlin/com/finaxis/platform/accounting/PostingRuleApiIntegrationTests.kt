@@ -169,7 +169,7 @@ class PostingRuleApiIntegrationTests(
         }
         action(tenant, approver, version.id.toString(), "retire", """{"reason":"x"}""")
             .andExpect {
-                status { isUnprocessableEntity() }
+                status { isUnprocessableContent() }
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_EFFECTIVE_TO_REQUIRED) }
             }
         action(tenant, approver, version.id.toString(), "retire", retirement).andExpect {
@@ -192,7 +192,7 @@ class PostingRuleApiIntegrationTests(
             .andExpect { status { isOk() } }
 
         action(tenant, tenant.checker, first, "reject", "{}").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_REASON_REQUIRED) }
         }
         action(tenant, tenant.checker, first, "reject", """{"reason":"Wrong accounts"}""")
@@ -207,7 +207,7 @@ class PostingRuleApiIntegrationTests(
             jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_VERSION_IN_PROGRESS) }
         }
         action(tenant, tenant.maker, first, "cancel", "{}").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_REASON_REQUIRED) }
         }
         action(tenant, tenant.maker, first, "cancel", """{"reason":"Superseded by a new draft"}""")
@@ -247,7 +247,7 @@ class PostingRuleApiIntegrationTests(
         val versionId = createVersion(tenant, tenant.ruleId, tenant.businessDate).body().id()
 
         action(tenant, tenant.maker, versionId, "submit", "{}").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_PREVIEW_REQUIRED) }
         }
         mockMvc
@@ -255,7 +255,7 @@ class PostingRuleApiIntegrationTests(
                 header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
                 with(authentication(token(tenant, tenant.maker)))
             }.andExpect {
-                status { isUnprocessableEntity() }
+                status { isUnprocessableContent() }
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_PREVIEW_REQUIRED) }
             }
 
@@ -280,11 +280,11 @@ class PostingRuleApiIntegrationTests(
         assertTrue(ok.text("posting_rule_version_id").isNotBlank())
 
         dryRun(tenant, "100.00", "USD", mode = "STRICT").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY) }
         }
         dryRun(tenant, "100.00", "USD").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY) }
         }
         dryRun(tenant, "100.00", "USD", mode = "REPORT_PROBLEM").andExpect {
@@ -296,12 +296,12 @@ class PostingRuleApiIntegrationTests(
             jsonPath("$.legs[0].currency_code") { value("USD") }
         }
         dryRun(tenant, "100.00", "KES", event = "NO_SUCH_EVENT").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_NOT_FOUND) }
         }
         dryRun(tenant, "100.00", "KES", event = "NO_SUCH_EVENT", mode = "REPORT_PROBLEM")
             .andExpect {
-                status { isUnprocessableEntity() }
+                status { isUnprocessableContent() }
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_NOT_FOUND) }
             }
 
@@ -371,7 +371,7 @@ class PostingRuleApiIntegrationTests(
         activateUsdRule(tenant)
 
         dryRun(tenant, "100.00", "USD", mode = "STRICT").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.EXCHANGE_RATE_REQUIRED) }
         }
         dryRun(tenant, "100.00", "USD", mode = "REPORT_PROBLEM").andExpect {
@@ -381,7 +381,7 @@ class PostingRuleApiIntegrationTests(
         }
         // A rate that converts a leg to nothing is a named refusal as well, never a 500.
         dryRun(tenant, "0.01", "USD", rate = "0.01", mode = "STRICT").andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.FUNCTIONAL_AMOUNT_ROUNDS_TO_ZERO) }
         }
         assertEquals(0, fx.journalCount(tenant))
@@ -450,7 +450,7 @@ class PostingRuleApiIntegrationTests(
             "preview",
             """{"mode":"STRICT","facts":[${fact("1000.00", "USD")}]}""",
         ).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.LEG_CURRENCY_NOT_ACCOUNT_CURRENCY) }
         }
         action(
@@ -460,7 +460,7 @@ class PostingRuleApiIntegrationTests(
             "preview",
             """{"facts":[${fact("1000.00", "KES", code = "OTHER")}]}""",
         ).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingRulePolicy.FACT_UNUSED) }
         }
         action(
@@ -470,7 +470,7 @@ class PostingRuleApiIntegrationTests(
             "preview",
             """{"facts":[${fact("1000.00", "KES")},${fact("5.00", "KES", code = "UNUSED")}]}""",
         ).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingRulePolicy.FACT_UNUSED) }
         }
     }
@@ -806,7 +806,7 @@ class PostingRuleApiIntegrationTests(
                 "[" + leg("DEBIT", missingAccount) + "," +
                     leg("CREDIT", tenant.cashAccountId) + "]",
         ).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingErrorCodes.ACCOUNT_NOT_POSTABLE) }
         }
         val twoResiduals =
@@ -815,7 +815,7 @@ class PostingRuleApiIntegrationTests(
                 leg("CREDIT", tenant.cashAccountId) + "]"
         createVersion(tenant, tenant.ruleId, tenant.businessDate, legs = twoResiduals)
             .andExpect {
-                status { isUnprocessableEntity() }
+                status { isUnprocessableContent() }
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_LEGS_INVALID) }
             }
         val oneSided = createOneSidedVersion(tenant)
@@ -826,12 +826,12 @@ class PostingRuleApiIntegrationTests(
             "submit",
             """{"preview_facts":[$FACT]}""",
         ).andExpect {
-            status { isUnprocessableEntity() }
+            status { isUnprocessableContent() }
             jsonPath("$.code") { value(PostingRulePolicy.LEGS_ONE_SIDED) }
         }
         patch(tenant, tenant.maker, oneSided, """{"row_version":0,"legs":$twoResiduals}""")
             .andExpect {
-                status { isUnprocessableEntity() }
+                status { isUnprocessableContent() }
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_LEGS_INVALID) }
             }
         val retirement = """{"reason":"x","effective_to":"${date(tenant)}"}"""

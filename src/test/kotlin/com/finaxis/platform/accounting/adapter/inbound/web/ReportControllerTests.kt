@@ -218,7 +218,7 @@ class ReportControllerTests
                             param("cursor", "whatever")
                             with(authentication(token()))
                         }.andExpect {
-                            status { isUnprocessableEntity() }
+                            status { isUnprocessableContent() }
                             jsonPath("$.code") { value(code) }
                         }
                 }
@@ -387,7 +387,7 @@ class ReportControllerTests
                         param("to", "31-01-2027")
                         with(authentication(token()))
                     }.andExpect {
-                        status { isUnprocessableEntity() }
+                        status { isUnprocessableContent() }
                         jsonPath("$.code") { value(code) }
                     }
             }

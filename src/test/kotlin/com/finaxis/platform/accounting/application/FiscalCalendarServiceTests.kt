@@ -90,7 +90,7 @@ class FiscalCalendarServiceTests {
                     "$month ${period.startDate}",
                 )
             }
-            year.periods.zipWithNext { earlier, later ->
+            for ((earlier, later) in year.periods.zipWithNext()) {
                 assertEquals(earlier.endDate.plusDays(1), later.startDate)
             }
         }

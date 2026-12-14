@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.ignoringFailure
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapJobRequest
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
 import com.finaxis.platform.snapshot
@@ -97,7 +98,7 @@ class BootstrapJobFailureLeakIntegrationTests(
         } finally {
             root.detachAppender(appender)
             // The context is cached for later test classes: stop JobRunr retrying the job.
-            runCatching { storageProvider.deletePermanently(jobId) }
+            ignoringFailure { storageProvider.deletePermanently(jobId) }
         }
     }
 

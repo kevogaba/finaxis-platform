@@ -260,9 +260,7 @@ class FiscalPeriodCloseRequestService(
 
     private fun requireOpen(period: FiscalPeriodSnapshot) {
         when (period.status) {
-            FiscalPeriodStatus.OPEN -> {
-                Unit
-            }
+            FiscalPeriodStatus.OPEN -> {}
 
             FiscalPeriodStatus.LOCKED -> {
                 throw ConflictException(
