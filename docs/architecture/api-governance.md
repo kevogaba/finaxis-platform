@@ -60,6 +60,14 @@ REST controllers use `ApiExceptionHandler` and return `ApiErrorResponse`. Do not
 internal class names, credentials, tokens, or persistence details in API responses. Unexpected
 exceptions are logged server-side and returned as `internal_error`.
 
+Problem codes are lower snake case, dots allowed for module namespaces (`conflict`,
+`accounting.gl_account_not_found`), matching `^[a-z][a-z0-9_.]*$`. `ProblemCodeNamingTests` scans
+the sources for every code and `ApiProblemFactory.problem` refuses any other at runtime. Client
+visible change: `IDEMPOTENCY_KEY_REUSED`, `INVALID_IDEMPOTENCY_KEY`,
+`IDEMPOTENCY_REQUEST_IN_PROGRESS`, `INVALID_QUERY_ENCODING` and `REQUEST_BODY_TOO_LARGE` are now
+`idempotency_key_reused`, `invalid_idempotency_key`, `idempotency_request_in_progress`,
+`invalid_query_encoding` and `request_body_too_large`.
+
 ## Architecture Tests
 
 The current guardrails include:

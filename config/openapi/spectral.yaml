@@ -1,0 +1,6 @@
+# Spectral ruleset for the published OpenAPI document (GET /v3/api-docs).
+# Run: npx @stoplight/spectral-cli lint -r config/openapi/spectral.yaml <saved document>
+extends: ["spectral:oas"]
+rules:
+  # No public support contact exists to publish, and none is invented.
+  info-contact: off

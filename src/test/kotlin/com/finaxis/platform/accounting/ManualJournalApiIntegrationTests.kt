@@ -576,7 +576,7 @@ class ManualJournalApiIntegrationTests(
         postRaw(tenant, tenant.maker, path, createBody(tenant, lines(tenant, "12.00")), key)
             .andExpect {
                 status { isConflict() }
-                jsonPath("$.code") { value("IDEMPOTENCY_KEY_REUSED") }
+                jsonPath("$.code") { value("idempotency_key_reused") }
             }
         assertEquals(1, draftCount(tenant.organisationId))
     }

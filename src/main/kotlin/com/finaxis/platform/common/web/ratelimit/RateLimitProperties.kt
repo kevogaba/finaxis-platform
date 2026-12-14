@@ -61,6 +61,12 @@ enum class RateLimitPolicyId(
      * `tenant-read` without being export-tight.
      */
     ACCOUNTING_REPORT("accounting-report"),
+
+    /**
+     * Any request that matches no path rule (an unknown path, `HEAD`, `TRACE`): bounded by its own
+     * bucket rather than refused, so routing answers 404 or 405 and security 401 as usual.
+     */
+    UNMATCHED("unmatched"),
 }
 
 private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
@@ -72,4 +78,5 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.TENANT_COMMAND to RateLimitPolicy(capacity = 120, refillTokens = 120),
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(capacity = 5, refillTokens = 5),
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(capacity = 60, refillTokens = 60),
+        RateLimitPolicyId.UNMATCHED to RateLimitPolicy(capacity = 60, refillTokens = 60),
     )

@@ -22,8 +22,8 @@ finaxis:
         capacity: 600
         refill-tokens: 600
         refill-period: 1m
-      # auth-selection, platform-read, platform-command, tenant-command, tenant-export and
-      # accounting-report have the same three keys (defaults in the table below)
+      # auth-selection, platform-read, platform-command, tenant-command, tenant-export,
+      # accounting-report and unmatched have the same three keys (defaults in the table below)
     paths:
       enabled: true
       excluded: [/, /actuator/health/**, /error, /scalar/**,
@@ -40,10 +40,21 @@ The shape is `RateLimitProperties` (`enabled`, `include-headers`, `fail-open`, `
 and `RateLimitPathProperties` (`enabled`, `excluded`, `rules`); the complete set of policies and
 rules is in `application.yaml` and mirrors the defaults in `RateLimitProperties.kt` and
 `RateLimitPathProperties.kt`. Excluded paths and `OPTIONS` requests are not limited; any other
-request that matches no rule is refused with `429` (`rate_limit_policy_unavailable`). For example
-`HEAD /api/v1/branches` matches none (the rules name `GET`, `POST`, `PUT`, `PATCH` and `DELETE`),
-and neither does a path outside `/api/v1` that is not excluded. `paths.enabled` switches only the
-`excluded` list off, never the rules.
+request that matches no rule is charged to the `unmatched` policy (60 a minute by default,
+`FINAXIS_RATE_LIMIT_UNMATCHED_*`, keyed per user or per address like the others) and then routed
+as usual, so an unknown path is answered 404 (or 401 before it, for an anonymous caller: security
+answers first) and an unsupported method 405, and the limit is only reached by a caller probing.
+A `HEAD` request is matched as `GET`, because Spring MVC answers it with the `GET` handler (which
+does all of its work and only drops the body): `HEAD` on the trial-balance export spends the
+`tenant-export` bucket, never `unmatched`. A path outside `/api/v1` that is not excluded matches no
+rule. `paths.enabled`
+switches only the `excluded` list off, never the rules.
+
+`unmatched` is one bucket per caller shared by every unnamed path and method together (`TRACE`
+probes, typos, `/actuator/**` other than health), so a caller who probes one exhausts it for the
+others; it never reduces what the named policies allow. A Redis failure is fail-open by default
+(`fail-open: true`): the request is admitted and logged, and `429 rate_limiter_unavailable` is
+answered only when `fail-open` is `false`.
 
 The switches and every policy's `capacity`, `refill-tokens` and `refill-period` have
 `FINAXIS_RATE_LIMIT_*` environment variables; `paths.excluded` and `paths.rules` have none and
@@ -86,6 +97,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `tenant-command`  | 120                  | `POST`, `PUT`, `PATCH`, `DELETE` of `/api/v1/**`          |
 | `tenant-export`   | 5                    | `GET /api/v1/tenant/audit-events/export`, `GET /api/v1/accounting/reports/trial-balance/export` |
 | `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
+| `unmatched` | 60 | Any request no rule names (unknown path, `TRACE`; `HEAD` counts as `GET`) |
 
 ### Accounting reports and journal search (`accounting-report`)
 

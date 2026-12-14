@@ -183,7 +183,7 @@ class IdempotencyExactResponseIntegrationTests {
                 content = body()
             }.andExpect {
                 status { isBadRequest() }
-                jsonPath("$.code") { value("INVALID_QUERY_ENCODING") }
+                jsonPath("$.code") { value("invalid_query_encoding") }
             }
 
         assertThat(ExactResponseTestController.dtoExecutions.get()).isZero()

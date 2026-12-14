@@ -88,7 +88,7 @@ class CanonicalRequestHasher(
                     }.sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
             } catch (_: IllegalArgumentException) {
                 throw InvalidRequestException(
-                    code = "INVALID_QUERY_ENCODING",
+                    code = "invalid_query_encoding",
                     safeDetail = "The query string contains invalid percent encoding.",
                 )
             }

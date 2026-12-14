@@ -517,6 +517,11 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_CAPACITY:60}
         refill-tokens: ${FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_REFILL_TOKENS:60}
         refill-period: ${FINAXIS_RATE_LIMIT_ACCOUNTING_REPORT_REFILL_PERIOD:1m}
+      # Any request no path rule names: bounded, then routed (404, 405 or 401 as usual).
+      unmatched:
+        capacity: ${FINAXIS_RATE_LIMIT_UNMATCHED_CAPACITY:60}
+        refill-tokens: ${FINAXIS_RATE_LIMIT_UNMATCHED_REFILL_TOKENS:60}
+        refill-period: ${FINAXIS_RATE_LIMIT_UNMATCHED_REFILL_PERIOD:1m}
     paths:
       enabled: true
       excluded:
@@ -645,6 +650,9 @@ finaxis:
       resource: ${FINAXIS_PROTECTED_RESOURCE_URL:http://localhost:${server.port}}
 
 springdoc:
+  # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is
+  # moved to application/problem+json by OpenApiSharedContractConfiguration).
+  default-produces-media-type: application/json
   swagger-ui:
     enabled: false
   api-docs:
@@ -652,6 +660,14 @@ springdoc:
 scalar:
   enabled: true
   telemetry: false
+  # Scalar's default fonts load from fonts.scalar.com, which production's CSP (`font-src 'self'
+  # data:`) refuses with sixteen console errors; the page then uses system fonts anyway.
+  with-default-fonts: false
+  # Scalar's hosted-product entry points (Ask AI, Deploy API, Generate SDK, the developer-tools
+  # banner) are not part of this API's documentation and the agent sends the document to a service.
+  show-developer-tools: never
+  agent:
+    disabled: true
 
 logging:
   include-application-name: false

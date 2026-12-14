@@ -1,0 +1,10 @@
+# Redocly CLI ruleset for the published OpenAPI document (GET /v3/api-docs).
+# Run: npx @redocly/cli lint --config config/openapi/redocly.yaml <saved document>
+# See docs/development/openapi-lint.md. Every exemption below states why it does not apply.
+extends:
+  - recommended
+rules:
+  # A proprietary platform API: no public licence to declare.
+  info-license: off
+# Findings that cannot be fixed are suppressed one by one in redocly.lint-ignore.yaml, so the
+# rules stay on for everything else.

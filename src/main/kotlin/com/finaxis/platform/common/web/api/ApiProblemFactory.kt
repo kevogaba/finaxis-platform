@@ -38,8 +38,9 @@ class ApiProblemFactory {
         request: HttpServletRequest,
         violations: List<ApiViolation>? = null,
         instance: String = request.requestURI,
-    ): ApiProblem =
-        ApiProblem(
+    ): ApiProblem {
+        require(CODE_CONVENTION.matches(code)) { "Problem code is not lower snake case: $code" }
+        return ApiProblem(
             type = "urn:finaxis:problem:$code",
             title = status.reasonPhrase,
             status = status.value(),
@@ -49,6 +50,7 @@ class ApiProblemFactory {
             requestId = requestId(request),
             violations = violations?.take(MAXIMUM_VIOLATIONS),
         )
+    }
 
     private fun statusFor(exception: ApplicationException): HttpStatus =
         when (exception) {
@@ -66,6 +68,13 @@ class ApiProblemFactory {
         const val CORRELATION_ID_HEADER = "X-Correlation-Id"
         const val REQUEST_ID_ATTRIBUTE = "com.finaxis.platform.common.web.api.request-id"
         const val MAXIMUM_VIOLATIONS = 100
+
+        /**
+         * The one convention every problem `code` follows: lower snake case, with dots for a
+         * module namespace (`accounting.gl_account_not_found`). [problem] refuses any other, and
+         * `ProblemCodeNamingTests` scans the sources so a violation fails the build first.
+         */
+        val CODE_CONVENTION = Regex("^[a-z][a-z0-9_.]*$")
 
         /**
          * Resolves one request id for filters, problem bodies, response headers, the MDC and

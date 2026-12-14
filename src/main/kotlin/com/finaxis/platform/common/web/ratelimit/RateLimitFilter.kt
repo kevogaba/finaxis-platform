@@ -39,17 +39,7 @@ open class RateLimitFilter(
             return
         }
 
-        val identity =
-            when (val resolution = keyResolver.resolve(request, properties)) {
-                is RateLimitIdentity -> {
-                    resolution
-                }
-
-                is NoRateLimitPolicy -> {
-                    handleMissingPolicy(request, response)
-                    return
-                }
-            }
+        val identity = keyResolver.resolve(request, properties)
         val decision =
             try {
                 rateLimiter.tryConsume(identity.key, identity.policy)
@@ -119,24 +109,6 @@ open class RateLimitFilter(
                 "Rate limiter is temporarily unavailable.",
             )
         }
-    }
-
-    private fun handleMissingPolicy(
-        request: HttpServletRequest,
-        response: HttpServletResponse,
-    ) {
-        rateLimitLogger.warn(
-            "rate_limit_policy_missing method={} path={}",
-            request.method,
-            request.requestURI,
-        )
-        problemWriter.write(
-            request,
-            response,
-            HttpStatus.TOO_MANY_REQUESTS,
-            "rate_limit_policy_unavailable",
-            "Rate limit policy is unavailable.",
-        )
     }
 
     private fun addRateLimitHeaders(

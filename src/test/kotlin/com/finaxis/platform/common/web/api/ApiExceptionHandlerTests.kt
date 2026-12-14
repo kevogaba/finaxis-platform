@@ -335,6 +335,7 @@ class ApiExceptionHandlerTests {
                 .response
 
         assertEquals(405, response.status)
+        assertEquals("GET", response.getHeader("Allow"))
         assertTrue(
             response.contentAsString.contains(
                 "\"type\":\"urn:finaxis:problem:method_not_allowed\"",

@@ -29,6 +29,7 @@ class RateLimitFilterTests {
                 testPolicies(
                     platformRead = RateLimitPolicy(1, 1, Duration.ofMinutes(1)),
                     tenantRead = RateLimitPolicy(2, 2, Duration.ofMinutes(1)),
+                    unmatched = RateLimitPolicy(2, 2, Duration.ofMinutes(1)),
                 ),
             paths =
                 RateLimitPathProperties(
@@ -155,7 +156,7 @@ class RateLimitFilterTests {
             RateLimitKeyResolver().resolve(
                 MockHttpServletRequest("GET", "/api/v1/records"),
                 properties,
-            ) as RateLimitIdentity
+            )
 
         assertEquals(RateLimitPolicyId.TENANT_READ, identity.policyId)
         assertEquals(
@@ -177,7 +178,7 @@ class RateLimitFilterTests {
                 RateLimitProperties(),
             )
 
-        val identity = resolution as RateLimitIdentity
+        val identity = resolution
         assertEquals(expected, identity.policyId)
     }
 
@@ -192,7 +193,7 @@ class RateLimitFilterTests {
             RateLimitKeyResolver().resolve(
                 MockHttpServletRequest(method, path),
                 RateLimitProperties(),
-            ) as RateLimitIdentity
+            )
 
         assertEquals(expected, identity.policyId)
     }
@@ -208,7 +209,7 @@ class RateLimitFilterTests {
             RateLimitKeyResolver().resolve(
                 MockHttpServletRequest(method, path),
                 RateLimitProperties(),
-            ) as RateLimitIdentity
+            )
 
         assertEquals(expected, identity.policyId)
     }
@@ -219,20 +220,54 @@ class RateLimitFilterTests {
             RateLimitKeyResolver().resolve(
                 MockHttpServletRequest("POST", "/api/v1/auth/select-organisation"),
                 RateLimitProperties(),
-            ) as RateLimitIdentity
+            )
 
         assertEquals(RateLimitPolicyId.AUTH_SELECTION, identity.policyId)
     }
 
     @Test
-    fun `unmatched business request fails closed with safe no policy problem`() {
-        val request = MockHttpServletRequest("TRACE", "/api/v1/records")
-        request.addHeader("X-Request-Id", "request-123")
-        val response = MockHttpServletResponse()
+    fun `a request no rule names is bounded by the unmatched policy, then routed`() {
+        val statuses =
+            (1..3).map {
+                val chain = MockFilterChain()
+                val response = MockHttpServletResponse()
+                val request = MockHttpServletRequest("TRACE", "/api/v1/records")
+                request.addHeader("X-Request-Id", "request-123")
+                filter.doFilter(request, response, chain)
+                response.status to (chain.request != null)
+            }
 
-        filter.doFilter(request, response, MockFilterChain())
+        assertEquals(listOf(200 to true, 200 to true), statuses.take(2))
+        assertEquals(429, statuses.last().first)
+        assertEquals(false, statuses.last().second)
+    }
 
-        assertProblem(response, "rate_limit_policy_unavailable", "request-123")
+    @Test
+    fun `a HEAD request is charged to its GET rule, not to unmatched`() {
+        val resolver = RateLimitKeyResolver()
+
+        fun policyOf(
+            method: String,
+            path: String,
+        ) = resolver.resolve(MockHttpServletRequest(method, path), RateLimitProperties()).policyId
+
+        val export = "/api/v1/accounting/reports/trial-balance/export"
+        assertEquals(RateLimitPolicyId.TENANT_EXPORT, policyOf("HEAD", export))
+        assertEquals(policyOf("GET", export), policyOf("HEAD", export))
+        assertEquals(policyOf("GET", "/api/v1/branches"), policyOf("HEAD", "/api/v1/branches"))
+        assertEquals(RateLimitPolicyId.UNMATCHED, policyOf("HEAD", "/nope"))
+    }
+
+    @Test
+    fun `an unmatched request resolves to the unmatched policy`() {
+        val identity =
+            RateLimitKeyResolver().resolve(
+                MockHttpServletRequest("GET", "/nope"),
+                RateLimitProperties(),
+            )
+
+        assertEquals(RateLimitPolicyId.UNMATCHED, identity.policyId)
+        assertTrue(identity.key.startsWith("rate-limit:unmatched:anon:"))
     }
 
     @Test
@@ -393,6 +428,7 @@ class RateLimitFilterTests {
 private fun testPolicies(
     platformRead: RateLimitPolicy = RateLimitPolicy(),
     tenantRead: RateLimitPolicy = RateLimitPolicy(),
+    unmatched: RateLimitPolicy = RateLimitPolicy(),
 ): Map<RateLimitPolicyId, RateLimitPolicy> =
     mapOf(
         RateLimitPolicyId.AUTH_SELECTION to RateLimitPolicy(),
@@ -402,4 +438,5 @@ private fun testPolicies(
         RateLimitPolicyId.TENANT_COMMAND to RateLimitPolicy(),
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(),
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(),
+        RateLimitPolicyId.UNMATCHED to unmatched,
     )

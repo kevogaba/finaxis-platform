@@ -1,0 +1,12 @@
+# Suppressions for the two findings that cannot be fixed, each on its own path so the rules stay
+# on for everything else. Applies to a document saved as config/openapi/openapi.json
+# (see docs/development/openapi-lint.md).
+openapi.json:
+  # springdoc derives the one server from the request that fetched the document, so a local fetch
+  # names localhost; a deployment names its own origin.
+  no-server-example.com:
+    - '#/servers/0/url'
+  # `POST /journals/{id}/reversal` and `GET /journals/by-number/{entry_number}` share a shape, but
+  # never a method, so a request cannot match both; `{id}` is also a UUID, `by-number` never is.
+  no-ambiguous-paths:
+    - '#/paths/~1api~1v1~1accounting~1journals~1by-number~1{entry_number}'

@@ -570,3 +570,10 @@ left to the implementer, and one addition. Nothing here contradicts a point.
 - Ledger, sub-ledger and `accounting_report.export` (#52).
 - Changing the per-resource `q` wildcard behaviour.
 - A per-policy fail-closed rate-limit mode.
+
+## Amendment (2026-12-13): no rule matching is no longer a 429
+
+Where this record says `RateLimitFilter` answers 429 `rate_limit_policy_unavailable` when no rule
+matches (the rate-limit decision and the export route's reasoning), that is superseded: a request
+no rule names is charged to the configurable `unmatched` policy and then routed, and the code
+`rate_limit_policy_unavailable` no longer exists. See `docs/architecture/rate-limiting.md`.

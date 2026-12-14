@@ -45,3 +45,4 @@ out/
 
 ### Codex ###
 .codex
+config/openapi/openapi.json

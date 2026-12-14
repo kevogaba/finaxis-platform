@@ -186,7 +186,7 @@ class JooqIdempotencyStore(
                 record.requestHash == fingerprint.requestHash
         if (!matches) {
             throw ConflictException(
-                code = "IDEMPOTENCY_KEY_REUSED",
+                code = "idempotency_key_reused",
                 safeDetail = "The idempotency key was already used for a different request.",
             )
         }

@@ -62,6 +62,7 @@ class FoundationOpenApiConfiguration {
                 it.renameProperties { name ->
                     naming.nameForField(null, null, name)
                 }
+                it.useWireDateFormat()
             }
         }
 
@@ -132,13 +133,6 @@ class FoundationOpenApiConfiguration {
                 format = "uuid",
             ),
         ).addParameters(
-            "IdempotencyReplayed",
-            headerParameter(
-                IdempotencyKeyFilter.IDEMPOTENCY_REPLAYED_HEADER,
-                "True when the response was replayed from a completed mutation.",
-                type = "boolean",
-            ),
-        ).addParameters(
             "ActiveOrganisationContext",
             headerParameter(
                 name = ActiveOrganisationContextService.HEADER,
@@ -148,26 +142,6 @@ class FoundationOpenApiConfiguration {
                         "example a browser client that completed selection earlier in the " +
                         "same session.",
             ),
-        ).addParameters(
-            "RateLimitLimit",
-            headerParameter("RateLimit-Limit", "Request limit for the current window.", "integer"),
-        ).addParameters(
-            "RateLimitRemaining",
-            headerParameter(
-                "RateLimit-Remaining",
-                "Requests remaining in the current window.",
-                "integer",
-            ),
-        ).addParameters(
-            "RateLimitReset",
-            headerParameter(
-                "RateLimit-Reset",
-                "UTC timestamp at which the current limit resets.",
-                format = "date-time",
-            ),
-        ).addParameters(
-            "RetryAfter",
-            headerParameter("Retry-After", "Seconds to wait before retrying.", "integer"),
         )
 
     private inline fun <reified T> Components.addPublicSchema(): Components {
@@ -231,6 +205,26 @@ class FoundationOpenApiConfiguration {
         val CONTEXT_FREE_AUTH_OPERATIONS = setOf("availableOrganisations", "selectOrganisation")
     }
 }
+
+/**
+ * A `LocalDate` is published by springdoc as `format: date` (RFC 3339 `yyyy-MM-dd`), but the wire
+ * format is `dd-MM-yyyy`: a client generated from the document would send a value the API refuses,
+ * and every `example` would fail its own schema. The format is replaced by the pattern.
+ */
+private fun Schema<*>.useWireDateFormat() {
+    if (format == "date") {
+        format = null
+        pattern = WIRE_DATE_PATTERN
+    }
+    properties?.values?.forEach { it.useWireDateFormat() }
+    listOfNotNull(items, additionalProperties as? Schema<*>)
+        .plus(allOf.orEmpty())
+        .plus(anyOf.orEmpty())
+        .plus(oneOf.orEmpty())
+        .forEach { it.useWireDateFormat() }
+}
+
+private const val WIRE_DATE_PATTERN = "^\\d{2}-\\d{2}-\\d{4}$"
 
 private fun Schema<*>.renameProperties(rename: (String) -> String) {
     val renamed = properties?.entries?.associate { (name, schema) -> rename(name) to schema }

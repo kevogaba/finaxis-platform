@@ -227,7 +227,11 @@ document itself — both blocked outright by production's configured `default-sr
 serves a docs-compatible CSP (`script-src`/`style-src 'self' 'unsafe-inline'`, `connect-src 'self'`)
 in place of the configured one — on every response, not only `/scalar/**` — instead of the strict
 one. This is the honest cost of exposing the docs publicly, not an oversight: setting the flag back
-to `false` restores the strict CSP everywhere with the same container restart.
+to `false` restores the strict CSP everywhere with the same container restart. The page also
+asks for no font: Scalar's default fonts are fetched from `fonts.scalar.com`, which that CSP's
+`font-src 'self' data:` refuses (a console error per font file), so `scalar.with-default-fonts` is
+`false` and the page uses system fonts. `docs/development/openapi-lint.md` is the procedure for
+checking the document and the page.
 
 The active-organisation HMAC secret has no production default. Startup fails fast unless
 `FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` is configured. The general-ledger page cursor's HMAC
