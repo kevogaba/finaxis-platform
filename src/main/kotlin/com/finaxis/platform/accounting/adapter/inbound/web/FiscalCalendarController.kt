@@ -83,32 +83,6 @@ class FiscalCalendarController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun list(
@@ -143,34 +117,8 @@ class FiscalCalendarController(
             content = [Content(schema = Schema(implementation = FiscalYearResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun get(
@@ -209,46 +157,6 @@ class FiscalCalendarController(
             responseCode = "201",
             description = "Fiscal year created",
             content = [Content(schema = Schema(implementation = FiscalYearResponse::class))],
-        ),
-        ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "409",
-            description = "Conflicts with the current state",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun create(
@@ -298,54 +206,8 @@ class FiscalCalendarController(
             content = [Content(schema = Schema(implementation = FiscalPeriodResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "409",
-            description = "Conflicts with the current state",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun addPeriod(

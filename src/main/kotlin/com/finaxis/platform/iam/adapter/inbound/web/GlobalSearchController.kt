@@ -66,22 +66,6 @@ class GlobalSearchController(
                 "`q` is missing, is not 2 to 64 characters after trimming, or holds a control " +
                     "character (violation on `q`). Checked before permissions, so it applies " +
                     "to every caller.",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
@@ -90,12 +74,6 @@ class GlobalSearchController(
                     "missing code in the order users, branches, roles, memberships, which is " +
                     "always `user.view`. A caller who may view at least one type never gets " +
                     "this response.",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun search(

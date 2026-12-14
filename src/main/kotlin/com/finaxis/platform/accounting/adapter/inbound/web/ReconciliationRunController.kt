@@ -77,53 +77,23 @@ class ReconciliationRunController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid request, or a field the contract does not have",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
             description =
                 "Missing permission: reconciliation.resolve, or the caller ran the proof",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Run not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "The run is not a BREAK, or retries exhausted",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "A reason is missing or over 500 characters",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun resolve(

@@ -90,46 +90,18 @@ class PlatformTenantMembershipController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid request body (for example a reason over 500 characters)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
             description =
                 "Forbidden, not in platform context, or the caller invited the membership or is " +
                     "the invited user (the checker is neither the maker nor the beneficiary)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description =
                 "Tenant or membership not found " +
                     "(the platform organisation is never a valid tenant)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
@@ -139,12 +111,6 @@ class PlatformTenantMembershipController(
                     "that allows provisioning or activation, or the tenant already has an " +
                     "active member beyond its bootstrap administrator " +
                     "(code `lifecycle.platform_checker_closed`)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun activate(

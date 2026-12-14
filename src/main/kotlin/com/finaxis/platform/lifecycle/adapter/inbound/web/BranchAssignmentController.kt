@@ -77,32 +77,6 @@ class BranchAssignmentController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page, sort or filter",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -160,34 +134,8 @@ class BranchAssignmentController(
             ],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Branch assignment not found (a branch-scoped holder gets 403 instead)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun getBranchAssignment(
@@ -228,31 +176,18 @@ class BranchAssignmentController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "403",
             description =
                 "Forbidden: a missing permission, including `user.assign_self` when the user is " +
                     "the caller (#342)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "404",
             description = "User or branch not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Branch or membership state conflicts with assignment",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun assign(
@@ -309,29 +244,12 @@ class BranchAssignmentController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Branch assignment not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Assignment revocation conflicts with membership access requirements",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun revoke(

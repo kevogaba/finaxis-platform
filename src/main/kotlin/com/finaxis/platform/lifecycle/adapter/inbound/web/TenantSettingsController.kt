@@ -59,42 +59,10 @@ class TenantSettingsController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Tenant setting not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun listSettings(
@@ -127,44 +95,12 @@ class TenantSettingsController(
             content = [Content(schema = Schema(implementation = TenantSettingResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant setting not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Invalid setting operation",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun getSetting(
@@ -205,66 +141,18 @@ class TenantSettingsController(
             content = [Content(schema = Schema(implementation = TenantSettingResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant setting not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Organisation is not active",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description =
                 "Invalid setting operation: an unknown or internal key, an invalid value, or " +
                     "base_currency, a read-only mirror of the organisation's base currency",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun createOrUpdateSetting(
@@ -304,66 +192,18 @@ class TenantSettingsController(
     @ApiResponses(
         ApiResponse(responseCode = "204", description = "Tenant setting deactivated"),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant setting not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Organisation is not active",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description =
                 "Invalid setting operation: an unknown or internal key, an invalid value, or " +
                     "base_currency, a read-only mirror of the organisation's base currency",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun deactivateSetting(

@@ -55,17 +55,6 @@ class PermissionController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page, sort or filter",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -113,19 +102,8 @@ class PermissionController(
             content = [Content(schema = Schema(implementation = PermissionDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Permission not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun getPermission(

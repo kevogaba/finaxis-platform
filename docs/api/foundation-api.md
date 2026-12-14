@@ -2,8 +2,8 @@
 
 This guide is the canonical REST contract reference for the implemented foundation API.
 It complements the generated OpenAPI document at `/v3/api-docs` and the Scalar UI at
-`/scalar`, both public unless `finaxis.security.api-docs.public-access-enabled` is `false`
-(see [Production hardening](../security/production-hardening.md#documentation-and-required-secret)).
+`/scalar`, both public in every profile except `production`, where they are off until
+`FINAXIS_API_DOCS_ENABLED=true` (see [Production hardening](../security/production-hardening.md#documentation-and-required-secret)).
 
 ## Overview
 

@@ -1066,6 +1066,12 @@ Do not invent accounting tables or columns outside those documents.
   `GET /.well-known/oauth-protected-resource`, served by Spring Security, not a controller (see
   `docs/api/foundation-api.md`). Document all public APIs with Springdoc/OpenAPI; route API
   errors through centralized exception handling.
+- Error responses are centralised (`docs/development/openapi-error-responses.md`): a controller
+  declares an error `@ApiResponse` only to say why it happens there, with no `content` and no
+  restatement of the `401`, `403` or a mutation's generic `400`/`409`, which the shared customizer
+  adds (as it does the `500`, and `413`/`415` for a body), and `ApiExceptionHandler` is the only
+  `@RestControllerAdvice`. `ControllerErrorResponseRuleTests` enforces it. A `304`/`412`/`428` is
+  published only for a route marked `@ConditionalGet`/`@ConditionalWrite`; nothing is marked yet.
 - All listing APIs must paginate; never return unbounded collections.
 - Use DTOs at API boundaries unless explicitly documented otherwise. Use Bean Validation for
   request DTOs and typed configuration properties. Every `@RequestBody` DTO carrying
@@ -1148,10 +1154,14 @@ Do not invent accounting tables or columns outside those documents.
   endpoints are not exposed (ADR 0052, decision 8), so no scrape endpoint is served on any replica.
 - The `production` profile (`SPRING_PROFILES_ACTIVE=production`) turns on browser hardening:
   CORS (explicit origins), secure/strict session cookie, HSTS + CSP, and a fail-fast
-  active-organisation secret (no default). API-docs (Scalar UI, OpenAPI document) unauthenticated
-  access is a Spring Security gate (`finaxis.security.api-docs.public-access-enabled`), not a
-  springdoc/Scalar enable flag — see `docs/security/production-hardening.md`. CSRF stays disabled
-  because auth is bearer-JWT only. See also `docs/security/active-organisation-context.md`.
+  active-organisation secret (no default). The API docs (OpenAPI document, Scalar UI) are **off by
+  default in production** and switched on at container start by `FINAXIS_API_DOCS_ENABLED=true`
+  (document, Scalar and public access together; `FINAXIS_SCALAR_ENABLED` and
+  `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` set each on its own). They are a Spring Security gate
+  (`finaxis.security.api-docs.*`), never a springdoc/Scalar enable flag, because Spring AOT freezes
+  a property-conditioned bean at image build — see `docs/security/production-hardening.md`. CSRF
+  stays disabled because auth is bearer-JWT only. See also
+  `docs/security/active-organisation-context.md`.
 - Sentry is off for local development by default; enable it via environment config elsewhere.
 
 ## Testing

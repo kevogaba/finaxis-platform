@@ -94,32 +94,14 @@ class JournalController(
         ApiResponse(
             responseCode = "400",
             description = "Missing or malformed date, cursor, identifier or page size",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
             description = "Missing permission: journal.view",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Window reversed or over 366 days, or the branch is not the tenant's",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     @Suppress("LongParameterList")
@@ -198,22 +180,10 @@ class JournalController(
             description =
                 "Missing permission: journal.view. A branch-scoped reader gets this for an " +
                     "unknown id and for another branch's journal alike.",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "No such journal in the tenant (tenant-wide readers)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun get(
@@ -240,22 +210,10 @@ class JournalController(
         ApiResponse(
             responseCode = "403",
             description = "Missing permission: journal.view",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "No journal with that number in the tenant (tenant-wide readers)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun getByNumber(
@@ -286,22 +244,10 @@ class JournalController(
         ApiResponse(
             responseCode = "403",
             description = "Missing permission: journal.view",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "No such journal in the tenant (tenant-wide readers)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun lineage(
@@ -354,54 +300,20 @@ class JournalController(
             content = [Content(schema = Schema(implementation = JournalReversalResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "403",
             description = "Forbidden: permission, branch, or separation of duties",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Journal not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Already reversed, or the transaction lost every serialization retry",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Refused by a reversal rule (reason, date, closed period)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun reverse(

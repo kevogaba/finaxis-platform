@@ -2,24 +2,36 @@ package com.finaxis.platform.common.web.api
 
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.iam.application.context.ActiveOrganisationContextService
-import io.swagger.v3.core.converter.AnnotatedType
-import io.swagger.v3.core.converter.ModelConverters
 import io.swagger.v3.oas.models.Components
 import io.swagger.v3.oas.models.OpenAPI
+import io.swagger.v3.oas.models.SpecVersion
 import io.swagger.v3.oas.models.info.Info
+import io.swagger.v3.oas.models.media.BinarySchema
 import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.media.StringSchema
 import io.swagger.v3.oas.models.parameters.Parameter
 import io.swagger.v3.oas.models.security.SecurityScheme
 import org.springdoc.core.customizers.GlobalOperationCustomizer
 import org.springdoc.core.customizers.OpenApiCustomizer
+import org.springdoc.core.utils.SpringDocAnnotationsUtils
+import org.springdoc.core.utils.SpringDocUtils
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.method.HandlerMethod
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody
 
 /** Configures the shared public OpenAPI contract for every versioned REST endpoint. */
 @Configuration(proxyBeanMethods = false)
 class FoundationOpenApiConfiguration {
+    init {
+        // The CSV export returns a `StreamingResponseBody`. Without this, springdoc registers an
+        // empty component for it (no property exists for it) whenever an error response names no
+        // body of its own, and nothing references that component. A stream is a binary string.
+        SpringDocUtils
+            .getConfig()
+            .replaceWithSchema(StreamingResponseBody::class.java, BinarySchema())
+    }
+
     /** Provides API metadata, bearer authentication, and reusable public API components. */
     @Bean
     fun openApi(): OpenAPI =
@@ -57,6 +69,7 @@ class FoundationOpenApiConfiguration {
     @Bean
     fun wireNamingOpenApiCustomizer(apiJsonCodec: ApiJsonCodec): OpenApiCustomizer =
         OpenApiCustomizer { openApi ->
+            publishSharedSchemas(openApi)
             val naming = apiJsonCodec.mapper.serializationConfig().propertyNamingStrategy
             publishedSchemas(openApi).forEach {
                 it.renameProperties { name ->
@@ -85,6 +98,25 @@ class FoundationOpenApiConfiguration {
             operation
         }
 
+    /**
+     * Publishes the shared error and page schemas, resolved by springdoc itself when the document
+     * is built so they match what a controller reference produces (a `type`, a `required` list).
+     * Called first by [wireNamingOpenApiCustomizer], so the wire naming covers them too.
+     */
+    private fun publishSharedSchemas(openApi: OpenAPI) {
+        val components = openApi.components ?: Components().also { openApi.components = it }
+        listOf(ApiProblem::class.java, ApiViolation::class.java)
+            .forEach {
+                SpringDocAnnotationsUtils.extractSchema(
+                    components,
+                    it,
+                    null,
+                    emptyArray(),
+                    SpecVersion.V31,
+                )
+            }
+    }
+
     private fun apiInfo(): Info =
         Info()
             .title("Finaxis Platform API")
@@ -99,10 +131,7 @@ class FoundationOpenApiConfiguration {
                     .type(SecurityScheme.Type.HTTP)
                     .scheme("bearer")
                     .bearerFormat("JWT"),
-            ).addPublicSchema<ApiProblem>()
-            .addPublicSchema<ApiViolation>()
-            .addPublicSchema<ApiPageMetadata>()
-            .addSchemas(
+            ).addSchemas(
                 "BusinessDate",
                 StringSchema()
                     .description("Business date formatted as dd-MM-yyyy.")
@@ -143,19 +172,6 @@ class FoundationOpenApiConfiguration {
                         "same session.",
             ),
         )
-
-    private inline fun <reified T> Components.addPublicSchema(): Components {
-        val resolved =
-            ModelConverters
-                .getInstance()
-                .resolveAsResolvedSchema(AnnotatedType(T::class.java).resolveAsRef(false))
-        val schemas = requireNotNull(resolved.referencedSchemas)
-        check(schemas.containsKey(T::class.simpleName)) {
-            "Swagger could not resolve the ${T::class.simpleName} OpenAPI schema."
-        }
-        schemas.forEach(::addSchemas)
-        return this
-    }
 
     private fun publishedSchemas(openApi: OpenAPI): List<Schema<*>> =
         openApi.components

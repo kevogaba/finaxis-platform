@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.media.Content
 import io.swagger.v3.oas.models.media.MediaType
 import io.swagger.v3.oas.models.media.Schema
 import io.swagger.v3.oas.models.parameters.Parameter
+import io.swagger.v3.oas.models.parameters.RequestBody
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
 import org.assertj.core.api.Assertions.assertThat
@@ -139,5 +140,81 @@ class OpenApiSharedContractConfigurationTests {
             .containsExactlyInAnyOrder("string", "null")
         assertThat(schemas["ThingResponse"]!!.properties["must"]!!.types)
             .containsExactlyInAnyOrder("string", "null")
+    }
+
+    @Test
+    fun `every operation gets a problem 500 and no route declares it`() {
+        val item = customise().paths["/items/{id}"]!!
+
+        listOf(item.get, item.post).forEach { operation ->
+            val response = operation.responses["500"]!!
+            assertThat(
+                response.description,
+            ).isEqualTo(SharedErrorDescriptions.INTERNAL_SERVER_ERROR)
+            assertThat(response.content.keys).containsExactly("application/problem+json")
+            assertThat(response.content["application/problem+json"]!!.schema.`$ref`)
+                .isEqualTo(problemRef)
+        }
+    }
+
+    @Test
+    fun `a body that is too large or of another type is documented only where there is a body`() {
+        val withBody =
+            Operation()
+                .requestBody(RequestBody().content(Content()))
+                .responses(ApiResponses().addApiResponse("201", ok()))
+        val item = customise(post = withBody).paths["/items/{id}"]!!
+
+        assertThat(item.post.responses.keys).contains("413", "415")
+        assertThat(item.get.responses.keys).doesNotContain("413", "415")
+        assertThat(
+            customise()
+                .paths["/items/{id}"]!!
+                .post.responses.keys,
+        ).describedAs("a mutation with no request body")
+            .doesNotContain("413", "415")
+    }
+
+    @Test
+    fun `a route states why and the shared customizer supplies the problem body`() {
+        val bare = ApiResponse().description("Account code already in use")
+        val openApi =
+            customise(post = Operation().responses(ApiResponses().addApiResponse("409", bare)))
+        val response = openApi.paths["/items/{id}"]!!.post.responses["409"]!!
+
+        assertThat(response.description).isEqualTo("Account code already in use")
+        assertThat(response.content.keys).containsExactly("application/problem+json")
+        assertThat(response.content["application/problem+json"]!!.schema.`$ref`)
+            .isEqualTo(problemRef)
+    }
+
+    @Test
+    fun `an error with the route's resource body is set to the problem document`() {
+        // What springdoc does to a bare `@ApiResponse` on a route that returns a resource.
+        val filled =
+            ApiResponse().description("Setting not found").content(
+                Content().addMediaType(
+                    "application/json",
+                    MediaType().schema(Schema<Any>().`$ref`("#/components/schemas/Thing")),
+                ),
+            )
+        val openApi =
+            customise(get = Operation().responses(ApiResponses().addApiResponse("404", filled)))
+        val response = openApi.paths["/items/{id}"]!!.get.responses["404"]!!
+
+        assertThat(response.description).isEqualTo("Setting not found")
+        assertThat(response.content.keys).containsExactly("application/problem+json")
+        assertThat(response.content["application/problem+json"]!!.schema.`$ref`)
+            .isEqualTo(problemRef)
+    }
+
+    @Test
+    fun `a success response keeps its own content and no redirect or gateway status is invented`() {
+        val responses = customise().paths["/items/{id}"]!!.get.responses
+
+        assertThat(responses["200"]!!.content.keys).containsExactly("application/json")
+        assertThat(responses.keys.filter { it.startsWith("3") || it in setOf("503", "504") })
+            .describedAs("nothing emits a 3xx, 503 or 504, so none is published")
+            .isEmpty()
     }
 }

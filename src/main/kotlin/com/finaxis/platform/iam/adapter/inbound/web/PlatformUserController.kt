@@ -207,22 +207,10 @@ class PlatformUserLifecycleController(
             description =
                 "Forbidden: a missing permission (`forbidden`), or the caller's own account " +
                     "(`lifecycle.self_account_change`)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "User not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun suspendUser(
@@ -271,24 +259,8 @@ class PlatformUserLifecycleController(
             ],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "User not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun reactivateUser(
@@ -341,22 +313,10 @@ class PlatformUserLifecycleController(
             description =
                 "Forbidden: a missing permission (`forbidden`), or the caller's own account " +
                     "(`lifecycle.self_account_change`)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "User not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun deactivateUser(

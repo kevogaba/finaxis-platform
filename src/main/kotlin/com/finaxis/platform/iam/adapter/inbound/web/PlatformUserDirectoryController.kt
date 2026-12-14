@@ -58,22 +58,6 @@ class PlatformUserDirectoryController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page or sort",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -123,12 +107,6 @@ class PlatformUserDirectoryController(
         ApiResponse(
             responseCode = "404",
             description = "User account not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun getUser(

@@ -69,32 +69,6 @@ class AuditEventController(
             description =
                 "Invalid page, sort or filter: a value outside its set or bounds, severity " +
                     "with min_severity, or q without a window of at most 31 days",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -209,22 +183,6 @@ class AuditEventController(
                     "31 days before it (violation on `occurred_from`), a value outside its set " +
                     "or bounds, or more than 10,000 matching rows (`audit.export_too_large`: " +
                     "narrow the window or add filters)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
@@ -233,22 +191,10 @@ class AuditEventController(
                     "catalogue pairs with it. The problem names the first missing code " +
                     "(`Missing permission: audit.export.`), checked before the filter is " +
                     "validated.",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "429",
             description = "Over the `tenant-export` rate limit (5 a minute by default)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -388,34 +334,8 @@ class AuditEventController(
             content = [Content(schema = Schema(implementation = AuditEventDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Audit event not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun getAuditEvent(

@@ -94,12 +94,6 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun get(
@@ -143,34 +137,12 @@ class PostingRuleVersionController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Version not a draft, or amended since it was read",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun update(
@@ -241,22 +213,10 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun submit(
@@ -309,22 +269,10 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun approve(
@@ -364,22 +312,10 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun reject(
@@ -422,22 +358,10 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun cancel(
@@ -480,22 +404,10 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun retire(
@@ -541,24 +453,8 @@ class PostingRuleVersionController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun preview(

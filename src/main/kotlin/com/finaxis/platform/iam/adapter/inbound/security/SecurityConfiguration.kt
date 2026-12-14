@@ -123,7 +123,7 @@ class SecurityConfiguration(
                         // is why this is documented in production-hardening.md rather than done
                         // silently.
                         val contentSecurityPolicy =
-                            if (apiDocsProperties.publicAccessEnabled) {
+                            if (apiDocsProperties.scalarServedPublicly) {
                                 DOCS_CONTENT_SECURITY_POLICY
                             } else {
                                 configuredContentSecurityPolicy
@@ -135,6 +135,11 @@ class SecurityConfiguration(
             }.sessionManagement { sessions ->
                 sessions.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
             }.authorizeHttpRequests { requests ->
+                // An empty vararg is not a matcher (Spring Security refuses it), so the refusal is
+                // registered only when some documentation path is switched off.
+                unservedDocsPaths().takeIf(List<String>::isNotEmpty)?.let { unserved ->
+                    requests.requestMatchers(*unserved.toTypedArray()).denyAll()
+                }
                 requests
                     .requestMatchers(*publicPaths().toTypedArray())
                     .permitAll()
@@ -168,18 +173,34 @@ class SecurityConfiguration(
 
     /**
      * Paths reachable without authentication: `/actuator/health` always (Coolify's deploy health
-     * check), plus the Scalar UI and OpenAPI document only while
-     * [ApiDocsProperties.publicAccessEnabled] is true. When false, those three paths simply fall
-     * through to `anyRequest().authenticated()` instead of being permitted.
+     * check), plus the documentation that is both served and public. A served path that is not
+     * public falls through to `anyRequest().authenticated()`; one that is not served is refused by
+     * [unservedDocsPaths] before this list is consulted.
      */
     private fun publicPaths(): List<String> =
         buildList {
             add("/actuator/health/**")
             if (apiDocsProperties.publicAccessEnabled) {
-                add("/scalar/**")
-                add("/v3/api-docs/**")
+                if (apiDocsProperties.enabled) {
+                    addAll(DOCUMENT_PATHS)
+                    add("/swagger-ui/**")
+                }
+                if (apiDocsProperties.scalarServed) add("/scalar/**")
+            }
+        }
+
+    /**
+     * Documentation paths no caller may reach, authenticated or not, because the switch for them
+     * is off ([ApiDocsProperties]). Refusing here, in the layer this repository owns, is what makes
+     * the switch a start-up setting under AOT rather than a build-time one.
+     */
+    private fun unservedDocsPaths(): List<String> =
+        buildList {
+            if (!apiDocsProperties.enabled) {
+                addAll(DOCUMENT_PATHS)
                 add("/swagger-ui/**")
             }
+            if (!apiDocsProperties.scalarServed) add("/scalar/**")
         }
 
     /**
@@ -223,6 +244,10 @@ class SecurityConfiguration(
         }
 
     private companion object {
+        // The document in both representations: springdoc serves `/v3/api-docs.yaml` beside
+        // `/v3/api-docs` and its sub-paths, and the `/**` pattern does not match the `.yaml` one.
+        val DOCUMENT_PATHS = listOf("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml")
+
         // 'unsafe-inline' on script-src and style-src is required for Scalar's own HTML - not a
         // choice this codebase gets to avoid, see the comment where this constant is used.
         const val DOCS_CONTENT_SECURITY_POLICY =

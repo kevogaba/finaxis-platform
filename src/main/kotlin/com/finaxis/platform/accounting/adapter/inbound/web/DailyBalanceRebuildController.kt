@@ -54,22 +54,10 @@ class DailyBalanceRebuildController(
         ApiResponse(
             responseCode = "400",
             description = "Missing or malformed account, page or size out of range",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
             description = "Missing permission: reconciliation.view",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun dailyBalanceRebuilds(

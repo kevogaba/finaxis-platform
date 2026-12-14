@@ -72,19 +72,8 @@ class BusinessDateController(
             content = [Content(schema = Schema(implementation = BusinessDateResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun getCurrentBusinessDate(): BusinessDateResponse {
@@ -109,22 +98,10 @@ class BusinessDateController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun listHistory(
@@ -167,19 +144,8 @@ class BusinessDateController(
             content = [Content(schema = Schema(implementation = CobReadinessResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun getCobReadiness(): CobReadinessResponse {
@@ -216,29 +182,12 @@ class BusinessDateController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Business date conflict",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun advance(
@@ -279,29 +228,12 @@ class BusinessDateController(
             content = [Content(schema = Schema(implementation = BusinessDateResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Business date conflict",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun startCob(
@@ -336,29 +268,12 @@ class BusinessDateController(
             content = [Content(schema = Schema(implementation = BusinessDateResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Business date conflict",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun completeCob(
@@ -394,29 +309,12 @@ class BusinessDateController(
             content = [Content(schema = Schema(implementation = BusinessDateResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Business date not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Business date conflict",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun reopen(

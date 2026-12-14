@@ -76,7 +76,9 @@ class PermissionRequirementOpenApiConfigurationTests {
         val operation = customise("suspend", Operation())
 
         assertThat(operation.responses["403"]?.description)
-            .startsWith("Requires `branch.suspend` and its view permission `branch.view`")
+            .startsWith(
+                "Forbidden. Requires `branch.suspend` and its view permission `branch.view`",
+            )
         assertThat(operation.responses["403"]?.content).containsKey("application/problem+json")
     }
 

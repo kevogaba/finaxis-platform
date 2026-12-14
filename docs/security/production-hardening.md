@@ -218,28 +218,46 @@ one-time operator steps and the upgrade warning are in
 
 ## Documentation and required secret
 
-springdoc and Scalar stay enabled unconditionally in every profile, including production; both are
-stateless, side-effect-free documentation endpoints. Unauthenticated access to the Scalar UI and
-the OpenAPI document is instead gated at the Spring Security layer by
-`finaxis.security.api-docs.public-access-enabled` (`FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED`,
-default `true`): when `false`, `/scalar/**`, `/v3/api-docs/**`, and `/swagger-ui/**` fall through to
-`anyRequest().authenticated()` instead of being permitted. This lives at
-`SecurityConfiguration.securityFilterChain`, a single unconditionally-registered bean, specifically
-so the switch survives a Coolify container restart without an image rebuild — see
-`docs/superpowers/specs/2026-09-06-production-readiness-coolify-deployment-design.md`. The
+The OpenAPI document (`/v3/api-docs`) and the Scalar UI (`/scalar`) are **off in the `production`
+profile by default**: a request for either is refused (`401`, or `403` once authenticated) whatever
+it presents, and the strict CSP configured for the deployment stays in force on every response.
+Three switches in `finaxis.security.api-docs`, enforced in `SecurityConfiguration.securityFilterChain`,
+decide it:
+
+| Variable | Property | Production default | Effect |
+| --- | --- | --- | --- |
+| `FINAXIS_API_DOCS_ENABLED` | `enabled` | `false` | Serves the document as JSON (`/v3/api-docs`) and YAML (`/v3/api-docs.yaml`) |
+| `FINAXIS_SCALAR_ENABLED` | `scalar-enabled` | the value of `FINAXIS_API_DOCS_ENABLED` | Serves `/scalar/**`; needs the document, so it is served only while `enabled` is too |
+| `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` | `public-access-enabled` | the value of `FINAXIS_API_DOCS_ENABLED` | What is served needs no authentication |
+
+**To turn the documentation on in production, set `FINAXIS_API_DOCS_ENABLED=true` and restart the
+container.** That serves the document and Scalar, both public, and Scalar renders. No rebuild is
+needed. Each switch can still be set on its own: for the document without the UI, also set
+`FINAXIS_SCALAR_ENABLED=false`; to require a bearer token, set
+`FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED=false`, which serves the document to a caller that sends a
+token and leaves Scalar unrenderable in a browser (a browser cannot attach a bearer token to a
+page). The base and `local` profiles serve all three, as before.
+
+They are switches in the security layer, not springdoc's `springdoc.api-docs.enabled` or
+`scalar.enabled`, because Spring AOT freezes a `@ConditionalOnProperty` bean when the image is
+built and a container's environment could then not change it. springdoc and Scalar therefore stay
+registered in every profile, both stateless and side-effect-free; a switch takes effect at the next
+container start, with no rebuild
+(`docs/superpowers/specs/2026-09-06-production-readiness-coolify-deployment-design.md`). The
 production profile also disables development tooling and Docker Compose support.
 
 Scalar's HTML carries an inline `<script>` initializer with no nonce hook, and fetches the OpenAPI
-document itself — both blocked outright by production's configured `default-src 'none'` CSP. While
-`finaxis.security.api-docs.public-access-enabled` is `true`, `SecurityConfiguration` therefore
-serves a docs-compatible CSP (`script-src`/`style-src 'self' 'unsafe-inline'`, `connect-src 'self'`)
-in place of the configured one — on every response, not only `/scalar/**` — instead of the strict
-one. This is the honest cost of exposing the docs publicly, not an oversight: setting the flag back
-to `false` restores the strict CSP everywhere with the same container restart. The page also
-asks for no font: Scalar's default fonts are fetched from `fonts.scalar.com`, which that CSP's
-`font-src 'self' data:` refuses (a console error per font file), so `scalar.with-default-fonts` is
-`false` and the page uses system fonts. `docs/development/openapi-lint.md` is the procedure for
-checking the document and the page.
+document itself, both blocked outright by production's configured `default-src 'none'` CSP. While
+Scalar is **served publicly**, `SecurityConfiguration` therefore serves a docs-compatible CSP
+(`script-src`/`style-src 'self' 'unsafe-inline'`, `connect-src 'self'`) in place of the configured
+one, on every response and not only `/scalar/**`. That is the honest cost of exposing the UI, not an
+oversight; with the UI off, or not public, the strict policy is back everywhere. The page also asks
+for no font: Scalar's default fonts are fetched from `fonts.scalar.com`, which that CSP's
+`font-src 'self' data:` refuses, so `scalar.with-default-fonts` is `false` and the page uses system
+fonts. `docs/development/openapi-lint.md` is the procedure for checking the document and the page.
+
+**A release note, not a bug:** before this change production served the document and Scalar publicly
+by default. A deployment that relied on that sets `FINAXIS_API_DOCS_ENABLED=true`.
 
 The active-organisation HMAC secret has no production default. Startup fails fast unless
 `FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` is configured. The general-ledger page cursor's HMAC

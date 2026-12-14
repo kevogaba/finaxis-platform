@@ -89,32 +89,6 @@ class GlAccountController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid cursor or page size",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun list(
@@ -152,34 +126,8 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun get(
@@ -205,34 +153,8 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountAncestryResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun ancestry(
@@ -272,54 +194,12 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "409",
             description = "Account code already in use",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Unusable currency, or a currency or designation the account cannot hold",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun create(
@@ -381,64 +261,16 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Account not amendable, or code in use",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Unusable currency, or a currency or designation the account cannot hold",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun update(
@@ -480,37 +312,12 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
     )
     fun submit(
@@ -546,37 +353,12 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
     )
     fun approve(
@@ -610,37 +392,12 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
     )
     fun reject(
@@ -674,37 +431,12 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
     )
     fun deactivate(
@@ -740,37 +472,12 @@ class GlAccountController(
             content = [Content(schema = Schema(implementation = GlAccountResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Account not found",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
-            content =
-                [
-                    Content(
-                        mediaType = "application/problem+json",
-                        schema = Schema(implementation = ApiProblem::class),
-                    ),
-                ],
         ),
     )
     fun cancel(
