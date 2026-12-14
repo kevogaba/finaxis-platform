@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class BusinessDateAdvancedOutboxIntegrationTests(
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val businessDateService: BusinessDateService,
     private val businessDateStore: BusinessDateStore,
     private val outboxRecords: OutboxRecordRepository,

@@ -36,7 +36,7 @@ import kotlin.test.assertEquals
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class BranchReturnAtomicityIntegrationTests(
     private val dsl: DSLContext,
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val branchProvisioningService: BranchProvisioningService,
     private val transactionManager: PlatformTransactionManager,
 ) {

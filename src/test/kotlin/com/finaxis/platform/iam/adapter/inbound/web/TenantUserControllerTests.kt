@@ -72,11 +72,15 @@ private const val EXCLUDE_MODULITH_RUNTIME =
     TenantUserControllerTests.TestSecurityConfiguration::class,
     TenantUserController::class,
 )
+@MockitoBean(types = [IamQueryService::class])
+@MockitoBean(types = [UserProvisioningService::class])
 class TenantUserControllerTests
     @Autowired
     constructor(
         private val mockMvc: MockMvc,
         private val apiJsonCodec: ApiJsonCodec,
+        private val iamQueryService: IamQueryService,
+        private val userProvisioningService: UserProvisioningService,
     ) {
         @org.springframework.boot.test.context.TestConfiguration
         @org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
@@ -108,12 +112,6 @@ class TenantUserControllerTests
                     ),
                 )
         }
-
-        @MockitoBean
-        private lateinit var userProvisioningService: UserProvisioningService
-
-        @MockitoBean
-        private lateinit var iamQueryService: IamQueryService
 
         @Test
         fun `read routes enforce authentication and permission`() {

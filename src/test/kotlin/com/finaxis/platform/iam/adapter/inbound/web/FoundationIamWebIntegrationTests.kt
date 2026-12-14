@@ -42,6 +42,7 @@ import java.util.UUID
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
+@MockitoBean(types = [IdentityProvisioningGateway::class])
 class FoundationIamWebIntegrationTests
     @Autowired
     constructor(
@@ -49,10 +50,8 @@ class FoundationIamWebIntegrationTests
         private val apiJsonCodec: ApiJsonCodec,
         private val dsl: DSLContext,
         private val organisationProvisioningService: OrganisationProvisioningService,
+        private val identityProvisioningGateway: IdentityProvisioningGateway,
     ) {
-        @MockitoBean
-        private lateinit var identityProvisioningGateway: IdentityProvisioningGateway
-
         @Test
         @Suppress("LongMethod")
         fun `full tenant IAM REST lifecycle uses database backed authorization`() {

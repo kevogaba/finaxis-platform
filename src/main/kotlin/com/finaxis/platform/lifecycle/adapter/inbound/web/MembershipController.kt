@@ -107,6 +107,8 @@ class MembershipController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchMemberships(
         @RequestParam(required = false) q: String?,
         @RequestParam(required = false, name = "membership_status") membershipStatus: String?,

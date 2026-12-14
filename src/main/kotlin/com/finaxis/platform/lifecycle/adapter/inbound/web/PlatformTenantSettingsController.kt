@@ -300,7 +300,7 @@ class PlatformTenantSettingsController(
         @PathVariable("tenant_id") tenantId: UUID,
         @PathVariable key: String,
         @RequestBody(required = false) @Valid request: DeactivateTenantSettingRequest?,
-    ): ResponseEntity<Void> {
+    ): ResponseEntity<Nothing> {
         val caller = CallerContextResolver.getPlatformCaller()
         tenantSettingsService.deactivate(
             DeactivateTenantSettingCommand(

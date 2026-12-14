@@ -544,7 +544,7 @@ class DailyBalanceAccountCurrencyMigrationIntegrationTests(
 
     /** Collects the lines of one two-line journal, so header and lines commit together (V46). */
     private class Lines {
-        val lines = mutableListOf<List<Any>>()
+        val rows = mutableListOf<List<Any>>()
 
         @Suppress("LongParameterList")
         fun line(
@@ -556,10 +556,11 @@ class DailyBalanceAccountCurrencyMigrationIntegrationTests(
             functional: String,
             rate: String,
         ) {
-            lines += listOf(number, direction, account, currency, amount, functional, rate)
+            rows += listOf(number, direction, account, currency, amount, functional, rate)
         }
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun journal(
         scratch: JdbcTemplate,
         organisationId: UUID,
@@ -569,7 +570,7 @@ class DailyBalanceAccountCurrencyMigrationIntegrationTests(
         branchId: UUID? = null,
         build: Lines.() -> Unit,
     ) {
-        val collected = Lines().apply(build).lines
+        val collected = Lines().apply(build).rows
         val total = collected.filter { it[1] == DEBIT }.sumOf { BigDecimal(it[5] as String) }
         TransactionTemplate(DataSourceTransactionManager(requireNotNull(scratch.dataSource)))
             .executeWithoutResult {

@@ -27,6 +27,8 @@ import java.util.UUID
  * its own audit row.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class InvitationRecoveryService(
     private val store: UserProvisioningStore,
     private val provisioning: UserProvisioningService,

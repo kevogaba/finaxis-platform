@@ -155,6 +155,8 @@ class ControlAccountProofSweep(
             ScheduledProof.FAILED
         }
 
+    // SLF4J's varargs logging API is the only way to pass the arguments; copied once per sweep.
+    @Suppress("SpreadOperator")
     private fun report(
         run: ProofSweepRun,
         total: Int,

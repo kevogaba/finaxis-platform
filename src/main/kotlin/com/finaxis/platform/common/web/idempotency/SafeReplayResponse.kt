@@ -117,7 +117,8 @@ class SafeReplayResponseFactory(
     private fun tenantSettingKeyField(root: JsonNode): String? =
         TENANT_SETTING_KEY_FIELD.takeIf {
             root.isObject &&
-                root.properties().map { it.key }.toSet() == TENANT_SETTING_RESPONSE_FIELDS
+                root.properties().map { entry -> entry.key }.toSet() ==
+                TENANT_SETTING_RESPONSE_FIELDS
         }
 
     private fun rejectProhibitedFields(

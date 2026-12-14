@@ -216,7 +216,7 @@ class ClientIpAuditIntegrationTests
         @TestConfiguration(proxyBeanMethods = false)
         class RemoteAddressProbe {
             @Bean
-            fun remoteAddressProbe(): FilterRegistrationBean<OncePerRequestFilter> =
+            fun remoteAddressFilter(): FilterRegistrationBean<OncePerRequestFilter> =
                 FilterRegistrationBean<OncePerRequestFilter>(
                     object : OncePerRequestFilter() {
                         override fun doFilterInternal(

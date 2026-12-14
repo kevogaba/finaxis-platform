@@ -142,17 +142,14 @@ class JooqInitialAdministratorBootstrapStore(
     ): Int {
         val now = now()
         val t = ORGANISATION_INITIAL_ADMINISTRATOR_BOOTSTRAP
-        val update =
+        val base =
             dsl
                 .update(t)
                 .set(t.STATUS, status.name)
                 .set(t.LAST_FAILURE_CODE, lastFailureCode?.name)
                 .set(t.UPDATED_AT, now)
                 .set(t.ROW_VERSION, t.ROW_VERSION.plus(1))
-
-        if (incrementAttempts) {
-            update.set(t.ATTEMPTS, t.ATTEMPTS.plus(1))
-        }
+        val update = if (incrementAttempts) base.set(t.ATTEMPTS, t.ATTEMPTS.plus(1)) else base
 
         // COMPLETED is terminal for every other target: a retry that read the record before the
         // administrator's job completed it must not move it back (to PROVISIONING_IDENTITY, where

@@ -88,6 +88,8 @@ import kotlin.test.assertTrue
 )
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class ControlAccountProofSweepIntegrationTests(
     private val sweep: ControlAccountProofSweep,
     private val scheduledProof: ControlAccountScheduledProof,

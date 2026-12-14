@@ -1419,7 +1419,7 @@ class RoleManagementServiceTests {
             requireNotNull(cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME))
         val resolver = EffectivePermissionResolver(PermissionQueriesFake(), cacheManager)
         val invalidator = PermissionCacheInvalidator(cacheManager, resolver)
-        val permissionGuard = mock(PermissionGuard::class.java)
+        val permissionGuard: PermissionGuard = mock(PermissionGuard::class.java)
         val service =
             RoleManagementService(
                 persistence,

@@ -226,11 +226,17 @@ class AccountingTelemetry(
         outcome: PeriodTransitionOutcome,
         duration: Duration,
     ) {
-        val tags = arrayOf("transition", transition.tag(), "outcome", outcome.tag())
-        counter(TRANSITIONS, UNIT_TRANSITION, *tags).increment()
+        counter(
+            TRANSITIONS,
+            UNIT_TRANSITION,
+            "transition",
+            transition.tag(),
+            "outcome",
+            outcome.tag(),
+        ).increment()
         Timer
             .builder(TRANSITION_DURATION)
-            .tags(*tags)
+            .tags("transition", transition.tag(), "outcome", outcome.tag())
             .register(registry)
             .record(duration)
     }
@@ -270,11 +276,10 @@ class AccountingTelemetry(
         outcome: ProjectionBuildOutcome,
         duration: Duration,
     ) {
-        val tags = arrayOf("kind", kind.tag(), "outcome", outcome.tag())
-        counter(BUILDS, UNIT_BUILD, *tags).increment()
+        counter(BUILDS, UNIT_BUILD, "kind", kind.tag(), "outcome", outcome.tag()).increment()
         Timer
             .builder(BUILD_DURATION)
-            .tags(*tags)
+            .tags("kind", kind.tag(), "outcome", outcome.tag())
             .register(registry)
             .record(duration)
     }

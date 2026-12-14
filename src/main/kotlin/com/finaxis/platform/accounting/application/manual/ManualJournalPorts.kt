@@ -97,10 +97,13 @@ interface ManualJournalStore {
         actorId: UUID,
     ): Boolean
 
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * Moves the status, and on `POSTED` records the journal the approval produced, as a
      * compare-and-set on [from].
      */
+    @Suppress("LongParameterList")
     fun updateStatus(
         organisationId: UUID,
         journalId: UUID,
@@ -128,6 +131,8 @@ interface ManualJournalStore {
 
 /** The paged listing of a tenant's manual journals, for the operator's read (#52). */
 interface ManualJournalListing {
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * One keyset page of the tenant's manual journals, newest first: those whose id sorts below
      * [beforeId] (the first page when null), optionally only those in [status]. The id is the
@@ -136,6 +141,7 @@ interface ManualJournalListing {
      * journals whose `posting_date` lies within it (inclusive) are returned, so a draft with no
      * posting date is excluded. Bounded by [limit].
      */
+    @Suppress("LongParameterList")
     fun list(
         organisationId: UUID,
         status: ManualJournalStatus?,

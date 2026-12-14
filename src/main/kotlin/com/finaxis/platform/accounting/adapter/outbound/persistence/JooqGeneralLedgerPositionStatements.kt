@@ -115,10 +115,12 @@ class JooqGeneralLedgerPositionStatements(
                 .limit(pageSize + 1)
                 .fetch { record ->
                     SubledgerMovement(
-                        movementId = record.get(JOURNAL_LINE.ID)!!,
-                        postingDate = record.get(JOURNAL_LINE.POSTING_DATE)!!,
-                        signedAmount = record.get(JOURNAL_LINE.SIGNED_FUNCTIONAL_AMOUNT)!!,
-                        currencyCode = record.get(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE)!!,
+                        movementId = record.get(JOURNAL_LINE.ID).requireValue(),
+                        postingDate = record.get(JOURNAL_LINE.POSTING_DATE).requireValue(),
+                        signedAmount =
+                            record.get(JOURNAL_LINE.SIGNED_FUNCTIONAL_AMOUNT).requireValue(),
+                        currencyCode =
+                            record.get(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE).requireValue(),
                         narrative = record.get(JOURNAL_LINE.NARRATIVE),
                         branchId = record.get(JOURNAL_LINE.BRANCH_ID),
                         journalEntryId = record.get(JOURNAL_LINE.JOURNAL_ENTRY_ID),

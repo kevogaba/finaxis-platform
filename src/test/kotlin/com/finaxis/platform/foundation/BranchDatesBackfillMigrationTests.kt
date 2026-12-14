@@ -84,7 +84,7 @@ class BranchDatesBackfillMigrationTests(
         val organisationId = seedOrganisation("Africa/Nairobi")
         val branchId = seedBranch(organisationId, "CLOSED")
         seedDraftSubmitActivate(organisationId, branchId, activatedAt = "2026-03-10T10:00:00Z")
-        log(organisationId, branchId, "CLOSE", "ACTIVE", "CLOSED", "2026-04-02T21:30:00Z")
+        log(organisationId, branchId, Edge("CLOSE", "ACTIVE", "CLOSED"), "2026-04-02T21:30:00Z")
 
         runMigration()
 
@@ -97,9 +97,14 @@ class BranchDatesBackfillMigrationTests(
         val organisationId = seedOrganisation("UTC")
         val branchId = seedBranch(organisationId, "CLOSED")
         seedDraftSubmitActivate(organisationId, branchId, activatedAt = "2026-01-05T08:00:00Z")
-        log(organisationId, branchId, "SUSPEND", "ACTIVE", "SUSPENDED", "2026-02-01T08:00:00Z")
+        log(
+            organisationId,
+            branchId,
+            Edge("SUSPEND", "ACTIVE", "SUSPENDED"),
+            "2026-02-01T08:00:00Z",
+        )
         val closedAt = "2026-02-20T08:00:00Z"
-        log(organisationId, branchId, "CLOSE_SUSPENDED", "SUSPENDED", "CLOSED", closedAt)
+        log(organisationId, branchId, Edge("CLOSE_SUSPENDED", "SUSPENDED", "CLOSED"), closedAt)
 
         runMigration()
 
@@ -112,8 +117,18 @@ class BranchDatesBackfillMigrationTests(
         val organisationId = seedOrganisation("UTC")
         val branchId = seedBranch(organisationId, "ACTIVE")
         seedDraftSubmitActivate(organisationId, branchId, activatedAt = "2026-01-05T08:00:00Z")
-        log(organisationId, branchId, "SUSPEND", "ACTIVE", "SUSPENDED", "2026-02-01T08:00:00Z")
-        log(organisationId, branchId, "REACTIVATE", "SUSPENDED", "ACTIVE", "2026-03-01T08:00:00Z")
+        log(
+            organisationId,
+            branchId,
+            Edge("SUSPEND", "ACTIVE", "SUSPENDED"),
+            "2026-02-01T08:00:00Z",
+        )
+        log(
+            organisationId,
+            branchId,
+            Edge("REACTIVATE", "SUSPENDED", "ACTIVE"),
+            "2026-03-01T08:00:00Z",
+        )
 
         runMigration()
 
@@ -132,7 +147,7 @@ class BranchDatesBackfillMigrationTests(
                 closedOn = "2026-01-15",
             )
         seedDraftSubmitActivate(organisationId, branchId, activatedAt = "2026-03-10T10:00:00Z")
-        log(organisationId, branchId, "CLOSE", "ACTIVE", "CLOSED", "2026-04-02T10:00:00Z")
+        log(organisationId, branchId, Edge("CLOSE", "ACTIVE", "CLOSED"), "2026-04-02T10:00:00Z")
 
         runMigration()
 
@@ -145,7 +160,12 @@ class BranchDatesBackfillMigrationTests(
         val organisationId = seedOrganisation("Africa/Nairobi")
         val unlogged = seedBranch(organisationId, "ACTIVE")
         val draftOnly = seedBranch(organisationId, "CLOSED")
-        log(organisationId, draftOnly, "CREATE_DRAFT", "NONE", "DRAFT", "2026-03-01T09:00:00Z")
+        log(
+            organisationId,
+            draftOnly,
+            Edge("CREATE_DRAFT", "NONE", "DRAFT"),
+            "2026-03-01T09:00:00Z",
+        )
 
         runMigration()
 
@@ -163,9 +183,14 @@ class BranchDatesBackfillMigrationTests(
         val organisationId = seedOrganisation("UTC")
         val derived = seedBranch(organisationId, "CLOSED")
         seedDraftSubmitActivate(organisationId, derived, activatedAt = "2026-05-10T10:00:00Z")
-        log(organisationId, derived, "CLOSE", "ACTIVE", "CLOSED", "2026-05-09T10:00:00Z")
+        log(organisationId, derived, Edge("CLOSE", "ACTIVE", "CLOSED"), "2026-05-09T10:00:00Z")
         val storedOpening = seedBranch(organisationId, "CLOSED", openedOn = "2026-06-01")
-        log(organisationId, storedOpening, "CLOSE", "ACTIVE", "CLOSED", "2026-05-20T10:00:00Z")
+        log(
+            organisationId,
+            storedOpening,
+            Edge("CLOSE", "ACTIVE", "CLOSED"),
+            "2026-05-20T10:00:00Z",
+        )
 
         runMigration()
 
@@ -214,7 +239,7 @@ class BranchDatesBackfillMigrationTests(
         val organisationId = seedOrganisation("Africa/Nairobi")
         val branchId = seedBranch(organisationId, "CLOSED")
         seedDraftSubmitActivate(organisationId, branchId, activatedAt = "2026-03-10T10:00:00Z")
-        log(organisationId, branchId, "CLOSE", "ACTIVE", "CLOSED", "2026-04-02T10:00:00Z")
+        log(organisationId, branchId, Edge("CLOSE", "ACTIVE", "CLOSED"), "2026-04-02T10:00:00Z")
         val before = untouchedColumns(branchId)
 
         runMigration()
@@ -282,28 +307,30 @@ class BranchDatesBackfillMigrationTests(
         activatedAt: String,
     ) {
         val activation = Instant.parse(activatedAt)
-        log(organisationId, branchId, "CREATE_DRAFT", "NONE", "DRAFT", activation - DAY)
-        log(organisationId, branchId, "SUBMIT", "DRAFT", "PENDING_APPROVAL", activation - HOUR)
-        log(organisationId, branchId, "ACTIVATE", "PENDING_APPROVAL", "ACTIVE", activation)
+        log(organisationId, branchId, Edge("CREATE_DRAFT", "NONE", "DRAFT"), activation - DAY)
+        log(
+            organisationId,
+            branchId,
+            Edge("SUBMIT", "DRAFT", "PENDING_APPROVAL"),
+            activation - HOUR,
+        )
+        log(organisationId, branchId, Edge("ACTIVATE", "PENDING_APPROVAL", "ACTIVE"), activation)
     }
 
     private fun log(
         organisationId: UUID,
         branchId: UUID,
-        transition: String,
-        from: String,
-        to: String,
+        edge: Edge,
         at: String,
-    ) = log(organisationId, branchId, transition, from, to, Instant.parse(at))
+    ) = log(organisationId, branchId, edge, Instant.parse(at))
 
     private fun log(
         organisationId: UUID,
         branchId: UUID,
-        transition: String,
-        from: String,
-        to: String,
+        edge: Edge,
         at: Instant,
     ) {
+        val (transition, from, to) = edge
         val createdAt = OffsetDateTime.ofInstant(at, ZoneOffset.UTC)
         jdbcTemplate.update(
             """
@@ -367,3 +394,10 @@ class BranchDatesBackfillMigrationTests(
         val HOUR: Duration = Duration.ofHours(1)
     }
 }
+
+/** One branch transition-log edge: the transition name and the statuses it joins. */
+private data class Edge(
+    val transition: String,
+    val from: String,
+    val to: String,
+)

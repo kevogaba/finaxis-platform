@@ -343,42 +343,6 @@ class BranchApprovePermissionMigrationTests(
         }
     }
 
-    /** Every branch.activate / branch.approve row with its effect and version, not just counts. */
-    private data class Snapshot(
-        val roleGrants: Set<String>,
-        val overrides: Set<String>,
-        val statuses: Map<String, String>,
-    )
-
-    private fun snapshot() =
-        Snapshot(
-            jdbcTemplate
-                .queryForList(
-                    """
-                    SELECT rp.id::text || ':' || p.permission_code || ':' || rp.row_version
-                    FROM role_permission rp JOIN permission p ON p.id = rp.permission_id
-                    WHERE p.permission_code IN ('branch.activate', 'branch.approve')
-                    """.trimIndent(),
-                    String::class.java,
-                ).filterNotNull()
-                .toSet(),
-            jdbcTemplate
-                .queryForList(
-                    """
-                    SELECT mp.id::text || ':' || p.permission_code || ':' || mp.effect || ':' ||
-                           mp.row_version
-                    FROM membership_permission mp JOIN permission p ON p.id = mp.permission_id
-                    WHERE p.permission_code IN ('branch.activate', 'branch.approve')
-                    """.trimIndent(),
-                    String::class.java,
-                ).filterNotNull()
-                .toSet(),
-            mapOf(
-                "branch.activate" to statusOf("branch.activate")!!,
-                "branch.approve" to statusOf("branch.approve")!!,
-            ),
-        )
-
     /**
      * Runs each statement on its own physical connection (the test's transaction holds the pool's
      * other one) with a short `lock_timeout`, and reports `OK` or the SQLState it failed with.

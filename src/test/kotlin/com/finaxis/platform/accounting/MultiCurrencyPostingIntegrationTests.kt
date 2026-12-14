@@ -56,6 +56,8 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class MultiCurrencyPostingIntegrationTests(
     private val manual: ManualJournalService,
     private val postingService: PostingService,
@@ -499,6 +501,7 @@ class MultiCurrencyPostingIntegrationTests(
         null,
     )
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun usdLine(
         number: Int,
         account: UUID,

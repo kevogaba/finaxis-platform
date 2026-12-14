@@ -39,7 +39,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class LifecycleAccountingAdapterIntegrationTests(
     private val dsl: DSLContext,
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val businessDateService: BusinessDateService,
     private val businessDateLookup: AccountingBusinessDateLookup,
     private val tenantLookup: AccountingTenantLookup,

@@ -630,6 +630,7 @@ class GlAccountControllerTests
                 ),
             )
 
+        @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
         private fun account(
             code: String,
             name: String,

@@ -666,7 +666,7 @@ private class TransactionOpeningStandIn : SerializablePostingTransaction() {
  * have held a transaction over. Nothing rolls back, so the assertions about a refused operation
  * are about what was *never attempted*, which is the stronger statement anyway.
  */
-abstract class ManualJournalServiceTestFixture {
+open class ManualJournalServiceTestFixture {
     private val clock = Clock.fixed(NOW, ZoneOffset.UTC)
     private val contextLookup =
         MutableContextLookup(AccountingContext(ORGANISATION, BRANCH, MAKER, CORRELATION))
@@ -858,6 +858,7 @@ abstract class ManualJournalServiceTestFixture {
     )
 
     /** Stores a journal and its lines directly, as a maker would have left them. */
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     internal fun seed(
         status: ManualJournalStatus = ManualJournalStatus.DRAFT,
         createdBy: UUID = MAKER,

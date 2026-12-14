@@ -818,15 +818,7 @@ class PostingRuleApiIntegrationTests(
                 status { isUnprocessableEntity() }
                 jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_LEGS_INVALID) }
             }
-        val oneSided =
-            createVersion(
-                tenant,
-                tenant.ruleId,
-                tenant.businessDate,
-                legs =
-                    "[" + leg("DEBIT", tenant.cashAccountId) + "," +
-                        leg("DEBIT", tenant.feeAccountId) + "]",
-            ).andExpect { status { isCreated() } }.body().id()
+        val oneSided = createOneSidedVersion(tenant)
         action(
             tenant,
             tenant.maker,
@@ -940,6 +932,17 @@ class PostingRuleApiIntegrationTests(
         ).andExpect { status { isCreated() } }
             .body()
 
+    /** Creates a draft version whose legs are all debits, which only a submission refuses. */
+    private fun createOneSidedVersion(tenant: PostingRuleFixture.Tenant) =
+        createVersion(
+            tenant,
+            tenant.ruleId,
+            tenant.businessDate,
+            legs =
+                "[" + leg("DEBIT", tenant.cashAccountId) + "," +
+                    leg("DEBIT", tenant.feeAccountId) + "]",
+        ).andExpect { status { isCreated() } }.body().id()
+
     private fun createVersion(
         tenant: PostingRuleFixture.Tenant,
         ruleId: Any,
@@ -981,6 +984,7 @@ class PostingRuleApiIntegrationTests(
             body,
         )
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun dryRun(
         tenant: PostingRuleFixture.Tenant,
         amount: String,

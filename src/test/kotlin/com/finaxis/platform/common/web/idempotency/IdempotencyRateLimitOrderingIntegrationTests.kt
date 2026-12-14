@@ -22,9 +22,9 @@ import java.util.UUID
     ],
 )
 @AutoConfigureMockMvc
-class IdempotencyRateLimitOrderingIntegrationTests {
-    @Autowired private lateinit var mockMvc: MockMvc
-
+class IdempotencyRateLimitOrderingIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `distributed rate limit rejection consumes no request body bytes`() {
         val subject = UUID.randomUUID().toString()

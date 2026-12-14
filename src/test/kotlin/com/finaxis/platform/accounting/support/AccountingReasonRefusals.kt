@@ -25,6 +25,7 @@ internal object AccountingReasonRefusals {
      * as its only metadata and no reason, about [resourceId], and its accounting rows are clean of
      * [freeText].
      */
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     fun assertOneDeniedRow(
         dsl: DSLContext,
         organisationId: UUID,

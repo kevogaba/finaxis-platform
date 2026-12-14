@@ -11,9 +11,12 @@ import org.springframework.boot.runApplication
 @ConfigurationPropertiesScan
 class PlatformApplication
 
+// runApplication only offers a vararg API; the array is copied once at startup.
+
 /**
  * Starts the Finaxis platform application.
  */
+@Suppress("SpreadOperator")
 fun main(args: Array<String>) {
     runApplication<PlatformApplication>(*args)
 }

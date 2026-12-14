@@ -116,7 +116,8 @@ class JooqManualJournalStore(
             .set(MANUAL_JOURNAL.UPDATED_AT, now)
             .set(MANUAL_JOURNAL.UPDATED_BY, journal.actorId)
             .returning()
-            .fetchOne()!!
+            .fetchOne()
+            .requireValue()
             .let(::toJournal)
     }
 
@@ -222,25 +223,25 @@ class JooqManualJournalStore(
                 MANUAL_JOURNAL_LINE.UPDATED_AT,
                 MANUAL_JOURNAL_LINE.UPDATED_BY,
             )
-        lines.forEach { line ->
-            insert.values(
-                organisationId,
-                journalId,
-                line.lineNumber,
-                line.accountId,
-                line.side.name,
-                line.amount,
-                line.currencyCode,
-                line.functionalPerUnitRate,
-                line.functionalAmount,
-                line.narrative,
-                now,
-                actorId,
-                now,
-                actorId,
-            )
-        }
-        insert.execute()
+        lines
+            .fold(insert) { step, line ->
+                step.values(
+                    organisationId,
+                    journalId,
+                    line.lineNumber,
+                    line.accountId,
+                    line.side.name,
+                    line.amount,
+                    line.currencyCode,
+                    line.functionalPerUnitRate,
+                    line.functionalAmount,
+                    line.narrative,
+                    now,
+                    actorId,
+                    now,
+                    actorId,
+                )
+            }.execute()
     }
 
     override fun recordRevision(
@@ -333,13 +334,13 @@ class JooqManualJournalStore(
 
     private fun toRevision(record: ManualJournalRevisionRecord) =
         ManualJournalRevision(
-            organisationId = record.organisationId!!,
-            journalId = record.manualJournalId!!,
-            revisionNumber = record.revisionNumber!!,
-            replacedRowVersion = record.replacedRowVersion!!,
-            title = record.title!!,
+            organisationId = record.organisationId.requireValue(),
+            journalId = record.manualJournalId.requireValue(),
+            revisionNumber = record.revisionNumber.requireValue(),
+            replacedRowVersion = record.replacedRowVersion.requireValue(),
+            title = record.title.requireValue(),
             externalReference = record.externalReference,
-            narrative = record.narrative!!,
+            narrative = record.narrative.requireValue(),
             branchId = record.branchId,
             transactionDate = record.transactionDate,
             valueDate = record.valueDate,
@@ -347,7 +348,7 @@ class JooqManualJournalStore(
             lines =
                 objectMapper
                     .readValue<List<Map<String, Any?>>>(
-                        record.linesJsonb!!.data(),
+                        record.linesJsonb.requireValue().data(),
                         objectMapper.typeFactory.constructCollectionType(
                             List::class.java,
                             objectMapper.typeFactory.constructMapType(
@@ -370,35 +371,35 @@ class JooqManualJournalStore(
                                 (line[FUNCTIONAL_AMOUNT] as String?)?.let(::BigDecimal),
                         )
                     },
-            amendedBy = record.createdBy!!,
-            amendedAt = record.createdAt!!.toInstant(),
+            amendedBy = record.createdBy.requireValue(),
+            amendedAt = record.createdAt.requireValue().toInstant(),
         )
 
     private fun toJournal(record: ManualJournalRecord) =
         ManualJournal(
-            id = record.id!!,
-            organisationId = record.organisationId!!,
+            id = record.id.requireValue(),
+            organisationId = record.organisationId.requireValue(),
             branchId = record.branchId,
-            title = record.title!!,
+            title = record.title.requireValue(),
             externalReference = record.externalReference,
-            narrative = record.narrative!!,
-            status = ManualJournalStatus.valueOf(record.status!!),
+            narrative = record.narrative.requireValue(),
+            status = ManualJournalStatus.valueOf(record.status.requireValue()),
             statusReason = record.statusReason,
             transactionDate = record.transactionDate,
             valueDate = record.valueDate,
             postingDate = record.postingDate,
             journalEntryId = record.journalEntryId,
             createdBy = record.createdBy,
-            rowVersion = record.rowVersion!!,
+            rowVersion = record.rowVersion.requireValue(),
         )
 
     private fun toLine(record: ManualJournalLineRecord) =
         ManualJournalLine(
-            lineNumber = record.lineNumber!!,
-            accountId = record.glAccountId!!,
-            side = PostingSide.valueOf(record.direction!!),
-            amount = record.amount!!,
-            currencyCode = record.currencyCode!!,
+            lineNumber = record.lineNumber.requireValue(),
+            accountId = record.glAccountId.requireValue(),
+            side = PostingSide.valueOf(record.direction.requireValue()),
+            amount = record.amount.requireValue(),
+            currencyCode = record.currencyCode.requireValue(),
             narrative = record.narrative,
             functionalPerUnitRate = record.exchangeRate,
             functionalAmount = record.functionalAmount,

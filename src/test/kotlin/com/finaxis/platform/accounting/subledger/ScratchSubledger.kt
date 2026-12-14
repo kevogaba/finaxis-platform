@@ -197,7 +197,10 @@ class ScratchProofProvider(
         )
 }
 
+// Abstract on purpose: a concrete class would be run by JUnit on its own.
+
 /** The suite wired to a [ScratchProofProvider]: what a test, or a meta-test, extends or builds. */
+@Suppress("AbstractClassCanBeConcreteClass")
 abstract class ScratchProofContract(
     private val subledger: ScratchSubledger,
     transactionManager: PlatformTransactionManager,

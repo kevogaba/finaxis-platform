@@ -25,10 +25,9 @@ import org.springframework.test.web.servlet.get
     ],
 )
 @AutoConfigureMockMvc
-class MailHealthIndicatorEnabledIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class MailHealthIndicatorEnabledIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `health reports DOWN when the mail indicator is re-enabled against an unreachable host`() {
         mockMvc.get("/actuator/health").andExpect {

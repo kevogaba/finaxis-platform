@@ -43,7 +43,7 @@ class ClientErrorStatusIntegrationTests
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
     ) {
         private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
         private val admin = seedUser("admin")
@@ -261,7 +261,7 @@ class ClientErrorStatusIntegrationTests
             branchId: UUID?,
         ): String =
             """{"user_id":"$userId","role_id":"$roleId","scope_type":"$scope"""" +
-                (branchId?.let { ""","branch_id":"$it"""" } ?: "") +
+                branchId?.let { ""","branch_id":"$it"""" }.orEmpty() +
                 "}"
 
         private fun tenantPost(

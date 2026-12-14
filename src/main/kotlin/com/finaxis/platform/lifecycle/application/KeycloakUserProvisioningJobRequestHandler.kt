@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component
 
 /** Processes durable Keycloak user provisioning jobs emitted by invitation approval. */
 @Component
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class KeycloakUserProvisioningJobRequestHandler(
     private val gateway: IdentityProvisioningGateway,
     private val store: UserProvisioningStore,

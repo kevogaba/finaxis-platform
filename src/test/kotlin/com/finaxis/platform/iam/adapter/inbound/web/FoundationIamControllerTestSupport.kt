@@ -31,6 +31,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.web.SecurityFilterChain
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import java.time.Instant
@@ -48,7 +49,7 @@ internal const val FOUNDATION_IAM_EXCLUDE_MODULITH_RUNTIME =
 internal class FoundationIamTestSecurityConfiguration {
     /** Configures an authenticated-only test filter chain. */
     @Bean
-    fun testSecurityFilterChain(http: HttpSecurity) =
+    fun testSecurityFilterChain(http: HttpSecurity): SecurityFilterChain =
         http
             .csrf { it.disable() }
             .authorizeHttpRequests { it.anyRequest().authenticated() }
@@ -73,7 +74,8 @@ internal class FoundationIamTestSecurityConfiguration {
     )
 }
 
-abstract class FoundationIamControllerTestSupport(
+/** Shared mocks and payload builders for the IAM controller tests. */
+open class FoundationIamControllerTestSupport(
     protected val mockMvc: MockMvc,
     protected val apiJsonCodec: ApiJsonCodec,
 ) {
@@ -156,19 +158,15 @@ abstract class FoundationIamControllerTestSupport(
     protected fun roleAssignmentDetail(
         tenantId: UUID,
         assignmentId: UUID,
-        userId: UUID = uuidV7(),
-        roleId: UUID = uuidV7(),
-        branchId: UUID? = null,
-        scopeType: String = "TENANT",
-        status: String = "ACTIVE",
+        target: RoleAssignmentFixture = RoleAssignmentFixture(),
     ) = RoleAssignmentDetail(
         assignmentId,
         tenantId,
-        userId,
-        roleId,
-        branchId,
-        scopeType,
-        status,
+        target.userId,
+        target.roleId,
+        target.branchId,
+        target.scopeType,
+        target.status,
         NOW,
         uuidV7(),
         null,
@@ -250,3 +248,12 @@ abstract class FoundationIamControllerTestSupport(
         val NOW: Instant = Instant.parse("2026-07-24T10:00:00Z")
     }
 }
+
+/** Who a role-assignment fixture is for, and its scope and status. */
+data class RoleAssignmentFixture(
+    val userId: UUID = uuidV7(),
+    val roleId: UUID = uuidV7(),
+    val branchId: UUID? = null,
+    val scopeType: String = "TENANT",
+    val status: String = "ACTIVE",
+)

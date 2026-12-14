@@ -48,10 +48,13 @@ interface RolePersistence {
         actorId: UUID,
     ): UUID
 
+    // Port signature shared by adapters and fakes; a parameter object is a separate change.
+
     /**
      * Updates mutable role fields using [rowVersion] for optimistic locking. A null [roleName] is
      * left unchanged; [description] is written, `null` included, only when [changesDescription].
      */
+    @Suppress("LongParameterList")
     fun updateRole(
         organisationId: UUID,
         roleId: UUID,
@@ -171,7 +174,10 @@ interface RoleAssignmentPersistence {
         branchId: UUID?,
     ): UUID?
 
+    // Port signature shared by adapters and fakes; a parameter object is a separate change.
+
     /** Creates an active user-role assignment idempotently and returns its identifier. */
+    @Suppress("LongParameterList")
     fun assignRole(
         organisationId: UUID,
         userId: UUID,
@@ -181,7 +187,10 @@ interface RoleAssignmentPersistence {
         actorId: UUID,
     ): UUID
 
+    // Port signature shared by adapters and fakes; a parameter object is a separate change.
+
     /** Revokes one active user-role assignment in the selected organisation. */
+    @Suppress("LongParameterList")
     fun revokeRole(
         organisationId: UUID,
         userId: UUID,

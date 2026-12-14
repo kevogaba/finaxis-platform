@@ -57,6 +57,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -757,7 +758,7 @@ class AuditExportIntegrationTests
             val calls = AtomicInteger()
             doAnswer {
                 if (calls.incrementAndGet() == 2) {
-                    throw IllegalStateException("boom-secret-message-${t.marker}")
+                    error("boom-secret-message-${t.marker}")
                 }
                 it.callRealMethod()
             }.whenever(queries).exportBatch(any(), anyOrNull(), any())
@@ -1158,11 +1159,14 @@ class AuditExportIntegrationTests
                 .set(AUDIT_EVENT.IP_ADDRESS, ipAddress)
                 .set(AUDIT_EVENT.USER_AGENT, userAgent)
                 .set(AUDIT_EVENT.CORRELATION_ID, correlationId)
-                .apply {
-                    if (json != null) {
-                        set(AUDIT_EVENT.BEFORE_JSONB, JSONB.jsonb(json))
-                        set(AUDIT_EVENT.AFTER_JSONB, JSONB.jsonb(json))
-                        set(AUDIT_EVENT.METADATA_JSONB, JSONB.jsonb(json))
+                .let { step ->
+                    if (json == null) {
+                        step
+                    } else {
+                        step
+                            .set(AUDIT_EVENT.BEFORE_JSONB, JSONB.jsonb(json))
+                            .set(AUDIT_EVENT.AFTER_JSONB, JSONB.jsonb(json))
+                            .set(AUDIT_EVENT.METADATA_JSONB, JSONB.jsonb(json))
                     }
                 }.execute()
             return id
@@ -1229,7 +1233,7 @@ class AuditExportIntegrationTests
             AppPrincipalAuthenticationToken(token.principal.copy(permissions = setOf("audit.view")))
 
         private fun ddMMyyyy(date: LocalDate): String =
-            "%02d-%02d-%04d".format(date.dayOfMonth, date.monthValue, date.year)
+            "%02d-%02d-%04d".format(Locale.ROOT, date.dayOfMonth, date.monthValue, date.year)
 
         private companion object {
             const val EXPORT_PATH = "${ApiPaths.AUDIT_EVENTS}/export"

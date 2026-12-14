@@ -122,10 +122,7 @@ class AuditExport internal constructor(
         writeExportAudit(
             auditService,
             request,
-            outcome,
-            rowCount,
-            errorClass,
-            independently = false,
+            ExportAuditOutcome(outcome, rowCount, errorClass, independently = false),
         )
     }
 
@@ -137,6 +134,14 @@ class AuditExport internal constructor(
  * the file is never left complete-looking and short (ADR 0039, point 12). Message-free on purpose.
  */
 class AuditExportCapExceededException : IllegalStateException("Audit export cap exceeded.")
+
+/** How an export ended, as its audit row records it. */
+internal data class ExportAuditOutcome(
+    val outcome: AuditOutcome,
+    val rowCount: Int,
+    val errorClass: String?,
+    val independently: Boolean,
+)
 
 /**
  * Writes the one audit row of an export request. The row is about the request, not about the
@@ -152,11 +157,12 @@ class AuditExportCapExceededException : IllegalStateException("Audit export cap 
 internal fun writeExportAudit(
     auditService: AuditService,
     request: AuditExportRequest,
-    outcome: AuditOutcome,
-    rowCount: Int,
-    errorClass: String?,
-    independently: Boolean,
+    result: ExportAuditOutcome,
 ) {
+    val outcome = result.outcome
+    val rowCount = result.rowCount
+    val errorClass = result.errorClass
+    val independently = result.independently
     val context = request.requestContext
     val command =
         AuditCommand(

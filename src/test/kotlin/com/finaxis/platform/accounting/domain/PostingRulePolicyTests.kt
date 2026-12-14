@@ -559,6 +559,7 @@ class PostingRulePolicyTests {
         facts: Map<String, FactAmount>,
     ) = PostingRulePolicy.allocate(legs, facts, "KES")
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun leg(
         number: Int,
         side: PostingSide,

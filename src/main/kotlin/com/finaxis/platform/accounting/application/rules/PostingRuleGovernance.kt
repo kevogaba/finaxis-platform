@@ -352,8 +352,9 @@ class PostingRuleGovernance(
     ): List<PostingRule> {
         val version = rules.findVersion(organisationId, versionId)
         val rule = version?.let { rules.findRule(organisationId, it.ruleId) }
-        return rule?.let { rules.lockRulesForEvent(organisationId, it.selector.eventCode) }
-            ?: emptyList()
+        return rule
+            ?.let { rules.lockRulesForEvent(organisationId, it.selector.eventCode) }
+            .orEmpty()
     }
 
     /**

@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class EffectivePermissionCacheWriteIntegrationTests(
-    private val cacheManager: CacheManager,
+    cacheManager: CacheManager,
     private val redis: StringRedisTemplate,
     private val environment: Environment,
 ) {

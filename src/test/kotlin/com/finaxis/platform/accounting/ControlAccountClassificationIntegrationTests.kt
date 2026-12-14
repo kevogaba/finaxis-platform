@@ -47,7 +47,7 @@ import kotlin.test.assertTrue
 class ControlAccountClassificationIntegrationTests(
     private val chart: ChartOfAccountsService,
     reconciliation: ControlAccountReconciliationService,
-    private val dsl: DSLContext,
+    dsl: DSLContext,
     engine: PostingEngine,
     postings: PostingTransactionBoundary,
     organisationProvisioningService: OrganisationProvisioningService,

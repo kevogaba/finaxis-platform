@@ -322,6 +322,7 @@ class PostingFingerprintTests {
         assertNotEquals(rated, fingerprint(facts = listOf(usd("100.00"))))
     }
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun fingerprint(
         source: AccountingSourceReference = this.source,
         eventCode: String = "SAVINGS_DEPOSIT",

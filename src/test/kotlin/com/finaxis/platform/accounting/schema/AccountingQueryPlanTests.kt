@@ -715,7 +715,7 @@ class AccountingQueryPlanTests(
     }
 
     private fun nodes(plan: JsonNode): Sequence<JsonNode> =
-        sequenceOf(plan) + (plan["Plans"]?.asSequence() ?: emptySequence()).flatMap(::nodes)
+        sequenceOf(plan) + plan["Plans"]?.asSequence().orEmpty().flatMap(::nodes)
 
     private fun assertNoSeqScan(plan: JsonNode) {
         val seqScans =
@@ -941,7 +941,7 @@ class LedgerVolumeFixture(
     }
 
     private fun seedBranches(organisationId: UUID) {
-        val insert =
+        val base =
             dsl.insertInto(
                 BRANCH,
                 BRANCH.ORGANISATION_ID,
@@ -953,23 +953,24 @@ class LedgerVolumeFixture(
                 BRANCH.CREATED_AT,
                 BRANCH.UPDATED_AT,
             )
-        (1..BRANCHES).forEach { b ->
-            insert.values(
-                organisationId,
-                branchCode(b),
-                "Branch $b",
-                "BRANCH",
-                "ACTIVE",
-                "Africa/Nairobi",
-                now(),
-                now(),
-            )
-        }
+        val insert =
+            (1..BRANCHES).fold(base) { step, b ->
+                step.values(
+                    organisationId,
+                    branchCode(b),
+                    "Branch $b",
+                    "BRANCH",
+                    "ACTIVE",
+                    "Africa/Nairobi",
+                    now(),
+                    now(),
+                )
+            }
         insert.execute()
     }
 
     private fun seedAccounts(organisationId: UUID) {
-        val insert =
+        val base =
             dsl.insertInto(
                 GL_ACCOUNT,
                 GL_ACCOUNT.ORGANISATION_ID,
@@ -982,19 +983,20 @@ class LedgerVolumeFixture(
                 GL_ACCOUNT.CREATED_AT,
                 GL_ACCOUNT.UPDATED_AT,
             )
-        (1..ACCOUNTS).forEach { a ->
-            insert.values(
-                organisationId,
-                accountCode(a),
-                "Account $a",
-                if (a % 2 == 0) "ASSET" else "LIABILITY",
-                "POSTABLE",
-                "ACTIVE",
-                "KES",
-                now(),
-                now(),
-            )
-        }
+        val insert =
+            (1..ACCOUNTS).fold(base) { step, a ->
+                step.values(
+                    organisationId,
+                    accountCode(a),
+                    "Account $a",
+                    if (a % 2 == 0) "ASSET" else "LIABILITY",
+                    "POSTABLE",
+                    "ACTIVE",
+                    "KES",
+                    now(),
+                    now(),
+                )
+            }
         insert.execute()
     }
 

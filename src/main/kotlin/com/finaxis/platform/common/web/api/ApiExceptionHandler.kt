@@ -295,7 +295,7 @@ class ApiExceptionHandler(
             ResponseEntity
                 .status(refusal.statusCode)
                 .headers(refusal.headers)
-                .allow(*allowed.toTypedArray())
+                .headers { it.allow = allowed }
                 .body(refusal.body)
         }
     }

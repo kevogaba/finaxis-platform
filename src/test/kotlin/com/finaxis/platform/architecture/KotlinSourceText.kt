@@ -39,7 +39,7 @@ object KotlinSourceText {
     fun stringLiterals(source: String): List<Literal> {
         val literals =
             tokens(source)
-                .filter { (start, _, kind) -> kind == Kind.STRING || kind == Kind.RAW_STRING }
+                .filter { (_, _, kind) -> kind == Kind.STRING || kind == Kind.RAW_STRING }
                 .map { (start, end, kind) ->
                     val quote = if (kind == Kind.RAW_STRING) RAW_QUOTE.length else 1
                     Literal(

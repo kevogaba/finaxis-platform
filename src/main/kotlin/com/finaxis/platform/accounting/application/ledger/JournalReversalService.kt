@@ -91,6 +91,8 @@ import java.util.UUID
  * backstop that makes the second write impossible even if the lock were bypassed.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class JournalReversalService(
     private val engine: PostingEngine,
     private val contextLookup: AccountingContextLookup,

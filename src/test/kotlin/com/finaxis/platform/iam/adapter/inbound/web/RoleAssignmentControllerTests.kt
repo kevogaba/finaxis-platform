@@ -68,11 +68,13 @@ class RoleAssignmentControllerTests
                 roleAssignmentDetail(
                     tenantId,
                     assignmentId,
-                    userId,
-                    roleId,
-                    branchId,
-                    "BRANCH",
-                    "REVOKED",
+                    RoleAssignmentFixture(
+                        userId,
+                        roleId,
+                        branchId,
+                        "BRANCH",
+                        "REVOKED",
+                    ),
                 ),
             )
 
@@ -129,11 +131,13 @@ class RoleAssignmentControllerTests
                 roleAssignmentDetail(
                     tenantId,
                     assignmentId,
-                    userId,
-                    roleId,
-                    targetBranchId,
-                    "BRANCH",
-                    "ACTIVE",
+                    RoleAssignmentFixture(
+                        userId,
+                        roleId,
+                        targetBranchId,
+                        "BRANCH",
+                        "ACTIVE",
+                    ),
                 ),
             )
 
@@ -180,11 +184,13 @@ class RoleAssignmentControllerTests
                 roleAssignmentDetail(
                     tenantId,
                     assignmentId,
-                    uuidV7(),
-                    uuidV7(),
-                    targetBranchId,
-                    "BRANCH",
-                    "REVOKED",
+                    RoleAssignmentFixture(
+                        uuidV7(),
+                        uuidV7(),
+                        targetBranchId,
+                        "BRANCH",
+                        "REVOKED",
+                    ),
                 ),
             )
 

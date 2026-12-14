@@ -80,10 +80,7 @@ class PostingRuleResolutionIntegrationTests(
                 ),
             )
 
-        val dryRun =
-            withRequestContext {
-                fx.dryRun(tenant, "1000.00", tenant.businessDate)
-            }
+        val dryRun = withRequestContext { fx.dryRun(tenant, "1000.00", tenant.businessDate) }
         assertEquals(version.id, dryRun.postingRuleVersionId)
         assertEquals(
             listOf("1000.00", "25.00", "975.00"),
@@ -109,10 +106,7 @@ class PostingRuleResolutionIntegrationTests(
                     )
                 }
             }
-        val again =
-            withRequestContext {
-                fx.dryRun(tenant, "1000.00", tenant.businessDate)
-            }
+        val again = withRequestContext { fx.dryRun(tenant, "1000.00", tenant.businessDate) }
 
         assertEquals(dryRun, again, "same inputs, same version, same legs")
         assertEquals(

@@ -28,7 +28,6 @@ import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserRef
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
-import io.namastack.outbox.OutboxRecordRepository
 import org.awaitility.Awaitility.await
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
@@ -51,13 +50,14 @@ import kotlin.test.assertTrue
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of test collaborators; splitting the class is a separate change.
+@Suppress("LongParameterList")
 class InitialAdministratorBootstrapIntegrationTests(
     private val organisationProvisioningService: OrganisationProvisioningService,
     private val adminBootstrapStore: InitialAdministratorBootstrapStore,
     private val userProvisioningStore: UserProvisioningStore,
     private val bootstrapJobHandler: InitialAdministratorBootstrapJobRequestHandler,
     private val keycloakJobHandler: KeycloakUserProvisioningJobRequestHandler,
-    private val outboxRecords: OutboxRecordRepository,
     private val dsl: DSLContext,
     private val database: IsolatedPostgresDatabase,
 ) {

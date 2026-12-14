@@ -16,10 +16,9 @@ import org.springframework.test.web.servlet.get
     ],
 )
 @AutoConfigureMockMvc
-class ApiDocsPublicAccessDisabledSecurityIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class ApiDocsPublicAccessDisabledSecurityIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `scalar and the openapi document require authentication when public access is disabled`() {
         mockMvc.get("/scalar").andExpect { status { isUnauthorized() } }

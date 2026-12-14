@@ -74,7 +74,8 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-@Suppress("LargeClass")
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LargeClass", "LongParameterList")
 class ManualJournalIntegrationTests(
     private val manual: ManualJournalService,
     private val postingService: PostingService,
@@ -653,6 +654,20 @@ class ManualJournalIntegrationTests(
         fx.submit(tenant, ManualJournalFixture.MAKER, draft.id)
     }
 
+    /** The durable effects of one manual-journal approval, which commit or roll back together. */
+    private fun approvalProbes(
+        draftId: UUID,
+        organisationId: UUID,
+    ) = listOf(
+        FoundationAtomicityProbes.manualJournalStatus(draftId),
+        FoundationAtomicityProbes.manualJournalTransitionLogRows(organisationId),
+        FoundationAtomicityProbes.postingRequestRows(organisationId),
+        FoundationAtomicityProbes.journalEntryRows(organisationId),
+        FoundationAtomicityProbes.journalLineRows(organisationId),
+        FoundationAtomicityProbes.journalSequenceValue(organisationId),
+        FoundationAtomicityProbes.auditEventRows(organisationId, "journal.approve", "SUCCESS"),
+    )
+
     @Test
     fun `approval commits its effects together, and a refused approval leaves nothing`() {
         val tenant = fx.provisionTenant("manual-atomicity")
@@ -663,19 +678,7 @@ class ManualJournalIntegrationTests(
             FinancialTransactionAtomicityFixture(
                 dsl,
                 transactionManager,
-                listOf(
-                    FoundationAtomicityProbes.manualJournalStatus(draft.id),
-                    FoundationAtomicityProbes.manualJournalTransitionLogRows(tenant.organisationId),
-                    FoundationAtomicityProbes.postingRequestRows(tenant.organisationId),
-                    FoundationAtomicityProbes.journalEntryRows(tenant.organisationId),
-                    FoundationAtomicityProbes.journalLineRows(tenant.organisationId),
-                    FoundationAtomicityProbes.journalSequenceValue(tenant.organisationId),
-                    FoundationAtomicityProbes.auditEventRows(
-                        tenant.organisationId,
-                        "journal.approve",
-                        "SUCCESS",
-                    ),
-                ),
+                approvalProbes(draft.id, tenant.organisationId),
             )
         val before = harness.snapshot()
 

@@ -72,6 +72,8 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class SecurityConfiguration(
     private val activeOrganisationFilter: ActiveOrganisationContextFilter,
     private val rateLimitFilter: RateLimitFilter,
@@ -87,6 +89,8 @@ class SecurityConfiguration(
      * Builds the servlet security filter chain for JWT authentication and method security.
      */
     @Bean
+    // requestMatchers only offers a vararg API; the array is copied once at startup.
+    @Suppress("SpreadOperator")
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http
             // See docs/security/production-hardening.md: JWTs authenticate every request; the

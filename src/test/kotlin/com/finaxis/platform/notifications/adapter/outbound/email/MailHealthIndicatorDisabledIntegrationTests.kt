@@ -28,10 +28,9 @@ import org.springframework.test.web.servlet.get
     ],
 )
 @AutoConfigureMockMvc
-class MailHealthIndicatorDisabledIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
+class MailHealthIndicatorDisabledIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+) {
     @Test
     fun `health reports UP with email disabled and no reachable SMTP host`() {
         mockMvc.get("/actuator/health").andExpect {

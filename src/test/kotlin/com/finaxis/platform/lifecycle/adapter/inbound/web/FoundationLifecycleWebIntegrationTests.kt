@@ -196,30 +196,20 @@ class FoundationLifecycleWebIntegrationTests
                     timezone = "Africa/Nairobi",
                 )
 
-            val branchCreateResult =
-                mockMvc
-                    .post(ApiPaths.BRANCHES) {
-                        header(
-                            IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER,
-                            UUID.randomUUID().toString(),
-                        )
-                        contentType = MediaType.APPLICATION_JSON
-                        content = apiJsonCodec.mapper.writeValueAsString(createBranchReq)
-                        with(authentication(tenantToken(makerId, orgId, setOf("branch.create"))))
-                    }.andExpect {
-                        status { isCreated() }
-                        jsonPath("$.branch_id") { exists() }
-                        jsonPath("$.status") { value("DRAFT") }
-                    }.andReturn()
-
-            val branchId =
-                UUID.fromString(
-                    apiJsonCodec.mapper
-                        .readTree(
-                            branchCreateResult.response.contentAsString,
-                        ).get("branch_id")
-                        .asString(),
-                )
+            mockMvc
+                .post(ApiPaths.BRANCHES) {
+                    header(
+                        IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER,
+                        UUID.randomUUID().toString(),
+                    )
+                    contentType = MediaType.APPLICATION_JSON
+                    content = apiJsonCodec.mapper.writeValueAsString(createBranchReq)
+                    with(authentication(tenantToken(makerId, orgId, setOf("branch.create"))))
+                }.andExpect {
+                    status { isCreated() }
+                    jsonPath("$.branch_id") { exists() }
+                    jsonPath("$.status") { value("DRAFT") }
+                }
 
             // 6. Search branches via GET /api/v1/branches
             mockMvc

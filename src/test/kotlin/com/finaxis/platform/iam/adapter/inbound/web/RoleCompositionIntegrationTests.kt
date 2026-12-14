@@ -56,7 +56,9 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @AutoConfigureMockMvc
 // LargeClass: one class holds the scenarios of one real-Postgres fixture (tenant, actor, helpers).
-@Suppress("LargeClass")
+// LongParameterList: constructor injection of collaborators; splitting the class is a separate
+// design change.
+@Suppress("LargeClass", "LongParameterList")
 class RoleCompositionIntegrationTests
     @Autowired
     constructor(

@@ -160,7 +160,10 @@ interface UserProvisioningAccessStore {
         roleCode: String,
     ): UUID?
 
+    // Port signature shared by adapters and fakes; a parameter object is a separate change.
+
     /** Creates an active role assignment idempotently and returns the durable assignment id. */
+    @Suppress("LongParameterList")
     fun assignRole(
         organisationId: UUID,
         userId: UUID,

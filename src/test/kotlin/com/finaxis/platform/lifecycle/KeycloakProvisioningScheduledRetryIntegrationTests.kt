@@ -60,7 +60,7 @@ import kotlin.test.assertTrue
 class KeycloakProvisioningScheduledRetryIntegrationTests(
     organisationProvisioningService: OrganisationProvisioningService,
     branchProvisioningService: BranchProvisioningService,
-    private val userProvisioningService: UserProvisioningService,
+    userProvisioningService: UserProvisioningService,
     private val storageProvider: StorageProvider,
     dsl: DSLContext,
 ) {

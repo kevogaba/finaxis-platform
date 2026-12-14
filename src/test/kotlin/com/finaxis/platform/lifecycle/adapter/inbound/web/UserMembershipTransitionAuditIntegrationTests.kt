@@ -51,7 +51,7 @@ class UserMembershipTransitionAuditIntegrationTests
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
     ) {
         private val objectMapper = ObjectMapper()
         private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)

@@ -70,15 +70,19 @@ class JooqAuditEventQueriesTests(
             organisationId,
             actorId = null,
             action = "branch.activate",
-            entityType = "BRANCH",
-            entityId = entityId,
+            AuditEventExtras(
+                entityType = "BRANCH",
+                entityId = entityId,
+            ),
         )
         insertAuditEvent(
             organisationId,
             actorId = null,
             action = "organisation.activate",
-            entityType = "ORGANISATION",
-            entityId = uuidV7(),
+            AuditEventExtras(
+                entityType = "ORGANISATION",
+                entityId = uuidV7(),
+            ),
         )
 
         val page =
@@ -118,20 +122,26 @@ class JooqAuditEventQueriesTests(
                 organisationId,
                 actorId = actorId,
                 action = "branch.assign_user",
-                subjectUserId = subjectUserId,
+                AuditEventExtras(
+                    subjectUserId = subjectUserId,
+                ),
             )
         insertAuditEvent(
             organisationId,
             actorId = actorId,
             action = "branch.assign_user",
-            subjectUserId = uuidV7(),
+            AuditEventExtras(
+                subjectUserId = uuidV7(),
+            ),
         )
         insertAuditEvent(organisationId, actorId = actorId, action = "user.invite")
         insertAuditEvent(
             insertOrganisation(),
             actorId = null,
             action = "branch.assign_user",
-            subjectUserId = subjectUserId,
+            AuditEventExtras(
+                subjectUserId = subjectUserId,
+            ),
         )
 
         val page =
@@ -153,7 +163,9 @@ class JooqAuditEventQueriesTests(
                 organisationId,
                 actorId = null,
                 action = "organisation.activate",
-                eventTime = base.plusSeconds(index.toLong()),
+                AuditEventExtras(
+                    eventTime = base.plusSeconds(index.toLong()),
+                ),
             )
         }
 
@@ -171,10 +183,32 @@ class JooqAuditEventQueriesTests(
     @Test
     fun `search filters by outcome`() {
         val organisationId = insertOrganisation()
-        val denied = insertAuditEvent(organisationId, null, "branch.approve", outcome = "DENIED")
-        insertAuditEvent(organisationId, null, "branch.approve", outcome = "FAILURE")
+        val denied =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "branch.approve",
+                AuditEventExtras(
+                    outcome = "DENIED",
+                ),
+            )
+        insertAuditEvent(
+            organisationId,
+            null,
+            "branch.approve",
+            AuditEventExtras(
+                outcome = "FAILURE",
+            ),
+        )
         insertAuditEvent(organisationId, null, "branch.approve")
-        insertAuditEvent(insertOrganisation(), null, "branch.approve", outcome = "DENIED")
+        insertAuditEvent(
+            insertOrganisation(),
+            null,
+            "branch.approve",
+            AuditEventExtras(
+                outcome = "DENIED",
+            ),
+        )
 
         val page =
             queries.search(AuditEventFilter(organisationId, outcome = AuditOutcome.DENIED))
@@ -195,11 +229,13 @@ class JooqAuditEventQueriesTests(
                             organisationId,
                             null,
                             "x.y",
-                            severity = severity,
-                            eventTime = time.plusSeconds(index.toLong()),
+                            AuditEventExtras(
+                                severity = severity,
+                                eventTime = time.plusSeconds(index.toLong()),
+                            ),
                         )
                 }.toMap()
-        insertAuditEvent(insertOrganisation(), null, "x.y", severity = "CRITICAL")
+        insertAuditEvent(insertOrganisation(), null, "x.y", AuditEventExtras(severity = "CRITICAL"))
 
         assertEquals(
             listOf(bySeverity.getValue("MEDIUM")),
@@ -219,12 +255,22 @@ class JooqAuditEventQueriesTests(
     fun `search filters by branch`() {
         val organisationId = insertOrganisation()
         val branchId = insertBranch(organisationId)
-        val onBranch = insertAuditEvent(organisationId, null, "branch.update", branchId = branchId)
+        val onBranch =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "branch.update",
+                AuditEventExtras(
+                    branchId = branchId,
+                ),
+            )
         insertAuditEvent(
             organisationId,
             null,
             "branch.update",
-            branchId = insertBranch(organisationId),
+            AuditEventExtras(
+                branchId = insertBranch(organisationId),
+            ),
         )
         insertAuditEvent(organisationId, null, "branch.update")
 
@@ -269,9 +315,24 @@ class JooqAuditEventQueriesTests(
         val organisationId = insertOrganisation()
         val byAction = insertAuditEvent(organisationId, null, "journal.APPROVE")
         val byEntityType =
-            insertAuditEvent(organisationId, null, "x.y", entityType = "APPROVAL_POLICY")
-        val byReason = insertAuditEvent(organisationId, null, "x.y", reason = "Was approved")
-        insertAuditEvent(organisationId, null, "x.y", reason = "unrelated")
+            insertAuditEvent(
+                organisationId,
+                null,
+                "x.y",
+                AuditEventExtras(
+                    entityType = "APPROVAL_POLICY",
+                ),
+            )
+        val byReason =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "x.y",
+                AuditEventExtras(
+                    reason = "Was approved",
+                ),
+            )
+        insertAuditEvent(organisationId, null, "x.y", AuditEventExtras(reason = "unrelated"))
         insertAuditEvent(insertOrganisation(), null, "journal.approve")
 
         assertEquals(
@@ -283,10 +344,26 @@ class JooqAuditEventQueriesTests(
     @Test
     fun `search text treats LIKE wildcards literally`() {
         val organisationId = insertOrganisation()
-        val literal = insertAuditEvent(organisationId, null, "x.y", reason = "rate 100% done")
-        insertAuditEvent(organisationId, null, "x.y", reason = "rate 1000 done")
-        val underscore = insertAuditEvent(organisationId, null, "x.y", reason = "a_b")
-        insertAuditEvent(organisationId, null, "x.y", reason = "aXb")
+        val literal =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "x.y",
+                AuditEventExtras(
+                    reason = "rate 100% done",
+                ),
+            )
+        insertAuditEvent(organisationId, null, "x.y", AuditEventExtras(reason = "rate 1000 done"))
+        val underscore =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "x.y",
+                AuditEventExtras(
+                    reason = "a_b",
+                ),
+            )
+        insertAuditEvent(organisationId, null, "x.y", AuditEventExtras(reason = "aXb"))
 
         assertEquals(listOf(literal), ids(AuditEventFilter(organisationId, q = "00%")))
         assertEquals(listOf(underscore), ids(AuditEventFilter(organisationId, q = "a_b")))
@@ -295,11 +372,27 @@ class JooqAuditEventQueriesTests(
     @Test
     fun `the escape character and a backslash are literal in a prefix and a search text`() {
         val organisationId = insertOrganisation()
-        val bang = insertAuditEvent(organisationId, null, "a!%b.c", reason = "x!_y")
-        insertAuditEvent(organisationId, null, "a!Xb.c", reason = "x!Zy")
-        insertAuditEvent(organisationId, null, "a%b.c", reason = "x_y")
-        val backslash = insertAuditEvent(organisationId, null, "a\\%b.c", reason = "p\\_q")
-        insertAuditEvent(organisationId, null, "a%b.d", reason = "p_q")
+        val bang =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "a!%b.c",
+                AuditEventExtras(
+                    reason = "x!_y",
+                ),
+            )
+        insertAuditEvent(organisationId, null, "a!Xb.c", AuditEventExtras(reason = "x!Zy"))
+        insertAuditEvent(organisationId, null, "a%b.c", AuditEventExtras(reason = "x_y"))
+        val backslash =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "a\\%b.c",
+                AuditEventExtras(
+                    reason = "p\\_q",
+                ),
+            )
+        insertAuditEvent(organisationId, null, "a%b.d", AuditEventExtras(reason = "p_q"))
 
         assertEquals(listOf(bang), ids(AuditEventFilter(organisationId, actionPrefix = "a!%")))
         assertEquals(listOf(bang), ids(AuditEventFilter(organisationId, q = "x!_y")))
@@ -315,8 +408,22 @@ class JooqAuditEventQueriesTests(
         val organisationId = insertOrganisation()
         val user = insertUserAccount()
         val userRow =
-            insertAuditEvent(organisationId, actorId = user, "user.invite", actorSubject = "kc-1")
-        insertAuditEvent(organisationId, actorId = user, "user.invite", actorSubject = "kc-2")
+            insertAuditEvent(
+                organisationId,
+                actorId = user,
+                "user.invite",
+                AuditEventExtras(
+                    actorSubject = "kc-1",
+                ),
+            )
+        insertAuditEvent(
+            organisationId,
+            actorId = user,
+            "user.invite",
+            AuditEventExtras(
+                actorSubject = "kc-2",
+            ),
+        )
         val systemRow = insertAuditEvent(organisationId, actorId = null, "user.invite")
 
         assertEquals(
@@ -334,11 +441,25 @@ class JooqAuditEventQueriesTests(
     fun `search sorts by event time ascending on request with the id as tie-break`() {
         val organisationId = insertOrganisation()
         val time = Instant.parse("2026-07-01T00:00:00Z")
-        val first = insertAuditEvent(organisationId, null, "x.y", eventTime = time)
+        val first =
+            insertAuditEvent(
+                organisationId,
+                null,
+                "x.y",
+                AuditEventExtras(
+                    eventTime = time,
+                ),
+            )
         // PostgreSQL orders uuid byte-wise, which is the order of the lower-case text form.
         val (tieLow, tieHigh) =
-            List(2) { insertAuditEvent(organisationId, null, "x.y", time.plusSeconds(5)) }
-                .sortedBy { it.toString() }
+            List(2) {
+                insertAuditEvent(
+                    organisationId,
+                    null,
+                    "x.y",
+                    AuditEventExtras(eventTime = time.plusSeconds(5)),
+                )
+            }.sortedBy { it.toString() }
 
         assertEquals(
             listOf(first, tieLow, tieHigh),
@@ -358,20 +479,31 @@ class JooqAuditEventQueriesTests(
                 organisationId,
                 null,
                 "branch.approve",
-                outcome = "DENIED",
-                severity = "HIGH",
-                branchId = branchId,
-                reason = "Maker cannot approve",
+                AuditEventExtras(
+                    outcome = "DENIED",
+                    severity = "HIGH",
+                    branchId = branchId,
+                    reason = "Maker cannot approve",
+                ),
             )
-        insertAuditEvent(organisationId, null, "branch.approve", outcome = "DENIED")
+        insertAuditEvent(
+            organisationId,
+            null,
+            "branch.approve",
+            AuditEventExtras(
+                outcome = "DENIED",
+            ),
+        )
         insertAuditEvent(
             other,
             null,
             "branch.approve",
-            outcome = "DENIED",
-            severity = "HIGH",
-            branchId = otherBranch,
-            reason = "Maker cannot approve",
+            AuditEventExtras(
+                outcome = "DENIED",
+                severity = "HIGH",
+                branchId = otherBranch,
+                reason = "Maker cannot approve",
+            ),
         )
 
         val filter =
@@ -496,34 +628,26 @@ class JooqAuditEventQueriesTests(
         organisationId: UUID,
         actorId: UUID?,
         action: String,
-        eventTime: Instant = Instant.parse("2026-07-13T10:00:00Z"),
-        entityType: String = "ORGANISATION",
-        entityId: UUID? = null,
-        outcome: String = "SUCCESS",
-        severity: String = "INFO",
-        branchId: UUID? = null,
-        actorSubject: String? = null,
-        reason: String? = null,
-        subjectUserId: UUID? = null,
+        extras: AuditEventExtras = AuditEventExtras(),
     ): UUID {
         val id = uuidV7()
         dsl
             .insertInto(AUDIT_EVENT)
             .set(AUDIT_EVENT.ID, id)
             .set(AUDIT_EVENT.ORGANISATION_ID, organisationId)
-            .set(AUDIT_EVENT.EVENT_TIME, eventTime.atOffset(ZoneOffset.UTC))
+            .set(AUDIT_EVENT.EVENT_TIME, extras.eventTime.atOffset(ZoneOffset.UTC))
             .set(AUDIT_EVENT.ACTOR_USER_ID, actorId)
-            .set(AUDIT_EVENT.SUBJECT_USER_ID, subjectUserId)
-            .set(AUDIT_EVENT.ACTOR_EXTERNAL_SUBJECT, actorSubject)
+            .set(AUDIT_EVENT.SUBJECT_USER_ID, extras.subjectUserId)
+            .set(AUDIT_EVENT.ACTOR_EXTERNAL_SUBJECT, extras.actorSubject)
             .set(AUDIT_EVENT.ACTOR_TYPE, if (actorId == null) "SYSTEM" else "USER")
-            .set(AUDIT_EVENT.BRANCH_ID, branchId)
-            .set(AUDIT_EVENT.EVENT_TYPE, entityType)
-            .set(AUDIT_EVENT.ENTITY_TYPE, entityType)
-            .set(AUDIT_EVENT.ENTITY_ID, entityId)
+            .set(AUDIT_EVENT.BRANCH_ID, extras.branchId)
+            .set(AUDIT_EVENT.EVENT_TYPE, extras.entityType)
+            .set(AUDIT_EVENT.ENTITY_TYPE, extras.entityType)
+            .set(AUDIT_EVENT.ENTITY_ID, extras.entityId)
             .set(AUDIT_EVENT.ACTION, action)
-            .set(AUDIT_EVENT.OUTCOME, outcome)
-            .set(AUDIT_EVENT.SEVERITY, severity)
-            .set(AUDIT_EVENT.REASON, reason)
+            .set(AUDIT_EVENT.OUTCOME, extras.outcome)
+            .set(AUDIT_EVENT.SEVERITY, extras.severity)
+            .set(AUDIT_EVENT.REASON, extras.reason)
             .execute()
         return id
     }
@@ -531,3 +655,16 @@ class JooqAuditEventQueriesTests(
     private fun ids(filter: AuditEventFilter): List<UUID> =
         queries.search(filter).items.map { it.id }
 }
+
+/** The optional columns of a seeded audit row. */
+private data class AuditEventExtras(
+    val eventTime: Instant = Instant.parse("2026-07-13T10:00:00Z"),
+    val entityType: String = "ORGANISATION",
+    val entityId: UUID? = null,
+    val outcome: String = "SUCCESS",
+    val severity: String = "INFO",
+    val branchId: UUID? = null,
+    val actorSubject: String? = null,
+    val reason: String? = null,
+    val subjectUserId: UUID? = null,
+)

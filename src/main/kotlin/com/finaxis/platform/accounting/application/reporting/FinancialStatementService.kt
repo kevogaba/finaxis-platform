@@ -62,6 +62,8 @@ import java.util.UUID
  * period's dates and keeps the result.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class FinancialStatementService(
     private val balanceSnapshot: LedgerBalanceSnapshot,
     private val ledger: LedgerReportingQueries,

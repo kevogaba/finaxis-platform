@@ -313,22 +313,22 @@ class JooqLedgerReportingQueries(
                 .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
                 .and(identity)
                 .fetchOne() ?: return null
-        val journalEntryId = header.get(JOURNAL_ENTRY.ID)!!
+        val journalEntryId = header.get(JOURNAL_ENTRY.ID).requireValue()
         return JournalDetail(
             journalEntryId = journalEntryId,
-            entryNumber = header.get(JOURNAL_ENTRY.ENTRY_NUMBER)!!,
-            entryType = header.get(JOURNAL_ENTRY.ENTRY_TYPE)!!,
-            postingDate = header.get(JOURNAL_ENTRY.POSTING_DATE)!!,
-            businessDate = header.get(JOURNAL_ENTRY.BUSINESS_DATE)!!,
+            entryNumber = header.get(JOURNAL_ENTRY.ENTRY_NUMBER).requireValue(),
+            entryType = header.get(JOURNAL_ENTRY.ENTRY_TYPE).requireValue(),
+            postingDate = header.get(JOURNAL_ENTRY.POSTING_DATE).requireValue(),
+            businessDate = header.get(JOURNAL_ENTRY.BUSINESS_DATE).requireValue(),
             branchId = header.get(JOURNAL_ENTRY.BRANCH_ID),
-            totalDebit = header.get(JOURNAL_ENTRY.TOTAL_DEBIT_FUNCTIONAL)!!,
-            totalCredit = header.get(JOURNAL_ENTRY.TOTAL_CREDIT_FUNCTIONAL)!!,
+            totalDebit = header.get(JOURNAL_ENTRY.TOTAL_DEBIT_FUNCTIONAL).requireValue(),
+            totalCredit = header.get(JOURNAL_ENTRY.TOTAL_CREDIT_FUNCTIONAL).requireValue(),
             reversesJournalEntryId = header.get(JOURNAL_ENTRY.REVERSES_JOURNAL_ENTRY_ID),
             reversedByJournalEntryId = header.get(reversedBy),
-            sourceModule = header.get(POSTING_REQUEST.SOURCE_MODULE)!!,
-            sourceEntityType = header.get(POSTING_REQUEST.SOURCE_ENTITY_TYPE)!!,
-            sourceEntityId = header.get(POSTING_REQUEST.SOURCE_ENTITY_ID)!!,
-            sourceReference = header.get(POSTING_REQUEST.SOURCE_REFERENCE)!!,
+            sourceModule = header.get(POSTING_REQUEST.SOURCE_MODULE).requireValue(),
+            sourceEntityType = header.get(POSTING_REQUEST.SOURCE_ENTITY_TYPE).requireValue(),
+            sourceEntityId = header.get(POSTING_REQUEST.SOURCE_ENTITY_ID).requireValue(),
+            sourceReference = header.get(POSTING_REQUEST.SOURCE_REFERENCE).requireValue(),
             lines = linesOf(organisationId, journalEntryId),
         )
     }
@@ -369,40 +369,40 @@ class JooqLedgerReportingQueries(
             .orderBy(JOURNAL_LINE.LINE_NUMBER.asc())
             .fetch { record ->
                 val debit = record.get(JOURNAL_LINE.DIRECTION) == DEBIT_DIRECTION
-                val amount = record.get(JOURNAL_LINE.FUNCTIONAL_AMOUNT)!!
+                val amount = record.get(JOURNAL_LINE.FUNCTIONAL_AMOUNT).requireValue()
                 JournalDetailLine(
-                    lineId = record.get(JOURNAL_LINE.ID)!!,
-                    lineNumber = record.get(JOURNAL_LINE.LINE_NUMBER)!!,
-                    accountId = record.get(JOURNAL_LINE.GL_ACCOUNT_ID)!!,
-                    accountCode = record.get(GL_ACCOUNT.ACCOUNT_CODE)!!,
+                    lineId = record.get(JOURNAL_LINE.ID).requireValue(),
+                    lineNumber = record.get(JOURNAL_LINE.LINE_NUMBER).requireValue(),
+                    accountId = record.get(JOURNAL_LINE.GL_ACCOUNT_ID).requireValue(),
+                    accountCode = record.get(GL_ACCOUNT.ACCOUNT_CODE).requireValue(),
                     branchId = record.get(JOURNAL_LINE.BRANCH_ID),
                     debit = if (debit) amount else BigDecimal.ZERO,
                     credit = if (debit) BigDecimal.ZERO else amount,
                     // `trim`: `currency_code` is CHAR(3), which jOOQ may hand back space-padded.
-                    currencyCode = record.get(JOURNAL_LINE.CURRENCY_CODE)!!.trim(),
-                    amount = record.get(JOURNAL_LINE.AMOUNT)!!,
-                    exchangeRate = record.get(JOURNAL_LINE.EXCHANGE_RATE)!!,
+                    currencyCode = record.get(JOURNAL_LINE.CURRENCY_CODE).requireValue().trim(),
+                    amount = record.get(JOURNAL_LINE.AMOUNT).requireValue(),
+                    exchangeRate = record.get(JOURNAL_LINE.EXCHANGE_RATE).requireValue(),
                     narrative = record.get(JOURNAL_LINE.NARRATIVE),
-                    sourceModule = record.get(JOURNAL_LINE.SOURCE_MODULE)!!,
+                    sourceModule = record.get(JOURNAL_LINE.SOURCE_MODULE).requireValue(),
                     subledgerReference = record.get(JOURNAL_LINE.SUBLEDGER_REFERENCE),
                 )
             }
 
     private fun toMovement(record: Record): LedgerMovement {
         val debit = record.get(JOURNAL_LINE.DIRECTION) == DEBIT_DIRECTION
-        val amount = record.get(JOURNAL_LINE.FUNCTIONAL_AMOUNT)!!
-        val ownAmount = record.get(JOURNAL_LINE.AMOUNT)!!
+        val amount = record.get(JOURNAL_LINE.FUNCTIONAL_AMOUNT).requireValue()
+        val ownAmount = record.get(JOURNAL_LINE.AMOUNT).requireValue()
         return LedgerMovement(
-            lineId = record.get(JOURNAL_LINE.ID)!!,
-            journalEntryId = record.get(JOURNAL_LINE.JOURNAL_ENTRY_ID)!!,
-            entryNumber = record.get(JOURNAL_ENTRY.ENTRY_NUMBER)!!,
-            entryType = record.get(JOURNAL_ENTRY.ENTRY_TYPE)!!,
-            postingDate = record.get(JOURNAL_LINE.POSTING_DATE)!!,
+            lineId = record.get(JOURNAL_LINE.ID).requireValue(),
+            journalEntryId = record.get(JOURNAL_LINE.JOURNAL_ENTRY_ID).requireValue(),
+            entryNumber = record.get(JOURNAL_ENTRY.ENTRY_NUMBER).requireValue(),
+            entryType = record.get(JOURNAL_ENTRY.ENTRY_TYPE).requireValue(),
+            postingDate = record.get(JOURNAL_LINE.POSTING_DATE).requireValue(),
             branchId = record.get(JOURNAL_LINE.BRANCH_ID),
             debit = if (debit) amount else BigDecimal.ZERO,
             credit = if (debit) BigDecimal.ZERO else amount,
             narrative = record.get(JOURNAL_LINE.NARRATIVE),
-            sourceModule = record.get(JOURNAL_LINE.SOURCE_MODULE)!!,
+            sourceModule = record.get(JOURNAL_LINE.SOURCE_MODULE).requireValue(),
             subledgerReference = record.get(JOURNAL_LINE.SUBLEDGER_REFERENCE),
             accountCurrencyDebit = if (debit) ownAmount else BigDecimal.ZERO,
             accountCurrencyCredit = if (debit) BigDecimal.ZERO else ownAmount,

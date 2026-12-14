@@ -51,7 +51,7 @@ class JooqLedgerSeriesMovementSource(
                     organisationId = organisationId,
                     accountId = accountId,
                     branchId = record.value1(),
-                    currencyCode = record.value2()!!.trim(),
+                    currencyCode = record.value2().requireValue().trim(),
                 ) to (record.value3() ?: BigDecimal.ZERO)
             }
 

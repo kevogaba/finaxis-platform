@@ -48,7 +48,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class BranchUpdateAtomicityIntegrationTests(
     private val dsl: DSLContext,
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val branchProvisioningService: BranchProvisioningService,
     private val transactionManager: PlatformTransactionManager,
 ) {
@@ -164,7 +164,7 @@ class BranchUpdateAtomicityIntegrationTests(
 
     @Test
     fun `two moves that would close a cycle cannot both commit`() {
-        repeat(ROUNDS) {
+        repeat(ROUNDS) { _ ->
             val first = draftBranch()
             val second = draftBranch()
             val start = CountDownLatch(1)

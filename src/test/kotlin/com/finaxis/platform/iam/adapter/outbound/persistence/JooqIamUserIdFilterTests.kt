@@ -47,7 +47,12 @@ class JooqIamUserIdFilterTests(
 
     private val sharedOnX = insertAssignment(orgA, shared, branchX, "ACTIVE")
     private val sharedOnY = insertAssignment(orgA, shared, branchY, "REVOKED")
-    private val otherOnX = insertAssignment(orgA, other, branchX, "ACTIVE")
+
+    init {
+        // A second user's assignment on the same branch, which the filters must leave out.
+        insertAssignment(orgA, other, branchX, "ACTIVE")
+    }
+
     private val sharedOnZ = insertAssignment(orgB, shared, branchZ, "ACTIVE")
 
     @Test

@@ -55,10 +55,11 @@ class JooqIamSummaryEnrichmentTests(
     private val carol = insertUser("carol", "Carol Mwangi")
     private val outsider = insertUser("olu", "Olu Outsider")
     private val aliceMembership =
-        insertMembership(org, alice, "ACTIVE", "ADMIN", westlands, T1, SystemActor.ID)
-    private val bobMembership = insertMembership(org, bob, "ACTIVE", "STAFF", null, T2, alice)
+        insertMembership(org, alice, Membership("ACTIVE", "ADMIN", westlands, SystemActor.ID), T1)
+    private val bobMembership =
+        insertMembership(org, bob, Membership("ACTIVE", "STAFF", null, alice), T2)
     private val carolMembership =
-        insertMembership(org, carol, "SUSPENDED", "STAFF", null, T3, outsider)
+        insertMembership(org, carol, Membership("SUSPENDED", "STAFF", null, outsider), T3)
 
     @Test
     fun `tenant user items carry the membership id type and both dates`() {
@@ -143,10 +144,10 @@ class JooqIamSummaryEnrichmentTests(
         grant(org, busy, "branch.view", "user.view")
         // alice holds BUSY twice (tenant and branch scope) and counts once; bob counts; carol was
         // revoked; the second role has nothing.
-        insertRoleAssignment(org, alice, busy, null, "TENANT", "ACTIVE")
-        insertRoleAssignment(org, alice, busy, westlands, "BRANCH", "ACTIVE")
-        insertRoleAssignment(org, bob, busy, null, "TENANT", "ACTIVE")
-        insertRoleAssignment(org, carol, busy, null, "TENANT", "REVOKED")
+        insertRoleAssignment(org, alice, busy, null, "ACTIVE")
+        insertRoleAssignment(org, alice, busy, westlands, "ACTIVE")
+        insertRoleAssignment(org, bob, busy, null, "ACTIVE")
+        insertRoleAssignment(org, carol, busy, null, "REVOKED")
 
         val byId = queries.searchRoles(org, RoleFilter()).items.associateBy { it.id }
 
@@ -162,9 +163,9 @@ class JooqIamSummaryEnrichmentTests(
         val otherOrg = insertOrganisation()
         val otherRole = insertRole(otherOrg, "SHARED_CODE")
         val otherUser = insertUser("dave", "Dave Kamau")
-        insertMembership(otherOrg, otherUser, "ACTIVE", "STAFF", null, T1)
+        insertMembership(otherOrg, otherUser, Membership("ACTIVE", "STAFF", null), T1)
         grant(otherOrg, otherRole, "branch.view")
-        insertRoleAssignment(otherOrg, otherUser, otherRole, null, "TENANT", "ACTIVE")
+        insertRoleAssignment(otherOrg, otherUser, otherRole, null, "ACTIVE")
 
         val item = queries.searchRoles(org, RoleFilter()).items.single { it.id == role }
 
@@ -175,7 +176,7 @@ class JooqIamSummaryEnrichmentTests(
     @Test
     fun `lists cost the same statements whatever the page size`() {
         repeat(6) { insertRole(org, "R$it") }
-        insertRoleAssignment(org, alice, insertRole(org, "HELD"), null, "TENANT", "ACTIVE")
+        insertRoleAssignment(org, alice, insertRole(org, "HELD"), null, "ACTIVE")
         val counter = AtomicInteger()
         val counting =
             JooqIamAdministrationQueries(
@@ -271,12 +272,13 @@ class JooqIamSummaryEnrichmentTests(
     private fun insertMembership(
         organisationId: UUID,
         userId: UUID,
-        status: String,
-        type: String,
-        primaryBranchId: UUID?,
+        membership: Membership,
         at: OffsetDateTime,
-        createdBy: UUID? = null,
     ): UUID {
+        val status = membership.status
+        val type = membership.type
+        val primaryBranchId = membership.primaryBranchId
+        val createdBy = membership.createdBy
         val id = uuidV7()
         dsl
             .insertInto(USER_ORGANISATION_MEMBERSHIP)
@@ -367,9 +369,9 @@ class JooqIamSummaryEnrichmentTests(
         userId: UUID,
         roleId: UUID,
         branchId: UUID?,
-        scope: String,
         status: String,
     ) {
+        val scope = if (branchId == null) "TENANT" else "BRANCH"
         dsl
             .insertInto(USER_ROLE_ASSIGNMENT)
             .set(USER_ROLE_ASSIGNMENT.ID, uuidV7())
@@ -392,3 +394,11 @@ class JooqIamSummaryEnrichmentTests(
         val T3: OffsetDateTime = T0.plusDays(3)
     }
 }
+
+/** The membership columns a test seeds besides its organisation and user. */
+private data class Membership(
+    val status: String,
+    val type: String,
+    val primaryBranchId: UUID?,
+    val createdBy: UUID? = null,
+)

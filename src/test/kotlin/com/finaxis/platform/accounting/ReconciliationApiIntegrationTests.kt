@@ -68,7 +68,8 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-@Suppress("TooManyFunctions", "LargeClass")
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 class ReconciliationApiIntegrationTests(
     private val mockMvc: MockMvc,
     private val dsl: DSLContext,

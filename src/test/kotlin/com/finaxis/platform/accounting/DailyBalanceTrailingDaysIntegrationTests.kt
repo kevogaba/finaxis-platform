@@ -48,8 +48,10 @@ import kotlin.test.assertEquals
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class DailyBalanceTrailingDaysIntegrationTests(
-    private val dsl: DSLContext,
+    dsl: DSLContext,
     private val store: DailyBalanceStore,
     private val journal: LedgerMovementSource,
     private val lock: DailyBalanceProjectionLock,

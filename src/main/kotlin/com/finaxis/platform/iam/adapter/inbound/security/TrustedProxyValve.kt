@@ -198,7 +198,7 @@ internal object TrustedProxyPattern {
 
     /** One group of an IPv6 range: the hex digits each of its four positions may hold. */
     private class Hextet(
-        private val digits: List<Set<Int>>,
+        digits: List<Set<Int>>,
     ) {
         /** Whether the group may be zero, so `::` may stand for it. */
         val mayBeZero: Boolean = digits.all { 0 in it }

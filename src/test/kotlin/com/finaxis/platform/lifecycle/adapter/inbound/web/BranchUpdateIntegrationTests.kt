@@ -47,7 +47,7 @@ class BranchUpdateIntegrationTests
         private val mockMvc: MockMvc,
         private val apiJsonCodec: ApiJsonCodec,
         private val dsl: DSLContext,
-        private val organisationProvisioningService: OrganisationProvisioningService,
+        organisationProvisioningService: OrganisationProvisioningService,
     ) {
         private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
         private val maker = seedUser("maker")

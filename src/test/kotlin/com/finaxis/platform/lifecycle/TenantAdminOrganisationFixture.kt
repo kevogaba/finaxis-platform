@@ -176,8 +176,7 @@ class TenantAdminOrganisationFixture(
     ) = grantPermissionsWithViews(
         PlatformOrganisation.ID,
         actorId,
-        "PLATFORM_NARROW",
-        permissionCodes,
+        NarrowRole("PLATFORM_NARROW", permissionCodes),
     )
 
     /**
@@ -189,7 +188,11 @@ class TenantAdminOrganisationFixture(
         organisationId: UUID,
         actorId: UUID,
         vararg permissionCodes: String,
-    ) = grantPermissionsWithViews(organisationId, actorId, "TENANT_NARROW", permissionCodes)
+    ) = grantPermissionsWithViews(
+        organisationId,
+        actorId,
+        NarrowRole("TENANT_NARROW", permissionCodes),
+    )
 
     /**
      * Grants [actorId] a dedicated role holding [permissionCodes] and the views they imply,
@@ -204,9 +207,7 @@ class TenantAdminOrganisationFixture(
     ) = grantPermissionsWithViews(
         organisationId,
         actorId,
-        "BRANCH_NARROW",
-        permissionCodes,
-        branchId,
+        NarrowRole("BRANCH_NARROW", permissionCodes, branchId),
     )
 
     /**
@@ -219,9 +220,7 @@ class TenantAdminOrganisationFixture(
     ) = grantPermissionsWithViews(
         PlatformOrganisation.ID,
         actorId,
-        "PLATFORM_EXACT",
-        permissionCodes,
-        withViews = false,
+        NarrowRole("PLATFORM_EXACT", permissionCodes, withViews = false),
     )
 
     /** As [grantTenantPermissionsWithViews] but with **exactly** [permissionCodes]: no views. */
@@ -232,9 +231,7 @@ class TenantAdminOrganisationFixture(
     ) = grantPermissionsWithViews(
         organisationId,
         actorId,
-        "TENANT_EXACT",
-        permissionCodes,
-        withViews = false,
+        NarrowRole("TENANT_EXACT", permissionCodes, withViews = false),
     )
 
     /** As [grantBranchPermissionsWithViews] but with **exactly** [permissionCodes]: no views. */
@@ -246,25 +243,28 @@ class TenantAdminOrganisationFixture(
     ) = grantPermissionsWithViews(
         organisationId,
         actorId,
-        "BRANCH_EXACT",
-        permissionCodes,
-        branchId,
-        withViews = false,
+        NarrowRole("BRANCH_EXACT", permissionCodes, branchId, withViews = false),
+    )
+
+    /** The dedicated role [grantPermissionsWithViews] creates: its code prefix and grants. */
+    private class NarrowRole(
+        val codePrefix: String,
+        val requestedCodes: Array<out String>,
+        val branchId: UUID? = null,
+        val withViews: Boolean = true,
     )
 
     private fun grantPermissionsWithViews(
         organisationId: UUID,
         actorId: UUID,
-        roleCodePrefix: String,
-        requestedCodes: Array<out String>,
-        branchId: UUID? = null,
-        withViews: Boolean = true,
+        role: NarrowRole,
     ) {
+        val branchId = role.branchId
         val permissionCodes =
-            if (withViews) {
-                ViewCoupledGrants.withRequiredViews(dsl, *requestedCodes)
+            if (role.withViews) {
+                ViewCoupledGrants.withRequiredViews(dsl, *role.requestedCodes)
             } else {
-                requestedCodes.toSet()
+                role.requestedCodes.toSet()
             }
         val now = OffsetDateTime.now()
         val roleId =
@@ -272,7 +272,7 @@ class TenantAdminOrganisationFixture(
                 dsl
                     .insertInto(ROLE)
                     .set(ROLE.ORGANISATION_ID, organisationId)
-                    .set(ROLE.ROLE_CODE, "${roleCodePrefix}_${uuidV7()}")
+                    .set(ROLE.ROLE_CODE, "${role.codePrefix}_${uuidV7()}")
                     .set(ROLE.ROLE_NAME, "Narrow test role")
                     .set(ROLE.SYSTEM_ROLE, false)
                     .set(ROLE.STATUS, "ACTIVE")

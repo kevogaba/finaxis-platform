@@ -443,7 +443,7 @@ class JooqPermissionResolutionQueries(
                         .sortedBy { it.toString() }
                 listOfNotNull(
                     PermissionScope(code, PermissionScope.Scope.TENANT)
-                        .takeIf { codeRows.any { it[scopeType] == TENANT_SCOPE } },
+                        .takeIf { codeRows.any { row -> row[scopeType] == TENANT_SCOPE } },
                     PermissionScope(code, PermissionScope.Scope.BRANCH, branchIds)
                         .takeIf { branchIds.isNotEmpty() },
                 )

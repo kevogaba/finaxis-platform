@@ -486,23 +486,23 @@ class JooqGlAccountStore(
 
     private fun toAccount(row: Record) =
         GlAccount(
-            id = row.get(GL_ACCOUNT.ID)!!,
-            organisationId = row.get(GL_ACCOUNT.ORGANISATION_ID)!!,
-            code = AccountCode(row.get(GL_ACCOUNT.ACCOUNT_CODE)!!),
-            name = row.get(GL_ACCOUNT.ACCOUNT_NAME)!!,
+            id = row.get(GL_ACCOUNT.ID).requireValue(),
+            organisationId = row.get(GL_ACCOUNT.ORGANISATION_ID).requireValue(),
+            code = AccountCode(row.get(GL_ACCOUNT.ACCOUNT_CODE).requireValue()),
+            name = row.get(GL_ACCOUNT.ACCOUNT_NAME).requireValue(),
             description = row.get(GL_ACCOUNT.DESCRIPTION),
-            accountClass = AccountClass.valueOf(row.get(GL_ACCOUNT.ACCOUNT_CLASS)!!),
-            usage = AccountUsage.valueOf(row.get(GL_ACCOUNT.ACCOUNT_USAGE)!!),
-            isContraAccount = row.get(GL_ACCOUNT.IS_CONTRA_ACCOUNT)!!,
-            manualPostingAllowed = row.get(GL_ACCOUNT.MANUAL_POSTING_ALLOWED)!!,
+            accountClass = AccountClass.valueOf(row.get(GL_ACCOUNT.ACCOUNT_CLASS).requireValue()),
+            usage = AccountUsage.valueOf(row.get(GL_ACCOUNT.ACCOUNT_USAGE).requireValue()),
+            isContraAccount = row.get(GL_ACCOUNT.IS_CONTRA_ACCOUNT).requireValue(),
+            manualPostingAllowed = row.get(GL_ACCOUNT.MANUAL_POSTING_ALLOWED).requireValue(),
             parentAccountId = row.get(GL_ACCOUNT.PARENT_ACCOUNT_ID),
-            status = GlAccountStatus.valueOf(row.get(GL_ACCOUNT.STATUS)!!),
+            status = GlAccountStatus.valueOf(row.get(GL_ACCOUNT.STATUS).requireValue()),
             statusReason = row.get(GL_ACCOUNT.STATUS_REASON),
-            rowVersion = row.get(GL_ACCOUNT.ROW_VERSION)!!,
-            isControlAccount = row.get(GL_ACCOUNT.IS_CONTROL_ACCOUNT)!!,
+            rowVersion = row.get(GL_ACCOUNT.ROW_VERSION).requireValue(),
+            isControlAccount = row.get(GL_ACCOUNT.IS_CONTROL_ACCOUNT).requireValue(),
             controlSubledgerKind =
                 row.get(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND)?.let(ControlSubledgerKind::valueOf),
-            currencyCode = row.get(GL_ACCOUNT.CURRENCY_CODE)!!,
+            currencyCode = row.get(GL_ACCOUNT.CURRENCY_CODE).requireValue(),
             designation = row.get(GL_ACCOUNT.DESIGNATION)?.let(GlAccountDesignation::valueOf),
         )
 

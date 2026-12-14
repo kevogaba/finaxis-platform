@@ -102,10 +102,10 @@ class BootstrapJobFailureLeakIntegrationTests(
     }
 
     private fun render(event: ILoggingEvent): String =
-        event.formattedMessage + (event.throwableProxy?.let { proxyText(it) } ?: "")
+        event.formattedMessage + event.throwableProxy?.let { proxyText(it) }.orEmpty()
 
     private fun proxyText(proxy: ch.qos.logback.classic.spi.IThrowableProxy): String =
-        proxy.message.orEmpty() + (proxy.cause?.let { proxyText(it) } ?: "")
+        proxy.message.orEmpty() + proxy.cause?.let { proxyText(it) }.orEmpty()
 
     private companion object {
         const val EMAIL = "jane.doe@acme.test"

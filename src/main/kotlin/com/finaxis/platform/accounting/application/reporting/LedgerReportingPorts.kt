@@ -79,6 +79,8 @@ interface LedgerReportingQueries {
         accountIds: Collection<UUID>,
     ): List<AccountCurrencyMovement>
 
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * One keyset page of an account's movements, **oldest first**, at most [pageSize] rows.
      *
@@ -88,6 +90,7 @@ interface LedgerReportingQueries {
      * both directions, and descending stays the contract for the statement and search paths that
      * have no running balance to carry.
      */
+    @Suppress("LongParameterList")
     fun movementsForAccount(
         organisationId: UUID,
         accountId: UUID,

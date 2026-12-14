@@ -71,14 +71,14 @@ class JooqDailyBalanceRebuildLog(
 
     private fun toRebuild(record: GlAccountDailyBalanceRebuildRecord) =
         DailyBalanceRebuild(
-            organisationId = record.organisationId!!,
-            accountId = record.glAccountId!!,
+            organisationId = record.organisationId.requireValue(),
+            accountId = record.glAccountId.requireValue(),
             branchId = record.branchId,
-            fromDate = record.fromDate!!,
-            reason = record.reason!!,
-            seriesRebuilt = record.seriesRebuilt!!,
-            builtForBusinessDate = record.builtForBusinessDate!!,
-            actorId = record.createdBy!!,
-            rebuiltAt = record.createdAt!!.toInstant(),
+            fromDate = record.fromDate.requireValue(),
+            reason = record.reason.requireValue(),
+            seriesRebuilt = record.seriesRebuilt.requireValue(),
+            builtForBusinessDate = record.builtForBusinessDate.requireValue(),
+            actorId = record.createdBy.requireValue(),
+            rebuiltAt = record.createdAt.requireValue().toInstant(),
         )
 }

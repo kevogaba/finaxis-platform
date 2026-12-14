@@ -251,7 +251,8 @@ abstract class SubledgerProofContract {
     ) {
         assertTrue(
             BigDecimal(expected).compareTo(actual) == 0,
-            "expected $expected but the provider reported $actual${message?.let { ": $it" } ?: ""}",
+            "expected $expected but the provider reported $actual" +
+                message?.let { ": $it" }.orEmpty(),
         )
     }
 

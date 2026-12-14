@@ -53,7 +53,11 @@ import kotlin.test.assertTrue
  * `resource` is the configured one, never what a forwarded header says.
  */
 @Import(PostgresTestConfiguration::class, ForwardedHeadersIntegrationTests.Probe::class)
+// A shared base whose subclasses carry the differing Spring configuration; it must not run alone.
+@Suppress("AbstractClassCanBeConcreteClass")
 abstract class ForwardedHeadersIntegrationTests {
+    // Field injection into a base class shared by two subclasses; detekt cannot see the injection.
+    @Suppress("VarCouldBeVal")
     @LocalServerPort
     private var port: Int = 0
 

@@ -225,6 +225,8 @@ class PlatformTenantController(
             ],
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchTenants(
         @RequestParam(required = false) q: String?,
         @RequestParam(required = false) status: String?,

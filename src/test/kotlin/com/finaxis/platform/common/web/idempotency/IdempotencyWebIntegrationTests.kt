@@ -48,21 +48,17 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post 
     ],
 )
 @AutoConfigureMockMvc
-class IdempotencyWebIntegrationTests {
-    @Autowired
-    private lateinit var mockMvc: MockMvc
-
-    @Autowired
-    private lateinit var dsl: DSLContext
-
+class IdempotencyWebIntegrationTests(
+    @Autowired private val mockMvc: MockMvc,
+    @Autowired private val dsl: DSLContext,
     @Autowired
     @Qualifier("idempotencyKeyFilterRegistration")
-    private lateinit var filterRegistration: FilterRegistrationBean<IdempotencyKeyFilter>
-
+    private val filterRegistration: FilterRegistrationBean<IdempotencyKeyFilter>,
     @Autowired
     @Qualifier("idempotencyBodyFilterRegistration")
-    private lateinit var bodyFilterRegistration: FilterRegistrationBean<IdempotencyBodyFilter>
-
+    private val bodyFilterRegistration: FilterRegistrationBean<IdempotencyBodyFilter>,
+    @Autowired private val contextService: ActiveOrganisationContextService,
+) {
     @BeforeEach
     fun clearRecords() {
         dsl.deleteFrom(API_IDEMPOTENCY_RECORD).execute()
@@ -545,9 +541,6 @@ class IdempotencyWebIntegrationTests {
     private fun organisationBody(): String = """{"organisation_id":"$LOCAL_ORGANISATION_ID"}"""
 
     private fun localJwt() = jwt().jwt { token -> token.subject(LOCAL_USER_SUBJECT) }
-
-    @Autowired
-    private lateinit var contextService: ActiveOrganisationContextService
 
     private fun activeContextService(): ActiveOrganisationContextService = contextService
 

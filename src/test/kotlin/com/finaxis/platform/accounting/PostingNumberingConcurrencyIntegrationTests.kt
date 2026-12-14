@@ -57,7 +57,7 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class PostingNumberingConcurrencyIntegrationTests(
-    private val engine: PostingEngine,
+    engine: PostingEngine,
     private val boundary: PostingTransactionBoundary,
     private val dsl: DSLContext,
     jdbcTemplate: JdbcTemplate,

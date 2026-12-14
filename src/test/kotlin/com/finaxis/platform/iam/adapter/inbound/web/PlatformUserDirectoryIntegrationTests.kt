@@ -35,7 +35,7 @@ class PlatformUserDirectoryIntegrationTests
     constructor(
         private val mockMvc: MockMvc,
         private val dsl: DSLContext,
-        private val organisations: OrganisationProvisioningService,
+        organisations: OrganisationProvisioningService,
     ) {
         private val fixture = TenantAdminOrganisationFixture(organisations, dsl)
 

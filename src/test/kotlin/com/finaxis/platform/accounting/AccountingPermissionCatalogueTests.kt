@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
+import java.util.Locale
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,7 +78,7 @@ class AccountingPermissionCatalogueTests(
 
         val expected =
             (1..AccountingPermissions.ALL.size).map {
-                "41000000-0000-0000-0000-%012d".format(it)
+                "41000000-0000-0000-0000-%012d".format(Locale.ROOT, it)
             }
         assertEquals(expected, ids)
     }

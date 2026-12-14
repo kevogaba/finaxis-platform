@@ -28,6 +28,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.test.web.servlet.request
     .SecurityMockMvcRequestPostProcessors.authentication
+import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
@@ -62,7 +63,7 @@ class TenantControllerTests
         class TestSecurityConfiguration {
             /** Configures the authenticated-only test filter chain. */
             @Bean
-            fun testSecurityFilterChain(http: HttpSecurity) =
+            fun testSecurityFilterChain(http: HttpSecurity): SecurityFilterChain =
                 http
                     .csrf { it.disable() }
                     .authorizeHttpRequests { it.anyRequest().authenticated() }
@@ -111,8 +112,10 @@ class TenantControllerTests
                 tenantId,
                 "PENDING_APPROVAL",
                 null,
-                "FAILED",
-                InitialAdministratorBootstrapFailureCode.IDENTITY_PROVIDER_FAILED,
+                Bootstrap(
+                    "FAILED",
+                    InitialAdministratorBootstrapFailureCode.IDENTITY_PROVIDER_FAILED,
+                ),
             )
 
             mockMvc
@@ -132,8 +135,7 @@ class TenantControllerTests
                 tenantId,
                 "ACTIVE",
                 null,
-                legalName = "Acme Legal Ltd",
-                registrationNumber = "REG-ACME-1",
+                legalIdentity = LegalIdentity("Acme Legal Ltd", "REG-ACME-1"),
             )
 
             mockMvc
@@ -158,14 +160,24 @@ class TenantControllerTests
                 }
         }
 
+        /** The bootstrap state a stubbed tenant reports. */
+        private data class Bootstrap(
+            val status: String? = null,
+            val failureCode: InitialAdministratorBootstrapFailureCode? = null,
+        )
+
+        /** The legal identity a stubbed tenant reports. */
+        private data class LegalIdentity(
+            val legalName: String? = null,
+            val registrationNumber: String? = null,
+        )
+
         private fun stubTenant(
             tenantId: UUID,
             status: String,
             statusReason: String?,
-            bootstrapStatus: String? = null,
-            bootstrapFailureCode: InitialAdministratorBootstrapFailureCode? = null,
-            legalName: String? = null,
-            registrationNumber: String? = null,
+            bootstrap: Bootstrap = Bootstrap(),
+            legalIdentity: LegalIdentity = LegalIdentity(),
         ) {
             whenever(foundationQueryService.getTenant(eq(tenantId), any()))
                 .thenReturn(
@@ -178,12 +190,12 @@ class TenantControllerTests
                         timezone = "Africa/Nairobi",
                         status = status,
                         statusReason = statusReason,
-                        bootstrapStatus = bootstrapStatus,
-                        bootstrapFailureCode = bootstrapFailureCode,
+                        bootstrapStatus = bootstrap.status,
+                        bootstrapFailureCode = bootstrap.failureCode,
                         createdAt = Instant.parse("2026-07-18T10:00:00Z"),
                         updatedAt = Instant.parse("2026-07-18T10:00:00Z"),
-                        legalName = legalName,
-                        registrationNumber = registrationNumber,
+                        legalName = legalIdentity.legalName,
+                        registrationNumber = legalIdentity.registrationNumber,
                     ),
                 )
         }

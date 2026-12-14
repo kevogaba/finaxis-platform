@@ -345,10 +345,13 @@ interface JournalReadStore {
         sourceReference: String,
     ): PostingRequestView?
 
+    // Port signature shared with the persistence adapter; a parameter object is a separate change.
+
     /**
      * The requests one business entity produced, newest first, from [beforeId] exclusive, at most
      * [pageSize] rows. Keyset over the time-ordered `id`, never `OFFSET` (`INV-15`).
      */
+    @Suppress("LongParameterList")
     fun listPostingRequestsForEntity(
         organisationId: UUID,
         sourceModule: String,

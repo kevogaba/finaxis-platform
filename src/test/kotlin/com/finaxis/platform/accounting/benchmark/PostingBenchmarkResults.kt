@@ -63,6 +63,7 @@ data class CellResult(
         private const val NANOS_PER_MILLI = 1_000_000L
 
         /** Summarises [outcomes], measured over [elapsedNanos] of wall time. */
+        @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
         fun of(
             cell: BenchmarkCell,
             outcomes: List<PostingOutcome>,

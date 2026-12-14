@@ -38,6 +38,7 @@ import java.util.UUID
     useDefaultFilters = false,
 )
 @AutoConfigureMockMvc
+@MockitoBean(types = [BranchProvisioningService::class])
 @Import(
     WebJsonConfiguration::class,
     ApiJsonCodec::class,
@@ -53,9 +54,6 @@ class BranchDetailMappingControllerTests
     constructor(
         private val mockMvc: MockMvc,
     ) {
-        @MockitoBean
-        private lateinit var branchProvisioningService: BranchProvisioningService
-
         @MockitoBean
         private lateinit var foundationQueryService: FoundationQueryService
 

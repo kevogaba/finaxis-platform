@@ -37,6 +37,8 @@ import java.util.UUID
  * service remains responsible for every lifecycle mutation, transition log, and outbox event.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class OrganisationProvisioningService(
     private val lifecycleService: FoundationLifecycleService,
     private val lifecycleStore: OrganisationLifecycleProvisioningStore,
@@ -499,11 +501,15 @@ class OrganisationProvisioningService(
                         "assignmentId" to assignment.assignmentId.toString(),
                         "assignmentType" to assignment.assignmentType,
                     ),
-                reason = command.reason.value,
-                // A branch assignment, or a branch-scoped role, is about its branch (#186).
-                branchId = assignment.branchId,
-                // The user whose assignment the deprovisioning ends, not the administrator (#186).
-                subjectUserId = assignment.userId,
+                extras =
+                    OrganisationAuditExtras(
+                        reason = command.reason.value,
+                        // A branch assignment, or a branch-scoped role, is about its branch (#186).
+                        branchId = assignment.branchId,
+                        // The user whose assignment the deprovisioning ends, not the administrator
+                        // (#186).
+                        subjectUserId = assignment.userId,
+                    ),
             )
         }
     }
@@ -540,10 +546,9 @@ class OrganisationProvisioningService(
         action: String,
         actorId: UUID,
         metadata: Map<String, String>,
-        reason: String? = null,
-        branchId: UUID? = null,
-        subjectUserId: UUID? = null,
+        extras: OrganisationAuditExtras = OrganisationAuditExtras(),
     ) {
+        val (reason, branchId, subjectUserId) = extras
         auditService.record(
             AuditCommand(
                 actorType = if (SystemActor.isSystemActor(actorId)) SYSTEM else USER,
@@ -785,3 +790,10 @@ private fun errorUnless(
 }
 
 private fun <T : Any> T?.orResourceNotFound(): T = this ?: throw ResourceNotFoundException()
+
+/** The optional parts of an organisation audit row. */
+private data class OrganisationAuditExtras(
+    val reason: String? = null,
+    val branchId: UUID? = null,
+    val subjectUserId: UUID? = null,
+)

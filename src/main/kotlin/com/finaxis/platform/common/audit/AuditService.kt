@@ -71,7 +71,10 @@ class AuditService(
         return event
     }
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /** Records a successful security-sensitive or state-changing action. */
+    @Suppress("LongParameterList")
     fun recordSuccess(
         actorId: UUID?,
         tenantId: UUID?,
@@ -104,7 +107,10 @@ class AuditService(
             ).copy(before = before, after = after),
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /** Records a failed or denied security-sensitive or state-changing action. */
+    @Suppress("LongParameterList")
     fun recordFailure(
         actorId: UUID?,
         tenantId: UUID?,
@@ -137,11 +143,14 @@ class AuditService(
             ).copy(before = before),
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /**
      * Records an FSM lifecycle transition outcome, successful or rejected. [fromState] and
      * [toState] land in metadata; for a rejected transition, pass `"N/A"` for [toState] since the
      * aggregate never reached it.
      */
+    @Suppress("LongParameterList")
     fun recordLifecycleTransition(
         actorId: UUID?,
         tenantId: UUID,
@@ -177,11 +186,14 @@ class AuditService(
             ),
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /**
      * Builds the [AuditCommand] for an FSM lifecycle-transition outcome without persisting it, so a
      * caller that needs [recordIndependently] (a rejection/failure recorded outside the enclosing
      * transaction) can reuse the same field mapping as [recordLifecycleTransition].
      */
+    @Suppress("LongParameterList")
     fun lifecycleTransitionCommand(
         actorId: UUID?,
         tenantId: UUID,
@@ -213,10 +225,13 @@ class AuditService(
             subjectUserId = subjectUserId,
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /**
      * Records a security-sensitive event such as a denied access attempt or a rejected
      * authentication step. Defaults to [AuditSeverity.HIGH].
      */
+    @Suppress("LongParameterList")
     fun recordSecurityEvent(
         actorId: UUID?,
         tenantId: UUID?,
@@ -250,12 +265,15 @@ class AuditService(
             ).copy(severity = severity, sourceIp = sourceIp),
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /**
      * Records an IAM administration change: role, permission, membership, or assignment. [branchId]
      * is the branch the change is about (a branch-scoped assignment's), or null for a tenant-wide
      * one. It is never the caller's selected branch. [subjectUserId] is the user whose assignment
      * or membership changed (the target, not the actor), or null for a change about no user.
      */
+    @Suppress("LongParameterList")
     fun recordIamChange(
         actorId: UUID?,
         tenantId: UUID,
@@ -288,10 +306,13 @@ class AuditService(
             ).copy(before = before, after = after),
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /**
      * Records the outcome of dispatching work to an external system such as Keycloak or an
      * invite/email provider. [externalSystemRef] identifies the system, e.g. `"KEYCLOAK"`.
      */
+    @Suppress("LongParameterList")
     fun recordExternalDispatch(
         actorId: UUID?,
         tenantId: UUID,
@@ -325,7 +346,10 @@ class AuditService(
             ),
         )
 
+    // Public writer called with named arguments by every module; changing it is a separate task.
+
     /** Records an organisation settings change together with its before and after values. */
+    @Suppress("LongParameterList")
     fun recordSettingsChange(
         actorId: UUID?,
         tenantId: UUID,
@@ -355,6 +379,8 @@ class AuditService(
             ).copy(before = before, after = after, severity = severity),
         )
 
+    // A field-for-field mapping onto AuditCommand, which has the same fields.
+    @Suppress("LongParameterList")
     private fun baseCommand(
         actorId: UUID?,
         actorType: String?,

@@ -57,13 +57,15 @@ import kotlin.test.assertTrue
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class FiscalPeriodCloseRaceIntegrationTests(
     private val lifecycle: FiscalPeriodLifecycleService,
     private val queries: FiscalCalendarQueryService,
     private val periods: FiscalPeriodStateStore,
-    private val engine: PostingEngine,
+    engine: PostingEngine,
     private val postingTransactions: PostingTransactionBoundary,
-    private val transactionManager: PlatformTransactionManager,
+    transactionManager: PlatformTransactionManager,
     private val dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {

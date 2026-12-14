@@ -52,6 +52,8 @@ import java.util.UUID
  * of a child beneath the account.
  */
 @Service
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class GlAccountLifecycleService(
     private val accounts: GlAccountStore,
     private val writes: GlAccountWriteStore,

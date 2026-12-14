@@ -100,8 +100,8 @@ class AmqpListenerConfigurationTests {
     /** One listener, so the endpoint registry holds a container. */
     @Configuration(proxyBeanMethods = false)
     class Listener {
-        @Bean
-        fun listener() = QueueListener()
+        @Bean("listener")
+        fun queueListener() = QueueListener()
     }
 
     /** Consumes nothing: it is never started. */

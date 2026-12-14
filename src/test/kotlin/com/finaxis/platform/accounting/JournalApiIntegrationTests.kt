@@ -859,6 +859,7 @@ class JournalApiIntegrationTests(
         key: String,
     ): MockHttpServletResponse = reverse(tenant, actor, id, body, key).andReturn().response
 
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun postRaw(
         tenant: ManualJournalFixture.Tenant,
         actor: UUID,

@@ -73,6 +73,8 @@ class PlatformUserController(
             description = "User page",
         ),
     )
+    // One @RequestParam per query-string filter; a parameter object would change the API.
+    @Suppress("LongParameterList")
     fun searchUsers(
         @PathVariable("tenant_id") tenantId: UUID,
         @RequestParam(required = false) q: String?,

@@ -106,7 +106,7 @@ class JooqJournalStore(
                 .returning(POSTING_REQUEST.ID)
                 .fetchOne()
         if (inserted != null) {
-            return PostingRequestClaim.Claimed(inserted.id!!)
+            return PostingRequestClaim.Claimed(inserted.id.requireValue())
         }
         val existing =
             dsl
@@ -126,9 +126,9 @@ class JooqJournalStore(
         }
         return PostingRequestClaim.Existing(
             ExistingPostingRequest(
-                id = existing.value1()!!,
-                status = PostingRequestStatus.valueOf(existing.value2()!!),
-                fingerprint = existing.value3()!!,
+                id = existing.value1().requireValue(),
+                status = PostingRequestStatus.valueOf(existing.value2().requireValue()),
+                fingerprint = existing.value3().requireValue(),
             ),
         )
     }
@@ -158,8 +158,10 @@ class JooqJournalStore(
             .set(JOURNAL_ENTRY.CREATED_AT, OffsetDateTime.now(clock))
             .set(JOURNAL_ENTRY.CREATED_BY, entry.actorId)
             .returning(JOURNAL_ENTRY.ID)
-            .fetchOne()!!
-            .id!!
+            .fetchOne()
+            .requireValue()
+            .id
+            .requireValue()
     }
 
     override fun insertJournalLines(lines: List<NewJournalLine>) {
@@ -191,30 +193,30 @@ class JooqJournalStore(
                 JOURNAL_LINE.CREATED_AT,
                 JOURNAL_LINE.CREATED_BY,
             )
-        lines.forEach { line ->
-            insert.values(
-                line.organisationId,
-                line.journalEntryId,
-                line.lineNumber,
-                line.entryLineCount,
-                line.leg.accountId,
-                line.branchId,
-                line.fiscalPeriodId,
-                line.postingDate,
-                line.leg.side.name,
-                line.leg.amount.currency,
-                line.leg.amount.amount,
-                line.functionalCurrencyCode,
-                line.functionalAmount,
-                line.exchangeRate,
-                line.sourceModule,
-                line.leg.subledgerReference,
-                line.leg.narrative,
-                now,
-                line.actorId,
-            )
-        }
-        insert.execute()
+        lines
+            .fold(insert) { step, line ->
+                step.values(
+                    line.organisationId,
+                    line.journalEntryId,
+                    line.lineNumber,
+                    line.entryLineCount,
+                    line.leg.accountId,
+                    line.branchId,
+                    line.fiscalPeriodId,
+                    line.postingDate,
+                    line.leg.side.name,
+                    line.leg.amount.currency,
+                    line.leg.amount.amount,
+                    line.functionalCurrencyCode,
+                    line.functionalAmount,
+                    line.exchangeRate,
+                    line.sourceModule,
+                    line.leg.subledgerReference,
+                    line.leg.narrative,
+                    now,
+                    line.actorId,
+                )
+            }.execute()
     }
 
     /**
@@ -268,7 +270,8 @@ class JooqJournalStore(
                 ).from(JOURNAL_LINE)
                 .where(JOURNAL_LINE.ORGANISATION_ID.eq(organisationId))
                 .and(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journalEntryId))
-                .fetchOne()!!
+                .fetchOne()
+                .requireValue()
         return JournalTotals(
             debitFunctional = row.value1() ?: BigDecimal.ZERO,
             creditFunctional = row.value2() ?: BigDecimal.ZERO,
@@ -515,7 +518,7 @@ class JooqJournalStore(
             .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_ENTRY.POSTING_REQUEST_ID.`in`(postingRequestIds))
             .fetch()
-            .associateBy({ it.postingRequestId!! }, ::toView)
+            .associateBy({ it.postingRequestId.requireValue() }, ::toView)
     }
 
     /**
@@ -549,18 +552,18 @@ class JooqJournalStore(
             .and(JOURNAL_LINE.JOURNAL_ENTRY_ID.`in`(journalEntryIds))
             .orderBy(JOURNAL_LINE.JOURNAL_ENTRY_ID, JOURNAL_LINE.LINE_NUMBER)
             .fetch()
-            .groupBy({ row -> row.value1()!! }) { row ->
+            .groupBy({ row -> row.value1().requireValue() }) { row ->
                 JournalLineView(
-                    lineNumber = row.value2()!!,
-                    accountId = row.value3()!!,
-                    side = PostingSide.valueOf(row.value4()!!),
-                    amount = row.value5()!!,
-                    currencyCode = row.value6()!!,
-                    functionalAmount = row.value7()!!,
+                    lineNumber = row.value2().requireValue(),
+                    accountId = row.value3().requireValue(),
+                    side = PostingSide.valueOf(row.value4().requireValue()),
+                    amount = row.value5().requireValue(),
+                    currencyCode = row.value6().requireValue(),
+                    functionalAmount = row.value7().requireValue(),
                     narrative = row.value8(),
                     subledgerReference = row.value9(),
-                    sourceModule = row.value10()!!,
-                    exchangeRate = row.value11()!!,
+                    sourceModule = row.value10().requireValue(),
+                    exchangeRate = row.value11().requireValue(),
                 )
             }
     }
@@ -583,7 +586,7 @@ class JooqJournalStore(
             .where(POSTING_REQUEST.ORGANISATION_ID.eq(organisationId))
             .and(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID.`in`(postingRequestIds))
             .fetch()
-            .associate { row -> row.value1()!! to row.value2()!! }
+            .associate { row -> row.value1().requireValue() to row.value2().requireValue() }
     }
 
     /** The same shape over `uq_journal_entry_reversal_once`. */
@@ -600,24 +603,24 @@ class JooqJournalStore(
             .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_ENTRY.REVERSES_JOURNAL_ENTRY_ID.`in`(journalEntryIds))
             .fetch()
-            .associate { row -> row.value1()!! to row.value2()!! }
+            .associate { row -> row.value1().requireValue() to row.value2().requireValue() }
     }
 
     private fun toRequestView(record: PostingRequestRecord) =
         PostingRequestView(
-            id = record.id!!,
-            organisationId = record.organisationId!!,
+            id = record.id.requireValue(),
+            organisationId = record.organisationId.requireValue(),
             branchId = record.branchId,
-            sourceModule = record.sourceModule!!,
-            sourceEntityType = record.sourceEntityType!!,
-            sourceEntityId = record.sourceEntityId!!,
-            sourceReference = record.sourceReference!!,
-            eventCode = record.eventCode!!,
-            status = PostingRequestStatus.valueOf(record.status!!),
+            sourceModule = record.sourceModule.requireValue(),
+            sourceEntityType = record.sourceEntityType.requireValue(),
+            sourceEntityId = record.sourceEntityId.requireValue(),
+            sourceReference = record.sourceReference.requireValue(),
+            eventCode = record.eventCode.requireValue(),
+            status = PostingRequestStatus.valueOf(record.status.requireValue()),
             postingRuleVersionId = record.postingRuleVersionId,
             correctsPostingRequestId = record.correctsPostingRequestId,
-            postingDate = record.postingDate!!,
-            businessDate = record.businessDate!!,
+            postingDate = record.postingDate.requireValue(),
+            businessDate = record.businessDate.requireValue(),
             narrative = record.narrative,
             postedAt = record.postedAt?.toInstant(),
             requestedBy = record.createdBy,
@@ -627,22 +630,22 @@ class JooqJournalStore(
 
     private fun toView(record: JournalEntryRecord) =
         JournalEntryView(
-            id = record.id!!,
-            organisationId = record.organisationId!!,
+            id = record.id.requireValue(),
+            organisationId = record.organisationId.requireValue(),
             branchId = record.branchId,
-            postingRequestId = record.postingRequestId!!,
-            fiscalPeriodId = record.fiscalPeriodId!!,
-            entryNumber = record.entryNumber!!,
-            entryType = JournalEntryType.valueOf(record.entryType!!),
+            postingRequestId = record.postingRequestId.requireValue(),
+            fiscalPeriodId = record.fiscalPeriodId.requireValue(),
+            entryNumber = record.entryNumber.requireValue(),
+            entryType = JournalEntryType.valueOf(record.entryType.requireValue()),
             reversesJournalEntryId = record.reversesJournalEntryId,
-            postingDate = record.postingDate!!,
-            businessDate = record.businessDate!!,
-            currencyCode = record.currencyCode!!,
-            functionalCurrencyCode = record.functionalCurrencyCode!!,
-            totalDebitFunctional = record.totalDebitFunctional!!,
-            lineCount = record.lineCount!!,
+            postingDate = record.postingDate.requireValue(),
+            businessDate = record.businessDate.requireValue(),
+            currencyCode = record.currencyCode.requireValue(),
+            functionalCurrencyCode = record.functionalCurrencyCode.requireValue(),
+            totalDebitFunctional = record.totalDebitFunctional.requireValue(),
+            lineCount = record.lineCount.requireValue(),
             narrative = record.narrative,
-            postedAt = record.postedAt!!.toInstant(),
+            postedAt = record.postedAt.requireValue().toInstant(),
             postedBy = record.createdBy,
         )
 

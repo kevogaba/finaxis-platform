@@ -85,7 +85,7 @@ class FiscalPeriodLifecycleIntegrationTests(
         /** Primary over the application's `Clock.systemUTC()`, for this suite's context only. */
         @Bean
         @Primary
-        fun startingClock(): Clock =
+        fun startedClock(): Clock =
             Clock.offset(Clock.systemUTC(), Duration.between(Instant.now(), CLOCK_START))
     }
 

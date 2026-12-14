@@ -10,6 +10,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+// Abstract on purpose: a concrete class would be run by JUnit on its own.
+
 /**
  * The statement conformance suite wired to a provider that keeps a **checkpoint**, so its
  * `settle()` hook is exercised rather than inherited as a no-op (BAL-09).
@@ -18,6 +20,7 @@ import kotlin.test.assertTrue
  * which sums from inception: for it `settle()` does nothing and *"a movement backdated behind a
  * checkpoint still appears"* is vacuous. This class is the run where the obligation can fail.
  */
+@Suppress("AbstractClassCanBeConcreteClass")
 abstract class CheckpointingStatementContract(
     defect: CheckpointingStatementProvider.Defect,
 ) : SubledgerStatementContract() {

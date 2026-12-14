@@ -44,6 +44,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.test.web.servlet.request
     .SecurityMockMvcRequestPostProcessors.authentication
+import org.springframework.security.web.SecurityFilterChain
 import org.springframework.test.context.bean.override.mockito.MockitoBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
@@ -77,7 +78,7 @@ class TenantSettingsControllerTests
         class TestSecurityConfiguration {
             /** Configures the authenticated-only test filter chain. */
             @Bean
-            fun testSecurityFilterChain(http: HttpSecurity) =
+            fun testSecurityFilterChain(http: HttpSecurity): SecurityFilterChain =
                 http
                     .csrf { it.disable() }
                     .authorizeHttpRequests { it.anyRequest().authenticated() }

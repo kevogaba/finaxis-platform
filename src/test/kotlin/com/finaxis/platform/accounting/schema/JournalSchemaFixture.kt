@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.schema
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.BRANCH
@@ -167,7 +168,7 @@ class JournalSchemaFixture(
     ): UUID =
         dsl
             .insertInto(BRANCH)
-            .apply { if (id != null) set(BRANCH.ID, id) }
+            .set(BRANCH.ID, id ?: uuidV7())
             .set(BRANCH.ORGANISATION_ID, organisationId)
             .set(BRANCH.BRANCH_CODE, code)
             .set(BRANCH.BRANCH_NAME, "Branch $code")
@@ -250,7 +251,7 @@ class JournalSchemaFixture(
     ): UUID =
         dsl
             .insertInto(POSTING_REQUEST)
-            .apply { if (id != null) set(POSTING_REQUEST.ID, id) }
+            .set(POSTING_REQUEST.ID, id ?: uuidV7())
             .set(POSTING_REQUEST.ORGANISATION_ID, organisationId)
             .set(POSTING_REQUEST.BRANCH_ID, branchId)
             .set(POSTING_REQUEST.SOURCE_MODULE, sourceModule)
@@ -295,7 +296,7 @@ class JournalSchemaFixture(
     ): UUID =
         dsl
             .insertInto(JOURNAL_ENTRY)
-            .apply { if (id != null) set(JOURNAL_ENTRY.ID, id) }
+            .set(JOURNAL_ENTRY.ID, id ?: uuidV7())
             .set(JOURNAL_ENTRY.ORGANISATION_ID, tenant.organisationId)
             .set(JOURNAL_ENTRY.BRANCH_ID, branchId)
             .set(JOURNAL_ENTRY.POSTING_REQUEST_ID, postingRequestId)

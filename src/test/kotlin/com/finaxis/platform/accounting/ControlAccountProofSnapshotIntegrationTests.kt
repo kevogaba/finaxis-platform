@@ -41,11 +41,13 @@ import kotlin.test.assertTrue
 )
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+// Constructor injection of collaborators; splitting the class is a separate design change.
+@Suppress("LongParameterList")
 class ControlAccountProofSnapshotIntegrationTests(
     private val reconciliation: ControlAccountReconciliationService,
     private val savings: FakeSavingsLedger,
     private val transactionManager: PlatformTransactionManager,
-    private val dsl: DSLContext,
+    dsl: DSLContext,
     engine: PostingEngine,
     postings: PostingTransactionBoundary,
     organisationProvisioningService: OrganisationProvisioningService,

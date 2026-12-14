@@ -26,7 +26,7 @@ import kotlin.test.assertNull
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class TenantSettingQueryIntegrationTests(
-    private val organisationProvisioningService: OrganisationProvisioningService,
+    organisationProvisioningService: OrganisationProvisioningService,
     private val tenantSettingsService: TenantSettingsService,
     private val dsl: DSLContext,
 ) {

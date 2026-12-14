@@ -30,8 +30,8 @@ class JooqWelcomeEmailRecipientDirectory(
                 .where(ORGANISATION.ID.eq(organisationId))
                 .fetchOne(ORGANISATION.DISPLAY_NAME) ?: return null
         return WelcomeEmailRecipient(
-            email = user.value1()!!,
-            displayName = user.value2()!!,
+            email = checkNotNull(user.value1()) { "user email is null" },
+            displayName = checkNotNull(user.value2()) { "user display name is null" },
             organisationDisplayName = organisationDisplayName,
         )
     }

@@ -249,8 +249,8 @@ class BranchUpdatePermissionMigrationTests(
                     "ALTER COLUMN grant_scope DROP NOT NULL",
             )
             jdbcTemplate.execute(
-                ClassPathResource(MIGRATION).inputStream.use {
-                    it.readAllBytes().decodeToString()
+                ClassPathResource(MIGRATION).inputStream.use { stream ->
+                    stream.readAllBytes().decodeToString()
                 },
             )
             jdbcTemplate.update(
