@@ -34,6 +34,41 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    # The JVM image's AOT cache is trained by starting the application during the build, and it
+    # starts only against PostgreSQL, RabbitMQ and Redis. They run as service containers, same
+    # versions as compose.yaml, published on the ports application.yaml defaults to, and the build
+    # container joins the host network (FINAXIS_BUILD_NETWORK below) to reach them. Throwaway: the
+    # training run migrates an empty database that is discarded with the job.
+    services:
+      postgres:
+        image: postgres:18.4
+        env:
+          POSTGRES_DB: platform
+          POSTGRES_USER: finaxis
+          POSTGRES_PASSWORD: finaxis
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U finaxis -d platform"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      rabbitmq:
+        image: rabbitmq:4.3.2-management
+        env:
+          RABBITMQ_DEFAULT_USER: finaxis
+          RABBITMQ_DEFAULT_PASS: finaxis
+        ports:
+          - 5673:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 12
+      redis:
+        image: redis:8.8.0
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+
     env:
       IMAGE_REPO: ghcr.io/${{ github.repository }}
       COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
@@ -52,9 +87,21 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.4.1
 
+      - name: Create the application database roles
+        # The postgres service starts before checkout, so the image's initdb mount is not an
+        # option; this runs the same script compose mounts, which creates the login role the
+        # application connects as (V42). The Keycloak database in 001 is not needed to train.
+        env:
+          PGPASSWORD: finaxis
+        run: >-
+          psql --host localhost --port 5433 --username finaxis --dbname platform
+          --set ON_ERROR_STOP=1 --file docker/postgres/initdb/002-application-roles.sql
+
       - name: Build the JVM image
         env:
           FINAXIS_NATIVE_IMAGE: 'false'
+          # Lets the build container reach the services above for the AOT training run.
+          FINAXIS_BUILD_NETWORK: host
           # A fixed name, independent of build.gradle.kts's `project.version` - the push step below
           # tags and pushes this exact reference, and pinning it here means a version bump there
           # can never desync the two.
