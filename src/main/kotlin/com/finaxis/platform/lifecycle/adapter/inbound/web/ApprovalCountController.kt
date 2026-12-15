@@ -50,16 +50,6 @@ class ApprovalCountController(
                 ),
             ],
         ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
     )
     fun pendingCount(): TenantPendingCountResponse {
         val counts =

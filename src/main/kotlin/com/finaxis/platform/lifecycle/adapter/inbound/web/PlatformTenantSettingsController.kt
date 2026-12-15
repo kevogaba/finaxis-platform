@@ -66,24 +66,8 @@ class PlatformTenantSettingsController(
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Platform-only setting page"),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun listSettings(
@@ -117,34 +101,12 @@ class PlatformTenantSettingsController(
             content = [Content(schema = Schema(implementation = TenantSettingResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Not a platform-only key",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun getSetting(
@@ -179,44 +141,16 @@ class PlatformTenantSettingsController(
             content = [Content(schema = Schema(implementation = TenantSettingResponse::class))],
         ),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Tenant is not active",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Not a platform-only key, or an invalid value",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun createOrUpdateSetting(
@@ -256,44 +190,16 @@ class PlatformTenantSettingsController(
     @ApiResponses(
         ApiResponse(responseCode = "204", description = "Setting deactivated"),
         ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Tenant not found",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Tenant is not active",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description = "Not a platform-only key",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun deactivateSetting(

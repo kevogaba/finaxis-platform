@@ -88,12 +88,6 @@ class PostingRuleController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid cursor, event code or page size",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun list(
@@ -132,12 +126,6 @@ class PostingRuleController(
         ApiResponse(
             responseCode = "404",
             description = "Rule not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun get(
@@ -161,22 +149,10 @@ class PostingRuleController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid cursor, event code or page size",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Rule not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun versions(
@@ -231,24 +207,8 @@ class PostingRuleController(
             content = [Content(schema = Schema(implementation = PostingRuleResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "409",
             description = "A rule with this code or selector already exists",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun create(
@@ -305,34 +265,12 @@ class PostingRuleController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Rule not found in the tenant",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description = "The rule already has a draft or pending version",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun createVersion(
@@ -390,24 +328,8 @@ class PostingRuleController(
             content = [Content(schema = Schema(implementation = PostingRuleDryRunResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
             responseCode = "422",
             description = "No rule resolves the event, or the posting would be refused",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun dryRun(

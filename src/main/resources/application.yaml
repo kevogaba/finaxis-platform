@@ -667,7 +667,11 @@ finaxis:
       enabled: false
     headers:
       hsts-enabled: false
+    # Enforced in the security chain, not by springdoc or Scalar (AOT freezes those): see
+    # ApiDocsProperties. All three are start-up settings; the production profile turns them off.
     api-docs:
+      enabled: ${FINAXIS_API_DOCS_ENABLED:true}
+      scalar-enabled: ${FINAXIS_SCALAR_ENABLED:true}
       public-access-enabled: ${FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED:true}
     client-ip:
       # The reverse proxies (addresses or CIDR ranges, comma-separated) whose X-Forwarded-* headers

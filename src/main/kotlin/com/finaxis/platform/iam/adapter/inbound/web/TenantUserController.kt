@@ -76,12 +76,6 @@ class TenantUserController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page, sort or filter",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -165,34 +159,6 @@ class TenantUserController(
             description =
                 "Invalid request: a malformed field, a branch-scoped role without a branch, or " +
                     "no branch or role assignment (`validation_failed`)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description =
-                "Unauthenticated",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description =
-                "Forbidden",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
@@ -200,24 +166,12 @@ class TenantUserController(
                 "Conflict: the user already has a membership in the organisation in any state " +
                     "but revoked, the username is taken, or the organisation is not active " +
                     "(`conflict`)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description =
                 "A role or branch in the body is unknown, belongs to another organisation or is " +
                     "not active, or a tenant-scoped role names a branch (`invalid_operation`)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun inviteUser(

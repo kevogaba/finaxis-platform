@@ -20,9 +20,12 @@ import org.springframework.context.annotation.Configuration
 
 /**
  * Publishes what every `/api/v1` response and request shares, so that no route restates it and
- * none can forget it: the correlation headers and `Idempotency-Key`, the `401`, `403` and `429`
- * every call may meet and the `400`, `404`, `409` and `422` that depend on the route's shape, the
- * response headers the platform really sets, and the problem media type of an error body.
+ * none can forget it: the correlation headers and `Idempotency-Key`, the `401`, `403`, `429` and
+ * `500` every call may meet and the `400`, `404`, `409`, `413`, `415` and `422` that depend on the
+ * route's shape, the response headers the platform really sets, and the problem media type and
+ * schema of every error body. A route declares an error only to say what is its own, and without
+ * a body. Conditional requests (`304`, `412`, `428`) are opt-in: see [ConditionalGet].
+ * No `503` or `504` is published because nothing emits one; add it with the code that does.
  *
  * Properties first: `springdoc.default-produces-media-type` (set in `application.yaml`) replaces
  * the wildcard media type, and `springdoc.override-with-generic-response` was considered and is
@@ -79,17 +82,29 @@ class OpenApiSharedContractConfiguration {
         val all = responses ?: ApiResponses().also { responses = it }
         val mutation = method != PathItem.HttpMethod.GET
         listOfNotNull(
-            UNAUTHENTICATED to "Unauthenticated",
-            FORBIDDEN to "Forbidden",
-            (BAD_REQUEST to "Invalid request").takeIf { mutation || hasRequestInput() },
-            (NOT_FOUND to "Not found").takeIf { path.contains('{') },
-            (CONFLICT to "Conflicts with the current state").takeIf { mutation },
-            (UNPROCESSABLE to "A business rule refused the request").takeIf { mutation },
-            TOO_MANY_REQUESTS to
-                "Rate limit exceeded (`Retry-After` says when to retry), or the limiter is " +
-                "unavailable.",
+            UNAUTHENTICATED to SharedErrorDescriptions.UNAUTHENTICATED,
+            FORBIDDEN to SharedErrorDescriptions.FORBIDDEN,
+            (BAD_REQUEST to SharedErrorDescriptions.INVALID_REQUEST)
+                .takeIf { mutation || hasRequestInput() },
+            (NOT_FOUND to SharedErrorDescriptions.NOT_FOUND).takeIf { path.contains('{') },
+            (CONFLICT to SharedErrorDescriptions.CONFLICT).takeIf { mutation },
+            (UNPROCESSABLE to SharedErrorDescriptions.UNPROCESSABLE).takeIf { mutation },
+            (UNSUPPORTED_MEDIA_TYPE to SharedErrorDescriptions.UNSUPPORTED_MEDIA_TYPE)
+                .takeIf { requestBody != null },
+            (CONTENT_TOO_LARGE to SharedErrorDescriptions.CONTENT_TOO_LARGE)
+                .takeIf { requestBody != null },
+            TOO_MANY_REQUESTS to SharedErrorDescriptions.TOO_MANY_REQUESTS,
+            INTERNAL_SERVER_ERROR to SharedErrorDescriptions.INTERNAL_SERVER_ERROR,
         ).forEach { (status, description) ->
             if (all[status] == null) all.addApiResponse(status, problem(description))
+        }
+        // A route states only what is its own (say, why a 409): the body of every error is the
+        // same problem document. A route that left `content` out does not leave it empty, either:
+        // springdoc fills a response that names no content with the handler's return type, so a
+        // bare 404 would be published as returning the route's own resource. Every error is
+        // therefore set to the problem document here, whatever it carries when it arrives.
+        all.filterKeys(::isError).values.forEach { response ->
+            if (!response.isProblem()) response.content = problemContent()
         }
         all.forEach { (status, response) -> response.addSharedHeaders(status, mutation) }
     }
@@ -149,14 +164,21 @@ class OpenApiSharedContractConfiguration {
         this != null && NULL_TYPE in this && size > 1
 
     private fun problem(description: String): ApiResponse =
-        ApiResponse()
-            .description(description)
-            .content(
-                Content().addMediaType(
-                    PROBLEM_JSON,
-                    MediaType().schema(Schema<Any>().`$ref`(PROBLEM_SCHEMA_REF)),
-                ),
-            )
+        ApiResponse().description(description).content(problemContent())
+
+    private fun problemContent(): Content =
+        Content().addMediaType(
+            PROBLEM_JSON,
+            MediaType().schema(Schema<Any>().`$ref`(PROBLEM_SCHEMA_REF)),
+        )
+
+    private fun ApiResponse.isProblem(): Boolean {
+        val media = content?.takeIf { it.size == 1 }?.get(PROBLEM_JSON) ?: return false
+        return media.schema?.`$ref` == PROBLEM_SCHEMA_REF
+    }
+
+    /** A `4xx` or `5xx` key; `default` and the `2xx` and `3xx` of a route are not errors. */
+    private fun isError(status: String): Boolean = status.firstOrNull() in ERROR_CLASSES
 
     private fun ApiResponse.addHeader(
         name: String,
@@ -210,6 +232,10 @@ class OpenApiSharedContractConfiguration {
         const val NOT_FOUND = "404"
         const val CONFLICT = "409"
         const val UNPROCESSABLE = "422"
+        const val UNSUPPORTED_MEDIA_TYPE = "415"
+        const val CONTENT_TOO_LARGE = "413"
+        const val INTERNAL_SERVER_ERROR = "500"
+        val ERROR_CLASSES = setOf('4', '5')
         const val TOO_MANY_REQUESTS = "429"
         const val APPLICATION_JSON = "application/json"
         const val PROBLEM_JSON = "application/problem+json"
@@ -228,4 +254,23 @@ class OpenApiSharedContractConfiguration {
                 "RateLimit-Reset" to "#/components/headers/RateLimitReset",
             )
     }
+}
+
+/**
+ * The description the shared customizer gives each error it adds. One list, read by the customizer
+ * and by the rule that keeps a controller from restating them (`ControllerErrorResponseRuleTests`):
+ * a route that repeats one of these says nothing the document does not already say.
+ */
+internal object SharedErrorDescriptions {
+    const val UNAUTHENTICATED = "Unauthenticated"
+    const val FORBIDDEN = "Forbidden"
+    const val INVALID_REQUEST = "Invalid request"
+    const val NOT_FOUND = "Not found"
+    const val CONFLICT = "Conflicts with the current state"
+    const val UNPROCESSABLE = "A business rule refused the request"
+    const val UNSUPPORTED_MEDIA_TYPE = "The request body is not `application/json`"
+    const val CONTENT_TOO_LARGE = "The request body exceeds the allowed size"
+    const val TOO_MANY_REQUESTS =
+        "Rate limit exceeded (`Retry-After` says when to retry), or the limiter is unavailable."
+    const val INTERNAL_SERVER_ERROR = "An unexpected error; the body carries only a request id"
 }

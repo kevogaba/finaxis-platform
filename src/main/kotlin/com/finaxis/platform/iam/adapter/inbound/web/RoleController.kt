@@ -86,17 +86,6 @@ class RoleController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page, sort or filter",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -152,24 +141,8 @@ class RoleController(
             content = [Content(schema = Schema(implementation = RoleDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "409",
             description = "Role code already exists",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun createRole(
@@ -221,19 +194,8 @@ class RoleController(
             content = [Content(schema = Schema(implementation = RoleDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun getRole(
@@ -271,29 +233,12 @@ class RoleController(
             content = [Content(schema = Schema(implementation = RoleDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Immutable role",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun updateRole(
@@ -353,31 +298,18 @@ class RoleController(
             content = [Content(schema = Schema(implementation = RoleDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "403",
             description =
                 "Forbidden: a missing permission, including `user.assign_self` when the caller " +
                     "holds the role (#342)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Role not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Immutable role, or the role is not DISABLED",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun activateRole(
@@ -407,29 +339,12 @@ class RoleController(
             content = [Content(schema = Schema(implementation = RoleDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Immutable role, or the role is not ACTIVE",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun deactivateRole(
@@ -464,26 +379,14 @@ class RoleController(
             content = [Content(schema = Schema(implementation = RoleDetailResponse::class))],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description =
                 "System role, already archived, or the role has active assignments " +
                     "(the detail names how many)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun archiveRole(
@@ -516,17 +419,6 @@ class RoleController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun listRolePermissions(
@@ -571,36 +463,22 @@ class RoleController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "403",
             description =
                 "Forbidden: a missing permission, including `user.assign_self` when the caller " +
                     "holds the role (#342)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "404",
             description = "Role or permission not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Immutable role",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "422",
             description = "user.assign_self, which no role can be granted (#342)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun assignPermission(
@@ -664,29 +542,12 @@ class RoleController(
             description = "Permission removed",
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role permission not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Immutable role",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun removePermission(

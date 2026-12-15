@@ -82,7 +82,7 @@ class PermissionRequirementOpenApiConfiguration {
     }
 
     private fun newForbidden(): ApiResponse =
-        ApiResponse().content(
+        ApiResponse().description("Forbidden").content(
             Content().addMediaType(
                 PROBLEM_JSON,
                 MediaType().schema(Schema<Any>().`$ref`("#/components/schemas/ApiProblem")),

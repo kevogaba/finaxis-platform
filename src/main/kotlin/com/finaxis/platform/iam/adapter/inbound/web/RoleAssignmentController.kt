@@ -77,17 +77,6 @@ class RoleAssignmentController(
         ApiResponse(
             responseCode = "400",
             description = "Invalid page or filter",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     // One @RequestParam per query-string filter; a parameter object would change the API.
@@ -132,19 +121,8 @@ class RoleAssignmentController(
             ],
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role assignment not found (a branch-scoped holder gets 403 instead)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun getRoleAssignment(
@@ -186,36 +164,22 @@ class RoleAssignmentController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "403",
             description =
                 "Forbidden: a missing permission, including `user.assign_self` when the user is " +
                     "the caller (#342)",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "404",
             description = "User or role not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "409",
             description = "Assignment conflicts with current state",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
         ApiResponse(
             responseCode = "422",
             description = "A new assignment of a role that is not ACTIVE, or the scope is invalid",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun assignRole(
@@ -283,24 +247,8 @@ class RoleAssignmentController(
             ],
         ),
         ApiResponse(
-            responseCode = "400",
-            description = "Invalid request",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
-            responseCode = "403",
-            description = "Forbidden",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "404",
             description = "Role assignment not found",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun revokeRole(

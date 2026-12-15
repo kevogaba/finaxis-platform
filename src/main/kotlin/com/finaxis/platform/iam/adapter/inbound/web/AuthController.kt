@@ -277,14 +277,8 @@ class AuthController(
             description = "Available branch page",
         ),
         ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
-        ),
-        ApiResponse(
             responseCode = "403",
             description = "Active organisation context or branch-selection permission is missing",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun availableBranches(
@@ -330,11 +324,6 @@ class AuthController(
         ApiResponse(
             responseCode = "200",
             description = "Available organisation page",
-        ),
-        ApiResponse(
-            responseCode = "401",
-            description = "Unauthenticated",
-            content = [Content(schema = Schema(implementation = ApiProblem::class))],
         ),
     )
     fun availableOrganisations(
@@ -405,12 +394,6 @@ class AuthController(
         ApiResponse(
             responseCode = "403",
             description = "Authenticated user is not an active member of the organisation",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     @PostMapping("/select-organisation")
@@ -493,12 +476,6 @@ class AuthController(
         ApiResponse(
             responseCode = "403",
             description = "Authenticated user is not assigned to the selected branch",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     @PostMapping("/select-branch")

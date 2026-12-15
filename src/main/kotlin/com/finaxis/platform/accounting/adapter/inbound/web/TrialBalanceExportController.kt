@@ -80,68 +80,32 @@ class TrialBalanceExportController(
             description =
                 "Malformed date or identifier, or more accounts than one export may hold " +
                     "(accounting.report_export_too_large: name a branch)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "403",
             description =
                 "Missing permission: accounting_report.export (or its view)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "404",
             description =
                 "No such fiscal period",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "409",
             description =
                 "The ledger does not balance (accounting.trial_balance_unbalanced)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "422",
             description =
                 "Both or neither of a period and a window, a window reversed or over 366 days, " +
                     "or a branch that is not the tenant's",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
         ApiResponse(
             responseCode = "429",
             description =
                 "Over the `tenant-export` rate limit (5 a minute by default)",
-            content = [
-                Content(
-                    mediaType = "application/problem+json",
-                    schema = Schema(implementation = ApiProblem::class),
-                ),
-            ],
         ),
     )
     fun exportTrialBalance(

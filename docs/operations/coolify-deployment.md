@@ -267,7 +267,7 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 | Switch | Coolify runtime toggle? | Variable(s) |
 | --- | --- | --- |
 | Email | **Yes** | `FINAXIS_EMAIL_ENABLED` (default `false`) [^email] |
-| API docs (Scalar/OpenAPI) public exposure | **Yes** [^api-docs] | `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` (default `true`) |
+| API docs (Scalar/OpenAPI) | **Yes** [^api-docs] | `FINAXIS_API_DOCS_ENABLED` (production default `false`; also turns on Scalar and public access), `FINAXIS_SCALAR_ENABLED`, `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` |
 | Sentry | **Yes** | `FINAXIS_SENTRY_ENABLED` (default `true`), `FINAXIS_SENTRY_DSN`, `FINAXIS_DEPLOYMENT_ENVIRONMENT`; also `FINAXIS_SENTRY_ENABLE_CACHE_TRACING`, `FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO` (sends the principal and client IP, see production-hardening.md), `FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE` (all default `true`) |
 | OTel endpoints/sampling/resource attributes | **Yes** | `OTEL_EXPORTER_OTLP_*_ENDPOINT`, `FINAXIS_TRACING_SAMPLING_PROBABILITY` [^otel-endpoints] |
 | OTel master on/off + per-signal export | **No** — CI build-time only [^otel] | not a Coolify variable |
@@ -275,8 +275,9 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 
 [^email]: Once enabled, also needs `FINAXIS_SMTP_HOST`/`_PORT`/`_USERNAME`/`_PASSWORD`,
   `FINAXIS_EMAIL_FROM_ADDRESS`, `FINAXIS_EMAIL_APP_BASE_URL`.
-[^api-docs]: Enabling this also serves a relaxed, docs-compatible Content-Security-Policy on
-  *every* response in place of the configured strict one — see production-hardening.md.
+[^api-docs]: Off by default in production. Serving Scalar publicly also serves a relaxed,
+  docs-compatible Content-Security-Policy on *every* response in place of the configured strict
+  one — see production-hardening.md. Takes effect at the next container start.
 [^otel-endpoints]: Also `OTEL_SERVICE_NAME`/`_NAMESPACE`, `FINAXIS_DEPLOYMENT_ENVIRONMENT`,
   `FINAXIS_SERVICE_VERSION`. One collector for all three signals needs only
   `OTEL_EXPORTER_OTLP_ENDPOINT` (its base URL, e.g. `http://collector:4318`; each exporter appends

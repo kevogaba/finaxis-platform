@@ -49,19 +49,39 @@ data class SecurityHeadersProperties(
 )
 
 /**
- * Controls whether the API documentation surface (Scalar UI and the OpenAPI document) is
- * reachable without authentication.
+ * Which parts of the API documentation surface (the OpenAPI document and the Scalar UI) a request
+ * may reach, and whether it may do so without authentication.
  *
- * springdoc/Scalar themselves stay enabled unconditionally; gating unauthenticated access here
- * instead, at the always-registered `SecurityConfiguration.securityFilterChain` bean, keeps the
- * toggle live at container restart under this repository's AOT-frozen `bootBuildImage` builds
- * (see `docs/superpowers/specs/2026-09-06-production-readiness-coolify-deployment-design.md`).
+ * springdoc and Scalar themselves stay registered in every profile; these three switches are
+ * enforced at the always-registered `SecurityConfiguration.securityFilterChain` bean instead,
+ * because Spring AOT freezes a `@ConditionalOnProperty` bean when the image is built and a
+ * container's environment could then not turn the documentation on or off (see
+ * `docs/superpowers/specs/2026-09-06-production-readiness-coolify-deployment-design.md`). A
+ * switch therefore takes effect at the next container start, with no rebuild.
+ *
+ * - [enabled]: the OpenAPI document (`/v3/api-docs`, and `/swagger-ui`, which springdoc keeps
+ *   off) is served. When false, no caller reaches them, whatever it presents.
+ * - [scalarEnabled]: the Scalar UI (`/scalar`) is served. Scalar loads the document, so it is
+ *   served only while [enabled] is too.
+ * - [publicAccessEnabled]: what is served needs no authentication. A browser cannot send a bearer
+ *   token to open a page, so the Scalar UI renders only while this is true.
+ *
+ * Production defaults all three to `false` and turns them on together with one variable
+ * (`docs/security/production-hardening.md`, "Documentation and required secret").
  */
 @ConfigurationProperties(prefix = "finaxis.security.api-docs")
 @Validated
 data class ApiDocsProperties(
+    val enabled: Boolean = true,
+    val scalarEnabled: Boolean = true,
     val publicAccessEnabled: Boolean = true,
-)
+) {
+    /** Whether the Scalar UI is served at all: it needs the document it renders. */
+    val scalarServed: Boolean get() = enabled && scalarEnabled
+
+    /** Whether the Scalar page is served to an unauthenticated browser, which needs its own CSP. */
+    val scalarServedPublicly: Boolean get() = scalarServed && publicAccessEnabled
+}
 
 /**
  * Which direct peers may forward the client's address, scheme, host and port (#185, #256).

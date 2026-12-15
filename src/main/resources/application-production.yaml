@@ -63,6 +63,15 @@ finaxis:
     headers:
       hsts-enabled: true
       content-security-policy: "default-src 'none'"
+    # Off by default in production (the base profile serves them). One variable turns the
+    # OpenAPI document, the Scalar UI and unauthenticated access to them on together, at the next
+    # container start and with no rebuild; each can still be set on its own, and a Scalar page
+    # renders in a browser only with all three on (it cannot send a bearer token).
+    # docs/security/production-hardening.md, "Documentation and required secret".
+    api-docs:
+      enabled: ${FINAXIS_API_DOCS_ENABLED:false}
+      scalar-enabled: ${FINAXIS_SCALAR_ENABLED:${FINAXIS_API_DOCS_ENABLED:false}}
+      public-access-enabled: ${FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED:${FINAXIS_API_DOCS_ENABLED:false}}
     protected-resource:
       # The public https origin (recommended). Unset: one startup WARN, and the metadata names the
       # origin each request arrived with (through the trusted-proxy list); never the local
