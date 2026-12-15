@@ -41,7 +41,10 @@ sentence.
 | `V45` | `chk_gl_account_status` widened for `CANCELLED`; `uq_gl_account_organisation_code` rebuilt as a partial unique index excluding `CANCELLED`; the `accounting_draft.cancel` permission — see [stranded drafts](#a-stranded-draft-is-cancelled-by-an-administrator-390) | #390 |
 | `V46` | `fn_journal_entry_balanced` and the deferred constraint trigger `trg_journal_entry_balanced` on `journal_entry` — see [commit-time balance](#commit-time-balance-v46) | #361 |
 | `V47` | `fiscal_period_close_request`, its partial unique index and the application role's grants — see [the issue #379 table](#column-definitions-for-the-issue-379-table) | #379 |
+| `V48` | `gl_account.currency_code` and `designation` with their constraints, `manual_journal_line`'s conversion pair, the account-currency foreign key replacing `fk_journal_line_account`, and the agreement key rebuilt without the line's currency — see [per-account currency](#per-account-currency-and-declared-rates-v48-122) | #122 |
+| `V49` | `idx_manual_journal_organisation_posting_date`, a partial index backing the manual-journal list's `posting_date` filter | #438 |
 | `V50` | `journal_line.entry_line_count`, `chk_journal_line_number_within_count`, the agreement key rebuilt with the declared line count, and **the drop of `trg_journal_line_append_guard` and `fn_journal_line_append_guard`** — see [the line-count key](#the-line-count-key-v50) | #419 |
+| `V51` | `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key replacing `fk_gl_account_daily_balance_account` — see [own-currency balances](#issue-443-own-currency-balances-v51) | #443 |
 
 `V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
 described in `CLAUDE.md`.

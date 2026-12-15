@@ -50,7 +50,11 @@ every posting (an exhausted one included), mean and max attempts per successful 
 of postings that exhausted the retry budget (`accounting.posting_retries_exhausted`) and that per
 thousand, the lock-wait samples, and before/after deltas of `pg_stat_database` (`xact_commit`,
 `xact_rollback`, `deadlocks`) and of `pg_stat_user_tables` (`n_tup_ins`, `n_tup_upd`, `seq_scan`,
-`idx_scan`) for `journal_entry`, `journal_line`, `posting_request` and `reference_sequence`.
+`idx_scan`) for `journal_entry`, `journal_line`, `posting_request` and `reference_sequence`, and of
+`pg_stat_wal` (`wal_records`, `wal_bytes`, cluster-wide, so only meaningful because the task has the
+shared server to itself). After the last cell the report adds `storage_after` (#54): per table the
+heap and index bytes and each index by name, which is what the write-amplification reading in
+[the readiness report](../architecture/accounting-readiness-report.md) divides by.
 
 Read them with these limits in mind:
 
@@ -132,10 +136,73 @@ a table another tenant writes to is the finding; after `V50` the only one left i
 `reference_sequence` while it is small. `-Pbenchmark.diag-variants=<name>` installs variants before
 the rounds and `-Pbenchmark.diag-filler-postings=<n>` puts a tenant with rows between A and B.
 
+## Recorded baseline (#54)
+
+The first recorded run, for the readiness gate. **Machine: a 4-vCPU, 15 GB cloud sandbox, PostgreSQL
+18.4 in Testcontainers, untuned, pool of 10, `SERIALIZABLE`, five attempts, 20-250 ms back-off.**
+Warm start: 1,000 journals, 10,000 lines, nine `reference_sequence` rows. 500 postings per cell,
+default matrix. It is a floor measured on a small machine and an empty ledger, not a capacity
+figure: compare it only with a run of the same command on the same machine.
+
+```bash
+./gradlew postingBenchmark -Pbenchmark.postings-per-cell=500
+```
+
+Postings per second, with p50 and p99 latency in milliseconds, and postings per thousand that
+exhausted their retries (`exh/1k`):
+
+| Legs | One worker, one tenant | 8 workers, 8 tenants | 8 workers, one tenant, one account set |
+| --- | --- | --- | --- |
+| 2 | 114.5/s, p50 8.4, p99 14.3 | 101.4/s, p99 702, exh 72 | 88.6/s, p99 707, exh 72 |
+| 10 | 80.8/s, p50 11.9, p99 20.7 | 75.6/s, p99 810, exh 108 | 73.2/s, p99 793, exh 100 |
+| 50 | 35.4/s, p50 27.6, p99 43.6 | 35.0/s, p99 875, exh 202 | 31.9/s, p99 920, exh 212 |
+
+How to read it:
+
+- **A single worker's cost is linear in the lines**: about 9 ms a posting at two lines, 12 ms at
+  ten, 28 ms at fifty, with no retries and no rollbacks.
+- **Concurrency adds nothing in this run, and it is not the lines.** Throughput stays flat from one
+  worker to eight and the tail is 0.7 to 1 second, which is the retry back-off (20-250 ms, up to
+  five attempts). Postings *to the same tenant* are meant to serialise (gapless journal numbers,
+  one counter row), but the 8-tenant column conflicts too: that is the `reference_sequence`
+  sequential scan [ADR 0052](../adr/0052-journal-line-count-constraint-replaces-append-guard.md)
+  left to the optimiser, which takes a relation-wide `SIREAD` lock while the table is nine rows.
+- **The padded variant confirms it and sizes the effect.** 10 legs, 8 workers, 8 tenants,
+  `-Pbenchmark.variants=baseline,reference-sequence-padded -Pbenchmark.fan-out=spread
+  -Pbenchmark.overlap=disjoint -Pbenchmark.concurrency=1,8 -Pbenchmark.legs=10`:
+
+  | Variant | Workers | Postings/s | p99 ms | Exhausted per 1,000 | Rollbacks |
+  | --- | --- | --- | --- | --- | --- |
+  | `baseline` | 8 | 62.8 | 951 | 122 | 328 |
+  | `reference-sequence-padded` | 8 | **269.5** | **52.7** | **0** | 2 |
+
+  Padding is about 2,000 inert counters per tenant (roughly 20,000 rows, until the planner prefers
+  the unique index). A posting that exhausts its retries is refused with 409
+  `accounting.posting_retries_exhausted` and has no effect (the atomicity suite proves the
+  rollback); it is lost availability, never a wrong balance. Whether production's table reaches the
+  size at which the planner switches, and so when this stops mattering, is not known here and is
+  in the readiness report's known limits.
+
+### Write amplification
+
+Measured at one worker, one tenant, as `wal_bytes` and `wal_records` over the cell divided by its
+successful postings:
+
+| Legs | WAL bytes a posting | WAL records a posting |
+| --- | --- | --- |
+| 2 | 3,949 | 35.6 |
+| 10 | 14,508 | 107.5 |
+| 50 | 52,200 | 370.9 |
+
+A posting costs about 2 KB of WAL before its lines and about 1 KB for each line: the row and its
+entries in the five indexes every line lands in. `storage_after` lists them; the ones a posting
+touches are in [the readiness report](../architecture/accounting-readiness-report.md#write-amplification).
+
 ## When the numbers move
 
 Until the CI workflow (#119, Part 3) publishes a baseline, compare against a run of the base branch
-on the same machine. A change to the posting path, a migration touching the ledger tables or a
+on the same machine, or against the table above when the machine and the command are the same.
+A change to the posting path, a migration touching the ledger tables or a
 trigger on them should be run both ways and the two tables put in the pull request. A lower
 throughput, a higher p99, more attempts per posting or any exhausted posting where there were none
 is a regression to explain before merging.

@@ -112,6 +112,7 @@ class PostingThroughputBenchmark(
                 "warmup" to warmup,
                 "variant_starts" to variantStarts,
                 "cells" to results,
+                "storage_after" to storage(),
             )
         write(report)
         println(table(results))
@@ -329,6 +330,35 @@ class PostingThroughputBenchmark(
             JOURNAL_ENTRY,
             JOURNAL_ENTRY.ORGANISATION_ID.`in`(workers.map { it.tenant.organisationId }.toSet()),
         )
+
+    /**
+     * What the write path leaves on disk, for the write-amplification reading (#54): per table the
+     * heap and the indexes in bytes and each index by name, so a posting's index fan-out is the
+     * report's own, not the documentation's. Read as the owner, after the last cell.
+     */
+    private fun storage(): Map<String, Any?> =
+        PostgresCounters.TABLES.associateWith { table ->
+            val qualified = "public.$table"
+            linkedMapOf(
+                "heap_bytes" to sizeOf("pg_relation_size", qualified),
+                "index_bytes" to sizeOf("pg_indexes_size", qualified),
+                "indexes" to
+                    database.ownerDsl
+                        .fetch(
+                            "SELECT c.relname AS name," +
+                                " pg_catalog.pg_relation_size(c.oid) AS bytes" +
+                                " FROM pg_catalog.pg_index i" +
+                                " JOIN pg_catalog.pg_class c ON c.oid = i.indexrelid" +
+                                " WHERE i.indrelid = '$qualified'::pg_catalog.regclass" +
+                                " ORDER BY c.relname",
+                        ).associate { it.get("name", String::class.java) to it.get("bytes") },
+            )
+        }
+
+    private fun sizeOf(
+        function: String,
+        relation: String,
+    ): Any? = database.ownerDsl.fetchValue("SELECT pg_catalog.$function('$relation')")
 
     private fun environment(): Map<String, Any?> =
         linkedMapOf(

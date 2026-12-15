@@ -185,6 +185,13 @@ actor that can approve the first's invitations); they now hold everything in the
 rotate `local.admin`; the widening makes leaving them in place more costly. A deployment that never
 needs the demo tenant should suspend or deprovision it.
 
+The accounting readiness gate (#54) asks for evidence of this, either a recorded query result
+showing no `ACTIVE` membership for either identity in each real environment or a signed waiver.
+**Neither exists yet.** The owner set the item aside on 2026-12-14, and
+[`accounting-readiness-report.md`](../architecture/accounting-readiness-report.md#waived-bootstrap-identities)
+carries it as a condition of the GO rather than closing it: do not expose a real environment while
+either identity holds an `ACTIVE` membership.
+
 ## Database roles
 
 The application does not connect as the role that owns the schema (`V42`, #359): PostgreSQL never
