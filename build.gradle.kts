@@ -745,6 +745,12 @@ tasks.named<BootBuildImage>("bootBuildImage") {
     System.getenv("FINAXIS_BUILD_CA_BUNDLE")?.takeIf(String::isNotBlank)?.let { caBundle ->
         bindings.add("$caBundle:/etc/ssl/certs/ca-certificates.crt:ro")
     }
+    // The JVM image's AOT cache is trained by starting the application during the build, and the
+    // application starts only against its backing services (PostgreSQL, RabbitMQ and Redis, on
+    // their default local ports). Set FINAXIS_BUILD_NETWORK=host to let the build container reach
+    // services published on the build host (CI does, see container-image.yml); left unset, the
+    // training run fails at Flyway and the cache covers start-up only that far.
+    System.getenv("FINAXIS_BUILD_NETWORK")?.takeIf(String::isNotBlank)?.let { network.set(it) }
     // The builder is left at Spring Boot 4.2's default, paketobuildpacks/ubuntu-resolute-builder
     // (Ubuntu 26.04), and so is the run image, paketobuildpacks/ubuntu-resolute-run-tiny: a
     // distroless-style image with no shell and no curl. An explicit `buildpacks` list replaces the
@@ -799,6 +805,11 @@ tasks.named<BootBuildImage>("bootBuildImage") {
                 // A JDK 24+ AOT cache, trained at build time, so the JVM image starts faster.
                 // JVM image only: a native image has no JVM to load one.
                 "BP_JVM_AOTCACHE_ENABLED" to "true",
+                // The cache records the JVM's module options, and one that differs at run time
+                // disables it ("Mismatched values for property jdk.module.enable.native.access").
+                // The launch flag below (BPE_APPEND_JAVA_TOOL_OPTIONS) reaches only the running
+                // container, so the training run gets the same flag from the build environment.
+                "JAVA_TOOL_OPTIONS" to "--enable-native-access=ALL-UNNAMED",
                 // The Paketo Spring Boot buildpack adds Spring Cloud Bindings, which fails Spring
                 // Boot 4.2 at startup (EnvironmentPostProcessor moved package); the 4.2 release
                 // notes say to disable it until the buildpack or the library catches up.

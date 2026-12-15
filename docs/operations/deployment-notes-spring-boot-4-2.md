@@ -70,10 +70,22 @@ No `FINAXIS_*` variable is renamed or removed.
   `/actuator/health` on port 8081 by default (`BPE_DEFAULT_THC_PATH`/`BPE_DEFAULT_THC_PORT`
   at build time); set `THC_PORT` at run time if `FINAXIS_SERVER_PORT` is changed.
 - **The JVM image has an AOT cache** (`BP_JVM_AOTCACHE_ENABLED=true`, JDK 24+; not set for a
-  native image). The buildpack trains it with a start-up of the application at build time, where
-  no database or broker exists, so the training run exits with an error after loading the
-  application's classes and the buildpack keeps the cache it wrote. Expect the "Training run
-  exited with an error" line in the build log; the cache covers start-up up to bean creation.
+  native image). The buildpack trains it by starting the AOT-processed application during the
+  build (`-Dspring.aot.enabled=true -Dspring.context.exit=onRefresh`), and that start-up needs
+  PostgreSQL, RabbitMQ and Redis. **CI provides them** as service containers
+  (`container-image.yml`, the compose file's versions, on the ports `application.yaml` defaults
+  to) and sets `FINAXIS_BUILD_NETWORK=host` so the build container reaches them. A build without
+  them (local, or any other pipeline) still succeeds: the training run fails at Flyway ("Training
+  run exited with an error" in the log), the buildpack keeps the partial cache it wrote, and the
+  cache then covers start-up only that far. To train fully locally, start `docker compose up -d
+  postgres rabbitmq redis` and build with `FINAXIS_BUILD_NETWORK=host`; Spring AOT freezes bean
+  conditions at build time, so the application cannot be trained without its services by
+  switching properties off.
+  The JVM refuses a cache recorded with different module options, so a JVM flag that changes
+  module handling (`--enable-native-access`) must be the same in the training run and the
+  running container: the image build passes it as a build-time `JAVA_TOOL_OPTIONS` for the
+  training and as `BPE_APPEND_JAVA_TOOL_OPTIONS` for the launch. Add such a flag to both, or the
+  container logs `[error][aot] Mismatched values for property ...` and runs without the cache.
 - **Spring Cloud's refresh scope is off** (`spring.cloud.refresh.enabled: false`). Spring Cloud
   2026.0 brought Resilience4j 2.4, whose `*RefreshScopedRegistryAutoConfiguration` classes make the
   circuit breaker and time limiter registries `@RefreshScope` whenever that scope exists, and
