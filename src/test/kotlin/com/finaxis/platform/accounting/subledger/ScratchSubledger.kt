@@ -51,9 +51,14 @@ class ScratchSubledger(
                 organisation_id UUID NOT NULL,
                 branch_id UUID,
                 posting_date DATE NOT NULL,
-                signed_amount NUMERIC(23, 6) NOT NULL
+                signed_amount NUMERIC(23, 6) NOT NULL,
+                currency_code CHAR(3) NOT NULL DEFAULT 'KES'
             )
             """.trimIndent(),
+        )
+        ownerJdbc.execute(
+            "ALTER TABLE conformance_subledger.movement " +
+                "ADD COLUMN IF NOT EXISTS currency_code CHAR(3) NOT NULL DEFAULT 'KES'",
         )
         ownerJdbc.execute(
             "GRANT USAGE ON SCHEMA conformance_subledger TO ${SharedTestContainers.APP_ROLE}",
@@ -70,15 +75,18 @@ class ScratchSubledger(
         branchId: UUID?,
         postingDate: LocalDate,
         signedAmount: BigDecimal,
+        currencyCode: String = "KES",
     ) {
         independent.executeWithoutResult {
             jdbc.update(
                 "INSERT INTO conformance_subledger.movement " +
-                    "(organisation_id, branch_id, posting_date, signed_amount) VALUES (?, ?, ?, ?)",
+                    "(organisation_id, branch_id, posting_date, signed_amount, currency_code) " +
+                    "VALUES (?, ?, ?, ?, ?)",
                 organisationId,
                 branchId,
                 postingDate,
                 signedAmount,
+                currencyCode,
             )
         }
     }
@@ -90,19 +98,28 @@ class ScratchSubledger(
      * what the port requires of a provider that does not read on accounting's own connection.
      * Without it the read sees the newest committed state. The other two parameters are defects a
      * meta-test plants: [nullMeansEveryBranch] false reads a null branch as head office, and
-     * [debitsPositive] false reports credits as positive.
+     * [debitsPositive] false reports credits as positive, and [filtersCurrency] false sums every
+     * currency as if it were the one asked for.
      */
     fun read(
         query: SubledgerProofQuery,
         adoptSnapshot: Boolean = true,
         nullMeansEveryBranch: Boolean = true,
         debitsPositive: Boolean = true,
+        filtersCurrency: Boolean = true,
     ): SubledgerAggregate? =
         dataSource.connection.use { connection ->
             if (adoptSnapshot) {
                 adopt(connection, query.snapshotId)
             }
-            val aggregate = aggregateOf(connection, query, nullMeansEveryBranch, debitsPositive)
+            val aggregate =
+                aggregateOf(
+                    connection,
+                    query,
+                    nullMeansEveryBranch,
+                    debitsPositive,
+                    filtersCurrency,
+                )
             if (adoptSnapshot) {
                 connection.commit()
             }
@@ -129,6 +146,7 @@ class ScratchSubledger(
         query: SubledgerProofQuery,
         nullMeansEveryBranch: Boolean,
         debitsPositive: Boolean,
+        filtersCurrency: Boolean,
     ): SubledgerAggregate? {
         val branchPredicate =
             when {
@@ -136,15 +154,21 @@ class ScratchSubledger(
                 nullMeansEveryBranch -> ""
                 else -> "AND branch_id IS NULL"
             }
+        val currencyPredicate = if (filtersCurrency) "AND currency_code = ?" else ""
         return connection
             .prepareStatement(
                 "SELECT COALESCE(SUM(signed_amount), 0), COUNT(*) " +
                     "FROM conformance_subledger.movement " +
-                    "WHERE organisation_id = ? AND posting_date <= ? $branchPredicate",
+                    "WHERE organisation_id = ? AND posting_date <= ? " +
+                    "$currencyPredicate $branchPredicate",
             ).use { statement ->
                 statement.setObject(1, query.organisationId)
                 statement.setObject(2, query.asOfDate)
-                query.branchId?.let { statement.setObject(3, it) }
+                var next = 3
+                if (filtersCurrency) {
+                    statement.setString(next++, query.currencyCode)
+                }
+                query.branchId?.let { statement.setObject(next, it) }
                 statement.executeQuery().use { result ->
                     result.next()
                     val sum = result.getBigDecimal(1)
@@ -181,6 +205,9 @@ class ScratchProofProvider(
 
         /** Reports in the opposite sign: debits negative, credits positive. */
         CREDITS_POSITIVE,
+
+        /** Sums every currency it holds as though it were the one asked for. */
+        IGNORES_CURRENCY,
     }
 
     override val providerName = "scratch-proof"
@@ -194,6 +221,7 @@ class ScratchProofProvider(
             adoptSnapshot = defect != Defect.IGNORES_SNAPSHOT,
             nullMeansEveryBranch = defect != Defect.NULL_MEANS_HEAD_OFFICE,
             debitsPositive = defect != Defect.CREDITS_POSITIVE,
+            filtersCurrency = defect != Defect.IGNORES_CURRENCY,
         )
 }
 
@@ -224,7 +252,8 @@ abstract class ScratchProofContract(
         branchId: UUID?,
         postingDate: LocalDate,
         signedAmount: BigDecimal,
-    ) = subledger.record(scope.organisationId, branchId, postingDate, signedAmount)
+        currencyCode: String,
+    ) = subledger.record(scope.organisationId, branchId, postingDate, signedAmount, currencyCode)
 
     override fun <T> inProofTransaction(block: (snapshotId: String) -> T): T =
         // Boxed, because an answer of null (a scope with no positions) is a legitimate result and

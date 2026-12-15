@@ -51,16 +51,19 @@ interface GlAccountStore {
     ): GlAccount?
 
     /**
-     * Finds the tenant's control account for one subsidiary-ledger class, or null.
+     * Finds the tenant's control account for one subsidiary-ledger class **in one currency**, or
+     * null.
      *
-     * At most one can exist: `uq_gl_account_control_kind` is unique. A
-     * [com.finaxis.platform.accounting.SubledgerProofQuery] names the class rather than the
-     * account, so a second control account of the same class would be proven against an aggregate
-     * that is not its own (`INV-14`). Served by that index.
+     * At most one can exist: `uq_gl_account_control_kind` is unique over the class and the
+     * currency (`V52`, ADR 0056). A [com.finaxis.platform.accounting.SubledgerProofQuery] names the
+     * class and the currency the aggregate is denominated in rather than the account, so a second
+     * control account of the same pair would be proven against an aggregate that is not its own
+     * (`INV-14`). Served by that index.
      */
     fun findControlAccountFor(
         organisationId: UUID,
         kind: ControlSubledgerKind,
+        currencyCode: String,
     ): GlAccount?
 
     /**

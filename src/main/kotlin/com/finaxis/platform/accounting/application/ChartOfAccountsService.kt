@@ -622,7 +622,7 @@ class ChartOfAccountsService(
                     code = PostingErrorCodes.CONTROL_ACCOUNT_DUPLICATE,
                     safeDetail =
                         "This organisation already has a control account for that sub-ledger " +
-                            "class.",
+                            "class in that currency.",
                     cause = ex,
                 )
             }
@@ -634,26 +634,32 @@ class ChartOfAccountsService(
         }
 
     /**
-     * Refuses a second control account for a sub-ledger class the tenant has already classified.
+     * Refuses a second control account for a sub-ledger class and currency the tenant has already
+     * classified.
      *
-     * A [com.finaxis.platform.accounting.SubledgerProofQuery] names the class, not the account, so
-     * two control accounts of one class would both be proven against the same whole-class
-     * aggregate and at least one verdict would be silently wrong. `uq_gl_account_control_kind`
-     * enforces it; this states it first, and names the account already holding the class so the
-     * caller can act on the answer.
+     * A [com.finaxis.platform.accounting.SubledgerProofQuery] names the class and the currency of
+     * the aggregate, not the account, so two control accounts of one pair would both be proven
+     * against the same aggregate and at least one verdict would be silently wrong. A tenant may
+     * hold one per currency (ADR 0056). `uq_gl_account_control_kind` enforces it; this states it
+     * first, and names the account already holding the pair so the caller can act on the answer.
      */
     private fun requireControlClassUnclaimed(
         candidate: GlAccount,
         currentAccountId: UUID?,
     ) {
         val kind = candidate.controlSubledgerKind ?: return
-        val holder = accounts.findControlAccountFor(candidate.organisationId, kind)
+        val holder =
+            accounts.findControlAccountFor(
+                candidate.organisationId,
+                kind,
+                candidate.currencyCode,
+            )
         if (holder != null && holder.id != currentAccountId) {
             throw ConflictException(
                 code = PostingErrorCodes.CONTROL_ACCOUNT_DUPLICATE,
                 safeDetail =
                     "Account ${holder.code.value} is already this organisation's $kind control " +
-                        "account.",
+                        "account in ${candidate.currencyCode}.",
             )
         }
     }

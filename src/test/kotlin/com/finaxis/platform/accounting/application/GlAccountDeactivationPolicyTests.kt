@@ -310,6 +310,7 @@ class GlAccountDeactivationPolicyTests {
         override fun findControlAccountFor(
             organisationId: UUID,
             kind: ControlSubledgerKind,
+            currencyCode: String,
         ): GlAccount? = unused()
 
         override fun findDesignated(

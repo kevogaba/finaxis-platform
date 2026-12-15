@@ -100,4 +100,19 @@ class SubledgerProofContractDetectsDefectsTests(
             "failed for the wrong reason: ${failure.message}",
         )
     }
+
+    @Test
+    fun `a provider that sums every currency fails the currency obligation`() {
+        val suite = suiteWith(ScratchProofProvider.Defect.IGNORES_CURRENCY)
+
+        val failure = assertFailsWith<AssertionError> { suite.checkOtherCurrencyExcluded() }
+
+        assertTrue(
+            "is not part of the" in failure.message.orEmpty(),
+            "failed for the wrong reason: ${failure.message}",
+        )
+        // And only that obligation: with one currency held it reads the right numbers.
+        suite.checkSignConvention()
+        suite.checkAsOfBoundary()
+    }
 }

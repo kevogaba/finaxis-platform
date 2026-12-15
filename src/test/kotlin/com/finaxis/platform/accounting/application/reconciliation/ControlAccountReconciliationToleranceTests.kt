@@ -196,6 +196,7 @@ class ControlAccountReconciliationToleranceTests {
         ControlAccountReconciliationService(
             accounts,
             ledger,
+            RecordingAccountBalanceQuery(),
             SubledgerProofProviderRegistry(listOf(provider)),
             snapshots,
             ReconciliationTolerancePolicy(

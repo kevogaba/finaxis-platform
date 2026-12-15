@@ -45,12 +45,20 @@ enum class ControlSubledgerKind {
  * reconciliation becomes a permanent `BREAK`. A named branch is only that branch.
  * `SubledgerProofContract` fails a provider that gets this wrong.
  *
- * There is deliberately no account here. A tenant has at most one control account per class -
- * `uq_gl_account_control_kind` - so the class identifies the position being proven, and a provider
- * that had to be told which account to answer for would be choosing general-ledger accounts, which
- * `INV-11` reserves to accounting. Widening this with an account or partition key is the change to
- * make when a product module genuinely partitions one class across accounts; narrowing it later
- * would not be.
+ * **[currencyCode] is the currency the aggregate is denominated in** (ADR 0056): the control
+ * account's own currency, the functional currency for a functional account. A provider answers for
+ * the positions it holds **in that currency and no others**, and echoes it back in
+ * [SubledgerAggregate.currencyCode]. One that holds no position in it answers a zero balance and a
+ * zero count in that currency; one that ignores the currency and answers a functional total is
+ * refused (`accounting.currency_not_supported`) or, worse, produces a permanent `BREAK`.
+ * `SubledgerProofContract` fails a provider that gets this wrong.
+ *
+ * There is deliberately no account here. A tenant has at most one control account per class and
+ * currency - `uq_gl_account_control_kind` - so the pair identifies the position being proven, and a
+ * provider that had to be told which account to answer for would be choosing general-ledger
+ * accounts, which `INV-11` reserves to accounting. Widening this with an account or partition key
+ * is the change to make when a product module genuinely partitions one class and currency across
+ * accounts; narrowing it later would not be.
  */
 data class SubledgerProofQuery(
     val organisationId: UUID,
