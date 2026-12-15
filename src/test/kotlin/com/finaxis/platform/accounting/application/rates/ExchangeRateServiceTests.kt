@@ -276,6 +276,30 @@ class ExchangeRateServiceTests {
         }
     }
 
+    @Test
+    fun `a date range that ends before it starts is refused after the permission check`() {
+        service.propose(proposal(rate("1.5")))
+        val filter = ExchangeRateFilter(rateDateFrom = DATE, rateDateTo = DATE.minusDays(1))
+
+        assertEquals(
+            PostingErrorCodes.REPORT_RANGE_INVALID,
+            assertFailsWith<ApplicationException> {
+                service.list(ListExchangeRatesQuery(ORGANISATION, CHECKER, filter))
+            }.code,
+        )
+        assertEquals(
+            1L,
+            service
+                .list(
+                    ListExchangeRatesQuery(
+                        ORGANISATION,
+                        CHECKER,
+                        ExchangeRateFilter(rateDateFrom = DATE, rateDateTo = DATE),
+                    ),
+                ).totalItems,
+        )
+    }
+
     private fun assertBatchRefused(rates: List<ProposedExchangeRate>) {
         val failure =
             assertFailsWith<ApplicationException> {

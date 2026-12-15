@@ -117,6 +117,12 @@ object ApiPaths {
 
         /** Accounting report (trial balance, ledger, roll-up and statements) endpoint namespace. */
         const val ACCOUNTING_REPORTS = "$ACCOUNTING/reports"
+
+        /** Reference exchange-rate (propose, decide, list and detail) endpoint namespace. */
+        const val ACCOUNTING_EXCHANGE_RATES = "$ACCOUNTING/exchange-rates"
+
+        /** Exchange-rate tolerance (propose, decide, retire, list and detail) namespace. */
+        const val ACCOUNTING_EXCHANGE_RATE_TOLERANCES = "$ACCOUNTING/exchange-rate-tolerances"
     }
 
     /** Authentication and active-context API namespace. */
@@ -216,4 +222,11 @@ object ApiPaths {
 
     /** Accounting report (trial balance, ledger, roll-up and statements) endpoint namespace. */
     const val ACCOUNTING_REPORTS = "$API_V1${Routes.ACCOUNTING_REPORTS}"
+
+    /** Reference exchange-rate (propose, decide, list and detail) endpoint namespace. */
+    const val ACCOUNTING_EXCHANGE_RATES = "$API_V1${Routes.ACCOUNTING_EXCHANGE_RATES}"
+
+    /** Exchange-rate tolerance (propose, decide, retire, list and detail) namespace. */
+    const val ACCOUNTING_EXCHANGE_RATE_TOLERANCES =
+        "$API_V1${Routes.ACCOUNTING_EXCHANGE_RATE_TOLERANCES}"
 }

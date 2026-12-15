@@ -815,8 +815,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   approving a tolerance retires the one in force, which its own approver may not replace
   (`accounting.exchange_rate_tolerance_retirer_is_approver`); every lock is the row's `FOR UPDATE`.
   Their audit rows add the fact keys `currencyCode`, `rateType` and `rateDate` and hold no rate,
-  band or reason. **No route, engine check or read port yet** (ADR 0054 decisions 4-7), and a rate
-  is not a balance-bearing write, so the atomicity fixture does not apply. `CREATE TABLE` without
+  band or reason. **Routes exist** (`ExchangeRateController`, `ExchangeRateToleranceController`:
+  `/api/v1/accounting/exchange-rates` and `/exchange-rate-tolerances`, propose, approve, reject,
+  withdraw, retire (tolerance only), paginated list and detail, each mutation a `SERIALIZABLE`
+  idempotent route and each read a `@GatedRead` service method; ADR 0054 decision 8), as do the
+  engine check and the `ExchangeRateReference` read port (decisions 4-7). A rate is not a
+  balance-bearing write, so the atomicity fixture does not apply. `CREATE TABLE` without
   `IF NOT EXISTS`, on purpose (`V43`'s precedent); asserts its pre- and post-conditions in-file.
 
 **A migration that adds a table decides what the application role may do to it.**

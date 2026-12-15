@@ -3155,6 +3155,70 @@ from the keyset rule, ADR 0051 section 6). An `account_id` the tenant does not h
 empty page, unlike the runs listing: it is evidence history over an existing gated service, and
 nothing of another tenant is ever returned. The rebuild itself has no route.
 
+#### Reference exchange rates and tolerance
+
+Routes `/api/v1/accounting/exchange-rates` and `/api/v1/accounting/exchange-rate-tolerances`
+(ADR 0054, #444). A reference rate (a foreign currency, a `DAILY` or `CLOSING` type, a date and the
+functional units per one unit) and the approved band a declared rate may differ from it by are each
+a request that a second person approves or rejects; only the proposer withdraws, and an approved
+rate is never edited (a correction supersedes it). Everything is **tenant-wide**. Every mutation is
+idempotent and `SERIALIZABLE`; the caller is the request context, and a body naming an `id`, an
+actor or an organisation is 400 `invalid_json`.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| POST | `/exchange-rates` | Propose 1 to 100 rates, all or none, 201 | `exchange_rate.propose` |
+| POST | `/exchange-rates/{id}/approve` | Approve; supersedes the rate in force | `exchange_rate.approve` |
+| POST | `/exchange-rates/{id}/reject` | Reject with a reason | `exchange_rate.approve` |
+| POST | `/exchange-rates/{id}/withdraw` | Withdraw (proposer only) | `exchange_rate.propose` |
+| GET | `/exchange-rates` | Offset page, filterable | `exchange_rate.view` |
+| GET | `/exchange-rates/{id}` | One rate | `exchange_rate.view` |
+| POST | `/exchange-rate-tolerances` | Propose a band, 201 | `exchange_rate_tolerance.propose` |
+| POST | `/exchange-rate-tolerances/{id}/approve` | Approve; retires the band in force | `exchange_rate_tolerance.approve` |
+| POST | `/exchange-rate-tolerances/{id}/reject` | Reject with a reason | `exchange_rate_tolerance.approve` |
+| POST | `/exchange-rate-tolerances/{id}/withdraw` | Withdraw (proposer only) | `exchange_rate_tolerance.propose` |
+| POST | `/exchange-rate-tolerances/{id}/retire` | Retire an approved band | `exchange_rate_tolerance.approve` |
+| GET | `/exchange-rate-tolerances` | Offset page, filter `status` | `exchange_rate.view` |
+| GET | `/exchange-rate-tolerances/{id}` | One band | `exchange_rate.view` |
+
+A mutation also needs the views the catalogue pairs with it (a 403 naming the first missing code).
+
+**Propose rates.** Body `{"rates": [{"currency_code": "USD", "rate_type": "DAILY", "rate_date":
+"dd-MM-yyyy", "rate": "129.5"}]}`: `rate` is a plain decimal **string**, positive, at most 10
+integer and 10 fractional digits, never rounded (400 otherwise); at most 100 rates, each for a
+different currency, type and date (422 `accounting.exchange_rate_batch_invalid`); the functional
+currency has no rate to itself (422 `accounting.exchange_rate_currency_functional`); a second
+`PENDING` rate for a key is 409 `accounting.exchange_rate_pending`. The 201 body is `{items}`, one
+rate per request item in order: `id`, `currency_code`, `functional_currency_code`, `rate_type`,
+`rate_date`, `rate`, `source`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
+`SUPERSEDED`), `proposed_by`, `proposed_at`, `decided_by`, `decided_at`, `decision_reason` and
+`row_version`.
+
+**Decide.** `approve` and `withdraw` take no body; `reject` takes `{"reason": "..."}`, required and
+at most 500 characters (422 `accounting.exchange_rate_reason_required` /
+`..._reason_too_long`), kept on the rate and never in the audit trail. The proposer approving or
+rejecting is 403 `accounting.exchange_rate_self_approval`; anyone but the proposer withdrawing is
+403 `accounting.exchange_rate_not_the_proposer`; a rate already decided is 409
+`accounting.exchange_rate_not_pending`; another tenant's id is 404
+`accounting.exchange_rate_not_found`.
+
+**List.** `GET /exchange-rates?page=0&size=25` newest proposal first, with optional
+`currency_code`, `rate_type`, `status` and `from`/`to` (`dd-MM-yyyy`, inclusive, on `rate_date`,
+either bound alone; `to` before `from` is 422 `accounting.report_range_invalid`). A malformed
+filter is 400 `invalid_parameter`; a page or size out of range is refused.
+
+**Tolerance.** Body `{"currency_code": "USD", "band_bps": 250, "max_rate_age_days": 3}`:
+`currency_code` absent or `null` is the tenant default, whose approval turns the posting check on;
+`band_bps` is required, 0 to 10000, and `max_rate_age_days` 0 to 31 (default 0), else 422
+`accounting.exchange_rate_tolerance_invalid`. The response carries `id`, `currency_code`,
+`band_bps`, `max_rate_age_days`, `status` (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
+`RETIRED`), `proposed_by`, `proposed_at`, `decided_by`, `decided_at`, `decision_reason`,
+`retired_by`, `retired_at` and `row_version`. The second-person rules are the rates' with the
+`accounting.exchange_rate_tolerance_*` codes, and the person who approved a band cannot retire it or
+approve its replacement (403 `accounting.exchange_rate_tolerance_retirer_is_approver`); retiring a
+band that is not approved is 409 `accounting.exchange_rate_tolerance_not_approved`. **No non-admin
+role holds a tolerance code.**
+
 #### Reports
 
 Base path `/api/v1/accounting/reports` (ADR 0051, decision 9). Read-only, `accounting_report.view`,

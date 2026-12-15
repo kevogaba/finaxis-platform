@@ -187,6 +187,14 @@ class ExchangeRateService(
             AccountingPermissions.EXCHANGE_RATE_VIEW,
         )
         val size = HistoryPage.requireBounded(query.page, query.pageSize, pagination)
+        val from = query.filter.rateDateFrom
+        val to = query.filter.rateDateTo
+        if (from != null && to != null && to.isBefore(from)) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.REPORT_RANGE_INVALID,
+                safeDetail = "The rate date range must end on or after it starts.",
+            )
+        }
         snapshots.requireStableSnapshot(
             RequiredSnapshotIsolation.REPEATABLE_READ,
             "Reading reference exchange rates",
