@@ -745,10 +745,18 @@ tasks.named<BootBuildImage>("bootBuildImage") {
     System.getenv("FINAXIS_BUILD_CA_BUNDLE")?.takeIf(String::isNotBlank)?.let { caBundle ->
         bindings.add("$caBundle:/etc/ssl/certs/ca-certificates.crt:ro")
     }
-    // Spring Boot 4.2 moved the default builder to paketobuildpacks/ubuntu-resolute-builder
-    // (Ubuntu 26.04). Pinned to the one 4.1 used, so the upgrade leaves the image's operating
-    // system where it was; moving to 26.04 is a change of its own.
-    builder = "paketobuildpacks/builder-noble-java-tiny"
+    // The builder is left at Spring Boot 4.2's default, paketobuildpacks/ubuntu-resolute-builder
+    // (Ubuntu 26.04), and so is the run image, paketobuildpacks/ubuntu-resolute-run-tiny: a
+    // distroless-style image with no shell and no curl. An explicit `buildpacks` list replaces the
+    // builder's own, so the language buildpack is named first and the health checker second.
+    // The native image is compiled by the java-native-image composite, the JVM one by `java`.
+    val languageBuildpack = if (nativeImageEnabled) "java-native-image" else "java"
+    buildpacks.set(
+        listOf(
+            "urn:cnb:builder:paketo-buildpacks/$languageBuildpack",
+            "docker.io/paketobuildpacks/health-checker:latest",
+        ),
+    )
     // `environment.set` replaces the map wholesale, so each branch has to be complete. Both run
     // Spring AOT; what differs is what consumes it. A native image has no JVM, so the HotSpot flags
     // in JAVA_TOOL_OPTIONS would go unread there, while the JVM image has to be told to use the AOT
@@ -761,6 +769,12 @@ tasks.named<BootBuildImage>("bootBuildImage") {
                 // is Java 25 bytecode, so an older default would not read it.
                 put("BP_JVM_VERSION", "25.*")
                 put("BP_NATIVE_IMAGE", "true")
+                // Installs `thc`, the tiny health checker, because the run image has no shell or
+                // curl to probe the application with (see the JVM branch).
+                put("BP_HEALTH_CHECKER_ENABLED", "true")
+                // `thc` defaults to port 8080 and no path: point it at this app's health route.
+                put("BPE_DEFAULT_THC_PATH", "/actuator/health")
+                put("BPE_DEFAULT_THC_PORT", "8081")
                 put("BP_SPRING_CLOUD_BINDINGS_DISABLED", "true")
                 // Extra `native-image` arguments, for callers that have to build somewhere
                 // smaller than a developer machine. CI passes `-Ob` here: a two-core runner with
@@ -776,6 +790,15 @@ tasks.named<BootBuildImage>("bootBuildImage") {
             mapOf(
                 "BP_JVM_VERSION" to "25.*",
                 "BP_SPRING_AOT_ENABLED" to "true",
+                // Installs `thc` (on PATH, and linked at /workspace/health-check): the run image
+                // is distroless-style, with no shell or curl for a container health probe.
+                "BP_HEALTH_CHECKER_ENABLED" to "true",
+                // `thc` defaults to port 8080 and no path: point it at this app's health route.
+                "BPE_DEFAULT_THC_PATH" to "/actuator/health",
+                "BPE_DEFAULT_THC_PORT" to "8081",
+                // A JDK 24+ AOT cache, trained at build time, so the JVM image starts faster.
+                // JVM image only: a native image has no JVM to load one.
+                "BP_JVM_AOTCACHE_ENABLED" to "true",
                 // The Paketo Spring Boot buildpack adds Spring Cloud Bindings, which fails Spring
                 // Boot 4.2 at startup (EnvironmentPostProcessor moved package); the 4.2 release
                 // notes say to disable it until the buildpack or the library catches up.

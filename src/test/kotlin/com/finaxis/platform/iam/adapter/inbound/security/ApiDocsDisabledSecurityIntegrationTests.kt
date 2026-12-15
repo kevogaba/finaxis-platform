@@ -32,17 +32,19 @@ class ApiDocsDisabledSecurityIntegrationTests(
     @Test
     fun `the document and scalar are refused to an anonymous caller although access is public`() {
         mockMvc.get("/v3/api-docs").andExpect { status { isUnauthorized() } }
+        mockMvc.get("/v3/api-docs.json").andExpect { status { isUnauthorized() } }
         mockMvc.get("/scalar").andExpect { status { isUnauthorized() } }
         mockMvc.get("/swagger-ui/index.html").andExpect { status { isUnauthorized() } }
     }
 
     @Test
     fun `an authenticated caller is refused the document in both representations`() {
-        listOf("/v3/api-docs", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config").forEach { path ->
-            mockMvc
-                .get(path) { with(jwt()) }
-                .andExpect { status { isForbidden() } }
-        }
+        listOf("/v3/api-docs", "/v3/api-docs.json", "/v3/api-docs.yaml", "/v3/api-docs/x")
+            .forEach { path ->
+                mockMvc
+                    .get(path) { with(jwt()) }
+                    .andExpect { status { isForbidden() } }
+            }
     }
 
     @Test

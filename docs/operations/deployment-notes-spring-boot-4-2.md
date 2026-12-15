@@ -55,10 +55,25 @@ No `FINAXIS_*` variable is renamed or removed.
   buildpack adds them, and they fail Spring Boot 4.2 at startup (`EnvironmentPostProcessor` class
   not found). `bootBuildImage` sets `BP_SPRING_CLOUD_BINDINGS_DISABLED=true`. Anyone building the
   image another way (`pack`, a different builder) must set it too.
-- **The builder stays `paketobuildpacks/builder-noble-java-tiny`** (Ubuntu 24.04) (#349). Spring
-  Boot 4.2 moved its default to `paketobuildpacks/ubuntu-resolute-builder` (Ubuntu 26.04); the
-  build pins the previous one, so the image's operating system does not change with this
-  upgrade.
+- **The builder is Spring Boot 4.2's default** (supersedes #349's pin to
+  `paketobuildpacks/builder-noble-java-tiny`): `paketobuildpacks/ubuntu-resolute-builder` (Ubuntu
+  26.04) with the matching distroless-style `ubuntu-resolute-run-tiny` run image. `bootBuildImage`
+  names neither, so a later Spring Boot upgrade moves them. The image's operating system
+  therefore changes from Ubuntu 24.04 to 26.04.
+- **The buildpack list is explicit** (it replaces the builder's own): the language buildpack
+  (`paketo-buildpacks/java`, or `java-native-image` for a native build) followed by
+  `docker.io/paketobuildpacks/health-checker:latest`, which is an unpinned tag by decision.
+- **The image carries `thc`, the Tiny Health Checker** (`BP_HEALTH_CHECKER_ENABLED=true`), on
+  `PATH` and linked at `/workspace/health-check`, because the run image has no shell or curl. A
+  buildpack image **cannot embed a Docker `HEALTHCHECK`**, so the orchestrator runs the command:
+  `/workspace/health-check` exits 0 on a 2xx answer and 1 otherwise. It probes
+  `/actuator/health` on port 8081 by default (`BPE_DEFAULT_THC_PATH`/`BPE_DEFAULT_THC_PORT`
+  at build time); set `THC_PORT` at run time if `FINAXIS_SERVER_PORT` is changed.
+- **The JVM image has an AOT cache** (`BP_JVM_AOTCACHE_ENABLED=true`, JDK 24+; not set for a
+  native image). The buildpack trains it with a start-up of the application at build time, where
+  no database or broker exists, so the training run exits with an error after loading the
+  application's classes and the buildpack keeps the cache it wrote. Expect the "Training run
+  exited with an error" line in the build log; the cache covers start-up up to bean creation.
 - **Spring Cloud's refresh scope is off** (`spring.cloud.refresh.enabled: false`). Spring Cloud
   2026.0 brought Resilience4j 2.4, whose `*RefreshScopedRegistryAutoConfiguration` classes make the
   circuit breaker and time limiter registries `@RefreshScope` whenever that scope exists, and

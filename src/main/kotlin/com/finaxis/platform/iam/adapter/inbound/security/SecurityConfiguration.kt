@@ -6,6 +6,7 @@ import com.finaxis.platform.common.context.CorrelationContext
 import com.finaxis.platform.common.context.RequestContext
 import com.finaxis.platform.common.context.RequestContexts
 import com.finaxis.platform.common.context.TenantContext
+import com.finaxis.platform.common.web.api.ApiDocsJsonAliasConfiguration
 import com.finaxis.platform.common.web.api.ApiProblemFactory
 import com.finaxis.platform.common.web.api.ApiProblemWriter
 import com.finaxis.platform.common.web.api.DeniedAccessAuditor
@@ -245,8 +246,15 @@ class SecurityConfiguration(
 
     private companion object {
         // The document in both representations: springdoc serves `/v3/api-docs.yaml` beside
-        // `/v3/api-docs` and its sub-paths, and the `/**` pattern does not match the `.yaml` one.
-        val DOCUMENT_PATHS = listOf("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml")
+        // `/v3/api-docs` and its sub-paths, and the `/**` pattern matches neither `.yaml` nor the
+        // `.json` alias ApiDocsJsonAliasConfiguration adds.
+        val DOCUMENT_PATHS =
+            listOf(
+                "/v3/api-docs",
+                "/v3/api-docs/**",
+                "/v3/api-docs.yaml",
+                ApiDocsJsonAliasConfiguration.DOCUMENT_JSON_ALIAS,
+            )
 
         // 'unsafe-inline' on script-src and style-src is required for Scalar's own HTML - not a
         // choice this codebase gets to avoid, see the comment where this constant is used.
