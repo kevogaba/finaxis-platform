@@ -41,6 +41,28 @@ class ApiDocsBothRepresentationsIntegrationTests(
     }
 
     @Test
+    fun `the json alias is allowed through and forwarded to the document`() {
+        // MockMvc records a forward instead of following it, so the target is what is asserted.
+        mockMvc
+            .get("/v3/api-docs.json")
+            .andExpect {
+                status { isOk() }
+                forwardedUrl("/v3/api-docs")
+            }
+    }
+
+    @Test
+    fun `scalar is given a relative document url`() {
+        val page =
+            mockMvc
+                .get("/scalar")
+                .andReturn()
+                .response.contentAsString
+
+        assertTrue("\"url\":\"/v3/api-docs\"" in page, page.take(300))
+    }
+
+    @Test
     fun `the document is served as yaml`() {
         val body =
             mockMvc

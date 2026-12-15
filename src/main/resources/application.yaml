@@ -699,6 +699,12 @@ springdoc:
 scalar:
   enabled: true
   telemetry: false
+  # Relative, so the browser resolves it against the origin that served the page. Left to its
+  # default, Scalar builds an absolute URL from the request's scheme and host, which behind a
+  # proxy that is not in finaxis.security.client-ip.trusted-proxies is the proxy's own side
+  # (`http://<internal host>/...`): a mixed-content and CSP `connect-src 'self'` failure, shown as
+  # "Document 'api-1' could not be loaded".
+  url: /v3/api-docs
   # Scalar's default fonts load from fonts.scalar.com, which production's CSP (`font-src 'self'
   # data:`) refuses with sixteen console errors; the page then uses system fonts anyway.
   with-default-fonts: false

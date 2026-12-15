@@ -31,6 +31,11 @@ deployment, not a Coolify-native build from source.
   `SecurityConfiguration` permits only the literal string `/actuator/health` unauthenticated;
   `/actuator/health/readiness` or `/actuator/health/liveness` will 401 against Coolify's check even
   though the probes themselves are enabled (`management.endpoint.health.probes.enabled: true`).
+- **Container health command:** the image ships `thc` (Paketo health-checker), because its run
+  image has no shell or curl and a buildpack image cannot embed a Docker `HEALTHCHECK`. Where
+  Coolify asks for a command rather than a path, use `launcher -- /workspace/health-check`.
+  The launcher applies the image's `THC_*` defaults; `/workspace/health-check` run directly does
+  not. It probes `/actuator/health` on port 8081 and exits 0 when healthy.
 - Coolify sits in front of the application as a reverse proxy (Traefik).
   `server.request.header.forwarded.strategy: web-server` believes Traefik's `X-Forwarded-*` headers
   **only** once `FINAXIS_CLIENT_IP_TRUSTED_PROXIES` names Traefik [^client-ip]; until then the
