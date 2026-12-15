@@ -137,6 +137,8 @@ class ApplicationRolePrivilegesTests(
                 "posting_request",
                 "control_account_reconciliation_run",
                 "fiscal_period_close_request",
+                "exchange_rate",
+                "exchange_rate_tolerance",
             ),
             withColumnAcl,
         )

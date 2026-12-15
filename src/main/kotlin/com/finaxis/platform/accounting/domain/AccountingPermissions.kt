@@ -104,6 +104,24 @@ object AccountingPermissions {
      */
     const val ACCOUNTING_DRAFT_CANCEL = "accounting_draft.cancel"
 
+    /** View reference exchange rates and the rate tolerance (`V53`, #444). */
+    const val EXCHANGE_RATE_VIEW = "exchange_rate.view"
+
+    /** Propose, or withdraw one's own proposal of, a reference exchange rate. */
+    const val EXCHANGE_RATE_PROPOSE = "exchange_rate.propose"
+
+    /** Approve or reject a reference exchange rate another person proposed. */
+    const val EXCHANGE_RATE_APPROVE = "exchange_rate.approve"
+
+    /**
+     * Propose the tolerance on declared rates. Administrator-only: held by no non-admin default
+     * bundle, because loosening the band weakens the rate check (ADR 0054 decision 8).
+     */
+    const val EXCHANGE_RATE_TOLERANCE_PROPOSE = "exchange_rate_tolerance.propose"
+
+    /** Approve, reject or retire the tolerance on declared rates. Administrator-only. */
+    const val EXCHANGE_RATE_TOLERANCE_APPROVE = "exchange_rate_tolerance.approve"
+
     /** Chart-of-accounts lifecycle codes. */
     val CHART_OF_ACCOUNTS: Set<String> =
         setOf(
@@ -156,6 +174,23 @@ object AccountingPermissions {
     /** The administrator's recovery of drafts whose author can no longer act (#390). */
     val DRAFT_RECOVERY: Set<String> = setOf(ACCOUNTING_DRAFT_CANCEL)
 
+    /** Reference exchange rates and their tolerance (#444). */
+    val EXCHANGE_RATE: Set<String> =
+        setOf(
+            EXCHANGE_RATE_VIEW,
+            EXCHANGE_RATE_PROPOSE,
+            EXCHANGE_RATE_APPROVE,
+            EXCHANGE_RATE_TOLERANCE_PROPOSE,
+            EXCHANGE_RATE_TOLERANCE_APPROVE,
+        )
+
+    /**
+     * The tolerance codes, which no non-admin default bundle may hold (#444). Not break-glass:
+     * they are ordinary two-person codes, only held by the administrators.
+     */
+    val EXCHANGE_RATE_TOLERANCE: Set<String> =
+        setOf(EXCHANGE_RATE_TOLERANCE_PROPOSE, EXCHANGE_RATE_TOLERANCE_APPROVE)
+
     /**
      * Codes that must never appear in a NON-ADMIN default role bundle, each checked through the
      * break-glass path (no system-actor exemption, a refusal audited `DENIED`). Reopening a closed
@@ -179,5 +214,5 @@ object AccountingPermissions {
     /** Every accounting permission code. */
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
-            DRAFT_RECOVERY
+            DRAFT_RECOVERY + EXCHANGE_RATE
 }

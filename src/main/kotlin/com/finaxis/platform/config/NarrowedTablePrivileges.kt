@@ -73,6 +73,36 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V53 (#444): a reference rate's and a tolerance's decision columns only; who
+            // proposed what, for which day and at what value is never rewritten.
+            "exchange_rate" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "exchange_rate_tolerance" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "retired_by",
+                            "retired_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

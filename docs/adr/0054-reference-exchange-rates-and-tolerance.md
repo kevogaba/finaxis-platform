@@ -2,9 +2,33 @@
 
 ## Status
 
-**Proposed** (2026-12-15, #444, step 2 of 5 of #122's follow-ups, under epic #55). Design only: no
-migration and no code. Moves to Accepted with the migration that transcribes it, as ADR 0050 did.
-"Owner questions" lists what the code cannot settle, each with a recommendation.
+**Accepted** (2026-12-15, #444, step 2 of 5 of #122's follow-ups, under epic #55), with the
+migration that transcribes it (`V53`) and the stores and lifecycle services (`ExchangeRateService`,
+`ExchangeRateToleranceService`). No route, no engine check and no read port yet: decisions 4-7 and
+the REST adapter are the next pull requests. "Owner questions" lists what the code cannot settle,
+each with a recommendation.
+
+Implementation notes that refine the text below:
+
+- The migration is `V53`, not `V52` (`V52` is #446's control-account rekey). The ids are
+  `41000000-...-029` to `-033`.
+- The maker bundle is `ACCOUNTING_OPERATOR`, the role the repository has; there is no
+  `ACCOUNTING_OPERATOR`.
+- A rate that is superseded keeps its approver's `decided_by` and `decided_at`; only `status`,
+  `updated_at`, `updated_by` and `row_version` change, so the evidence of who approved it survives
+  and `chk_exchange_rate_second_actor` holds.
+- Approving a tolerance for a scope that already has an `APPROVED` row retires that row in the same
+  transaction (`retired_by` is the new approver). The new approver must differ from the retired
+  row's approver, else 403 `accounting.exchange_rate_tolerance_retirer_is_approver`: one person
+  cannot replace a band that another approved and so have both of their approvals stand as the one
+  that matters. A retirement has no reason (the CHECK ties `decision_reason` to `REJECTED`).
+- The audit rows carry the new fact keys `currencyCode`, `rateType` and `rateDate`, and reuse
+  `requestedBy` and `status`. No rate, band or reason is ever written to `audit_event`; the rate and
+  band are on the aggregate, and a rejection reason is on the row, never in the audit row.
+- **A rate or a tolerance is not a balance-bearing write path**: it posts nothing, moves no balance
+  and only configures a later check, so `FinancialTransactionAtomicityFixture` does not apply to it
+  (ADR 0018 governs a write that changes money). The lifecycle's own atomicity (the decision, the
+  supersession or retirement and the audit row commit together) is proved by its integration tests.
 
 Date: 2026-12-15
 
@@ -177,7 +201,7 @@ New codes in the accounting block (`41000000-...-029` onward, final numbers fixe
 | `exchange_rate_tolerance.approve` | `MUTATION` | `HIGH` | `exchange_rate.view` |
 
 `PLATFORM_SUPER_ADMIN`, every tenant's seeded `TENANT_ADMIN` and the bootstrap `local-admin` get all
-five (V23's rule). The non-admin `ACCOUNTING_MAKER` bundle gets `exchange_rate.view` and
+five (V23's rule). The non-admin `ACCOUNTING_OPERATOR` bundle gets `exchange_rate.view` and
 `exchange_rate.propose`, and `ACCOUNTING_APPROVER` gets `exchange_rate.view` and
 `exchange_rate.approve`. **No non-admin bundle holds a tolerance code**: loosening the band is an
 administrator's act. Routes under `/api/v1/accounting/exchange-rates` and
@@ -187,7 +211,7 @@ accepts a bounded batch (at most 100 rates) so a day's rates are one request.
 
 ### 9. One migration, and the proof it needs
 
-`V52` (the number is taken from `main` at implementation time) creates `exchange_rate` and
+`V53` creates `exchange_rate` and
 `exchange_rate_tolerance` with their CHECKs, the partial unique indexes, the lookup index and the
 grants, and seeds the five permissions with `kind`, `grant_scope` and view requirements. It asserts
 its pre- and post-conditions in-file and uses `CREATE TABLE` without `IF NOT EXISTS`, as `V43` and
@@ -240,7 +264,7 @@ Each has a recommendation, marked first.
 ## The pull requests
 
 1. **This record and the ERD.** No code.
-2. **The migration (`V52`).** Decisions 1-3, 8's seed and 9, with the store and the lifecycle
+2. **The migration (`V53`).** Decisions 1-3, 8's seed and 9, with the store and the lifecycle
    services, so the tables are live.
 3. **The engine.** Decisions 4-7: the snapshot read, the shared check in `LegConversionPolicy`, the
    dry-run and submission previews, the read port, telemetry, and tests in both rate directions, at

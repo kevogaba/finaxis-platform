@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 88 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 93 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds eighteen views, three context codes and sixty seven mutations`() {
+    fun `the catalogue holds nineteen views, three context codes and seventy one mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `fifteen codes are platform scope and seventy three are tenant scope`() {
+    fun `fifteen codes are platform scope and seventy eight are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -281,12 +281,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 88
-        const val VIEW_COUNT = 18
+        const val CATALOGUE_SIZE = 93
+        const val VIEW_COUNT = 19
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 67
+        const val MUTATION_COUNT = 71
         const val PLATFORM_SCOPE_COUNT = 15
-        const val TENANT_SCOPE_COUNT = 73
+        const val TENANT_SCOPE_COUNT = 78
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -358,6 +358,10 @@ class PermissionCatalogueMetadataTests(
                 "reconciliation.resolve" to setOf("reconciliation.view"),
                 "accounting_report.export" to setOf("accounting_report.view"),
                 "accounting_draft.cancel" to setOf("gl_account.view", "journal.view"),
+                "exchange_rate.propose" to setOf("exchange_rate.view"),
+                "exchange_rate.approve" to setOf("exchange_rate.view"),
+                "exchange_rate_tolerance.propose" to setOf("exchange_rate.view"),
+                "exchange_rate_tolerance.approve" to setOf("exchange_rate.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")

@@ -84,6 +84,11 @@ the check, not the call site of each code.
 | `reconciliation.resolve` | Resolve reconciliation | `accounting` | CRITICAL | `41000000-0000-0000-0000-000000000024` |
 | `accounting_report.view` | View accounting reports | `accounting` | LOW | `41000000-0000-0000-0000-000000000025` |
 | `accounting_report.export` | Export accounting reports | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000026` |
+| `exchange_rate.view` | View reference exchange rates (`V53`, #444) | `accounting` | LOW | `41000000-0000-0000-0000-000000000029` |
+| `exchange_rate.propose` | Propose reference exchange rates (`V53`, #444) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000030` |
+| `exchange_rate.approve` | Approve or reject reference exchange rates (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000031` |
+| `exchange_rate_tolerance.propose` | Propose or withdraw a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000032` |
+| `exchange_rate_tolerance.approve` | Approve, reject or retire a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000033` |
 
 ### The Identifier Block Rule
 
@@ -432,6 +437,17 @@ The accounting codes each default role receives:
   which is why this role could freeze a tenant's books (SEC-03). `GL_ACCOUNT_DEACTIVATE` and
   `JOURNAL_REVERSE` stay: both are two-actor acts against the record's own maker, the checker's
   ordinary work rather than break-glass.
+
+**Reference exchange rates and the tolerance (`V53`, #444, ADR 0054).** The administrators hold all
+five codes (V23's rule). `ACCOUNTING_OPERATOR` gets `exchange_rate.view` and `exchange_rate.propose`
+and `ACCOUNTING_APPROVER` gets `exchange_rate.view` and `exchange_rate.approve`. **No non-admin
+bundle holds a tolerance code**: loosening the band is an administrator's act. Every act is a
+person's and a second person decides: the proposer never approves or rejects (403
+`accounting.exchange_rate_self_approval`, `accounting.exchange_rate_tolerance_self_approval`), only
+the proposer withdraws, and a tolerance approved over an earlier approved one is not approved by the
+person who approved the earlier (403 `accounting.exchange_rate_tolerance_retirer_is_approver`). A
+refusal is recorded `DENIED` through `AuditService.recordIndependently`, a rejection needs a reason
+(at most 500 characters) and the audit rows hold no rate, band or reason.
 
 `IAM_ADMIN` receives no accounting codes (it gained `branch.view` in `V23`): identity administration
 and financial operations are separate concerns, and an IAM administrator who needs ledger access

@@ -93,6 +93,33 @@ class AccountingSeparationOfDutiesPolicyTests(
     }
 
     @Test
+    fun `no non-admin default role holds an exchange rate tolerance code`() {
+        // ADR 0054 decision 8: loosening the band weakens the rate check, so it is an
+        // administrator's act. The maker and checker bundles hold rates only.
+        val organisationId = fixture.createActiveOrganisation("sod-tolerance", ACTOR_ID)
+        val bundles = defaultRoleBundles(organisationId)
+
+        assertEquals(
+            emptyMap(),
+            bundles
+                .filterKeys { it != ADMIN_ROLE }
+                .mapValues { (_, codes) ->
+                    codes intersect
+                        AccountingPermissions.EXCHANGE_RATE_TOLERANCE
+                }.filterValues { it.isNotEmpty() },
+        )
+        assertTrue(
+            AccountingPermissions.EXCHANGE_RATE_PROPOSE in bundles.getValue("ACCOUNTING_OPERATOR"),
+        )
+        assertTrue(
+            AccountingPermissions.EXCHANGE_RATE_APPROVE in bundles.getValue("ACCOUNTING_APPROVER"),
+        )
+        assertTrue(
+            AccountingPermissions.EXCHANGE_RATE_APPROVE !in bundles.getValue("ACCOUNTING_OPERATOR"),
+        )
+    }
+
+    @Test
     fun `the default checker may close a period but never lock one`() {
         // SEC-03 (#364): the lock was authorised by fiscal_period.close, so the checker bundle
         // that closes periods could also freeze them for good. The lock has its own break-glass
