@@ -83,6 +83,7 @@ class AccountingExposedSurfaceTests {
         /** `accounting::posting`: the API a product module posts through. */
         val POSTING =
             setOf(
+                "ExchangeRateReference",
                 "FinancialFact",
                 "PostFinancialFactsCommand",
                 "PostingErrorCodes",
@@ -91,6 +92,7 @@ class AccountingExposedSurfaceTests {
                 "PostingService",
                 "PostingTransactions",
                 "PostingUnitOfWork",
+                "ReferenceExchangeRate",
                 "ReversePostingCommand",
             )
 

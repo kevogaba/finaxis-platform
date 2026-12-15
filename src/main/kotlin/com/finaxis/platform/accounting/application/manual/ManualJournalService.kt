@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.HistoryPage
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
 import com.finaxis.platform.accounting.application.ledger.LedgerPostingRequest
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
@@ -102,6 +103,7 @@ class ManualJournalService(
     private val boundary: PostingTransactionBoundary,
     private val controls: AccountingControls,
     private val pagination: PaginationProperties,
+    private val rateChecks: DeclaredRateChecks,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /** Creates a draft with its lines. */
@@ -273,6 +275,7 @@ class ManualJournalService(
                     command.context.organisationId,
                     journals.findLines(command.context.organisationId, current.id),
                     LineCompleteness.COMPLETE,
+                    checkRatesFor = current,
                 )
             },
         )
@@ -713,12 +716,19 @@ class ManualJournalService(
      * refused as naming an inactive account. Submission and approval only re-check lines already
      * stored, add no reference to an account, and so read without locking (approval's posting takes
      * the engine's own locks).
+     *
+     * [checkRatesFor] is the journal being **submitted**: its foreign lines' declared rates are
+     * then checked against the approved reference on its posting date (or the current business
+     * date while it has none), through the engine's own function (ADR 0054 decision 6). Approval
+     * does not pass it: the engine re-checks the same lines inside its transaction, against the
+     * references in force then, since one can be superseded between submission and approval.
      */
     private fun validateLines(
         organisationId: UUID,
         lines: List<ManualJournalLine>,
         completeness: LineCompleteness,
         lockAccounts: Boolean = false,
+        checkRatesFor: ManualJournal? = null,
     ): List<ManualJournalLine> {
         ManualJournalPolicy.requireContiguous(lines)
         ManualJournalPolicy.requireSettledAmounts(lines)
@@ -738,12 +748,22 @@ class ManualJournalService(
                 GlAccountPostingPolicy.requireManualPostingAllowed(account)
                 account
             }
+        val functionalCurrency = functionalCurrency(organisationId)
         return try {
             ManualJournalLineConversion.convertLines(
                 lines,
                 accountsById,
-                functionalCurrency(organisationId),
+                functionalCurrency,
                 completeness,
+                checkRatesFor?.let {
+                    rateChecks.forLegs(
+                        organisationId,
+                        JournalEntryType.MANUAL,
+                        lines.map(ManualJournalLineConversion::toLeg),
+                        functionalCurrency,
+                        it.postingDate,
+                    )
+                },
             )
         } catch (refusal: ApplicationException) {
             // The balance check runs here, before the engine is reached, so the engine never counts

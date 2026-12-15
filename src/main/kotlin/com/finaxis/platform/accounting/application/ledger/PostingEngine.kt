@@ -152,6 +152,7 @@ class PostingEngine(
     private val numbers: JournalNumberAllocator,
     private val clock: Clock,
     private val snapshots: SnapshotIsolationGuard,
+    private val rateChecks: DeclaredRateChecks,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -279,6 +280,16 @@ class PostingEngine(
                     resolved.legs,
                     functionalCurrency,
                     lockedAccounts::get,
+                    // One bounded read of the references and tolerance for the journal's foreign
+                    // currencies, inside this SERIALIZABLE transaction (ADR 0054 decision 6). The
+                    // dry run and the previews read the same snapshot through the same function.
+                    rateChecks.forLegs(
+                        context.organisationId,
+                        request.entryType,
+                        resolved.legs,
+                        functionalCurrency,
+                        period.dates.postingDate,
+                    ),
                 )
             }
 
@@ -826,6 +837,7 @@ private fun settleLegs(
     legs: List<PostingLeg>,
     functionalCurrency: String,
     accountOf: (UUID) -> GlAccount?,
+    rateCheck: DeclaredRateCheck?,
 ): SettledLegs =
     when (entryType) {
         JournalEntryType.REVERSAL -> {
@@ -838,7 +850,7 @@ private fun settleLegs(
                 functionalCurrency,
                 LegConversion.DECLARED,
                 accountOf,
-                LegConversionPolicy.boundsFxRoundingLine(entryType),
+                SettleOptions(LegConversionPolicy.boundsFxRoundingLine(entryType), rateCheck),
             )
         }
 
@@ -848,7 +860,7 @@ private fun settleLegs(
                 functionalCurrency,
                 LegConversion.ALLOCATED,
                 accountOf,
-                LegConversionPolicy.boundsFxRoundingLine(entryType),
+                SettleOptions(LegConversionPolicy.boundsFxRoundingLine(entryType), rateCheck),
             )
         }
     }

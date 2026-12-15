@@ -296,6 +296,16 @@ them as an error rate.
   so `breaks` can read `0` while a break in an account outside the window stands. An alert on the
   findings is a maximum over the rotation, not an instant value.
 
+### 15. The exchange-rate check counter
+
+`finaxis.accounting.exchange_rate.checks{outcome}` (counter, unit `{check}`) counts each foreign leg
+whose declared rate was checked against the approved reference (ADR 0054 decision 7, #444).
+`outcome` is `within`, `outside`, `missing` or `not_enforced`, the constants of
+`ExchangeRateCheckOutcome`, which mirrors the policy's `RateCheckOutcome` through an exhaustive
+`when`. It uses the existing `outcome` key, so the allow-list of decision 2 is unchanged, and it has
+no tag for a currency, a rate or an account. The two refusals are also counted by the posting
+rejections as `other`, since `RejectionReason` is a closed set this change leaves as it is.
+
 ## Delivery
 
 PR A, the telemetry core and the posting path, implements decisions 1 to 4 and 6 to 9. PR B, the

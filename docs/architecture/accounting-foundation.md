@@ -271,6 +271,30 @@ leave the FX difference itself, which belongs on an ordinary account however sma
 leg on the account is held to the same rule. A reversal is exempt, as #370's year-end `CLOSING`
 journal will be (`LegConversionPolicy.boundsFxRoundingLine`).
 
+**A declared rate is checked against the approved reference, for a tenant that enforces**
+(#444, ADR 0054). A tenant enforces exactly when it has an approved default tolerance
+(`exchange_rate_tolerance` with no currency); with none, nothing in this paragraph applies and a
+posting is exactly what it was. An enforcing tenant's foreign leg declares a rate `d` that must be
+within the band of the reference `r`, the approved `DAILY` `exchange_rate` row with the greatest
+rate date on or before the posting date and no more than the currency's `max_rate_age_days` before
+it: `|d - r| <= r * bps / 10000`, exact in `BigDecimal`, the edge inclusive. The currency's own
+approved tolerance, when it has one, replaces the default's band and age bound. The refusals are
+
+| The leg | Refused with |
+| --- | --- |
+| a rate outside the band (an inverted rate lands here too) | `accounting.exchange_rate_outside_tolerance` |
+| no approved `DAILY` reference within the age bound | `accounting.exchange_rate_reference_missing` |
+
+both 422, naming the currency and the posting date and never a rate or an amount. The engine reads
+the references and the tolerance once per journal, inside its `SERIALIZABLE` transaction; the dry
+run, a rule's submission preview and a manual journal's submission judge the same snapshot through
+the same function (`DeclaredRatePolicy.checkDeclaredRate`), and a manual journal is judged again
+at approval, since a reference can be superseded between the two. A `REVERSAL` is exempt
+(`DeclaredRatePolicy.checksDeclaredRates`), as it mirrors lines admitted when posted. A product
+module reads the reference it should declare from through `ExchangeRateReference.rateFor`, so the
+common case never trips the check; a rate outside the band is refused, not queued, because a
+product commits its business effect and its journal in one transaction (ADR 0018).
+
 **One journal may hold several currencies.** The header's `currency_code` is the transaction
 currency every line shares, or the functional currency when they are mixed. `posting_request
 .currency_code` and the rule selector's currency are the same value computed over the facts (the

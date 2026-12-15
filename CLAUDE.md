@@ -984,6 +984,14 @@ Do not invent accounting tables or columns outside those documents.
   tenant settings are single-step today. The scheduled sweep's permission-free entry points
   (`runAsSystem`, `proveAsSystem`) are callable only by `ControlAccountScheduledProof`
   (`ScheduledProofRuleTests`); see `docs/operations/accounting-proof-sweep.md`.
+- **A declared foreign rate is checked against the approved reference, through one function**
+  (#444, ADR 0054): a tenant enforces exactly when it has an approved default
+  `exchange_rate_tolerance`, and with none a posting is unchanged. Any path that carries a
+  caller-declared rate (the engine, the dry run, a rule or version preview, a manual journal's
+  submission) obtains a `DeclaredRateCheck` from `DeclaredRateChecks.forLegs`, which reads the
+  snapshot once, and judges it with `DeclaredRatePolicy.checkDeclaredRate`; a refusal names the
+  currency and date, never a rate. Never write a second comparison, and a new `JournalEntryType`
+  answers `checksDeclaredRates`. A product declares from `ExchangeRateReference.rateFor`.
 - **Accounting separation of duties is uniform** (#364, `AccountingControls`): every
   state-changing accounting service first reconciles the command's actor and organisation with the
   ambient request (`AccountingContextLookup.reconcile`; no ambient context, as in a background job,

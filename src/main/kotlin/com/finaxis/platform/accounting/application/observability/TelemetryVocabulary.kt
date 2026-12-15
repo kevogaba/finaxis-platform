@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.observability
 
 import com.finaxis.platform.accounting.ProofSweepRun
+import com.finaxis.platform.accounting.application.ledger.RateCheckOutcome
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
 
@@ -370,4 +371,37 @@ enum class ProjectionBuildOutcome {
 
     /** The build failed and rolled back, including any exception a rollover settle throws. */
     FAILED,
+}
+
+/**
+ * How one foreign leg's declared rate fared against the approved reference, as the `outcome` tag of
+ * the rate-check counter (ADR 0054 decision 7). It mirrors [RateCheckOutcome] constant for
+ * constant, and [of] is an exhaustive `when` without an `else`. There is no tag for a currency, a
+ * rate or an account.
+ */
+enum class ExchangeRateCheckOutcome {
+    /** The declared rate was inside the band. */
+    WITHIN,
+
+    /** The declared rate was outside the band, and the posting was refused. */
+    OUTSIDE,
+
+    /** No approved reference was in range, and the posting was refused. */
+    MISSING,
+
+    /** The tenant has no approved default tolerance, so nothing was checked. */
+    NOT_ENFORCED,
+    ;
+
+    /** Maps the policy's outcome to its meter value; the mapping is total by construction. */
+    companion object {
+        /** The meter value that mirrors [outcome]. */
+        fun of(outcome: RateCheckOutcome): ExchangeRateCheckOutcome =
+            when (outcome) {
+                RateCheckOutcome.WITHIN -> WITHIN
+                RateCheckOutcome.OUTSIDE -> OUTSIDE
+                RateCheckOutcome.MISSING -> MISSING
+                RateCheckOutcome.NOT_ENFORCED -> NOT_ENFORCED
+            }
+    }
 }

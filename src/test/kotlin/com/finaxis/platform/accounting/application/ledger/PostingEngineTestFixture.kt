@@ -62,6 +62,7 @@ open class PostingEngineTestFixture {
     internal val meters = SimpleMeterRegistry()
     internal val observations = TestObservationRegistry.create()
     internal val telemetry = AccountingTelemetry(meters, observations)
+    internal val rateReader = FakeExchangeRateCheckReader()
     internal val engine =
         PostingEngine(
             contextLookup,
@@ -85,6 +86,7 @@ open class PostingEngineTestFixture {
             numbers,
             clock,
             PermissiveSnapshots(),
+            DeclaredRateChecks(rateReader, FakeBusinessDateLookup(), telemetry),
             telemetry,
         )
 

@@ -775,6 +775,7 @@ open class ManualJournalServiceTestFixture {
             boundary = boundary,
             controls = AccountingControls(permissions, contextLookup, auditService),
             pagination = PaginationProperties(),
+            rateChecks = harness.rateChecks,
         )
 
     /**

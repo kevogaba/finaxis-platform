@@ -2,6 +2,7 @@ package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.observability.ExchangeRateCheckOutcome
 import com.finaxis.platform.accounting.application.observability.FiscalPeriodTransition
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.observability.PeriodTransitionOutcome
@@ -186,6 +187,7 @@ class AccountingTelemetryRuleTests {
         RunTrigger.entries.forEach { trigger ->
             ReconciliationOutcome.entries.forEach { telemetry.reconciliationRun(trigger, it) }
         }
+        ExchangeRateCheckOutcome.entries.forEach { telemetry.exchangeRateCheck(it) }
     }
 
     private fun driveSweep(telemetry: AccountingTelemetry) {
@@ -283,6 +285,7 @@ class AccountingTelemetryRuleTests {
                 "transaction",
                 "integrityViolation",
                 "reconciliationRun",
+                "exchangeRateCheck",
                 "sweepRun",
                 "periodTransition",
                 "timedPeriodTransition",

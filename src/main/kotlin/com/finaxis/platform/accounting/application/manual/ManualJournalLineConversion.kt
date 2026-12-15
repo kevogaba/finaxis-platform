@@ -1,5 +1,7 @@
 package com.finaxis.platform.accounting.application.manual
 
+import com.finaxis.platform.accounting.application.ledger.DeclaredRateCheck
+import com.finaxis.platform.accounting.application.ledger.DeclaredRatePolicy
 import com.finaxis.platform.accounting.application.ledger.LegConversionPolicy
 import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
@@ -31,12 +33,18 @@ internal object ManualJournalLineConversion {
      * Returns the lines converted: a line in [functionalCurrency] with the rate `1` and its amount,
      * a foreign line with its declarations at storage scale, and a draft's foreign line that
      * declares neither left as it is.
+     *
+     * [rateCheck], given at submission only, checks each foreign line's declared rate against the
+     * approved reference, as the engine does at approval (ADR 0054 decision 6): a maker meets the
+     * refusal before a checker is asked. Approval itself passes none, because the engine's own
+     * check of the same lines, inside its `SERIALIZABLE` transaction, is the one that counts.
      */
     fun convertLines(
         lines: List<ManualJournalLine>,
         accountsById: Map<UUID, GlAccount>,
         functionalCurrency: String,
         completeness: LineCompleteness,
+        rateCheck: DeclaredRateCheck? = null,
     ): List<ManualJournalLine> {
         lines.forEach { line ->
             PostingLegsPolicy.requireAccountCurrency(
@@ -45,6 +53,17 @@ internal object ManualJournalLineConversion {
             )
         }
         val converted = lines.map { convert(it, functionalCurrency, completeness) }
+        if (rateCheck != null) {
+            converted
+                .filter { it.currencyCode != functionalCurrency }
+                .forEach {
+                    DeclaredRatePolicy.requireWithinReference(
+                        rateCheck,
+                        it.currencyCode,
+                        requireNotNull(it.functionalPerUnitRate) { "a converted line has a rate" },
+                    )
+                }
+        }
         if (completeness == LineCompleteness.COMPLETE) {
             LegConversionPolicy.requireFxRoundingLine(
                 converted.map(::toLeg),

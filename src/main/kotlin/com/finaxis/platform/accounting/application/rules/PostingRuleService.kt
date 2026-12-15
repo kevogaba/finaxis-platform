@@ -8,9 +8,12 @@ import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.ledger.DeclaredRateCheck
+import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
 import com.finaxis.platform.accounting.application.ledger.LegConversion
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
+import com.finaxis.platform.accounting.application.ledger.SettleOptions
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
@@ -18,6 +21,7 @@ import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
@@ -97,6 +101,7 @@ class PostingRuleService(
     private val tenants: AccountingTenantLookup,
     private val snapshots: SnapshotIsolationGuard,
     private val controls: AccountingControls,
+    private val rateChecks: DeclaredRateChecks,
 ) {
     /** Creates a rule with no versions yet. */
     @Transactional
@@ -262,7 +267,14 @@ class PostingRuleService(
         val currency = functionalCurrency(command.organisationId)
         val allocated =
             PostingRulePolicy.allocate(legs, factsByCode(command.previewFacts), currency)
-        settlementProblem(command.organisationId, currency, allocated, PostingRuleDryRunMode.STRICT)
+        // Dated by the current business date, as a version preview is: no posting date exists yet.
+        settlementProblem(
+            command.organisationId,
+            currency,
+            allocated,
+            PostingRuleDryRunMode.STRICT,
+            null,
+        )
     }
 
     /**
@@ -452,6 +464,7 @@ class PostingRuleService(
                     functionalCurrency(organisationId),
                     resolved.legs,
                     command.mode,
+                    command.postingDate,
                 ),
         )
     }
@@ -464,6 +477,10 @@ class PostingRuleService(
      * reads it once - the dry run has no lock to amortise the reads against, unlike the engine,
      * whose `lockAccounts` already distinct-ed the ids before it locked them.
      *
+     * The declared rate of each foreign leg is checked against the approved reference as a posting
+     * would (ADR 0054 decision 6): [postingDate] dates the check, or the tenant's current business
+     * date when it is null (a version preview has no posting date).
+     *
      * [currency] arrives from the caller rather than being read here, because
      * [previewVersion] needs the tenant's functional currency for its own answer as well and one
      * read serving both keeps its `REPEATABLE READ` statement count down.
@@ -473,19 +490,41 @@ class PostingRuleService(
         currency: String,
         legs: List<PostingLeg>,
         mode: PostingRuleDryRunMode,
+        postingDate: LocalDate?,
     ): PostingRuleDryRunProblem? {
         val accountOf = memoisedAccountLookup(organisationId)
+        val rateCheck =
+            rateChecks.forLegs(
+                organisationId,
+                JournalEntryType.STANDARD,
+                legs,
+                currency,
+                postingDate,
+            )
         if (mode == PostingRuleDryRunMode.STRICT) {
-            PostingLegsPolicy.settle(legs, currency, LegConversion.ALLOCATED, accountOf)
+            settle(legs, currency, accountOf, rateCheck)
             return null
         }
         return try {
-            PostingLegsPolicy.settle(legs, currency, LegConversion.ALLOCATED, accountOf)
+            settle(legs, currency, accountOf, rateCheck)
             null
         } catch (ex: ApplicationException) {
             PostingRuleDryRunProblem(ex.code, ex.safeDetail)
         }
     }
+
+    private fun settle(
+        legs: List<PostingLeg>,
+        currency: String,
+        accountOf: (UUID) -> GlAccount?,
+        rateCheck: DeclaredRateCheck?,
+    ) = PostingLegsPolicy.settle(
+        legs,
+        currency,
+        LegConversion.ALLOCATED,
+        accountOf,
+        SettleOptions(rateCheck = rateCheck),
+    )
 
     /** Reads each distinct account at most once, so N legs on one account cost one statement. */
     private fun memoisedAccountLookup(organisationId: UUID): (UUID) -> GlAccount? {
@@ -588,7 +627,9 @@ class PostingRuleService(
                     PostingLegsPolicy.factsCurrency(command.facts, currency),
                 ),
             legs = legs,
-            problem = settlementProblem(command.organisationId, currency, legs, command.mode),
+            // No posting date to name: the tenant's current business date dates the rate check.
+            problem =
+                settlementProblem(command.organisationId, currency, legs, command.mode, null),
         )
     }
 

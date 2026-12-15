@@ -3262,6 +3262,8 @@ them.
 | `accounting.functional_amount_mismatch` | A caller's functional amount is not `amount × rate` rounded `HALF_EVEN`, or a functional-currency leg's is not its amount |
 | `accounting.fx_rounding_line_invalid` | A second line on the `FX_ROUNDING` account, or one in a journal whose other lines, converted before rounding (`amount × rate`, signed by side), do not balance to within half a functional minor unit; a reversal is exempt, and so will be #370's `CLOSING` journal |
 | `accounting.posting_request_conflict` | (existing) a retry whose fact declares a different rate |
+| `accounting.exchange_rate_outside_tolerance` | A foreign leg of a tenant with an approved default tolerance declares a rate outside the band around the approved `DAILY` reference (#444, ADR 0054); a reversal is exempt |
+| `accounting.exchange_rate_reference_missing` | Such a tenant has no approved `DAILY` reference for the leg's currency dated within its `max_rate_age_days` of the posting date (#444) |
 
 `accounting.currency_not_supported` stays for a sub-ledger provider answering in another currency.
 `GlAccountDeactivationPolicy` refuses a foreign account that still holds its own currency in any

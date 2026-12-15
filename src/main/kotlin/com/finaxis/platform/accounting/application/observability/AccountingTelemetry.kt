@@ -195,6 +195,15 @@ class AccountingTelemetry(
     }
 
     /**
+     * Counts one foreign leg's declared-rate check by [outcome] (ADR 0054 decision 7). The only tag
+     * is the outcome: never a currency, a rate or an account. A leg that a refusal then ends the
+     * posting for is counted too, and a retry after a serialization failure counts it again.
+     */
+    fun exchangeRateCheck(outcome: ExchangeRateCheckOutcome) {
+        counter(RATE_CHECKS, UNIT_CHECK, "outcome", outcome.tag()).increment()
+    }
+
+    /**
      * Publishes one proof sweep's counts as the findings gauges, each holding this run's value,
      * and stamps the time of this sweep (ADR 0052, decisions 5 and 14). A gauge is not a counter,
      * so it carries no exemplar and no finding is counted.
@@ -408,6 +417,8 @@ class AccountingTelemetry(
         private const val RECONCILIATION_RUNS = "finaxis.accounting.reconciliation.runs"
         private const val FINDINGS = "finaxis.accounting.proof_sweep.findings"
         private const val LAST_SWEEP = "finaxis.accounting.proof_sweep.last_run_epoch_seconds"
+        private const val RATE_CHECKS = "finaxis.accounting.exchange_rate.checks"
+        private const val UNIT_CHECK = "{check}"
         private const val UNIT_RUN = "{run}"
         private const val UNIT_FINDING = "{finding}"
         private const val UNIT_SECOND = "s"
