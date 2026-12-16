@@ -259,17 +259,41 @@ enum class AccountResolution {
 /**
  * One ordered debit or credit of a version: the account it lands in and the financial fact - by
  * [amountSource] - it takes its amount from, as [amountPercentage] of that fact.
+ *
+ * A **rounding leg** ([isRounding], `V55`, ADR 0057) is the one exception: it carries no fact and
+ * no side, names the tenant's `FX_ROUNDING` account, and its amount and side are what
+ * [PostingRulePolicy.allocate] derives from the difference between the other legs' two sides.
+ * [side] and [amountSource] are therefore null exactly when [isRounding] is true, as
+ * `chk_posting_rule_leg_rounding_shape` holds in the database; every reader of a leg treats a
+ * null fact and a null side as a rounding leg.
  */
 data class PostingRuleLeg(
     val legNumber: Int,
-    val side: PostingSide,
+    val side: PostingSide?,
     val accountResolution: AccountResolution,
     val accountId: UUID,
-    val amountSource: String,
+    val amountSource: String?,
     val amountPercentage: BigDecimal,
     val isResidual: Boolean,
     val narrative: String?,
-)
+    val isRounding: Boolean = false,
+) {
+    init {
+        val hasNeither = side == null && amountSource == null
+        val hasBoth = side != null && amountSource != null
+        require(if (isRounding) hasNeither else hasBoth) {
+            "A leg has both a fact and a side unless it is the rounding leg, which has neither"
+        }
+        require(!isRounding || (!isResidual && amountPercentage.compareTo(WHOLE) == 0)) {
+            "A rounding leg is not a residual and takes the whole of what it derives"
+        }
+    }
+}
+
+private val WHOLE = BigDecimal.TEN.pow(2)
+
+/** The legs that draw on a fact, which is every leg but the rounding leg. */
+fun List<PostingRuleLeg>.factLegs(): List<PostingRuleLeg> = filter { !it.isRounding }
 
 /**
  * Whether these legs mark more than one residual leg for the same fact on the same side, which
@@ -281,3 +305,9 @@ fun List<PostingRuleLeg>.hasDuplicateResidual(): Boolean =
         .groupingBy { it.amountSource to it.side }
         .eachCount()
         .any { it.value > 1 }
+
+/**
+ * Whether these legs hold more than one rounding leg, which `uq_posting_rule_leg_rounding` (`V55`)
+ * refuses, named here so a draft is refused before it is stored.
+ */
+fun List<PostingRuleLeg>.hasDuplicateRounding(): Boolean = count { it.isRounding } > 1

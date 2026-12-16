@@ -245,7 +245,79 @@ class PostingRuleSchemaIntegrationTests(
         }
     }
 
+    @Test
+    fun `a rounding leg has no fact and no side, and a version has at most one`() {
+        val tenant = journals.createTenant("rule-rounding")
+        val ruleId = insertRule(tenant.organisationId, "R")
+        val versionId = insertVersion(tenant.organisationId, ruleId, 1, "DRAFT", FROM)
+        insertLeg(tenant, versionId, 1, "DEBIT", tenant.debitAccountId)
+        insertRoundingLeg(tenant, versionId, 2)
+
+        assertViolates("uq_posting_rule_leg_rounding") {
+            insertRoundingLeg(tenant, versionId, 3)
+        }
+        // Another version of the same rule is free to carry its own.
+        val next = insertVersion(tenant.organisationId, ruleId, 2, "DRAFT", FROM.plusYears(1))
+        insertRoundingLeg(tenant, next, 1)
+
+        // A rounding leg with a fact, a side, a residual flag or a share is not one.
+        assertViolates("chk_posting_rule_leg_rounding_shape") {
+            insertRoundingLeg(tenant, next, 2, amountSource = "PRINCIPAL")
+        }
+        assertViolates("chk_posting_rule_leg_rounding_shape") {
+            insertRoundingLeg(tenant, next, 3, direction = "DEBIT")
+        }
+        assertViolates("chk_posting_rule_leg_rounding_shape") {
+            insertRoundingLeg(tenant, next, 4, residual = true)
+        }
+        assertViolates("chk_posting_rule_leg_rounding_shape") {
+            insertRoundingLeg(tenant, next, 5, percentage = BigDecimal("50"))
+        }
+        // An ordinary leg still needs both.
+        assertViolates("chk_posting_rule_leg_rounding_shape") {
+            dsl
+                .insertInto(POSTING_RULE_LEG)
+                .set(POSTING_RULE_LEG.ORGANISATION_ID, tenant.organisationId)
+                .set(POSTING_RULE_LEG.POSTING_RULE_VERSION_ID, next)
+                .set(POSTING_RULE_LEG.LEG_NUMBER, 6)
+                .set(POSTING_RULE_LEG.ACCOUNT_RESOLUTION, "FIXED_ACCOUNT")
+                .set(POSTING_RULE_LEG.GL_ACCOUNT_ID, tenant.debitAccountId)
+                .set(POSTING_RULE_LEG.IS_ROUNDING, false)
+                .set(POSTING_RULE_LEG.CREATED_AT, now())
+                .set(POSTING_RULE_LEG.UPDATED_AT, now())
+                .execute()
+        }
+    }
+
     // ---- fixture -----------------------------------------------------------------------------
+
+    @Suppress("LongParameterList")
+    private fun insertRoundingLeg(
+        tenant: JournalSchemaFixture.Tenant,
+        versionId: UUID,
+        number: Int,
+        amountSource: String? = null,
+        direction: String? = null,
+        residual: Boolean = false,
+        percentage: BigDecimal = BigDecimal("100"),
+    ): UUID =
+        dsl
+            .insertInto(POSTING_RULE_LEG)
+            .set(POSTING_RULE_LEG.ORGANISATION_ID, tenant.organisationId)
+            .set(POSTING_RULE_LEG.POSTING_RULE_VERSION_ID, versionId)
+            .set(POSTING_RULE_LEG.LEG_NUMBER, number)
+            .set(POSTING_RULE_LEG.DIRECTION, direction)
+            .set(POSTING_RULE_LEG.ACCOUNT_RESOLUTION, "FIXED_ACCOUNT")
+            .set(POSTING_RULE_LEG.GL_ACCOUNT_ID, tenant.creditAccountId)
+            .set(POSTING_RULE_LEG.AMOUNT_SOURCE, amountSource)
+            .set(POSTING_RULE_LEG.AMOUNT_PERCENTAGE, percentage)
+            .set(POSTING_RULE_LEG.IS_RESIDUAL, residual)
+            .set(POSTING_RULE_LEG.IS_ROUNDING, true)
+            .set(POSTING_RULE_LEG.CREATED_AT, now())
+            .set(POSTING_RULE_LEG.UPDATED_AT, now())
+            .returning(POSTING_RULE_LEG.ID)
+            .fetchOne()!!
+            .id!!
 
     @Suppress("LongParameterList")
     private fun insertRule(

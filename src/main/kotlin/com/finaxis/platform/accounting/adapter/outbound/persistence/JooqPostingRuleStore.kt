@@ -291,6 +291,7 @@ class JooqPostingRuleStore(
                 POSTING_RULE_LEG.AMOUNT_SOURCE,
                 POSTING_RULE_LEG.AMOUNT_PERCENTAGE,
                 POSTING_RULE_LEG.IS_RESIDUAL,
+                POSTING_RULE_LEG.IS_ROUNDING,
                 POSTING_RULE_LEG.NARRATIVE,
                 POSTING_RULE_LEG.CREATED_AT,
                 POSTING_RULE_LEG.CREATED_BY,
@@ -303,12 +304,13 @@ class JooqPostingRuleStore(
                     organisationId,
                     versionId,
                     leg.legNumber,
-                    leg.side.name,
+                    leg.side?.name,
                     leg.accountResolution.name,
                     leg.accountId,
                     leg.amountSource,
                     leg.amountPercentage,
                     leg.isResidual,
+                    leg.isRounding,
                     leg.narrative,
                     now,
                     actorId,
@@ -352,12 +354,13 @@ class JooqPostingRuleStore(
     private fun toLeg(record: PostingRuleLegRecord) =
         PostingRuleLeg(
             legNumber = record.legNumber.requireValue(),
-            side = PostingSide.valueOf(record.direction.requireValue()),
+            side = record.direction?.let(PostingSide::valueOf),
             accountResolution = AccountResolution.valueOf(record.accountResolution.requireValue()),
             accountId = record.glAccountId.requireValue(),
-            amountSource = record.amountSource.requireValue(),
+            amountSource = record.amountSource,
             amountPercentage = record.amountPercentage.requireValue(),
             isResidual = record.isResidual.requireValue(),
+            isRounding = record.isRounding.requireValue(),
             narrative = record.narrative,
         )
 

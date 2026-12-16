@@ -430,6 +430,7 @@ invariant is `posting-rule-version-window.sql`
 | --- | --- | --- |
 | Another rule of the event, at the same specificity and able to match the same intent, is in force on a date this version would be | `accounting.posting_rule_selector_overlap` (409) | approval; rules of the event are locked in id order first |
 | Legs that can balance for no input (every fact nets the same way) | `accounting.posting_rule_legs_never_balance` | submission, approval, `previewVersion` |
+| Legs of one fact on accounts of two currencies (ADR 0057) | `accounting.posting_rule_fact_currency_conflict` | submission, approval |
 | Submission without sample facts to preview | `accounting.posting_rule_preview_required` | submission |
 | A line on a control account with no sub-ledger reference | `accounting.control_account_reference_required` | every posting, `dryRun` and the preview at submission |
 

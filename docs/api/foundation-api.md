@@ -2922,7 +2922,8 @@ The cursor of the rule list is the last rule `code` and the versions' is the low
 that is not an event code or a `size` outside `1..100` is `400 invalid_parameter`. Dates are
 `dd-MM-yyyy`. A leg is `side` (`DEBIT` or `CREDIT`), `account_id`, `amount_source` (a fact code),
 `amount_percentage` (a decimal string in (0, 100], default `100`), `is_residual` and `narrative`,
-numbered by position. A fact is `code`, `amount` (a decimal string, never a JSON number),
+numbered by position. A leg in a response also carries `is_rounding` (ADR 0057, `V55`): on the
+rounding leg `side` and `amount_source` are `null`; a request cannot yet declare one. A fact is `code`, `amount` (a decimal string, never a JSON number),
 `currency_code`, an optional `position_reference` and an optional `functional_per_unit_rate`; a
 `null` element of `legs` or `facts` is `400 invalid_json`.
 
@@ -2963,7 +2964,9 @@ rule is a 422 `posting_rule_not_found`); `posting_rule_duplicate`,
 `posting_rule_preview_required`, `posting_rule_reason_required`,
 `posting_rule_effective_to_required`, `posting_rule_legs_invalid`, `posting_rule_legs_one_sided`,
 `posting_rule_legs_never_balance`, `posting_rule_split_without_residual`,
-`posting_rule_fact_missing`, `posting_rule_fact_unused` and `posting_rule_fact_duplicated` (422);
+`posting_rule_fact_missing`, `posting_rule_fact_unused`, `posting_rule_fact_duplicated` and
+`posting_rule_fact_currency_conflict` (422, a fact whose legs sit on accounts of two currencies,
+refused at submission and approval, ADR 0057);
 `posting_rule_window_invalid` (409 or 422, by the defect). A create or a draft patch whose legs
 are not numbered `1..n`, or that mark two residual legs for one fact on one side, is
 `posting_rule_legs_invalid` before anything is stored.

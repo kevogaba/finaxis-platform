@@ -273,13 +273,17 @@ data class PostingRuleResponse(
 /** Public representation of one leg of a version. */
 data class PostingRuleLegResponse(
     val legNumber: Int,
-    val side: PostingSide,
+    @field:Schema(nullable = true, description = "Null on the rounding leg, whose side is derived.")
+    val side: PostingSide?,
     val accountResolution: AccountResolution,
     val accountId: UUID,
-    val amountSource: String,
+    @field:Schema(nullable = true, description = "Null on the rounding leg, which has no fact.")
+    val amountSource: String?,
     @field:Schema(type = "string", example = "100")
     val amountPercentage: String,
     val isResidual: Boolean,
+    @field:Schema(description = "The leg the engine derives from the exchange's rounding gap.")
+    val isRounding: Boolean,
     val narrative: String?,
 )
 
@@ -395,6 +399,7 @@ fun PostingRuleLeg.toResponse(): PostingRuleLegResponse =
         amountSource = amountSource,
         amountPercentage = amountPercentage.stripTrailingZeros().toPlainString(),
         isResidual = isResidual,
+        isRounding = isRounding,
         narrative = narrative,
     )
 
