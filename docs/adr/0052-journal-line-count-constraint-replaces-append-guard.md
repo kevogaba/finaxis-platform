@@ -247,3 +247,97 @@ pages. They are a property of small tables, not of the schema.
 - **The rule for the next ledger invariant.** A property of one row and the header it names is a
   key or a `CHECK` first; a trigger that must read another table is checked against the lock it
   takes under `SERIALIZABLE` (use `CrossTenantSerializationDiagnostic` for it) before it is written.
+
+## Amendment (#472): the allocator stays, and its retry contract is the documented cost
+
+Date: 2026-12-16. Decided by the owner on #472, option 1 of the three the issue listed. This
+confirms decision 2 above and adds no migration, no code and no planner override.
+
+### What the readiness gate (#54) measured
+
+`./gradlew postingBenchmark` on a 4-vCPU, 15 GB cloud sandbox, PostgreSQL 18.4, untuned, pool of 10,
+`SERIALIZABLE`, five attempts with a 20-250 ms back-off, 10 legs, 8 workers, 8 tenants,
+`-Pbenchmark.variants=baseline,reference-sequence-padded` (`posting-benchmark.md`, "Recorded
+baseline"):
+
+| Variant | Postings/s | p99 ms | Exhausted per 1,000 | Rollbacks |
+| --- | --- | --- | --- | --- |
+| `baseline` | 62.8 | 951 | 122 | 328 |
+| `reference-sequence-padded` | 269.5 | 52.7 | 0 | 2 |
+
+In the default matrix at 8 workers over 8 tenants the baseline exhausted 72, 108 and 202 postings
+per thousand at 2, 10 and 50 legs. Padding is about 2,000 inert counters per tenant (roughly 20,000
+rows). The gate's warm ledger held nine `reference_sequence` rows. The figures are a floor on a
+small machine and an empty ledger, comparable only with the same command on the same machine.
+
+### Decision
+
+**Keep decision 2.** The allocator's `UPDATE reference_sequence` is left to the optimiser. While
+the table is a few pages the planner reads it with a sequential scan, which is a relation-wide
+`SIREAD` lock, so postings into different tenants at the same moment can abort each other
+(`40001`). It stops once the table is large enough for the planner to prefer the unique index,
+which is when there are many tenants.
+
+**Caveat, stated plainly.** A deployment with few tenants is exactly where the table is smallest,
+so it is where this is worst, and the owner's position ("a property of a small deployment") is the
+position that deployment lives with. Whether production's table reaches the size at which the
+planner switches is not known from this repository: the benchmark measured the extremes (nine rows
+and about 20,000), not the threshold, and no production metric exists yet.
+
+### The retry contract
+
+This is what makes the position safe to keep, and it is the contract a product slice builds on:
+
+1. A posting, reversal, manual-journal approval or reconciliation route that loses its
+   serialization races on every attempt answers **409 `accounting.posting_retries_exhausted`**. The
+   attempt budget is `PostingRetryPolicy`'s: five attempts, the original and four retries, with a
+   uniform-random 20-250 ms back-off.
+2. The refusal **rolls the whole transaction back**: no journal, no line, no number is consumed
+   (the counter update rolls back with it, so numbering stays gapless), no product-side effect that
+   joined the transaction. The atomicity suite proves it. It is lost availability, never a wrong
+   balance.
+3. **The idempotency key stays free.** The exhausted request stores no response, so the same
+   request with the same `Idempotency-Key` is processed afresh, and a duplicate that did commit
+   replays its stored response instead of posting twice.
+4. **Retrying is therefore safe, and a product slice must do it**: on this code, wait with a
+   jittered back-off and send the same request with the same key, a bounded number of times, then
+   surface a retryable failure to its own caller. The gate's second condition (readiness report)
+   is exactly this. A product slice must not treat the code as a business refusal, must not mint a
+   new key for the retry, and must not retry on any other 409.
+5. The 409 detail names no controller or method (#388), and the outcome is counted as
+   `outcome=retries_exhausted` on `finaxis.accounting.posting.transactions`, which has an alert
+   specified (`accounting-observability.md`), so an operator sees the rate.
+
+### Options weighed and not taken
+
+- **Option 2: read the counter by its key in a way the planner cannot answer with a sequential
+  scan, without a session-level planner override.** Not taken. The owner ruled out `SET
+  enable_seqscan`, a hint, a `FOR UPDATE` rewrite and a padded table in decision 2, and the
+  options left (an index-forcing rewrite) depend on the planner's statistics for a table of a few
+  pages, so they would be a guess measured on one machine. It would also change the allocator that
+  gapless numbering rests on, for a condition that fades as the deployment grows.
+- **Option 3: move the counter off a shared table so no tenant's allocation reads another's rows.**
+  Not taken. It is a migration and a rewrite of the allocator for every tenant (`MEMBER` and
+  `TRANSACTION` counters share the table and the `ReferenceSequences` upsert), with a backfill of
+  live counters, to remove a conflict that the measurements attribute to small-table planning.
+  It stays the remedy if the trigger below fires.
+
+### When to revisit
+
+Reopen this decision, with measurements, if any of these holds:
+
+- a deployment has few tenants and sustained cross-tenant posting, and
+  `accounting.posting_retries_exhausted` is seen at a rate that matters to its product (the
+  `retries_exhausted` count, `accounting-observability.md`);
+- the #119 baseline (a CI workflow publishing the benchmark) shows the exhausted rate on a
+  representative tenant population, or a ledger that has outgrown the sandbox's;
+- `PostingRetryPolicy` is to be re-sized: decision 3 defers that until the numbers from a
+  representative tenant population exist, and this amendment does not change it.
+
+The first remedy to measure would be option 3, then option 2 with a plan test.
+
+### Documents changed with this amendment
+
+The readiness report's known limit 1 now records the decision, and
+`docs/architecture/accounting-foundation.md`, which said postings into different tenants never
+contend, states the residual and points here.

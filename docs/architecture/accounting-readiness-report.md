@@ -183,8 +183,12 @@ transaction, and conflicts are retried and, past five attempts, refused ([Known 
    left to the optimiser as an owner decision. Nothing is wrong when it happens (the posting is
    refused and rolled back whole, `accounting.posting_retries_exhausted`, 409), but a deployment
    with few tenants is exactly where the table is smallest. It is availability, not correctness,
-   and a posting is idempotent, so a retry is safe: that is condition 2. #472 records
-   the options (a decision on ADR 0052, not a change made here).
+   and a posting is idempotent, so a retry is safe: that is condition 2. **Decided on #472: the
+   position stands** (option 1 of three: no planner override, no migration), and the retry contract
+   (five attempts, rolled back whole, key stays free, a product slice retries with back-off) is
+   recorded in the #472 amendment to
+   [ADR 0052](../adr/0052-journal-line-count-constraint-replaces-append-guard.md), with the trigger
+   to reopen it.
 2. **Throughput is flat with concurrency in a single tenant by design**: journal numbers are
    gapless, so postings to one tenant serialise on one counter. About 100 postings/s at two lines
    and 35/s at fifty on a 4-vCPU machine is a floor, not a capacity figure.
