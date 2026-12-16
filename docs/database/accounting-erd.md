@@ -3103,18 +3103,24 @@ Deferred from #40, with the issue and migration that created each:
 
 ## Proposed for issue #370: year-end close (not yet migrated)
 
-[ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) is **Proposed**. Nothing below
-exists in the schema yet but the `designation` column, which `V48` created for #122. It is the shape the one #370 migration will transcribe; the owner chose
-the ADR's recommended options on 2026-12-09. Until it lands the tables above are authoritative and
-`chk_journal_entry_type` stays the three types.
+[ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) is **Proposed**, and
+[ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md) (also Proposed) refreshes it for
+the foreign-currency work that landed after it: the owner chose ADR 0049's recommended options on
+2026-12-09, and ADR 0059 supersedes only its per-currency split (income and expense accounts are
+functional since `V48`) and its list of CHECK values. Nothing below exists in the schema yet but
+the `designation` column (`V48`, widened by `V54`). It is the shape the one #370 migration will
+transcribe, as the next free number (assigned at merge, and after #489's if that lands first).
+Until it lands the tables above are authoritative and `chk_journal_entry_type` stays the four
+types `V54` left: `STANDARD`, `MANUAL`, `REVERSAL` and `REVALUATION`.
 
 ### `gl_account` addition
 
 `V48` (#122) created the column `designation`, with the closed set `('FX_ROUNDING')`, its shape
-CHECK and `uq_gl_account_designation` (ADR 0050 decision 6). The two designations share it rather
-than adding one single-value column each, so the #370 migration only widens
-`chk_gl_account_designation` and adds its own shape CHECK; the unique index already counts every
-designation.
+CHECK and `uq_gl_account_designation` (ADR 0050 decision 6), and `V54` (#445) widened it with
+`FX_REVALUATION`. The designations share the column rather than adding one single-value column
+each, so the #370 migration only widens `chk_gl_account_designation` (whichever of #370 and #489
+lands second extends the earlier's set) and adds its own shape CHECK; the unique index already
+counts every designation.
 
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
@@ -3122,18 +3128,21 @@ designation.
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_gl_account_designation` (widened) | `CHECK (designation IN ('FX_ROUNDING', 'RETAINED_EARNINGS'))` | A closed set, widened by a forward migration when a designation is added; `V48` created it with `FX_ROUNDING` alone |
+| `chk_gl_account_designation` (widened) | `CHECK (designation IN ('FX_ROUNDING', 'FX_REVALUATION', 'RETAINED_EARNINGS'))`, plus `'FX_REALISED'` if #489's migration has landed | A closed set, widened by a forward migration when a designation is added |
 | `chk_gl_account_designation_retained_earnings` | `CHECK (designation IS DISTINCT FROM 'RETAINED_EARNINGS' OR (account_class = 'EQUITY' AND account_usage = 'POSTABLE' AND NOT is_contra_account AND NOT is_control_account))` | Earnings can only be closed into an ordinary, postable equity account: a control account's legs need a sub-ledger position the closing leg does not carry |
 | `uq_gl_account_designation` | unchanged from `V48`: partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
 
 The designation is set on a `DRAFT`, approved with the account, and fixed once the account is
-`ACTIVE`. The designated account cannot be deactivated.
+`ACTIVE`. The designated account cannot be deactivated. It must be in the functional currency (the
+chart service's rule, because the functional currency is on the organisation, not the row), since
+the closing line is functional; it keeps `manual_posting_allowed`, because dividends and
+appropriations are manual journals out of it.
 
 ### `journal_entry` changes
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_journal_entry_type` (widened) | `CHECK (entry_type IN ('STANDARD', 'MANUAL', 'REVERSAL', 'CLOSING'))` | A closing journal is told apart in the schema, not by parsing its source reference |
+| `chk_journal_entry_type` (widened) | `CHECK (entry_type IN ('STANDARD', 'MANUAL', 'REVERSAL', 'REVALUATION', 'CLOSING'))` | A closing journal is told apart in the schema, not by parsing its source reference |
 | `chk_journal_entry_closing_source` | `CHECK (entry_type <> 'CLOSING' OR source_module = 'accounting')` | Only the year-end close writes one; a product module cannot |
 
 Both are added `NOT VALID` and then validated in a later statement of a **non-transactional**
@@ -3146,16 +3155,19 @@ never reversed.
 A closing journal is posted on the fiscal year's `end_date`, in its final period, through the
 engine:
 
-- one journal per branch scope (`branch_key`) and transaction currency (ADR 0049 owner
-  decision 2);
-- one line per income or expense account with a non-zero balance at `end_date`, on the opposite
-  side;
+- one journal per branch scope (`branch_key`), all lines in the functional currency at par: every
+  income and expense account is functional (`V48`), so the per-currency split of ADR 0049 owner
+  decision 2 is superseded by ADR 0059 decision 2;
+- one line per income or expense account (the `FX_ROUNDING`, `FX_REVALUATION` and, if it exists,
+  `FX_REALISED` accounts included) with a non-zero balance at `end_date`, on the opposite side;
 - one balancing line to the designated account, only when the scope's net earnings are not zero
   (a zero line is refused by `chk_journal_line_amount`).
 
 Its `posting_request.source_reference` is
-`fiscal-year-close:<year id>:<branch key>:<currency>:<n>`. It enters the engine only through the
-final-period close's internal path (ADR 0049 decision 3a).
+`fiscal-year-close:<year id>:<branch key>:<n>`. It enters the engine only through the
+final-period close's internal path, with the exemptions `REVALUATION` already has (the backdate
+break-glass, the session-branch match and branch postability; ADR 0059 decision 4), and is exempt
+from the FX-rounding bound and the declared-rate check.
 
 ### What the #370 migration will prove before it merges
 

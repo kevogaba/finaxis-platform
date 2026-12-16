@@ -9,6 +9,11 @@ migration that transcribes it.
 
 Date: 2026-12-09
 
+Refreshed for the foreign-currency work that followed it by
+[ADR 0059](0059-year-end-close-and-retained-earnings.md) (Proposed), which supersedes decision 3a's
+three exceptions (mostly built for `REVALUATION`), owner decision 2 (income and expense accounts are
+functional since `V48`) and decision 9's CHECK list.
+
 Builds on:
 
 - [ADR 0022](0022-accounting-date-and-fiscal-period-concurrency.md), the period lock protocol;
