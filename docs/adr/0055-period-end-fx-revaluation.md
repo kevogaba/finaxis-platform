@@ -6,8 +6,9 @@
 migration is `V54` and is delivered with the pieces that make it live: decisions 2 and 4's chart
 half (the flag and the designation on the chart service and API, the posting-rule refusal), 3 (the
 relaxed CHECK and the engine's zero-amount path for a `REVALUATION` journal and its reversal), 5's
-tables and 10. Still design only: the run computation, the readiness check and the REST routes
-(decisions 1, 5's services, 6-8), which the next pull request builds. "Owner questions" lists what
+tables and 10. The run computation, the run service, the close readiness check and the REST routes
+(decisions 1, 5's services, 6-8) are delivered by the third pull request with no migration;
+decision 9 (realised gain or loss at settlement) remains design only. "Owner questions" lists what
 the code cannot settle, each with a recommendation. One part of the issue, realised gain or loss at
 settlement, is **not** designed to completion here, and decision 9 says why.
 
@@ -15,9 +16,10 @@ Amendments made by the migration (the record above them is unchanged):
 
 - **`V54`, not `V53`:** `V53` is #444's.
 - **`fx_revaluation.run` is `MEDIUM`, not `HIGH`.** `HighRiskOperationAuditCoverageTests` fails the
-  build for a `HIGH` permission with no audit call site, and the call site is the run service, which
-  the next pull request adds. It becomes `HIGH` by a forward migration then, if the owner wants the
-  stronger class: nothing reads the risk level to authorise.
+  build for a `HIGH` permission with no audit call site, and the call site is the run service. The
+  run service now has its call site (`fx_revaluation.run`), so it can become `HIGH` by a forward
+  migration if the owner wants the stronger class (left `MEDIUM` in the third pull request, an owner
+  question): nothing reads the risk level to authorise.
 - **A daily-balance row may carry a zero own-currency movement for a foreign account.** Decision 3
   names `chk_journal_line_amount`, but `V51`'s
   `chk_gl_account_daily_balance_account_currency_movement` (`debit_account_currency > 0 OR
@@ -30,6 +32,39 @@ Amendments made by the migration (the record above them is unchanged):
 - **`NOT VALID` then `VALIDATE` does not shorten the lock inside one Flyway transaction:** the
   `ACCESS EXCLUSIVE` the `DROP`/`ADD` takes is held to commit. It stays because it is the form a
   non-transactional migration would need, and the tables are small (V40/V48/V50's precedent).
+
+Amendments made by the run (third pull request):
+
+- **The prior-period waiver is a flag on `PostingPeriodResolver.lockAndValidate`,** set by the engine
+  for the `REVALUATION` entry type alone. A backdated posting still locks the period `FOR SHARE` and
+  needs it `OPEN`; only the break-glass gate and its audit row are skipped. A `REVALUATION` journal
+  may also name a branch other than the session's, because one run posts a journal per branch scope.
+- **Positions are read through `LedgerBalanceSnapshot`,** one read per branch and the head-office
+  series as the tenant total less the branches, so the checkpoint-plus-delta rule keeps its one
+  implementation. The rate is read through `ExchangeRateStore.approvedOn` (exact date, `CLOSING`,
+  `APPROVED`, no lock); the close readiness check and the run share `FxRevaluationPlanner`.
+- **The run row is inserted first,** so its generated id can be the source of its journals, and the
+  counts it records come from the plan. A repeat over an unchanged ledger writes an evidence row with
+  zero adjustments and no journal.
+- **A branch that is not postable** (suspended or closed) holding a foreign position is still
+  revalued: the engine takes the branch's shared lock as for any posting but a `REVALUATION` journal
+  alone is admitted whatever the branch state (review of #486; the first draft refused the run and
+  blocked the close with no way out). Every other entry type still needs an `ACTIVE` branch.
+- **A deactivated account is still revalued.** The run and the close check read `ACTIVE` and
+  `INACTIVE` monetary foreign accounts, and a `REVALUATION` journal may name an `INACTIVE` account
+  (`requireReversible`'s rule: it restates a balance the account already holds). Deactivation checks
+  the balance as of every line, not per unclosed period end, so an account settled and deactivated
+  after a period ended but before it closed would otherwise drop out of the run and the check and
+  leave that period unrevalued. Refusing the deactivation instead would need a per-period-end
+  position read on a path that holds the account lock; admitting the account costs one filter and
+  one eligibility rule, and a later run still clears its residue (target zero) so nothing is stranded.
+- **A revaluation line on a control account carries no sub-ledger reference.** The line has a zero
+  own-currency amount, so it moves no sub-ledger position, and the reconciliation reads a control
+  account in its own currency (ADR 0056 decision 3); the reference requirement is waived for a leg
+  with a zero foreign amount in a `REVALUATION` journal and stays for every other control-account
+  line.
+- **A period whose last day is after the business date cannot be revalued** (409
+  `accounting.fx_revaluation_period_not_ended`), so an early close with foreign positions is blocked.
 
 Date: 2026-12-15
 

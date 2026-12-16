@@ -408,3 +408,15 @@ enum class ExchangeRateCheckOutcome {
             }
     }
 }
+
+/**
+ * What a period-end revaluation run did, as the `outcome` tag of the run counter (ADR 0055). There
+ * is no tag for a currency, an account, a rate or an amount.
+ */
+enum class FxRevaluationOutcome {
+    /** The run posted at least one adjusting journal. */
+    ADJUSTED,
+
+    /** Every position already stood at the closing rate, so the run posted nothing. */
+    CURRENT,
+}

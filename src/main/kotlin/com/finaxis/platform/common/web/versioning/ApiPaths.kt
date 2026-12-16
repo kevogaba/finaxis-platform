@@ -123,6 +123,9 @@ object ApiPaths {
 
         /** Exchange-rate tolerance (propose, decide, retire, list and detail) namespace. */
         const val ACCOUNTING_EXCHANGE_RATE_TOLERANCES = "$ACCOUNTING/exchange-rate-tolerances"
+
+        /** Period-end foreign-currency revaluation (preview, run, list and detail) namespace. */
+        const val ACCOUNTING_FX_REVALUATIONS = "$ACCOUNTING/fx-revaluations"
     }
 
     /** Authentication and active-context API namespace. */
@@ -229,4 +232,7 @@ object ApiPaths {
     /** Exchange-rate tolerance (propose, decide, retire, list and detail) namespace. */
     const val ACCOUNTING_EXCHANGE_RATE_TOLERANCES =
         "$API_V1${Routes.ACCOUNTING_EXCHANGE_RATE_TOLERANCES}"
+
+    /** Period-end foreign-currency revaluation (preview, run, list and detail) namespace. */
+    const val ACCOUNTING_FX_REVALUATIONS = "$API_V1${Routes.ACCOUNTING_FX_REVALUATIONS}"
 }

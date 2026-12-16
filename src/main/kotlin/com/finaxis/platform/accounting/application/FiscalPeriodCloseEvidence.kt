@@ -22,6 +22,9 @@ import java.time.LocalDate
  * @property accountsMoved how many accounts had any movement in the period.
  * @property periodEndOverridden whether the close ran before the period's last day, which only an
  * explicit override with a reason permits.
+ * @property accountsRevalued how many monetary foreign accounts the close confirmed were carried at
+ * the closing rate (ADR 0055 decision 7); zero when the tenant has none, and for a close recorded
+ * before revaluation existed.
  */
 data class FiscalPeriodCloseEvidence(
     val periodStart: LocalDate,
@@ -31,6 +34,7 @@ data class FiscalPeriodCloseEvidence(
     val creditTotal: BigDecimal,
     val accountsMoved: Int,
     val periodEndOverridden: Boolean,
+    val accountsRevalued: Int = 0,
 ) {
     /** The transition-log metadata this evidence is stored as: one nested object under [KEY]. */
     fun toMetadata(): Map<String, Any?> =
@@ -44,6 +48,7 @@ data class FiscalPeriodCloseEvidence(
                     CREDIT_TOTAL to creditTotal.toPlainString(),
                     ACCOUNTS_MOVED to accountsMoved,
                     PERIOD_END_OVERRIDDEN to periodEndOverridden,
+                    ACCOUNTS_REVALUED to accountsRevalued,
                 ),
         )
 
@@ -59,6 +64,7 @@ data class FiscalPeriodCloseEvidence(
         private const val CREDIT_TOTAL = "creditTotal"
         private const val ACCOUNTS_MOVED = "accountsMoved"
         private const val PERIOD_END_OVERRIDDEN = "periodEndOverridden"
+        private const val ACCOUNTS_REVALUED = "accountsRevalued"
 
         /** Reads the evidence back from the nested object [toMetadata] wrote; null when absent. */
         fun fromMetadata(proof: Map<*, *>?): FiscalPeriodCloseEvidence? =
@@ -71,6 +77,7 @@ data class FiscalPeriodCloseEvidence(
                     creditTotal = BigDecimal(it.getValue(CREDIT_TOTAL).toString()),
                     accountsMoved = (it.getValue(ACCOUNTS_MOVED) as Number).toInt(),
                     periodEndOverridden = it.getValue(PERIOD_END_OVERRIDDEN) as Boolean,
+                    accountsRevalued = (it[ACCOUNTS_REVALUED] as Number?)?.toInt() ?: 0,
                 )
             }
     }

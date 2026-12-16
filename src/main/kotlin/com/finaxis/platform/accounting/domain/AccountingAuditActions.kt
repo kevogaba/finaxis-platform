@@ -242,6 +242,13 @@ object AccountingAuditActions {
      */
     const val EXCHANGE_RATE_TOLERANCE_RETIRE = "exchange_rate_tolerance.retire"
 
+    /**
+     * A person ran the period-end revaluation of foreign monetary balances (#445, ADR 0055).
+     * `MEDIUM`, as `fx_revaluation.run` is. One row per run, naming the run, its period and
+     * counts: the balances, rate and adjustments stay on `fx_revaluation_line`, never here (#366).
+     */
+    const val FX_REVALUATION_RUN = "fx_revaluation.run"
+
     /** Every accounting audit action: the set the factory admits and the scan's source. */
     val ALL: Set<String> =
         setOf(
@@ -291,6 +298,7 @@ object AccountingAuditActions {
             EXCHANGE_RATE_TOLERANCE_REJECT,
             EXCHANGE_RATE_TOLERANCE_WITHDRAW,
             EXCHANGE_RATE_TOLERANCE_RETIRE,
+            FX_REVALUATION_RUN,
         )
 
     /**

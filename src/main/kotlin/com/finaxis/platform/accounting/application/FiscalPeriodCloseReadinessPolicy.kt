@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.observability.AccountingTelem
 import com.finaxis.platform.accounting.application.observability.IntegrityCheck
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
+import com.finaxis.platform.accounting.application.revaluation.FxRevaluationCloseCheck
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
@@ -48,6 +49,7 @@ import java.time.LocalDate
  * | the previous period is `CLOSED` or `LOCKED` | `PERIOD_PREVIOUS_NOT_CLOSED` |
  * | no manual journal awaiting approval would post into it | `PERIOD_PENDING_MANUAL_JOURNALS` |
  * | no control account's latest run is a `BREAK` (if configured) | `PERIOD_RECONCILIATION_BREAK` |
+ * | foreign positions are at the closing rate (ADR 0055) | `FX_REVALUATION_NOT_CURRENT` |
  * | the period's debits equal its credits | `PERIOD_TRIAL_BALANCE_UNBALANCED` |
  *
  * A race the guards do not close: a manual journal *submitted* after the count, because submitting
@@ -55,12 +57,15 @@ import java.time.LocalDate
  * with `accounting.fiscal_period_closed`, and the maker rejects it or a reopen releases it.
  */
 @Component
+// LongParameterList: each collaborator is one guard's read; the policy is the one place they meet.
+@Suppress("LongParameterList")
 class FiscalPeriodCloseReadinessPolicy(
     private val businessDates: AccountingBusinessDateLookup,
     private val readiness: AccountingCloseReadiness,
     private val predecessors: FiscalPeriodPredecessorStore,
     private val ledger: LedgerReportingQueries,
     private val properties: AccountingProperties,
+    private val fxRevaluation: FxRevaluationCloseCheck,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -88,7 +93,11 @@ class FiscalPeriodCloseReadinessPolicy(
             )
         requireNothingAwaitingApproval(open.pendingApprovalManualJournals)
         requireNoBreakWhereRequired(open.latestBreakRuns)
-        return proofOf(period, businessDate, overridden = !ended)
+        // Decision 7 of ADR 0055, recomputed here under the exclusive lock and against the snapshot
+        // read under it, never before the lock: a check that read first would be the race ADR 0022
+        // exists to prevent.
+        val accountsRevalued = fxRevaluation.requireCurrent(period)
+        return proofOf(period, businessDate, overridden = !ended, accountsRevalued)
     }
 
     private fun periodNotEnded() =
@@ -152,6 +161,7 @@ class FiscalPeriodCloseReadinessPolicy(
         period: FiscalPeriodSnapshot,
         businessDate: LocalDate,
         overridden: Boolean,
+        accountsRevalued: Int,
     ): FiscalPeriodCloseEvidence {
         val movements =
             ledger.movementsByAccount(
@@ -185,6 +195,7 @@ class FiscalPeriodCloseReadinessPolicy(
             creditTotal = credit,
             accountsMoved = movements.size,
             periodEndOverridden = overridden,
+            accountsRevalued = accountsRevalued,
         )
     }
 }

@@ -130,6 +130,12 @@ class PostingPeriodResolver(
      * dates are. Requires an active transaction: the shared lock it takes must outlive this call
      * and be held until the posting commits.
      *
+     * [priorPeriodAuthorisedByCaller] waives the break-glass gate and its audit row for a backdated
+     * posting: only the period-end revaluation (`V54`, ADR 0055 decision 6) passes it, because
+     * `fx_revaluation.run` is what authorises its journals to land in the period being revalued,
+     * as ADR 0049's owner decision 7 does for a year-end close. The period itself is still located,
+     * locked `FOR SHARE` and required `OPEN`.
+     *
      * [source] is required rather than nullable or defaulted, even though only a backdated posting
      * uses it: a caller that could omit it would silently record a break-glass row that no longer
      * names the posting it was exercised for, which is the exact defect
@@ -141,6 +147,7 @@ class PostingPeriodResolver(
         actorId: UUID,
         dates: AccountingDates,
         source: AccountingSourceReference,
+        priorPeriodAuthorisedByCaller: Boolean = false,
     ): ResolvedPostingPeriod {
         requireActiveTransaction()
 
@@ -148,7 +155,10 @@ class PostingPeriodResolver(
         if (classification == PostingDateClassification.CURRENT) {
             requireDayStillOpen(organisationId, dates)
         }
-        if (classification == PostingDateClassification.BACKDATED) {
+        val gated =
+            classification == PostingDateClassification.BACKDATED &&
+                !priorPeriodAuthorisedByCaller
+        if (gated) {
             // A refusal is recorded DENIED by the shared controls, independently of the rollback
             // it causes (#364, #389). The resource is the posting's source, since no period has
             // been located yet.
@@ -176,7 +186,7 @@ class PostingPeriodResolver(
         requireCovers(locked, dates)
         requireOpen(locked)
 
-        if (classification == PostingDateClassification.BACKDATED) {
+        if (gated) {
             recordPriorPeriodAuthority(organisationId, actorId, dates, locked, source)
         }
 

@@ -97,8 +97,11 @@ internal class JournalReversalFixture(
         val checker: UUID,
     )
 
-    fun provisionTenant(label: String): Tenant {
-        val organisationId = tenants.createActiveOrganisation(label, MAKER)
+    fun provisionTenant(
+        label: String,
+        maker: UUID = MAKER,
+    ): Tenant {
+        val organisationId = tenants.createActiveOrganisation(label, maker)
         val checker = newChecker("$label-${UUID.randomUUID()}")
         // A narrow member, not the tenant administrator: the administrator holds every code,
         // break-glass included, and the suite proves the checker is refused a backdated

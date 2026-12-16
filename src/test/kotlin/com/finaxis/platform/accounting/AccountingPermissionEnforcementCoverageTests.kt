@@ -17,8 +17,8 @@ import kotlin.test.assertTrue
  * A permission nothing checks is worse than none: an administrator who grants or withholds it
  * believes they have decided something. `accounting_report.export` was that code until the
  * trial-balance export route (#52, ADR 0051): seeded by `V5`, granted to the administrators and
- * checked by nothing until an export existed. The list held nothing for a while and now holds the
- * two revaluation codes (`V54`, #445) until the run service and its routes arrive. The
+ * checked by nothing until an export existed. The list is empty again: the two revaluation codes
+ * (`V54`, #445) waited here until the run service and its routes (ADR 0055) checked them. The
  * catalogue is held to a rule: each code in [AccountingPermissions] is either
  * **passed to a permission guard** by production accounting code, or listed in
  * [KNOWINGLY_UNENFORCED] with the reason and the issue that will enforce it. The test fails both
@@ -275,13 +275,6 @@ class AccountingPermissionEnforcementCoverageTests {
          * (`docs/security/accounting-authorization.md`).
          */
         val KNOWINGLY_UNENFORCED: Map<String, String> =
-            mapOf(
-                // V54 (#445, ADR 0055): the schema and the permissions land first, the run
-                // service and its routes (the third pull request of the ADR) check them.
-                AccountingPermissions.FX_REVALUATION_VIEW to
-                    "#445: the revaluation preview and run routes (ADR 0055, third pull request)",
-                AccountingPermissions.FX_REVALUATION_RUN to
-                    "#445: the revaluation run service and route (ADR 0055, third pull request)",
-            )
+            emptyMap()
     }
 }

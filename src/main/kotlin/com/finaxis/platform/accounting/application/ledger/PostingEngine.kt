@@ -186,7 +186,7 @@ class PostingEngine(
             snapshots.requireStableSnapshot(RequiredSnapshotIsolation.SERIALIZABLE, "A posting")
             val validated =
                 telemetry.stage(PostingStage.VALIDATE) {
-                    val context = reconcileContext(request.context)
+                    val context = reconcileContext(request)
                     // Before the claim (PST-18): a value its column cannot store is a named 400
                     // here, where it used to fail the claim's insert or the header's as a 500.
                     // Pure, and a request that broke a bound never posted, so no replay can be
@@ -253,13 +253,16 @@ class PostingEngine(
         // [requireFunctionalCurrencyUnchanged] for which half of the race each one closes.
         currency.lockForPosting(context.organisationId)
         requireFunctionalCurrencyUnchanged(context.organisationId, functionalCurrency)
-        requireTenantPostable(context)
+        requireTenantPostable(context, request.entryType)
         val period =
             periods.lockAndValidate(
                 context.organisationId,
                 context.actorId,
                 dates,
                 request.source,
+                // fx_revaluation.run authorises a revaluation journal into the period being
+                // revalued (ADR 0055 decision 6), so it needs no journal.post_prior_period.
+                priorPeriodAuthorisedByCaller = request.entryType == JournalEntryType.REVALUATION,
             )
         val resolved = telemetry.stage(PostingStage.RESOLVE_RULES) { legs.legsFor(period.dates) }
         val lockedAccounts =
@@ -413,10 +416,18 @@ class PostingEngine(
      * The caller's context is not a trust boundary. It must agree with the ambient one on tenant
      * and actor, and may not name a branch the request was not made under. A tenant-level claim -
      * no branch - is always acceptable, whatever branch the session selected.
+     *
+     * A `REVALUATION` journal is the one posting whose branch need not be the session's (ADR 0055
+     * decision 5): a run posts a journal per branch scope on the authority of a tenant-wide
+     * `fx_revaluation.run`, which its service has checked, so only tenant and actor must agree.
      */
-    private fun reconcileContext(claimed: AccountingContext): AccountingContext {
+    private fun reconcileContext(request: LedgerPostingRequest): AccountingContext {
+        val claimed = request.context
         val ambient = contextLookup.require()
-        val branchAgrees = claimed.branchId == null || claimed.branchId == ambient.branchId
+        val branchAgrees =
+            claimed.branchId == null ||
+                claimed.branchId == ambient.branchId ||
+                request.entryType == JournalEntryType.REVALUATION
         if (claimed.organisationId != ambient.organisationId ||
             claimed.actorId != ambient.actorId ||
             !branchAgrees
@@ -429,7 +440,10 @@ class PostingEngine(
         return claimed
     }
 
-    private fun requireTenantPostable(context: AccountingContext) {
+    private fun requireTenantPostable(
+        context: AccountingContext,
+        entryType: JournalEntryType,
+    ) {
         if (!tenants.isOrganisationPostable(context.organisationId)) {
             throw ConflictException(
                 code = PostingErrorCodes.ORGANISATION_NOT_POSTABLE,
@@ -439,9 +453,15 @@ class PostingEngine(
         val branchId = context.branchId
         // The locking read, never `isBranchPostable`: at SERIALIZABLE a plain read cannot see a
         // suspension committed after this posting's snapshot (ADR 0026, the fifth gate, #357).
-        if (branchId != null &&
-            !tenants.isBranchPostableForPosting(context.organisationId, branchId)
-        ) {
+        // A REVALUATION restates a position the branch already holds, so a suspended or closed
+        // branch still takes it (ADR 0055 amendment): the call still takes the branch's shared
+        // lock, so a transition cannot interleave, but its answer does not refuse. Ordinary
+        // postings stay ACTIVE-only.
+        val postable =
+            branchId == null ||
+                tenants.isBranchPostableForPosting(context.organisationId, branchId) ||
+                entryType == JournalEntryType.REVALUATION
+        if (!postable) {
             throw ConflictException(
                 code = PostingErrorCodes.BRANCH_NOT_POSTABLE,
                 safeDetail = "The branch is not in a state that permits financial activity.",

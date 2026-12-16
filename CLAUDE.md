@@ -37,7 +37,9 @@ proves each tenant's recent journals against their lines (#361, the detector for
 can write past `V46`'s commit-time check) on a schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
-wiring), `config`. #53's meters (ADR 0052), their alert documentation and runbooks exist
+wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
+exist; realised gain or loss at settlement (its decision 9) does not. #53's meters (ADR 0052),
+their alert documentation and runbooks exist
 (`docs/operations/accounting-observability.md`; no alert rules file is committed).
 The accounting go/no-go gate (#54) is recorded in `docs/architecture/accounting-readiness-report.md`:
 GO, with two conditions (the bootstrap identities are dealt with before a real environment is
@@ -85,6 +87,24 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
   recorded on the `CLOSE` transition-log row (`closeProof`), not in `audit_event`, whose allow-list
   forbids amounts. `finaxis.accounting.close-requires-no-reconciliation-break` (default `false`)
   adds the optional guard.
+- **Period-end FX revaluation** (#445, ADR 0055; schema `V54`). `FxRevaluationPlanner` is the one
+  computation: per monetary foreign account and branch scope with a position at the period's last day
+  `P` (the head-office series is the tenant total less the branches, read through
+  `LedgerBalanceSnapshot`), `target = round(F x r, functional minor unit, HALF_EVEN)` at the approved
+  `CLOSING` rate dated exactly `P` (`ExchangeRateStore.approvedOn`) and `adjustment = target - Φ`.
+  `FxRevaluationService` (`fx_revaluation.run`, `MEDIUM`, an `@IdempotentMutation(SERIALIZABLE)` route
+  `POST /api/v1/accounting/fx-revaluations`; preview, run list and detail are `@GatedRead` on
+  `fx_revaluation.view`) holds the period `FOR SHARE`, refuses `CLOSED`, `LOCKED`, not-open and a
+  last day after the business date, inserts the `fx_revaluation_run` row, posts **one `REVALUATION`
+  journal per branch scope** with an adjustment dated `P` (the engine waives `journal.post_prior_period`
+  and the session-branch match for that entry type alone, `PostingPeriodResolver.lockAndValidate`'s
+  `priorPeriodAuthorisedByCaller`), then the `fx_revaluation_line` rows and one `fx_revaluation.run`
+  audit row (ids and counts only). A repeat posts only the new difference. The close's guard
+  `fx_revaluation_current` (`FxRevaluationCloseCheck`, in `FiscalPeriodCloseReadinessPolicy` under the
+  period's exclusive lock) recomputes the same plan and refuses with `FX_REVALUATION_NOT_CURRENT` or
+  `FX_REVALUATION_CLOSING_RATE_MISSING`; it passes for a tenant with no monetary foreign position, and
+  the count of accounts it confirmed is `closeProof.accountsRevalued`. A new close condition still
+  belongs in the policy.
 - **A close may be a request and an approval** (#379, ADR 0048). `FiscalPeriodCloseRequestService`
   requests, rejects and withdraws (a request names an `OPEN` period, one `PENDING` per period), and
   `FiscalPeriodLifecycleService.approveCloseRequest` approves, which **is** the close (same
@@ -824,8 +844,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `IF NOT EXISTS`, on purpose (`V43`'s precedent); asserts its pre- and post-conditions in-file.
 
 - `V54__accounting_fx_revaluation_schema.sql` — **one column, three relaxed or widened CHECKs, two
-  evidence tables and two permissions, no trigger** (#445, ADR 0055, Accepted in part;
-  `docs/database/accounting-erd.md` "#445: period-end revaluation"): `gl_account.is_monetary`
+  evidence tables and two permissions, no trigger** (#445, ADR 0055, Accepted in part,
+  decision 9 open; `docs/database/accounting-erd.md` "#445: period-end revaluation"): `gl_account.is_monetary`
   (`BOOLEAN NOT NULL`, no default, backfilled `account_class IN ('ASSET', 'LIABILITY')`, which is a
   guess the operator reviews with `docs/operations/sql/fx-revaluation-monetary-flag-review.sql`;
   `chk_gl_account_monetary_class` holds it `false` for equity, income and expense), shown on the
@@ -850,10 +870,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `NarrowedTablePrivileges`. `fx_revaluation.view` (`LOW`, `…034`) and `fx_revaluation.run`
   (`MUTATION`, **`MEDIUM`**, `…035`, requires `fx_revaluation.view`, `gl_account.view` and
   `journal.view`) go to the administrators (V23's rule) and the seeded `ACCOUNTING_APPROVER`, no
-  other bundle; `MEDIUM` because `HighRiskOperationAuditCoverageTests` fails a `HIGH` code with no
-  audit call site and the run service is the next change. The catalogue is now 95 codes, 94
-  `ACTIVE`; the accounting block `…01`-`…35`. **The run computation, readiness check and routes are
-  not built yet**: the tables and codes gate nothing until they are. A test fixture that inserts a
+  other bundle; `MEDIUM` because `HighRiskOperationAuditCoverageTests` failed a `HIGH` code with no
+  audit call site (the run service has one now; raising it is a forward migration and an owner
+  decision). The catalogue is now 95 codes, 94 `ACTIVE`; the accounting block `…01`-`…35`. **The run,
+  its readiness check and its routes are built** with no further migration (ADR 0055): see "Period-end
+  FX revaluation" under "Fiscal calendar and period close". A test fixture that inserts a
   `gl_account` sets `is_monetary`. One transaction, `lock_timeout` 5 s (its `NOT VALID` steps do not
   shorten the lock inside it); asserts its pre- and post-conditions in-file; not idempotent.
 

@@ -101,6 +101,9 @@ object AccountingAuditCommands {
     /** The last day of a fiscal year or period, or of a report window (an ISO date; #394). */
     const val END_DATE = "endDate"
 
+    /** The id of the fiscal period an act is about (a UUID; #445). */
+    const val FISCAL_PERIOD_ID = "fiscalPeriodId"
+
     /** The id of the fiscal year a period belongs to (a UUID; #394). */
     const val FISCAL_YEAR_ID = "fiscalYearId"
 
@@ -115,6 +118,15 @@ object AccountingAuditCommands {
 
     /** How many lines a draft holds (a count). */
     const val LINE_COUNT = "lineCount"
+
+    /** How many account and branch positions a revaluation run considered (a count; #445). */
+    const val LINES_CONSIDERED = "linesConsidered"
+
+    /** How many of those needed an adjustment (a count; #445). */
+    const val LINES_ADJUSTED = "linesAdjusted"
+
+    /** How many journals a revaluation run posted, one per branch scope adjusted (a count). */
+    const val JOURNALS_POSTED = "journalsPosted"
 
     /**
      * The length, in characters, of an account's name after the event (#368), or of a fiscal year's
@@ -229,12 +241,16 @@ object AccountingAuditCommands {
             END_DATE to FactShape.ISO_DATE,
             ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
             EXTERNAL_REFERENCE_LENGTH to FactShape.LENGTH,
+            FISCAL_PERIOD_ID to FactShape.UUID,
             FISCAL_YEAR_ID to FactShape.UUID,
             FROM to FactShape.ENUMERATION_NAME,
             FROM_DATE to FactShape.ISO_DATE,
             JOURNAL_ENTRY_ID to FactShape.UUID,
+            JOURNALS_POSTED to FactShape.COUNT,
             LAYOUT to FactShape.ENUMERATION_NAME,
             LINE_COUNT to FactShape.COUNT,
+            LINES_ADJUSTED to FactShape.COUNT,
+            LINES_CONSIDERED to FactShape.COUNT,
             NAME_LENGTH to FactShape.LENGTH,
             NARRATIVE_LENGTH to FactShape.LENGTH,
             PARENT_ACCOUNT_ID to FactShape.UUID,

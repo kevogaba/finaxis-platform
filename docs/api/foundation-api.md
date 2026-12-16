@@ -2863,7 +2863,12 @@ characters, and an over-long one is recorded as a `DENIED` audit row (`accountin
 `require_maker_checker_for_period_close` setting is `true`, and with
 `409 accounting.fiscal_period_close_request_pending` while a request is pending.
 `close-evidence` carries `period_start`, `period_end`, `business_date`, `debit_total` and
-`credit_total` (decimal strings, never rescaled; `204` when never closed), `accounts_moved` and `period_end_overridden`.
+`credit_total` (decimal strings, never rescaled; `204` when never closed), `accounts_moved`, `period_end_overridden` and
+`accounts_revalued` (the monetary foreign accounts the close confirmed at the approved closing rate, `0` when the
+tenant has none; ADR 0055). A close is also refused with `409 accounting.fx_revaluation_not_current` while a
+monetary foreign position is not carried at the closing rate of the period's last day, and with
+`409 accounting.fx_revaluation_closing_rate_missing` while that day has no approved `CLOSING` rate for a currency
+holding a position (run the revaluation, see below).
 A close request reads as `id`, `fiscal_period_id`, `status` (`PENDING`, `APPROVED`, `REJECTED`,
 `WITHDRAWN`), `close_before_period_end`, `request_reason`, `requested_by`, `requested_at`,
 `decided_by`, `decided_at`, `decision_reason` and `row_version`.
@@ -3163,6 +3168,41 @@ every series), `from_date`, `reason`, `series_rebuilt`, `built_for_business_date
 from the keyset rule, ADR 0051 section 6). An `account_id` the tenant does not have is a 200 with an
 empty page, unlike the runs listing: it is evidence history over an existing gated service, and
 nothing of another tenant is ever returned. The rebuild itself has no route.
+
+#### Period-end FX revaluation
+
+Routes `/api/v1/accounting/fx-revaluations` (ADR 0055, #445). A run rolls every monetary foreign
+account's functional balance, per branch scope, to the approved `CLOSING` rate dated the period's last
+day (`target = round(F x rate, functional minor unit, HALF_EVEN)`, `adjustment = target - functional
+balance`) and posts one `REVALUATION` journal per branch scope with an adjustment, dated that day. It needs
+no `journal.post_prior_period`. A repeat posts only the difference a later posting made. The run's
+evidence (balances, rate, target, adjustment, journal) lives in `fx_revaluation_run` and
+`fx_revaluation_line`; the audit row holds identifiers and counts only. Every amount is a plain decimal
+string. The run is idempotent and `SERIALIZABLE`; the caller is the request context.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/fx-revaluations/preview?fiscal_period_id=` | What a run would do; writes nothing | `fx_revaluation.view` |
+| POST | `/fx-revaluations` | Run the revaluation of a period, 201 | `fx_revaluation.run` |
+| GET | `/fx-revaluations` | Offset page of runs, filter `fiscal_period_id` | `fx_revaluation.view` |
+| GET | `/fx-revaluations/{id}` | One run with a page of its lines (`page`, `size`) | `fx_revaluation.view` |
+
+`POST` takes `{"fiscal_period_id": "..."}` and answers `{run, lines, page, page_size, total_lines}`; a
+run reads `id`, `fiscal_period_id`, `run_number`, `revaluation_date`, `functional_currency_code`,
+`lines_considered`, `lines_adjusted`, `journals_posted`, `created_at`, `created_by`, and a line
+`account_id`, `branch_id`, `currency_code`, `foreign_balance`, `functional_balance`, `closing_rate`,
+`target_functional`, `adjustment_functional`, `journal_entry_id` (null when nothing was adjusted). The
+preview answers `revaluation_date`, `applicable`, `missing_rate_currencies`, `lines_considered`,
+`lines_adjusted` and the lines (with `account_code`). A period that does not exist (or is another
+tenant's) is 404 `accounting.fiscal_period_not_found`; one that is `CLOSED`, `LOCKED`, not yet open or
+whose last day is after the business date is 409 (`accounting.fiscal_period_closed`,
+`accounting.fiscal_period_locked`, `accounting.fiscal_period_not_yet_open`,
+`accounting.fx_revaluation_period_not_ended`); a currency with a position and no approved `CLOSING` rate
+for the day is 409 `accounting.fx_revaluation_closing_rate_missing`; an adjustment with no `FX_REVALUATION`
+account is 422 `accounting.fx_revaluation_account_missing`; an unknown run is 404
+`accounting.fx_revaluation_run_not_found`. A position in a suspended or closed branch, or on an account deactivated after the
+period ended, is revalued like any other: a `REVALUATION` journal alone is admitted there, and every
+ordinary posting still refuses (409 `accounting.branch_not_postable`, 422 `accounting.account_not_postable`).
 
 #### Reference exchange rates and tolerance
 

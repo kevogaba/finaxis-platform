@@ -204,6 +204,16 @@ class AccountingTelemetry(
     }
 
     /**
+     * Counts one period-end revaluation run by its [outcome] (ADR 0055), as the run's last act. The
+     * only tag is the outcome: never a currency, an account, a rate or an amount. A refused run is
+     * not counted; a retry after a serialization failure, or a commit that then fails, counts
+     * again, as the other posting counters do.
+     */
+    fun fxRevaluationRun(outcome: FxRevaluationOutcome) {
+        counter(FX_REVALUATION_RUNS, UNIT_RUN, "outcome", outcome.tag()).increment()
+    }
+
+    /**
      * Publishes one proof sweep's counts as the findings gauges, each holding this run's value,
      * and stamps the time of this sweep (ADR 0052, decisions 5 and 14). A gauge is not a counter,
      * so it carries no exemplar and no finding is counted.
@@ -418,6 +428,7 @@ class AccountingTelemetry(
         private const val FINDINGS = "finaxis.accounting.proof_sweep.findings"
         private const val LAST_SWEEP = "finaxis.accounting.proof_sweep.last_run_epoch_seconds"
         private const val RATE_CHECKS = "finaxis.accounting.exchange_rate.checks"
+        private const val FX_REVALUATION_RUNS = "finaxis.accounting.fx_revaluation.runs"
         private const val UNIT_CHECK = "{check}"
         private const val UNIT_RUN = "{run}"
         private const val UNIT_FINDING = "{finding}"
