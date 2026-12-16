@@ -238,6 +238,23 @@ tags. Exemplar: no.
 - Tags: `kind`, `outcome`. Meaning: the time of the build.
 - Prometheus: `finaxis_accounting_projection_build_duration_seconds_*`.
 
+### Exchange-rate checks
+
+**`finaxis.accounting.exchange_rate.checks`** (counter, unit `{check}`). Exemplar: yes.
+- Tags: `outcome` = `within`, `outside`, `missing`, `not_enforced`. No tag for a currency, a rate or
+  an account (ADR 0054, decision 7).
+- Meaning: one increment per foreign-currency leg whose declared rate was checked against the
+  approved reference (#444). `outside` and `missing` are the two refusals
+  (`accounting.exchange_rate_outside_tolerance`, `accounting.exchange_rate_reference_missing`, both
+  422); `not_enforced` is a leg of a tenant with no approved default tolerance, so a rise in it
+  shows tenants that post foreign currency without the control. A leg is counted by every path that
+  reads the same snapshot through the same function: a posting, a dry run, a rule's submission
+  preview and a manual journal's submission, so a dry run counts too. A journal with no foreign leg
+  and a `REVERSAL` count nothing. A retry after a serialization failure counts again (R6), and a
+  posting refused on a leg is rolled back after the count. Read `outside` and `missing` as a rate
+  of refusals, never as an error rate.
+- Prometheus: `finaxis_accounting_exchange_rate_checks_total`.
+
 ### Business date (lifecycle)
 
 **`finaxis.lifecycle.business_date.blocked_organisations`** (gauge, unit `{organisation}`).

@@ -158,6 +158,19 @@ object PostingErrorCodes {
     const val EXCHANGE_RATE_INVALID = "accounting.exchange_rate_invalid"
 
     /**
+     * A foreign leg of a tenant that enforces rates declares one outside the band around the
+     * approved reference (ADR 0054 decisions 3 and 4). The detail names the currency and the
+     * posting date, never a rate or an amount. A 422.
+     */
+    const val EXCHANGE_RATE_OUTSIDE_TOLERANCE = "accounting.exchange_rate_outside_tolerance"
+
+    /**
+     * A tenant that enforces rates has no approved `DAILY` reference for a foreign leg's currency
+     * dated within its maximum age of the posting date (ADR 0054 decision 4). A 422.
+     */
+    const val EXCHANGE_RATE_REFERENCE_MISSING = "accounting.exchange_rate_reference_missing"
+
+    /**
      * A declared functional amount is not `amount × rate` rounded `HALF_EVEN` at the functional
      * currency's minor unit, or a functional-currency leg's is not its amount (ADR 0050 decision
      * 4). An inverted rate is refused here.

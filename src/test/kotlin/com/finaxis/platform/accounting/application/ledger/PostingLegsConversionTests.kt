@@ -473,7 +473,7 @@ class PostingLegsConversionTests {
                 FUNCTIONAL,
                 LegConversion.DECLARED,
                 ::accountOf,
-                boundFxRounding = false,
+                SettleOptions(boundFxRounding = false),
             )
         assertEquals(3, exempt.legs.size)
     }

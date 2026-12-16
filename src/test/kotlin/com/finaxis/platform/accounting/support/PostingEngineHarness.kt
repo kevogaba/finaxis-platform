@@ -37,6 +37,7 @@ import com.finaxis.platform.accounting.application.ledger.NewJournalLine
 import com.finaxis.platform.accounting.application.ledger.NewPostingRequest
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingRequestClaim
+import com.finaxis.platform.accounting.application.ledger.notEnforcingRateChecks
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
 import com.finaxis.platform.accounting.domain.AccountClass
@@ -114,6 +115,9 @@ internal class PostingEngineHarness(
     /** The tenant-currency lock, recording what the engine took and in which mode. */
     val currencyLock = RecordingFunctionalCurrencyLock(lockJournal)
 
+    /** The rate check of a tenant that enforces nothing, shared with the services built over it. */
+    val rateChecks = notEnforcingRateChecks(FixedBusinessDates(businessDate))
+
     /** The engine under the ports above, ready to post inside an active transaction. */
     val engine =
         PostingEngine(
@@ -138,6 +142,7 @@ internal class PostingEngineHarness(
             numbers,
             clock,
             PermissiveSnapshots(),
+            rateChecks,
         )
 }
 

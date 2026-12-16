@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.FunctionalCurrencyLock
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.PostingPeriodResolver
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
+import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
 import com.finaxis.platform.accounting.application.ledger.DefaultPostingService
 import com.finaxis.platform.accounting.application.ledger.JournalNumberAllocator
 import com.finaxis.platform.accounting.application.ledger.JournalReadStore
@@ -122,6 +123,7 @@ class AccountingModuleConfiguration {
         numbers: JournalNumberAllocator,
         clock: Clock,
         snapshots: SnapshotIsolationGuard,
+        rateChecks: DeclaredRateChecks,
         telemetry: AccountingTelemetry,
     ) = PostingEngine(
         contextLookup,
@@ -135,6 +137,7 @@ class AccountingModuleConfiguration {
         numbers,
         clock,
         snapshots,
+        rateChecks,
         telemetry,
     )
 

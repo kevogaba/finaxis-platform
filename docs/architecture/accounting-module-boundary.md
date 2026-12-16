@@ -42,9 +42,11 @@ types the posting API happens to speak in.
 | `accounting::domain` | `accounting.domain` | a module that lists it |
 | `accounting` | `accounting` (the root) | `iam` and `lifecycle`, which list it |
 
-- **posting** (9 types): `PostingService`, the `PostingTransactions` bean a product module runs its
+- **posting** (11 types): `PostingService`, the `PostingTransactions` bean a product module runs its
   own unit of work through, `PostingUnitOfWork`, the two commands, `FinancialFact`,
-  `PostingIntent`, `PostingReceipt` and `PostingErrorCodes`.
+  `PostingIntent`, `PostingReceipt` and `PostingErrorCodes`, and `ExchangeRateReference` with its
+  `ReferenceExchangeRate` (#444, ADR 0054 decision 5): the read port a product declares a
+  foreign-currency leg's rate from, answering the engine's own lookup of the approved reference.
 - **domain** (63 top-level types): the value objects the posting API speaks in (`MonetaryAmount`,
   `PostingSide`, `AccountingContext`, `AccountingSourceReference`, `AccountingDates`), and also the
   permission catalogue and audit vocabulary (`AccountingPermissions`, `AccountingAuditActions`),

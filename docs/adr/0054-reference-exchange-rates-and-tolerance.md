@@ -3,10 +3,40 @@
 ## Status
 
 **Accepted** (2026-12-15, #444, step 2 of 5 of #122's follow-ups, under epic #55), with the
-migration that transcribes it (`V53`) and the stores and lifecycle services (`ExchangeRateService`,
-`ExchangeRateToleranceService`). No route, no engine check and no read port yet: decisions 4-7 and
-the REST adapter are the next pull requests. "Owner questions" lists what the code cannot settle,
-each with a recommendation.
+migration that transcribes it (`V53`), the stores and lifecycle services (`ExchangeRateService`,
+`ExchangeRateToleranceService`) and the engine check of decisions 4 to 7 (below). No route yet: the
+REST adapter is the next pull request. "Owner questions" lists what the code cannot settle, each
+with a recommendation.
+
+**What the engine pull request delivers** (decisions 4 to 7; no migration):
+
+- `DeclaredRatePolicy.checkDeclaredRate` is the pure function (`WITHIN`, `OUTSIDE`, `MISSING`,
+  `NOT_ENFORCED`), `referenceFor` the one lookup the check and the product read port share, and
+  `checksDeclaredRates` the exhaustive `when` over `JournalEntryType` that exempts a `REVERSAL`. The
+  snapshot is `ExchangeRateCheckSnapshot`; `DeclaredRateChecks.forLegs` reads it once per journal
+  (port `ExchangeRateCheckReader`, adapter `JooqExchangeRateCheckReader`: one statement for the
+  approved tolerances, a second for the references only when a default tolerance exists) and the
+  engine, the dry run, a rule's submission preview, a version preview and a manual journal's
+  submission all obtain their check from it. The refusals are
+  `accounting.exchange_rate_outside_tolerance` and `accounting.exchange_rate_reference_missing`,
+  each a 422 whose detail names the currency and the posting date only.
+- A manual journal is checked at submission (so the maker meets the refusal) and again by the
+  engine at approval, inside the `SERIALIZABLE` transaction and against the references then in
+  force; approval does not run a second, separate check, which would count the legs twice. A
+  refused approval rolls back the claim, the status, the log and the audit row together
+  (`ExchangeRateCheckIntegrationTests`).
+- **Dates.** A posting is dated by its resolved posting date. A manual journal's submission, a
+  rule's submission preview and a version preview have no resolved date when none was given, and
+  use the tenant's current business date (the date the engine would derive for a current-dated
+  posting); with no business date there is nothing to date the check by and it is skipped.
+- **The snapshot's isolation.** The engine reads the references inside its `SERIALIZABLE`
+  transaction, from its snapshot. A reference superseded after the posting's snapshot is not seen
+  by it; the posting is judged by the reference in force when it began, and a serialization failure
+  retries it against the newer one if the two conflict. References and tolerances take no lock.
+- **The read port** is `ExchangeRateReference.rateFor` in the `accounting::posting` named interface
+  (`ExchangeRateReferenceService`). For a tenant with no tolerance it applies the widest age bound,
+  31 days, since there is no per-tenant bound to read.
+- **Telemetry** is `finaxis.accounting.exchange_rate.checks{outcome}` (ADR 0052 decision 15).
 
 Implementation notes that refine the text below:
 
@@ -266,10 +296,10 @@ Each has a recommendation, marked first.
 1. **This record and the ERD.** No code.
 2. **The migration (`V53`).** Decisions 1-3, 8's seed and 9, with the store and the lifecycle
    services, so the tables are live.
-3. **The engine.** Decisions 4-7: the snapshot read, the shared check in `LegConversionPolicy`, the
-   dry-run and submission previews, the read port, telemetry, and tests in both rate directions, at
-   both band edges and with a missing reference. The REST adapter follows as its own small change if
-   the engine change is large.
+3. **The engine (delivered).** Decisions 4-7: the snapshot read, the shared check in
+   `LegConversionPolicy`, the dry-run and submission previews, the read port, telemetry, and tests
+   in both rate directions, at both band edges and with a missing reference. The REST adapter
+   follows as its own small change.
 
 ## Consequences
 

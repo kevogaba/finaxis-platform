@@ -52,6 +52,17 @@ enum class LegConversion {
 }
 
 /**
+ * What a caller of [PostingLegsPolicy.settle] may vary beyond the legs themselves: whether the
+ * `FX_ROUNDING` bound applies ([boundFxRounding], true for every journal but a reversal or a
+ * year-end `CLOSING` one) and the declared-rate check to run, if any ([rateCheck], null for a
+ * tenant or entry type that is not checked).
+ */
+data class SettleOptions(
+    val boundFxRounding: Boolean = true,
+    val rateCheck: DeclaredRateCheck? = null,
+)
+
+/**
  * Whether a set of legs is fit to become a journal: the eligibility pass, with no side effects.
  *
  * A **pure object** on purpose - no store, no lock, no Spring bean - so side-effect freedom is
@@ -98,10 +109,16 @@ object PostingLegsPolicy {
      * [conversion] says where the functional amounts came from: a caller's declaration, which is
      * recomputed, or a posting rule's allocation, which is not (see [LegConversion]).
      *
-     * [boundFxRounding] is [LegConversionPolicy.boundsFxRoundingLine] for the journal's entry
-     * type: true for every journal this function settles today, and the hook through which a
-     * year-end `CLOSING` journal (#370) is exempted from the FX-rounding rules. The dry run, which
-     * asks about a rule's legs, always applies them.
+     * [SettleOptions.boundFxRounding] is [LegConversionPolicy.boundsFxRoundingLine] for the
+     * journal's entry type: true for every journal this function settles today, and the hook
+     * through which a year-end `CLOSING` journal (#370) is exempted from the FX-rounding rules. The
+     * dry run, which asks about a rule's legs, always applies them.
+     *
+     * [SettleOptions.rateCheck] is the snapshot-bound check of each foreign leg's declared rate
+     * against the approved reference (ADR 0054), built by [DeclaredRateChecks.forLegs] for a
+     * journal of an entry type that is not exempt ([DeclaredRatePolicy.checksDeclaredRates]); null
+     * checks nothing. It runs for a leg right after its conversion, before the leg's
+     * control-account reference, so the order stays contract.
      *
      * [accountOf] returning null is an account the caller could not read at all, refused as
      * `ACCOUNT_NOT_POSTABLE` - the same code and the same message the engine has always raised for
@@ -112,7 +129,7 @@ object PostingLegsPolicy {
         functionalCurrency: String,
         conversion: LegConversion,
         accountOf: (UUID) -> GlAccount?,
-        boundFxRounding: Boolean = true,
+        options: SettleOptions = SettleOptions(),
     ): SettledLegs =
         settleWith(
             legs,
@@ -122,7 +139,8 @@ object PostingLegsPolicy {
                 eligibility = GlAccountPostingPolicy::requirePostable,
                 requireControlReference = true,
                 recomputeConversion = conversion == LegConversion.DECLARED,
-                boundFxRounding = boundFxRounding,
+                boundFxRounding = options.boundFxRounding,
+                rateCheck = options.rateCheck,
             ),
         )
 
@@ -151,6 +169,7 @@ object PostingLegsPolicy {
                 recomputeConversion = false,
                 boundFxRounding =
                     LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.REVERSAL),
+                rateCheck = null,
             ),
         )
 
@@ -224,6 +243,13 @@ object PostingLegsPolicy {
                 functionalCurrency,
                 rules.recomputeConversion,
             )
+        if (rules.rateCheck != null && converted.amount.currency != functionalCurrency) {
+            DeclaredRatePolicy.requireWithinReference(
+                rules.rateCheck,
+                converted.amount.currency,
+                requireNotNull(converted.functionalPerUnitRate) { "a converted leg has a rate" },
+            )
+        }
         if (rules.requireControlReference) {
             requireSubledgerPosition(account, leg)
         }
@@ -291,5 +317,6 @@ object PostingLegsPolicy {
         val requireControlReference: Boolean,
         val recomputeConversion: Boolean,
         val boundFxRounding: Boolean,
+        val rateCheck: DeclaredRateCheck?,
     )
 }

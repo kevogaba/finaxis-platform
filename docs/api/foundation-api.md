@@ -2962,6 +2962,11 @@ currency declares no rate), `exchange_rate_invalid` (a rate that is not exactly 
 functional-currency fact; a malformed rate is a 400 before it), `functional_amount_rounds_to_zero`
 (a leg whose converted amount rounds to nothing at the functional minor unit) and
 `fx_rounding_line_invalid` (a line on the `FX_ROUNDING` account that is not a rounding residue).
+For a tenant with an approved default tolerance they also answer, for a foreign-currency fact, the
+two reference-rate codes of #444 (422): `exchange_rate_outside_tolerance` (the fact's declared rate
+is outside the band around the approved `DAILY` reference) and `exchange_rate_reference_missing`
+(no approved reference within the maximum age before the date; the dry run dates it by `posting_date`,
+a version preview and a submission by the current business date).
 
 #### Manual journals
 
@@ -3041,8 +3046,9 @@ context. Main problem codes (all `accounting.`):
 `manual_journal_lines_invalid`, `manual_journal_external_reference_invalid`,
 `manual_journal_reason_required`, `draft_cancel_reason_required`,
 `branch_not_in_organisation`, `leg_currency_not_account_currency`, `exchange_rate_required`,
-`exchange_rate_invalid`, `functional_amount_mismatch`, `functional_amount_rounds_to_zero` and
-`fx_rounding_line_invalid` (422).
+`exchange_rate_invalid`, `functional_amount_mismatch`, `functional_amount_rounds_to_zero`,
+`fx_rounding_line_invalid`, `exchange_rate_outside_tolerance` and `exchange_rate_reference_missing`
+(422; the last two when the tenant enforces rates, at submission and again at approval).
 
 #### Journals
 
