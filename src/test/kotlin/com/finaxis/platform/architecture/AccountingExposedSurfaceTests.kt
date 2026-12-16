@@ -116,6 +116,7 @@ class AccountingExposedSurfaceTests {
                 "ExchangeRateStatus",
                 "ExchangeRateToleranceStatus",
                 "ExchangeRateType",
+                "ExchangeRulePolicy",
                 "ExplicitPeriod",
                 "FactAmount",
                 "FiscalCalendarPlanner",

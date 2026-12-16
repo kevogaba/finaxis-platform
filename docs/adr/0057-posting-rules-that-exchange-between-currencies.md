@@ -2,9 +2,16 @@
 
 ## Status
 
-**Proposed** (2026-12-15, #447, step 5 of 5 of #122's follow-ups, under epic #55). Design only: no
-migration and no code. Moves to Accepted with the migration that transcribes it. "Owner questions"
-lists what the code cannot settle, each with a recommendation.
+**Accepted in part** (2026-12-16, #447, step 5 of 5 of #122's follow-ups, under epic #55). The
+owner questions are settled as recommended (1A, 2A, 3A, 4A). The second pull request has landed
+`V55` and the rule model: decisions 2, 3, 8 and 10, with the persistence mapping and the leg
+response's `is_rounding`. **Still open** (the third pull request): decisions 1, 5, 6, 7 and 9 as
+delivered work, namely the request DTO's `rounding` leg and its 422s, the exchange-rule example in
+`docs/architecture/accounting-foundation.md`, and the fingerprint and replay tests. The sample
+fact's `functional_per_unit_rate` and the rate check on a rule's legs already exist (ADR 0050 and
+ADR 0054), so a preview of an exchange already converts, applies the rounding leg and checks the
+rates through the shared settle pass; until the request DTO carries `rounding`, a rounding leg
+can be stored only by a caller of the service.
 
 Date: 2026-12-15
 

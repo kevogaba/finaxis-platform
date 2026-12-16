@@ -20,6 +20,7 @@ import com.finaxis.platform.accounting.application.posting.PostingIntent
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingLeg
@@ -33,6 +34,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionLifecycle
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
 import com.finaxis.platform.accounting.domain.hasDuplicateResidual
+import com.finaxis.platform.accounting.domain.hasDuplicateRounding
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
@@ -245,6 +247,7 @@ class PostingRuleService(
             governance.requireMaker(version, command.actorId)
             val legs = rules.findLegs(command.organisationId, version.id)
             PostingRulePolicy.requireWellFormed(legs)
+            requireExchangeShape(command.organisationId, legs)
             requirePreviewPasses(command, legs)
         }
     }
@@ -323,6 +326,7 @@ class PostingRuleService(
             val legs = rules.findLegs(command.organisationId, version.id)
             PostingRulePolicy.requireWellFormed(legs)
             requirePostableAccounts(command.organisationId, legs, lockAccounts = true)
+            requireExchangeShape(command.organisationId, legs)
             governance.requireNoSelectorOverlap(command.organisationId, version, rulesOfTheEvent)
             makeRoomFor(command, version, rulesOfTheEvent)
         }
@@ -828,12 +832,13 @@ class PostingRuleService(
         legs: List<PostingRuleLeg>,
     ) {
         val misnumbered = legs.map { it.legNumber }.toSet() != (1..legs.size).toSet()
-        if (legs.isEmpty() || misnumbered || legs.hasDuplicateResidual()) {
+        val duplicated = legs.hasDuplicateResidual() || legs.hasDuplicateRounding()
+        if (legs.isEmpty() || misnumbered || duplicated) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.POSTING_RULE_LEGS_INVALID,
                 safeDetail =
                     "Legs must be numbered 1..n with no gaps, with at most one residual leg " +
-                        "per fact and side.",
+                        "per fact and side and at most one rounding leg.",
             )
         }
         legs.forEach(::requireLegFieldsStorable)
@@ -847,7 +852,7 @@ class PostingRuleService(
      */
     private fun requireLegFieldsStorable(leg: PostingRuleLeg) {
         val invalid =
-            !FACT_CODE.matches(leg.amountSource) ||
+            leg.amountSource?.let { !FACT_CODE.matches(it) } == true ||
                 leg.amountPercentage <= BigDecimal.ZERO ||
                 leg.amountPercentage > ONE_HUNDRED ||
                 (leg.narrative?.length ?: 0) > MAX_LEG_NARRATIVE
@@ -859,6 +864,20 @@ class PostingRuleService(
                         "of at most $MAX_LEG_NARRATIVE characters.",
             )
         }
+    }
+
+    /** [ExchangeRulePolicy]'s two rules, read against the chart at submission and approval. */
+    private fun requireExchangeShape(
+        organisationId: UUID,
+        legs: List<PostingRuleLeg>,
+    ) {
+        val byId =
+            legs
+                .map {
+                    it.accountId
+                }.distinct()
+                .associateWith { accounts.findById(organisationId, it) }
+        ExchangeRulePolicy.requireExchangeShape(legs, byId::get)
     }
 
     /**

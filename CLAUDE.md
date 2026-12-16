@@ -878,6 +878,30 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `gl_account` sets `is_monetary`. One transaction, `lock_timeout` 5 s (its `NOT VALID` steps do not
   shorten the lock inside it); asserts its pre- and post-conditions in-file; not idempotent.
 
+- `V55__accounting_posting_rule_rounding_leg.sql` — **one column, one CHECK, one partial unique
+  index and two nullable columns, no table, no grant, no permission, no trigger** (#447, ADR 0057,
+  Accepted in part): `posting_rule_leg.is_rounding` (`BOOLEAN NOT NULL`, backfilled `FALSE`),
+  `amount_source` and `direction` now nullable, `chk_posting_rule_leg_rounding_shape` (a rounding
+  leg has no fact, no side, no residual flag and the whole share; an ordinary leg is what it was)
+  and `uq_posting_rule_leg_rounding` (at most one per version). A rounding leg
+  (`PostingRuleLeg.isRounding`; **every reader of a leg treats a null fact and a null side as one**)
+  is the one line `PostingRulePolicy.allocate` derives: after every other leg converts, the
+  functional difference between the sides, on the side that restores balance, **no line at all when
+  it is zero** (and none while a foreign leg declares no rate: that is refused where the legs
+  settle), in the functional currency, on the tenant's `FX_ROUNDING` account, which the rule service
+  requires at submission and approval (`accounting.posting_rule_legs_invalid` otherwise). It is
+  **not** a plug: the engine's existing FX-rounding bound (`LegConversionPolicy.requireFxRoundingLine`,
+  `accounting.fx_rounding_line_invalid`) judges every posting and dry run, so a gap of half a minor
+  unit or more, which is a real difference, is refused. A margin is a fact the product supplies, never
+  a derived leg (ADR 0057 decision 4). The same change adds the submission and approval check
+  `accounting.posting_rule_fact_currency_conflict` (422,
+  `ExchangeRulePolicy.requireExchangeShape`): the legs of one fact must sit on accounts of
+  one currency, though a version may span several (an exchange). The leg response carries
+  `is_rounding` and a null `side`/`amount_source`; **the request DTO cannot yet declare a rounding
+  leg and the exchange-rule example is not written: the ADR's third pull request**. `JournalEntryType`
+  is unchanged. One transaction, `lock_timeout` 5 s, asserts its pre- and post-conditions in-file, not
+  idempotent. No new table, so `ApplicationRolePrivilegesTests` is unaffected.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -940,6 +964,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V53` is the reference exchange rates and the tolerance (two tables, five permissions).
 `V54` is the revaluation schema (the monetary flag, the `FX_REVALUATION` designation, a zero
 foreign line, two evidence tables, two permissions).
+`V55` is the exchange rule's rounding leg (a column, a shape CHECK, a unique index).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

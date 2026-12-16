@@ -61,7 +61,10 @@ object PostingRulePolicy {
      * version that debits and credits the same fact unevenly would be approvable and then fail
      * every posting it was ever applied to.
      */
-    fun requireWellFormed(legs: List<PostingRuleLeg>) {
+    fun requireWellFormed(allLegs: List<PostingRuleLeg>) {
+        // A rounding leg has no fact and no side (ADR 0057): it is derived after the others, so
+        // the shape rules below count only the legs that draw on a fact.
+        val legs = allLegs.factLegs()
         val oneSided =
             legs.none { it.side == PostingSide.DEBIT } ||
                 legs.none { it.side == PostingSide.CREDIT }
@@ -71,7 +74,7 @@ object PostingRulePolicy {
                 safeDetail = "A posting rule needs at least one debit leg and one credit leg.",
             )
         }
-        legs.groupBy { it.amountSource }.forEach { (fact, factLegs) ->
+        legs.groupBy { checkNotNull(it.amountSource) }.forEach { (fact, factLegs) ->
             val bySide = factLegs.groupBy { it.side }
             bySide.values.forEach { sideLegs ->
                 val shares = sideLegs.filter { !it.isResidual }.sumOf { it.amountPercentage }
@@ -111,7 +114,7 @@ object PostingRulePolicy {
      */
     private fun requireCanBalance(legs: List<PostingRuleLeg>) {
         val nets =
-            legs.groupBy { it.amountSource }.values.map { factLegs ->
+            legs.groupBy { checkNotNull(it.amountSource) }.values.map { factLegs ->
                 sideShare(factLegs, PostingSide.DEBIT) - sideShare(factLegs, PostingSide.CREDIT)
             }
         val leansDebit = nets.any { it.signum() > 0 } && nets.none { it.signum() < 0 }
@@ -167,7 +170,8 @@ object PostingRulePolicy {
         facts: Map<String, FactAmount>,
         functionalCurrency: String,
     ): List<PostingLeg> {
-        val consumed = legs.map { it.amountSource }.toSet()
+        val rounding = legs.firstOrNull { it.isRounding }
+        val consumed = legs.factLegs().map { checkNotNull(it.amountSource) }.toSet()
         val unused = facts.keys - consumed
         if (unused.isNotEmpty()) {
             throw InvalidOperationException(
@@ -177,7 +181,7 @@ object PostingRulePolicy {
         }
         facts.values.forEach { requireStorablePositionReference(it.positionReference) }
         val allocations = mutableMapOf<Int, Allocation>()
-        legs.groupBy { it.amountSource to it.side }.forEach { (key, sideLegs) ->
+        legs.factLegs().groupBy { it.amountSource to it.side }.forEach { (key, sideLegs) ->
             val fact =
                 facts[key.first]
                     ?: throw InvalidOperationException(
@@ -186,20 +190,31 @@ object PostingRulePolicy {
                     )
             allocations.putAll(allocateSide(sideLegs, fact, functionalCurrency))
         }
-        return legs
-            .sortedBy { it.legNumber }
-            .map { leg ->
+        val derived =
+            legs.factLegs().associate { leg ->
                 val allocation = allocations.getValue(leg.legNumber)
-                PostingLeg(
-                    accountId = leg.accountId,
-                    side = leg.side,
-                    amount = allocation.amount,
-                    narrative = leg.narrative,
-                    subledgerReference = allocation.positionReference,
-                    functionalPerUnitRate = allocation.rate,
-                    functionalAmount = allocation.functionalAmount,
+                leg.legNumber to
+                    PostingLeg(
+                        accountId = leg.accountId,
+                        side = checkNotNull(leg.side),
+                        amount = allocation.amount,
+                        narrative = leg.narrative,
+                        subledgerReference = allocation.positionReference,
+                        functionalPerUnitRate = allocation.rate,
+                        functionalAmount = allocation.functionalAmount,
+                    )
+            }
+        val roundingLeg =
+            rounding?.let {
+                ExchangeRulePolicy.deriveRoundingLeg(
+                    it,
+                    derived.values.toList(),
+                    functionalCurrency,
                 )
             }
+        return legs.sortedBy { it.legNumber }.mapNotNull { leg ->
+            if (leg.isRounding) roundingLeg else derived.getValue(leg.legNumber)
+        }
     }
 
     /** One side of one fact, keyed by leg number: shares first, then the residual. */

@@ -407,7 +407,7 @@ The owner answered on 2026-12-12, choosing the recommended option each time.
 - Rule-driven exchange between currencies: a rule whose sides are funded by facts in two
   currencies. `PostingRulePolicy` balances each fact on its own today. A product that needs this
   posts the exchange as a manual journal until then: #447, designed in
-  [ADR 0057](0057-posting-rules-that-exchange-between-currencies.md) (Proposed).
+  [ADR 0057](0057-posting-rules-that-exchange-between-currencies.md) (Accepted in part; `V55`).
 
 ## Consequences
 

@@ -2071,12 +2071,13 @@ version still runs.
 | --- | --- | --- | --- |
 | `posting_rule_version_id` | `UUID` | no | Owning version |
 | `leg_number` | `INTEGER` | no | Stable ordinal within the version, `1`-based; becomes the journal line order |
-| `direction` | `TEXT` | no | `DEBIT` or `CREDIT` |
+| `direction` | `TEXT` | yes | `DEBIT` or `CREDIT`; null exactly on a rounding leg (`V55`) |
 | `account_resolution` | `TEXT` | no | `FIXED_ACCOUNT`, the only admitted strategy |
 | `gl_account_id` | `UUID` | no | The account the leg lands in; `ACTIVE` and `POSTABLE` at activation and at posting, enforced by the application |
-| `amount_source` | `TEXT` | no | The `FinancialFact` code the leg takes its amount from |
+| `amount_source` | `TEXT` | yes | The `FinancialFact` code the leg takes its amount from; null exactly on a rounding leg (`V55`) |
 | `amount_percentage` | `NUMERIC(9, 6)` | no | Share of the fact, `(0, 100]`; defaults to `100` |
 | `is_residual` | `BOOLEAN` | no | Receives the fact total minus the other legs of the fact (`INV-2`) |
+| `is_rounding` | `BOOLEAN` | no | `V55`, ADR 0057: the one leg the engine derives, the functional difference between the two sides after every other leg converted, on the side that restores balance and omitted when zero; names the tenant's `FX_ROUNDING` account (checked at submission and approval) and is held to ADR 0050's FX-rounding bound at every posting |
 | `narrative` | `TEXT` | yes | Line description, at most 200 characters |
 
 | Constraint | Kind | Purpose |
@@ -2092,10 +2093,12 @@ version still runs.
 | `chk_posting_rule_leg_percentage` | `CHECK (amount_percentage > 0 AND amount_percentage <= 100)` | A share, never zero, never more than the whole |
 | `chk_posting_rule_leg_narrative` | `CHECK (narrative IS NULL OR char_length(narrative) <= 200)` | Bounded free text |
 | `chk_posting_rule_leg_version` | `CHECK (row_version >= 0)` | Convention |
+| `chk_posting_rule_leg_rounding_shape` | `CHECK ((NOT is_rounding AND amount_source IS NOT NULL AND direction IS NOT NULL) OR (is_rounding AND amount_source IS NULL AND direction IS NULL AND NOT is_residual AND amount_percentage = 100))` | A rounding leg has no fact and no side; every other leg is what it always was (`V55`) |
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
 | `uq_posting_rule_leg_residual` | `UNIQUE (organisation_id, posting_rule_version_id, amount_source, direction) WHERE is_residual` | At most one residual leg per fact **per side**: each side of a split absorbs its own rounding remainder |
+| `uq_posting_rule_leg_rounding` | `UNIQUE (organisation_id, posting_rule_version_id) WHERE is_rounding` | At most one rounding leg per version (`V55`) |
 | `idx_posting_rule_leg_account` | `(organisation_id, gl_account_id)` | The account foreign key, and *"which rules target this account"* — the question deactivation asks |
 
 Nothing at the database level requires the legs of a version to balance, because a rule's balance
@@ -2118,6 +2121,14 @@ below.
   evenly on both sides plus a credit of `FEE`. Facts that net in both directions balance for some
   inputs and are admitted, because those inputs are the product module's to supply. The residual
   rule of the previous paragraph is unchanged.
+- **The legs of one fact share an account currency** (`accounting.posting_rule_fact_currency_conflict`,
+  422, ADR 0057 decision 2), checked at submission and again at approval against the accounts' own
+  currencies (`ExchangeRulePolicy.requireExchangeShape`): a leg is in its account's
+  currency, so a fact feeding a USD account and a KES account could never post. Facts in different
+  currencies, each on accounts of its own, are an exchange and pass.
+- **A rounding leg names the `FX_ROUNDING` account** (`accounting.posting_rule_legs_invalid`), also
+  at submission and approval. `requireWellFormed` ignores it when counting sides, shares and
+  residuals.
 - **A preview is part of submission** (RUL-13). `submit` takes the sample facts a maker would post
   and runs the legs through the same allocation and the same `PostingLegsPolicy` pass a posting
   runs, throwing what the posting would throw; a submission with no sample facts is refused
@@ -3541,7 +3552,7 @@ close readiness check `fx_revaluation_current`, which read only these tables. Ne
 
 ### #447: exchange rules ([ADR 0057](../adr/0057-posting-rules-that-exchange-between-currencies.md))
 
-- `posting_rule_leg.is_rounding BOOLEAN NOT NULL`; `amount_source` and `direction` become nullable;
+- Migrated by `V55`. `posting_rule_leg.is_rounding BOOLEAN NOT NULL`; `amount_source` and `direction` become nullable;
   `chk_posting_rule_leg_rounding_shape` ties a null fact and a null side to a rounding leg exactly;
   `uq_posting_rule_leg_rounding` allows at most one rounding leg per version.
 
@@ -3574,5 +3585,5 @@ close readiness check `fx_revaluation_current`, which read only these tables. Ne
 | #444 | `V53`: `exchange_rate` and `exchange_rate_tolerance`, their CHECKs, partial unique indexes and grants, and the five `exchange_rate*` permissions, then the stores and the two lifecycle services with no route and no engine check yet (ADR 0054, Accepted) |
 | #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration, and the run, the close readiness check and the routes with none either (ADR 0055; realised gain or loss at settlement, decision 9, is still open) |
 | #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
-| #447 | Proposed, not migrated: `posting_rule_leg.is_rounding` (ADR 0057) |
+| #447 | `V55`: `posting_rule_leg.is_rounding`, the nullable fact and side, `chk_posting_rule_leg_rounding_shape` and `uq_posting_rule_leg_rounding`, then, with no migration, the derived rounding leg in `PostingRulePolicy.allocate` and the submission check `accounting.posting_rule_fact_currency_conflict` (ADR 0057, Accepted in part; the request DTO and examples follow) |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
