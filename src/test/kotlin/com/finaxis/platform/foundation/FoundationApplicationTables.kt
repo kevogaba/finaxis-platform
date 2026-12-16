@@ -28,6 +28,8 @@ val APPLICATION_TABLES =
         "business_date",
         "business_date_history",
         "control_account_reconciliation_run",
+        "exchange_rate",
+        "exchange_rate_tolerance",
         "fiscal_period_close_request",
         "fiscal_period_transition_log",
         "gl_account",

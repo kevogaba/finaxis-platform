@@ -199,6 +199,49 @@ object AccountingAuditActions {
      */
     const val ACCOUNTING_REPORT_EXPORT = "accounting_report.export"
 
+    /**
+     * A person proposed a reference exchange rate, for a second person to approve (#444, ADR 0054).
+     * `MEDIUM`, as `exchange_rate.propose` is: nothing reads the rate until it is approved. One row
+     * per rate, naming its currency, type and date and never its value.
+     */
+    const val EXCHANGE_RATE_PROPOSE = "exchange_rate.propose"
+
+    /**
+     * A second person approved a reference exchange rate, which makes it the one in force for its
+     * key and supersedes an earlier approved rate for the same key (#444). `HIGH`.
+     */
+    const val EXCHANGE_RATE_APPROVE = "exchange_rate.approve"
+
+    /** A second person rejected a reference exchange rate (#444); the reason stays on the rate. */
+    const val EXCHANGE_RATE_REJECT = "exchange_rate.reject"
+
+    /** The person who proposed a reference exchange rate withdrew it (#444). */
+    const val EXCHANGE_RATE_WITHDRAW = "exchange_rate.withdraw"
+
+    /**
+     * A person proposed the tolerance band on declared rates, or its replacement (#444, ADR 0054).
+     * `HIGH`: an approved default turns the posting check on, so the proposal is a control change.
+     */
+    const val EXCHANGE_RATE_TOLERANCE_PROPOSE = "exchange_rate_tolerance.propose"
+
+    /**
+     * A second person approved a tolerance band (#444), which turns the posting check on when it is
+     * the tenant default and retires the band it replaces. `HIGH`.
+     */
+    const val EXCHANGE_RATE_TOLERANCE_APPROVE = "exchange_rate_tolerance.approve"
+
+    /** A second person rejected a tolerance proposal (#444); the reason stays on the row. */
+    const val EXCHANGE_RATE_TOLERANCE_REJECT = "exchange_rate_tolerance.reject"
+
+    /** The person who proposed a tolerance withdrew the proposal (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_WITHDRAW = "exchange_rate_tolerance.withdraw"
+
+    /**
+     * A second person retired an approved tolerance (#444). `HIGH`: retiring the only default turns
+     * the posting check off.
+     */
+    const val EXCHANGE_RATE_TOLERANCE_RETIRE = "exchange_rate_tolerance.retire"
+
     /** Every accounting audit action: the set the factory admits and the scan's source. */
     val ALL: Set<String> =
         setOf(
@@ -239,6 +282,15 @@ object AccountingAuditActions {
             FISCAL_YEAR_CREATE,
             FISCAL_PERIOD_ADD,
             ACCOUNTING_REPORT_EXPORT,
+            EXCHANGE_RATE_PROPOSE,
+            EXCHANGE_RATE_APPROVE,
+            EXCHANGE_RATE_REJECT,
+            EXCHANGE_RATE_WITHDRAW,
+            EXCHANGE_RATE_TOLERANCE_PROPOSE,
+            EXCHANGE_RATE_TOLERANCE_APPROVE,
+            EXCHANGE_RATE_TOLERANCE_REJECT,
+            EXCHANGE_RATE_TOLERANCE_WITHDRAW,
+            EXCHANGE_RATE_TOLERANCE_RETIRE,
         )
 
     /**

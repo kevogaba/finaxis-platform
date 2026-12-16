@@ -615,4 +615,78 @@ object PostingErrorCodes {
      * `AccountingControls.MAX_REASON_LENGTH` (#390).
      */
     const val DRAFT_CANCEL_REASON_TOO_LONG = "accounting.draft_cancel_reason_too_long"
+
+    // ---- Reference exchange rates and their tolerance (#444, ADR 0054) -------------------------
+
+    /** A reference rate batch is empty, holds more than 100 rates, or repeats a key (#444). */
+    const val EXCHANGE_RATE_BATCH_INVALID = "accounting.exchange_rate_batch_invalid"
+
+    /**
+     * A reference rate is for the tenant's functional currency, which has no rate to itself
+     * (#444). A currency that is not an ISO 4217 settlement currency is
+     * `accounting.currency_invalid`.
+     */
+    const val EXCHANGE_RATE_CURRENCY_FUNCTIONAL = "accounting.exchange_rate_currency_functional"
+
+    /** The tenant has no reference rate with this id (#444); another tenant's reads the same. */
+    const val EXCHANGE_RATE_NOT_FOUND = "accounting.exchange_rate_not_found"
+
+    /** The reference rate was already approved, rejected, withdrawn or superseded (#444). */
+    const val EXCHANGE_RATE_NOT_PENDING = "accounting.exchange_rate_not_pending"
+
+    /** The currency, type and date already have a pending proposal (#444). */
+    const val EXCHANGE_RATE_PENDING = "accounting.exchange_rate_pending"
+
+    /** The person who proposed a reference rate cannot approve or reject it (#444). */
+    const val EXCHANGE_RATE_SELF_APPROVAL = "accounting.exchange_rate_self_approval"
+
+    /** Only the person who proposed a reference rate may withdraw it (#444). */
+    const val EXCHANGE_RATE_NOT_THE_PROPOSER = "accounting.exchange_rate_not_the_proposer"
+
+    /** A reference rate's rejection requires a reason (#444). */
+    const val EXCHANGE_RATE_REASON_REQUIRED = "accounting.exchange_rate_reason_required"
+
+    /** A reference rate's rejection reason is longer than 500 characters (#444). */
+    const val EXCHANGE_RATE_REASON_TOO_LONG = "accounting.exchange_rate_reason_too_long"
+
+    /** A tolerance is outside 0-10000 basis points, or its maximum age outside 0-31 days (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_INVALID = "accounting.exchange_rate_tolerance_invalid"
+
+    /** The tenant has no tolerance with this id (#444); another tenant's reads the same. */
+    const val EXCHANGE_RATE_TOLERANCE_NOT_FOUND = "accounting.exchange_rate_tolerance_not_found"
+
+    /** The tolerance was already approved, rejected, withdrawn or retired (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_NOT_PENDING =
+        "accounting.exchange_rate_tolerance_not_pending"
+
+    /** The scope (the tenant default or one currency) already has a pending proposal (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_PENDING = "accounting.exchange_rate_tolerance_pending"
+
+    /** Only an approved tolerance can be retired (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_NOT_APPROVED =
+        "accounting.exchange_rate_tolerance_not_approved"
+
+    /** The person who proposed a tolerance cannot approve or reject it (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_SELF_APPROVAL =
+        "accounting.exchange_rate_tolerance_self_approval"
+
+    /** Only the person who proposed a tolerance may withdraw it (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_NOT_THE_PROPOSER =
+        "accounting.exchange_rate_tolerance_not_the_proposer"
+
+    /**
+     * The person who approved a tolerance cannot retire it, or approve the successor that
+     * replaces it (#444, ADR 0054 decision 4: loosening the control is as controlled as
+     * tightening it).
+     */
+    const val EXCHANGE_RATE_TOLERANCE_RETIRER_IS_APPROVER =
+        "accounting.exchange_rate_tolerance_retirer_is_approver"
+
+    /** A tolerance's rejection requires a reason (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_REASON_REQUIRED =
+        "accounting.exchange_rate_tolerance_reason_required"
+
+    /** A tolerance rejection reason is longer than 500 characters (#444). */
+    const val EXCHANGE_RATE_TOLERANCE_REASON_TOO_LONG =
+        "accounting.exchange_rate_tolerance_reason_too_long"
 }

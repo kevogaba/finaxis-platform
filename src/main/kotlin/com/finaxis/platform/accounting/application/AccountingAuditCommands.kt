@@ -77,6 +77,12 @@ object AccountingAuditCommands {
     /** The id of a fiscal-period close request (a UUID; #379). */
     const val CLOSE_REQUEST_ID = "closeRequestId"
 
+    /**
+     * The ISO 4217 code of a reference rate's currency, or of a tolerance override's (#444): a
+     * closed vocabulary the JDK validated, the three upper-case letters of an enumeration name.
+     */
+    const val CURRENCY_CODE = "currencyCode"
+
     /** The date a posting-rule version takes effect (an ISO date). */
     const val EFFECTIVE_FROM = "effectiveFrom"
 
@@ -147,6 +153,12 @@ object AccountingAuditCommands {
     /** The id of a posting rule (a UUID). */
     const val POSTING_RULE_ID = "postingRuleId"
 
+    /** The business date a reference exchange rate is for (an ISO date; #444). Never its value. */
+    const val RATE_DATE = "rateDate"
+
+    /** The series a reference exchange rate belongs to, `DAILY` or `CLOSING` (#444). */
+    const val RATE_TYPE = "rateType"
+
     /** The length, in characters, of a typed reason; present only when one was given. */
     const val REASON_LENGTH = "reasonLength"
 
@@ -157,8 +169,9 @@ object AccountingAuditCommands {
     const val REFUSAL_CODE = "refusalCode"
 
     /**
-     * The user id of the person who asked for a fiscal period's close (a UUID; #379), on the rows
-     * a second person's decision writes, so the row shows the two people without a join.
+     * The user id of the person who asked for a fiscal period's close (a UUID; #379), or who
+     * proposed a reference rate or tolerance (#444), on the rows a second person's decision
+     * writes, so the row shows the two people without a join.
      */
     const val REQUESTED_BY = "requestedBy"
 
@@ -211,6 +224,7 @@ object AccountingAuditCommands {
             BUSINESS_DATE to FactShape.ISO_DATE,
             CHANGED_FIELDS to FactShape.ENUMERATION_NAMES,
             CLOSE_REQUEST_ID to FactShape.UUID,
+            CURRENCY_CODE to FactShape.ENUMERATION_NAME,
             EFFECTIVE_FROM to FactShape.ISO_DATE,
             END_DATE to FactShape.ISO_DATE,
             ENTRY_NUMBER to FactShape.JOURNAL_NUMBER,
@@ -230,6 +244,8 @@ object AccountingAuditCommands {
             PERMISSION_CODE to FactShape.CODE,
             POSTING_DATE to FactShape.ISO_DATE,
             POSTING_RULE_ID to FactShape.UUID,
+            RATE_DATE to FactShape.ISO_DATE,
+            RATE_TYPE to FactShape.ENUMERATION_NAME,
             REASON_LENGTH to FactShape.LENGTH,
             REFUSAL_CODE to FactShape.CODE,
             REQUESTED_BY to FactShape.UUID,

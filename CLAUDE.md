@@ -794,6 +794,30 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   an account's own-currency figure beside the functional one (`account_currency_*`, always
   present, equal to the functional figure for a functional account; totals stay functional), the
   ledger cursor is `v2`, and the income statement and roll-up are unchanged.
+- `V53__accounting_exchange_rates_and_tolerance.sql` — **two tables and five permissions, no data
+  beyond the seed, no trigger** (#444, ADR 0054; `V52` is #446's control-account rekey):
+  `exchange_rate` (a reference rate for a foreign currency, a `DAILY` or `CLOSING` type and a date,
+  functional units per one unit, `NUMERIC(20, 10)`) and `exchange_rate_tolerance` (the approved band
+  in basis points and the oldest rate age in days, per currency or `NULL` for the tenant default),
+  each a request a second person approves or rejects and only the proposer withdraws (`PENDING`,
+  `APPROVED`, `REJECTED`, `WITHDRAWN`, then `SUPERSEDED` for a rate and `RETIRED` for a tolerance).
+  CHECKs carry the second-actor, withdrawal and reason rules; partial unique indexes allow one
+  `PENDING` and one `APPROVED` row per key. The application role holds `SELECT, INSERT` and a
+  column-level `UPDATE` on the decision (and retirement) columns, listed in
+  `NarrowedTablePrivileges`. Seeds `exchange_rate.view`/`.propose`/`.approve` and
+  `exchange_rate_tolerance.propose`/`.approve` (ids `…029`-`…033`, the accounting block is now
+  `…01`-`…33`; 93 codes, 92 `ACTIVE`) with kind, scope and view requirements; the administrators
+  get all five (V23's rule), `ACCOUNTING_OPERATOR` the rate view and propose,
+  `ACCOUNTING_APPROVER` the rate view and approve, **no non-admin bundle a tolerance code**.
+  `ExchangeRateService` and `ExchangeRateToleranceService` (package `accounting.application.rates`,
+  stores `JooqExchangeRateStore` and `JooqExchangeRateToleranceStore`) run the lifecycle: a batch of
+  at most 100 rates is proposed all or none; approving a rate supersedes the one in force and
+  approving a tolerance retires the one in force, which its own approver may not replace
+  (`accounting.exchange_rate_tolerance_retirer_is_approver`); every lock is the row's `FOR UPDATE`.
+  Their audit rows add the fact keys `currencyCode`, `rateType` and `rateDate` and hold no rate,
+  band or reason. **No route, engine check or read port yet** (ADR 0054 decisions 4-7), and a rate
+  is not a balance-bearing write, so the atomicity fixture does not apply. `CREATE TABLE` without
+  `IF NOT EXISTS`, on purpose (`V43`'s precedent); asserts its pre- and post-conditions in-file.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -853,6 +877,8 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V49` is the manual-journal posting-date index (one index).
 `V50` is the journal line-count key replacing `V13`'s trigger (a column, a CHECK, the rebuilt key).
 `V51` is the daily-balance projection's own-currency columns (columns, CHECKs, a replaced key).
+`V52` is #446's control-account key over class and currency.
+`V53` is the reference exchange rates and the tolerance (two tables, five permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

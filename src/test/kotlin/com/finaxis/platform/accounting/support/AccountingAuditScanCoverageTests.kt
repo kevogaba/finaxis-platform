@@ -49,6 +49,8 @@ class AccountingAuditScanCoverageTests {
             setOf(
                 "daily_balance.",
                 "accounting_report.",
+                "exchange_rate.",
+                "exchange_rate_tolerance.",
                 "fiscal_period.",
                 "fiscal_year.",
                 "gl_account.",
@@ -58,7 +60,8 @@ class AccountingAuditScanCoverageTests {
             ),
             AccountingAuditScan.ACCOUNTING_ACTION_PREFIXES.toSet(),
             "the derived families are the ones the scan read before #386, plus #394's " +
-                "fiscal_year. and the trial-balance export's accounting_report. (ADR 0051)",
+                "fiscal_year., the trial-balance export's accounting_report. (ADR 0051) and " +
+                "#444's exchange_rate. and exchange_rate_tolerance.",
         )
     }
 

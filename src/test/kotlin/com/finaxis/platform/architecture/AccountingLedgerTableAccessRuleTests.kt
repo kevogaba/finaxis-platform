@@ -281,6 +281,9 @@ class AccountingLedgerTableAccessRuleTests {
                 "ManualJournalRevision",
                 // Issue #379's fiscal-period close request.
                 "FiscalPeriodCloseRequest",
+                // Issue #444's reference exchange rates and their approved tolerance.
+                "ExchangeRate",
+                "ExchangeRateTolerance",
             )
     }
 }

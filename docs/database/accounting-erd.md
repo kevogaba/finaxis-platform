@@ -3413,14 +3413,18 @@ before the first production tenant. The application role's grants on the table a
   the one column a defect in the functional build moves) and a wrong functional opening, each.
 - The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
 
-## Proposed for issues #444-#447: reference rates, revaluation, foreign control accounts, exchange rules
+## Issues #444-#447: reference rates, revaluation, foreign control accounts, exchange rules
 
-Design only: none of it is migrated, and each table or column below is transcribed by the migration
-named for it when its ADR moves from Proposed to Accepted. Numbers (`V52`...) are the next free
-numbers when this was written and are taken from `main` at implementation time. The universal rule
-holds: at most one migration per issue.
+#444 is migrated (`V53`, ADR 0054, Accepted). #445-#447 are design only: none of their tables or
+columns is migrated, and each is transcribed by the migration named for it when its ADR moves from
+Proposed to Accepted. Numbers (`V52`...) are the next free numbers when this was written and are
+taken from `main` at implementation time. The universal rule holds: at most one migration per issue.
 
 ### #444: reference exchange rates and a tolerance ([ADR 0054](../adr/0054-reference-exchange-rates-and-tolerance.md))
+
+Migrated by `V53`. Neither table is read by the posting engine yet (ADR 0054 decisions 4-7). A rate
+and a tolerance are configuration, not balance-bearing: no journal, no projection and no audit
+amount is written, so the atomicity fixture of ADR 0018 does not apply to them.
 
 `exchange_rate` (authoritative, accounting, tenant-scoped, identifier pair and the standard audit set):
 
@@ -3435,6 +3439,16 @@ holds: at most one migration per issue.
 | `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED` |
 | `proposed_by`, `decided_by`, `decided_at` | `UUID`, `UUID`, `TIMESTAMPTZ` | no, yes, yes | `V47`'s shape: no foreign key on the actors, the proposer never decides, a decision is recorded whole |
 
+The CHECKs: `chk_exchange_rate_currency` (both codes three capitals and different),
+`chk_exchange_rate_type`, `chk_exchange_rate_positive`, `chk_exchange_rate_source`,
+`chk_exchange_rate_status`, `chk_exchange_rate_decision` (a decision is recorded whole exactly when
+the row is no longer `PENDING`), `chk_exchange_rate_second_actor` (the proposer never decides an
+`APPROVED`, `REJECTED` or `SUPERSEDED` row), `chk_exchange_rate_withdrawn_by_proposer`,
+`chk_exchange_rate_decision_reason` (a reason on a `REJECTED` row only) and
+`chk_exchange_rate_version`. A superseded row keeps its approver's `decided_by` and `decided_at`.
+Also `proposed_at`, `decision_reason` (`TEXT`, null unless rejected, 1-500 characters) and the
+standard audit set.
+
 Indexes: `uq_exchange_rate_approved` (partial unique, `(organisation_id, currency_code, rate_type,
 rate_date) WHERE status = 'APPROVED'`) and the lookup index `(organisation_id, currency_code,
 rate_type, rate_date DESC) WHERE status = 'APPROVED'`, which answers "the rate in force for this
@@ -3444,7 +3458,22 @@ decision columns only.
 `exchange_rate_tolerance` (the same lifecycle plus `RETIRED`): `currency_code` (null is the tenant
 default), `tolerance_bps INTEGER` (`0` to `10000`), `max_rate_age_days INTEGER` (`0` to `31`). One
 `APPROVED` row per tenant and currency (null counted as one value). An approved default turns the
-check on; retiring it turns it off.
+check on; retiring it turns it off. It adds `proposed_by`, `proposed_at`, `decided_by`, `decided_at`,
+`decision_reason`, `retired_by` and `retired_at` (a retirement is recorded whole exactly when the
+row is `RETIRED`, and has no reason), and the indexes `uq_exchange_rate_tolerance_pending` and
+`uq_exchange_rate_tolerance_approved` (one `PENDING` and one `APPROVED` row per tenant and currency,
+a null currency counted as one value). The application role holds `SELECT, INSERT` and a
+column-level `UPDATE` on the decision and retirement columns. **Approving a tolerance for a scope
+that already has an `APPROVED` row retires that row in the same transaction**, and the new approver
+must not be the approver of the row retired (`accounting.exchange_rate_tolerance_retirer_is_approver`).
+
+Error codes (all `accounting.`): `exchange_rate_batch_invalid`, `exchange_rate_currency_functional`,
+`exchange_rate_not_found`, `exchange_rate_not_pending`, `exchange_rate_pending` (a `PENDING` rate
+already exists for the currency, type and date), `exchange_rate_self_approval`,
+`exchange_rate_not_the_proposer`, `exchange_rate_reason_required`, `exchange_rate_reason_too_long`
+and the `exchange_rate_tolerance_` forms of the same (`invalid`, `not_found`, `not_pending`,
+`pending`, `not_approved`, `self_approval`, `not_the_proposer`, `retirer_is_approver`,
+`reason_required`, `reason_too_long`).
 
 ### #445: period-end revaluation ([ADR 0055](../adr/0055-period-end-fx-revaluation.md))
 
@@ -3501,7 +3530,7 @@ check on; retiring it turns it off.
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
 | #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
 | #443 | `V51`: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs, then, with no migration, the own-currency reads: per-account reader, ledger and its `v2` cursor, trial balance and export, balance sheet and the account balance route (ADR 0053, Accepted) |
-| #444 | Proposed, not migrated: `exchange_rate` and `exchange_rate_tolerance`, and the five `exchange_rate*` permissions (ADR 0054) |
+| #444 | `V53`: `exchange_rate` and `exchange_rate_tolerance`, their CHECKs, partial unique indexes and grants, and the five `exchange_rate*` permissions, then the stores and the two lifecycle services with no route and no engine check yet (ADR 0054, Accepted) |
 | #445 | Proposed, not migrated: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line` (ADR 0055) |
 | #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
 | #447 | Proposed, not migrated: `posting_rule_leg.is_rounding` (ADR 0057) |

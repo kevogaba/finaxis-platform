@@ -208,6 +208,9 @@ pinning test and to this table):
 | `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `periodNumber` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was | `LENGTH`: as `COUNT` |
 | `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`, `CURRENCY`, `DESIGNATION`): which fields an amendment changed, never what they held (#368) | `ENUMERATION_NAMES`: a list of at most 64 enumeration names |
+| `currencyCode` | the foreign currency of a reference rate or tolerance (#444), three capitals; a code, never a rate | `ENUMERATION_NAME` |
+| `rateType` | `DAILY` or `CLOSING` (#444) | `ENUMERATION_NAME` |
+| `rateDate` | the business date a reference rate is for (#444) | `ISO_DATE` |
 | `requestedBy` | the user id of the person who asked for a fiscal period's close (#379), on the rows a second person's decision writes, so a row names both people without a join | `UUID` |
 | `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence | `CODE`: lower-case words of `a-z0-9_` joined by dots, at most 100 characters |
 | `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) | `CODE` |
@@ -231,6 +234,15 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `fiscal_period.close_request` (`HIGH`; #379, ADR 0048: a person asked for the period's close, for a second person to approve) | `FISCAL_PERIOD` | `closeRequestId`, `reasonLength`, `periodEndOverridden` (whether the request asks to close before the period's last day) |
 | `fiscal_period.close_request_reject` (`HIGH`; #379) | `FISCAL_PERIOD` | `closeRequestId`, `requestedBy`, `reasonLength` |
 | `fiscal_period.close_request_withdraw` (`MEDIUM`; #379: only the requester withdraws) | `FISCAL_PERIOD` | `closeRequestId` |
+| `exchange_rate.propose` (`MEDIUM`; #444, ADR 0054: one row per rate of a batch) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status` |
+| `exchange_rate.approve` (`HIGH`; #444: a second person approved the rate, superseding the one in force) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status`, `requestedBy` |
+| `exchange_rate.reject` (`HIGH`; #444) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status`, `requestedBy`, `reasonLength` |
+| `exchange_rate.withdraw` (`MEDIUM`; #444: only the proposer withdraws) | `EXCHANGE_RATE` | `currencyCode`, `rateType`, `rateDate`, `status` |
+| `exchange_rate_tolerance.propose` (`HIGH`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode` (absent for the tenant default), `status` |
+| `exchange_rate_tolerance.approve` (`HIGH`; #444: replaces the approved row of its scope) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy` |
+| `exchange_rate_tolerance.reject` (`HIGH`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy`, `reasonLength` |
+| `exchange_rate_tolerance.withdraw` (`MEDIUM`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
+| `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
 | `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |
 | `fiscal_year.create` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength` |
 | `fiscal_period.add` (`MEDIUM`; #394) | `FISCAL_PERIOD` (the new period) | `fiscalYearId`, `periodNumber`, `startDate`, `endDate`, `nameLength` |

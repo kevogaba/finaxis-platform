@@ -48,12 +48,12 @@ class JooqIamPermissionQueriesTests(
             )
         val last =
             queries.searchPermissions(
-                PermissionFilter(page = 2, size = 30, sortBy = "permissionCode", sortDir = "ASC"),
+                PermissionFilter(page = 3, size = 30, sortBy = "permissionCode", sortDir = "ASC"),
             )
 
-        assertEquals(88, first.page.totalItems)
+        assertEquals(93, first.page.totalItems)
         assertEquals(30, first.items.size)
-        assertEquals(28, last.items.size)
+        assertEquals(3, last.items.size)
         assertEquals("accounting_draft.cancel", first.items.first().permissionCode)
         assertEquals(
             0,
@@ -71,7 +71,7 @@ class JooqIamPermissionQueriesTests(
         assertTrue(high.items.isNotEmpty())
         assertTrue(high.items.all { it.riskLevel == "HIGH" })
         assertTrue(high.items.any { it.permissionCode == "user.invite" })
-        assertTrue(high.page.totalItems < 88)
+        assertTrue(high.page.totalItems < 93)
     }
 
     @Test

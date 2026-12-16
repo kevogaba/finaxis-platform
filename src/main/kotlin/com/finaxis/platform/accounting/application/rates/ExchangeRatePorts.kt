@@ -1,0 +1,125 @@
+package com.finaxis.platform.accounting.application.rates
+
+import com.finaxis.platform.accounting.domain.ExchangeRateStatus
+import com.finaxis.platform.accounting.domain.ExchangeRateType
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/** One `exchange_rate` row, as read (`V53`, #444). */
+data class ExchangeRateSnapshot(
+    val id: UUID,
+    val organisationId: UUID,
+    val currencyCode: String,
+    val functionalCurrencyCode: String,
+    val rateType: ExchangeRateType,
+    val rateDate: LocalDate,
+    val functionalPerUnitRate: BigDecimal,
+    val source: String,
+    val status: ExchangeRateStatus,
+    val proposedBy: UUID,
+    val proposedAt: OffsetDateTime,
+    val decidedBy: UUID?,
+    val decidedAt: OffsetDateTime?,
+    val decisionReason: String?,
+    val rowVersion: Long,
+)
+
+/** What a new proposal records; the store stamps the times and the identifiers. */
+data class NewExchangeRate(
+    val organisationId: UUID,
+    val currencyCode: String,
+    val functionalCurrencyCode: String,
+    val rateType: ExchangeRateType,
+    val rateDate: LocalDate,
+    val functionalPerUnitRate: BigDecimal,
+    val proposedBy: UUID,
+)
+
+/** The decision that ends a pending proposal; a rejection carries its [reason]. */
+data class ExchangeRateDecision(
+    val status: ExchangeRateStatus,
+    val decidedBy: UUID,
+    val reason: String?,
+) {
+    init {
+        require(status != ExchangeRateStatus.PENDING && status != ExchangeRateStatus.SUPERSEDED) {
+            "A decision ends PENDING with APPROVED, REJECTED or WITHDRAWN."
+        }
+    }
+}
+
+/** What a listing narrows to; every field is optional and the tenant predicate is not. */
+data class ExchangeRateFilter(
+    val currencyCode: String? = null,
+    val rateType: ExchangeRateType? = null,
+    val status: ExchangeRateStatus? = null,
+    val rateDateFrom: LocalDate? = null,
+    val rateDateTo: LocalDate? = null,
+)
+
+/**
+ * The `exchange_rate` port (#444, ADR 0054). Every locking or writing method requires an active
+ * transaction. The production adapter is
+ * [com.finaxis.platform.accounting.adapter.outbound.persistence.JooqExchangeRateStore].
+ */
+interface ExchangeRateStore {
+    /**
+     * Inserts a `PENDING` proposal and returns it. A second pending proposal for the same
+     * currency, type and date violates `uq_exchange_rate_pending`, which the service translates.
+     */
+    fun insert(rate: NewExchangeRate): ExchangeRateSnapshot
+
+    /** One rate by id, tenant-scoped, without locking; null when the tenant has no such id. */
+    fun findById(
+        organisationId: UUID,
+        rateId: UUID,
+    ): ExchangeRateSnapshot?
+
+    /** Takes the row `FOR UPDATE` and returns its columns; null when the tenant has no such id. */
+    fun lockForDecision(
+        organisationId: UUID,
+        rateId: UUID,
+    ): ExchangeRateSnapshot?
+
+    /**
+     * Ends [rate], which the caller holds locked, with [decision]. Conditional on the row still
+     * being `PENDING` at [ExchangeRateSnapshot.rowVersion]; returns the decided row, or null when
+     * that condition no longer held.
+     */
+    fun decide(
+        rate: ExchangeRateSnapshot,
+        decision: ExchangeRateDecision,
+    ): ExchangeRateSnapshot?
+
+    /**
+     * The `APPROVED` row sharing [rate]'s tenant, currency, type and date, taken `FOR UPDATE`;
+     * null when none. At most one exists (`uq_exchange_rate_approved`).
+     */
+    fun lockApprovedFor(rate: ExchangeRateSnapshot): ExchangeRateSnapshot?
+
+    /**
+     * Moves [approved], which the caller holds locked, to `SUPERSEDED` on behalf of
+     * [supersededBy], leaving its own decision columns as they were. Conditional on the row still
+     * being `APPROVED` at [ExchangeRateSnapshot.rowVersion]; false when that no longer held.
+     */
+    fun supersede(
+        approved: ExchangeRateSnapshot,
+        supersededBy: UUID,
+    ): Boolean
+
+    /** Up to [limit] of the tenant's rates matching [filter], newest proposal first. */
+    fun list(
+        organisationId: UUID,
+        filter: ExchangeRateFilter,
+        offset: Long,
+        limit: Int,
+    ): List<ExchangeRateSnapshot>
+
+    /** How many of the tenant's rates match [filter]. */
+    fun count(
+        organisationId: UUID,
+        filter: ExchangeRateFilter,
+    ): Long
+}
