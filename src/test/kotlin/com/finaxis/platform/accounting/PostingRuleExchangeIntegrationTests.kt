@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
@@ -34,7 +35,9 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * An exchange rule against PostgreSQL (#447, ADR 0057 decisions 2, 3 and 8): a rule whose facts
@@ -109,6 +112,63 @@ class PostingRuleExchangeIntegrationTests(
         val roundingLine = lines.single { it.glAccountId == x.rounding }
         assertEquals("CREDIT", roundingLine.direction)
         assertEquals(0, BigDecimal("0.01").compareTo(roundingLine.functionalAmount))
+    }
+
+    @Test
+    fun `a retry of a rule posting that derived a rounding leg replays the one journal`() {
+        val x = exchange("xr-replay")
+        val version =
+            fixture.draftVersion(
+                x.tenant,
+                x.tenant.businessDate,
+                rule = x.ruleId,
+                versionLegs = legs(x),
+            )
+        val facts = facts("100.01", "129.53", "100.00", "129.542948")
+        fixture.submit(x.tenant, version, facts)
+        withRequestContext {
+            rules.approve(fixture.transition(x.tenant, version.id, x.tenant.checker))
+        }
+        val source = AccountingSourceReference("fx", "EXCHANGE", uuidV7(), "xr-replay-1")
+
+        fun post(withFacts: List<FinancialFact>) =
+            fixture.inContext(x.tenant, PostingRuleFixture.MAKER) {
+                postingTransactions.execute("An exchange") {
+                    postingService.post(
+                        PostFinancialFactsCommand(
+                            context = fixture.context(x.tenant, PostingRuleFixture.MAKER),
+                            source = source,
+                            intent =
+                                PostingIntent.Facts(
+                                    "SAVINGS_DEPOSIT",
+                                    withFacts,
+                                    PRODUCT_CLASS,
+                                ),
+                        ),
+                    )
+                }
+            }
+
+        val first = post(facts)
+        // The retry carries the same asserted facts; the derived rounding line is a resolved leg
+        // and is not hashed (ADR 0023, ADR 0057 decision 6), so it is the same request.
+        val second = post(facts.reversed())
+
+        assertFalse(first.replayed)
+        assertTrue(second.replayed)
+        assertEquals(first.journalEntryId, second.journalEntryId)
+        assertEquals(1, fixture.journalCount(x.tenant))
+        assertEquals(
+            3,
+            dsl.fetchCount(JOURNAL_LINE, JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(first.journalEntryId)),
+        )
+        // A different declared rate is a different request on the same source reference.
+        val conflicting =
+            assertFailsWith<ConflictException> {
+                post(facts("100.01", "129.53", "100.00", "129.542949"))
+            }
+        assertEquals(PostingErrorCodes.POSTING_REQUEST_CONFLICT, conflicting.code)
+        assertEquals(1, fixture.journalCount(x.tenant))
     }
 
     @Test

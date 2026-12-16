@@ -269,6 +269,10 @@ class PostingRuleController(
             description = "Rule not found in the tenant",
         ),
         ApiResponse(
+            responseCode = "422",
+            description = "A rounding leg that also names a side or fact, or a second rounding leg",
+        ),
+        ApiResponse(
             responseCode = "409",
             description = "The rule already has a draft or pending version",
         ),

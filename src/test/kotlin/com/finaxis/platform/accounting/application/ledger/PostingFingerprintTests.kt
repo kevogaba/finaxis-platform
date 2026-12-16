@@ -284,6 +284,56 @@ class PostingFingerprintTests {
         )
     }
 
+    /**
+     * ADR 0057 decision 6: an exchange's request is two facts in two currencies, each with its own
+     * rate. The rounding leg a rule derives is a resolved leg and is never hashed, so the digest
+     * is a function of the facts alone: order does not matter and either rate does.
+     */
+    @Test
+    fun `an exchange request hashes its two rates and not the rounding leg it derives`() {
+        fun given(rate: String) =
+            FinancialFact(
+                "GIVEN",
+                MonetaryAmount(BigDecimal("100.01"), "USD"),
+                functionalPerUnitRate = BigDecimal(rate),
+            )
+
+        fun received(rate: String) =
+            FinancialFact(
+                "RECEIVED",
+                MonetaryAmount(BigDecimal("100.00"), "EUR"),
+                functionalPerUnitRate = BigDecimal(rate),
+            )
+
+        val base =
+            fingerprint(
+                eventCode = "FX_EXCHANGE",
+                facts = listOf(given("129.53"), received("129.542948")),
+            )
+
+        assertEquals(
+            base,
+            fingerprint(
+                eventCode = "FX_EXCHANGE",
+                facts = listOf(received("129.542948"), given("129.53")),
+            ),
+        )
+        assertNotEquals(
+            base,
+            fingerprint(
+                eventCode = "FX_EXCHANGE",
+                facts = listOf(given("129.53"), received("129.542949")),
+            ),
+        )
+        assertNotEquals(
+            base,
+            fingerprint(
+                eventCode = "FX_EXCHANGE",
+                facts = listOf(given("129.54"), received("129.542948")),
+            ),
+        )
+    }
+
     @Test
     fun `a rate the engine would refuse is refused before it is hashed`() {
         val failure =

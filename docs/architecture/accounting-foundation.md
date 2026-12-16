@@ -310,6 +310,44 @@ own, so a replay at the same rate replays, a retry at another rate is
 accountable for the rate it declares, recorded on every line and in the fingerprint. A tolerance
 against a reference rate needs a rate table and is deferred.
 
+**An exchange is one rule over facts in two currencies** (#447,
+[ADR 0057](../adr/0057-posting-rules-that-exchange-between-currencies.md)). A member gives USD
+100.01 at 129.53 and receives EUR 100.00 at 129.542948 in a KES tenant. The product declares two
+facts, each with its own rate, and one approved rule, with its own `event_code` (`FX_EXCHANGE`)
+and no `currency_code` selector (a mixed request has the functional currency as its header
+currency, so a selector naming it would also match a pure-functional request of that event):
+
+```json
+{
+  "effective_from": "01-01-2027",
+  "legs": [
+    {"side": "DEBIT",  "account_id": "<USD cash>", "amount_source": "GIVEN"},
+    {"side": "CREDIT", "account_id": "<EUR cash>", "amount_source": "RECEIVED"},
+    {"rounding": true, "account_id": "<the FX_ROUNDING account>"}
+  ]
+}
+```
+
+The facts are `GIVEN` (`100.01 USD`, `functional_per_unit_rate` `129.53`) and `RECEIVED`
+(`100.00 EUR`, rate `129.542948`). The allocator converts each leg, `round(100.01 x 129.53)` =
+`12954.30` debited and `round(100.00 x 129.542948)` = `12954.29` credited, and the rounding leg
+is what it derives: the functional difference, `0.01`, as a `CREDIT` to the `FX_ROUNDING` account
+in KES. When the sides agree there is **no rounding line at all**. The line is not a plug: the
+engine's FX-rounding bound judges it on every posting and dry run, so a gap of half a minor unit
+or more is `accounting.fx_rounding_line_invalid`, and a margin is a third functional fact the
+product declares, credited to an income account by the rule, never a derived leg (decision 4).
+
+The rule is held to four checks. Each fact's legs sit on accounts of one currency
+(`accounting.posting_rule_fact_currency_conflict`, at submission and approval). The rounding leg
+names the tenant's `FX_ROUNDING` account and no other, and a version holds at most one
+(`accounting.posting_rule_legs_invalid`). Each foreign fact's declared rate goes through the
+approved reference check of ADR 0054 where the tenant enforces it, while the rounding line, in the
+functional currency, is exempt from it (the FX-rounding bound governs it instead). And a retry
+replays: the derived rounding line is a resolved leg and is never hashed, so the same facts in any
+order are the same fingerprint and return the first journal (`replayed`), while a different rate
+on the same source reference is `accounting.posting_request_conflict`. The REST shape is in
+`docs/api/foundation-api.md` ("Posting rules").
+
 **What stays functional.** Control accounts and the FX-rounding account are in the functional
 currency, and the sub-ledger proof compares functional balances. Journal detail adds each line's
 currency, amount and rate. A foreign account is open for deactivation while either its functional

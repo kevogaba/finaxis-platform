@@ -880,7 +880,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 
 - `V55__accounting_posting_rule_rounding_leg.sql` — **one column, one CHECK, one partial unique
   index and two nullable columns, no table, no grant, no permission, no trigger** (#447, ADR 0057,
-  Accepted in part): `posting_rule_leg.is_rounding` (`BOOLEAN NOT NULL`, backfilled `FALSE`),
+  Accepted): `posting_rule_leg.is_rounding` (`BOOLEAN NOT NULL`, backfilled `FALSE`),
   `amount_source` and `direction` now nullable, `chk_posting_rule_leg_rounding_shape` (a rounding
   leg has no fact, no side, no residual flag and the whole share; an ordinary leg is what it was)
   and `uq_posting_rule_leg_rounding` (at most one per version). A rounding leg
@@ -897,8 +897,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `accounting.posting_rule_fact_currency_conflict` (422,
   `ExchangeRulePolicy.requireExchangeShape`): the legs of one fact must sit on accounts of
   one currency, though a version may span several (an exchange). The leg response carries
-  `is_rounding` and a null `side`/`amount_source`; **the request DTO cannot yet declare a rounding
-  leg and the exchange-rule example is not written: the ADR's third pull request**. `JournalEntryType`
+  `is_rounding` and a null `side`/`amount_source`, and the request DTO declares a rounding leg as
+  `"rounding": true` with an `account_id` only (a side, fact, share or residual flag with it, or a
+  second rounding leg, is a 422 `accounting.posting_rule_legs_invalid`; the account is checked at
+  submission and approval). The worked exchange rule is in
+  `docs/architecture/accounting-foundation.md`; the rounding line is exempt from ADR 0054's
+  reference check (it is functional) and is never hashed, so a retry replays. `JournalEntryType`
   is unchanged. One transaction, `lock_timeout` 5 s, asserts its pre- and post-conditions in-file, not
   idempotent. No new table, so `ApplicationRolePrivilegesTests` is unaffected.
 

@@ -2923,7 +2923,15 @@ that is not an event code or a `size` outside `1..100` is `400 invalid_parameter
 `dd-MM-yyyy`. A leg is `side` (`DEBIT` or `CREDIT`), `account_id`, `amount_source` (a fact code),
 `amount_percentage` (a decimal string in (0, 100], default `100`), `is_residual` and `narrative`,
 numbered by position. A leg in a response also carries `is_rounding` (ADR 0057, `V55`): on the
-rounding leg `side` and `amount_source` are `null`; a request cannot yet declare one. A fact is `code`, `amount` (a decimal string, never a JSON number),
+rounding leg `side` and `amount_source` are `null`. A request declares that leg with `"rounding":
+true` and an `account_id` only, which must be the tenant's `FX_ROUNDING` account; `side`,
+`amount_source`, `amount_percentage` and `is_residual` are then absent, and a request carrying any
+of them is `422 accounting.posting_rule_legs_invalid`, as is a second rounding leg in a version. An
+ordinary leg still needs `side` and `amount_source` (`400 validation_failed` otherwise). The
+account is checked against the chart at submission and approval, where a rounding leg on any other
+account is the same 422 and a fact whose legs sit on accounts of two currencies is
+`422 accounting.posting_rule_fact_currency_conflict`. The worked example is in
+`docs/architecture/accounting-foundation.md` ("Posting Across Currencies"). A fact is `code`, `amount` (a decimal string, never a JSON number),
 `currency_code`, an optional `position_reference` and an optional `functional_per_unit_rate`; a
 `null` element of `legs` or `facts` is `400 invalid_json`.
 
