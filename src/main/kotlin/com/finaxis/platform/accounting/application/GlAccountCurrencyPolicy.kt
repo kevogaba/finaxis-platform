@@ -17,9 +17,11 @@ import java.util.UUID
  * decisions 1, 6 and 10), for [ChartOfAccountsService]'s create and amend.
  *
  * An account holds one currency: an omitted one is the tenant's functional currency, an explicit
- * one must be a settlement currency. A control account, an income or expense account and the
- * `FX_ROUNDING` account are in the functional currency, which only the organisation row knows,
- * and at most one live account of a tenant holds a designation. The service keeps the lock
+ * one must be a settlement currency. An income or expense account and the `FX_ROUNDING` account are
+ * in the functional currency, which only the organisation row knows, and at most one live account
+ * of a tenant holds a designation. A control account may be in any settlement currency (ADR 0056):
+ * its sub-ledger proof compares in its own currency, and `uq_gl_account_control_kind` holds one per
+ * class and currency. The service keeps the lock
  * protocol and decides when to ask; this holds no state and writes nothing.
  */
 @Component
@@ -41,12 +43,11 @@ class GlAccountCurrencyPolicy(
         MoneyPolicy.requireSettlementCurrency(code).currencyCode
 
     /**
-     * Refuses [candidate] when it is a control account not in the functional currency, when its
-     * `FX_ROUNDING` shape is one `chk_gl_account_designation_fx_rounding` would refuse as an
-     * untranslated `23514` or is not functional, when it is an income or expense account not in
-     * the functional currency, or when another live account of the tenant (any but
-     * [currentAccountId]) already holds its designation. The functional currency is read only
-     * when one of the first three rules can apply.
+     * Refuses [candidate] when its `FX_ROUNDING` shape is one
+     * `chk_gl_account_designation_fx_rounding` would refuse as an untranslated `23514` or is not
+     * functional, when it is an income or expense account not in the functional currency, or when
+     * another live account of the tenant (any but [currentAccountId]) already holds its
+     * designation. The functional currency is read only when one of the first two rules can apply.
      *
      * An income or expense account is functional because a year-end close must clear it with
      * one line (ADR 0050 decision 10): at different rates its transaction and functional balances
@@ -57,10 +58,7 @@ class GlAccountCurrencyPolicy(
         candidate: GlAccount,
         currentAccountId: UUID?,
     ) {
-        if (candidate.isControlAccount ||
-            candidate.designation != null ||
-            candidate.accountClass in PROFIT_AND_LOSS
-        ) {
+        if (candidate.designation != null || candidate.accountClass in PROFIT_AND_LOSS) {
             requireFunctionalWhereRequired(
                 candidate,
                 functionalCurrencyOf(candidate.organisationId),
@@ -73,23 +71,8 @@ class GlAccountCurrencyPolicy(
         candidate: GlAccount,
         functionalCurrency: String,
     ) {
-        requireControlFunctional(candidate, functionalCurrency)
         requireRoundingShape(candidate, functionalCurrency)
         requireProfitAndLossFunctional(candidate, functionalCurrency)
-    }
-
-    private fun requireControlFunctional(
-        candidate: GlAccount,
-        functionalCurrency: String,
-    ) {
-        if (candidate.isControlAccount && candidate.currencyCode != functionalCurrency) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL,
-                safeDetail =
-                    "A control account must be in the organisation's functional currency " +
-                        "($functionalCurrency): its sub-ledger proof compares functional balances.",
-            )
-        }
     }
 
     /** Asked before the income-and-expense rule, so a foreign rounding account names its shape. */

@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountStore
+import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.ReconciliationOutcome
 import com.finaxis.platform.accounting.application.observability.RunTrigger
@@ -63,6 +64,7 @@ import java.util.UUID
 class ControlAccountReconciliationService(
     private val accounts: GlAccountStore,
     private val ledger: LedgerBalanceQuery,
+    private val balances: AccountBalanceQuery,
     private val providers: SubledgerProofProviderRegistry,
     private val snapshots: ProofSnapshot,
     private val tolerances: ReconciliationTolerancePolicy,
@@ -139,12 +141,23 @@ class ControlAccountReconciliationService(
         requireBranchInOrganisation(organisationId, branchId)
         val account = requireControlAccount(organisationId, accountId)
         val kind = requireNotNull(account.controlSubledgerKind)
-        val currency = requireFunctionalCurrency(organisationId)
+        val functionalCurrency = requireFunctionalCurrency(organisationId)
+        // The currency this control account controls (ADR 0056): the proof is in it, the provider
+        // is asked for its aggregate in it, and the evidence row records it as the currency proven.
+        val currency = account.currencyCode
         val provider = providers.providerFor(kind)
         val tolerance = tolerances.current(currency)
 
         val snapshotId = snapshots.currentSnapshotId()
-        val reading = ledger.readingAsOf(organisationId, account.id, branchId, asOfDate)
+        val reading =
+            ledgerReading(
+                organisationId,
+                account.id,
+                branchId,
+                asOfDate,
+                currency,
+                functionalCurrency,
+            )
         val glBalance = reading.balance
         val aggregate =
             askProvider(
@@ -179,6 +192,31 @@ class ControlAccountReconciliationService(
         }
         return run
     }
+
+    /**
+     * The general-ledger side, in the account's own currency (ADR 0056 decision 3).
+     *
+     * A functional account is read exactly as before, through [ledger]. A foreign one is read from
+     * [balances], which answers its own-currency balance from the same checkpoint and delta as the
+     * functional one (ADR 0053), so the two sides of the proof describe one snapshot in one
+     * currency. A foreign control account is not also compared in functional: its functional value
+     * is revalued with no counterpart in a sub-ledger that holds the foreign currency.
+     */
+    private fun ledgerReading(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOfDate: LocalDate,
+        currency: String,
+        functionalCurrency: String,
+    ): LedgerBalanceReading =
+        if (currency == functionalCurrency) {
+            ledger.readingAsOf(organisationId, accountId, branchId, asOfDate)
+        } else {
+            balances.balancesAsOf(organisationId, accountId, branchId, asOfDate).let {
+                LedgerBalanceReading(it.accountCurrency, it.checkpointDate, it.projectionWatermark)
+            }
+        }
 
     /**
      * The evidence row's drill-down: the provider's detail, minus any key accounting writes itself,
@@ -486,11 +524,11 @@ class ControlAccountReconciliationService(
     /**
      * Asks the owning module for its aggregate, in the scope and on the snapshot the proof read.
      *
-     * A provider answering in another currency is refused rather than converted: the run row stores
-     * one currency for both balances, so a converted aggregate would be evidence about a number
-     * nobody reported. A provider whose drill-down detail is not references, counts, flags and
-     * dates is refused too ([SubledgerDetailPolicy]): the detail is stored on an evidence row that
-     * cannot be edited and read by every `reconciliation.view` holder (#366).
+     * A provider answering in another currency than the one asked is refused rather than converted:
+     * the run row stores one currency for both balances, so a converted aggregate would be evidence
+     * about a number nobody reported. A provider whose drill-down detail is not references,
+     * counts, flags and dates is refused too ([SubledgerDetailPolicy]): the detail is stored on an
+     * evidence row that cannot be edited and read by every `reconciliation.view` holder (#366).
      */
     private fun askProvider(
         provider: SubledgerProofProvider,

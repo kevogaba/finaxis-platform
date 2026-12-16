@@ -69,7 +69,7 @@ class ControlAccountSchemaIntegrationTests(
     }
 
     @Test
-    fun `one control account per class per tenant, and ordinary accounts are unaffected`() {
+    fun `one control account per class and currency, ordinary accounts unaffected`() {
         val tenant = fixture.createTenant("control-unique")
         val other = fixture.createTenant("control-unique-other")
         fixture.insertControlAccount(
@@ -83,6 +83,24 @@ class ControlAccountSchemaIntegrationTests(
         // aggregate as the first, so at least one of the two verdicts could only ever be wrong.
         assertViolates("uq_gl_account_control_kind") {
             insertAccount(tenant.organisationId, "2101", control = true, kind = "SAVINGS_DEPOSITS")
+        }
+
+        // The same class in another currency is its own control account (`V52`, #446).
+        insertAccount(
+            tenant.organisationId,
+            "2102",
+            control = true,
+            kind = "SAVINGS_DEPOSITS",
+            currency = "USD",
+        )
+        assertViolates("uq_gl_account_control_kind") {
+            insertAccount(
+                tenant.organisationId,
+                "2103",
+                control = true,
+                kind = "SAVINGS_DEPOSITS",
+                currency = "USD",
+            )
         }
 
         // A different class in the same tenant, the same class in another tenant, and any number
@@ -185,6 +203,7 @@ class ControlAccountSchemaIntegrationTests(
         kind: String?,
         usage: String = "POSTABLE",
         manual: Boolean = false,
+        currency: String = "KES",
     ) {
         dsl
             .insertInto(GL_ACCOUNT)
@@ -193,7 +212,7 @@ class ControlAccountSchemaIntegrationTests(
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Account $code")
             .set(GL_ACCOUNT.ACCOUNT_CLASS, "LIABILITY")
             .set(GL_ACCOUNT.ACCOUNT_USAGE, usage)
-            .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
+            .set(GL_ACCOUNT.CURRENCY_CODE, currency)
             .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, manual)
             .set(GL_ACCOUNT.IS_CONTROL_ACCOUNT, control)
             .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, kind)

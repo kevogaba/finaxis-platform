@@ -2791,7 +2791,7 @@ as unknown), `gl_account_duplicate_code` (409), `gl_account_stale` (409, edited 
 `gl_account_self_approval` and `gl_account_not_the_maker` (403, separation of duties),
 `gl_account_reason_required`, `draft_cancel_reason_required`, `reason_too_long` and
 `draft_cancel_reason_too_long` (422), `context_mismatch` (403), `currency_invalid` (422),
-`gl_account_designation_invalid`, `control_account_currency_not_functional` and
+`gl_account_designation_invalid` and
 `profit_and_loss_account_currency_not_functional` (422, ADR 0050), and
 `gl_account_designation_taken` (409, another live account holds it) and
 `functional_currency_unavailable` (409).

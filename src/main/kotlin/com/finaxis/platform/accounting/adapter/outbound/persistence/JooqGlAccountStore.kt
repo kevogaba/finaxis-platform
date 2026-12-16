@@ -144,10 +144,12 @@ class JooqGlAccountStore(
     override fun findControlAccountFor(
         organisationId: UUID,
         kind: ControlSubledgerKind,
+        currencyCode: String,
     ): GlAccount? =
         selectAccount()
             .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
             .and(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND.eq(kind.name))
+            .and(GL_ACCOUNT.CURRENCY_CODE.eq(currencyCode))
             .and(GL_ACCOUNT.IS_CONTROL_ACCOUNT.isTrue)
             .fetchOne()
             ?.let(::toAccount)

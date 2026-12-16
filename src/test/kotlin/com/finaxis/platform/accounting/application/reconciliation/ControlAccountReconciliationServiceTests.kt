@@ -10,6 +10,8 @@ import com.finaxis.platform.accounting.SubledgerProofQuery
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
+import com.finaxis.platform.accounting.application.balances.AccountBalanceQuery
+import com.finaxis.platform.accounting.application.balances.AccountBalanceReading
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.AccountClass
@@ -671,6 +673,7 @@ class ControlAccountReconciliationServiceTests {
     ) = ControlAccountReconciliationService(
         accounts,
         ledger,
+        RecordingAccountBalanceQuery(),
         SubledgerProofProviderRegistry(providers),
         snapshots,
         ReconciliationTolerancePolicy(AccountingProperties()),
@@ -864,6 +867,22 @@ internal class RecordingLedgerBalanceQuery : LedgerBalanceQuery {
     }
 }
 
+/** The own-currency side of a proof, answering one balance and counting what it was asked. */
+internal class RecordingAccountBalanceQuery : AccountBalanceQuery {
+    var accountCurrency: BigDecimal = BigDecimal.ZERO
+    var calls = 0
+
+    override fun balancesAsOf(
+        organisationId: UUID,
+        accountId: UUID,
+        branchId: UUID?,
+        asOfDate: LocalDate,
+    ): AccountBalanceReading {
+        calls++
+        return AccountBalanceReading(BigDecimal.ZERO, accountCurrency, null, null)
+    }
+}
+
 /** A [ProofSnapshot] that counts its calls, so "before either side is read" is assertable. */
 internal class RecordingProofSnapshot : ProofSnapshot {
     var snapshotId: String = ""
@@ -928,6 +947,7 @@ internal class FakeControlAccountStore : GlAccountStore {
     override fun findControlAccountFor(
         organisationId: UUID,
         kind: ControlSubledgerKind,
+        currencyCode: String,
     ): GlAccount? = unused()
 
     override fun findDesignated(

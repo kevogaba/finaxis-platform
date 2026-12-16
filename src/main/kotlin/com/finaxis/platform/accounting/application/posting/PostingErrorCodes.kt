@@ -337,19 +337,11 @@ object PostingErrorCodes {
     /** A control account is postable, names one sub-ledger kind, and refuses manual posting. */
     const val CONTROL_ACCOUNT_INVALID = "accounting.control_account_invalid"
 
-    /** The organisation already has a control account for that sub-ledger class. */
+    /** The organisation already has a control account for that sub-ledger class and currency. */
     const val CONTROL_ACCOUNT_DUPLICATE = "accounting.control_account_duplicate"
 
     /** A control account with posted journal lines cannot give up its sub-ledger class. */
     const val CONTROL_ACCOUNT_HAS_HISTORY = "accounting.control_account_has_history"
-
-    /**
-     * A control account must be in the tenant's functional currency (ADR 0050 decision 10): the
-     * sub-ledger proof compares functional balances. Refused when the classification is set, and
-     * when the currency of a classified draft is changed.
-     */
-    const val CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL =
-        "accounting.control_account_currency_not_functional"
 
     /**
      * An income or expense account must be in the tenant's functional currency (ADR 0050 decision

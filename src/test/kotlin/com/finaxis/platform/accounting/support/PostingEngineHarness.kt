@@ -340,8 +340,11 @@ internal class FakeGlAccountStore(
     override fun findControlAccountFor(
         organisationId: UUID,
         kind: ControlSubledgerKind,
+        currencyCode: String,
     ) = accounts.values.firstOrNull {
-        it.organisationId == organisationId && it.controlSubledgerKind == kind
+        it.organisationId == organisationId &&
+            it.controlSubledgerKind == kind &&
+            it.currencyCode == currencyCode
     }
 
     override fun findDesignated(

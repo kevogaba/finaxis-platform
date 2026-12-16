@@ -2181,7 +2181,7 @@ or over-100 percentage; a second residual leg for one fact; an unknown resolutio
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
-| `uq_gl_account_control_kind` | `UNIQUE (organisation_id, control_subledger_kind) WHERE is_control_account` | *"The control account of this tenant for this class"* — what a period-close orchestration iterates, and what makes `SubledgerProofQuery` answerable |
+| `uq_gl_account_control_kind` | `UNIQUE (organisation_id, control_subledger_kind, currency_code) WHERE is_control_account` (`V52`, #446; `V11` keyed it on the class alone) | *"The control account of this tenant for this class in this currency"* — what a period-close orchestration iterates, and what makes `SubledgerProofQuery` answerable |
 
 `V11` made that index unique and dropped the non-unique `idx_gl_account_control` `V9` created.
 `SubledgerProofQuery` names a tenant, a branch, a class, a date and a currency — never an account —
@@ -3193,7 +3193,6 @@ functional currency. The application refuses each of them, because a CHECK canno
 | --- | --- | --- |
 | `accounting.currency_invalid` | 422 | An explicit currency is not an ISO 4217 settlement currency (`XXX`, the metals, an unknown code); create and amend, before any lock |
 | `accounting.gl_account_not_amendable` | 409 | The currency or the designation of an account that has left `DRAFT` changes (the existing rule for every field but the name and description) |
-| `accounting.control_account_currency_not_functional` | 422 | A control account, created or amended, is not in the functional currency |
 | `accounting.profit_and_loss_account_currency_not_functional` | 422 | An `INCOME` or `EXPENSE` account, created or amended, is not in the functional currency: a year-end close could not represent its foreign balance (decision 10) |
 | `accounting.gl_account_designation_invalid` | 422 | An `FX_ROUNDING` account is not a postable, manual-posting, non-control `INCOME` or `EXPENSE` account in the functional currency |
 | `accounting.gl_account_designation_taken` | 409 | Another live account of the tenant holds the designation; also the translation of a `uq_gl_account_designation` violation a concurrent write raised |

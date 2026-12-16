@@ -140,49 +140,40 @@ class GlAccountCurrencyIntegrationTests(
     }
 
     @Test
-    fun `a control account is refused outside the functional currency, created or amended`() {
+    fun `a control account may be foreign, one per class and currency`() {
         val organisationId = organisation("control")
 
-        val created =
-            assertFailsWith<InvalidOperationException> {
+        val usd =
+            create(
+                organisationId,
+                "1200",
+                currencyCode = "USD",
+                control = ControlSubledgerKind.LOAN_PRINCIPAL,
+            )
+        assertTrue(usd.isControlAccount)
+        assertEquals("USD", usd.currencyCode)
+
+        // The same class in another currency is a second control account, not a duplicate.
+        val kes = create(organisationId, "1201", control = ControlSubledgerKind.LOAN_PRINCIPAL)
+        assertEquals(FUNCTIONAL, kes.currencyCode)
+
+        // The same class in a currency already held is.
+        val duplicate =
+            assertFailsWith<ConflictException> {
                 create(
                     organisationId,
-                    "1200",
+                    "1202",
                     currencyCode = "USD",
                     control = ControlSubledgerKind.LOAN_PRINCIPAL,
                 )
             }
-        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL, created.code)
-        assertNull(accounts.findByCode(organisationId, AccountCode("1200")))
-
-        val foreign = create(organisationId, "1201", currencyCode = "USD")
-        val amended =
-            assertFailsWith<InvalidOperationException> {
-                amend(organisationId, foreign.id) {
-                    it.copy(
-                        isControlAccount = true,
-                        controlSubledgerKind = Patch.Set(ControlSubledgerKind.LOAN_PRINCIPAL),
-                    )
-                }
-            }
-        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL, amended.code)
-
-        // And a functional control account, or one moved to the functional currency, is admitted.
-        val control =
-            amend(organisationId, foreign.id) {
-                it.copy(
-                    currencyCode = FUNCTIONAL,
-                    isControlAccount = true,
-                    controlSubledgerKind = Patch.Set(ControlSubledgerKind.LOAN_PRINCIPAL),
-                )
-            }
-        assertTrue(control.isControlAccount)
-        assertEquals(FUNCTIONAL, control.currencyCode)
-        val moved =
-            assertFailsWith<InvalidOperationException> {
-                amend(organisationId, foreign.id) { it.copy(currencyCode = "USD") }
-            }
-        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL, moved.code)
+        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_DUPLICATE, duplicate.code)
+        assertEquals(
+            usd.id,
+            accounts
+                .findControlAccountFor(organisationId, ControlSubledgerKind.LOAN_PRINCIPAL, "USD")
+                ?.id,
+        )
     }
 
     @Test

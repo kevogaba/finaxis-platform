@@ -208,7 +208,12 @@ class StrandedDraftCancellationIntegrationTests(
         val replacement = draft(tenant, tenant.author, "1200", control = true)
         assertEquals(
             replacement.id,
-            accounts.findControlAccountFor(tenant.organisationId, CONTROL_KIND)?.id,
+            accounts
+                .findControlAccountFor(
+                    tenant.organisationId,
+                    CONTROL_KIND,
+                    replacement.currencyCode,
+                )?.id,
         )
         val withdrawn =
             asRequest(tenant.organisationId, tenant.admin) {

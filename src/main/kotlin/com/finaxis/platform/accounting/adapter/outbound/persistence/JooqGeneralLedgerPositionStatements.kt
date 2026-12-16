@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
+import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -257,9 +258,10 @@ class JooqGeneralLedgerPositionStatements(
      * statement lists each leg as a separate movement of the position.
      *
      * Only one of those legs is the position's own, and it is the one on the control account for
-     * its class — which `uq_gl_account_control_kind` makes unique per tenant, so naming the class
-     * names the account. The other leg is the income, expense or settlement side of the same fact,
-     * and it belongs to that account's story rather than to this position's.
+     * its class in the functional currency — which `uq_gl_account_control_kind` makes unique per
+     * tenant, class and currency, so naming the class names the account. The other leg is the
+     * income, expense or settlement side of the same fact, and it belongs to that account's story
+     * rather than to this position's.
      */
     private fun positionPredicate(
         position: SubledgerPosition,
@@ -274,14 +276,33 @@ class JooqGeneralLedgerPositionStatements(
             .and(branchId?.let { JOURNAL_LINE.BRANCH_ID.eq(it) } ?: DSL.noCondition())
 
     /**
-     * The control account this position's class maps to, or null when the tenant configures none.
+     * The control account this position's class maps to **in the functional currency**, or null
+     * when the tenant configures none.
      *
      * A tenant that has not named a control account for the class has no general-ledger view of
      * the position to give, and an empty statement says exactly that. Inventing one by falling
      * back to every referenced line is what produced the netting-to-zero above.
+     *
+     * Functional only, on purpose (ADR 0056 decision 2): a tenant may now hold a second control
+     * account of the class in a foreign currency, but this contract's lines and running balance are
+     * functional amounts, so a statement of a foreign position would mislead until the position
+     * names a currency (#439). Until then a foreign control account has no statement here.
      */
-    private fun controlAccountIdFor(position: SubledgerPosition): UUID? =
-        accounts.findControlAccountFor(position.organisationId, position.kind)?.id
+    private fun controlAccountIdFor(position: SubledgerPosition): UUID? {
+        val functional =
+            dsl
+                .select(ORGANISATION.BASE_CURRENCY_CODE)
+                .from(ORGANISATION)
+                .where(ORGANISATION.ID.eq(position.organisationId))
+                .fetchOne(ORGANISATION.BASE_CURRENCY_CODE)
+                ?: return null
+        return accounts
+            .findControlAccountFor(
+                position.organisationId,
+                position.kind,
+                functional,
+            )?.id
+    }
 
     /**
      * `(posting_date, id) > (cursor…)`, as a row-value comparison.

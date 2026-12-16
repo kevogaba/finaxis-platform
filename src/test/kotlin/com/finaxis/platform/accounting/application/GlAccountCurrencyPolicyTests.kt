@@ -57,11 +57,14 @@ class GlAccountCurrencyPolicyTests {
 
         val omitted = assertFailsWith<ConflictException> { policy.currencyFor(ORG, null) }
         assertEquals(PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE, omitted.code)
-        val control =
+        val income =
             assertFailsWith<ConflictException> {
-                policy.requireAdmissible(account(control = true), currentAccountId = null)
+                policy.requireAdmissible(
+                    account().copy(accountClass = AccountClass.INCOME),
+                    currentAccountId = null,
+                )
             }
-        assertEquals(PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE, control.code)
+        assertEquals(PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE, income.code)
 
         // An explicit currency on an ordinary account reads no organisation at all.
         assertEquals("USD", policy.currencyFor(ORG, "USD"))
@@ -70,13 +73,8 @@ class GlAccountCurrencyPolicyTests {
     }
 
     @Test
-    fun `a control account is in the functional currency`() {
-        val failure =
-            assertFailsWith<InvalidOperationException> {
-                policy.requireAdmissible(account(control = true, currency = "USD"), null)
-            }
-
-        assertEquals(PostingErrorCodes.CONTROL_ACCOUNT_CURRENCY_NOT_FUNCTIONAL, failure.code)
+    fun `a control account may be in a foreign currency`() {
+        policy.requireAdmissible(account(control = true, currency = "USD"), null)
         policy.requireAdmissible(account(control = true), null)
         policy.requireAdmissible(account(currency = "USD"), null)
     }

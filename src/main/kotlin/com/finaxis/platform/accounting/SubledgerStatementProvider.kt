@@ -20,7 +20,8 @@ import java.util.UUID
  *
  * [kind] identifies which control account the position rolls into, so a statement and a
  * reconciliation speak about the same class of ledger. A tenant has at most one control account per
- * class, which is why the class is enough for that purpose.
+ * class and currency; a statement rolls a position into the one in the functional currency, because
+ * its amounts are functional (ADR 0056), which is why the class is enough for that purpose.
  */
 data class SubledgerPosition(
     val organisationId: UUID,

@@ -32,7 +32,9 @@ import kotlin.test.assertTrue
  * 3. **A scope with no positions reports zero** (a null aggregate, or a zero one with no
  *    positions), and one tenant's positions never appear in another's.
  * 4. **As of means as of.** A movement dated on the date counts, one after it does not.
- * 5. **The currency is the one asked for.**
+ * 5. **The currency is the one asked for.** The aggregate is in it, and a position held in
+ *    another currency is not in it: a tenant with a USD control account and a KES one has two
+ *    proofs, and a provider that sums both reports a false `BREAK` on each (#446).
  * 6. **Detail is references only** ([SubledgerDetailPolicy]).
  * 7. **The provider reads accounting's snapshot, not the newest state.** Accounting reads the
  * general-ledger side inside one `REPEATABLE READ` transaction and hands the provider that
@@ -80,6 +82,7 @@ abstract class SubledgerProofContract {
         branchId: UUID?,
         postingDate: LocalDate,
         signedAmount: BigDecimal,
+        currencyCode: String = currency,
     )
 
     /**
@@ -89,8 +92,11 @@ abstract class SubledgerProofContract {
      */
     protected abstract fun <T> inProofTransaction(block: (snapshotId: String) -> T): T
 
-    /** The functional currency every query asks for. */
+    /** The currency every query asks for. */
     protected open val currency: String = "KES"
+
+    /** A currency other than [currency], in which the provider also holds positions. */
+    protected open val otherCurrency: String = "USD"
 
     @Test
     fun `a balance is in the ledger's sign convention`() = checkSignConvention()
@@ -107,6 +113,9 @@ abstract class SubledgerProofContract {
 
     @Test
     fun `the aggregate is in the currency asked for`() = checkCurrency()
+
+    @Test
+    fun `positions in another currency are not in the aggregate`() = checkOtherCurrencyExcluded()
 
     @Test
     fun `detail is references, counts, flags and dates`() = checkDetailContract()
@@ -175,6 +184,20 @@ abstract class SubledgerProofContract {
         record(scope, scope.branchA, DAY_1, BigDecimal("-100.00"))
 
         assertEquals(currency, requireNotNull(ask(scope, null, DAY_1)).currencyCode)
+    }
+
+    /** Obligation 5, the other half: a position in another currency stays out. */
+    fun checkOtherCurrencyExcluded() {
+        val scope = newScope()
+        record(scope, scope.branchA, DAY_1, BigDecimal("-100.00"))
+        record(scope, scope.branchA, DAY_1, BigDecimal("-7000.00"), otherCurrency)
+
+        assertSame(
+            "-100.00",
+            balanceOf(scope, null, DAY_1),
+            "a position in $otherCurrency is not part of the $currency aggregate",
+        )
+        assertEquals(1L, requireNotNull(ask(scope, null, DAY_1)).positionCount)
     }
 
     /** Obligation 6. */
