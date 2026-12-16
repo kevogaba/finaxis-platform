@@ -53,6 +53,7 @@ class AccountingSchemaFixture(
         currencyCode: String = "KES",
         designation: String? = null,
         controlKind: String? = null,
+        isMonetary: Boolean = false,
     ): UUID =
         jdbcTemplate.queryForObject(
             """
@@ -60,9 +61,9 @@ class AccountingSchemaFixture(
                 organisation_id, account_code, account_name, account_class, account_usage,
                 is_contra_account, manual_posting_allowed, parent_account_id,
                 status, currency_code, designation, is_control_account, control_subledger_kind,
-                created_at, updated_at
+                is_monetary, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
             RETURNING id
             """.trimIndent(),
             UUID::class.java,
@@ -79,6 +80,7 @@ class AccountingSchemaFixture(
             designation,
             controlKind != null,
             controlKind,
+            isMonetary,
         )!!
 
     /** Inserts a fiscal year and returns its generated identifier. */

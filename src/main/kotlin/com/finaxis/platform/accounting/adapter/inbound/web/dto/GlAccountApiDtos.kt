@@ -66,6 +66,13 @@ data class CreateGlAccountRequest(
     val currencyCode: String? = null,
     @field:Schema(description = "Optional designation; at most one live account holds each.")
     val designation: GlAccountDesignation? = null,
+    @field:Schema(
+        description =
+            "Whether the account is retranslated at the closing rate each period. Omitted: " +
+                "true for an asset or liability, false otherwise. Only an asset or liability " +
+                "can be monetary.",
+    )
+    val isMonetary: Boolean? = null,
 )
 
 /**
@@ -127,6 +134,13 @@ data class UpdateGlAccountRequest(
                 "while the account is a draft.",
     )
     val designation: Optional<GlAccountDesignation>? = null,
+    @field:Schema(
+        description =
+            "Whether the account is retranslated at the closing rate; absent leaves it alone. " +
+                "Changes while the account is a draft, and on an active account until its " +
+                "first revaluation.",
+    )
+    val isMonetary: Boolean? = null,
 ) {
     /**
      * The description as a [Patch]: absent is [Patch.Unchanged], and an explicit null or a blank
@@ -151,6 +165,7 @@ data class UpdateGlAccountRequest(
             controlSubledgerKind,
             currencyCode,
             designation,
+            isMonetary,
         ).all { it == null }
 }
 
@@ -182,6 +197,7 @@ data class GlAccountResponse(
     val controlSubledgerKind: ControlSubledgerKind?,
     val currencyCode: String,
     val designation: GlAccountDesignation?,
+    val isMonetary: Boolean,
     val statusReason: String?,
     val rowVersion: Long,
 )
@@ -209,6 +225,7 @@ fun GlAccount.toResponse(): GlAccountResponse =
         controlSubledgerKind = controlSubledgerKind,
         currencyCode = currencyCode,
         designation = designation,
+        isMonetary = isMonetary,
         statusReason = statusReason,
         rowVersion = rowVersion,
     )

@@ -82,6 +82,7 @@ class FiscalCalendarFixture(
         val now = OffsetDateTime.now()
         dsl
             .insertInto(GL_ACCOUNT)
+            .set(GL_ACCOUNT.IS_MONETARY, false)
             .set(GL_ACCOUNT.ORGANISATION_ID, key.organisationId)
             // Deliberately short enough for chk_gl_account_code and AccountCode's 32-character
             // bound: the full UUID would be 49 characters, which the constraint rejects and the

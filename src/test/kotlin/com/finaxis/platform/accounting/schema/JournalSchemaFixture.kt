@@ -190,9 +190,11 @@ class JournalSchemaFixture(
         code: String,
         accountClass: String,
         currencyCode: String = "KES",
+        isMonetary: Boolean = false,
     ): UUID =
         dsl
             .insertInto(GL_ACCOUNT)
+            .set(GL_ACCOUNT.IS_MONETARY, isMonetary)
             .set(GL_ACCOUNT.ORGANISATION_ID, organisationId)
             .set(GL_ACCOUNT.ACCOUNT_CODE, code)
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Account $code")
@@ -216,6 +218,7 @@ class JournalSchemaFixture(
     ): UUID =
         dsl
             .insertInto(GL_ACCOUNT)
+            .set(GL_ACCOUNT.IS_MONETARY, false)
             .set(GL_ACCOUNT.ORGANISATION_ID, organisationId)
             .set(GL_ACCOUNT.ACCOUNT_CODE, code)
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Control $code")

@@ -2,10 +2,34 @@
 
 ## Status
 
-**Proposed** (2026-12-15, #445, step 3 of 5 of #122's follow-ups, under epic #55). Design only: no
-migration and no code. Moves to Accepted with the migration that transcribes it. "Owner questions"
-lists what the code cannot settle, each with a recommendation. One part of the issue, realised gain
-or loss at settlement, is **not** designed to completion here, and decision 9 says why.
+**Accepted in part** (2026-12-15, #445, step 3 of 5 of #122's follow-ups, under epic #55). The
+migration is `V54` and is delivered with the pieces that make it live: decisions 2 and 4's chart
+half (the flag and the designation on the chart service and API, the posting-rule refusal), 3 (the
+relaxed CHECK and the engine's zero-amount path for a `REVALUATION` journal and its reversal), 5's
+tables and 10. Still design only: the run computation, the readiness check and the REST routes
+(decisions 1, 5's services, 6-8), which the next pull request builds. "Owner questions" lists what
+the code cannot settle, each with a recommendation. One part of the issue, realised gain or loss at
+settlement, is **not** designed to completion here, and decision 9 says why.
+
+Amendments made by the migration (the record above them is unchanged):
+
+- **`V54`, not `V53`:** `V53` is #444's.
+- **`fx_revaluation.run` is `MEDIUM`, not `HIGH`.** `HighRiskOperationAuditCoverageTests` fails the
+  build for a `HIGH` permission with no audit call site, and the call site is the run service, which
+  the next pull request adds. It becomes `HIGH` by a forward migration then, if the owner wants the
+  stronger class: nothing reads the risk level to authorise.
+- **A daily-balance row may carry a zero own-currency movement for a foreign account.** Decision 3
+  names `chk_journal_line_amount`, but `V51`'s
+  `chk_gl_account_daily_balance_account_currency_movement` (`debit_account_currency > 0 OR
+  credit_account_currency > 0`) would refuse the projection of a
+  day that holds only a revaluation line. `V54` relaxes it to
+  `... OR account_currency_code <> currency_code`; a functional account still cannot, and
+  `chk_gl_account_daily_balance_same_currency_identity` still equates its two sets of figures.
+- **The source-module CHECKs are patterns, not lists,** so nothing widened there: a revaluation is
+  `source_module = 'accounting'`, the namespace accounting reserves.
+- **`NOT VALID` then `VALIDATE` does not shorten the lock inside one Flyway transaction:** the
+  `ACCESS EXCLUSIVE` the `DROP`/`ADD` takes is held to commit. It stays because it is the form a
+  non-transactional migration would need, and the tables are small (V40/V48/V50's precedent).
 
 Date: 2026-12-15
 
@@ -233,7 +257,7 @@ same way, since the realised design needs a column or a CHECK this migration doe
 
 ### 10. One migration
 
-`V53` (the number comes from `main` at implementation time): `gl_account.is_monetary` and its CHECK
+`V54` (`V53` is #444's): `gl_account.is_monetary` and its CHECK
 and backfill, the widened designation CHECK and the `FX_REVALUATION` shape CHECK, the relaxed
 `chk_journal_line_amount`, the widened entry-type and source-module CHECKs, the two evidence tables
 with their grants, and `fx_revaluation.view` and `fx_revaluation.run` with their `kind`,
@@ -281,7 +305,7 @@ and post-conditions in-file and is not idempotent, as `V43` and `V47` are.
 ## The pull requests
 
 1. **This record and the ERD.** No code.
-2. **The migration (`V53`).** Decisions 2-5 and 10, the store and the evidence services, with the
+2. **The migration (`V54`).** Decisions 2-5 and 10, the store and the evidence services, with the
    flag live on the chart.
 3. **The engine and the readiness check.** Decisions 1, 3's engine half, 4-8: the computation, the
    `REVALUATION` mode, the run service and its REST routes (preview as a gated read, run as an

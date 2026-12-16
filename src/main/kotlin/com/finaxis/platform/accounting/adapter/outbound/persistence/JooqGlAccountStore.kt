@@ -14,6 +14,7 @@ import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
+import com.finaxis.platform.jooq.tables.references.FX_REVALUATION_LINE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
@@ -45,6 +46,8 @@ import java.util.UUID
  * rebuild obligation to buy nothing — see `docs/database/accounting-erd.md`.
  */
 @Component
+// One method per store port query; splitting the adapter is a separate design change.
+@Suppress("TooManyFunctions")
 class JooqGlAccountStore(
     private val dsl: DSLContext,
     private val clock: Clock,
@@ -267,6 +270,19 @@ class JooqGlAccountStore(
                 .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(accountId)),
         )
 
+    /** Served by `idx_fx_revaluation_line_account` (`V54`). */
+    override fun hasRevaluationLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean =
+        dsl.fetchExists(
+            DSL
+                .selectOne()
+                .from(FX_REVALUATION_LINE)
+                .where(FX_REVALUATION_LINE.ORGANISATION_ID.eq(organisationId))
+                .and(FX_REVALUATION_LINE.GL_ACCOUNT_ID.eq(accountId)),
+        )
+
     override fun list(
         organisationId: UUID,
         afterCode: AccountCode?,
@@ -318,6 +334,7 @@ class JooqGlAccountStore(
                 .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, account.controlSubledgerKind?.name)
                 .set(GL_ACCOUNT.CURRENCY_CODE, account.currencyCode)
                 .set(GL_ACCOUNT.DESIGNATION, account.designation?.name)
+                .set(GL_ACCOUNT.IS_MONETARY, account.isMonetary)
                 .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, account.parentAccountId)
                 .set(GL_ACCOUNT.STATUS, account.status.name)
                 .set(GL_ACCOUNT.CREATED_AT, now)
@@ -366,6 +383,7 @@ class JooqGlAccountStore(
             .set(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND, account.controlSubledgerKind?.name)
             .set(GL_ACCOUNT.CURRENCY_CODE, account.currencyCode)
             .set(GL_ACCOUNT.DESIGNATION, account.designation?.name)
+            .set(GL_ACCOUNT.IS_MONETARY, account.isMonetary)
             .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, account.parentAccountId)
             .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now(clock))
             .set(GL_ACCOUNT.UPDATED_BY, actorId)
@@ -432,6 +450,7 @@ class JooqGlAccountStore(
                 GL_ACCOUNT.CONTROL_SUBLEDGER_KIND,
                 GL_ACCOUNT.CURRENCY_CODE,
                 GL_ACCOUNT.DESIGNATION,
+                GL_ACCOUNT.IS_MONETARY,
             ).from(GL_ACCOUNT)
 
     /**
@@ -472,7 +491,7 @@ class JooqGlAccountStore(
                        g.account_class, g.account_usage, g.is_contra_account,
                        g.manual_posting_allowed, g.parent_account_id, g.status,
                        g.status_reason, g.row_version, g.is_control_account,
-                       g.control_subledger_kind, g.currency_code, g.designation
+                       g.control_subledger_kind, g.currency_code, g.designation, g.is_monetary
                 FROM walk w
                 JOIN public.gl_account g ON g.id = w.id
                 WHERE g.organisation_id = ?
@@ -506,6 +525,7 @@ class JooqGlAccountStore(
                 row.get(GL_ACCOUNT.CONTROL_SUBLEDGER_KIND)?.let(ControlSubledgerKind::valueOf),
             currencyCode = row.get(GL_ACCOUNT.CURRENCY_CODE).requireValue(),
             designation = row.get(GL_ACCOUNT.DESIGNATION)?.let(GlAccountDesignation::valueOf),
+            isMonetary = row.get(GL_ACCOUNT.IS_MONETARY).requireValue(),
         )
 
     private companion object {

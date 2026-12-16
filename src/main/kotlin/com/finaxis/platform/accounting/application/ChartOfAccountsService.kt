@@ -112,6 +112,8 @@ class ChartOfAccountsService(
                 isControlAccount = command.isControlAccount,
                 controlSubledgerKind = command.controlSubledgerKind,
                 designation = command.designation,
+                isMonetary =
+                    command.isMonetary ?: currencies.monetaryDefault(command.accountClass),
             )
         requireManualPostingMatchesUsage(candidate)
         requireControlClassificationConsistent(candidate)
@@ -121,25 +123,7 @@ class ChartOfAccountsService(
 
         val created =
             translatingUniqueViolation {
-                writes.create(
-                    NewGlAccount(
-                        organisationId = candidate.organisationId,
-                        code = candidate.code,
-                        name = candidate.name,
-                        accountClass = candidate.accountClass,
-                        usage = candidate.usage,
-                        status = candidate.status,
-                        actorId = command.actorId,
-                        currencyCode = candidate.currencyCode,
-                        parentAccountId = candidate.parentAccountId,
-                        description = candidate.description,
-                        isContraAccount = candidate.isContraAccount,
-                        manualPostingAllowed = candidate.manualPostingAllowed,
-                        isControlAccount = candidate.isControlAccount,
-                        controlSubledgerKind = candidate.controlSubledgerKind,
-                        designation = candidate.designation,
-                    ),
-                )
+                writes.create(candidate.toNewAccount(command.actorId))
             }
         audits.created(command.actorId, created)
         return created
@@ -183,20 +167,7 @@ class ChartOfAccountsService(
                 )
         requireAuthorOfADraft(current, command.actorId)
 
-        val proposed =
-            current.copy(
-                code = command.code ?: current.code,
-                name = command.name ?: current.name,
-                description = command.description.orKeep(current.description),
-                usage = command.usage ?: current.usage,
-                parentAccountId = command.parentAccountId.orKeep(current.parentAccountId),
-                manualPostingAllowed = command.manualPostingAllowed ?: current.manualPostingAllowed,
-                isControlAccount = command.isControlAccount ?: current.isControlAccount,
-                controlSubledgerKind =
-                    command.controlSubledgerKind.orKeep(current.controlSubledgerKind),
-                currencyCode = currencyCode ?: current.currencyCode,
-                designation = command.designation.orKeep(current.designation),
-            )
+        val proposed = current.amendedBy(command, currencyCode)
 
         validateAmendment(command.organisationId, current, proposed)
 
@@ -462,8 +433,14 @@ class ChartOfAccountsService(
             )
         }
         val presentationOnly =
-            proposed == current.copy(name = proposed.name, description = proposed.description)
+            proposed ==
+                current.copy(
+                    name = proposed.name,
+                    description = proposed.description,
+                    isMonetary = proposed.isMonetary,
+                )
         if (current.status == GlAccountStatus.ACTIVE && presentationOnly) {
+            currencies.requireMonetaryFlagCorrectable(current, proposed)
             return
         }
         if (current.status == GlAccountStatus.INACTIVE &&
@@ -725,7 +702,9 @@ class ChartOfAccountsService(
  * side of the ledger.
  *
  * [currencyCode] left out is the tenant's functional currency, the common case (`V48`); an explicit
- * one must be an ISO 4217 settlement currency.
+ * one must be an ISO 4217 settlement currency. [isMonetary] left out is `true` for an `ASSET` or a
+ * `LIABILITY` and `false` otherwise (`V54`, ADR 0055 decision 2); `true` on any other class is
+ * refused.
  */
 data class CreateGlAccountCommand(
     val organisationId: UUID,
@@ -742,6 +721,7 @@ data class CreateGlAccountCommand(
     val controlSubledgerKind: ControlSubledgerKind? = null,
     val currencyCode: String? = null,
     val designation: GlAccountDesignation? = null,
+    val isMonetary: Boolean? = null,
 )
 
 /**
@@ -753,7 +733,8 @@ data class CreateGlAccountCommand(
  * could never be moved back to the root of the chart, because `parentAccountId = null` read as
  * *keep the current parent*, and a description could never be cleared once set. A designation is
  * the third: assigning `null` removes it. The currency and the designation change only while the
- * account is `DRAFT` (`V48`).
+ * account is `DRAFT` (`V48`). [isMonetary] changes in `DRAFT`, and on an `ACTIVE` account until its
+ * first revaluation line exists (`V54`).
  */
 data class UpdateGlAccountCommand(
     val organisationId: UUID,
@@ -769,6 +750,7 @@ data class UpdateGlAccountCommand(
     val controlSubledgerKind: Patch<ControlSubledgerKind?> = Patch.Unchanged,
     val currencyCode: String? = null,
     val designation: Patch<GlAccountDesignation?> = Patch.Unchanged,
+    val isMonetary: Boolean? = null,
 )
 
 /**
@@ -807,4 +789,46 @@ data class ListGlAccountsCommand(
     val afterCode: AccountCode? = null,
     val pageSize: Int? = null,
     val isControlAccount: Boolean? = null,
+)
+
+/** The row [GlAccount] becomes when it is created: its identity fields and who made it. */
+private fun GlAccount.toNewAccount(actorId: UUID) =
+    NewGlAccount(
+        organisationId = organisationId,
+        code = code,
+        name = name,
+        accountClass = accountClass,
+        usage = usage,
+        status = status,
+        actorId = actorId,
+        currencyCode = currencyCode,
+        parentAccountId = parentAccountId,
+        description = description,
+        isContraAccount = isContraAccount,
+        manualPostingAllowed = manualPostingAllowed,
+        isControlAccount = isControlAccount,
+        controlSubledgerKind = controlSubledgerKind,
+        designation = designation,
+        isMonetary = isMonetary,
+    )
+
+/**
+ * The account [command] proposes, each field the caller named laid over this one. The status is
+ * carried over, never taken from the caller. [currencyCode] is the command's, already validated.
+ */
+private fun GlAccount.amendedBy(
+    command: UpdateGlAccountCommand,
+    currencyCode: String?,
+) = copy(
+    code = command.code ?: code,
+    name = command.name ?: name,
+    description = command.description.orKeep(description),
+    usage = command.usage ?: usage,
+    parentAccountId = command.parentAccountId.orKeep(parentAccountId),
+    manualPostingAllowed = command.manualPostingAllowed ?: manualPostingAllowed,
+    isControlAccount = command.isControlAccount ?: isControlAccount,
+    controlSubledgerKind = command.controlSubledgerKind.orKeep(controlSubledgerKind),
+    currencyCode = currencyCode ?: this.currencyCode,
+    designation = command.designation.orKeep(designation),
+    isMonetary = command.isMonetary ?: isMonetary,
 )

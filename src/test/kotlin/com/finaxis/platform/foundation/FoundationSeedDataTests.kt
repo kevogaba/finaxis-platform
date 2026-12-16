@@ -269,7 +269,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 93
+        const val EXPECTED_CATALOGUE_SIZE = 95
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -320,6 +320,8 @@ class FoundationSeedDataTests(
                 "fiscal_period.open",
                 "fiscal_period.reopen",
                 "fiscal_period.view",
+                "fx_revaluation.run",
+                "fx_revaluation.view",
                 "gl_account.approve",
                 "gl_account.create",
                 "gl_account.deactivate",

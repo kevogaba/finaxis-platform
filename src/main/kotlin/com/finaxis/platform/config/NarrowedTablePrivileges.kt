@@ -103,6 +103,9 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V54 (#445): the evidence of a revaluation run, never rewritten.
+            "fx_revaluation_run" to appendOnly,
+            "fx_revaluation_line" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

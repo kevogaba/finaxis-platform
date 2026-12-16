@@ -263,7 +263,7 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
     }
 
     @Test
-    fun `an own-currency side total, currency shape and movement are checked by name`() {
+    fun `own-currency side totals and shape are checked, and a zero movement is admitted`() {
         val tenant = fixture.createTenant("daily-balance-own-currency-checks")
         val usd = fixture.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
 
@@ -293,14 +293,24 @@ class GlAccountDailyBalanceSchemaIntegrationTests(
                 accountCurrency = "us1",
             )
         }
-        // Functional figures move, own-currency figures do not: the own-currency side of
-        // sparseness, which the functional CHECK cannot see.
+        // Functional figures move, own-currency figures do not: a revaluation's line on a foreign
+        // account (V54, ADR 0055 decision 3). Admitted for a foreign account, and only for one.
+        insertRow(
+            tenant.organisationId,
+            usd,
+            tenant.branchId,
+            accountCurrency = "USD",
+            ownDebit = "0.000000",
+            ownCredit = "0.000000",
+        )
+        // A functional account's own-currency figures are its functional ones (V51's identity),
+        // so a functional row cannot claim a zero own-currency movement: the movement CHECK
+        // (relaxed by V54 for a foreign account only) refuses it before the identity would.
         assertViolates("chk_gl_account_daily_balance_account_currency_movement") {
             insertRow(
                 tenant.organisationId,
-                usd,
+                tenant.debitAccountId,
                 tenant.branchId,
-                accountCurrency = "USD",
                 ownDebit = "0.000000",
                 ownCredit = "0.000000",
             )

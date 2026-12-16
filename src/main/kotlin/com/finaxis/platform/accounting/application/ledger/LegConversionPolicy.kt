@@ -137,11 +137,14 @@ object LegConversionPolicy {
      *   whole year - many journals' rounding - in a journal with no foreign line. That entry type
      *   does not exist yet. This `when` names every type and has no `else`, so the change that
      *   adds `CLOSING` to [JournalEntryType] does not compile until it answers `false` here.
+     *
+     * A `REVALUATION` journal (`V54`, ADR 0055) is exempt too: it carries no `FX_ROUNDING` line,
+     * and its zero-amount lines are not conversions a rounding residue could belong to.
      */
     fun boundsFxRoundingLine(entryType: JournalEntryType): Boolean =
         when (entryType) {
             JournalEntryType.STANDARD, JournalEntryType.MANUAL -> true
-            JournalEntryType.REVERSAL -> false
+            JournalEntryType.REVERSAL, JournalEntryType.REVALUATION -> false
         }
 
     /**
@@ -191,6 +194,9 @@ object LegConversionPolicy {
         functionalCurrency: String,
         recompute: Boolean,
     ): PostingLeg {
+        if (leg.amount.amount.signum() == 0) {
+            return convertZeroAmount(leg, functionalCurrency)
+        }
         val declaredRate = leg.functionalPerUnitRate
         val declared = leg.functionalAmount
         if (declaredRate == null || declared == null) {
@@ -237,3 +243,37 @@ private fun functionalAmountMismatch() =
             "The functional amount is not the amount times the exchange rate, rounded at " +
                 "the functional currency's minor unit.",
     )
+
+/**
+ * A foreign leg with a **zero** own-currency amount, which only a `REVALUATION` journal and the
+ * reversal of one reach (`V54`, ADR 0055 decision 3): it changes the functional value of a
+ * foreign balance and leaves the own-currency amount alone. There is no product to recompute,
+ * so the declared functional amount is the adjustment itself: positive, settled at the
+ * functional minor unit and storable, at a validated rate (the closing rate, or the original's
+ * on a reversal). A zero in both currencies is an empty line and is refused.
+ */
+private fun convertZeroAmount(
+    leg: PostingLeg,
+    functionalCurrency: String,
+): PostingLeg {
+    val declaredRate = leg.functionalPerUnitRate
+    val declared = leg.functionalAmount
+    if (declaredRate == null || declared == null) {
+        throw InvalidOperationException(
+            code = PostingErrorCodes.EXCHANGE_RATE_REQUIRED,
+            safeDetail =
+                "A ${leg.amount.currency} leg declares its exchange rate and its functional " +
+                    "amount; the engine never converts at a rate it was not given.",
+        )
+    }
+    if (declared.signum() <= 0) {
+        throw InvalidOperationException(
+            code = MoneyPolicy.AMOUNT_NOT_POSITIVE,
+            safeDetail =
+                "A leg with no amount in its own currency carries a functional amount.",
+        )
+    }
+    val rate = LegConversionPolicy.requireRate(declaredRate)
+    val functional = MoneyPolicy.requireSettled(MonetaryAmount(declared, functionalCurrency))
+    return leg.copy(functionalPerUnitRate = rate, functionalAmount = functional.amount)
+}

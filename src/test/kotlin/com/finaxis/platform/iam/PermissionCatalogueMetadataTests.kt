@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 93 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 95 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds nineteen views, three context codes and seventy one mutations`() {
+    fun `the catalogue holds twenty views, three context codes and seventy two mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -124,7 +124,7 @@ class PermissionCatalogueMetadataTests(
     fun `the full pairing table is locked, so moving a pairing fails`() {
         assertEquals(EXPECTED_REQUIREMENTS.toSortedMap(), requirements.toSortedMap())
         assertEquals(MUTATION_COUNT, EXPECTED_REQUIREMENTS.size)
-        assertEquals(MUTATION_COUNT + 2, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
+        assertEquals(MUTATION_COUNT + 4, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
     }
 
     @Test
@@ -149,10 +149,10 @@ class PermissionCatalogueMetadataTests(
             requirements["accounting_draft.cancel"],
         )
         assertEquals(
-            MUTATION_COUNT + 2,
+            MUTATION_COUNT + 4,
             requirements.values.sumOf { it.size },
             "one pairing per mutation, plus the second view of user.invite and of " +
-                "accounting_draft.cancel",
+                "accounting_draft.cancel and the second and third of fx_revaluation.run",
         )
     }
 
@@ -281,12 +281,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 93
-        const val VIEW_COUNT = 19
+        const val CATALOGUE_SIZE = 95
+        const val VIEW_COUNT = 20
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 71
+        const val MUTATION_COUNT = 72
         const val PLATFORM_SCOPE_COUNT = 15
-        const val TENANT_SCOPE_COUNT = 78
+        const val TENANT_SCOPE_COUNT = 80
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -362,6 +362,8 @@ class PermissionCatalogueMetadataTests(
                 "exchange_rate.approve" to setOf("exchange_rate.view"),
                 "exchange_rate_tolerance.propose" to setOf("exchange_rate.view"),
                 "exchange_rate_tolerance.approve" to setOf("exchange_rate.view"),
+                "fx_revaluation.run" to
+                    setOf("fx_revaluation.view", "gl_account.view", "journal.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")

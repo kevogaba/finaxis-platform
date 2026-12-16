@@ -805,6 +805,8 @@ internal object OrganisationBootstrapDefaults {
             AccountingPermissions.ACCOUNTING_REPORT_VIEW,
             AccountingPermissions.EXCHANGE_RATE_VIEW,
             AccountingPermissions.EXCHANGE_RATE_APPROVE,
+            AccountingPermissions.FX_REVALUATION_VIEW,
+            AccountingPermissions.FX_REVALUATION_RUN,
             "auth.select_organisation",
             "auth.select_branch",
             "iam.profile.read",

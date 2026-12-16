@@ -22,6 +22,9 @@ enum class PostingEntryKind {
 
     /** A reversal of an earlier journal. */
     REVERSAL,
+
+    /** A period-end revaluation of foreign monetary balances (`V54`, ADR 0055). */
+    REVALUATION,
 }
 
 /** How one posting call ended, as the `outcome` tag of the posting meters. */

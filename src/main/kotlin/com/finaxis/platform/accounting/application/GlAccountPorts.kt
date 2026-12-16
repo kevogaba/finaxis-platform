@@ -217,6 +217,17 @@ interface GlAccountStore {
     ): Boolean
 
     /**
+     * True when at least one revaluation run has ever considered the account (`V54`, ADR 0055
+     * decision 2), a zero adjustment included. From then on its `is_monetary` flag is fixed,
+     * because changing it would rewrite what a closed period was revalued on. One bounded
+     * existence probe over `idx_fx_revaluation_line_account`.
+     */
+    fun hasRevaluationLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean
+
+    /**
      * Lists a tenant's chart in code order, from [afterCode] exclusive, at most [pageSize] rows.
      * A `CANCELLED` draft is not part of the chart and is not listed (#390); it stays readable by
      * id. [isControlAccount] narrows the page to the accounts whose control flag equals it (the
@@ -303,6 +314,7 @@ data class NewGlAccount(
     val isControlAccount: Boolean = false,
     val controlSubledgerKind: ControlSubledgerKind? = null,
     val designation: GlAccountDesignation? = null,
+    val isMonetary: Boolean = false,
 )
 
 /**

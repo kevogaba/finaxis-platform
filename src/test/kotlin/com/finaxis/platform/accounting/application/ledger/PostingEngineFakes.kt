@@ -231,6 +231,11 @@ internal class FakeGlAccountStore(
         accountId: UUID,
     ) = false
 
+    override fun hasRevaluationLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ) = false
+
     override fun list(
         organisationId: UUID,
         afterCode: AccountCode?,

@@ -16,8 +16,9 @@ authorization vocabulary instead of adding codes piecemeal, one migration per fe
 
 Two Kotlin constants objects name what the migration seeds:
 
-- `com.finaxis.platform.accounting.domain.AccountingPermissions` — the 28 permission codes (26
-  from `V5`, `fiscal_period.lock` from `V41`, `accounting_draft.cancel` from `V45`), plus the
+- `com.finaxis.platform.accounting.domain.AccountingPermissions` — the permission codes (26
+  from `V5`, `fiscal_period.lock` from `V41`, `accounting_draft.cancel` from `V45`, the five
+  exchange-rate codes from `V53` and the two revaluation codes from `V54`), plus the
   grouped subsets (`CHART_OF_ACCOUNTS`, `FISCAL_PERIOD`, `JOURNAL`, `POSTING_RULE`,
   `RECONCILIATION`, `REPORTING`, `DRAFT_RECOVERY`, `BREAK_GLASS`, `ALL`). This is the repository's
   first central permission-code constants object; foundation code still uses inline string
@@ -89,6 +90,8 @@ the check, not the call site of each code.
 | `exchange_rate.approve` | Approve or reject reference exchange rates (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000031` |
 | `exchange_rate_tolerance.propose` | Propose or withdraw a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000032` |
 | `exchange_rate_tolerance.approve` | Approve, reject or retire a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000033` |
+| `fx_revaluation.view` | View foreign-currency revaluation (`V54`, #445) | `accounting` | LOW | `41000000-0000-0000-0000-000000000034` |
+| `fx_revaluation.run` | Run foreign-currency revaluation (`V54`, #445) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000035` |
 
 ### The Identifier Block Rule
 
@@ -437,6 +440,16 @@ The accounting codes each default role receives:
   which is why this role could freeze a tenant's books (SEC-03). `GL_ACCOUNT_DEACTIVATE` and
   `JOURNAL_REVERSE` stay: both are two-actor acts against the record's own maker, the checker's
   ordinary work rather than break-glass.
+
+**Period-end revaluation (`V54`, #445, ADR 0055).** `fx_revaluation.run` requires
+`fx_revaluation.view`, `gl_account.view` and `journal.view` (ADR 0030) and is `MEDIUM`, not `HIGH`:
+the audit-coverage ratchet fails a `HIGH` code with no audit call site, and the run service that
+writes it is the next change; a forward migration can raise it. The administrators and the seeded
+`ACCOUNTING_APPROVER` hold both codes, **no other bundle does**. Running a revaluation will carry
+the right to post to the period being revalued without `journal.post_prior_period` (ADR 0055
+decision 6); until the run exists the codes gate nothing, which `AccountingPermissionEnforcement
+CoverageTests` records. The `FX_REVALUATION` account takes no manual journal and no posting rule
+(422 `accounting.fx_revaluation_account_restricted`).
 
 **Reference exchange rates and the tolerance (`V53`, #444, ADR 0054).** The administrators hold all
 five codes (V23's rule). `ACCOUNTING_OPERATOR` gets `exchange_rate.view` and `exchange_rate.propose`

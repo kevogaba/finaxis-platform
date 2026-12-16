@@ -18,6 +18,13 @@ enum class JournalEntryType {
 
     /** The equal-and-opposite entry that corrects another journal. */
     REVERSAL,
+
+    /**
+     * A period-end revaluation of foreign monetary balances (`V54`, ADR 0055): a line on a foreign
+     * account changes its functional value and leaves its own-currency amount alone, so it is the
+     * one journal whose line may carry a zero foreign amount.
+     */
+    REVALUATION,
 }
 
 /**

@@ -154,6 +154,75 @@ class GlAccountCurrencyPolicyTests {
         assertEquals(List(2) { GlAccountDesignation.FX_ROUNDING }, asked)
     }
 
+    @Test
+    fun `a new account is monetary by class, and only an asset or a liability may be`() {
+        assertEquals(true, policy.monetaryDefault(AccountClass.ASSET))
+        assertEquals(true, policy.monetaryDefault(AccountClass.LIABILITY))
+        for (
+        accountClass in
+        listOf(AccountClass.EQUITY, AccountClass.INCOME, AccountClass.EXPENSE)
+        ) {
+            assertEquals(false, policy.monetaryDefault(accountClass))
+            val failure =
+                assertFailsWith<InvalidOperationException>("$accountClass") {
+                    policy.requireAdmissible(
+                        account().copy(accountClass = accountClass, isMonetary = true),
+                        null,
+                    )
+                }
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_MONETARY_CLASS_INVALID, failure.code)
+        }
+        policy.requireAdmissible(account(currency = "USD").copy(isMonetary = true), null)
+        policy.requireAdmissible(
+            account().copy(accountClass = AccountClass.EQUITY, isMonetary = false),
+            null,
+        )
+    }
+
+    @Test
+    fun `the revaluation account is a functional, non-manual income or expense account`() {
+        policy.requireAdmissible(revaluation(), currentAccountId = null)
+        policy.requireAdmissible(
+            revaluation().copy(accountClass = AccountClass.INCOME),
+            currentAccountId = null,
+        )
+
+        val refused =
+            listOf(
+                revaluation().copy(accountClass = AccountClass.ASSET),
+                revaluation().copy(manualPostingAllowed = true),
+                revaluation().copy(usage = AccountUsage.HEADER),
+                revaluation().copy(currencyCode = "USD"),
+            )
+        refused.forEach { candidate ->
+            assertFailsWith<InvalidOperationException>("$candidate") {
+                policy.requireAdmissible(candidate, currentAccountId = null)
+            }
+        }
+    }
+
+    @Test
+    fun `a second revaluation account is refused, and the holder may be re-validated`() {
+        holder = revaluation().copy(id = OTHER, code = AccountCode("5991"))
+
+        val failure =
+            assertFailsWith<ConflictException> {
+                policy.requireAdmissible(revaluation(), currentAccountId = null)
+            }
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_TAKEN, failure.code)
+        assertEquals(listOf(GlAccountDesignation.FX_REVALUATION), asked)
+
+        policy.requireAdmissible(revaluation(), currentAccountId = OTHER)
+    }
+
+    private fun revaluation() =
+        account().copy(
+            code = AccountCode("5990"),
+            accountClass = AccountClass.EXPENSE,
+            manualPostingAllowed = false,
+            designation = GlAccountDesignation.FX_REVALUATION,
+        )
+
     private fun account(
         control: Boolean = false,
         currency: String = "KES",
