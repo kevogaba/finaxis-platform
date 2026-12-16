@@ -64,6 +64,27 @@ Three more proofs run in the same per-tenant transaction (#450), whatever the he
    bounded by the window. A tenant with such a posting is counted in
    `postingRuleWindowOrganisations` and its postings (at most 100) in `postingRuleWindowViolations`.
 
+Then, once per run and across every tenant rather than per tenant (#451):
+
+10. **Projection freshness.** One aggregate over every tenant that has a business date: how many
+    have a journal recorded on a business date they have already left, after the projection
+    watermark (so the daily-balance build missed or did not finish that day), how many of those
+    are more than `projection-lag-days` behind, and the largest lag. The statement starts from
+    `business_date` and probes, per tenant, `idx_gl_account_daily_balance_watermark` (the
+    watermark) and `idx_journal_entry_business_date` (the earliest unprojected journal, with an
+    equality probe on the watermark date for the cold-repair check below), so its
+    cost grows with the number of tenants and never with a ledger. A tenant that posted nothing is
+    not behind even though its watermark stands still (the projection is sparse: a quiet day
+    writes no row), and a journal on the tenant's current date is not behind (the build settles a
+    day when the tenant leaves it). **A cold per-account repair is not a completed build:** the
+    operator rebuild of one account of a tenant with no watermark stamps its rows with the
+    tenant's earliest journal business date, so the watermark can equal a date only that account
+    has projected. A journal on that date, when it is the tenant's earliest, therefore counts as
+    unprojected if one of its lines posts to an account with no projection row at all (a completed
+    build writes a row for every account that moved). An account that has some row but misses that
+    day is the drift proof's to report, not this step's. The tenants themselves are named by
+    [`sql/projection-freshness.sql`](sql/projection-freshness.sql), never by the metric.
+
 Each `WARN` names the tenant and entry numbers, never an amount. These three are reported beside the
 header proof, not as part of its outcome: a tenant whose numbering is broken but whose journals
 balance is counted `journalOrganisationsSound`. A failure of any of the four reads fails the
@@ -92,6 +113,9 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `journalOrganisationsUnsound`, `unsoundJournals` | > 0: **critical**. A journal disagrees with its lines; nothing in the posting path writes one, so a writer bypassed it or a constraint was off |
 | `journalOrganisationsSound`, `journalOrganisationsNotEligible` | informational |
 | `numberingCounterUnsound`, `numberingGapOrganisations`, `numberingGaps` | > 0: **critical** (alert A3). A tenant's journal counter disagrees with its numbers, or its newest numbers are not consecutive; nothing in the posting path or the application role's privileges does either |
+| `projectionLaggingOrganisations`, `projectionMaxLagDays` | > 0 for two sweeps (alert W12): a settled day was not projected; `projectionMaxLagDays` is days, not a count |
+| `projectionOrganisations` | the run measured none while tenants with a business date exist (the step is not running) |
+| `projectionFreshnessFailed` | > 0: the freshness read threw; it is counted, and attention-worthy, because nothing was measured |
 | `postingRuleWindowOrganisations`, `postingRuleWindowViolations` | > 0: warning (alert W11). A rule version's window moved under a posting already made |
 | `journalProofsFailed` | > 0: a tenant's journal proof threw |
 | `foreignAccounts` | the run considered none while foreign-currency accounts exist (the foreign step is not running) |
@@ -158,6 +182,7 @@ never stops another. The remedy for an unsound account is the operator rebuild o
 | `finaxis.accounting.proof-sweep.max-foreign-accounts-per-run` | `1000` | Foreign-currency accounts whose projection one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_FOREIGN_ACCOUNTS`) |
 | `finaxis.accounting.proof-sweep.max-organisations-per-run` | `1000` | Tenants whose journals one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS`) |
 | `finaxis.accounting.proof-sweep.numbering-window-entries` | `100000` | Newest entry numbers per tenant the gap proof reads (1-1,000,000; `FINAXIS_ACCOUNTING_PROOF_SWEEP_NUMBERING_WINDOW_ENTRIES`) |
+| `finaxis.accounting.proof-sweep.projection-lag-days` | `1` | Days the earliest settled, unprojected journal may trail a tenant's business date before the tenant counts as behind (0-366; `FINAXIS_ACCOUNTING_PROOF_SWEEP_PROJECTION_LAG_DAYS`) |
 | `finaxis.accounting.reconciliation-tolerance` | `0` | See below |
 
 On by default, unlike the retention job and the scheduled advance: it deletes nothing and moves no
@@ -210,6 +235,22 @@ index. A typical tenant costs about 7 ms for the three together; the heaviest me
 transactions' budget. No migration was needed: adding an index on `posting_request` for the
 operator form is a possible later change if someone wants the whole-history query scheduled. The
 numbers are of one machine; re-measure on a production-sized copy before raising the defaults.
+
+## What the projection-freshness aggregate costs (#451)
+
+Measured as above (PostgreSQL 18.4, `VACUUM ANALYZE`d, warm), on 100,001 tenants each with a
+business date, ten journals of two lines and up to ten projection rows (5% of the tenants behind,
+1% of them a cold single-account repair): the aggregate took **about 2.0 s** (1.9 to 2.1 s over
+four runs; **19 microseconds a tenant**), every probe an index-only scan (`Heap Fetches: 0`), so a
+million tenants would take about 20 s. Without the cold-repair check the same statement took
+0.44 to 0.57 s (the first design's figure): the check is the other three quarters of the cost, one
+bounded probe of a tenant's lines on its watermark date, and it is kept because without it a
+repaired account hides a missing tenant build. The cost is linear in tenants and independent of
+ledger size, once a day. It is therefore one statement over every
+tenant, not a rotation window: the gauge is the real count, not a window's. The assumption that an
+aggregate gauge is enough for operators holds if the on-call can run
+[`sql/projection-freshness.sql`](sql/projection-freshness.sql) for the names; the file is the same
+predicate, tested against the sweep's statement (`ProjectionFreshnessIntegrationTests`).
 
 ## The tolerance
 

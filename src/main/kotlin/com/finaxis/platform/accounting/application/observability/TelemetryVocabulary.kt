@@ -312,6 +312,18 @@ enum class SweepFindingKind(
 
     /** Postings outside the window of the rule version they cite, or citing an unapproved one. */
     POSTING_RULE_WINDOW_VIOLATIONS(ProofSweepRun::postingRuleWindowViolations),
+
+    /** Tenants the projection-freshness step measured: every tenant with a business date (#451). */
+    PROJECTION_ORGANISATIONS(ProofSweepRun::projectionOrganisations),
+
+    /** Tenants with a settled journal the build has not projected for over the lag bound. */
+    PROJECTION_LAGGING_ORGANISATIONS(ProofSweepRun::projectionLaggingOrganisations),
+
+    /** The largest projection lag, in days, over every measured tenant. */
+    PROJECTION_MAX_LAG_DAYS(ProofSweepRun::projectionMaxLagDays),
+
+    /** `1` when the projection-freshness read threw. */
+    PROJECTION_FRESHNESS_FAILED(ProofSweepRun::projectionFreshnessFailed),
     ;
 
     /** The count of [run] that this kind names. */
