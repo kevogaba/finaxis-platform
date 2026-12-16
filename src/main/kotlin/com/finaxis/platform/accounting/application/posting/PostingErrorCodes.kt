@@ -730,6 +730,41 @@ object PostingErrorCodes {
     const val EXCHANGE_RATE_TOLERANCE_REASON_TOO_LONG =
         "accounting.exchange_rate_tolerance_reason_too_long"
 
+    /** A balance-watch threshold is negative or has more than six decimals (#449). */
+    const val BALANCE_WATCH_THRESHOLD_INVALID = "accounting.balance_watch_threshold_invalid"
+
+    /** The tenant has no balance-watch threshold with this id (#449). */
+    const val BALANCE_WATCH_THRESHOLD_NOT_FOUND = "accounting.balance_watch_threshold_not_found"
+
+    /** The threshold was already approved, rejected, withdrawn or superseded (#449). */
+    const val BALANCE_WATCH_THRESHOLD_NOT_PENDING =
+        "accounting.balance_watch_threshold_not_pending"
+
+    /** The kind already has a pending proposal (#449). */
+    const val BALANCE_WATCH_THRESHOLD_PENDING = "accounting.balance_watch_threshold_pending"
+
+    /** The person who proposed a threshold cannot approve or reject it (#449). */
+    const val BALANCE_WATCH_THRESHOLD_SELF_APPROVAL =
+        "accounting.balance_watch_threshold_self_approval"
+
+    /** Only the person who proposed a threshold may withdraw it (#449). */
+    const val BALANCE_WATCH_THRESHOLD_NOT_THE_PROPOSER =
+        "accounting.balance_watch_threshold_not_the_proposer"
+
+    /** A threshold's rejection requires a reason (#449). */
+    const val BALANCE_WATCH_THRESHOLD_REASON_REQUIRED =
+        "accounting.balance_watch_threshold_reason_required"
+
+    /** A threshold rejection reason is longer than 500 characters (#449). */
+    const val BALANCE_WATCH_THRESHOLD_REASON_TOO_LONG =
+        "accounting.balance_watch_threshold_reason_too_long"
+
+    /**
+     * Only a postable, non-control asset or liability account can be tagged for balance watch
+     * (`V56`, #449): `chk_gl_account_balance_watch_shape` would refuse it as a `23514`.
+     */
+    const val GL_ACCOUNT_BALANCE_WATCH_INVALID = "accounting.gl_account_balance_watch_invalid"
+
     /**
      * A revaluation is for a period whose last day the business date has reached (ADR 0055
      * decision 6): the journals are dated at the period end and a posting date may not follow the

@@ -3639,6 +3639,25 @@ decisions 2, 6 and 7).
 - The application role's privileges on every table are unchanged
   (`ApplicationRolePrivilegesTests`).
 
+## Issue #449: balance watch (suspense and clearing thresholds)
+
+`V56` adds `gl_account.balance_watch` (`SUSPENSE` or `CLEARING`, nullable) and the maker-checker
+table `balance_watch_threshold`. **A tag, not a designation:** `V48`'s designations allow one
+live account per tenant, and a tenant has several suspense and clearing accounts.
+`chk_gl_account_balance_watch` holds the closed set and `chk_gl_account_balance_watch_shape` an
+`ASSET` or `LIABILITY`, `POSTABLE`, non-control account (a control account has its own proof; a
+header account holds no balance). The tag changes on a `DRAFT` or an `ACTIVE` account by a
+`gl_account.update` holder.
+
+`balance_watch_threshold` is a request a second person approves or rejects and only the proposer
+withdraws (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, then `SUPERSEDED` when a successor is
+approved), one per `watch_kind` and tenant. `threshold_amount` is `NUMERIC(23, 6)`, not negative, in
+the tenant's functional currency. Its CHECKs state a decision is recorded whole, the approver is not
+the proposer, a withdrawal is the proposer's and only a rejection has a reason; partial unique
+indexes allow one `PENDING` and one `APPROVED` row per kind and tenant. The application role holds
+`SELECT, INSERT` and a column-level `UPDATE` on the decision columns (`NarrowedTablePrivileges`).
+There is no retire act: approving a successor supersedes the one in force.
+
 ## Cross-links to implementing issues
 
 | Issue | Implements |

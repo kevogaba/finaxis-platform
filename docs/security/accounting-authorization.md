@@ -90,6 +90,8 @@ the check, not the call site of each code.
 | `exchange_rate.approve` | Approve or reject reference exchange rates (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000031` |
 | `exchange_rate_tolerance.propose` | Propose or withdraw a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000032` |
 | `exchange_rate_tolerance.approve` | Approve, reject or retire a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000033` |
+| `balance_watch_threshold.propose` | Propose or withdraw a suspense or clearing threshold (`V56`, #449) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000036` |
+| `balance_watch_threshold.approve` | Approve or reject one; approving supersedes the one in force (`V56`, #449) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000037` |
 | `fx_revaluation.view` | View foreign-currency revaluation (`V54`, #445) | `accounting` | LOW | `41000000-0000-0000-0000-000000000034` |
 | `fx_revaluation.run` | Run foreign-currency revaluation (`V54`, #445) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000035` |
 

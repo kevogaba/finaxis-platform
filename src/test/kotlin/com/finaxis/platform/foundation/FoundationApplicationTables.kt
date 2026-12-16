@@ -23,6 +23,7 @@ val APPLICATION_TABLES =
         "accounting_fiscal_year",
         "api_idempotency_record",
         "audit_event",
+        "balance_watch_threshold",
         "branch",
         "branch_transition_log",
         "business_date",

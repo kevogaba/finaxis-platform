@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.application.NewGlAccount
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
@@ -335,6 +336,7 @@ class JooqGlAccountStore(
                 .set(GL_ACCOUNT.CURRENCY_CODE, account.currencyCode)
                 .set(GL_ACCOUNT.DESIGNATION, account.designation?.name)
                 .set(GL_ACCOUNT.IS_MONETARY, account.isMonetary)
+                .set(GL_ACCOUNT.BALANCE_WATCH, account.balanceWatch?.name)
                 .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, account.parentAccountId)
                 .set(GL_ACCOUNT.STATUS, account.status.name)
                 .set(GL_ACCOUNT.CREATED_AT, now)
@@ -384,6 +386,7 @@ class JooqGlAccountStore(
             .set(GL_ACCOUNT.CURRENCY_CODE, account.currencyCode)
             .set(GL_ACCOUNT.DESIGNATION, account.designation?.name)
             .set(GL_ACCOUNT.IS_MONETARY, account.isMonetary)
+            .set(GL_ACCOUNT.BALANCE_WATCH, account.balanceWatch?.name)
             .set(GL_ACCOUNT.PARENT_ACCOUNT_ID, account.parentAccountId)
             .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now(clock))
             .set(GL_ACCOUNT.UPDATED_BY, actorId)
@@ -451,6 +454,7 @@ class JooqGlAccountStore(
                 GL_ACCOUNT.CURRENCY_CODE,
                 GL_ACCOUNT.DESIGNATION,
                 GL_ACCOUNT.IS_MONETARY,
+                GL_ACCOUNT.BALANCE_WATCH,
             ).from(GL_ACCOUNT)
 
     /**
@@ -491,7 +495,8 @@ class JooqGlAccountStore(
                        g.account_class, g.account_usage, g.is_contra_account,
                        g.manual_posting_allowed, g.parent_account_id, g.status,
                        g.status_reason, g.row_version, g.is_control_account,
-                       g.control_subledger_kind, g.currency_code, g.designation, g.is_monetary
+                       g.control_subledger_kind, g.currency_code, g.designation, g.is_monetary,
+                       g.balance_watch
                 FROM walk w
                 JOIN public.gl_account g ON g.id = w.id
                 WHERE g.organisation_id = ?
@@ -526,6 +531,7 @@ class JooqGlAccountStore(
             currencyCode = row.get(GL_ACCOUNT.CURRENCY_CODE).requireValue(),
             designation = row.get(GL_ACCOUNT.DESIGNATION)?.let(GlAccountDesignation::valueOf),
             isMonetary = row.get(GL_ACCOUNT.IS_MONETARY).requireValue(),
+            balanceWatch = row.get(GL_ACCOUNT.BALANCE_WATCH)?.let(BalanceWatchKind::valueOf),
         )
 
     private companion object {

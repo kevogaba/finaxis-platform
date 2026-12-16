@@ -121,6 +121,10 @@ data class ProofSweepRun(
     val projectionLaggingOrganisations: Int = 0,
     val projectionMaxLagDays: Int = 0,
     val projectionFreshnessFailed: Int = 0,
+    val balanceWatchAccounts: Int = 0,
+    val suspenseOverThreshold: Int = 0,
+    val clearingOverThreshold: Int = 0,
+    val balanceWatchFailed: Int = 0,
 ) {
     /**
      * Whether anything needs a person: a break, an unsound projection (a control account's or a
@@ -134,7 +138,8 @@ data class ProofSweepRun(
                 journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed +
                 numberingCounterUnsound + numberingGapOrganisations +
                 postingRuleWindowOrganisations + projectionLaggingOrganisations +
-                projectionFreshnessFailed > 0
+                projectionFreshnessFailed + suspenseOverThreshold + clearingOverThreshold +
+                balanceWatchFailed > 0
 
     /** Constants. */
     companion object {

@@ -2777,7 +2777,11 @@ that takes no manual journal and no posting rule). A PATCH carries any of `code`
 is the one denomination field an `ACTIVE` account may still correct, until a revaluation line
 references it (`409 accounting.gl_account_monetary_flag_fixed`); `422
 accounting.gl_account_monetary_class_invalid` refuses it on an equity, income or expense account,
-and `GlAccountResponse` always carries `is_monetary`. A malformed
+and `GlAccountResponse` always carries `is_monetary`. `balance_watch` (`SUSPENSE`, `CLEARING` or
+absent/`null`, #449) tags an `ASSET` or `LIABILITY`, postable, non-control account for the
+scheduled balance watch (422 `accounting.gl_account_balance_watch_invalid` otherwise); it may be
+set or cleared on a `DRAFT` or an `ACTIVE` account, and `GlAccountResponse` always carries it. A
+malformed
 currency is `400 validation_failed`, an unknown one or one with no minor unit (`XXX`, the metals)
 `422 currency_invalid`, and an unknown designation `400 invalid_json`.
 An empty PATCH is `400 validation_failed`. A lifecycle body is `{"reason": "..."}`, optional on
@@ -3242,6 +3246,19 @@ actor or an organisation is 400 `invalid_json`.
 | GET | `/exchange-rate-tolerances/{id}` | One band | `exchange_rate.view` |
 
 A mutation also needs the views the catalogue pairs with it (a 403 naming the first missing code).
+
+**Balance watch thresholds (#449).** `/api/v1/accounting/balance-watch-thresholds`: the amount, in
+the functional currency, above which a tagged suspense or clearing account's balance is counted by
+the proof sweep. Same maker-checker shape and idempotent `SERIALIZABLE` mutations as above.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| POST | `/balance-watch-thresholds` | Propose `{"watch_kind", "threshold_amount"}`, 201 | `balance_watch_threshold.propose` |
+| POST | `/balance-watch-thresholds/{id}/approve` | Approve; supersedes the one in force | `balance_watch_threshold.approve` |
+| POST | `/balance-watch-thresholds/{id}/reject` | Reject with a reason | `balance_watch_threshold.approve` |
+| POST | `/balance-watch-thresholds/{id}/withdraw` | Withdraw (proposer only) | `balance_watch_threshold.propose` |
+| GET | `/balance-watch-thresholds` | Offset page, filter `status` | `gl_account.view` |
+| GET | `/balance-watch-thresholds/{id}` | One threshold | `gl_account.view` |
 
 **Propose rates.** Body `{"rates": [{"currency_code": "USD", "rate_type": "DAILY", "rate_date":
 "dd-MM-yyyy", "rate": "129.5"}]}`: `rate` is a plain decimal **string**, positive, at most 10

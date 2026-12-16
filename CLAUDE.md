@@ -36,7 +36,8 @@ account (#443) and
 proves each tenant's recent journals against their lines (#361, the detector for what the owner
 can write past `V46`'s commit-time check), its journal counter and the gaps in its newest entry
 numbers, the posting-rule windows of its recent postings (#450) and how far the daily-balance
-projection is behind across tenants (#451, an aggregate: no tenant label) on a schedule,
+projection is behind across tenants (#451, an aggregate: no tenant label) and the suspense and
+clearing accounts above a tenant-approved threshold (#449) on a schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
@@ -908,6 +909,21 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   is unchanged. One transaction, `lock_timeout` 5 s, asserts its pre- and post-conditions in-file, not
   idempotent. No new table, so `ApplicationRolePrivilegesTests` is unaffected.
 
+- `V56__accounting_balance_watch.sql` — **one column, two CHECKs, one table and two permissions, no
+  trigger** (#449): `gl_account.balance_watch` (`SUSPENSE` or `CLEARING`, nullable; a **tag**, not
+  a `V48` designation, which allows one live account per tenant), limited by
+  `chk_gl_account_balance_watch_shape` to a postable, non-control `ASSET` or `LIABILITY`) and
+  `balance_watch_threshold`, a maker-checker request (as `V53`'s tolerance: `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
+  `SUPERSEDED`; approving a successor supersedes the one in force; no retire) for the amount, in
+  the functional currency, above which a tagged account's tenant-wide balance is counted by the
+  sweep's step 11 (`BalanceWatchSweep`, strictly greater, per kind; no approved threshold, no
+  measure). `SELECT, INSERT` and a column-level `UPDATE` on the decision columns for the
+  application role (`NarrowedTablePrivileges`). Seeds `balance_watch_threshold.propose` and
+  `.approve` (`MUTATION`, `MEDIUM`, requiring `gl_account.view`, ids `…036`, `…037`; the accounting
+  block is now `…01`-`…37`; 97 codes, 96 `ACTIVE`) for the administrators only (V23's rule),
+  and no non-admin bundle. Thresholds are tenant data, not application properties. Asserts its
+  pre- and post-conditions in-file; one transaction, `lock_timeout` 5 s; not idempotent.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -971,6 +987,7 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V54` is the revaluation schema (the monetary flag, the `FX_REVALUATION` designation, a zero
 foreign line, two evidence tables, two permissions).
 `V55` is the exchange rule's rounding leg (a column, a shape CHECK, a unique index).
+`V56` is the balance watch (the `balance_watch` tag, the threshold table, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

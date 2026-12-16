@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
@@ -315,6 +316,7 @@ data class NewGlAccount(
     val controlSubledgerKind: ControlSubledgerKind? = null,
     val designation: GlAccountDesignation? = null,
     val isMonetary: Boolean = false,
+    val balanceWatch: BalanceWatchKind? = null,
 )
 
 /**

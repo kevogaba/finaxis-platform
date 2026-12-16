@@ -523,6 +523,10 @@ class AccountingTelemetryTests {
             projectionLaggingOrganisations = 32,
             projectionMaxLagDays = 33,
             projectionFreshnessFailed = 34,
+            balanceWatchAccounts = 35,
+            suspenseOverThreshold = 36,
+            clearingOverThreshold = 37,
+            balanceWatchFailed = 38,
         )
 
     private fun findingGauges(): Map<String, Double> =
@@ -657,7 +661,7 @@ class AccountingTelemetryTests {
 
         /** The gauge value each kind must hold after [distinctRun], keyed by its tag. */
         private val EXPECTED_FINDINGS: Map<String, Double> =
-            (1..34).associate { SweepFindingKind.entries[it - 1].tag() to it.toDouble() }
+            (1..38).associate { SweepFindingKind.entries[it - 1].tag() to it.toDouble() }
 
         private fun String.toSnakeCase(): String =
             replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase()

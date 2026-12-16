@@ -122,6 +122,16 @@ object AccountingPermissions {
     /** Approve, reject or retire the tolerance on declared rates. Administrator-only. */
     const val EXCHANGE_RATE_TOLERANCE_APPROVE = "exchange_rate_tolerance.approve"
 
+    /**
+     * Propose, or withdraw one's own proposal of, the balance a suspense or clearing account may
+     * hold before the monitoring alerts (`V56`, #449). Administrator-only: raising a threshold
+     * silences an alert.
+     */
+    const val BALANCE_WATCH_THRESHOLD_PROPOSE = "balance_watch_threshold.propose"
+
+    /** Approve or reject a balance-watch threshold another person proposed. Administrator-only. */
+    const val BALANCE_WATCH_THRESHOLD_APPROVE = "balance_watch_threshold.approve"
+
     /** View period-end foreign-currency revaluation runs (`V54`, #445). */
     const val FX_REVALUATION_VIEW = "fx_revaluation.view"
 
@@ -200,6 +210,13 @@ object AccountingPermissions {
     val FX_REVALUATION: Set<String> = setOf(FX_REVALUATION_VIEW, FX_REVALUATION_RUN)
 
     /**
+     * The balance-watch threshold codes (#449), which no non-admin default bundle may hold. Views
+     * need `gl_account.view`, which they require.
+     */
+    val BALANCE_WATCH_THRESHOLD: Set<String> =
+        setOf(BALANCE_WATCH_THRESHOLD_PROPOSE, BALANCE_WATCH_THRESHOLD_APPROVE)
+
+    /**
      * The tolerance codes, which no non-admin default bundle may hold (#444). Not break-glass:
      * they are ordinary two-person codes, only held by the administrators.
      */
@@ -229,5 +246,5 @@ object AccountingPermissions {
     /** Every accounting permission code. */
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
-            DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION
+            DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION + BALANCE_WATCH_THRESHOLD
 }

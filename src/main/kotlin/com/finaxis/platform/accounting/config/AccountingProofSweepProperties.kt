@@ -54,6 +54,13 @@ data class AccountingProofSweepProperties(
      * settled day not yet projected.
      */
     val projectionLagDays: Int = DEFAULT_PROJECTION_LAG_DAYS,
+    /**
+     * The most tagged suspense and clearing accounts (`gl_account.balance_watch`) whose balance
+     * one run reads against the tenant's approved threshold (#449). When more exist, each UTC
+     * day's run takes the next window of this many, in tenant and account order, as the control
+     * accounts rotate. Each read is a checkpoint plus a bounded journal delta.
+     */
+    val maxWatchedAccountsPerRun: Int = DEFAULT_MAX_WATCHED_ACCOUNTS,
 ) {
     init {
         require(windowDays in 1..MAXIMUM_WINDOW_DAYS) {
@@ -67,6 +74,9 @@ data class AccountingProofSweepProperties(
         }
         require(maxForeignAccountsPerRun > 0) {
             "finaxis.accounting.proof-sweep.max-foreign-accounts-per-run must be positive."
+        }
+        require(maxWatchedAccountsPerRun > 0) {
+            "finaxis.accounting.proof-sweep.max-watched-accounts-per-run must be positive."
         }
         require(projectionLagDays in 0..MAXIMUM_WINDOW_DAYS) {
             "finaxis.accounting.proof-sweep.projection-lag-days must be between 0 and " +
@@ -94,6 +104,9 @@ data class AccountingProofSweepProperties(
 
         /** A thousand foreign-currency accounts: the two projection proofs each, no evidence. */
         const val DEFAULT_MAX_FOREIGN_ACCOUNTS: Int = 1000
+
+        /** A thousand tagged accounts: one bounded balance read each. */
+        const val DEFAULT_MAX_WATCHED_ACCOUNTS: Int = 1000
 
         /** One day: a build that has not run yet for the day just left is not yet behind. */
         const val DEFAULT_PROJECTION_LAG_DAYS: Int = 1

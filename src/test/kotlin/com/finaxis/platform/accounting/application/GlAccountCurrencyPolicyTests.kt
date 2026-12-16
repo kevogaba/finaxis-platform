@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
@@ -70,6 +71,29 @@ class GlAccountCurrencyPolicyTests {
         assertEquals("USD", policy.currencyFor(ORG, "USD"))
         policy.requireAdmissible(account(currency = "USD"), currentAccountId = null)
         assertEquals(emptyList(), asked, "nothing designated, so no holder is looked up")
+    }
+
+    @Test
+    fun `only a postable non-control asset or liability account can be watched`() {
+        policy.requireAdmissible(account().copy(balanceWatch = BalanceWatchKind.SUSPENSE), null)
+        policy.requireAdmissible(
+            account().copy(accountClass = AccountClass.LIABILITY, balanceWatch = CLEARING),
+            null,
+        )
+        policy.requireAdmissible(account(currency = "USD").copy(balanceWatch = CLEARING), null)
+
+        listOf(
+            account().copy(accountClass = AccountClass.EXPENSE, balanceWatch = CLEARING),
+            account().copy(accountClass = AccountClass.EQUITY, balanceWatch = CLEARING),
+            account().copy(usage = AccountUsage.HEADER, balanceWatch = CLEARING),
+            account(control = true).copy(balanceWatch = CLEARING),
+        ).forEach { candidate ->
+            val failure =
+                assertFailsWith<InvalidOperationException>("$candidate") {
+                    policy.requireAdmissible(candidate, currentAccountId = null)
+                }
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_BALANCE_WATCH_INVALID, failure.code)
+        }
     }
 
     @Test
@@ -248,6 +272,7 @@ class GlAccountCurrencyPolicyTests {
         )
 
     private companion object {
+        val CLEARING = BalanceWatchKind.CLEARING
         val ORG: UUID = UUID.fromString("0192f000-0000-7000-8000-000000000001")
         val ACCOUNT: UUID = UUID.fromString("0192f000-0000-7000-8000-000000000002")
         val OTHER: UUID = UUID.fromString("0192f000-0000-7000-8000-000000000003")

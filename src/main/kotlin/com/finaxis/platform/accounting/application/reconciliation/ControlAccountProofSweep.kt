@@ -6,6 +6,8 @@ import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.balances.ProjectionFreshness
 import com.finaxis.platform.accounting.application.balances.ProjectionFreshnessProof
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.watch.BalanceWatchSweep
+import com.finaxis.platform.accounting.application.watch.BalanceWatchTally
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ApplicationException
 import org.slf4j.Logger
@@ -83,6 +85,10 @@ interface ControlAccountSweepStore {
  * settled journal the daily-balance build has not projected and the largest lag, with no tenant
  * named.
  *
+ * Then the balance watch (#449): a bounded window of accounts tagged suspense or clearing, each
+ * read against the tenant's approved threshold for its kind ([BalanceWatchSweep]), counted by kind
+ * with no tenant, account or amount named.
+ *
  * Last, the foreign-currency half (#443, ADR 0053 decision 6): a bounded window of accounts outside
  * their tenant's functional currency, each one's projection proven by the same two proofs and with
  * no reconciliation (a foreign account is never a control account), because nothing else would
@@ -102,6 +108,7 @@ class ControlAccountProofSweep(
     private val clock: Clock,
     private val journals: JournalIntegrityProofSweep,
     private val freshness: ProjectionFreshnessProof,
+    private val balanceWatch: BalanceWatchSweep,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) : AccountingProofSweep {
     override fun run(): ProofSweepRun {
@@ -119,7 +126,8 @@ class ControlAccountProofSweep(
         val foreign = proveForeignWindow()
         val foreignTotal = foreign.total
         val freshnessResult = measureFreshness()
-        val run = tally.toRun(window.size, journalTally, foreign, freshnessResult)
+        val watch = balanceWatch.run()
+        val run = tally.toRun(window.size, journalTally, foreign, freshnessResult, watch)
         report(run, total, foreignTotal)
         telemetry.sweepRun(run)
         return run
@@ -246,6 +254,26 @@ class ControlAccountProofSweep(
         } else {
             log.info(format, *arguments)
         }
+        reportBalanceWatch(run)
+    }
+
+    private fun reportBalanceWatch(run: ProofSweepRun) {
+        val format =
+            "Accounting proof sweep: balance watch: {} account(s), suspense over {}, " +
+                "clearing over {}, failed {}"
+        val attention =
+            run.suspenseOverThreshold + run.clearingOverThreshold + run.balanceWatchFailed > 0
+        if (attention) {
+            log.warn(
+                format,
+                run.balanceWatchAccounts,
+                run.suspenseOverThreshold,
+                run.clearingOverThreshold,
+                run.balanceWatchFailed,
+            )
+        } else {
+            log.info(format, run.balanceWatchAccounts, 0, 0, 0)
+        }
     }
 
     /** Adds the outcomes of one run up. */
@@ -272,6 +300,7 @@ class ControlAccountProofSweep(
             journals: JournalSweepTally,
             foreign: ForeignTally,
             freshness: FreshnessResult,
+            watch: BalanceWatchTally,
         ) = ProofSweepRun(
             controlAccounts = considered,
             matched = count(ScheduledProofOutcome.MATCHED),
@@ -307,6 +336,10 @@ class ControlAccountProofSweep(
             projectionLaggingOrganisations = freshness.value.lagging,
             projectionMaxLagDays = freshness.value.maxLagDays,
             projectionFreshnessFailed = if (freshness.failed) 1 else 0,
+            balanceWatchAccounts = watch.accounts,
+            suspenseOverThreshold = watch.suspenseOverThreshold,
+            clearingOverThreshold = watch.clearingOverThreshold,
+            balanceWatchFailed = watch.failed,
         )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0

@@ -126,6 +126,9 @@ object ApiPaths {
 
         /** Period-end foreign-currency revaluation (preview, run, list and detail) namespace. */
         const val ACCOUNTING_FX_REVALUATIONS = "$ACCOUNTING/fx-revaluations"
+
+        /** Balance-watch threshold (propose, decide, list and detail) namespace. */
+        const val ACCOUNTING_BALANCE_WATCH_THRESHOLDS = "$ACCOUNTING/balance-watch-thresholds"
     }
 
     /** Authentication and active-context API namespace. */
@@ -235,4 +238,8 @@ object ApiPaths {
 
     /** Period-end foreign-currency revaluation (preview, run, list and detail) namespace. */
     const val ACCOUNTING_FX_REVALUATIONS = "$API_V1${Routes.ACCOUNTING_FX_REVALUATIONS}"
+
+    /** Balance-watch threshold (propose, decide, list and detail) namespace. */
+    const val ACCOUNTING_BALANCE_WATCH_THRESHOLDS =
+        "$API_V1${Routes.ACCOUNTING_BALANCE_WATCH_THRESHOLDS}"
 }

@@ -170,6 +170,9 @@ value class AccountCode(
  * The column has no default either; [com.finaxis.platform.accounting.application
  * .ChartOfAccountsService] fills it for a new account (`true` for those two classes, `false`
  * otherwise), and the constructor's `false` is for the fixtures that never revalue.
+ *
+ * [balanceWatch] (`V56`, #449) tags a postable, non-control asset or liability account whose
+ * balance should stay near zero; null is not watched.
  */
 data class GlAccount(
     val id: UUID,
@@ -190,6 +193,7 @@ data class GlAccount(
     val controlSubledgerKind: ControlSubledgerKind? = null,
     val designation: GlAccountDesignation? = null,
     val isMonetary: Boolean = false,
+    val balanceWatch: BalanceWatchKind? = null,
 ) {
     /** True when the account may receive a journal line: `ACTIVE` and `POSTABLE`, both required. */
     val isPostable: Boolean
@@ -253,6 +257,9 @@ enum class GlAccountField {
 
     /** Whether the account is retranslated at the closing rate (`V54`). */
     MONETARY,
+
+    /** The balance-watch tag, or its removal (`V56`, #449). */
+    BALANCE_WATCH,
 }
 
 /**
@@ -289,4 +296,5 @@ private fun GlAccount.denominationFieldsChangedTo(other: GlAccount): List<GlAcco
         if (currencyCode != other.currencyCode) add(GlAccountField.CURRENCY)
         if (designation != other.designation) add(GlAccountField.DESIGNATION)
         if (isMonetary != other.isMonetary) add(GlAccountField.MONETARY)
+        if (balanceWatch != other.balanceWatch) add(GlAccountField.BALANCE_WATCH)
     }

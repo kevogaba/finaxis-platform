@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 95 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 97 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty views, three context codes and seventy two mutations`() {
+    fun `the catalogue holds twenty views, three context codes and seventy four mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -281,12 +281,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 95
+        const val CATALOGUE_SIZE = 97
         const val VIEW_COUNT = 20
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 72
+        const val MUTATION_COUNT = 74
         const val PLATFORM_SCOPE_COUNT = 15
-        const val TENANT_SCOPE_COUNT = 80
+        const val TENANT_SCOPE_COUNT = 82
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -362,6 +362,8 @@ class PermissionCatalogueMetadataTests(
                 "exchange_rate.approve" to setOf("exchange_rate.view"),
                 "exchange_rate_tolerance.propose" to setOf("exchange_rate.view"),
                 "exchange_rate_tolerance.approve" to setOf("exchange_rate.view"),
+                "balance_watch_threshold.propose" to setOf("gl_account.view"),
+                "balance_watch_threshold.approve" to setOf("gl_account.view"),
                 "fx_revaluation.run" to
                     setOf("fx_revaluation.view", "gl_account.view", "journal.view"),
             )

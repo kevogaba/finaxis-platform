@@ -324,6 +324,18 @@ enum class SweepFindingKind(
 
     /** `1` when the projection-freshness read threw. */
     PROJECTION_FRESHNESS_FAILED(ProofSweepRun::projectionFreshnessFailed),
+
+    /** Tagged suspense and clearing accounts of tenants with an approved threshold, measured. */
+    BALANCE_WATCH_ACCOUNTS(ProofSweepRun::balanceWatchAccounts),
+
+    /** Suspense accounts holding more than their tenant's approved threshold (#449). */
+    SUSPENSE_OVER_THRESHOLD(ProofSweepRun::suspenseOverThreshold),
+
+    /** Clearing accounts holding more than their tenant's approved threshold (#449). */
+    CLEARING_OVER_THRESHOLD(ProofSweepRun::clearingOverThreshold),
+
+    /** Tagged accounts whose balance could not be read. */
+    BALANCE_WATCH_FAILED(ProofSweepRun::balanceWatchFailed),
     ;
 
     /** The count of [run] that this kind names. */

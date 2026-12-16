@@ -135,6 +135,16 @@ class GlAccountModelTests {
                 current.copy(currencyCode = "USD", designation = GlAccountDesignation.FX_ROUNDING),
             ),
         )
+        assertEquals(
+            listOf(GlAccountField.BALANCE_WATCH),
+            current.changedFieldsTo(current.copy(balanceWatch = BalanceWatchKind.SUSPENSE)),
+        )
+        val watched = current.copy(balanceWatch = BalanceWatchKind.CLEARING)
+        assertEquals(
+            listOf(GlAccountField.BALANCE_WATCH),
+            watched.changedFieldsTo(watched.copy(balanceWatch = null)),
+            "removing the tag is a change too",
+        )
         val designated = current.copy(designation = GlAccountDesignation.FX_ROUNDING)
         assertEquals(
             listOf(GlAccountField.DESIGNATION),

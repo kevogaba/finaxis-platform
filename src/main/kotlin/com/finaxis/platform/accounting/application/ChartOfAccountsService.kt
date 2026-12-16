@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.ChartHierarchyPolicy
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
@@ -114,6 +115,7 @@ class ChartOfAccountsService(
                 designation = command.designation,
                 isMonetary =
                     command.isMonetary ?: currencies.monetaryDefault(command.accountClass),
+                balanceWatch = command.balanceWatch,
             )
         requireManualPostingMatchesUsage(candidate)
         requireControlClassificationConsistent(candidate)
@@ -438,6 +440,7 @@ class ChartOfAccountsService(
                     name = proposed.name,
                     description = proposed.description,
                     isMonetary = proposed.isMonetary,
+                    balanceWatch = proposed.balanceWatch,
                 )
         if (current.status == GlAccountStatus.ACTIVE && presentationOnly) {
             currencies.requireMonetaryFlagCorrectable(current, proposed)
@@ -722,6 +725,7 @@ data class CreateGlAccountCommand(
     val currencyCode: String? = null,
     val designation: GlAccountDesignation? = null,
     val isMonetary: Boolean? = null,
+    val balanceWatch: BalanceWatchKind? = null,
 )
 
 /**
@@ -734,7 +738,9 @@ data class CreateGlAccountCommand(
  * *keep the current parent*, and a description could never be cleared once set. A designation is
  * the third: assigning `null` removes it. The currency and the designation change only while the
  * account is `DRAFT` (`V48`). [isMonetary] changes in `DRAFT`, and on an `ACTIVE` account until its
- * first revaluation line exists (`V54`).
+ * first revaluation line exists (`V54`). [balanceWatch] (`V56`, #449) takes a [Patch], since
+ * assigning `null` removes the tag; it changes in `DRAFT` and on an `ACTIVE` account, as a
+ * monitoring tag moves no posting.
  */
 data class UpdateGlAccountCommand(
     val organisationId: UUID,
@@ -751,6 +757,7 @@ data class UpdateGlAccountCommand(
     val currencyCode: String? = null,
     val designation: Patch<GlAccountDesignation?> = Patch.Unchanged,
     val isMonetary: Boolean? = null,
+    val balanceWatch: Patch<BalanceWatchKind?> = Patch.Unchanged,
 )
 
 /**
@@ -810,6 +817,7 @@ private fun GlAccount.toNewAccount(actorId: UUID) =
         controlSubledgerKind = controlSubledgerKind,
         designation = designation,
         isMonetary = isMonetary,
+        balanceWatch = balanceWatch,
     )
 
 /**
@@ -831,4 +839,5 @@ private fun GlAccount.amendedBy(
     currencyCode = currencyCode ?: this.currencyCode,
     designation = command.designation.orKeep(designation),
     isMonetary = command.isMonetary ?: isMonetary,
+    balanceWatch = command.balanceWatch.orKeep(balanceWatch),
 )

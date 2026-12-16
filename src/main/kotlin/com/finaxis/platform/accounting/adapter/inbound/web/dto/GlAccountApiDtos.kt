@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.application.Patch
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
@@ -73,6 +74,13 @@ data class CreateGlAccountRequest(
                 "can be monetary.",
     )
     val isMonetary: Boolean? = null,
+    @field:Schema(
+        description =
+            "Optional balance-watch tag: a postable, non-control asset or liability account " +
+                "whose balance should stay near zero. Alerts when it passes the approved " +
+                "threshold for its kind.",
+    )
+    val balanceWatch: BalanceWatchKind? = null,
 )
 
 /**
@@ -141,6 +149,12 @@ data class UpdateGlAccountRequest(
                 "first revaluation.",
     )
     val isMonetary: Boolean? = null,
+    @field:Schema(
+        description =
+            "The balance-watch tag; absent leaves it alone, null removes it. Changes while the " +
+                "account is a draft and on an active account.",
+    )
+    val balanceWatch: Optional<BalanceWatchKind>? = null,
 ) {
     /**
      * The description as a [Patch]: absent is [Patch.Unchanged], and an explicit null or a blank
@@ -166,6 +180,7 @@ data class UpdateGlAccountRequest(
             currencyCode,
             designation,
             isMonetary,
+            balanceWatch,
         ).all { it == null }
 }
 
@@ -198,6 +213,7 @@ data class GlAccountResponse(
     val currencyCode: String,
     val designation: GlAccountDesignation?,
     val isMonetary: Boolean,
+    val balanceWatch: BalanceWatchKind?,
     val statusReason: String?,
     val rowVersion: Long,
 )
@@ -226,6 +242,7 @@ fun GlAccount.toResponse(): GlAccountResponse =
         currencyCode = currencyCode,
         designation = designation,
         isMonetary = isMonetary,
+        balanceWatch = balanceWatch,
         statusReason = statusReason,
         rowVersion = rowVersion,
     )

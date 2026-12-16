@@ -242,6 +242,18 @@ object AccountingAuditActions {
      */
     const val EXCHANGE_RATE_TOLERANCE_RETIRE = "exchange_rate_tolerance.retire"
 
+    /** A person proposed a balance-watch threshold (#449). `MEDIUM`; no amount in the audit. */
+    const val BALANCE_WATCH_THRESHOLD_PROPOSE = "balance_watch_threshold.propose"
+
+    /** A second person approved a balance-watch threshold (#449), replacing the one in force. */
+    const val BALANCE_WATCH_THRESHOLD_APPROVE = "balance_watch_threshold.approve"
+
+    /** A second person rejected a balance-watch threshold (#449); the reason stays on the row. */
+    const val BALANCE_WATCH_THRESHOLD_REJECT = "balance_watch_threshold.reject"
+
+    /** The person who proposed a balance-watch threshold withdrew it (#449). */
+    const val BALANCE_WATCH_THRESHOLD_WITHDRAW = "balance_watch_threshold.withdraw"
+
     /**
      * A person ran the period-end revaluation of foreign monetary balances (#445, ADR 0055).
      * `MEDIUM`, as `fx_revaluation.run` is. One row per run, naming the run, its period and
@@ -299,6 +311,10 @@ object AccountingAuditActions {
             EXCHANGE_RATE_TOLERANCE_WITHDRAW,
             EXCHANGE_RATE_TOLERANCE_RETIRE,
             FX_REVALUATION_RUN,
+            BALANCE_WATCH_THRESHOLD_PROPOSE,
+            BALANCE_WATCH_THRESHOLD_APPROVE,
+            BALANCE_WATCH_THRESHOLD_REJECT,
+            BALANCE_WATCH_THRESHOLD_WITHDRAW,
         )
 
     /**

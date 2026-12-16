@@ -242,6 +242,10 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `exchange_rate_tolerance.approve` (`HIGH`; #444: replaces the approved row of its scope) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy` |
 | `exchange_rate_tolerance.reject` (`HIGH`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy`, `reasonLength` |
 | `exchange_rate_tolerance.withdraw` (`MEDIUM`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
+| `balance_watch_threshold.propose` (`MEDIUM`; #449) | `BALANCE_WATCH_THRESHOLD` | `status` |
+| `balance_watch_threshold.approve` (`MEDIUM`; #449: supersedes the one in force) | `BALANCE_WATCH_THRESHOLD` | `status`, `requestedBy` |
+| `balance_watch_threshold.reject` (`MEDIUM`; #449) | `BALANCE_WATCH_THRESHOLD` | `status`, `requestedBy`, `reasonLength` |
+| `balance_watch_threshold.withdraw` (`MEDIUM`; #449) | `BALANCE_WATCH_THRESHOLD` | `status` |
 | `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
 | `fx_revaluation.run` (`MEDIUM`; #445, ADR 0055: one row per run, written in the run's transaction, so a rolled-back run leaves none. The balances, the closing rate and every adjustment stay on `fx_revaluation_line`) | `FX_REVALUATION_RUN` | `fiscalPeriodId`, `endDate` (the revaluation date), `linesConsidered`, `linesAdjusted`, `journalsPosted` |
 | `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |

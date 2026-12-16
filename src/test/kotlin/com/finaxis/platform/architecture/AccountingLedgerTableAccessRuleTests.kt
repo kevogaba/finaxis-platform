@@ -284,6 +284,8 @@ class AccountingLedgerTableAccessRuleTests {
                 // Issue #444's reference exchange rates and their approved tolerance.
                 "ExchangeRate",
                 "ExchangeRateTolerance",
+                // Issue #449's approved balance-watch threshold.
+                "BalanceWatchThreshold",
                 // Issue #445's revaluation run and its lines, the evidence of a period-end run.
                 "FxRevaluationRun",
                 "FxRevaluationLine",
