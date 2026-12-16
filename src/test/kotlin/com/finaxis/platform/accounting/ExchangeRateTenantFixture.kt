@@ -16,14 +16,17 @@ import java.util.UUID
  * A tenant for the reference-rate and tolerance integration tests (#444): its seeded
  * `ACCOUNTING_OPERATOR` (proposes rates), `ACCOUNTING_APPROVER` (approves them) and two
  * `TENANT_ADMIN`s, each a person of their own, so every refusal is a refusal of a real role.
+ * A suite that shares its Spring context with tests that count the local administrator's
+ * organisations passes its own [bootstrapAdmin], so the tenants it creates stay out of that count.
  */
 internal class ExchangeRateTenantFixture(
     private val tenants: TenantAdminOrganisationFixture,
     private val dsl: DSLContext,
     label: String,
+    bootstrapAdmin: UUID = BOOTSTRAP_ADMIN,
 ) {
     /** The tenant, functional currency `KES`. */
-    val organisationId: UUID = tenants.createActiveOrganisation("rate-$label", BOOTSTRAP_ADMIN)
+    val organisationId: UUID = tenants.createActiveOrganisation("rate-$label", bootstrapAdmin)
 
     /** Holds the seeded `ACCOUNTING_OPERATOR` role. */
     val operator: UUID = person("operator", "ACCOUNTING_OPERATOR")

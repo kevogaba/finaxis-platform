@@ -4,9 +4,9 @@
 
 **Accepted** (2026-12-15, #444, step 2 of 5 of #122's follow-ups, under epic #55), with the
 migration that transcribes it (`V53`), the stores and lifecycle services (`ExchangeRateService`,
-`ExchangeRateToleranceService`) and the engine check of decisions 4 to 7 (below). No route yet: the
-REST adapter is the next pull request. "Owner questions" lists what the code cannot settle, each
-with a recommendation.
+`ExchangeRateToleranceService`), the engine check of decisions 4 to 7 (below) and the REST adapter
+of decision 8 (`ExchangeRateController`, `ExchangeRateToleranceController`). "Owner questions"
+lists what the code cannot settle, each with a recommendation.
 
 **What the engine pull request delivers** (decisions 4 to 7; no migration):
 
@@ -298,8 +298,10 @@ Each has a recommendation, marked first.
    services, so the tables are live.
 3. **The engine (delivered).** Decisions 4-7: the snapshot read, the shared check in
    `LegConversionPolicy`, the dry-run and submission previews, the read port, telemetry, and tests
-   in both rate directions, at both band edges and with a missing reference. The REST adapter
-   follows as its own small change.
+   in both rate directions, at both band edges and with a missing reference.
+4. **The REST adapter (delivered).** Decision 8's routes over the two services, with a
+   `@WebMvcTest` slice and an HTTP integration suite (`ExchangeRateApiIntegrationTests`). A list
+   whose `to` precedes its `from` is a 422 `accounting.report_range_invalid`.
 
 ## Consequences
 
