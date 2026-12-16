@@ -3559,6 +3559,72 @@ close readiness check `fx_revaluation_current`, which read only these tables. Ne
   worked exchange-rule example in `docs/architecture/accounting-foundation.md` ("Posting Across
   Currencies"), with the fingerprint, replay and reference-check tests.
 
+## Proposed for issue #489: realised FX gain or loss (not yet migrated)
+
+[ADR 0058](../adr/0058-realised-fx-gain-loss-at-settlement.md) is **Proposed**. Nothing below
+exists in the schema. It is the shape the one #489 migration would transcribe (named `V56` if no
+other migration lands first; numbers are assigned at merge). It adds no table, no permission and
+no trigger.
+
+### `gl_account` addition
+
+`designation` (created by `V48`, widened by `V54` and, for #370, by that migration) gains
+`FX_REALISED`. The designations share the column, so whichever migration lands first widens
+`chk_gl_account_designation` and the later one extends it.
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_gl_account_designation` (widened) | adds `'FX_REALISED'` to the closed set | One net account for the result a settlement realises (decision 7) |
+| `chk_gl_account_designation_fx_realised` | `CHECK (designation IS DISTINCT FROM 'FX_REALISED' OR (account_class IN ('INCOME', 'EXPENSE') AND account_usage = 'POSTABLE' AND NOT is_control_account AND NOT manual_posting_allowed))` | The shape of `FX_REVALUATION`'s: a manual journal cannot post to it; the engine's derived line can. The functional-currency rule is the chart service's, as for the other two designations |
+| `uq_gl_account_designation` | unchanged from `V48` | One live holder per designation per tenant |
+
+### `journal_line` addition
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `market_functional_amount` | `NUMERIC(23, 6)` | yes | `M = round(amount × exchange_rate)` on a line the engine restated at carrying; `NULL` on every other line. `functional_amount` on such a line is the carried value `C` (what moved `Φ`), and the realised figure is `±(market_functional_amount - functional_amount)` |
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_journal_line_market_amount` | `CHECK (market_functional_amount IS NULL OR (currency_code <> functional_currency_code AND amount > 0 AND market_functional_amount > 0 AND abs(market_functional_amount - amount * exchange_rate) <= 0.5))` | A restated line is foreign and positive, and its market value is within half a unit of `amount × rate`; the exact minor-unit rounding is the engine's, as for every conversion (ADR 0050 decision 4) |
+
+`exchange_rate` keeps meaning the declared (market) rate, which ADR 0054's check judges, and
+`chk_journal_line_same_currency_identity` is unchanged. A reversal's mirrored lines carry `NULL`.
+The engine adds a derived line on the `FX_REALISED` account (functional currency, amount
+`|M - C|`, written only when non-zero), which is why the header's `line_count` and each line's
+`entry_line_count` (`V50`) are set from the final list. The application role's `INSERT` on
+`journal_line` covers the column.
+
+### `manual_journal_line` and `posting_rule_leg` additions
+
+| Table | Column | Type | Null | Meaning |
+| --- | --- | --- | --- | --- |
+| `manual_journal_line` | `settles_at_carrying` | `BOOLEAN` | no | The caller asks the engine to restate this foreign line at the carrying value; backfilled `FALSE` |
+| `posting_rule_leg` | `settles_at_carrying` | `BOOLEAN` | no | The same, for a rule's leg; backfilled `FALSE` |
+
+| Constraint | Definition | Why |
+| --- | --- | --- |
+| `chk_posting_rule_leg_settles_shape` | `CHECK (NOT (is_rounding AND settles_at_carrying))` | A rounding leg (ADR 0057) is derived and never a settlement |
+
+The rule leg's flag is rule configuration and stays **out** of the posting fingerprint (a retry
+stays valid after a rule changes or retires); only a flag the caller supplies, on an explicit-leg
+request such as a manual journal's line, joins it.
+The rules a CHECK cannot state are the engine's and the rule service's: the line reduces a foreign
+monetary balance within its branch scope, does not exceed it, is the only flagged line for its
+account and scope in the journal, and the tenant holds a live `FX_REALISED` account (ADR 0058
+decisions 2, 6 and 7).
+
+### What the #489 migration would prove before it merges
+
+- A `FX_REALISED` designation on a non-income-or-expense, header, control or
+  `manual_posting_allowed` account is refused, as is a second holder.
+- `market_functional_amount` on a functional-currency line, a zero-amount line or a non-positive
+  value is refused, and a value more than half a unit from `amount × exchange_rate` is refused.
+- Every existing row satisfies the new CHECKs (`NOT VALID`, then `VALIDATE`), and the
+  `NOT NULL` flags backfill `FALSE`.
+- The application role's privileges on every table are unchanged
+  (`ApplicationRolePrivilegesTests`).
+
 ## Cross-links to implementing issues
 
 | Issue | Implements |
