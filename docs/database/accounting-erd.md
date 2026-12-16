@@ -3414,6 +3414,68 @@ before the first production tenant. The application role's grants on the table a
   the one column a defect in the functional build moves) and a wrong functional opening, each.
 - The application role's privileges are unchanged (`ApplicationRolePrivilegesTests`).
 
+## Proposed for issues #444-#447: reference rates, revaluation, foreign control accounts, exchange rules
+
+Design only: none of it is migrated, and each table or column below is transcribed by the migration
+named for it when its ADR moves from Proposed to Accepted. Numbers (`V52`...) are the next free
+numbers when this was written and are taken from `main` at implementation time. The universal rule
+holds: at most one migration per issue.
+
+### #444: reference exchange rates and a tolerance ([ADR 0054](../adr/0054-reference-exchange-rates-and-tolerance.md))
+
+`exchange_rate` (authoritative, accounting, tenant-scoped, identifier pair and the standard audit set):
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `currency_code` | `CHAR(3)` | no | The foreign currency; never the functional one |
+| `functional_currency_code` | `CHAR(3)` | no | The tenant's functional currency, copied as `V40` copies it |
+| `rate_type` | `TEXT` | no | `DAILY` (the posting check) or `CLOSING` (ADR 0055) |
+| `rate_date` | `DATE` | no | The business date the rate is for |
+| `functional_per_unit_rate` | `NUMERIC(20, 10)` | no | Functional units per one unit of `currency_code` (ADR 0050 decision 3), `> 0` |
+| `source` | `TEXT` | no | `MANUAL` now; a provider code later |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED` |
+| `proposed_by`, `decided_by`, `decided_at` | `UUID`, `UUID`, `TIMESTAMPTZ` | no, yes, yes | `V47`'s shape: no foreign key on the actors, the proposer never decides, a decision is recorded whole |
+
+Indexes: `uq_exchange_rate_approved` (partial unique, `(organisation_id, currency_code, rate_type,
+rate_date) WHERE status = 'APPROVED'`) and the lookup index `(organisation_id, currency_code,
+rate_type, rate_date DESC) WHERE status = 'APPROVED'`, which answers "the rate in force for this
+currency on this date" as one probe. Privileges: `SELECT, INSERT` and a column-level `UPDATE` on the
+decision columns only.
+
+`exchange_rate_tolerance` (the same lifecycle plus `RETIRED`): `currency_code` (null is the tenant
+default), `tolerance_bps INTEGER` (`0` to `10000`), `max_rate_age_days INTEGER` (`0` to `31`). One
+`APPROVED` row per tenant and currency (null counted as one value). An approved default turns the
+check on; retiring it turns it off.
+
+### #445: period-end revaluation ([ADR 0055](../adr/0055-period-end-fx-revaluation.md))
+
+- `gl_account.is_monetary BOOLEAN NOT NULL`, backfilled `account_class IN ('ASSET', 'LIABILITY')`;
+  a CHECK keeps it `false` for `EQUITY`, `INCOME` and `EXPENSE`.
+- `gl_account.designation` widens to `FX_REVALUATION` (an `INCOME` or `EXPENSE`, postable, not a
+  control account, **not** `manual_posting_allowed`, functional; the application checks the
+  currency). Shared with `FX_ROUNDING` and #370's `RETAINED_EARNINGS`.
+- `chk_journal_line_amount` becomes `amount > 0 OR (amount = 0 AND currency_code <>
+  functional_currency_code)`, added `NOT VALID` then validated. A zero foreign amount is admitted for
+  a foreign account only, and the engine admits it only for the `REVALUATION` entry type.
+- `chk_journal_entry_type` and the source-module CHECK widen for `REVALUATION`, as #370 widens them
+  for `CLOSING`.
+- `fx_revaluation_run` and `fx_revaluation_line`: the run's period, as-of date, actor and counts, and
+  per account and branch the foreign balance, the functional balance, the closing rate and its row,
+  the target, the adjustment and the journal posted. Append-only: `SELECT, INSERT`.
+
+### #446: foreign-currency control accounts ([ADR 0056](../adr/0056-foreign-currency-control-accounts.md))
+
+- `uq_gl_account_control_kind` is rebuilt over `(organisation_id, control_subledger_kind,
+  currency_code) WHERE is_control_account`.
+- `control_account_reconciliation_run.currency_code` is restated as "the currency proven"; no column
+  or constraint changes, since its CHECK is a shape check only.
+
+### #447: exchange rules ([ADR 0057](../adr/0057-posting-rules-that-exchange-between-currencies.md))
+
+- `posting_rule_leg.is_rounding BOOLEAN NOT NULL`; `amount_source` and `direction` become nullable;
+  `chk_posting_rule_leg_rounding_shape` ties a null fact and a null side to a rounding leg exactly;
+  `uq_posting_rule_leg_rounding` allows at most one rounding leg per version.
+
 ## Cross-links to implementing issues
 
 | Issue | Implements |
@@ -3440,4 +3502,8 @@ before the first production tenant. The application role's grants on the table a
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
 | #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
 | #443 | `V51`: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs, then, with no migration, the own-currency reads: per-account reader, ledger and its `v2` cursor, trial balance and export, balance sheet and the account balance route (ADR 0053, Accepted) |
+| #444 | Proposed, not migrated: `exchange_rate` and `exchange_rate_tolerance`, and the five `exchange_rate*` permissions (ADR 0054) |
+| #445 | Proposed, not migrated: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line` (ADR 0055) |
+| #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
+| #447 | Proposed, not migrated: `posting_rule_leg.is_rounding` (ADR 0057) |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |

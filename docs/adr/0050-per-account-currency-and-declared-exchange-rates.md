@@ -397,13 +397,17 @@ The owner answered on 2026-12-12, choosing the recommended option each time.
 - Transaction-currency balances and reporting per account: #443. Delivered by
   [ADR 0053](0053-balances-in-each-accounts-own-currency.md) (Accepted), which adds own-currency
   columns to `gl_account_daily_balance` and amends decision 10's "Reports" bullet.
-- Rate tables and a reference-rate tolerance gate (decision 12): #444.
+- Rate tables and a reference-rate tolerance gate (decision 12): #444, designed in
+  [ADR 0054](0054-reference-exchange-rates-and-tolerance.md) (Proposed).
 - Revaluation and FX gain or loss (the issue's own out-of-scope list, and decision 10's income,
-  expense and deactivation limits): #445.
-- Foreign-currency control accounts and their sub-ledger proof (decision 10): #446.
+  expense and deactivation limits): #445, designed in
+  [ADR 0055](0055-period-end-fx-revaluation.md) (Proposed).
+- Foreign-currency control accounts and their sub-ledger proof (decision 10): #446, designed in
+  [ADR 0056](0056-foreign-currency-control-accounts.md) (Proposed).
 - Rule-driven exchange between currencies: a rule whose sides are funded by facts in two
   currencies. `PostingRulePolicy` balances each fact on its own today. A product that needs this
-  posts the exchange as a manual journal until then: #447.
+  posts the exchange as a manual journal until then: #447, designed in
+  [ADR 0057](0057-posting-rules-that-exchange-between-currencies.md) (Proposed).
 
 ## Consequences
 
