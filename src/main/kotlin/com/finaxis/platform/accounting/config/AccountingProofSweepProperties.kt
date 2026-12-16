@@ -41,6 +41,12 @@ data class AccountingProofSweepProperties(
      * control accounts rotate.
      */
     val maxForeignAccountsPerRun: Int = DEFAULT_MAX_FOREIGN_ACCOUNTS,
+    /**
+     * How many of a tenant's newest entry numbers the gap proof reads (#450): the window
+     * `[highest - n + 1, highest]`, so a run's work is bounded however long the tenant has been
+     * posting. Measured in `accounting-proof-sweep.md`.
+     */
+    val numberingWindowEntries: Int = DEFAULT_NUMBERING_WINDOW_ENTRIES,
 ) {
     init {
         require(windowDays in 1..MAXIMUM_WINDOW_DAYS) {
@@ -54,6 +60,10 @@ data class AccountingProofSweepProperties(
         }
         require(maxForeignAccountsPerRun > 0) {
             "finaxis.accounting.proof-sweep.max-foreign-accounts-per-run must be positive."
+        }
+        require(numberingWindowEntries in 1..MAXIMUM_NUMBERING_WINDOW_ENTRIES) {
+            "finaxis.accounting.proof-sweep.numbering-window-entries must be between 1 and " +
+                "$MAXIMUM_NUMBERING_WINDOW_ENTRIES"
         }
     }
 
@@ -73,5 +83,11 @@ data class AccountingProofSweepProperties(
 
         /** A thousand foreign-currency accounts: the two projection proofs each, no evidence. */
         const val DEFAULT_MAX_FOREIGN_ACCOUNTS: Int = 1000
+
+        /** A hundred thousand numbers: about 5 ms to 50 ms per tenant, measured (#450). */
+        const val DEFAULT_NUMBERING_WINDOW_ENTRIES: Int = 100_000
+
+        /** A million numbers: about half a second a tenant, the most a window may span. */
+        const val MAXIMUM_NUMBERING_WINDOW_ENTRIES: Int = 1_000_000
     }
 }

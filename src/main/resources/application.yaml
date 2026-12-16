@@ -468,7 +468,8 @@ finaxis:
     # max-organisations-per-run, rotating the same way), every journal posted in the window is
     # proven against its lines (#361): the detector for a journal that does not balance. Last, the
     # daily-balance projection of every foreign-currency account (max-foreign-accounts-per-run, the
-    # same rotation), whose own-currency figures nothing else proves on a schedule (#443).
+    # same rotation), whose own-currency figures nothing else proves on a schedule (#443). The same
+    # per-tenant step proves the journal numbering and the posting-rule windows (#450).
     proof-sweep:
       enabled: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_ENABLED:true}
       schedule: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_SCHEDULE:0 15 3 * * *}
@@ -476,6 +477,8 @@ finaxis:
       max-control-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ACCOUNTS:1000}
       max-organisations-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS:1000}
       max-foreign-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_FOREIGN_ACCOUNTS:1000}
+      # The newest entry numbers per tenant the numbering gap proof reads (#450).
+      numbering-window-entries: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_NUMBERING_WINDOW_ENTRIES:100000}
   lifecycle:
     # How long a business-date mutation waits for the postings in flight for the tenant. Since
     # issue #125 a posting holds `business_date` FOR SHARE until it commits, so an advance or a

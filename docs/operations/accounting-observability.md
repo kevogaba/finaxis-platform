@@ -56,8 +56,8 @@ Read these before any number. Each is checked against ADR 0052 and the code.
   `finaxis.lifecycle.business-date.auto-advance.mode` is `OFF` (the default). `DRY_RUN` publishes
   them. After a restart they are absent until the first non-`OFF` run.
 - **R10. Some things are not measured yet.** Suspense and clearing thresholds are unsupported
-  (follow-up #449). Numbering and posting-rule window proofs are neither scheduled nor emitted
-  (#450). Per-tenant projection freshness is not emitted (#451). No alert below reads them.
+  (follow-up #449). Per-tenant projection freshness is not emitted (#451). No alert below reads
+  them. The numbering and posting-rule window proofs are scheduled and emitted (#450).
 - **R11. A counter records a detection even when the operation rolls back.** A detection is counted
   in process, outside the database transaction. A refused posting that rolls back still leaves its
   integrity counter increased, so the counter counts detections and not committed ledger state.
@@ -200,7 +200,10 @@ for `journal_verification`, the fiscal period id for `period_close_trial_balance
   `journal_organisations_not_eligible`, `journal_proofs_failed`, `unsound_journals`,
   `foreign_accounts`, `foreign_projection_sound`, `foreign_projection_unsound`,
   `foreign_not_eligible`, `foreign_proofs_failed`, `foreign_drift_rows`,
-  `foreign_opening_chain_breaks`, `foreign_projection_not_built` (the foreign-currency half, #443).
+  `foreign_opening_chain_breaks`, `foreign_projection_not_built` (the foreign-currency half, #443),
+  `numbering_counter_unsound`, `numbering_gap_organisations`, `numbering_gaps`,
+  `posting_rule_window_organisations`, `posting_rule_window_violations` (the numbering and
+  posting-rule window proofs, #450; tenants and counts, never a tenant label).
 - Meaning: the count of that kind in the latest sweep this replica ran. It is a gauge, not a
   counter, so the value is the count itself. A rotation window publishes only that window's counts.
 - Prometheus: `finaxis_accounting_proof_sweep_findings` (no suffix; the annotation is not exported).
@@ -298,6 +301,7 @@ values are illustrative, to be set by the observability track.
 | --- | --- | --- | --- | --- |
 | A1 | Integrity violation | critical | `integrity.violations` increase > 0 | 0m |
 | A2 | Unsound journals | critical | `journal_organisations_unsound`, `unsound_journals` > 0 | 0m |
+| A3 | Journal numbering broken | critical | `numbering_counter_unsound`, `numbering_gap_organisations`, `numbering_gaps` > 0 | 0m |
 | W1 | Reconciliation break | warning | findings `breaks` > 0, beyond tolerance | 0m |
 | W2 | Posting rule rejections | warning | `posting.rejections`, reason `rule_*`, sustained | 15m |
 | W3 | Posting retries exhausted | warning | `transactions` `retries_exhausted` rate > 0 | 15m |
@@ -308,12 +312,13 @@ values are illustrative, to be set by the observability track.
 | W8 | Business-date advance blocked | warning | `blocked_organisations` > 0, latest replica | 48h |
 | W9 | Sweep proofs failed | warning | `failed` or `foreign_proofs_failed`, latest replica | 26h |
 | W10 | Journal proofs failed | warning | sweep `journal_proofs_failed` > 0, latest replica | 26h |
+| W11 | Posting outside its rule window | warning | `posting_rule_window_organisations`, `posting_rule_window_violations` > 0 | 0m |
 
 The exemplar column is in the catalogue: A1, W2 to W6 read counters or timers and can carry an
-exemplar under R3. A2, W1 and W7 to W10 read gauges and cannot.
+exemplar under R3. A2, A3, W1 and W7 to W11 read gauges and cannot.
 
-Not alerted here: suspense and clearing (#449), the numbering and posting-rule window proofs (#450),
-projection freshness (#451), and the lock-wait share of the revisit threshold (see W4 for why).
+Not alerted here: suspense and clearing (#449), projection freshness (#451), and the lock-wait
+share of the revisit threshold (see W4 for why).
 
 ### A1. Integrity violation (critical)
 
@@ -366,6 +371,34 @@ different finding and deliberately has no severity here (see the open items).
   administrator to find the writing session.
 - **Never.** The same as A1. Do not re-run the sweep until the count clears to make the alert
   go away: a clean run over another window does not prove the journal fine.
+
+### A3. Journal numbering broken (critical)
+
+```
+max_over_time(max(finaxis_accounting_proof_sweep_findings{
+  kind=~"numbering_counter_unsound|numbering_gap_organisations|numbering_gaps"})[8d:1h]) > 0
+```
+
+The window is as A2's. The three kinds are named exactly.
+
+- **What it means.** The scheduled numbering proof (#450) found a tenant whose `JOURNAL` counter
+  disagrees with its highest entry number (or has no counter row), or whose newest
+  `numbering-window-entries` entry numbers are not consecutive. The posting path allocates a number
+  gaplessly under the counter's row lock and the application role cannot delete a journal, so a
+  writer bypassed the application role or a restore, a repair or a rollback of only part of a
+  database lost one. A counter behind the numbers in use makes the next posting collide; a counter
+  ahead, or a gap, breaks the gapless rule. Treat it as an incident, as A2.
+- **First query.** The sweep's summary line (`numbering: counter unsound`, `gap tenant(s)`) for the
+  counts, and its `WARN` lines, which name the tenant, the counter and the highest number, or the
+  first entry numbers after a gap. Then the read-only operator proofs
+  [`journal-numbering-counter.sql`](sql/journal-numbering-counter.sql) and
+  [`journal-numbering-gaps.sql`](sql/journal-numbering-gaps.sql) for that tenant
+  ([journal-integrity-proofs.md](journal-integrity-proofs.md)).
+- **Structured fields to search.** The sweep's summary line and the two `WARN` messages above. No
+  amount and no tenant label is in the metric: the tenant is in the log line's organisation id.
+- **Who acts.** The incident lead with the accounting owner and a database administrator.
+- **Never.** Edit the counter or renumber a journal to make the proof pass, or re-run the sweep to
+  clear the count. A repair is an accounting decision.
 
 ### W1. Reconciliation break (warning)
 
@@ -590,6 +623,25 @@ which the next sweep retries, does not fire.
 - **Never.** Report the tenant as sound because its proof did not run. Never edit a journal to make
   the proof run.
 
+### W11. Posting outside its rule window (warning)
+
+```
+max_over_time(max(finaxis_accounting_proof_sweep_findings{
+  kind=~"posting_rule_window_organisations|posting_rule_window_violations"})[8d:1h]) > 0
+```
+
+- **What it means.** The scheduled posting-rule window proof (#450, #365) found a posting made in
+  the last `window-days` whose posting date lies outside the effective window of the rule version
+  it cites, or which cites a version that is not approved. The posting is correct; the **rule
+  configuration** moved after it, through an update outside `PostingRuleService` or an old release.
+  Dry runs and re-posts for those dates now answer with a different version.
+- **First query.** The sweep's `WARN` line, which names the tenant, the window and the first journal
+  entry numbers, then [`posting-rule-version-window.sql`](sql/posting-rule-version-window.sql) for
+  that tenant and a period around those dates.
+- **Structured fields to search.** The sweep's summary line (`posting-rule window`) and its `WARN`.
+- **Who acts.** The accounting owner, with the rule's maker and checker.
+- **Never.** Edit the version or the posting. Retire or supersede forward.
+
 ## Open items
 
 - **Per-finding severities.** `projection_unsound`, `drift_rows`, `opening_chain_breaks` and
@@ -598,5 +650,4 @@ which the next sweep retries, does not fire.
   `failed` and `foreign_proofs_failed` are W9, `journal_proofs_failed` is W10. The other foreign
   findings (`foreign_projection_unsound`, `foreign_drift_rows`, `foreign_opening_chain_breaks`,
   `foreign_projection_not_built`) follow their functional counterparts: no severity yet.
-- **Follow-ups:** suspense and clearing (#449), numbering and posting-rule window proofs (#450),
-  projection freshness (#451).
+- **Follow-ups:** suspense and clearing (#449), projection freshness (#451).

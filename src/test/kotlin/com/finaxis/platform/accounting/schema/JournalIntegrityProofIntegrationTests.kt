@@ -8,9 +8,13 @@ import com.finaxis.platform.accounting.application.reconciliation.JournalIntegri
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
 import com.finaxis.platform.accounting.application.reconciliation.JournalProof
 import com.finaxis.platform.accounting.application.reconciliation.JournalProofOutcome
+import com.finaxis.platform.accounting.application.reconciliation.NumberingCounterState
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Companion.PERIOD_DAY
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture.Tenant
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
+import com.finaxis.platform.jooq.tables.references.POSTING_RULE
+import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
+import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -20,6 +24,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.test.context.TestConstructor
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -107,10 +112,12 @@ class JournalIntegrityProofIntegrationTests(
     fun `a tenant's proof finds an unbalanced journal in its window and passes a sound tenant`() {
         val sound = fixture.createTenant("integrity-sound")
         fixture.insertBalancedJournal(sound)
+        fixture.insertJournalCounter(sound.organisationId, nextValue = 2)
         setBusinessDate(sound, PERIOD_DAY)
         val broken = fixture.createTenant("integrity-broken")
         fixture.insertBalancedJournal(broken)
         journal(broken, creditAmount = SIXTY)
+        fixture.insertJournalCounter(broken.organisationId, nextValue = 3)
         setBusinessDate(broken, PERIOD_DAY)
 
         assertEquals(JournalProof(JournalProofOutcome.SOUND), proof.prove(sound.organisationId))
@@ -124,6 +131,7 @@ class JournalIntegrityProofIntegrationTests(
     fun `a defect posted before the window is the close's to catch, not the sweep's`() {
         val tenant = fixture.createTenant("integrity-window")
         journal(tenant, creditAmount = SIXTY)
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 2)
         setBusinessDate(tenant, PERIOD_DAY.plusDays(AFTER_WINDOW))
 
         assertEquals(JournalProof(JournalProofOutcome.SOUND), proof.prove(tenant.organisationId))
@@ -176,7 +184,290 @@ class JournalIntegrityProofIntegrationTests(
         )
     }
 
+    @Test
+    fun `the scheduled numbering reads agree with the operator queries on a broken sequence`() {
+        val tenant = fixture.createTenant("integrity-numbering")
+        // 1, 2, 4, 5, 8: 3, then 6 and 7, are missing; the counter claims 9 is next.
+        listOf(1L, 2L, 4L, 5L, 8L).forEach {
+            fixture.insertBalancedJournal(tenant, entryNumber = it)
+        }
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 9)
+
+        assertEquals(
+            listOf(Triple(4L, 3L, 1L), Triple(8L, 6L, 2L)),
+            store
+                .numberingGaps(tenant.organisationId, 1, 8, 100)
+                .map { Triple(it.firstEntryAfterGap, it.expectedEntryNumber, it.missingNumbers) },
+        )
+        assertEquals(
+            operator.numberingGaps(tenant.organisationId).map {
+                Triple(
+                    it["first_entry_after_gap"] as Long,
+                    it["expected_entry_number"] as Long,
+                    it["missing_numbers"] as Long,
+                )
+            },
+            store
+                .numberingGaps(tenant.organisationId, 1, Long.MAX_VALUE, 100)
+                .map { Triple(it.firstEntryAfterGap, it.expectedEntryNumber, it.missingNumbers) },
+            "the same places the operator file lists",
+        )
+        assertEquals(
+            1,
+            store.numberingGaps(tenant.organisationId, 1, 8, 1).size,
+            "bounded by its limit",
+        )
+        assertEquals(
+            emptyList(),
+            store.numberingGaps(tenant.organisationId, 4, 5, 100),
+            "bounded by its window, judged against its own first number",
+        )
+        // The counter is in step with the highest number here (next 9, highest 8): the sequence's
+        // own holes are the gap proof's, the counter proof's quiet.
+        assertEquals(NumberingCounterState(8, 9), store.numberingCounter(tenant.organisationId))
+        assertTrue(store.numberingCounter(tenant.organisationId).sound)
+    }
+
+    @Test
+    fun `the counter read finds a missing, lagging and runaway counter, and passes a fresh one`() {
+        val missing = fixture.createTenant("integrity-counter-missing")
+        repeat(2) { fixture.insertBalancedJournal(missing) }
+        assertEquals(NumberingCounterState(2, null), store.numberingCounter(missing.organisationId))
+        assertEquals(false, store.numberingCounter(missing.organisationId).sound)
+        assertEquals(1, operator.numberingCounter(missing.organisationId).size)
+
+        val lagging = fixture.createTenant("integrity-counter-lagging")
+        repeat(2) { fixture.insertBalancedJournal(lagging) }
+        fixture.insertJournalCounter(lagging.organisationId, nextValue = 2)
+        assertEquals(false, store.numberingCounter(lagging.organisationId).sound)
+        assertEquals(1, operator.numberingCounter(lagging.organisationId).size)
+
+        val ahead = fixture.createTenant("integrity-counter-ahead")
+        repeat(2) { fixture.insertBalancedJournal(ahead) }
+        fixture.insertJournalCounter(ahead.organisationId, nextValue = 9)
+        assertEquals(false, store.numberingCounter(ahead.organisationId).sound)
+
+        val fresh = fixture.createTenant("integrity-counter-fresh")
+        fixture.insertJournalCounter(fresh.organisationId, nextValue = 1)
+        assertEquals(NumberingCounterState(0, 1), store.numberingCounter(fresh.organisationId))
+        assertTrue(store.numberingCounter(fresh.organisationId).sound, "nothing posted is sound")
+        assertEquals(emptyList(), operator.numberingCounter(fresh.organisationId))
+    }
+
+    @Test
+    fun `a tenant's proof reports its counter and the gaps in its newest numbers`() {
+        val tenant = fixture.createTenant("integrity-numbering-proof")
+        listOf(1L, 2L, 4L, 5L, 8L).forEach {
+            fixture.insertBalancedJournal(tenant, entryNumber = it)
+        }
+        setBusinessDate(tenant, PERIOD_DAY)
+
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 12)
+        val broken = proof.prove(tenant.organisationId)
+        assertEquals(JournalProofOutcome.SOUND, broken.outcome, "the journals themselves balance")
+        assertTrue(broken.numberingCounterUnsound, "$broken")
+        assertEquals(2, broken.numberingGaps, "$broken")
+
+        // The control: the same tenant with the counter in step finds no counter finding, and
+        // a tenant with a clean sequence finds no gap.
+        dsl
+            .update(REFERENCE_SEQUENCE)
+            .set(REFERENCE_SEQUENCE.NEXT_VALUE, 9L)
+            .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(tenant.organisationId))
+            .execute()
+        assertEquals(false, proof.prove(tenant.organisationId).numberingCounterUnsound)
+
+        val clean = fixture.createTenant("integrity-numbering-clean")
+        repeat(3) { fixture.insertBalancedJournal(clean) }
+        fixture.insertJournalCounter(clean.organisationId, nextValue = 4)
+        setBusinessDate(clean, PERIOD_DAY)
+        assertEquals(JournalProof(JournalProofOutcome.SOUND), proof.prove(clean.organisationId))
+    }
+
+    @Test
+    fun `a gap older than the newest numbers is not the sweep's to read`() {
+        val tenant = fixture.createTenant("integrity-numbering-old-gap")
+        listOf(1L, 3L, 4L, 5L).forEach { fixture.insertBalancedJournal(tenant, entryNumber = it) }
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 6)
+
+        assertEquals(1, store.numberingGaps(tenant.organisationId, 1, 5, 100).size)
+        assertEquals(
+            emptyList(),
+            store.numberingGaps(tenant.organisationId, 3, 5, 100),
+            "a window of the newest three numbers is consecutive",
+        )
+    }
+
+    @Test
+    fun `the posting-rule window read lists what the operator query lists and nothing sound`() {
+        val tenant = fixture.createTenant("integrity-rule-window")
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 1)
+        postSoundPostings(tenant)
+        assertEquals(
+            emptyList(),
+            store.postingRuleWindowViolations(tenant.organisationId, MONTH_START, MONTH_END, 100),
+            "the control: postings inside their window, and one citing no version",
+        )
+
+        val planted = plantOutOfWindowPostings(tenant)
+
+        val scheduled =
+            store.postingRuleWindowViolations(tenant.organisationId, MONTH_START, MONTH_END, 100)
+        assertEquals(planted, scheduled.map { it.postingRequestId }.toSet())
+        assertEquals(
+            operator
+                .postingRuleVersionWindow(tenant.organisationId, MONTH_START, MONTH_END)
+                .map { it["posting_request_id"] as UUID }
+                .toSet(),
+            scheduled.map { it.postingRequestId }.toSet(),
+            "the same postings as the operator file",
+        )
+    }
+
+    @Test
+    fun `the posting-rule window read is bounded by its limit, window and tenant`() {
+        val tenant = fixture.createTenant("integrity-rule-window-bounds")
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 1)
+        plantOutOfWindowPostings(tenant)
+
+        assertEquals(
+            2,
+            store
+                .postingRuleWindowViolations(tenant.organisationId, MONTH_START, MONTH_END, 2)
+                .size,
+            "bounded by its limit",
+        )
+        assertEquals(
+            emptyList(),
+            store.postingRuleWindowViolations(
+                tenant.organisationId,
+                PERIOD_DAY.plusDays(1),
+                MONTH_END,
+                100,
+            ),
+            "bounded by its window",
+        )
+        assertEquals(
+            emptyList(),
+            store.postingRuleWindowViolations(
+                fixture.createTenant("integrity-rule-window-other").organisationId,
+                MONTH_START,
+                MONTH_END,
+                100,
+            ),
+            "and by its tenant",
+        )
+    }
+
+    @Test
+    fun `a tenant's proof counts the postings outside their rule window`() {
+        val tenant = fixture.createTenant("integrity-rule-window-proof")
+        fixture.insertJournalCounter(tenant.organisationId, nextValue = 1)
+        setBusinessDate(tenant, PERIOD_DAY)
+        val ended =
+            ruleVersion(
+                tenant,
+                "ENDED",
+                "SUPERSEDED",
+                PERIOD_DAY.minusDays(20),
+                PERIOD_DAY.minusDays(5),
+            )
+        postedUnder(tenant, ended)
+        dsl
+            .update(REFERENCE_SEQUENCE)
+            .set(REFERENCE_SEQUENCE.NEXT_VALUE, 2L)
+            .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(tenant.organisationId))
+            .execute()
+
+        assertEquals(
+            JournalProof(JournalProofOutcome.SOUND, postingRuleWindowViolations = 1),
+            proof.prove(tenant.organisationId),
+        )
+    }
+
     // ---- helpers --------------------------------------------------------------------------------
+
+    /** Three postings inside their window and one citing no version (a reversal, a manual). */
+    private fun postSoundPostings(tenant: Tenant) {
+        val open = ruleVersion(tenant, "OPEN", "ACTIVE", PERIOD_DAY.minusDays(10), null)
+        val closed =
+            ruleVersion(tenant, "CLOSED", "SUPERSEDED", PERIOD_DAY.minusDays(10), PERIOD_DAY)
+        postedUnder(tenant, open)
+        postedUnder(tenant, closed)
+        postedUnder(tenant, null)
+    }
+
+    /** One posting after its version's window, one citing a draft, one before its version. */
+    private fun plantOutOfWindowPostings(tenant: Tenant): Set<UUID> {
+        val ended =
+            ruleVersion(
+                tenant,
+                "ENDED",
+                "SUPERSEDED",
+                PERIOD_DAY.minusDays(20),
+                PERIOD_DAY.minusDays(5),
+            )
+        val draft = ruleVersion(tenant, "DRAFT", "DRAFT", PERIOD_DAY.minusDays(10), null)
+        val early = ruleVersion(tenant, "EARLY", "ACTIVE", PERIOD_DAY.plusDays(1), null)
+        return setOf(
+            postedUnder(tenant, ended),
+            postedUnder(tenant, draft),
+            postedUnder(tenant, early),
+        )
+    }
+
+    /** A rule of its own with one version, so no two versions can overlap. */
+    private fun ruleVersion(
+        tenant: Tenant,
+        code: String,
+        status: String,
+        from: LocalDate,
+        to: LocalDate?,
+    ): UUID {
+        val ruleId =
+            dsl
+                .insertInto(POSTING_RULE)
+                .set(POSTING_RULE.ORGANISATION_ID, tenant.organisationId)
+                .set(POSTING_RULE.RULE_CODE, code)
+                .set(POSTING_RULE.RULE_NAME, code)
+                .set(POSTING_RULE.EVENT_CODE, "EV_$code")
+                .set(POSTING_RULE.CREATED_AT, OffsetDateTime.now())
+                .set(POSTING_RULE.UPDATED_AT, OffsetDateTime.now())
+                .returning(POSTING_RULE.ID)
+                .fetchOne()!!
+                .id!!
+        return dsl
+            .insertInto(POSTING_RULE_VERSION)
+            .set(POSTING_RULE_VERSION.ORGANISATION_ID, tenant.organisationId)
+            .set(POSTING_RULE_VERSION.POSTING_RULE_ID, ruleId)
+            .set(POSTING_RULE_VERSION.VERSION_NUMBER, 1)
+            .set(POSTING_RULE_VERSION.STATUS, status)
+            .set(POSTING_RULE_VERSION.EFFECTIVE_FROM, from)
+            .set(POSTING_RULE_VERSION.EFFECTIVE_TO, to)
+            .set(POSTING_RULE_VERSION.CREATED_AT, OffsetDateTime.now())
+            .set(POSTING_RULE_VERSION.UPDATED_AT, OffsetDateTime.now())
+            .returning(POSTING_RULE_VERSION.ID)
+            .fetchOne()!!
+            .id!!
+    }
+
+    /** A balanced journal posted on `PERIOD_DAY` from a posting that cites [versionId]. */
+    private fun postedUnder(
+        tenant: Tenant,
+        versionId: UUID?,
+    ): UUID {
+        val request =
+            fixture.insertPostingRequest(
+                tenant.organisationId,
+                postingRuleVersionId = versionId,
+                postingDate = PERIOD_DAY,
+            )
+        fixture.inTransaction { journal ->
+            val journalId = journal.insertJournalEntry(tenant, postingRequestId = request)
+            journal.insertBalancedLines(tenant, journalId)
+        }
+        return request
+    }
 
     private fun setBusinessDate(
         tenant: Tenant,

@@ -18,6 +18,14 @@ import java.util.UUID
  * @property notEligible the tenant had no business date.
  * @property failed the proof threw.
  * @property unsoundJournals the journals behind [unsound], capped per tenant.
+ * @property numberingCounterUnsound tenants whose `JOURNAL` counter disagrees with their highest
+ * entry number or does not exist (#450).
+ * @property numberingGapOrganisations tenants with a gap in their newest entry numbers.
+ * @property numberingGaps the gaps behind [numberingGapOrganisations], capped per tenant.
+ * @property postingRuleWindowOrganisations tenants with a posting outside its rule version's
+ * window.
+ * @property postingRuleWindowViolations the postings behind [postingRuleWindowOrganisations],
+ * capped per tenant.
  */
 data class JournalSweepTally(
     val organisations: Int,
@@ -26,6 +34,11 @@ data class JournalSweepTally(
     val notEligible: Int,
     val failed: Int,
     val unsoundJournals: Int,
+    val numberingCounterUnsound: Int = 0,
+    val numberingGapOrganisations: Int = 0,
+    val numberingGaps: Int = 0,
+    val postingRuleWindowOrganisations: Int = 0,
+    val postingRuleWindowViolations: Int = 0,
 ) {
     /** Constants. */
     companion object {
@@ -63,6 +76,11 @@ class JournalIntegrityProofSweep(
             notEligible = proofs.count { it.outcome == JournalProofOutcome.NOT_ELIGIBLE },
             failed = proofs.count { it.outcome == JournalProofOutcome.FAILED },
             unsoundJournals = proofs.sumOf { it.unsoundJournals },
+            numberingCounterUnsound = proofs.count { it.numberingCounterUnsound },
+            numberingGapOrganisations = proofs.count { it.numberingGaps > 0 },
+            numberingGaps = proofs.sumOf { it.numberingGaps },
+            postingRuleWindowOrganisations = proofs.count { it.postingRuleWindowViolations > 0 },
+            postingRuleWindowViolations = proofs.sumOf { it.postingRuleWindowViolations },
         )
     }
 

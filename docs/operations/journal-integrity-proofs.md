@@ -71,8 +71,16 @@ the owner planted incomplete. Treat it as an incident, not as a posting defect.
 each tenant's last `window-days` of posting dates and counts what it finds
 (`journalOrganisationsUnsound`, `unsoundJournals`), which is what #53 alerts on.
 `JournalIntegrityProofIntegrationTests` requires the scheduled query and this file to list the same
-rows. The numbering proofs and the posting-rule window proof are not scheduled yet (#450), so they
-have no metric and no alert ([accounting-observability.md](accounting-observability.md)).
+rows. **The numbering proofs and the posting-rule window proof are scheduled too** (#450), in the
+same per-tenant transaction and bounded differently from these files: the counter proof compares
+the highest entry number with the counter (it does not count the whole sequence), the gap proof
+reads the newest `numbering-window-entries` numbers, and the window proof ranges over the journals
+posted in the sweep's window and reaches each posting by its key (this file ranges over
+`posting_request` by date, which has no date index, so it reads the tenant's whole history). What
+is run by hand here and not by the sweep: a number missing older than the newest window, and the
+count identity `count(*) = max(entry_number)` over the whole sequence. See
+[accounting-proof-sweep.md](accounting-proof-sweep.md) for the measurements, and
+[accounting-observability.md](accounting-observability.md) for the alerts (A3, W11).
 
 ## Reading a row
 

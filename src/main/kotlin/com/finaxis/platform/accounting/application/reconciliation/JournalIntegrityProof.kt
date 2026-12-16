@@ -43,6 +43,57 @@ data class JournalIntegrityFinding(
 )
 
 /**
+ * A tenant's journal numbering as the counter proof reads it (#450): the highest entry number in
+ * use and the `JOURNAL` counter's next value, the two ends of
+ * `docs/operations/sql/journal-numbering-counter.sql`.
+ *
+ * @property highestEntryNumber the highest `entry_number` the tenant holds, `0` when it holds none.
+ * @property counterNextValue `reference_sequence.next_value` for the tenant's `JOURNAL` counter,
+ * `null` when it has none, in which case its first posting would have nothing to lock.
+ */
+data class NumberingCounterState(
+    val highestEntryNumber: Long,
+    val counterNextValue: Long?,
+) {
+    /** Whether the counter has handed out exactly the numbers in use (`next_value - 1`). */
+    val sound: Boolean
+        get() = counterNextValue != null && highestEntryNumber == counterNextValue - 1
+}
+
+/**
+ * Where a tenant's entry numbers stopped being consecutive, one row of
+ * `docs/operations/sql/journal-numbering-gaps.sql`.
+ *
+ * @property firstEntryAfterGap the first number present after the gap.
+ * @property expectedEntryNumber the first number that is missing.
+ * @property missingNumbers how many numbers are missing before [firstEntryAfterGap].
+ */
+data class NumberingGap(
+    val firstEntryAfterGap: Long,
+    val expectedEntryNumber: Long,
+    val missingNumbers: Long,
+)
+
+/**
+ * A posting whose posting date lies outside the window of the rule version it cites, or which
+ * cites a version that is not approved: one row of
+ * `docs/operations/sql/posting-rule-version-window.sql` (#365), found through its journal.
+ *
+ * @property postingRequestId the posting.
+ * @property entryNumber the number of the journal it produced.
+ * @property postingDate the posting's date.
+ * @property postingRuleVersionId the version it cites.
+ * @property versionStatus that version's status.
+ */
+data class PostingRuleWindowFinding(
+    val postingRequestId: UUID,
+    val entryNumber: Long,
+    val postingDate: LocalDate,
+    val postingRuleVersionId: UUID,
+    val versionStatus: String,
+)
+
+/**
  * The journal side of the scheduled sweep (#361): which tenants have a ledger, and which of a
  * tenant's journals disagree with their lines.
  *
@@ -76,6 +127,42 @@ interface JournalIntegrityStore {
         to: LocalDate,
         limit: Int,
     ): List<JournalIntegrityFinding>
+
+    /**
+     * The tenant's highest entry number and `JOURNAL` counter (#450): two reads of one snapshot,
+     * each a single index probe (the highest number is a backward index-only scan of
+     * `uq_journal_entry_number`), so neither grows with the ledger.
+     */
+    fun numberingCounter(organisationId: UUID): NumberingCounterState
+
+    /**
+     * The places the tenant's entry numbers in `[fromEntryNumber, toEntryNumber]` (inclusive) stop
+     * being consecutive, at most [limit]: `journal-numbering-gaps.sql`. A window is judged against
+     * its own first number, and it is a range of `uq_journal_entry_number`, already in order.
+     */
+    fun numberingGaps(
+        organisationId: UUID,
+        fromEntryNumber: Long,
+        toEntryNumber: Long,
+        limit: Int,
+    ): List<NumberingGap>
+
+    /**
+     * The tenant's postings whose journal was posted from [from] to [to] (inclusive) and whose
+     * posting date is outside the window of the rule version they cite, or which cite a version
+     * that is not approved, at most [limit], in posting-date order (#450).
+     *
+     * The operator query `posting-rule-version-window.sql` ranges over `posting_request` by date,
+     * which has no date index, so it reads the tenant's whole history; this one ranges over
+     * `idx_journal_entry_posting_date` and reaches the posting through its key, so it is bounded
+     * by the window.
+     */
+    fun postingRuleWindowViolations(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        limit: Int,
+    ): List<PostingRuleWindowFinding>
 }
 
 /** How the sweep disposed of one tenant's journals. */
@@ -96,17 +183,31 @@ enum class JournalProofOutcome {
 /**
  * One tenant's journal proof.
  *
+ * [outcome] is the header-versus-lines proof's alone (#361); the numbering and posting-rule window
+ * proofs (#450) run in the same transaction and report beside it, so a tenant whose numbering is
+ * broken but whose journals balance is still `SOUND` there.
+ *
  * @property outcome what became of the tenant.
  * @property unsoundJournals how many journals the proof listed, capped at
  * [JournalIntegrityScheduledProof.MAX_FINDINGS] per tenant.
+ * @property numberingCounterUnsound the `JOURNAL` counter disagrees with the highest entry number,
+ * or does not exist.
+ * @property numberingGaps the places the newest entry numbers stop being consecutive, capped at
+ * [JournalIntegrityScheduledProof.MAX_FINDINGS].
+ * @property postingRuleWindowViolations the postings outside their rule version's window, capped
+ * at [JournalIntegrityScheduledProof.MAX_FINDINGS].
  */
 data class JournalProof(
     val outcome: JournalProofOutcome,
     val unsoundJournals: Int = 0,
+    val numberingCounterUnsound: Boolean = false,
+    val numberingGaps: Int = 0,
+    val postingRuleWindowViolations: Int = 0,
 )
 
 /**
- * One tenant's scheduled journal proof (#361), in one read-only `REPEATABLE READ` transaction.
+ * One tenant's scheduled journal proof (#361, #450), in one read-only `REPEATABLE READ`
+ * transaction.
  *
  * Runs the header-versus-lines proof over the sweep's window: the `window-days` of posting dates
  * ending on the tenant's business date. That proof is the detector for what PostgreSQL does not
@@ -120,6 +221,13 @@ data class JournalProof(
  * before its period freezes, though at month end rather than overnight; the operator query covers
  * any range by hand (`docs/operations/journal-integrity-proofs.md`).
  *
+ * The numbering proofs (#450) are bounded without a date window. The counter proof compares the
+ * highest entry number with the `JOURNAL` counter (two index probes); the gap proof reads the
+ * newest `numbering-window-entries` numbers. What the operator query's whole-sequence
+ * `count(*) = max(entry_number)` adds, a number missing far back, is not read: it is O(journals) a
+ * tenant a day, and nothing the application role may do removes a journal. The posting-rule
+ * window proof covers the same posting dates as the header proof.
+ *
  * A tenant with no business date is not eligible: it has never been initialised, so it has no
  * window. Postability is not asked: a suspended tenant's ledger can still be wrong.
  *
@@ -132,7 +240,11 @@ class JournalIntegrityScheduledProof(
     private val businessDates: AccountingBusinessDateLookup,
     private val properties: AccountingProofSweepProperties,
 ) {
-    /** Proves [organisationId]'s journals over the sweep's window and says what it found. */
+    /**
+     * Proves [organisationId]'s journals over the sweep's window and says what it found: the
+     * header-versus-lines proof (#361), the numbering counter and gap proofs and the posting-rule
+     * window proof (#450). All four are read-only reads of one snapshot.
+     */
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     fun prove(organisationId: UUID): JournalProof {
         val businessDate =
@@ -140,21 +252,95 @@ class JournalIntegrityScheduledProof(
                 ?: return JournalProof(JournalProofOutcome.NOT_ELIGIBLE)
         val from = businessDate.minusDays(properties.windowDays - 1L)
         val findings = store.headerVersusLines(organisationId, from, businessDate, MAX_FINDINGS)
-        if (findings.isEmpty()) {
-            return JournalProof(JournalProofOutcome.SOUND)
+        if (findings.isNotEmpty()) {
+            log.warn(
+                "Journals of organisation {} posted {}..{} disagree with their lines: {}{} " +
+                    "journal(s), first entry number(s) {}. Do not edit them; see " +
+                    "journal-integrity-proofs.md.",
+                organisationId,
+                from,
+                businessDate,
+                if (findings.size == MAX_FINDINGS) "at least " else "",
+                findings.size,
+                findings.take(LOGGED_ENTRY_NUMBERS).map { it.entryNumber },
+            )
         }
-        log.warn(
-            "Journals of organisation {} posted {}..{} disagree with their lines: {}{} " +
-                "journal(s), first entry number(s) {}. Do not edit them; see " +
-                "journal-integrity-proofs.md.",
-            organisationId,
-            from,
-            businessDate,
-            if (findings.size == MAX_FINDINGS) "at least " else "",
-            findings.size,
-            findings.take(LOGGED_ENTRY_NUMBERS).map { it.entryNumber },
+        val counter = store.numberingCounter(organisationId)
+        val gaps = numberingGaps(organisationId, counter)
+        val violations =
+            store.postingRuleWindowViolations(organisationId, from, businessDate, MAX_FINDINGS)
+        warnNumbering(organisationId, counter, gaps)
+        warnRuleWindow(organisationId, from, businessDate, violations)
+        return JournalProof(
+            outcome =
+                if (findings.isEmpty()) JournalProofOutcome.SOUND else JournalProofOutcome.UNSOUND,
+            unsoundJournals = findings.size,
+            numberingCounterUnsound = !counter.sound,
+            numberingGaps = gaps.size,
+            postingRuleWindowViolations = violations.size,
         )
-        return JournalProof(JournalProofOutcome.UNSOUND, findings.size)
+    }
+
+    /** The gaps in the newest `numbering-window-entries` numbers, none when the tenant has none. */
+    private fun numberingGaps(
+        organisationId: UUID,
+        counter: NumberingCounterState,
+    ): List<NumberingGap> {
+        val highest = counter.highestEntryNumber
+        if (highest == 0L) {
+            return emptyList()
+        }
+        val first = maxOf(1L, highest - properties.numberingWindowEntries + 1L)
+        return store.numberingGaps(organisationId, first, highest, MAX_FINDINGS)
+    }
+
+    private fun warnNumbering(
+        organisationId: UUID,
+        counter: NumberingCounterState,
+        gaps: List<NumberingGap>,
+    ) {
+        if (!counter.sound) {
+            log.warn(
+                "Journal numbering counter of organisation {} disagrees with its journals: " +
+                    "highest entry number {}, counter {}. Do not edit the counter; see " +
+                    "journal-integrity-proofs.md.",
+                organisationId,
+                counter.highestEntryNumber,
+                counter.counterNextValue ?: "missing",
+            )
+        }
+        if (gaps.isNotEmpty()) {
+            log.warn(
+                "Journal numbers of organisation {} are not consecutive: {}{} gap(s), first " +
+                    "entry number(s) after a gap {}. Do not renumber; see " +
+                    "journal-integrity-proofs.md.",
+                organisationId,
+                if (gaps.size == MAX_FINDINGS) "at least " else "",
+                gaps.size,
+                gaps.take(LOGGED_ENTRY_NUMBERS).map { it.firstEntryAfterGap },
+            )
+        }
+    }
+
+    private fun warnRuleWindow(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        violations: List<PostingRuleWindowFinding>,
+    ) {
+        if (violations.isNotEmpty()) {
+            log.warn(
+                "Postings of organisation {} posted {}..{} lie outside the window of the rule " +
+                    "version they cite: {}{} posting(s), first entry number(s) {}. See " +
+                    "journal-integrity-proofs.md.",
+                organisationId,
+                from,
+                to,
+                if (violations.size == MAX_FINDINGS) "at least " else "",
+                violations.size,
+                violations.take(LOGGED_ENTRY_NUMBERS).map { it.entryNumber },
+            )
+        }
     }
 
     /** Bounds. */

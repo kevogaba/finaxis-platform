@@ -69,6 +69,15 @@ fun interface AccountingProofSweep {
  * @property foreignOpeningChainBreaks rows behind it that did not continue their series.
  * @property foreignProjectionNotBuilt accounts whose tenant never built its projection, so the
  * proofs checked nothing; cuts across the four outcomes and, alone, needs no attention.
+ * @property numberingCounterUnsound tenants whose `JOURNAL` counter disagrees with their highest
+ * entry number, or has no counter row (#450); cuts across the journal outcomes.
+ * @property numberingGapOrganisations tenants with a gap in their newest entry numbers (#450).
+ * @property numberingGaps the gaps behind [numberingGapOrganisations], capped at a hundred per
+ * tenant.
+ * @property postingRuleWindowOrganisations tenants with a posting outside the window of the rule
+ * version it cites, or citing an unapproved one (#450).
+ * @property postingRuleWindowViolations the postings behind [postingRuleWindowOrganisations],
+ * capped at a hundred per tenant.
  */
 data class ProofSweepRun(
     val controlAccounts: Int,
@@ -96,15 +105,23 @@ data class ProofSweepRun(
     val foreignDriftRows: Int = 0,
     val foreignOpeningChainBreaks: Int = 0,
     val foreignProjectionNotBuilt: Int = 0,
+    val numberingCounterUnsound: Int = 0,
+    val numberingGapOrganisations: Int = 0,
+    val numberingGaps: Int = 0,
+    val postingRuleWindowOrganisations: Int = 0,
+    val postingRuleWindowViolations: Int = 0,
 ) {
     /**
      * Whether anything needs a person: a break, an unsound projection (a control account's or a
-     * foreign-currency account's), a journal that disagrees with its lines, or a failed proof.
+     * foreign-currency account's), a journal that disagrees with its lines, a numbering counter or
+     * gap, a posting outside its rule version's window, or a failed proof.
      */
     val needsAttention: Boolean
         get() =
             breaks + projectionUnsound + failed + journalOrganisationsUnsound +
-                journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed > 0
+                journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed +
+                numberingCounterUnsound + numberingGapOrganisations +
+                postingRuleWindowOrganisations > 0
 
     /** Constants. */
     companion object {

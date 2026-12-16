@@ -53,6 +53,126 @@ class JournalIntegrityProofSweepTests {
     }
 
     @Test
+    fun `the numbering counter is read and the gap proof covers the newest numbers only`() {
+        val tenant = UUID(0, 5)
+        businessDate(tenant, BUSINESS_DATE)
+        store.counters[tenant] =
+            NumberingCounterState(highestEntryNumber = 250, counterNextValue = 251)
+
+        val proof =
+            proofWith(
+                AccountingProofSweepProperties(numberingWindowEntries = 100),
+            ).prove(tenant)
+
+        assertEquals(JournalProof(JournalProofOutcome.SOUND), proof)
+        assertEquals(listOf(Triple(tenant, 151L, 250L)), store.gapWindows, "the newest 100")
+    }
+
+    @Test
+    fun `the gap window starts at one while the ledger is shorter than it`() {
+        val tenant = UUID(0, 6)
+        businessDate(tenant, BUSINESS_DATE)
+        store.counters[tenant] = NumberingCounterState(40, 41)
+
+        proofWith().prove(tenant)
+
+        assertEquals(listOf(Triple(tenant, 1L, 40L)), store.gapWindows)
+    }
+
+    @Test
+    fun `a tenant that has posted nothing is sound and reads no gap window`() {
+        val tenant = UUID(0, 7)
+        businessDate(tenant, BUSINESS_DATE)
+        store.counters[tenant] = NumberingCounterState(0, 1)
+
+        assertEquals(JournalProof(JournalProofOutcome.SOUND), proofWith().prove(tenant))
+        assertEquals(emptyList(), store.gapWindows)
+    }
+
+    @Test
+    fun `a counter that disagrees or is missing is reported, and the journals stay sound`() {
+        val behind = UUID(0, 8)
+        val missing = UUID(0, 9)
+        val ahead = UUID(0, 10)
+        listOf(behind, missing, ahead).forEach { businessDate(it, BUSINESS_DATE) }
+        store.counters[behind] = NumberingCounterState(10, 10)
+        store.counters[missing] = NumberingCounterState(10, null)
+        store.counters[ahead] = NumberingCounterState(10, 13)
+
+        listOf(behind, missing, ahead).forEach {
+            assertEquals(
+                JournalProof(JournalProofOutcome.SOUND, numberingCounterUnsound = true),
+                proofWith().prove(it),
+            )
+        }
+    }
+
+    @Test
+    fun `gaps and out-of-window postings are counted per tenant and are not journal findings`() {
+        val tenant = UUID(0, 11)
+        businessDate(tenant, BUSINESS_DATE)
+        store.counters[tenant] = NumberingCounterState(10, 11)
+        store.gaps[tenant] = List(2) { NumberingGap(4L + it, 3L + it, 1) }
+        store.ruleWindow[tenant] = List(3) { ruleWindowFinding(it + 1L) }
+
+        val proof = proofWith().prove(tenant)
+
+        assertEquals(
+            JournalProof(
+                JournalProofOutcome.SOUND,
+                numberingGaps = 2,
+                postingRuleWindowViolations = 3,
+            ),
+            proof,
+        )
+        assertEquals(
+            listOf(Window(tenant, BUSINESS_DATE.minusDays(30), BUSINESS_DATE)),
+            store.ruleWindowsProven,
+            "the posting-rule proof reads the header proof's window",
+        )
+    }
+
+    @Test
+    fun `the new findings are capped like the journal findings`() {
+        val tenant = UUID(0, 12)
+        businessDate(tenant, BUSINESS_DATE)
+        store.counters[tenant] = NumberingCounterState(500, 501)
+        store.gaps[tenant] = List(150) { NumberingGap(it + 2L, it + 1L, 1) }
+        store.ruleWindow[tenant] = List(150) { ruleWindowFinding(it + 1L) }
+
+        val proof = proofWith().prove(tenant)
+
+        assertEquals(JournalIntegrityScheduledProof.MAX_FINDINGS, proof.numberingGaps)
+        assertEquals(JournalIntegrityScheduledProof.MAX_FINDINGS, proof.postingRuleWindowViolations)
+    }
+
+    @Test
+    fun `the numbering and rule-window counts are summed per tenant by the sweep`() {
+        store.tenants = List(3) { UUID(1, it.toLong()) }
+        val proof = mock<JournalIntegrityScheduledProof>()
+        whenever(proof.prove(store.tenants[0])).thenReturn(
+            JournalProof(
+                JournalProofOutcome.SOUND,
+                numberingCounterUnsound = true,
+                numberingGaps = 2,
+            ),
+        )
+        whenever(proof.prove(store.tenants[1])).thenReturn(
+            JournalProof(JournalProofOutcome.SOUND, postingRuleWindowViolations = 4),
+        )
+        whenever(proof.prove(store.tenants[2])).thenReturn(JournalProof(JournalProofOutcome.SOUND))
+
+        val tally = sweepWith(proof).run()
+
+        assertEquals(1, tally.numberingCounterUnsound)
+        assertEquals(1, tally.numberingGapOrganisations)
+        assertEquals(2, tally.numberingGaps)
+        assertEquals(1, tally.postingRuleWindowOrganisations)
+        assertEquals(4, tally.postingRuleWindowViolations)
+        assertEquals(3, tally.sound, "none of these is a header finding")
+    }
+
+    @Test
     fun `the findings are capped so one broken ledger cannot flood the run`() {
         val tenant = UUID(0, 3)
         businessDate(tenant, BUSINESS_DATE)
@@ -175,6 +295,15 @@ class JournalIntegrityProofSweepTests {
             divergentLines = 0,
         )
 
+    private fun ruleWindowFinding(entryNumber: Long) =
+        PostingRuleWindowFinding(
+            postingRequestId = UUID(3, entryNumber),
+            entryNumber = entryNumber,
+            postingDate = BUSINESS_DATE,
+            postingRuleVersionId = UUID(4, 1),
+            versionStatus = "ACTIVE",
+        )
+
     private data class Window(
         val organisationId: UUID,
         val from: LocalDate,
@@ -188,6 +317,11 @@ class JournalIntegrityProofSweepTests {
         val findings = mutableMapOf<UUID, List<JournalIntegrityFinding>>()
         val windowsRead = mutableListOf<Pair<Int, Int>>()
         val windowsProven = mutableListOf<Window>()
+        val counters = mutableMapOf<UUID, NumberingCounterState>()
+        val gaps = mutableMapOf<UUID, List<NumberingGap>>()
+        val ruleWindow = mutableMapOf<UUID, List<PostingRuleWindowFinding>>()
+        val gapWindows = mutableListOf<Triple<UUID, Long, Long>>()
+        val ruleWindowsProven = mutableListOf<Window>()
 
         override fun countOrganisations(): Int = total ?: tenants.size
 
@@ -207,6 +341,29 @@ class JournalIntegrityProofSweepTests {
         ): List<JournalIntegrityFinding> {
             windowsProven += Window(organisationId, from, to)
             return findings[organisationId].orEmpty().take(limit)
+        }
+
+        override fun numberingCounter(organisationId: UUID): NumberingCounterState =
+            counters[organisationId] ?: NumberingCounterState(0, 1)
+
+        override fun numberingGaps(
+            organisationId: UUID,
+            fromEntryNumber: Long,
+            toEntryNumber: Long,
+            limit: Int,
+        ): List<NumberingGap> {
+            gapWindows += Triple(organisationId, fromEntryNumber, toEntryNumber)
+            return gaps[organisationId].orEmpty().take(limit)
+        }
+
+        override fun postingRuleWindowViolations(
+            organisationId: UUID,
+            from: LocalDate,
+            to: LocalDate,
+            limit: Int,
+        ): List<PostingRuleWindowFinding> {
+            ruleWindowsProven += Window(organisationId, from, to)
+            return ruleWindow[organisationId].orEmpty().take(limit)
         }
     }
 
