@@ -255,6 +255,17 @@ tags. Exemplar: no.
   of refusals, never as an error rate.
 - Prometheus: `finaxis_accounting_exchange_rate_checks_total`.
 
+### FX revaluation runs
+
+**`finaxis.accounting.fx_revaluation.runs`** (counter, unit `{run}`). Exemplar: no.
+- Tags: `outcome` = `adjusted` (the run posted at least one journal), `current` (nothing needed
+  adjusting). No tag for a currency, account, rate or amount (ADR 0055).
+- Meaning: one increment per period-end revaluation run, as its last act (#445). A refused run
+  (missing rate, closed period) is not counted; a retry after a serialization failure counts again.
+  A run that is `current` straight after an `adjusted` one is the normal repeat; a run that is
+  always `adjusted` on the same period means postings keep landing behind the run.
+- Prometheus: `finaxis_accounting_fx_revaluation_runs_total`.
+
 ### Business date (lifecycle)
 
 **`finaxis.lifecycle.business_date.blocked_organisations`** (gauge, unit `{organisation}`).

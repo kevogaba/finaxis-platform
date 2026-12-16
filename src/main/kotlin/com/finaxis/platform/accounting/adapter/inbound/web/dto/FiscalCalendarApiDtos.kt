@@ -210,6 +210,7 @@ data class FiscalPeriodCloseEvidenceResponse(
     val creditTotal: String,
     val accountsMoved: Int,
     val periodEndOverridden: Boolean,
+    val accountsRevalued: Int,
 )
 
 /** Public representation of one close request. */
@@ -261,6 +262,7 @@ fun FiscalPeriodCloseEvidence.toResponse() =
         creditTotal = creditTotal.toPlainString(),
         accountsMoved = accountsMoved,
         periodEndOverridden = periodEndOverridden,
+        accountsRevalued = accountsRevalued,
     )
 
 /** Projects a close request onto its public representation. */

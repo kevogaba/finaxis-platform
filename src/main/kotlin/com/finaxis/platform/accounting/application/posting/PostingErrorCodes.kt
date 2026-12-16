@@ -729,4 +729,34 @@ object PostingErrorCodes {
     /** A tolerance rejection reason is longer than 500 characters (#444). */
     const val EXCHANGE_RATE_TOLERANCE_REASON_TOO_LONG =
         "accounting.exchange_rate_tolerance_reason_too_long"
+
+    /**
+     * A revaluation is for a period whose last day the business date has reached (ADR 0055
+     * decision 6): the journals are dated at the period end and a posting date may not follow the
+     * business date.
+     */
+    const val FX_REVALUATION_PERIOD_NOT_ENDED = "accounting.fx_revaluation_period_not_ended"
+
+    /**
+     * A foreign currency with a monetary position has no approved `CLOSING` rate dated exactly the
+     * period end (ADR 0055 decisions 1 and 7). Names the currency and the date, never a rate.
+     */
+    const val FX_REVALUATION_CLOSING_RATE_MISSING =
+        "accounting.fx_revaluation_closing_rate_missing"
+
+    /**
+     * A revaluation has an adjustment to book and the tenant has no `FX_REVALUATION` account to
+     * book its net gain or loss to (ADR 0055 decision 4).
+     */
+    const val FX_REVALUATION_ACCOUNT_MISSING = "accounting.fx_revaluation_account_missing"
+
+    /**
+     * The period cannot close because a monetary foreign position is not carried at the closing
+     * rate (ADR 0055 decision 7): a revaluation run is needed, or a repeat of one after a posting
+     * that landed behind it.
+     */
+    const val FX_REVALUATION_NOT_CURRENT = "accounting.fx_revaluation_not_current"
+
+    /** No revaluation run with that identity exists in the tenant (ADR 0055 decision 5). */
+    const val FX_REVALUATION_RUN_NOT_FOUND = "accounting.fx_revaluation_run_not_found"
 }

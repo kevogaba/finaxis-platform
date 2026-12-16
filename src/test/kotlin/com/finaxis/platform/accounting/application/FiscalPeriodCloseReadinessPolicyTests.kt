@@ -14,6 +14,7 @@ import com.finaxis.platform.accounting.application.reporting.LedgerCursor
 import com.finaxis.platform.accounting.application.reporting.LedgerMovement
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
 import com.finaxis.platform.accounting.application.reporting.LedgerWalkPosition
+import com.finaxis.platform.accounting.application.revaluation.FxRevaluationCloseCheck
 import com.finaxis.platform.accounting.config.AccountingProperties
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
@@ -58,6 +59,19 @@ class FiscalPeriodCloseReadinessPolicyTests {
 
         assertEquals(LocalDate.of(2027, 3, 1), evidence.businessDate)
         assertEquals(false, evidence.periodEndOverridden)
+    }
+
+    @Test
+    fun `a stale revaluation refuses the close, and the accounts revalued join the proof`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        fxRevaluation =
+            FxRevaluationCloseCheck {
+                throw ConflictException(code = "accounting.fx_revaluation_not_current")
+            }
+        assertEquals("accounting.fx_revaluation_not_current", refusal())
+
+        fxRevaluation = FxRevaluationCloseCheck { 3 }
+        assertEquals(3, policy().requireReady(period, beforePeriodEnd = false).accountsRevalued)
     }
 
     @Test
@@ -247,6 +261,8 @@ class FiscalPeriodCloseReadinessPolicyTests {
             policy(properties).requireReady(period, beforePeriodEnd)
         }.code
 
+    private var fxRevaluation = FxRevaluationCloseCheck { 0 }
+
     private fun policy(properties: AccountingProperties = AccountingProperties()) =
         FiscalPeriodCloseReadinessPolicy(
             businessDates,
@@ -254,6 +270,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
             predecessors,
             ledger,
             properties,
+            fxRevaluation,
             AccountingTelemetry(meters, ObservationRegistry.NOOP),
         )
 

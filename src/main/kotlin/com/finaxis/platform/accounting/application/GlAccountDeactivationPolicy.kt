@@ -176,7 +176,9 @@ class GlAccountDeactivationPolicy(
                 safeDetail =
                     "The account still carries a balance in $open branch and currency " +
                         "position(s); settle each, by reversing the journals that left it, " +
-                        "before deactivating the account.",
+                        "before deactivating the account. A functional balance left on a " +
+                        "monetary foreign account whose own-currency balance is zero is cleared " +
+                        "by running the period-end revaluation (fx_revaluation.run).",
             )
         }
     }
@@ -198,7 +200,8 @@ class GlAccountDeactivationPolicy(
                 code = PostingErrorCodes.GL_ACCOUNT_HAS_OPEN_POSITION,
                 safeDetail =
                     "The account still carries a ${account.currencyCode} balance in $open " +
-                        "branch position(s); settle each before deactivating the account.",
+                        "branch position(s); settle each before deactivating the account, then " +
+                        "run the period-end revaluation to clear any functional residue.",
             )
         }
     }

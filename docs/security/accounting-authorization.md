@@ -442,13 +442,15 @@ The accounting codes each default role receives:
   ordinary work rather than break-glass.
 
 **Period-end revaluation (`V54`, #445, ADR 0055).** `fx_revaluation.run` requires
-`fx_revaluation.view`, `gl_account.view` and `journal.view` (ADR 0030) and is `MEDIUM`, not `HIGH`:
-the audit-coverage ratchet fails a `HIGH` code with no audit call site, and the run service that
-writes it is the next change; a forward migration can raise it. The administrators and the seeded
-`ACCOUNTING_APPROVER` hold both codes, **no other bundle does**. Running a revaluation will carry
-the right to post to the period being revalued without `journal.post_prior_period` (ADR 0055
-decision 6); until the run exists the codes gate nothing, which `AccountingPermissionEnforcement
-CoverageTests` records. The `FX_REVALUATION` account takes no manual journal and no posting rule
+`fx_revaluation.view`, `gl_account.view` and `journal.view` (ADR 0030) and is `MEDIUM`, not `HIGH`
+(the audit-coverage ratchet failed a `HIGH` code with no audit call site when `V54` landed; the run
+service now has one, `fx_revaluation.run`, so a forward migration may raise it, which is an owner
+decision). The administrators and the seeded `ACCOUNTING_APPROVER` hold both codes, **no other
+bundle does**. `FxRevaluationService` checks `fx_revaluation.view` for the preview, the run listing
+and a run's detail and `fx_revaluation.run` for the run. Running a revaluation carries the right to
+post `REVALUATION` journals into the period being revalued without `journal.post_prior_period` (ADR
+0055 decision 6; the engine waives the break-glass gate for that entry type alone, and the period is
+still locked `FOR SHARE` and must be `OPEN`). The `FX_REVALUATION` account takes no manual journal and no posting rule
 (422 `accounting.fx_revaluation_account_restricted`).
 
 **Reference exchange rates and the tolerance (`V53`, #444, ADR 0054).** The administrators hold all

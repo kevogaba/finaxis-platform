@@ -150,7 +150,14 @@ object PostingLegsPolicy {
             accountOf,
             SettlementRules(
                 eligibility = { account ->
-                    GlAccountPostingPolicy.requirePostable(account)
+                    // A revaluation restates a balance the account already holds, as a reversal
+                    // takes one back, so it may name an account deactivated since (ADR 0055
+                    // amendment): the period it revalues can still be open.
+                    if (options.entryType == JournalEntryType.REVALUATION) {
+                        GlAccountPostingPolicy.requireReversible(account)
+                    } else {
+                        GlAccountPostingPolicy.requirePostable(account)
+                    }
                     GlAccountPostingPolicy.requireAdmitsEntryType(account, options.entryType)
                 },
                 requireControlReference = true,
@@ -293,7 +300,11 @@ object PostingLegsPolicy {
                 requireNotNull(converted.functionalPerUnitRate) { "a converted leg has a rate" },
             )
         }
-        if (rules.requireControlReference) {
+        // A revaluation line (zero own-currency amount) moves no sub-ledger position: the
+        // reconciliation reads a control account in its own currency (ADR 0056 decision 3), which
+        // the line leaves unchanged, so it has no position to name (ADR 0055 amendment).
+        val movesNoPosition = rules.admitZeroForeignAmount && amount.amount.signum() == 0
+        if (rules.requireControlReference && !movesNoPosition) {
             requireSubledgerPosition(account, leg)
         }
         return converted

@@ -197,7 +197,7 @@ pinning test and to this table):
 
 | Key | Holds | Shape (`FactShape`) |
 | --- | --- | --- |
-| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId`, `fiscalYearId`, `closeRequestId` | a UUID | `UUID`: canonical lower-case UUID text |
+| `accountId`, `journalEntryId`, `reversalJournalEntryId`, `postingRuleId`, `parentAccountId`, `fiscalYearId`, `fiscalPeriodId`, `closeRequestId` | a UUID | `UUID`: canonical lower-case UUID text |
 | `accountCode` | the chart code (`GlAccountCode`, a bounded pattern; tenant configuration, not a posting). The shape proves 1-32 characters of `A-Z a-z 0-9 . _ -` with no space; it does NOT prove the code is free of words (`RENT.PAYABLE` fits) | `ACCOUNT_CODE`: `chk_gl_account_code`'s `^[A-Za-z0-9._-]{1,32}$` |
 | `entryNumber`, `reversalEntryNumber` | the system-generated gapless journal reference | `JOURNAL_NUMBER`: a positive whole number as text |
 | `sourceModule` | the posting's source module | `SOURCE_MODULE`: `chk_posting_request_source_module`'s `^[a-z][a-z0-9_]{0,63}$` |
@@ -205,7 +205,7 @@ pinning test and to this table):
 | `status`, `from`, `to`, `toleranceSource`, `layout` | an enumeration name (`layout`: the fiscal-year layout a year was built from, `CALENDAR_MONTHS`, `FOUR_FOUR_FIVE`, `THIRTEEN_FOUR_WEEK` or `EXPLICIT`, #394) | `ENUMERATION_NAME`: `^[A-Z][A-Z0-9_]{0,63}$` |
 | `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason | `FLAG`: a boolean |
 | `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom`, `startDate`, `endDate` | an ISO date | `ISO_DATE`: `yyyy-MM-dd`, a real date |
-| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `periodNumber` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
+| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `periodNumber`, `linesConsidered`, `linesAdjusted`, `journalsPosted` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was | `LENGTH`: as `COUNT` |
 | `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`, `CURRENCY`, `DESIGNATION`, `MONETARY`): which fields an amendment changed, never what they held (#368) | `ENUMERATION_NAMES`: a list of at most 64 enumeration names |
 | `currencyCode` | the foreign currency of a reference rate or tolerance (#444), three capitals; a code, never a rate | `ENUMERATION_NAME` |
@@ -243,6 +243,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `exchange_rate_tolerance.reject` (`HIGH`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status`, `requestedBy`, `reasonLength` |
 | `exchange_rate_tolerance.withdraw` (`MEDIUM`; #444) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
 | `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
+| `fx_revaluation.run` (`MEDIUM`; #445, ADR 0055: one row per run, written in the run's transaction, so a rolled-back run leaves none. The balances, the closing rate and every adjustment stay on `fx_revaluation_line`) | `FX_REVALUATION_RUN` | `fiscalPeriodId`, `endDate` (the revaluation date), `linesConsidered`, `linesAdjusted`, `journalsPosted` |
 | `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |
 | `fiscal_year.create` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength` |
 | `fiscal_period.add` (`MEDIUM`; #394) | `FISCAL_PERIOD` (the new period) | `fiscalYearId`, `periodNumber`, `startDate`, `endDate`, `nameLength` |

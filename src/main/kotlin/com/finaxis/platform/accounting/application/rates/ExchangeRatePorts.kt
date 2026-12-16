@@ -60,6 +60,26 @@ data class ExchangeRateFilter(
 )
 
 /**
+ * The approved reference rate as another module's computation reads it (ADR 0055 decision 1),
+ * kept apart from [ExchangeRateStore], which is the lifecycle's write port. Served by
+ * [com.finaxis.platform.accounting.adapter.outbound.persistence.JooqExchangeRateStore].
+ */
+interface ApprovedExchangeRates {
+    /**
+     * The `APPROVED` rows of [rateType] dated exactly [rateDate] for [currencyCodes], by currency:
+     * the read period-end revaluation makes of the approved `CLOSING` rate (ADR 0055 decision 1).
+     * At most one exists per currency (`uq_exchange_rate_approved`), so the answer is bounded by
+     * the currencies asked for. Takes no lock.
+     */
+    fun approvedOn(
+        organisationId: UUID,
+        currencyCodes: Set<String>,
+        rateType: ExchangeRateType,
+        rateDate: LocalDate,
+    ): Map<String, ExchangeRateSnapshot>
+}
+
+/**
  * The `exchange_rate` port (#444, ADR 0054). Every locking or writing method requires an active
  * transaction. The production adapter is
  * [com.finaxis.platform.accounting.adapter.outbound.persistence.JooqExchangeRateStore].

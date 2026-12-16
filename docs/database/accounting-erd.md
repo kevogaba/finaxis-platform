@@ -3524,8 +3524,13 @@ deactivated), `accounting.fx_revaluation_account_restricted` (422),
 `accounting.gl_account_monetary_class_invalid` (422) and `accounting.gl_account_monetary_flag_fixed`
 (409).
 
-Not in `V54`: the run computation, the readiness check and the routes, which read only these
-tables.
+Not in `V54` (built after it, with no further migration, ADR 0055): the run computation
+(`FxRevaluationPlanner`), the run service and routes (`/api/v1/accounting/fx-revaluations`), and the
+close readiness check `fx_revaluation_current`, which read only these tables. New error codes:
+`accounting.fx_revaluation_period_not_ended` (409), `accounting.fx_revaluation_closing_rate_missing`
+(409), `accounting.fx_revaluation_not_current` (409, the close), `accounting.fx_revaluation_account_missing`
+(422) and `accounting.fx_revaluation_run_not_found` (404). The close's `closeProof` gains
+`accountsRevalued`.
 
 ### #446: foreign-currency control accounts ([ADR 0056](../adr/0056-foreign-currency-control-accounts.md))
 
@@ -3567,7 +3572,7 @@ tables.
 | #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
 | #443 | `V51`: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs, then, with no migration, the own-currency reads: per-account reader, ledger and its `v2` cursor, trial balance and export, balance sheet and the account balance route (ADR 0053, Accepted) |
 | #444 | `V53`: `exchange_rate` and `exchange_rate_tolerance`, their CHECKs, partial unique indexes and grants, and the five `exchange_rate*` permissions, then the stores and the two lifecycle services with no route and no engine check yet (ADR 0054, Accepted) |
-| #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration; the run, readiness and routes follow (ADR 0055, Accepted in part) |
+| #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration, and the run, the close readiness check and the routes with none either (ADR 0055; realised gain or loss at settlement, decision 9, is still open) |
 | #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
 | #447 | Proposed, not migrated: `posting_rule_leg.is_rounding` (ADR 0057) |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |

@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.finaxis.platform.accounting.application.rates.ApprovedExchangeRates
 import com.finaxis.platform.accounting.application.rates.ExchangeRateDecision
 import com.finaxis.platform.accounting.application.rates.ExchangeRateFilter
 import com.finaxis.platform.accounting.application.rates.ExchangeRateSnapshot
@@ -14,6 +15,7 @@ import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -29,7 +31,8 @@ import java.util.UUID
 class JooqExchangeRateStore(
     private val dsl: DSLContext,
     private val clock: Clock,
-) : ExchangeRateStore {
+) : ExchangeRateStore,
+    ApprovedExchangeRates {
     override fun insert(rate: NewExchangeRate): ExchangeRateSnapshot {
         requireActiveTransaction("Recording a reference exchange rate")
         val now = OffsetDateTime.now(clock)
@@ -133,6 +136,27 @@ class JooqExchangeRateStore(
             .and(EXCHANGE_RATE.ROW_VERSION.eq(approved.rowVersion))
             .execute() == 1
     }
+
+    override fun approvedOn(
+        organisationId: UUID,
+        currencyCodes: Set<String>,
+        rateType: ExchangeRateType,
+        rateDate: LocalDate,
+    ): Map<String, ExchangeRateSnapshot> =
+        if (currencyCodes.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .selectFrom(EXCHANGE_RATE)
+                .where(EXCHANGE_RATE.ORGANISATION_ID.eq(organisationId))
+                .and(EXCHANGE_RATE.CURRENCY_CODE.`in`(currencyCodes))
+                .and(EXCHANGE_RATE.RATE_TYPE.eq(rateType.name))
+                .and(EXCHANGE_RATE.RATE_DATE.eq(rateDate))
+                .and(EXCHANGE_RATE.STATUS.eq(ExchangeRateStatus.APPROVED.name))
+                .fetch()
+                .map(::toSnapshot)
+                .associateBy { it.currencyCode }
+        }
 
     override fun list(
         organisationId: UUID,
