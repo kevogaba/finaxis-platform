@@ -13,6 +13,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
@@ -363,6 +364,133 @@ class PostingRuleApiIntegrationTests(
             jsonPath("$.legs[1].functional_amount") { value("12950.00") }
         }
         assertEquals(0, fx.journalCount(tenant), "a preview and a dry run post nothing")
+    }
+
+    @Test
+    fun `an exchange rule with a rounding leg is drafted, submitted, approved and dry-run`() {
+        val tenant = fx.provisionTenant("api-exchange", fx.newUser("api-exchange"))
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+        val eur = schema.insertAccount(tenant.organisationId, "1030", "ASSET", "EUR")
+        val roundingAccount = insertFxRoundingAccount(tenant)
+        val rule = createRule(tenant, "FX-EXCHANGE", "FX_EXCHANGE")
+
+        fun exchangeLegs(roundingOn: UUID) =
+            "[" + leg("DEBIT", usd, source = "GIVEN") + "," +
+                leg("CREDIT", eur, source = "RECEIVED") + "," +
+                """{"rounding":true,"account_id":"$roundingOn"}]"""
+        val exchangeFacts =
+            fact("100.01", "USD", "GIVEN", "129.53") + "," +
+                fact("100.00", "EUR", "RECEIVED", "129.542948")
+
+        val created =
+            createVersion(
+                tenant,
+                rule.id(),
+                tenant.businessDate,
+                legs = exchangeLegs(roundingAccount),
+            ).andExpect { status { isCreated() } }.body()
+        val versionId = created.id()
+        val roundingLeg = created.node("legs").get(2)
+        assertEquals(true, roundingLeg.get("is_rounding").asBoolean())
+        assertNull(roundingLeg.get("side").takeUnless { it.isNull })
+        assertNull(roundingLeg.get("amount_source").takeUnless { it.isNull })
+
+        action(tenant, tenant.maker, versionId, "submit", """{"preview_facts":[$exchangeFacts]}""")
+            .andExpect {
+                status { isOk() }
+                jsonPath("$.status") { value("PENDING_APPROVAL") }
+            }
+        action(tenant, tenant.checker, versionId, "approve", """{"reason":"Fine"}""")
+            .andExpect { status { isOk() } }
+
+        postRaw(
+            tenant,
+            tenant.maker,
+            "${ApiPaths.ACCOUNTING_POSTING_RULES}/dry-run",
+            """{"event_code":"FX_EXCHANGE","posting_date":"${date(tenant)}",""" +
+                """"facts":[$exchangeFacts]}""",
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.problem") { value(null) }
+            jsonPath("$.legs.length()") { value(3) }
+            jsonPath("$.legs[2].account_id") { value(roundingAccount.toString()) }
+            jsonPath("$.legs[2].side") { value("CREDIT") }
+            jsonPath("$.legs[2].amount") { value("0.01") }
+            jsonPath("$.legs[2].currency_code") { value("KES") }
+        }
+        assertEquals(0, fx.journalCount(tenant), "a dry run posts nothing")
+    }
+
+    @Test
+    fun `an exchange rule's rounding leg is refused with a named 422 where it is unfit`() {
+        val tenant = fx.provisionTenant("api-exch-422", fx.newUser("api-exch-422"))
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD")
+        val eur = schema.insertAccount(tenant.organisationId, "1030", "ASSET", "EUR")
+        val roundingAccount = insertFxRoundingAccount(tenant)
+        val rule = createRule(tenant, "FX-EXCHANGE", "FX_EXCHANGE")
+
+        fun exchangeLegs(roundingOn: UUID) =
+            "[" + leg("DEBIT", usd, source = "GIVEN") + "," +
+                leg("CREDIT", eur, source = "RECEIVED") + "," +
+                """{"rounding":true,"account_id":"$roundingOn"}]"""
+        val exchangeFacts =
+            fact("100.01", "USD", "GIVEN", "129.53") + "," +
+                fact("100.00", "EUR", "RECEIVED", "129.542948")
+        assertTrue(roundingAccount != tenant.feeAccountId)
+
+        // A rounding leg that also names a side or a fact is a 422 and nothing is stored.
+        createVersion(
+            tenant,
+            rule.id(),
+            tenant.businessDate,
+            legs = """[{"rounding":true,"account_id":"$roundingAccount","side":"DEBIT"}]""",
+        ).andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_LEGS_INVALID) }
+        }
+        assertEquals(
+            0,
+            dsl.fetchCount(
+                POSTING_RULE_VERSION,
+                POSTING_RULE_VERSION.ORGANISATION_ID.eq(tenant.organisationId),
+            ),
+        )
+
+        // Any account but the FX-rounding one is refused where the chart is read: at submission.
+        val misdirected =
+            createVersion(
+                tenant,
+                rule.id(),
+                tenant.businessDate,
+                legs = exchangeLegs(tenant.feeAccountId),
+            ).andExpect { status { isCreated() } }.body().id()
+        action(
+            tenant,
+            tenant.maker,
+            misdirected,
+            "submit",
+            """{"preview_facts":[$exchangeFacts]}""",
+        ).andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.code") { value(PostingErrorCodes.POSTING_RULE_LEGS_INVALID) }
+        }
+        action(tenant, tenant.maker, misdirected, "cancel", """{"reason":"Wrong account"}""")
+            .andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `an ordinary leg without a side or a fact is a 400`() {
+        val tenant = fx.provisionTenant("api-leg-shape", fx.newUser("api-leg-shape"))
+
+        createVersion(
+            tenant,
+            tenant.ruleId,
+            tenant.businessDate,
+            legs = """[{"account_id":"${tenant.cashAccountId}","amount_source":"PRINCIPAL"}]""",
+        ).andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("validation_failed") }
+        }
     }
 
     @Test
@@ -959,14 +1087,37 @@ class PostingRuleApiIntegrationTests(
             """{"effective_from":"${from.format(ApiDateFormats.DATE)}","legs":$legs}""",
         )
 
+    /** The tenant's one `FX_ROUNDING` account: a functional, postable expense account. */
+    private fun insertFxRoundingAccount(tenant: PostingRuleFixture.Tenant): UUID =
+        requireNotNull(
+            dsl
+                .insertInto(GL_ACCOUNT)
+                .set(GL_ACCOUNT.IS_MONETARY, false)
+                .set(GL_ACCOUNT.ORGANISATION_ID, tenant.organisationId)
+                .set(GL_ACCOUNT.ACCOUNT_CODE, "5090")
+                .set(GL_ACCOUNT.ACCOUNT_NAME, "FX rounding")
+                .set(GL_ACCOUNT.ACCOUNT_CLASS, "EXPENSE")
+                .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+                .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, true)
+                .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
+                .set(GL_ACCOUNT.DESIGNATION, "FX_ROUNDING")
+                .set(GL_ACCOUNT.STATUS, "ACTIVE")
+                .set(GL_ACCOUNT.CREATED_AT, OffsetDateTime.now())
+                .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now())
+                .returning(GL_ACCOUNT.ID)
+                .fetchOne()
+                ?.id,
+        )
+
     private fun leg(
         side: String,
         account: UUID,
         percentage: String? = null,
         residual: Boolean = false,
+        source: String = "PRINCIPAL",
     ): String {
         val share = percentage?.let { ""","amount_percentage":"$it"""" }.orEmpty()
-        return """{"side":"$side","account_id":"$account","amount_source":"PRINCIPAL"$share,""" +
+        return """{"side":"$side","account_id":"$account","amount_source":"$source"$share,""" +
             """"is_residual":$residual}"""
     }
 

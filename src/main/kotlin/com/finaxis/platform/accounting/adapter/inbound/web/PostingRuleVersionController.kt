@@ -141,6 +141,10 @@ class PostingRuleVersionController(
             description = "Version not found in the tenant",
         ),
         ApiResponse(
+            responseCode = "422",
+            description = "A rounding leg that also names a side, fact, share or residual flag",
+        ),
+        ApiResponse(
             responseCode = "409",
             description = "Version not a draft, or amended since it was read",
         ),
@@ -215,6 +219,13 @@ class PostingRuleVersionController(
             description = "Version not found in the tenant",
         ),
         ApiResponse(
+            responseCode = "422",
+            description =
+                "A rounding leg on an account other than the FX-rounding account " +
+                    "(posting_rule_legs_invalid), or a fact whose legs sit in two currencies " +
+                    "(posting_rule_fact_currency_conflict)",
+        ),
+        ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
         ),
@@ -269,6 +280,10 @@ class PostingRuleVersionController(
         ApiResponse(
             responseCode = "404",
             description = "Version not found in the tenant",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description = "As for submit",
         ),
         ApiResponse(
             responseCode = "409",

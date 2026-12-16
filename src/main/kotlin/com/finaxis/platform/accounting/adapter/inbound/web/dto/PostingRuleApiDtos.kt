@@ -107,15 +107,23 @@ data class CreatePostingRuleRequest(
  * One leg of a version. Legs are numbered by their position in the list, from 1, so a body can
  * never carry a gap or a duplicate. [amountPercentage] is a plain decimal string in (0, 100] and
  * defaults to `100`; a residual leg's own percentage is never applied.
+ *
+ * A **rounding leg** (ADR 0057 decision 9) sets [rounding] and names [accountId], which must be
+ * the tenant's `FX_ROUNDING` account; it carries no [side], [amountSource], [amountPercentage] or
+ * [isResidual], because the engine derives its side and amount. Every other leg needs [side] and
+ * [amountSource].
  */
 data class PostingRuleLegRequest(
-    @field:NotNull
+    @field:Schema(nullable = true, description = "Required unless rounding.")
     val side: PostingSide? = null,
     @field:NotNull
     val accountId: UUID? = null,
-    @field:NotBlank
     @field:Pattern(regexp = EVENT_CODE_PATTERN)
-    @field:Schema(example = "PRINCIPAL")
+    @field:Schema(
+        example = "PRINCIPAL",
+        nullable = true,
+        description = "Required unless rounding.",
+    )
     val amountSource: String? = null,
     @field:Pattern(regexp = PERCENTAGE_PATTERN)
     @field:Schema(type = "string", example = "100", defaultValue = "100")
@@ -123,6 +131,13 @@ data class PostingRuleLegRequest(
     val isResidual: Boolean = false,
     @field:Size(max = POSTING_RULE_LEG_NARRATIVE_MAX_LENGTH)
     val narrative: String? = null,
+    @field:Schema(
+        defaultValue = "false",
+        description =
+            "The exchange's rounding leg: no side, amount_source, amount_percentage or " +
+                "is_residual; account_id is the tenant's FX_ROUNDING account.",
+    )
+    val rounding: Boolean = false,
 )
 
 /** Request payload for the next `DRAFT` version of a rule. */

@@ -139,6 +139,7 @@ internal class FakeGlAccountStore(
         status: GlAccountStatus,
         usage: AccountUsage = AccountUsage.POSTABLE,
         currencyCode: String = "KES",
+        designation: GlAccountDesignation? = null,
     ) {
         accounts[id] =
             GlAccount(
@@ -150,6 +151,7 @@ internal class FakeGlAccountStore(
                 usage = usage,
                 status = status,
                 currencyCode = currencyCode,
+                designation = designation,
             )
     }
 

@@ -1,12 +1,14 @@
 package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.id.uuidV7
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import kotlin.test.assertEquals
@@ -143,6 +145,66 @@ class PostingEngineRateCheckTests : PostingEngineTestFixture() {
             }
 
         assertEquals(PostingErrorCodes.EXCHANGE_RATE_OUTSIDE_TOLERANCE, failure.code)
+    }
+
+    /**
+     * ADR 0057 decision 7: the rounding leg of a rule-driven exchange is in the functional
+     * currency, so the declared-rate check judges the two foreign legs and never it. Each foreign
+     * leg is counted once, the snapshot is read for their currencies alone, and a posting whose
+     * only functional line is the rounding line still posts.
+     */
+    @Test
+    fun `the rounding leg of an exchange is exempt from the reference-rate check`() {
+        val rounding = uuidV7()
+        rateReader.snapshot =
+            ExchangeRateCheckSnapshot(
+                defaultTolerance = RateTolerance(100, maxRateAgeDays = 0),
+                references =
+                    mapOf(
+                        "USD" to ReferenceRate(TODAY, BigDecimal("129.5")),
+                        "EUR" to ReferenceRate(TODAY, BigDecimal("129.5")),
+                    ),
+            )
+        accounts.put(DEBIT_ACCOUNT, GlAccountStatus.ACTIVE, currencyCode = "USD")
+        accounts.put(CREDIT_ACCOUNT, GlAccountStatus.ACTIVE, currencyCode = "EUR")
+        accounts.put(
+            rounding,
+            GlAccountStatus.ACTIVE,
+            designation = GlAccountDesignation.FX_ROUNDING,
+        )
+
+        engine.post(
+            request(),
+            explicit(
+                listOf(
+                    PostingLeg(
+                        DEBIT_ACCOUNT,
+                        PostingSide.DEBIT,
+                        MonetaryAmount(BigDecimal("100.01"), "USD"),
+                        functionalPerUnitRate = BigDecimal("129.53"),
+                        functionalAmount = BigDecimal("12954.30"),
+                    ),
+                    PostingLeg(
+                        CREDIT_ACCOUNT,
+                        PostingSide.CREDIT,
+                        MonetaryAmount(BigDecimal("100.00"), "EUR"),
+                        functionalPerUnitRate = BigDecimal("129.542948"),
+                        functionalAmount = BigDecimal("12954.29"),
+                    ),
+                    PostingLeg(
+                        rounding,
+                        PostingSide.CREDIT,
+                        MonetaryAmount(BigDecimal("0.01"), "KES"),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(1, journals.entries.size)
+        assertEquals(3, journals.lines.size)
+        assertEquals(2.0, count("within"), "only the two foreign legs are checked")
+        assertEquals(0.0, count("outside"))
+        assertEquals(listOf(setOf("USD", "EUR") to TODAY), rateReader.reads)
     }
 
     private fun count(outcome: String): Double =

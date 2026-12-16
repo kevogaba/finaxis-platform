@@ -335,6 +335,102 @@ class PostingRuleControllerTests
         }
 
         @Test
+        fun `a rounding leg maps to the rounding shape and a bare one is a 400`() {
+            val rule = rule("R1", "EVENT_A")
+            val version = version(rule.id, 1, PostingRuleVersionStatus.DRAFT)
+            val rounding = uuidV7()
+            val account = uuidV7()
+            val roundingLeg =
+                PostingRuleLeg(
+                    3,
+                    null,
+                    AccountResolution.FIXED_ACCOUNT,
+                    rounding,
+                    null,
+                    BigDecimal(100),
+                    isResidual = false,
+                    narrative = null,
+                    isRounding = true,
+                )
+            doReturn(version).whenever(rules).createVersion(any())
+            doReturn(
+                PostingRuleVersionDetail(
+                    version,
+                    listOf(leg(1, PostingSide.DEBIT), leg(2, PostingSide.CREDIT), roundingLeg),
+                ),
+            ).whenever(queries).getVersionWithLegs(organisationId, version.id, actorId)
+            val path = "${ApiPaths.ACCOUNTING_POSTING_RULES}/${rule.id}/versions"
+            val ordinary =
+                """{"side":"DEBIT","account_id":"$account","amount_source":"GIVEN"},""" +
+                    """{"side":"CREDIT","account_id":"$account","amount_source":"RECEIVED"},"""
+
+            post(
+                path,
+                """{"effective_from":"01-01-2027","legs":[$ordinary""" +
+                    """{"rounding":true,"account_id":"$rounding"}]}""",
+                "posting_rule.update",
+            ).andExpect {
+                status { isCreated() }
+                jsonPath("$.legs[2].is_rounding") { value(true) }
+                jsonPath("$.legs[2].side") { value(null) }
+                jsonPath("$.legs[2].amount_source") { value(null) }
+            }
+            val command = argumentCaptor<CreatePostingRuleVersionCommand>()
+            verify(rules).createVersion(command.capture())
+            with(command.firstValue.legs[2]) {
+                assertTrue(isRounding)
+                assertNull(side)
+                assertNull(amountSource)
+                assertEquals(rounding, accountId)
+                assertEquals(BigDecimal(100), amountPercentage)
+                assertEquals(false, isResidual)
+            }
+            assertTrue(
+                command.firstValue.legs
+                    .take(2)
+                    .none { it.isRounding },
+            )
+
+            verify(rules).createVersion(any())
+        }
+
+        @Test
+        fun `a rounding leg that also names a side, fact, share or residual flag is a 422`() {
+            val rounding = uuidV7()
+            val account = uuidV7()
+            val path = "${ApiPaths.ACCOUNTING_POSTING_RULES}/${uuidV7()}/versions"
+            val ordinary =
+                """{"side":"DEBIT","account_id":"$account","amount_source":"GIVEN"},""" +
+                    """{"side":"CREDIT","account_id":"$account","amount_source":"RECEIVED"},"""
+
+            listOf(
+                """"side":"DEBIT"""",
+                """"amount_source":"GIVEN"""",
+                """"amount_percentage":"50"""",
+                """"is_residual":true""",
+            ).forEach { extra ->
+                post(
+                    path,
+                    """{"effective_from":"01-01-2027","legs":[$ordinary""" +
+                        """{"rounding":true,"account_id":"$rounding",$extra}]}""",
+                    "posting_rule.update",
+                ).andExpect {
+                    status { isUnprocessableContent() }
+                    jsonPath("$.code") { value("accounting.posting_rule_legs_invalid") }
+                }
+            }
+            post(
+                path,
+                """{"effective_from":"01-01-2027","legs":[{"rounding":true}]}""",
+                "posting_rule.update",
+            ).andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("validation_failed") }
+            }
+            verify(rules, never()).createVersion(any())
+        }
+
+        @Test
         fun `malformed version bodies are 400s and never reach the service`() {
             val account = uuidV7()
             val goodLeg = """{"side":"DEBIT","account_id":"$account","amount_source":"PRINCIPAL"}"""

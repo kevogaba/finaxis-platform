@@ -3555,6 +3555,9 @@ close readiness check `fx_revaluation_current`, which read only these tables. Ne
 - Migrated by `V55`. `posting_rule_leg.is_rounding BOOLEAN NOT NULL`; `amount_source` and `direction` become nullable;
   `chk_posting_rule_leg_rounding_shape` ties a null fact and a null side to a rounding leg exactly;
   `uq_posting_rule_leg_rounding` allows at most one rounding leg per version.
+- Delivered with no migration: the request DTO's `rounding` leg (ADR 0057 decision 9) and the
+  worked exchange-rule example in `docs/architecture/accounting-foundation.md` ("Posting Across
+  Currencies"), with the fingerprint, replay and reference-check tests.
 
 ## Cross-links to implementing issues
 
@@ -3585,5 +3588,5 @@ close readiness check `fx_revaluation_current`, which read only these tables. Ne
 | #444 | `V53`: `exchange_rate` and `exchange_rate_tolerance`, their CHECKs, partial unique indexes and grants, and the five `exchange_rate*` permissions, then the stores and the two lifecycle services with no route and no engine check yet (ADR 0054, Accepted) |
 | #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration, and the run, the close readiness check and the routes with none either (ADR 0055; realised gain or loss at settlement, decision 9, is still open) |
 | #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
-| #447 | `V55`: `posting_rule_leg.is_rounding`, the nullable fact and side, `chk_posting_rule_leg_rounding_shape` and `uq_posting_rule_leg_rounding`, then, with no migration, the derived rounding leg in `PostingRulePolicy.allocate` and the submission check `accounting.posting_rule_fact_currency_conflict` (ADR 0057, Accepted in part; the request DTO and examples follow) |
+| #447 | `V55`: `posting_rule_leg.is_rounding`, the nullable fact and side, `chk_posting_rule_leg_rounding_shape` and `uq_posting_rule_leg_rounding`, then, with no migration, the derived rounding leg in `PostingRulePolicy.allocate` and the submission check `accounting.posting_rule_fact_currency_conflict` (ADR 0057, Accepted), and the request DTO's `rounding` leg and the worked example |
 | #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
