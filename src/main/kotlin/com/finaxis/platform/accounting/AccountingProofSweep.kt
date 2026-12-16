@@ -78,6 +78,13 @@ fun interface AccountingProofSweep {
  * version it cites, or citing an unapproved one (#450).
  * @property postingRuleWindowViolations the postings behind [postingRuleWindowOrganisations],
  * capped at a hundred per tenant.
+ * @property projectionOrganisations how many tenants with a business date the projection-freshness
+ * step measured (#451); every tenant, not a rotation window.
+ * @property projectionLaggingOrganisations tenants with a settled journal the daily-balance build
+ * has not projected for more than `projection-lag-days`.
+ * @property projectionMaxLagDays the largest lag in days over every measured tenant, `0` when no
+ * tenant is behind. The one kind that is a number of days, not a count of findings.
+ * @property projectionFreshnessFailed `1` when the freshness read threw, else `0`.
  */
 data class ProofSweepRun(
     val controlAccounts: Int,
@@ -110,18 +117,24 @@ data class ProofSweepRun(
     val numberingGaps: Int = 0,
     val postingRuleWindowOrganisations: Int = 0,
     val postingRuleWindowViolations: Int = 0,
+    val projectionOrganisations: Int = 0,
+    val projectionLaggingOrganisations: Int = 0,
+    val projectionMaxLagDays: Int = 0,
+    val projectionFreshnessFailed: Int = 0,
 ) {
     /**
      * Whether anything needs a person: a break, an unsound projection (a control account's or a
      * foreign-currency account's), a journal that disagrees with its lines, a numbering counter or
-     * gap, a posting outside its rule version's window, or a failed proof.
+     * gap, a posting outside its rule version's window, a tenant whose projection is behind, or a
+     * failed proof.
      */
     val needsAttention: Boolean
         get() =
             breaks + projectionUnsound + failed + journalOrganisationsUnsound +
                 journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed +
                 numberingCounterUnsound + numberingGapOrganisations +
-                postingRuleWindowOrganisations > 0
+                postingRuleWindowOrganisations + projectionLaggingOrganisations +
+                projectionFreshnessFailed > 0
 
     /** Constants. */
     companion object {

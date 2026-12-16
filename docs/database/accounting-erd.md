@@ -1917,7 +1917,9 @@ Four read-only queries under [`docs/operations/sql/`](../operations/sql/), docum
 in [the journal integrity proofs runbook](../operations/journal-integrity-proofs.md). Each returns
 **zero rows for a sound ledger** and one row per violation, so an empty answer is the goal and a row
 is a finding to investigate. They are the detectors for the rows above that the database does not
-refuse; none of them writes.
+refuse; none of them writes. A fifth file there, `projection-freshness.sql` (#451), names the
+tenants whose daily-balance projection is behind; it is an operations aid, not a ledger proof, and
+is in the sweep runbook rather than this table.
 
 | File | Parameters | Reports |
 | --- | --- | --- |

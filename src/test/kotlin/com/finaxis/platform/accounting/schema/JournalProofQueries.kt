@@ -70,6 +70,13 @@ class JournalProofQueries(
                 .addValue("to_date", to),
         )
 
+    /**
+     * The tenants whose daily-balance projection is behind by more than [lagDays] (#451): a row
+     * per tenant with a journal on a settled business date the build has not projected.
+     */
+    fun projectionFreshness(lagDays: Int): List<Map<String, Any?>> =
+        run("projection-freshness.sql", MapSqlParameterSource().addValue("lag_days", lagDays))
+
     private fun run(
         file: String,
         parameters: MapSqlParameterSource,

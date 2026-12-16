@@ -3,6 +3,8 @@ package com.finaxis.platform.accounting.application.reconciliation
 import com.finaxis.platform.accounting.AccountingProofSweep
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.ProofSweepRun
+import com.finaxis.platform.accounting.application.balances.ProjectionFreshness
+import com.finaxis.platform.accounting.application.balances.ProjectionFreshnessProof
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ApplicationException
@@ -77,6 +79,10 @@ interface ControlAccountSweepStore {
  * The same per-tenant transaction also proves the journal numbering (counter and the newest
  * numbers' gaps) and the posting-rule windows (#450).
  *
+ * Then the projection's freshness (#451): one cross-tenant aggregate, how many tenants have a
+ * settled journal the daily-balance build has not projected and the largest lag, with no tenant
+ * named.
+ *
  * Last, the foreign-currency half (#443, ADR 0053 decision 6): a bounded window of accounts outside
  * their tenant's functional currency, each one's projection proven by the same two proofs and with
  * no reconciliation (a foreign account is never a control account), because nothing else would
@@ -87,12 +93,15 @@ interface ControlAccountSweepStore {
  * SQL or data.
  */
 @Service
+// The sweep is the one orchestrator of every proof family; each is a collaborator of its own.
+@Suppress("LongParameterList")
 class ControlAccountProofSweep(
     private val candidates: ControlAccountSweepStore,
     private val proof: ControlAccountScheduledProof,
     private val properties: AccountingProofSweepProperties,
     private val clock: Clock,
     private val journals: JournalIntegrityProofSweep,
+    private val freshness: ProjectionFreshnessProof,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) : AccountingProofSweep {
     override fun run(): ProofSweepRun {
@@ -109,11 +118,28 @@ class ControlAccountProofSweep(
         val journalTally = journals.run()
         val foreign = proveForeignWindow()
         val foreignTotal = foreign.total
-        val run = tally.toRun(window.size, journalTally, foreign)
+        val freshnessResult = measureFreshness()
+        val run = tally.toRun(window.size, journalTally, foreign, freshnessResult)
         report(run, total, foreignTotal)
         telemetry.sweepRun(run)
         return run
     }
+
+    /**
+     * How far behind the projection is across every tenant (#451), or [FreshnessResult.FAILED]
+     * when the read threw, so a failure here stops no other step and is counted.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private fun measureFreshness(): FreshnessResult =
+        try {
+            FreshnessResult(freshness.measure(), failed = false)
+        } catch (ex: RuntimeException) {
+            log.warn(
+                "Projection freshness read failed: {}",
+                (ex as? ApplicationException)?.code ?: ex.javaClass.name,
+            )
+            FreshnessResult.FAILED
+        }
 
     /** The next window of foreign-currency accounts, each proven in its own transaction. */
     private fun proveForeignWindow(): ForeignTally {
@@ -173,7 +199,9 @@ class ControlAccountProofSweep(
                 "eligible {}, failed {}; foreign-currency accounts {} of {}: sound {}, " +
                 "unsound {} ({} drift row(s), {} opening-chain break(s)), not eligible {}, " +
                 "failed {}, projection not built {}; numbering: counter unsound {}, gap " +
-                "tenant(s) {} ({} gap(s)); posting-rule window: {} tenant(s), {} posting(s)"
+                "tenant(s) {} ({} gap(s)); posting-rule window: {} tenant(s), {} posting(s); " +
+                "projection freshness: {} tenant(s) measured, {} behind, max lag {} day(s), " +
+                "failed {}"
         val arguments =
             arrayOf<Any>(
                 run.controlAccounts,
@@ -208,6 +236,10 @@ class ControlAccountProofSweep(
                 run.numberingGaps,
                 run.postingRuleWindowOrganisations,
                 run.postingRuleWindowViolations,
+                run.projectionOrganisations,
+                run.projectionLaggingOrganisations,
+                run.projectionMaxLagDays,
+                run.projectionFreshnessFailed,
             )
         if (run.needsAttention) {
             log.warn(format, *arguments)
@@ -239,6 +271,7 @@ class ControlAccountProofSweep(
             considered: Int,
             journals: JournalSweepTally,
             foreign: ForeignTally,
+            freshness: FreshnessResult,
         ) = ProofSweepRun(
             controlAccounts = considered,
             matched = count(ScheduledProofOutcome.MATCHED),
@@ -270,9 +303,23 @@ class ControlAccountProofSweep(
             numberingGaps = journals.numberingGaps,
             postingRuleWindowOrganisations = journals.postingRuleWindowOrganisations,
             postingRuleWindowViolations = journals.postingRuleWindowViolations,
+            projectionOrganisations = freshness.value.organisations,
+            projectionLaggingOrganisations = freshness.value.lagging,
+            projectionMaxLagDays = freshness.value.maxLagDays,
+            projectionFreshnessFailed = if (freshness.failed) 1 else 0,
         )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0
+    }
+
+    /** The projection-freshness step's outcome: its numbers, or that it failed. */
+    private class FreshnessResult(
+        val value: ProjectionFreshness,
+        val failed: Boolean,
+    ) {
+        companion object {
+            val FAILED = FreshnessResult(ProjectionFreshness(0, 0, 0), failed = true)
+        }
     }
 
     /** Adds the foreign-currency half's outcomes up. */
