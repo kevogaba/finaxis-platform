@@ -1000,6 +1000,11 @@ internal class FakeControlAccountStore : GlAccountStore {
         accountId: UUID,
     ): Boolean = unused()
 
+    override fun hasRevaluationLines(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean = unused()
+
     override fun list(
         organisationId: UUID,
         afterCode: AccountCode?,

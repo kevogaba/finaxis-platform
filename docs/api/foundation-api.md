@@ -2761,14 +2761,23 @@ digits, `.`, `-`, `_`, at most 32), `name` (at most 200), `account_class`, `usag
 `parent_account_id`, `description` (at most 1000, a blank one is none), `is_contra_account`,
 `manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code` (three
 capital letters; omitted is the organisation's functional currency, an explicit one must be an
-ISO 4217 settlement currency) and `designation` (`FX_ROUNDING`; at most one live account holds
-it). A PATCH carries any of `code`, `name`, `description`, `usage`, `parent_account_id`,
-`manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code` and
-`designation`: an absent field is unchanged and an explicit `null` clears `description`,
+ISO 4217 settlement currency), `is_monetary` (an asset or a liability only; omitted takes the
+class default, `true` for an asset or a liability, and the period-end revaluation revalues only
+the accounts that carry it) and `designation` (`FX_ROUNDING` or `FX_REVALUATION`; at most one live
+account holds each, and an `FX_REVALUATION` account is a functional income or expense account
+that takes no manual journal and no posting rule). A PATCH carries any of `code`, `name`,
+`description`, `usage`, `parent_account_id`,
+`manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code`,
+`is_monetary` and `designation`: an absent field is unchanged and an explicit `null` clears
+`description`,
 `parent_account_id` (moving the account to the root), `control_subledger_kind` or `designation`.
 `currency_code` cannot be cleared (an explicit `null` is `400 validation_failed`). Both
 `currency_code` and `designation` change only while the account is a `DRAFT`
-(`409 gl_account_not_amendable` otherwise; restating the current value is a no-op). A malformed
+(`409 gl_account_not_amendable` otherwise; restating the current value is a no-op). `is_monetary`
+is the one denomination field an `ACTIVE` account may still correct, until a revaluation line
+references it (`409 accounting.gl_account_monetary_flag_fixed`); `422
+accounting.gl_account_monetary_class_invalid` refuses it on an equity, income or expense account,
+and `GlAccountResponse` always carries `is_monetary`. A malformed
 currency is `400 validation_failed`, an unknown one or one with no minor unit (`XXX`, the metals)
 `422 currency_invalid`, and an unknown designation `400 invalid_json`.
 An empty PATCH is `400 validation_failed`. A lifecycle body is `{"reason": "..."}`, optional on

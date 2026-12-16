@@ -980,6 +980,7 @@ class LedgerVolumeFixture(
                 GL_ACCOUNT.ACCOUNT_USAGE,
                 GL_ACCOUNT.STATUS,
                 GL_ACCOUNT.CURRENCY_CODE,
+                GL_ACCOUNT.IS_MONETARY,
                 GL_ACCOUNT.CREATED_AT,
                 GL_ACCOUNT.UPDATED_AT,
             )
@@ -993,6 +994,7 @@ class LedgerVolumeFixture(
                     "POSTABLE",
                     "ACTIVE",
                     "KES",
+                    false,
                     now(),
                     now(),
                 )

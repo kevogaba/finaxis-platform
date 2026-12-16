@@ -823,6 +823,40 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   balance-bearing write, so the atomicity fixture does not apply. `CREATE TABLE` without
   `IF NOT EXISTS`, on purpose (`V43`'s precedent); asserts its pre- and post-conditions in-file.
 
+- `V54__accounting_fx_revaluation_schema.sql` — **one column, three relaxed or widened CHECKs, two
+  evidence tables and two permissions, no trigger** (#445, ADR 0055, Accepted in part;
+  `docs/database/accounting-erd.md` "#445: period-end revaluation"): `gl_account.is_monetary`
+  (`BOOLEAN NOT NULL`, no default, backfilled `account_class IN ('ASSET', 'LIABILITY')`, which is a
+  guess the operator reviews with `docs/operations/sql/fx-revaluation-monetary-flag-review.sql`;
+  `chk_gl_account_monetary_class` holds it `false` for equity, income and expense), shown on the
+  chart API as `is_monetary` and correctable on an `ACTIVE` account until a `fx_revaluation_line`
+  references it (409 `accounting.gl_account_monetary_flag_fixed`). The `FX_REVALUATION` designation
+  joins `FX_ROUNDING` in `chk_gl_account_designation` with its own shape CHECK (an income or
+  expense, postable, not control, **not** `manual_posting_allowed`; functional by the chart
+  service); only a `REVALUATION` journal and a `REVERSAL` may post to it
+  (`GlAccountPostingPolicy.requireAdmitsEntryType`, 422
+  `accounting.fx_revaluation_account_restricted`, also refusing a posting rule that names it at
+  create, amend, submit and approve), and it is never deactivated (409
+  `accounting.fx_revaluation_account_in_use`). `chk_journal_line_amount` admits `amount = 0` for a
+  foreign line (added `NOT VALID`, validated); the engine admits one only for a `REVALUATION`
+  journal and the reversal of one (`LegConversion.REVALUATION`, `settleRevaluationReversal`; the
+  declared rate and a positive functional amount are required, no FX-rounding bound, no
+  reference-rate check), and `chk_journal_entry_type` admits `REVALUATION`
+  (`JournalEntryType.REVALUATION`; source-module CHECKs are patterns and need no widening).
+  **`V51`'s own-currency movement CHECK is relaxed** to `... OR account_currency_code <>
+  currency_code` so a day holding only a zero-amount line projects (a functional account's row still
+  cannot). `fx_revaluation_run` and `fx_revaluation_line` are the run's evidence (amounts live in
+  the aggregates, never `audit_event`), **`SELECT, INSERT` only** for the application role and in
+  `NarrowedTablePrivileges`. `fx_revaluation.view` (`LOW`, `…034`) and `fx_revaluation.run`
+  (`MUTATION`, **`MEDIUM`**, `…035`, requires `fx_revaluation.view`, `gl_account.view` and
+  `journal.view`) go to the administrators (V23's rule) and the seeded `ACCOUNTING_APPROVER`, no
+  other bundle; `MEDIUM` because `HighRiskOperationAuditCoverageTests` fails a `HIGH` code with no
+  audit call site and the run service is the next change. The catalogue is now 95 codes, 94
+  `ACTIVE`; the accounting block `…01`-`…35`. **The run computation, readiness check and routes are
+  not built yet**: the tables and codes gate nothing until they are. A test fixture that inserts a
+  `gl_account` sets `is_monetary`. One transaction, `lock_timeout` 5 s (its `NOT VALID` steps do not
+  shorten the lock inside it); asserts its pre- and post-conditions in-file; not idempotent.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -883,6 +917,8 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V51` is the daily-balance projection's own-currency columns (columns, CHECKs, a replaced key).
 `V52` is #446's control-account key over class and currency.
 `V53` is the reference exchange rates and the tolerance (two tables, five permissions).
+`V54` is the revaluation schema (the monetary flag, the `FX_REVALUATION` designation, a zero
+foreign line, two evidence tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

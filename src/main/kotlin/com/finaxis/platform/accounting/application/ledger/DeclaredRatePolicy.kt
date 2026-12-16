@@ -25,14 +25,15 @@ object DeclaredRatePolicy {
     /**
      * Whether a journal of [entryType] has its declared rates checked against the approved
      * reference (ADR 0054 decision 6). A `REVERSAL` is exempt, because it mirrors lines that were
-     * admitted when they were posted. This `when` names every type and has no `else`, so a new
-     * entry type does not compile until it answers (`CLOSING`, #370, is derived from the ledger and
-     * will answer `false`; a revaluation is not built yet).
+     * admitted when they were posted, and so is a `REVALUATION` (`V54`, ADR 0055 decision 4),
+     * whose rate is the approved `CLOSING` rate itself. This `when` names every type and has no
+     * `else`, so a new entry type does not compile until it answers (`CLOSING`, #370, is derived
+     * from the ledger and will answer `false`).
      */
     fun checksDeclaredRates(entryType: JournalEntryType): Boolean =
         when (entryType) {
             JournalEntryType.STANDARD, JournalEntryType.MANUAL -> true
-            JournalEntryType.REVERSAL -> false
+            JournalEntryType.REVERSAL, JournalEntryType.REVALUATION -> false
         }
 
     /**

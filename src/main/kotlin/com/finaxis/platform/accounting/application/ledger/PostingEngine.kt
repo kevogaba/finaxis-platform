@@ -62,6 +62,7 @@ data class LedgerPostingRequest(
     val narrative: String? = null,
     val reversesJournalEntryId: UUID? = null,
     val correctsPostingRequestId: UUID? = null,
+    val reversesRevaluation: Boolean = false,
     val financialFacts: List<FinancialFact> = emptyList(),
     val productClass: String? = null,
 )
@@ -276,7 +277,7 @@ class PostingEngine(
         val settled =
             telemetry.stage(PostingStage.SETTLE) {
                 settleLegs(
-                    request.entryType,
+                    request,
                     resolved.legs,
                     functionalCurrency,
                     lockedAccounts::get,
@@ -833,15 +834,22 @@ class PostingEngine(
  * a standard one's are allocated from the posting rule's facts.
  */
 private fun settleLegs(
-    entryType: JournalEntryType,
+    request: LedgerPostingRequest,
     legs: List<PostingLeg>,
     functionalCurrency: String,
     accountOf: (UUID) -> GlAccount?,
     rateCheck: DeclaredRateCheck?,
-): SettledLegs =
-    when (entryType) {
+): SettledLegs {
+    val entryType = request.entryType
+    val options =
+        SettleOptions(LegConversionPolicy.boundsFxRoundingLine(entryType), rateCheck, entryType)
+    return when (entryType) {
         JournalEntryType.REVERSAL -> {
-            PostingLegsPolicy.settleReversal(legs, functionalCurrency, accountOf)
+            if (request.reversesRevaluation) {
+                PostingLegsPolicy.settleRevaluationReversal(legs, functionalCurrency, accountOf)
+            } else {
+                PostingLegsPolicy.settleReversal(legs, functionalCurrency, accountOf)
+            }
         }
 
         JournalEntryType.MANUAL -> {
@@ -850,7 +858,7 @@ private fun settleLegs(
                 functionalCurrency,
                 LegConversion.DECLARED,
                 accountOf,
-                SettleOptions(LegConversionPolicy.boundsFxRoundingLine(entryType), rateCheck),
+                options,
             )
         }
 
@@ -860,10 +868,21 @@ private fun settleLegs(
                 functionalCurrency,
                 LegConversion.ALLOCATED,
                 accountOf,
-                SettleOptions(LegConversionPolicy.boundsFxRoundingLine(entryType), rateCheck),
+                options,
+            )
+        }
+
+        JournalEntryType.REVALUATION -> {
+            PostingLegsPolicy.settle(
+                legs,
+                functionalCurrency,
+                LegConversion.REVALUATION,
+                accountOf,
+                options,
             )
         }
     }
+}
 
 /** The posting-entry kind the telemetry tags a posting with (ADR 0052, decision 1). */
 private fun kindOf(type: JournalEntryType): PostingEntryKind =
@@ -871,4 +890,5 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
         JournalEntryType.STANDARD -> PostingEntryKind.STANDARD
         JournalEntryType.MANUAL -> PostingEntryKind.MANUAL
         JournalEntryType.REVERSAL -> PostingEntryKind.REVERSAL
+        JournalEntryType.REVALUATION -> PostingEntryKind.REVALUATION
     }

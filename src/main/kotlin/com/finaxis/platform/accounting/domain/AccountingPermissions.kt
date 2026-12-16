@@ -122,6 +122,18 @@ object AccountingPermissions {
     /** Approve, reject or retire the tolerance on declared rates. Administrator-only. */
     const val EXCHANGE_RATE_TOLERANCE_APPROVE = "exchange_rate_tolerance.approve"
 
+    /** View period-end foreign-currency revaluation runs (`V54`, #445). */
+    const val FX_REVALUATION_VIEW = "fx_revaluation.view"
+
+    /**
+     * Run the period-end revaluation of foreign monetary balances, which posts its journals to the
+     * period being revalued **without** `journal.post_prior_period` (ADR 0055 decision 6). Held by
+     * the administrators and the default `ACCOUNTING_APPROVER`; not break-glass, because a run is
+     * a determined computation (every input is a ledger balance or an approved rate), not an
+     * exception to a control.
+     */
+    const val FX_REVALUATION_RUN = "fx_revaluation.run"
+
     /** Chart-of-accounts lifecycle codes. */
     val CHART_OF_ACCOUNTS: Set<String> =
         setOf(
@@ -184,6 +196,9 @@ object AccountingPermissions {
             EXCHANGE_RATE_TOLERANCE_APPROVE,
         )
 
+    /** Period-end foreign-currency revaluation (#445). */
+    val FX_REVALUATION: Set<String> = setOf(FX_REVALUATION_VIEW, FX_REVALUATION_RUN)
+
     /**
      * The tolerance codes, which no non-admin default bundle may hold (#444). Not break-glass:
      * they are ordinary two-person codes, only held by the administrators.
@@ -214,5 +229,5 @@ object AccountingPermissions {
     /** Every accounting permission code. */
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
-            DRAFT_RECOVERY + EXCHANGE_RATE
+            DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION
 }

@@ -51,6 +51,33 @@ object PostingErrorCodes {
      */
     const val FX_ROUNDING_ACCOUNT_IN_USE = "accounting.fx_rounding_account_in_use"
 
+    /**
+     * The tenant's `FX_REVALUATION` account cannot be deactivated (ADR 0055 decision 4): a
+     * period-end revaluation books its net gain or loss there.
+     */
+    const val FX_REVALUATION_ACCOUNT_IN_USE = "accounting.fx_revaluation_account_in_use"
+
+    /**
+     * A line on the tenant's `FX_REVALUATION` account in a journal that is not a revaluation, its
+     * reversal or a year-end close, or a posting rule that names the account (ADR 0055 decision
+     * 4): only a revaluation books to it, and `manual_posting_allowed = false` stops no rule.
+     */
+    const val FX_REVALUATION_ACCOUNT_RESTRICTED =
+        "accounting.fx_revaluation_account_restricted"
+
+    /**
+     * An account that is not an `ASSET` or a `LIABILITY` flagged monetary (`V54`, ADR 0055
+     * decision 2): equity stays at its historical rate and income and expense accounts are
+     * functional-only, which `chk_gl_account_monetary_class` would refuse as a `23514`.
+     */
+    const val GL_ACCOUNT_MONETARY_CLASS_INVALID = "accounting.gl_account_monetary_class_invalid"
+
+    /**
+     * An account's monetary flag changed after its first revaluation line exists (ADR 0055
+     * decision 2): changing it would rewrite what a closed period was revalued on.
+     */
+    const val GL_ACCOUNT_MONETARY_FLAG_FIXED = "accounting.gl_account_monetary_flag_fixed"
+
     /** Debit and credit totals do not match. */
     const val UNBALANCED_POSTING = "accounting.unbalanced_posting"
 

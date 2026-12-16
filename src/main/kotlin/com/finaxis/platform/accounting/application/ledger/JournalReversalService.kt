@@ -152,6 +152,7 @@ class JournalReversalService(
                 dates = command.dates,
                 narrative = command.reason,
                 reversesJournalEntryId = original.id,
+                reversesRevaluation = original.entryType == JournalEntryType.REVALUATION,
             )
         val existing = journals.findReversalOf(organisationId, original.id)
         if (existing != null) {

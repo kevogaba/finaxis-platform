@@ -223,6 +223,7 @@ class GlAccountController(
                     controlSubledgerKind = request.controlSubledgerKind,
                     currencyCode = request.currencyCode,
                     designation = request.designation,
+                    isMonetary = request.isMonetary,
                 )
             }
         val created = chart.create(command)
@@ -530,6 +531,7 @@ class GlAccountController(
                 controlSubledgerKind = request.controlSubledgerKind.toPatch(),
                 currencyCode = currencyCode,
                 designation = request.designation.toPatch(),
+                isMonetary = request.isMonetary,
             )
         }
     }

@@ -49,17 +49,30 @@ enum class LegConversion {
      * positive and settled.
      */
     ALLOCATED,
+
+    /**
+     * A period-end revaluation's lines (`V54`, ADR 0055): declared by the revaluation as the
+     * closing rate and the adjustment, recomputed like [DECLARED], except that a foreign leg may
+     * carry a **zero** own-currency amount, because a revaluation changes a foreign balance's
+     * functional value and leaves its own-currency amount alone. Never inferred: only the engine's
+     * `REVALUATION` journal passes it.
+     */
+    REVALUATION,
 }
 
 /**
  * What a caller of [PostingLegsPolicy.settle] may vary beyond the legs themselves: whether the
- * `FX_ROUNDING` bound applies ([boundFxRounding], true for every journal but a reversal or a
- * year-end `CLOSING` one) and the declared-rate check to run, if any ([rateCheck], null for a
- * tenant or entry type that is not checked).
+ * `FX_ROUNDING` bound applies ([boundFxRounding], true for every journal but a reversal, a
+ * revaluation or a year-end `CLOSING` one), the declared-rate check to run, if any ([rateCheck],
+ * null for a tenant or entry type that is not checked) and the entry type the legs are settled for
+ * ([entryType]), which decides whether the tenant's `FX_REVALUATION` account admits them
+ * ([GlAccountPostingPolicy.requireAdmitsEntryType]); the dry run of a posting rule asks as a
+ * [JournalEntryType.STANDARD] journal, the default.
  */
 data class SettleOptions(
     val boundFxRounding: Boolean = true,
     val rateCheck: DeclaredRateCheck? = null,
+    val entryType: JournalEntryType = JournalEntryType.STANDARD,
 )
 
 /**
@@ -136,11 +149,15 @@ object PostingLegsPolicy {
             functionalCurrency,
             accountOf,
             SettlementRules(
-                eligibility = GlAccountPostingPolicy::requirePostable,
+                eligibility = { account ->
+                    GlAccountPostingPolicy.requirePostable(account)
+                    GlAccountPostingPolicy.requireAdmitsEntryType(account, options.entryType)
+                },
                 requireControlReference = true,
-                recomputeConversion = conversion == LegConversion.DECLARED,
+                recomputeConversion = conversion != LegConversion.ALLOCATED,
                 boundFxRounding = options.boundFxRounding,
                 rateCheck = options.rateCheck,
+                admitZeroForeignAmount = conversion == LegConversion.REVALUATION,
             ),
         )
 
@@ -158,6 +175,26 @@ object PostingLegsPolicy {
         legs: List<PostingLeg>,
         functionalCurrency: String,
         accountOf: (UUID) -> GlAccount?,
+    ): SettledLegs = settleReversalWith(legs, functionalCurrency, accountOf, admitZero = false)
+
+    /**
+     * [settleReversal] for the reversal of a **`REVALUATION`** journal (`V54`, ADR 0055 decision
+     * 3): a foreign leg with a **zero** own-currency amount is admitted, because only then can the
+     * line it mirrors be zero (a mirror copies the amount, so it never gains a zero the original
+     * did not have). A reversal of any other journal goes through [settleReversal] and still
+     * refuses one.
+     */
+    fun settleRevaluationReversal(
+        legs: List<PostingLeg>,
+        functionalCurrency: String,
+        accountOf: (UUID) -> GlAccount?,
+    ): SettledLegs = settleReversalWith(legs, functionalCurrency, accountOf, admitZero = true)
+
+    private fun settleReversalWith(
+        legs: List<PostingLeg>,
+        functionalCurrency: String,
+        accountOf: (UUID) -> GlAccount?,
+        admitZero: Boolean,
     ): SettledLegs =
         settleWith(
             legs,
@@ -170,6 +207,7 @@ object PostingLegsPolicy {
                 boundFxRounding =
                     LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.REVERSAL),
                 rateCheck = null,
+                admitZeroForeignAmount = admitZero,
             ),
         )
 
@@ -227,7 +265,12 @@ object PostingLegsPolicy {
         accountOf: (UUID) -> GlAccount?,
         rules: SettlementRules,
     ): PostingLeg {
-        val amount = MoneyPolicy.requireSettled(leg.amount)
+        val amount =
+            if (rules.admitZeroForeignAmount && leg.amount.currency != functionalCurrency) {
+                MoneyPolicy.requireSettledOrZero(leg.amount)
+            } else {
+                MoneyPolicy.requireSettled(leg.amount)
+            }
         PostingRequestBounds.requireLegNarrative(leg.narrative)
         val account =
             accountOf(leg.accountId)
@@ -256,61 +299,6 @@ object PostingLegsPolicy {
         return converted
     }
 
-    /**
-     * A line on a control account names the sub-ledger position it moved (#365, `INV-14`): the
-     * reference is what puts it in `idx_journal_line_subledger`, and so what lets a reconciliation
-     * break be traced to the positions behind it.
-     */
-    private fun requireSubledgerPosition(
-        account: GlAccount,
-        leg: PostingLeg,
-    ) {
-        if (account.isControlAccount && leg.subledgerReference == null) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.CONTROL_ACCOUNT_REFERENCE_REQUIRED,
-                safeDetail =
-                    "Account ${account.code} is a control account; a line on it must name the " +
-                        "sub-ledger position it moved.",
-            )
-        }
-    }
-
-    /**
-     * Equal, positive **functional** totals (ADR 0050 decision 5), and storable ones: the header's
-     * totals are `NUMERIC(23, 6)` like each line, so a balanced journal of storable lines can still
-     * sum past what the header holds (PST-22, #398). Refused here by name, before any journal row
-     * is written, rather than failing the header insert; checked on one side only, because the two
-     * have just been proved equal. Transaction amounts in different currencies are never required
-     * to balance.
-     */
-    private fun requireBalanced(
-        legs: List<PostingLeg>,
-        functionalCurrency: String,
-    ): SettledLegs {
-        fun total(side: PostingSide): BigDecimal =
-            legs
-                .filter { it.side == side }
-                .sumOf { requireNotNull(it.functionalAmount) { "a settled leg is converted" } }
-        val debit = total(PostingSide.DEBIT)
-        val credit = total(PostingSide.CREDIT)
-        if (debit.compareTo(credit) != 0 || debit.signum() <= 0) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.UNBALANCED_POSTING,
-                safeDetail = "Debit and credit totals must be equal and positive.",
-            )
-        }
-        if (debit.precision() - debit.scale() > MoneyPolicy.MAX_INTEGER_DIGITS) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE,
-                safeDetail =
-                    "A journal's debit and credit totals may carry at most " +
-                        "${MoneyPolicy.MAX_INTEGER_DIGITS} integer digits.",
-            )
-        }
-        val shared = legs.map { it.amount.currency }.distinct().singleOrNull()
-        return SettledLegs(legs, debit, credit, shared ?: functionalCurrency)
-    }
-
     /** What differs between a posting's pass and a reversal's. */
     private class SettlementRules(
         val eligibility: (GlAccount) -> Unit,
@@ -318,5 +306,61 @@ object PostingLegsPolicy {
         val recomputeConversion: Boolean,
         val boundFxRounding: Boolean,
         val rateCheck: DeclaredRateCheck?,
+        val admitZeroForeignAmount: Boolean = false,
     )
+}
+
+/**
+ * A line on a control account names the sub-ledger position it moved (#365, `INV-14`): the
+ * reference is what puts it in `idx_journal_line_subledger`, and so what lets a reconciliation
+ * break be traced to the positions behind it.
+ */
+private fun requireSubledgerPosition(
+    account: GlAccount,
+    leg: PostingLeg,
+) {
+    if (account.isControlAccount && leg.subledgerReference == null) {
+        throw InvalidOperationException(
+            code = PostingErrorCodes.CONTROL_ACCOUNT_REFERENCE_REQUIRED,
+            safeDetail =
+                "Account ${account.code} is a control account; a line on it must name the " +
+                    "sub-ledger position it moved.",
+        )
+    }
+}
+
+/**
+ * Equal, positive **functional** totals (ADR 0050 decision 5), and storable ones: the header's
+ * totals are `NUMERIC(23, 6)` like each line, so a balanced journal of storable lines can still
+ * sum past what the header holds (PST-22, #398). Refused here by name, before any journal row
+ * is written, rather than failing the header insert; checked on one side only, because the two
+ * have just been proved equal. Transaction amounts in different currencies are never required
+ * to balance.
+ */
+private fun requireBalanced(
+    legs: List<PostingLeg>,
+    functionalCurrency: String,
+): SettledLegs {
+    fun total(side: PostingSide): BigDecimal =
+        legs
+            .filter { it.side == side }
+            .sumOf { requireNotNull(it.functionalAmount) { "a settled leg is converted" } }
+    val debit = total(PostingSide.DEBIT)
+    val credit = total(PostingSide.CREDIT)
+    if (debit.compareTo(credit) != 0 || debit.signum() <= 0) {
+        throw InvalidOperationException(
+            code = PostingErrorCodes.UNBALANCED_POSTING,
+            safeDetail = "Debit and credit totals must be equal and positive.",
+        )
+    }
+    if (debit.precision() - debit.scale() > MoneyPolicy.MAX_INTEGER_DIGITS) {
+        throw InvalidOperationException(
+            code = PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE,
+            safeDetail =
+                "A journal's debit and credit totals may carry at most " +
+                    "${MoneyPolicy.MAX_INTEGER_DIGITS} integer digits.",
+        )
+    }
+    val shared = legs.map { it.amount.currency }.distinct().singleOrNull()
+    return SettledLegs(legs, debit, credit, shared ?: functionalCurrency)
 }

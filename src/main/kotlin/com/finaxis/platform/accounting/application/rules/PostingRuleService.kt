@@ -890,6 +890,9 @@ class PostingRuleService(
                     safeDetail = "A leg names a general-ledger account that does not exist.",
                 )
             GlAccountPostingPolicy.requirePostable(account)
+            // No approved rule may book into the FX-revaluation account: only a revaluation does
+            // (ADR 0055 decision 4), and manual_posting_allowed = false does not stop a rule.
+            GlAccountPostingPolicy.requireAdmitsEntryType(account, JournalEntryType.STANDARD)
         }
     }
 

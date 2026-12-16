@@ -8,7 +8,7 @@ package com.finaxis.platform.foundation
  * evidence table; `V10` the three manual-journal tables; `V14` the daily-balance projection; `V22`
  * the permission view-requirement join table; `V33` the role transition log; `V43` the
  * daily-balance rebuild evidence and the manual-journal revisions; `V47` the fiscal-period close
- * request.
+ * request; `V54` the two FX-revaluation evidence tables.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -32,6 +32,8 @@ val APPLICATION_TABLES =
         "exchange_rate_tolerance",
         "fiscal_period_close_request",
         "fiscal_period_transition_log",
+        "fx_revaluation_line",
+        "fx_revaluation_run",
         "gl_account",
         "gl_account_daily_balance",
         "gl_account_daily_balance_rebuild",

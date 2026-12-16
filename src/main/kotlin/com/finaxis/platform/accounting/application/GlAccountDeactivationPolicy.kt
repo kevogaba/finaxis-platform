@@ -28,7 +28,9 @@ import java.util.UUID
  * balance is never read once one of them has refused:
  *
  * - the tenant's `FX_ROUNDING` account (`V48`, ADR 0050 decision 6), where a cross-currency manual
- *   journal posts its rounding residue: [PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE];
+ *   journal posts its rounding residue: [PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE]; and its
+ *   `FX_REVALUATION` account (`V54`, ADR 0055 decision 4), where a revaluation books its net gain
+ *   or loss: [PostingErrorCodes.FX_REVALUATION_ACCOUNT_IN_USE];
  * - named by a leg of an approved posting-rule version: [REFERENCED_BY_ACTIVE_RULE];
  * - a child that is not `INACTIVE`: [PostingErrorCodes.GL_ACCOUNT_HAS_CHILDREN];
  * - a manual-journal draft (`DRAFT` or `PENDING_APPROVAL`) with a line on it:
@@ -106,19 +108,33 @@ class GlAccountDeactivationPolicy(
     }
 
     /**
-     * The `FX_ROUNDING` account stays in the chart while the tenant has one (ADR 0050 decision 6):
-     * withdrawing it would leave a cross-currency manual journal nowhere to post its residue. A
-     * replacement is a new account, designated as a draft once this one is cancelled or released.
+     * The `FX_ROUNDING` account stays in the chart while the tenant has one (ADR 0050 decision 6),
+     * and so does the `FX_REVALUATION` account (ADR 0055 decision 4), which a run books to:
+     * withdrawing either would leave a cross-currency manual journal, or a revaluation, nowhere to
+     * post. A replacement is a new account, designated as a draft once this one is cancelled or
+     * released.
      */
     private fun requireNotDesignated(account: GlAccount) {
-        if (account.designation == GlAccountDesignation.FX_ROUNDING) {
-            throw ConflictException(
-                code = PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE,
-                safeDetail =
-                    "Account ${account.code.value} is this organisation's FX-rounding account " +
-                        "and cannot be deactivated.",
-            )
-        }
+        val (code, designation) =
+            when (account.designation) {
+                GlAccountDesignation.FX_ROUNDING -> {
+                    PostingErrorCodes.FX_ROUNDING_ACCOUNT_IN_USE to "FX-rounding"
+                }
+
+                GlAccountDesignation.FX_REVALUATION -> {
+                    PostingErrorCodes.FX_REVALUATION_ACCOUNT_IN_USE to "FX-revaluation"
+                }
+
+                null -> {
+                    return
+                }
+            }
+        throw ConflictException(
+            code = code,
+            safeDetail =
+                "Account ${account.code.value} is this organisation's $designation account " +
+                    "and cannot be deactivated.",
+        )
     }
 
     private fun requireNoLiveChildren(

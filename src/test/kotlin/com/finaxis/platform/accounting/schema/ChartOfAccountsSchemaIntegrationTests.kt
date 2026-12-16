@@ -190,11 +190,11 @@ class ChartOfAccountsSchemaIntegrationTests(
                     """
                     INSERT INTO gl_account (
                         organisation_id, account_code, account_name, account_class,
-                        account_usage, normal_balance, status, currency_code, created_at,
-                        updated_at
+                        account_usage, normal_balance, status, currency_code, is_monetary,
+                        created_at, updated_at
                     )
                     VALUES (?, '1010', 'Forged', 'ASSET', 'POSTABLE', 'CREDIT', 'ACTIVE', 'KES',
-                            NOW(), NOW())
+                            FALSE, NOW(), NOW())
                     """.trimIndent(),
                     organisationId,
                 )

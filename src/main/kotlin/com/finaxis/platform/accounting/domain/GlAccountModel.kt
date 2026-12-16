@@ -98,6 +98,14 @@ enum class GlAccountDesignation {
      * tenant's functional currency.
      */
     FX_ROUNDING,
+
+    /**
+     * The one account a period-end revaluation books its net gain or loss to (`V54`, ADR 0055
+     * decision 4): an `INCOME` or `EXPENSE`, `POSTABLE`, non-control account that does **not**
+     * allow manual posting, in the tenant's functional currency. Only a `REVALUATION` journal, its
+     * reversal and a year-end close may post to it (`GlAccountPostingPolicy`).
+     */
+    FX_REVALUATION,
 }
 
 /**
@@ -156,6 +164,12 @@ value class AccountCode(
  * [currencyCode] is the one ISO 4217 currency the account holds (`V48`, ADR 0050 decision 1): a
  * journal line on the account is in it, and it is frozen once one exists. It has no default on
  * purpose, as the column has none: every construction site states the currency it means.
+ *
+ * [isMonetary] (`V54`, ADR 0055 decision 2) says the account is retranslated at the closing rate
+ * each period: only an `ASSET` or a `LIABILITY` may be, and only a foreign one is ever revalued.
+ * The column has no default either; [com.finaxis.platform.accounting.application
+ * .ChartOfAccountsService] fills it for a new account (`true` for those two classes, `false`
+ * otherwise), and the constructor's `false` is for the fixtures that never revalue.
  */
 data class GlAccount(
     val id: UUID,
@@ -175,6 +189,7 @@ data class GlAccount(
     val isControlAccount: Boolean = false,
     val controlSubledgerKind: ControlSubledgerKind? = null,
     val designation: GlAccountDesignation? = null,
+    val isMonetary: Boolean = false,
 ) {
     /** True when the account may receive a journal line: `ACTIVE` and `POSTABLE`, both required. */
     val isPostable: Boolean
@@ -235,6 +250,9 @@ enum class GlAccountField {
 
     /** The account's [GlAccountDesignation], or its removal. */
     DESIGNATION,
+
+    /** Whether the account is retranslated at the closing rate (`V54`). */
+    MONETARY,
 }
 
 /**
@@ -262,9 +280,13 @@ private fun GlAccount.chartFieldsChangedTo(other: GlAccount): List<GlAccountFiel
         }
     }
 
-/** What an amendment changes of the account's currency and designation (`V48`), in that order. */
+/**
+ * What an amendment changes of the account's currency, designation (`V48`) and monetary flag
+ * (`V54`), in that order.
+ */
 private fun GlAccount.denominationFieldsChangedTo(other: GlAccount): List<GlAccountField> =
     buildList {
         if (currencyCode != other.currencyCode) add(GlAccountField.CURRENCY)
         if (designation != other.designation) add(GlAccountField.DESIGNATION)
+        if (isMonetary != other.isMonetary) add(GlAccountField.MONETARY)
     }

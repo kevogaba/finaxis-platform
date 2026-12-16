@@ -3,7 +3,9 @@ package com.finaxis.platform.accounting.application
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.common.application.InvalidOperationException
 
 /**
@@ -28,6 +30,32 @@ object GlAccountPostingPolicy {
     fun requirePostable(account: GlAccount) {
         if (!account.isPostable) {
             throw notPostable("Account ${account.code} is not an active posting account.")
+        }
+    }
+
+    /**
+     * Rejects a line on the tenant's `FX_REVALUATION` account in a journal that is not one a
+     * revaluation account may carry (`V54`, ADR 0055 decision 4): a `REVALUATION`, the `REVERSAL`
+     * of one, or (when #370 adds the type) a year-end `CLOSING`, which clears the account like any
+     * income or expense. `manual_posting_allowed = false` stops a person's manual journal, but a
+     * posting rule and the engine's ordinary settlement check only that the account is postable,
+     * so the restriction is its own check, asked at posting and at posting-rule submission (the
+     * rule's entry type is [JournalEntryType.STANDARD]). A reversal is admitted whatever it
+     * reverses: it mirrors lines that were admitted when they were posted.
+     */
+    fun requireAdmitsEntryType(
+        account: GlAccount,
+        entryType: JournalEntryType,
+    ) {
+        if (account.designation == GlAccountDesignation.FX_REVALUATION &&
+            entryType !in REVALUATION_ACCOUNT_ENTRY_TYPES
+        ) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.FX_REVALUATION_ACCOUNT_RESTRICTED,
+                safeDetail =
+                    "Account ${account.code} is the FX-revaluation account: only a revaluation " +
+                        "journal, its reversal or a year-end close may post to it.",
+            )
         }
     }
 
@@ -71,6 +99,10 @@ object GlAccountPostingPolicy {
             throw notPostable("Account ${account.code} does not accept manual journal entries.")
         }
     }
+
+    /** The journals that may carry a line on the `FX_REVALUATION` account (`CLOSING`: #370). */
+    private val REVALUATION_ACCOUNT_ENTRY_TYPES =
+        setOf(JournalEntryType.REVALUATION, JournalEntryType.REVERSAL)
 
     private fun notPostable(detail: String) =
         InvalidOperationException(

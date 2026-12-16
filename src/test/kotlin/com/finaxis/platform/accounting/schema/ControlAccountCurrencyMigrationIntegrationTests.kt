@@ -44,8 +44,8 @@ class ControlAccountCurrencyMigrationIntegrationTests(
         scratch = JdbcTemplate(source)
         configured(source).target("51").load().migrate()
         organisationId = seedOrganisation()
-        control("2100", "SAVINGS_DEPOSITS", "KES")
-        control("2200", "SHARE_CAPITAL", "KES")
+        control("2100", "SAVINGS_DEPOSITS", "KES", flagged = false)
+        control("2200", "SHARE_CAPITAL", "KES", flagged = false)
         configured(source).target("latest").load().migrate()
     }
 
@@ -80,19 +80,29 @@ class ControlAccountCurrencyMigrationIntegrationTests(
         assertFailsWith<DuplicateKeyException> { control("2103", "SAVINGS_DEPOSITS", "KES") }
     }
 
+    /**
+     * One control account. [flagged] is whether the schema already has `is_monetary` (`V54`): the
+     * two seeded before the migration do not, the later inserts must set it.
+     */
     private fun control(
         code: String,
         kind: String,
         currency: String,
+        flagged: Boolean = true,
     ) {
+        val column = if (flagged) "is_monetary, " else ""
+        val value = if (flagged) "FALSE, " else ""
         scratch.update(
             """
             INSERT INTO public.gl_account (
                 organisation_id, account_code, account_name, account_class, account_usage,
                 currency_code, manual_posting_allowed, is_control_account,
-                control_subledger_kind, status, created_at, updated_at
+                control_subledger_kind, status, ${column}created_at, updated_at
             )
-            VALUES (?, ?, ?, 'LIABILITY', 'POSTABLE', ?, FALSE, TRUE, ?, 'ACTIVE', NOW(), NOW())
+            VALUES (
+                ?, ?, ?, 'LIABILITY', 'POSTABLE', ?, FALSE, TRUE, ?, 'ACTIVE', ${value}NOW(),
+                NOW()
+            )
             """.trimIndent(),
             organisationId,
             code,

@@ -477,6 +477,7 @@ class ChartOfAccountsIntegrationTests(
         // like from inside the service: findByCode returned nothing, and the insert still collides.
         dsl
             .insertInto(GL_ACCOUNT)
+            .set(GL_ACCOUNT.IS_MONETARY, false)
             .set(GL_ACCOUNT.ORGANISATION_ID, organisationId)
             .set(GL_ACCOUNT.ACCOUNT_CODE, "1010")
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Already there")

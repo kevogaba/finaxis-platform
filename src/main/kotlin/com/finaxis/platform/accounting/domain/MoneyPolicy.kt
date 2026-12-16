@@ -43,9 +43,24 @@ object MoneyPolicy {
      * the caller asked for. Intermediate computation, which may legitimately carry more digits, is
      * rounded once through [roundToMinorUnit] before it becomes a leg.
      */
-    fun requireSettled(amount: MonetaryAmount): MonetaryAmount {
+    fun requireSettled(amount: MonetaryAmount): MonetaryAmount = settle(amount, allowZero = false)
+
+    /**
+     * [requireSettled], except that a **zero** amount is admitted (`V54`, ADR 0055 decision 3): the
+     * own-currency amount of a revaluation line, which changes a foreign balance's functional value
+     * and leaves its own-currency amount alone. The caller decides whether a zero is admissible at
+     * all (the engine: a `REVALUATION` journal, and the reversal of one, on a foreign leg); a
+     * negative amount is still refused.
+     */
+    fun requireSettledOrZero(amount: MonetaryAmount): MonetaryAmount =
+        settle(amount, allowZero = true)
+
+    private fun settle(
+        amount: MonetaryAmount,
+        allowZero: Boolean,
+    ): MonetaryAmount {
         val currency = requireCurrency(amount.currency)
-        if (amount.amount.signum() <= 0) {
+        if (amount.amount.signum() < 0 || (!allowZero && amount.amount.signum() == 0)) {
             throw InvalidOperationException(
                 code = AMOUNT_NOT_POSITIVE,
                 safeDetail = "A posting amount must be positive; direction carries the sign.",

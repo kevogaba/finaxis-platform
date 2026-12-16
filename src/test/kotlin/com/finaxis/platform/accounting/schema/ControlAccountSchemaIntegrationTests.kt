@@ -207,6 +207,7 @@ class ControlAccountSchemaIntegrationTests(
     ) {
         dsl
             .insertInto(GL_ACCOUNT)
+            .set(GL_ACCOUNT.IS_MONETARY, false)
             .set(GL_ACCOUNT.ORGANISATION_ID, organisationId)
             .set(GL_ACCOUNT.ACCOUNT_CODE, code)
             .set(GL_ACCOUNT.ACCOUNT_NAME, "Account $code")

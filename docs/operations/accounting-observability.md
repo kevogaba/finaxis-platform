@@ -119,8 +119,8 @@ gauges no.
 ### Posting
 
 **`finaxis.accounting.posting.attempts`** (counter, unit `{posting}`). Exemplar: yes.
-- Tags: `entry_type` = `standard`, `manual`, `reversal`; `outcome` = `posted`, `replayed`,
-  `rejected`, `error`.
+- Tags: `entry_type` = `standard`, `manual`, `reversal`, `revaluation`; `outcome` = `posted`,
+  `replayed`, `rejected`, `error`.
 - Meaning: one increment for each run of a posting through the engine (R5), and one for each
   refusal the caller makes before the engine is reached (recorded with outcome `rejected`).
 - Prometheus: `finaxis_accounting_posting_attempts_total`.

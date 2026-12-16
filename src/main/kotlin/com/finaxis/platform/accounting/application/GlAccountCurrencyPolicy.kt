@@ -43,7 +43,13 @@ class GlAccountCurrencyPolicy(
         MoneyPolicy.requireSettlementCurrency(code).currencyCode
 
     /**
-     * Refuses [candidate] when its `FX_ROUNDING` shape is one
+     * The monetary flag a new account takes when the caller names none (`V54`, ADR 0055 decision
+     * 2): `true` for an `ASSET` or a `LIABILITY`, as the migration's backfill, `false` otherwise.
+     */
+    fun monetaryDefault(accountClass: AccountClass): Boolean = accountClass in MONETARY_CLASSES
+
+    /**
+     * Refuses [candidate] when its `FX_ROUNDING` or `FX_REVALUATION` shape is one
      * `chk_gl_account_designation_fx_rounding` would refuse as an untranslated `23514` or is not
      * functional, when it is an income or expense account not in the functional currency, or when
      * another live account of the tenant (any but [currentAccountId]) already holds its
@@ -58,6 +64,7 @@ class GlAccountCurrencyPolicy(
         candidate: GlAccount,
         currentAccountId: UUID?,
     ) {
+        requireMonetaryClass(candidate)
         if (candidate.designation != null || candidate.accountClass in PROFIT_AND_LOSS) {
             requireFunctionalWhereRequired(
                 candidate,
@@ -71,27 +78,93 @@ class GlAccountCurrencyPolicy(
         candidate: GlAccount,
         functionalCurrency: String,
     ) {
-        requireRoundingShape(candidate, functionalCurrency)
+        requireDesignationShape(candidate, functionalCurrency)
         requireProfitAndLossFunctional(candidate, functionalCurrency)
     }
 
-    /** Asked before the income-and-expense rule, so a foreign rounding account names its shape. */
-    private fun requireRoundingShape(
-        candidate: GlAccount,
-        functionalCurrency: String,
+    /**
+     * An approved account's monetary flag is a correction, not a re-approval (ADR 0055 decision
+     * 2): the backfill can only default a foreign fixed asset to monetary, so the holder of
+     * `gl_account.update` may set it right, through this audited path, **until** the account's
+     * first revaluation line exists. After that it is fixed, because changing it would rewrite
+     * what a closed period was revalued on. Read under the account lock the chart service holds, so
+     * a run in flight either commits its line first (and this refuses) or waits for this write.
+     */
+    fun requireMonetaryFlagCorrectable(
+        current: GlAccount,
+        proposed: GlAccount,
     ) {
-        if (candidate.designation == GlAccountDesignation.FX_ROUNDING &&
-            !canCarryRounding(candidate, functionalCurrency)
+        if (proposed.isMonetary != current.isMonetary &&
+            accounts.hasRevaluationLines(current.organisationId, current.id)
         ) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID,
+            throw ConflictException(
+                code = PostingErrorCodes.GL_ACCOUNT_MONETARY_FLAG_FIXED,
                 safeDetail =
-                    "The FX-rounding account must be a postable income or expense account in " +
-                        "the functional currency ($functionalCurrency) that allows manual " +
-                        "posting and is not a control account.",
+                    "The monetary flag is fixed once the account has been revalued: changing it " +
+                        "would rewrite what a closed period was revalued on.",
             )
         }
     }
+
+    /**
+     * Only an `ASSET` or a `LIABILITY` is monetary (`V54`): `chk_gl_account_monetary_class` would
+     * refuse it as an untranslated `23514`, and equity, income and expense are never retranslated.
+     */
+    private fun requireMonetaryClass(candidate: GlAccount) {
+        if (candidate.isMonetary && candidate.accountClass !in MONETARY_CLASSES) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.GL_ACCOUNT_MONETARY_CLASS_INVALID,
+                safeDetail =
+                    "Only an asset or a liability account can be monetary: equity stays at its " +
+                        "historical rate and income and expense accounts are functional only.",
+            )
+        }
+    }
+
+    /** Asked before the income-and-expense rule, so a foreign designated account is named. */
+    private fun requireDesignationShape(
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ) {
+        val refused =
+            when (candidate.designation) {
+                GlAccountDesignation.FX_ROUNDING -> {
+                    !canCarryRounding(candidate, functionalCurrency)
+                }
+
+                GlAccountDesignation.FX_REVALUATION -> {
+                    !canCarryRevaluation(candidate, functionalCurrency)
+                }
+
+                null -> {
+                    false
+                }
+            }
+        if (refused) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID,
+                safeDetail = shapeDetail(requireNotNull(candidate.designation), functionalCurrency),
+            )
+        }
+    }
+
+    private fun shapeDetail(
+        designation: GlAccountDesignation,
+        functionalCurrency: String,
+    ): String =
+        when (designation) {
+            GlAccountDesignation.FX_ROUNDING -> {
+                "The FX-rounding account must be a postable income or expense account in the " +
+                    "functional currency ($functionalCurrency) that allows manual posting and " +
+                    "is not a control account."
+            }
+
+            GlAccountDesignation.FX_REVALUATION -> {
+                "The FX-revaluation account must be a postable income or expense account in " +
+                    "the functional currency ($functionalCurrency) that does not allow manual " +
+                    "posting and is not a control account."
+            }
+        }
 
     private fun requireProfitAndLossFunctional(
         candidate: GlAccount,
@@ -118,6 +191,17 @@ class GlAccountCurrencyPolicy(
             candidate.usage == AccountUsage.POSTABLE &&
             !candidate.isControlAccount &&
             candidate.manualPostingAllowed &&
+            candidate.currencyCode == functionalCurrency
+
+    /** The shape `chk_gl_account_designation_fx_revaluation` holds, and functional. */
+    private fun canCarryRevaluation(
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        candidate.accountClass in PROFIT_AND_LOSS &&
+            candidate.usage == AccountUsage.POSTABLE &&
+            !candidate.isControlAccount &&
+            !candidate.manualPostingAllowed &&
             candidate.currencyCode == functionalCurrency
 
     /**
@@ -155,5 +239,8 @@ class GlAccountCurrencyPolicy(
          * shape `CHECK`), and the ones that must be functional (ADR 0050 decision 10).
          */
         val PROFIT_AND_LOSS = setOf(AccountClass.INCOME, AccountClass.EXPENSE)
+
+        /** The classes `chk_gl_account_monetary_class` admits as monetary (`V54`). */
+        val MONETARY_CLASSES = setOf(AccountClass.ASSET, AccountClass.LIABILITY)
     }
 }
