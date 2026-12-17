@@ -4,6 +4,8 @@ import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.RetainedEarningsReadiness
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
@@ -107,6 +109,54 @@ class JooqAccountingCloseReadiness(
         }
 
     /**
+     * A year is due when its last day is within `YEAR_END_LEAD_DAYS` of [businessDate] (or past)
+     * and its final period (the one ending on the year's last day) is not yet `CLOSED` or
+     * `LOCKED`; then the designation is one existence probe. Both reads lead with the tenant
+     * (`uq_accounting_fiscal_year_organisation_code`, `idx_gl_account_organisation_status`).
+     */
+    @Transactional(readOnly = true)
+    override fun retainedEarningsReadiness(
+        organisationId: UUID,
+        businessDate: LocalDate,
+    ): RetainedEarningsReadiness {
+        val year = ACCOUNTING_FISCAL_YEAR
+        val period = ACCOUNTING_FISCAL_PERIOD
+        val due =
+            dsl.fetchExists(
+                DSL
+                    .selectOne()
+                    .from(year)
+                    .where(year.ORGANISATION_ID.eq(organisationId))
+                    .and(
+                        year.END_DATE.le(
+                            businessDate.plusDays(AccountingCloseReadiness.YEAR_END_LEAD_DAYS),
+                        ),
+                    ).andExists(
+                        DSL
+                            .selectOne()
+                            .from(period)
+                            .where(period.ORGANISATION_ID.eq(year.ORGANISATION_ID))
+                            .and(period.FISCAL_YEAR_ID.eq(year.ID))
+                            .and(period.END_DATE.eq(year.END_DATE))
+                            .and(period.STATUS.notIn(CLOSED, LOCKED)),
+                    ),
+            )
+        return when {
+            !due -> RetainedEarningsReadiness.NOT_DUE
+
+            dsl.fetchExists(
+                GL_ACCOUNT,
+                GL_ACCOUNT.ORGANISATION_ID
+                    .eq(organisationId)
+                    .and(GL_ACCOUNT.DESIGNATION.eq(GlAccountDesignation.RETAINED_EARNINGS.name))
+                    .and(GL_ACCOUNT.STATUS.eq(GlAccountStatus.ACTIVE.name)),
+            ) -> RetainedEarningsReadiness.DESIGNATED
+
+            else -> RetainedEarningsReadiness.MISSING
+        }
+    }
+
+    /**
      * No period covers the date: a gap if the tenant has any fiscal year or an approved chart of
      * accounts (a `gl_account` that is `ACTIVE` or `INACTIVE`: it has adopted accounting without a
      * calendar, #437), and `NO_CALENDAR` only if it has neither. A `DRAFT`, `PENDING_APPROVAL` or
@@ -195,6 +245,8 @@ class JooqAccountingCloseReadiness(
         const val DRAFT = "DRAFT"
         const val OPEN = "OPEN"
         const val FUTURE = "FUTURE"
+        const val CLOSED = "CLOSED"
+        const val LOCKED = "LOCKED"
         const val BREAK = "BREAK"
         const val MATCHED = "MATCHED"
         const val LATEST = "latest"

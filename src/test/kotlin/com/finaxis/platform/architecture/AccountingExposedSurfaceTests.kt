@@ -69,6 +69,7 @@ class AccountingExposedSurfaceTests {
                 "PeriodCloseReadinessSnapshot",
                 "PostingPeriodAvailability",
                 "ProofSweepRun",
+                "RetainedEarningsReadiness",
                 "SubledgerAggregate",
                 "SubledgerMovement",
                 "SubledgerMovementPage",

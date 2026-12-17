@@ -59,6 +59,40 @@ interface AccountingCloseReadiness {
         organisationId: UUID,
         date: LocalDate,
     ): PostingPeriodAvailability
+
+    /**
+     * Whether the tenant is about to close a fiscal year without the account that close needs
+     * (#370, ADR 0059 decision 5): see [RetainedEarningsReadiness]. Read-only, non-locking and
+     * tenant-scoped; advice for the close-of-business readiness, never a gate (the year's final
+     * period close refuses without the account, under its own lock).
+     *
+     * A year is *due* from [YEAR_END_LEAD_DAYS] days before its last day until its final period is
+     * closed, so a year that has run past its end and was never closed is still due.
+     */
+    fun retainedEarningsReadiness(
+        organisationId: UUID,
+        businessDate: LocalDate,
+    ): RetainedEarningsReadiness
+
+    /** Constants. */
+    companion object {
+        /** How many days before a fiscal year ends the retained-earnings advice starts. */
+        const val YEAR_END_LEAD_DAYS: Long = 60
+    }
+}
+
+/**
+ * Whether a tenant's year-end close has the designated retained-earnings account it requires.
+ */
+enum class RetainedEarningsReadiness {
+    /** No fiscal year is due for its close yet, or the tenant has no fiscal year. */
+    NOT_DUE,
+
+    /** A year is due and an `ACTIVE` account carries the `RETAINED_EARNINGS` designation. */
+    DESIGNATED,
+
+    /** A year is due and no `ACTIVE` account carries the designation: its close will be refused. */
+    MISSING,
 }
 
 /**

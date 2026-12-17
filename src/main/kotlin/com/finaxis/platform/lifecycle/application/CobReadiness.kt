@@ -2,6 +2,7 @@ package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.RetainedEarningsReadiness
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import java.time.LocalDate
 
@@ -63,18 +64,24 @@ internal object CobReadinessChecks {
     const val RECONCILIATION_BREAKS = "reconciliation_breaks"
     const val RECONCILIATION_TOLERANCE_MATCHES = "reconciliation_tolerance_matches"
     const val NEXT_BUSINESS_DATE_PERIOD_OPEN = "next_business_date_period_open"
+    const val RETAINED_EARNINGS_ACCOUNT_DESIGNATED = "retained_earnings_account_designated"
 
     /**
      * Builds the checks. [nextPeriod] is what accounting says about the day after [businessDate]:
      * a day nobody can post on is an outage the moment the date reaches it, and nothing else
-     * predicts it (#363, COA-14).
+     * predicts it (#363, COA-14). [retainedEarnings] is the year-end advice (#370, ADR 0059): it
+     * defaults to not due, which is what a caller that only wants `ready` passes, since the
+     * check can only warn. One fact per check family, each read by its own port call, so a holder
+     * type would only rename the parameter list.
      */
+    @Suppress("LongParameterList")
     fun evaluate(
         businessDate: LocalDate,
         businessDateStatus: String,
         organisationState: OrganisationLifecycleState?,
         accounting: CloseReadinessSnapshot,
         nextPeriod: PostingPeriodAvailability,
+        retainedEarnings: RetainedEarningsReadiness = RetainedEarningsReadiness.NOT_DUE,
     ): CobReadinessView {
         val checks =
             listOf(
@@ -103,6 +110,7 @@ internal object CobReadinessChecks {
                         "reconciliation run that matched only within a tolerance.",
                 ),
                 nextPeriodOpen(nextPeriod),
+                retainedEarningsDesignated(retainedEarnings),
             )
         val ready =
             checks.none {
@@ -144,6 +152,36 @@ internal object CobReadinessChecks {
                 PostingPeriodAvailability.CLOSED -> {
                     "The fiscal period covering the next business date is closed; postings " +
                         "dated then would be refused."
+                }
+            },
+        )
+
+    /**
+     * Warns while a fiscal year is due to close and no account carries the retained-earnings
+     * designation: the year's final period close would be refused. Advisory, because the account
+     * can still be designated before the close, and never counted.
+     */
+    private fun retainedEarningsDesignated(readiness: RetainedEarningsReadiness) =
+        CobReadinessCheck(
+            RETAINED_EARNINGS_ACCOUNT_DESIGNATED,
+            CobCheckSeverity.ADVISORY,
+            if (readiness == RetainedEarningsReadiness.MISSING) {
+                CobCheckStatus.WARN
+            } else {
+                CobCheckStatus.PASS
+            },
+            when (readiness) {
+                RetainedEarningsReadiness.NOT_DUE -> {
+                    "No fiscal year is due to close; no retained-earnings account is needed yet."
+                }
+
+                RetainedEarningsReadiness.DESIGNATED -> {
+                    "An ACTIVE retained-earnings account is designated for the year-end close."
+                }
+
+                RetainedEarningsReadiness.MISSING -> {
+                    "A fiscal year is due to close and no ACTIVE account is designated " +
+                        "RETAINED_EARNINGS; its final period cannot close without one."
                 }
             },
         )

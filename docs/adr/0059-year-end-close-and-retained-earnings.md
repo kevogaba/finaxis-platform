@@ -384,7 +384,12 @@ What the change that realised this record did differently from what it wrote, an
 - The sibling-period reads of the year rules are plain reads: the close routes are `SERIALIZABLE`,
   where a sibling that changed under the read is a serialization failure and not a stale answer.
 - `exclude_closing_journals` is a parameter of the JSON trial balance only, not of its CSV export.
-- Not built: a `year_end` flag on the close request's response, the close-of-business `WARN` check
-  `retained_earnings_account_designated`, a sweep step for the zero-balance proof
-  (`docs/operations/sql/fiscal-year-close-zero-pnl.sql` is the operator query), and the #119 lock
-  time measurement.
+- Built afterwards (the sweep follow-up): the close-of-business `WARN` check
+  `retained_earnings_account_designated` (from 60 days before the year end, as decision 5 says),
+  and the sweep step for the zero-balance proof, which reads each tenant's **newest** closed year
+  only (decision 10 said every year: the proof reads the tenant's income and expense lines to the
+  year's end, so it is bounded by one year per tenant per run, and an older year is the operator
+  query's, `docs/operations/sql/fiscal-year-close-zero-pnl.sql`).
+- Not built, by owner decision: a `year_end` flag on the close request's response (until a client
+  needs it), and a change to the 2,000-account closing-journal limit. The limit stays; measuring
+  the engine's own limit, and the lock time, belongs to #119.

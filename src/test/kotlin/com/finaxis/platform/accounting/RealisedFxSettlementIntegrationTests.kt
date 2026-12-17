@@ -12,6 +12,9 @@ import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.application.posting.PostingService
+import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityScheduledProof
+import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
+import com.finaxis.platform.accounting.application.reconciliation.JournalProofOutcome
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.JournalEntryType
@@ -64,6 +67,8 @@ class RealisedFxSettlementIntegrationTests(
     private val postingService: PostingService,
     private val projection: DailyBalanceProjectionService,
     private val store: DailyBalanceStore,
+    private val integrity: JournalIntegrityStore,
+    private val scheduledProof: JournalIntegrityScheduledProof,
     private val dsl: DSLContext,
     private val transactionManager: PlatformTransactionManager,
     private val database: SharedTestContainers.IsolatedPostgresDatabase,
@@ -144,6 +149,123 @@ class RealisedFxSettlementIntegrationTests(
 
         val listed = proofs.realisedFx(tenant.organisationId, day, day)
         assertTrue(listed.any { it["journal_entry_id"] == settlement.journalEntryId }, "$listed")
+    }
+
+    @Test
+    fun `the scheduled proof lists what the operator proof lists and counts it per tenant`() {
+        val tenant = fx.provisionTenant("realised-fx-scheduled")
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD", true)
+        val realised = realisedAccount(tenant)
+        book(tenant, usd, "1000.00", "129.5", "129500.00")
+        val settlement = collect(tenant, usd, "400.00", "132", "52800.00", "collect-scheduled")
+        fx.inContext(tenant, tenant.checker) {
+            postingService.reverse(
+                fx.command(tenant, settlement.journalEntryId, "Collected in error"),
+            )
+        }
+        val day = tenant.businessDate
+        assertEquals(
+            emptyList(),
+            integrity.realisedFxViolations(tenant.organisationId, day, day, 100),
+            "a sound ledger, its reversal included",
+        )
+        assertEquals(
+            JournalProofOutcome.SOUND,
+            scheduledProof.prove(tenant.organisationId).outcome,
+        )
+
+        database.ownerDsl.execute(
+            "UPDATE journal_line SET amount = amount + 1, " +
+                "functional_amount = functional_amount + 1 " +
+                "WHERE journal_entry_id = '${settlement.journalEntryId}' " +
+                "AND gl_account_id = '$realised'",
+        )
+
+        val operator = proofs.realisedFx(tenant.organisationId, day, day)
+        val scheduled = integrity.realisedFxViolations(tenant.organisationId, day, day, 100)
+        assertTrue(scheduled.isNotEmpty())
+        assertEquals(
+            operator.map { it["journal_entry_id"] }.toSet(),
+            scheduled.map { it.journalEntryId }.toSet(),
+            "the same journals as the operator file",
+        )
+        assertEquals(
+            operator.map { it["entry_number"] as Long }.sorted(),
+            scheduled.map { it.entryNumber }.sorted(),
+        )
+        assertEquals(
+            emptyList(),
+            integrity.realisedFxViolations(
+                tenant.organisationId,
+                day.plusDays(1),
+                day.plusDays(2),
+                100,
+            ),
+            "bounded by its window",
+        )
+        assertEquals(
+            1,
+            integrity.realisedFxViolations(tenant.organisationId, day, day, 1).size,
+            "bounded by its limit",
+        )
+        assertEquals(
+            scheduled.size,
+            scheduledProof.prove(tenant.organisationId).realisedFxViolations,
+        )
+    }
+
+    @Test
+    fun `a year-end closing journal that clears the realised account is not a finding`() {
+        val tenant = fx.provisionTenant("realised-fx-year-close")
+        val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD", true)
+        val realised = realisedAccount(tenant)
+        book(tenant, usd, "1000.00", "129.5", "129500.00")
+        collect(tenant, usd, "400.00", "132", "52800.00", "collect-before-close")
+        val day = tenant.businessDate
+        val ledger =
+            JournalSchemaFixture.Tenant(
+                tenant.organisationId,
+                tenant.branchId,
+                tenant.periodId,
+                tenant.debitAccountId,
+                tenant.creditAccountId,
+            )
+        // The close clears the realised gain (credit 1000) with a CLOSING journal, which carries
+        // no market amount: ADR 0059 admits CLOSING on the realised account.
+        schema.inTransaction { journal ->
+            val closing =
+                journal.insertJournalEntry(
+                    ledger,
+                    entryType = "CLOSING",
+                    totalDebit = BigDecimal("1000"),
+                    totalCredit = BigDecimal("1000"),
+                    businessDate = day,
+                )
+            journal.insertJournalLine(
+                ledger,
+                closing,
+                lineNumber = 1,
+                glAccountId = realised,
+                amount = BigDecimal("1000"),
+                postingDate = day,
+            )
+            journal.insertJournalLine(
+                ledger,
+                closing,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = BigDecimal("1000"),
+                postingDate = day,
+            )
+        }
+
+        assertEquals(emptyList(), proofs.realisedFx(tenant.organisationId, day, day))
+        assertEquals(
+            emptyList(),
+            integrity.realisedFxViolations(tenant.organisationId, day, day, 100),
+            "a sound ledger after a year close",
+        )
     }
 
     @Test

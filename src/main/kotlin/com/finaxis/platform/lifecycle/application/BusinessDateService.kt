@@ -521,6 +521,10 @@ class BusinessDateService(
                 query.organisationId,
                 current.currentBusinessDate.plusDays(1),
             ),
+            closeReadiness.retainedEarningsReadiness(
+                query.organisationId,
+                current.currentBusinessDate,
+            ),
         )
     }
 

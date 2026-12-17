@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.RetainedEarningsReadiness
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditEvent
@@ -38,6 +39,8 @@ import kotlin.test.assertTrue
 /** Deliberately not [BusinessDateProperties.DEFAULT_BUSINESS_DATE_LOCK_TIMEOUT]. */
 private val CONFIGURED_LOCK_TIMEOUT: Duration = Duration.ofSeconds(3)
 
+// One service, one fake set: the cases share them, and splitting would copy the fixtures.
+@Suppress("LargeClass")
 class BusinessDateServiceTests {
     private val lifecycleStore = FakeOrganisationLifecycleStoreForBusinessDate()
     private val businessDateStore = FakeBusinessDateStore()
@@ -544,6 +547,7 @@ class BusinessDateServiceTests {
                 "reconciliation_breaks",
                 "reconciliation_tolerance_matches",
                 "next_business_date_period_open",
+                "retained_earnings_account_designated",
             ),
             view.checks.map { it.code },
         )
@@ -557,6 +561,7 @@ class BusinessDateServiceTests {
                 CobCheckSeverity.ADVISORY,
                 CobCheckSeverity.ADVISORY,
                 CobCheckSeverity.BLOCKING,
+                CobCheckSeverity.ADVISORY,
             ),
             view.checks.map { it.severity },
         )
@@ -632,6 +637,35 @@ class BusinessDateServiceTests {
             CobCheckStatus.PASS,
             view.checks.single { it.code == "reconciliation_breaks" }.status,
         )
+    }
+
+    @Test
+    fun `a year due to close with no retained-earnings account only warns`() {
+        val organisationId = openTenant()
+        closeReadiness.retainedEarnings = RetainedEarningsReadiness.MISSING
+
+        val view = service.cobReadiness(GetBusinessDateQuery(organisationId, uuidV7()))
+
+        assertEquals(true, view.ready, "the year-end advice is never a block")
+        val check = view.checks.single { it.code == "retained_earnings_account_designated" }
+        assertEquals(CobCheckSeverity.ADVISORY, check.severity)
+        assertEquals(CobCheckStatus.WARN, check.status)
+    }
+
+    @Test
+    fun `a designated or not yet due retained-earnings account passes`() {
+        val organisationId = openTenant()
+
+        RetainedEarningsReadiness.entries
+            .filter { it != RetainedEarningsReadiness.MISSING }
+            .forEach { readiness ->
+                closeReadiness.retainedEarnings = readiness
+                val view = service.cobReadiness(GetBusinessDateQuery(organisationId, uuidV7()))
+                assertEquals(
+                    CobCheckStatus.PASS,
+                    view.checks.single { it.code == "retained_earnings_account_designated" }.status,
+                )
+            }
     }
 
     @Test
@@ -840,6 +874,14 @@ private class FakeCloseReadiness : AccountingCloseReadiness {
         availabilityAsked += date
         return availability
     }
+
+    /** What accounting says about the year-end close's retained-earnings account. */
+    var retainedEarnings = RetainedEarningsReadiness.NOT_DUE
+
+    override fun retainedEarningsReadiness(
+        organisationId: UUID,
+        businessDate: LocalDate,
+    ) = retainedEarnings
 }
 
 private class RecordingLockBound : TransactionLockBound {

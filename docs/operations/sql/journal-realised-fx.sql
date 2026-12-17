@@ -3,6 +3,10 @@
 -- One row for every journal of one tenant, posted inside a date range, whose net realised amount
 -- is not what its restated lines declare. A sound ledger returns ZERO rows. Read-only.
 --
+-- A year-end CLOSING journal (ADR 0059) is not a settlement and is never listed: it may clear a
+-- non-zero realised balance and carries no market amount. (A REVERSAL of one is still checked
+-- against it.)
+--
 -- A line that settles at carrying value keeps its market value in market_functional_amount (M) and
 -- is booked at the carried value, its functional_amount (C). The engine writes one realised line
 -- on the tenant's FX_REALISED account for |M - C|: on the restated line's side when M > C, on the
@@ -64,5 +68,5 @@ LEFT JOIN LATERAL (
       AND ga.designation = 'FX_REALISED'
 ) AS orig ON n.entry_type = 'REVERSAL'
 WHERE (n.entry_type = 'REVERSAL' AND n.actual_net <> -COALESCE(orig.actual_net, 0))
-   OR (n.entry_type <> 'REVERSAL' AND n.actual_net <> n.expected_net)
+   OR (n.entry_type NOT IN ('REVERSAL', 'CLOSING') AND n.actual_net <> n.expected_net)
 ORDER BY n.posting_date, n.entry_number;

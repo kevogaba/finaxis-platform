@@ -94,6 +94,58 @@ data class PostingRuleWindowFinding(
 )
 
 /**
+ * A journal whose realised foreign-exchange line is not what its restated lines declare: one row
+ * of `docs/operations/sql/journal-realised-fx.sql` (#489, ADR 0058).
+ *
+ * @property journalEntryId the journal.
+ * @property entryNumber its gapless number in the tenant.
+ * @property entryType its entry type; a `REVERSAL` is judged against the journal it reverses.
+ * @property postingDate its posting date.
+ * @property expectedNet the realised account's net the restated lines require (credit minus debit).
+ * @property actualNet the net the journal holds on the realised account.
+ */
+data class RealisedFxFinding(
+    val journalEntryId: UUID,
+    val entryNumber: Long,
+    val entryType: String,
+    val postingDate: LocalDate,
+    val expectedNet: BigDecimal,
+    val actualNet: BigDecimal,
+)
+
+/**
+ * One income or expense balance a closed fiscal year still holds: one row of
+ * `docs/operations/sql/fiscal-year-close-zero-pnl.sql` (#370, ADR 0059).
+ *
+ * @property branchId the branch scope, `null` for head office.
+ * @property glAccountId the account.
+ * @property accountCode its code.
+ * @property accountClass `INCOME` or `EXPENSE`.
+ * @property signedBalance debits positive, credits negative, in the functional currency, up to the
+ * year's last day. Never logged.
+ */
+data class YearCloseFinding(
+    val branchId: UUID?,
+    val glAccountId: UUID,
+    val accountCode: String,
+    val accountClass: String,
+    val signedBalance: BigDecimal,
+)
+
+/**
+ * What the zero-balance proof found for a tenant's newest closed fiscal year.
+ *
+ * @property fiscalYearId the year proven.
+ * @property endDate its last day.
+ * @property findings the balances that survive the close, at most the requested limit.
+ */
+data class YearCloseResidue(
+    val fiscalYearId: UUID,
+    val endDate: LocalDate,
+    val findings: List<YearCloseFinding>,
+)
+
+/**
  * The journal side of the scheduled sweep (#361): which tenants have a ledger, and which of a
  * tenant's journals disagree with their lines.
  *
@@ -163,6 +215,31 @@ interface JournalIntegrityStore {
         to: LocalDate,
         limit: Int,
     ): List<PostingRuleWindowFinding>
+
+    /**
+     * The tenant's journals posted from [from] to [to] (inclusive) whose net on the `FX_REALISED`
+     * account is not what their restated lines declare, at most [limit], in posting-date and
+     * entry-number order: `journal-realised-fx.sql` (#489, ADR 0058). A range of
+     * `idx_journal_entry_posting_date`, so bounded by the window.
+     */
+    fun realisedFxViolations(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        limit: Int,
+    ): List<RealisedFxFinding>
+
+    /**
+     * The zero-balance proof of the tenant's newest fiscal year whose final period is `CLOSED` or
+     * `LOCKED`: every branch scope and income or expense account with a non-zero balance at the
+     * year's last day, at most [limit] (`fiscal-year-close-zero-pnl.sql`, #370, ADR 0059). `null`
+     * when the tenant has no such year. It reads the tenant's income and expense lines to the
+     * year's end, so it is bounded by the tenant and by one year, not by a date window.
+     */
+    fun yearCloseResidue(
+        organisationId: UUID,
+        limit: Int,
+    ): YearCloseResidue?
 }
 
 /** How the sweep disposed of one tenant's journals. */
@@ -203,6 +280,9 @@ data class JournalProof(
     val numberingCounterUnsound: Boolean = false,
     val numberingGaps: Int = 0,
     val postingRuleWindowViolations: Int = 0,
+    val realisedFxViolations: Int = 0,
+    val yearCloseProven: Boolean = false,
+    val yearCloseViolations: Int = 0,
 )
 
 /**
@@ -271,6 +351,11 @@ class JournalIntegrityScheduledProof(
             store.postingRuleWindowViolations(organisationId, from, businessDate, MAX_FINDINGS)
         warnNumbering(organisationId, counter, gaps)
         warnRuleWindow(organisationId, from, businessDate, violations)
+        val realised =
+            store.realisedFxViolations(organisationId, from, businessDate, MAX_FINDINGS)
+        warnRealisedFx(organisationId, from, businessDate, realised)
+        val yearClose = store.yearCloseResidue(organisationId, MAX_FINDINGS)
+        warnYearClose(organisationId, yearClose)
         return JournalProof(
             outcome =
                 if (findings.isEmpty()) JournalProofOutcome.SOUND else JournalProofOutcome.UNSOUND,
@@ -278,7 +363,49 @@ class JournalIntegrityScheduledProof(
             numberingCounterUnsound = !counter.sound,
             numberingGaps = gaps.size,
             postingRuleWindowViolations = violations.size,
+            realisedFxViolations = realised.size,
+            yearCloseProven = yearClose != null,
+            yearCloseViolations = yearClose?.findings?.size ?: 0,
         )
+    }
+
+    private fun warnRealisedFx(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        findings: List<RealisedFxFinding>,
+    ) {
+        if (findings.isNotEmpty()) {
+            log.warn(
+                "Journals of organisation {} posted {}..{} hold a realised foreign-exchange line " +
+                    "that disagrees with their restated lines: {}{} journal(s), first entry " +
+                    "number(s) {}. Do not edit them; see journal-integrity-proofs.md.",
+                organisationId,
+                from,
+                to,
+                if (findings.size == MAX_FINDINGS) "at least " else "",
+                findings.size,
+                findings.take(LOGGED_ENTRY_NUMBERS).map { it.entryNumber },
+            )
+        }
+    }
+
+    private fun warnYearClose(
+        organisationId: UUID,
+        residue: YearCloseResidue?,
+    ) {
+        if (residue != null && residue.findings.isNotEmpty()) {
+            log.warn(
+                "Closed fiscal year {} (ending {}) of organisation {} still holds an income or " +
+                    "expense balance in {}{} account scope(s). Do not edit journals; see " +
+                    "journal-integrity-proofs.md.",
+                residue.fiscalYearId,
+                residue.endDate,
+                organisationId,
+                if (residue.findings.size == MAX_FINDINGS) "at least " else "",
+                residue.findings.size,
+            )
+        }
     }
 
     /** The gaps in the newest `numbering-window-entries` numbers, none when the tenant has none. */

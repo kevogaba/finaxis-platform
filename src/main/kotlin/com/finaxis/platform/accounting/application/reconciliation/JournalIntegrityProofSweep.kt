@@ -26,6 +26,13 @@ import java.util.UUID
  * window.
  * @property postingRuleWindowViolations the postings behind [postingRuleWindowOrganisations],
  * capped per tenant.
+ * @property realisedFxOrganisations tenants with a journal whose realised-FX line disagrees with
+ * its restated lines (#489).
+ * @property realisedFxViolations the journals behind [realisedFxOrganisations], capped per tenant.
+ * @property yearCloseYears tenants whose newest closed fiscal year was proven (#370).
+ * @property yearCloseOrganisations tenants whose newest closed year still holds a profit-and-loss
+ * balance.
+ * @property yearCloseViolations the balances behind [yearCloseOrganisations], capped per tenant.
  */
 data class JournalSweepTally(
     val organisations: Int,
@@ -39,6 +46,11 @@ data class JournalSweepTally(
     val numberingGaps: Int = 0,
     val postingRuleWindowOrganisations: Int = 0,
     val postingRuleWindowViolations: Int = 0,
+    val realisedFxOrganisations: Int = 0,
+    val realisedFxViolations: Int = 0,
+    val yearCloseYears: Int = 0,
+    val yearCloseOrganisations: Int = 0,
+    val yearCloseViolations: Int = 0,
 ) {
     /** Constants. */
     companion object {
@@ -81,6 +93,11 @@ class JournalIntegrityProofSweep(
             numberingGaps = proofs.sumOf { it.numberingGaps },
             postingRuleWindowOrganisations = proofs.count { it.postingRuleWindowViolations > 0 },
             postingRuleWindowViolations = proofs.sumOf { it.postingRuleWindowViolations },
+            realisedFxOrganisations = proofs.count { it.realisedFxViolations > 0 },
+            realisedFxViolations = proofs.sumOf { it.realisedFxViolations },
+            yearCloseYears = proofs.count { it.yearCloseProven },
+            yearCloseOrganisations = proofs.count { it.yearCloseViolations > 0 },
+            yearCloseViolations = proofs.sumOf { it.yearCloseViolations },
         )
     }
 

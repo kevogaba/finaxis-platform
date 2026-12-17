@@ -12,6 +12,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoun
 import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingService
+import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
 import com.finaxis.platform.accounting.application.reporting.BalanceSheetQuery
 import com.finaxis.platform.accounting.application.reporting.FinancialStatementService
 import com.finaxis.platform.accounting.application.reporting.IncomeStatementQuery
@@ -75,6 +76,7 @@ class YearEndCloseIntegrationTests(
     private val postingService: PostingService,
     private val lifecycle: FiscalPeriodLifecycleService,
     private val queries: FiscalCalendarQueryService,
+    private val integrity: JournalIntegrityStore,
     private val reports: LedgerReportingService,
     private val statements: FinancialStatementService,
     private val dsl: DSLContext,
@@ -427,6 +429,44 @@ class YearEndCloseIntegrationTests(
         assertEquals(1, rows.size)
         assertEquals(s.income, rows.single()["gl_account_id"])
         assertEquals(0, BigDecimal("-40").compareTo(rows.single()["signed_balance"] as BigDecimal))
+    }
+
+    @Test
+    fun `the scheduled proof reads the newest closed year like the operator proof`() {
+        val s = scenario("ye-scheduled-proof")
+        post(s, s.income, PostingSide.CREDIT, "5000")
+        endYear(s)
+        assertNull(integrity.yearCloseResidue(s.organisationId, 100), "no year is closed yet")
+
+        close(s)
+        val clean = requireNotNull(integrity.yearCloseResidue(s.organisationId, 100))
+        assertEquals(s.yearId, clean.fiscalYearId)
+        assertEquals(LocalDate.of(s.year, 12, 31), clean.endDate)
+        assertEquals(emptyList(), clean.findings, "a close leaves no income or expense balance")
+
+        reopen(s, s.periodId)
+        post(s, s.income, PostingSide.CREDIT, "40", day = LocalDate.of(s.year, 12, 30))
+        dsl
+            .update(ACCOUNTING_FISCAL_PERIOD)
+            .set(ACCOUNTING_FISCAL_PERIOD.STATUS, "CLOSED")
+            .where(ACCOUNTING_FISCAL_PERIOD.ID.eq(s.periodId))
+            .execute()
+
+        val stale = requireNotNull(integrity.yearCloseResidue(s.organisationId, 100)).findings
+        val operator = proofs.yearEndZeroProfitAndLoss(s.organisationId, s.yearId)
+        assertEquals(1, stale.size)
+        assertEquals(operator.map { it["gl_account_id"] }, stale.map { it.glAccountId })
+        assertEquals(operator.map { it["branch_id"] }, stale.map { it.branchId })
+        assertEquals(0, BigDecimal("-40").compareTo(stale.single().signedBalance))
+        assertEquals(
+            emptyList(),
+            requireNotNull(integrity.yearCloseResidue(s.organisationId, 0)).findings,
+            "bounded by its limit",
+        )
+        assertNull(
+            integrity.yearCloseResidue(scenario("ye-scheduled-other").organisationId, 100),
+            "and by its tenant: another tenant's closed year is not this one's",
+        )
     }
 
     // ---- fixtures ----

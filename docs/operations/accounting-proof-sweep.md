@@ -63,6 +63,23 @@ Three more proofs run in the same per-tenant transaction (#450), whatever the he
    date, which has no date index, so it reads the tenant's whole history; the sweep's form is
    bounded by the window. A tenant with such a posting is counted in
    `postingRuleWindowOrganisations` and its postings (at most 100) in `postingRuleWindowViolations`.
+9a. **The realised foreign-exchange line** (#489, ADR 0058).
+   [`sql/journal-realised-fx.sql`](sql/journal-realised-fx.sql) over the journals posted in the last
+   `window-days`: a journal's net on the `FX_REALISED` account must equal what its restated lines
+   declare (a reversal, the exact opposite of the journal it reverses; a year-end `CLOSING` journal
+   is not a settlement and is skipped). A range of
+   `idx_journal_entry_posting_date`, so bounded by the window. A tenant with such a journal is
+   counted in `realisedFxOrganisations` and its journals (at most 100) in `realisedFxViolations`.
+9b. **The year-close balance** (#370, ADR 0059).
+   [`sql/fiscal-year-close-zero-pnl.sql`](sql/fiscal-year-close-zero-pnl.sql) for the tenant's
+   **newest** fiscal year whose final period is `CLOSED` or `LOCKED`: no branch scope may hold an
+   income or expense balance at the year's last day. Only the newest closed year is read per run
+   (counted in `yearCloseYears`): the proof reads that tenant's income and expense lines to the
+   year's end, so its cost grows with one tenant's history and not with a window, and an older
+   year can only be broken by a break-glass backdate, which the audit trail and the period's
+   reopen rules already name. A tenant whose year still holds a balance is counted in
+   `yearCloseOrganisations` and its scopes (at most 100) in `yearCloseViolations`. A tenant with no
+   closed year proves nothing and counts in neither.
 
 Then, once per run and across every tenant rather than per tenant (#451):
 
@@ -93,10 +110,11 @@ Then, once per run and across every tenant rather than per tenant (#451):
     is counted. An account whose tenant has no approved threshold for its kind is not counted. One
     account's failed read is counted in `balanceWatchFailed` and does not stop the rest.
 
-Each `WARN` names the tenant and entry numbers, never an amount. These three are reported beside the
-header proof, not as part of its outcome: a tenant whose numbering is broken but whose journals
-balance is counted `journalOrganisationsSound`. A failure of any of the four reads fails the
-tenant's whole transaction and counts it in `journalProofsFailed`.
+Each `WARN` names the tenant and entry numbers, never an amount (the year-close `WARN` names the
+year, never an account balance). These five are reported beside the header proof, not as part of
+its outcome: a tenant whose numbering is broken but whose journals balance is counted
+`journalOrganisationsSound`. A failure of any of the six reads fails the tenant's whole transaction
+and counts it in `journalProofsFailed`.
 
 A `BREAK` it records is resolved by a person holding `reconciliation.resolve`, as any other. Nothing
 here mutates a journal, resolves a break or advances a date.
@@ -121,6 +139,9 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `journalOrganisationsUnsound`, `unsoundJournals` | > 0: **critical**. A journal disagrees with its lines; nothing in the posting path writes one, so a writer bypassed it or a constraint was off |
 | `journalOrganisationsSound`, `journalOrganisationsNotEligible` | informational |
 | `numberingCounterUnsound`, `numberingGapOrganisations`, `numberingGaps` | > 0: **critical** (alert A3). A tenant's journal counter disagrees with its numbers, or its newest numbers are not consecutive; nothing in the posting path or the application role's privileges does either |
+| `realisedFxOrganisations`, `realisedFxViolations` | > 0 (alert W14). A journal's realised-FX line is not what its restated lines declare; the engine derives the line, so a writer bypassed it |
+| `yearCloseOrganisations`, `yearCloseViolations` | > 0: a closed year still holds an income or expense balance (alert W14): a stale close or a backdated journal; reopen and re-close the final period, never edit a journal |
+| `yearCloseYears` | informational: how many tenants had a closed year to prove |
 | `projectionLaggingOrganisations`, `projectionMaxLagDays` | > 0 for two sweeps (alert W12): a settled day was not projected; `projectionMaxLagDays` is days, not a count |
 | `projectionOrganisations` | the run measured none while tenants with a business date exist (the step is not running) |
 | `projectionFreshnessFailed` | > 0: the freshness read threw; it is counted, and attention-worthy, because nothing was measured |

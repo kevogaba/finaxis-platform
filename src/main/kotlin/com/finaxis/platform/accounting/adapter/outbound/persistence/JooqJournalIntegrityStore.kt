@@ -5,9 +5,15 @@ import com.finaxis.platform.accounting.application.reconciliation.JournalIntegri
 import com.finaxis.platform.accounting.application.reconciliation.NumberingCounterState
 import com.finaxis.platform.accounting.application.reconciliation.NumberingGap
 import com.finaxis.platform.accounting.application.reconciliation.PostingRuleWindowFinding
+import com.finaxis.platform.accounting.application.reconciliation.RealisedFxFinding
+import com.finaxis.platform.accounting.application.reconciliation.YearCloseFinding
+import com.finaxis.platform.accounting.application.reconciliation.YearCloseResidue
+import com.finaxis.platform.jooq.tables.GlAccount
 import com.finaxis.platform.jooq.tables.JournalEntry
 import com.finaxis.platform.jooq.tables.JournalLine
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
@@ -235,6 +241,229 @@ class JooqJournalIntegrityStore(
     }
 
     /**
+     * `journal-realised-fx.sql` (#489, ADR 0058): each journal of the window is aggregated over
+     * its lines (the net it holds on the `FX_REALISED` account and the net its restated lines
+     * require), and one is listed when they differ; a `REVERSAL` is judged against the net of the
+     * journal it reverses instead, and a year-end `CLOSING` journal, which may clear a non-zero
+     * realised balance and carries no market amount, is not a settlement and is never listed. A
+     * range of `idx_journal_entry_posting_date`, the lines by
+     * `uq_journal_line_entry_number`.
+     */
+    override fun realisedFxViolations(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        limit: Int,
+    ): List<RealisedFxFinding> {
+        val net = realisedNetTable(organisationId, from, to)
+        val id = requireNotNull(net.field("id", UUID::class.java))
+        val number = requireNotNull(net.field("entry_number", Long::class.java))
+        val type = requireNotNull(net.field("entry_type", String::class.java))
+        val date = requireNotNull(net.field("posting_date", LocalDate::class.java))
+        val reverses = requireNotNull(net.field("reverses_journal_entry_id", UUID::class.java))
+        val actualNet = requireNotNull(net.field("actual_net", BigDecimal::class.java))
+        val expectedNet = requireNotNull(net.field("expected_net", BigDecimal::class.java))
+        val originalNet = originalRealisedNet(organisationId, reverses)
+        val original = originalNet.`as`("original_net")
+        val isReversal = type.eq(REVERSAL)
+        return dsl
+            .select(id, number, type, date, expectedNet, actualNet, original)
+            .from(net)
+            .where(
+                isReversal
+                    .and(actualNet.ne(originalNet.neg()))
+                    .or(
+                        type
+                            .notIn(REVERSAL, CLOSING)
+                            .and(actualNet.ne(expectedNet)),
+                    ),
+            ).orderBy(date, number)
+            .limit(limit)
+            .fetch { record ->
+                val reversal = record[type] == REVERSAL
+                RealisedFxFinding(
+                    journalEntryId = requireNotNull(record[id]),
+                    entryNumber = requireNotNull(record[number]),
+                    entryType = requireNotNull(record[type]),
+                    postingDate = requireNotNull(record[date]),
+                    expectedNet =
+                        if (reversal) {
+                            requireNotNull(record[original]).negate()
+                        } else {
+                            requireNotNull(record[expectedNet])
+                        },
+                    actualNet = requireNotNull(record[actualNet]),
+                )
+            }
+    }
+
+    /** One row per journal of the window: its realised net and the net its restated lines need. */
+    private fun realisedNetTable(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+    ): Table<*> {
+        val entry = JOURNAL_ENTRY.`as`("je")
+        val line = JOURNAL_LINE.`as`("jl")
+        val account = GL_ACCOUNT.`as`("ga")
+        return dsl
+            .select(
+                entry.ID,
+                entry.ENTRY_NUMBER,
+                entry.ENTRY_TYPE,
+                entry.POSTING_DATE,
+                entry.REVERSES_JOURNAL_ENTRY_ID,
+                actualRealisedNet(line, account).`as`("actual_net"),
+                expectedRealisedNet(line).`as`("expected_net"),
+            ).from(entry)
+            .join(line)
+            .on(line.ORGANISATION_ID.eq(entry.ORGANISATION_ID))
+            .and(line.JOURNAL_ENTRY_ID.eq(entry.ID))
+            .join(account)
+            .on(account.ORGANISATION_ID.eq(line.ORGANISATION_ID))
+            .and(account.ID.eq(line.GL_ACCOUNT_ID))
+            .where(entry.ORGANISATION_ID.eq(organisationId))
+            .and(entry.POSTING_DATE.between(from, to))
+            .groupBy(
+                entry.ID,
+                entry.ENTRY_NUMBER,
+                entry.ENTRY_TYPE,
+                entry.POSTING_DATE,
+                entry.REVERSES_JOURNAL_ENTRY_ID,
+            ).asTable("net")
+    }
+
+    /** What a journal holds on the `FX_REALISED` account, credit minus debit. */
+    private fun actualRealisedNet(
+        line: JournalLine,
+        account: GlAccount,
+    ): Field<BigDecimal?> =
+        DSL.coalesce(
+            DSL.sum(signedCredit(line)).filterWhere(account.DESIGNATION.eq(FX_REALISED)),
+            BigDecimal.ZERO,
+        )
+
+    /** What its restated lines require the realised account to hold, credit minus debit. */
+    private fun expectedRealisedNet(line: JournalLine): Field<BigDecimal?> =
+        DSL.coalesce(
+            DSL
+                .sum(
+                    DSL
+                        .`when`(
+                            line.DIRECTION.eq(CREDIT),
+                            line.MARKET_FUNCTIONAL_AMOUNT.minus(line.FUNCTIONAL_AMOUNT),
+                        ).otherwise(
+                            line.FUNCTIONAL_AMOUNT.minus(line.MARKET_FUNCTIONAL_AMOUNT),
+                        ),
+                ).filterWhere(line.MARKET_FUNCTIONAL_AMOUNT.isNotNull),
+            BigDecimal.ZERO,
+        )
+
+    /** The net the journal [reverses] holds on the `FX_REALISED` account, `0` when none. */
+    private fun originalRealisedNet(
+        organisationId: UUID,
+        reverses: Field<UUID?>,
+    ): Field<BigDecimal> {
+        val line = JOURNAL_LINE.`as`("ol")
+        val account = GL_ACCOUNT.`as`("oa")
+        return DSL
+            .field(
+                dsl
+                    .select(DSL.coalesce(DSL.sum(signedCredit(line)), BigDecimal.ZERO))
+                    .from(line)
+                    .join(account)
+                    .on(account.ORGANISATION_ID.eq(line.ORGANISATION_ID))
+                    .and(account.ID.eq(line.GL_ACCOUNT_ID))
+                    .where(line.ORGANISATION_ID.eq(organisationId))
+                    .and(line.JOURNAL_ENTRY_ID.eq(reverses))
+                    .and(account.DESIGNATION.eq(FX_REALISED)),
+            )
+    }
+
+    /**
+     * `fiscal-year-close-zero-pnl.sql` (#370, ADR 0059), for the newest year whose final period is
+     * `CLOSED` or `LOCKED`: the signed functional balance of every branch scope and income or
+     * expense account at the year's last day, the non-zero ones listed (head office, a `NULL`
+     * branch, is a scope of its own).
+     */
+    override fun yearCloseResidue(
+        organisationId: UUID,
+        limit: Int,
+    ): YearCloseResidue? {
+        val (yearId, endDate) = newestClosedYear(organisationId) ?: return null
+        val line = JOURNAL_LINE.`as`("jl")
+        val account = GL_ACCOUNT.`as`("ga")
+        val balance =
+            DSL.sum(
+                DSL
+                    .`when`(line.DIRECTION.eq(DEBIT), line.FUNCTIONAL_AMOUNT)
+                    .otherwise(line.FUNCTIONAL_AMOUNT.neg()),
+            )
+        val findings =
+            dsl
+                .select(
+                    line.BRANCH_ID,
+                    line.GL_ACCOUNT_ID,
+                    account.ACCOUNT_CODE,
+                    account.ACCOUNT_CLASS,
+                    balance,
+                ).from(line)
+                .join(account)
+                .on(account.ORGANISATION_ID.eq(line.ORGANISATION_ID))
+                .and(account.ID.eq(line.GL_ACCOUNT_ID))
+                .and(account.ACCOUNT_CLASS.`in`(PROFIT_AND_LOSS_CLASSES))
+                .where(line.ORGANISATION_ID.eq(organisationId))
+                .and(line.POSTING_DATE.le(endDate))
+                .groupBy(
+                    line.BRANCH_ID,
+                    line.GL_ACCOUNT_ID,
+                    account.ACCOUNT_CODE,
+                    account.ACCOUNT_CLASS,
+                ).having(balance.ne(BigDecimal.ZERO))
+                .orderBy(line.BRANCH_ID.asc().nullsFirst(), account.ACCOUNT_CODE)
+                .limit(limit)
+                .fetch { record ->
+                    YearCloseFinding(
+                        branchId = record[line.BRANCH_ID],
+                        glAccountId = requireNotNull(record[line.GL_ACCOUNT_ID]),
+                        accountCode = requireNotNull(record[account.ACCOUNT_CODE]),
+                        accountClass = requireNotNull(record[account.ACCOUNT_CLASS]),
+                        signedBalance = requireNotNull(record[balance]),
+                    )
+                }
+        return YearCloseResidue(yearId, endDate, findings)
+    }
+
+    /** The id and last day of the tenant's newest year whose final period is closed or locked. */
+    private fun newestClosedYear(organisationId: UUID): Pair<UUID, LocalDate>? {
+        val year = ACCOUNTING_FISCAL_YEAR
+        val period = ACCOUNTING_FISCAL_PERIOD
+        val closed =
+            dsl
+                .select(year.ID, year.END_DATE)
+                .from(year)
+                .where(year.ORGANISATION_ID.eq(organisationId))
+                .andExists(
+                    DSL
+                        .selectOne()
+                        .from(period)
+                        .where(period.ORGANISATION_ID.eq(year.ORGANISATION_ID))
+                        .and(period.FISCAL_YEAR_ID.eq(year.ID))
+                        .and(period.END_DATE.eq(year.END_DATE))
+                        .and(period.STATUS.`in`(CLOSED_PERIOD_STATUSES)),
+                ).orderBy(year.END_DATE.desc())
+                .limit(1)
+                .fetchOne() ?: return null
+        return requireNotNull(closed[year.ID]) to requireNotNull(closed[year.END_DATE])
+    }
+
+    /** Credit positive, debit negative: the signed net the realised proof sums. */
+    private fun signedCredit(line: JournalLine): Field<BigDecimal?> =
+        DSL
+            .`when`(line.DIRECTION.eq(CREDIT), line.FUNCTIONAL_AMOUNT)
+            .otherwise(line.FUNCTIONAL_AMOUNT.neg())
+
+    /**
      * The `LATERAL` aggregate of one journal's lines, the query file's `agg`: how many there are,
      * their debit and credit totals, and how many disagree with the header on a copied column.
      */
@@ -303,8 +532,17 @@ class JooqJournalIntegrityStore(
         const val CREDIT = "CREDIT"
         const val JOURNAL_COUNTER = "JOURNAL"
         const val POSTED = "POSTED"
+        const val FX_REALISED = "FX_REALISED"
+        const val REVERSAL = "REVERSAL"
+        const val CLOSING = "CLOSING"
     }
 }
 
 /** The rule-version statuses that govern a posting; any other cites an unapproved version. */
 private val APPROVED_VERSION_STATUSES = listOf("ACTIVE", "SUPERSEDED", "RETIRED")
+
+/** The final-period statuses that make a fiscal year closed. */
+private val CLOSED_PERIOD_STATUSES = listOf("CLOSED", "LOCKED")
+
+/** The account classes a year-end close clears. */
+private val PROFIT_AND_LOSS_CLASSES = listOf("INCOME", "EXPENSE")
