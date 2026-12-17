@@ -140,6 +140,8 @@ class ApplicationRolePrivilegesTests(
                 "exchange_rate",
                 "exchange_rate_tolerance",
                 "balance_watch_threshold",
+                "regulatory_pack",
+                "regulatory_pack_version",
             ),
             withColumnAcl,
         )

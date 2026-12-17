@@ -10,7 +10,8 @@ workflows W1-W7 were signed off by the owner on 2026-12-17 in the epic and stand
 except where a decision here amends one and says so: **Q10 amends D2** (four packs, not three).
 Acceptance settles design choices only: it verifies no legal figure, "What could not be verified"
 stands unchanged, and every value #511 seeds is still confirmed by the owner before its migration
-merges. **Nothing here is built**: no E0 migration, module or code exists on `main` (`d5335c7`).
+merges. **Partly built:** #503 built `V59`, the `regulatory` module's descriptor, its stores and
+the `regulatory_pack.*` permissions; every other decision in this record is still planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.

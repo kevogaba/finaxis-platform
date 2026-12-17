@@ -41,6 +41,8 @@ clearing accounts above a tenant-approved threshold (#449), the realised-FX line
 journals (#489) and the zero profit-and-loss balance of its newest closed fiscal year (#370) on a
 schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
+`regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions and
+the jOOQ stores behind its ports; no lifecycle or service yet),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
 exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
@@ -52,12 +54,17 @@ GO, with two conditions (the bootstrap identities are dealt with before a real e
 exposed, and a product slice retries `accounting.posting_retries_exhausted`). Read its known limits
 before building a balance-bearing product on the posting path.
 
-**Planned, not built:** a `regulatory` module (epic #501, E0: market packs, tenant binding, the
-`RegulatoryPolicy` port, the configuration change log, authority limits, per-tenant data keys). Its
-design is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended
-options; still planned, not built) and `docs/database/regulatory-erd.md`; no E0 migration, module
-descriptor or code exists yet, so do not treat it as a current module. No product module posts
-until E0's policy port and binding exist.
+**Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
+pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
+version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
+the stores behind its ports. Everything else in E0 is still planned: the pack-version lifecycle
+(#509), the parameter catalogue (#506), the `RegulatoryPolicy` port and the daily content check
+(#510), the seeded packs (#511), the tenant binding (#512), the REST routes (#513), the
+configuration change log (#504), the per-tenant data keys (#505), the calendar (#507) and the
+authority limits (#508). Its design is `docs/adr/0060-regulatory-packs-and-market-policy.md`
+(Accepted with the recommended options) and `docs/database/regulatory-erd.md`. Treat the module as
+partly built, not as a finished policy: no product module posts until E0's policy port and binding
+exist.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1000,6 +1007,30 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   and post-conditions in-file. **A test fixture that designates `RETAINED_EARNINGS` follows that
   shape; one that closes a year's final period needs such an account and runs inside the
   accounting boundary (`PostingTransactionBoundary.execute`), as the close routes do.**
+- `V59__regulatory_pack_schema.sql` — **four tables, one exclusion constraint, one partial unique
+  index, grants, three permissions and no trigger** (#503, ADR 0060 D1, D2 as amended by Q10, D3,
+  D13, Q1; the first `regulatory` migration). The four tables are global platform reference data
+  with no `organisation_id` (D1): `regulatory_pack` (market, regulator and licence class, whose code
+  the database checks against its parts), `regulatory_pack_version` (an effective-dated version with
+  W1's six states, its version number unique per pack), `regulatory_parameter` (the cited values per
+  `parameter_revision`) and `regulatory_pack_version_transition_log` (the FSM log the shared
+  executor writes, #509). `ex_regulatory_pack_version_no_overlap` keeps approved and superseded
+  versions of one pack off each other's dates (an inclusive daterange, `extensions.gist_uuid_ops`),
+  and `uq_regulatory_pack_version_open` allows one version in preparation per pack. Grants, after a
+  `REVOKE ALL` from the application role: the pack `SELECT` and an `UPDATE` of its status columns
+  only (no `INSERT`, no `DELETE`: packs are seeded by migration, #511); the version `SELECT, INSERT`
+  and an `UPDATE` of its lifecycle columns only, never its identity, dates or proposer; the
+  parameter and the log `SELECT, INSERT`. `NarrowedTablePrivileges` and
+  `ApplicationRolePrivilegesTests` hold the four. One transaction, `lock_timeout` 5 s, asserts its
+  pre- and post-conditions in-file, not idempotent, no trigger (ADR 0024 does not apply). **A test
+  fixture that inserts a `regulatory_pack` does it as the owner**
+  (`IsolatedPostgresDatabase.ownerDsl`): the application role has no `INSERT` on it. It also seeds
+  three permissions in the E0 block `42000000-…`: `regulatory_pack.view` (`VIEW`, `LOW`, `…001`),
+  `regulatory_pack.propose` and `regulatory_pack.approve` (`MUTATION`, `HIGH`, `…002`, `…003`, each
+  requiring `regulatory_pack.view`), all `PLATFORM` scope, module `regulatory`, held by
+  `PLATFORM_SUPER_ADMIN` only; the catalogue is now 100 codes, 99 `ACTIVE`. The two HIGH codes are
+  in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` (ceiling 2) until #509 audits them
+  and lowers the ceiling back to 0.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1068,6 +1099,7 @@ foreign line, two evidence tables, two permissions).
 on a line, two settlement flags).
 `V56` is the balance watch (the `balance_watch` tag, the threshold table, two permissions).
 `V58` is the year-end close (the `RETAINED_EARNINGS` designation and the `CLOSING` entry type).
+`V59` is the regulatory pack schema (four tables, the first `regulatory` migration).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
