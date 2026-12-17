@@ -74,6 +74,9 @@ interface ControlAccountSweepStore {
  * tenant's journals proven against their lines. It runs whether or not a tenant has a control
  * account, because a journal that does not balance is a defect in any ledger.
  *
+ * The same per-tenant transaction also proves the journal numbering (counter and the newest
+ * numbers' gaps) and the posting-rule windows (#450).
+ *
  * Last, the foreign-currency half (#443, ADR 0053 decision 6): a bounded window of accounts outside
  * their tenant's functional currency, each one's projection proven by the same two proofs and with
  * no reconciliation (a foreign account is never a control account), because nothing else would
@@ -169,7 +172,8 @@ class ControlAccountProofSweep(
                 "journals of {} tenant(s): sound {}, unsound {} ({} journal(s)), not " +
                 "eligible {}, failed {}; foreign-currency accounts {} of {}: sound {}, " +
                 "unsound {} ({} drift row(s), {} opening-chain break(s)), not eligible {}, " +
-                "failed {}, projection not built {}"
+                "failed {}, projection not built {}; numbering: counter unsound {}, gap " +
+                "tenant(s) {} ({} gap(s)); posting-rule window: {} tenant(s), {} posting(s)"
         val arguments =
             arrayOf<Any>(
                 run.controlAccounts,
@@ -199,6 +203,11 @@ class ControlAccountProofSweep(
                 run.foreignNotEligible,
                 run.foreignProofsFailed,
                 run.foreignProjectionNotBuilt,
+                run.numberingCounterUnsound,
+                run.numberingGapOrganisations,
+                run.numberingGaps,
+                run.postingRuleWindowOrganisations,
+                run.postingRuleWindowViolations,
             )
         if (run.needsAttention) {
             log.warn(format, *arguments)
@@ -256,6 +265,11 @@ class ControlAccountProofSweep(
             foreignDriftRows = foreign.driftRows,
             foreignOpeningChainBreaks = foreign.openingChainBreaks,
             foreignProjectionNotBuilt = foreign.notBuilt,
+            numberingCounterUnsound = journals.numberingCounterUnsound,
+            numberingGapOrganisations = journals.numberingGapOrganisations,
+            numberingGaps = journals.numberingGaps,
+            postingRuleWindowOrganisations = journals.postingRuleWindowOrganisations,
+            postingRuleWindowViolations = journals.postingRuleWindowViolations,
         )
 
         private fun count(outcome: ScheduledProofOutcome) = counts[outcome] ?: 0

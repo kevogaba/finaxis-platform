@@ -2,11 +2,17 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityFinding
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
+import com.finaxis.platform.accounting.application.reconciliation.NumberingCounterState
+import com.finaxis.platform.accounting.application.reconciliation.NumberingGap
+import com.finaxis.platform.accounting.application.reconciliation.PostingRuleWindowFinding
 import com.finaxis.platform.jooq.tables.JournalEntry
 import com.finaxis.platform.jooq.tables.JournalLine
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
+import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
+import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
+import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import org.jooq.DSLContext
 import org.jooq.Field
 import org.jooq.Table
@@ -99,6 +105,135 @@ class JooqJournalIntegrityStore(
             }
     }
 
+    override fun numberingCounter(organisationId: UUID): NumberingCounterState {
+        val highest =
+            dsl
+                .select(DSL.max(JOURNAL_ENTRY.ENTRY_NUMBER))
+                .from(JOURNAL_ENTRY)
+                .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+                .fetchOne(0, Long::class.java) ?: 0L
+        val next =
+            dsl
+                .select(REFERENCE_SEQUENCE.NEXT_VALUE)
+                .from(REFERENCE_SEQUENCE)
+                .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(organisationId))
+                .and(REFERENCE_SEQUENCE.SEQUENCE_CODE.eq(JOURNAL_COUNTER))
+                .fetchOne(REFERENCE_SEQUENCE.NEXT_VALUE)
+        return NumberingCounterState(highest, next)
+    }
+
+    /**
+     * `journal-numbering-gaps.sql`: `entry_number - row_number()` is constant while the numbers are
+     * consecutive and grows by the size of each gap, so a row is a place the offset changes.
+     */
+    override fun numberingGaps(
+        organisationId: UUID,
+        fromEntryNumber: Long,
+        toEntryNumber: Long,
+        limit: Int,
+    ): List<NumberingGap> {
+        val entryNumber = JOURNAL_ENTRY.ENTRY_NUMBER
+        val offset =
+            entryNumber
+                .minus(
+                    DSL
+                        .rowNumber()
+                        .over(DSL.orderBy(entryNumber))
+                        .cast(Long::class.java)
+                        .plus(fromEntryNumber - 1L),
+                ).`as`("offset_from_expected")
+        val numbered =
+            DSL
+                .select(entryNumber.`as`("entry_number"), offset)
+                .from(JOURNAL_ENTRY)
+                .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+                .and(entryNumber.between(fromEntryNumber, toEntryNumber))
+                .asTable("numbered")
+        val number = requireNotNull(numbered.field("entry_number", Long::class.java))
+        val current = requireNotNull(numbered.field("offset_from_expected", Long::class.java))
+        val previous =
+            DSL
+                .lag(current, 1, 0L)
+                .over(DSL.orderBy(number))
+                .`as`("previous_offset")
+        val changes =
+            DSL
+                .select(number.`as`("entry_number"), current.`as`("offset_from_expected"), previous)
+                .from(numbered)
+                .asTable("changes")
+        val changedNumber = requireNotNull(changes.field("entry_number", Long::class.java))
+        val changedOffset = requireNotNull(changes.field("offset_from_expected", Long::class.java))
+        val changedPrevious = requireNotNull(changes.field("previous_offset", Long::class.java))
+        return dsl
+            .select(changedNumber, changedOffset, changedPrevious)
+            .from(changes)
+            .where(changedOffset.ne(changedPrevious))
+            .orderBy(changedNumber)
+            .limit(limit)
+            .fetch { record ->
+                val missing =
+                    requireNotNull(record[changedOffset]) - requireNotNull(record[changedPrevious])
+                val first = requireNotNull(record[changedNumber])
+                NumberingGap(
+                    firstEntryAfterGap = first,
+                    expectedEntryNumber = first - missing,
+                    missingNumbers = missing,
+                )
+            }
+    }
+
+    /**
+     * `posting-rule-version-window.sql`'s predicate, reached through the journal header: a range
+     * of `idx_journal_entry_posting_date` over the window, the posting by its key and the version
+     * by its key. A reversal and a manual journal cite no version and join to nothing.
+     */
+    override fun postingRuleWindowViolations(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        limit: Int,
+    ): List<PostingRuleWindowFinding> {
+        val entry = JOURNAL_ENTRY.`as`("je")
+        val request = POSTING_REQUEST.`as`("pr")
+        val version = POSTING_RULE_VERSION.`as`("v")
+        return dsl
+            .select(
+                request.ID,
+                entry.ENTRY_NUMBER,
+                request.POSTING_DATE,
+                version.ID,
+                version.STATUS,
+            ).from(entry)
+            .join(request)
+            .on(request.ORGANISATION_ID.eq(entry.ORGANISATION_ID))
+            .and(request.ID.eq(entry.POSTING_REQUEST_ID))
+            .join(version)
+            .on(version.ORGANISATION_ID.eq(request.ORGANISATION_ID))
+            .and(version.ID.eq(request.POSTING_RULE_VERSION_ID))
+            .where(entry.ORGANISATION_ID.eq(organisationId))
+            .and(entry.POSTING_DATE.between(from, to))
+            .and(request.STATUS.eq(POSTED))
+            .and(
+                request.POSTING_DATE
+                    .lt(version.EFFECTIVE_FROM)
+                    .or(
+                        version.EFFECTIVE_TO.isNotNull.and(
+                            request.POSTING_DATE.gt(version.EFFECTIVE_TO),
+                        ),
+                    ).or(version.STATUS.notIn(APPROVED_VERSION_STATUSES)),
+            ).orderBy(request.POSTING_DATE, request.ID)
+            .limit(limit)
+            .fetch { record ->
+                PostingRuleWindowFinding(
+                    postingRequestId = requireNotNull(record[request.ID]),
+                    entryNumber = requireNotNull(record[entry.ENTRY_NUMBER]),
+                    postingDate = requireNotNull(record[request.POSTING_DATE]),
+                    postingRuleVersionId = requireNotNull(record[version.ID]),
+                    versionStatus = requireNotNull(record[version.STATUS]),
+                )
+            }
+    }
+
     /**
      * The `LATERAL` aggregate of one journal's lines, the query file's `agg`: how many there are,
      * their debit and credit totals, and how many disagree with the header on a copied column.
@@ -166,5 +301,10 @@ class JooqJournalIntegrityStore(
     private companion object {
         const val DEBIT = "DEBIT"
         const val CREDIT = "CREDIT"
+        const val JOURNAL_COUNTER = "JOURNAL"
+        const val POSTED = "POSTED"
     }
 }
+
+/** The rule-version statuses that govern a posting; any other cites an unapproved version. */
+private val APPROVED_VERSION_STATUSES = listOf("ACTIVE", "SUPERSEDED", "RETIRED")

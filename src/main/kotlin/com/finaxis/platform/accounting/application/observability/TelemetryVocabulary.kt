@@ -297,6 +297,21 @@ enum class SweepFindingKind(
 
     /** Foreign-currency accounts whose tenant has never built its projection. */
     FOREIGN_PROJECTION_NOT_BUILT(ProofSweepRun::foreignProjectionNotBuilt),
+
+    /** Tenants whose journal counter disagrees with their highest entry number (#450). */
+    NUMBERING_COUNTER_UNSOUND(ProofSweepRun::numberingCounterUnsound),
+
+    /** Tenants with a gap in their newest entry numbers (#450). */
+    NUMBERING_GAP_ORGANISATIONS(ProofSweepRun::numberingGapOrganisations),
+
+    /** Gaps found in the newest entry numbers (#450). */
+    NUMBERING_GAPS(ProofSweepRun::numberingGaps),
+
+    /** Tenants with a posting outside the window of the rule version it cites (#450). */
+    POSTING_RULE_WINDOW_ORGANISATIONS(ProofSweepRun::postingRuleWindowOrganisations),
+
+    /** Postings outside the window of the rule version they cite, or citing an unapproved one. */
+    POSTING_RULE_WINDOW_VIOLATIONS(ProofSweepRun::postingRuleWindowViolations),
     ;
 
     /** The count of [run] that this kind names. */

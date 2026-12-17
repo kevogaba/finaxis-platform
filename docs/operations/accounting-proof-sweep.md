@@ -44,6 +44,31 @@ it runs whether or not a tenant has any control account:
    `WARN` names the tenant, the window and up to ten entry numbers, never an amount. **Do not edit
    the journal**: see [journal integrity proofs](journal-integrity-proofs.md#what-to-do-with-a-finding).
 
+Three more proofs run in the same per-tenant transaction (#450), whatever the header proof found:
+
+7. **The numbering counter.** The tenant's highest `entry_number` (a backward index-only probe of
+   `uq_journal_entry_number`) against its `JOURNAL` counter: sound when the counter exists and
+   `highest = next_value - 1` (`0 = 1 - 1` for a tenant that has posted nothing). A counter that
+   is missing, behind (the next posting would collide) or ahead (a number burned) counts the
+   tenant in `numberingCounterUnsound`.
+8. **The numbering gaps.** [`sql/journal-numbering-gaps.sql`](sql/journal-numbering-gaps.sql) over
+   the tenant's newest `numbering-window-entries` entry numbers, ending at the highest (the whole
+   sequence while it is shorter). A tenant with a gap is counted in `numberingGapOrganisations`
+   and its gaps (at most 100 per tenant) in `numberingGaps`.
+9. **The posting-rule window.** The predicate of
+   [`sql/posting-rule-version-window.sql`](sql/posting-rule-version-window.sql) (#365: a posting's
+   date lies inside the window of the rule version it cites, and that version is approved) over the
+   postings whose journal was posted in the last `window-days`, reached from the journal header
+   through `idx_journal_entry_posting_date`. The operator file ranges over `posting_request` by
+   date, which has no date index, so it reads the tenant's whole history; the sweep's form is
+   bounded by the window. A tenant with such a posting is counted in
+   `postingRuleWindowOrganisations` and its postings (at most 100) in `postingRuleWindowViolations`.
+
+Each `WARN` names the tenant and entry numbers, never an amount. These three are reported beside the
+header proof, not as part of its outcome: a tenant whose numbering is broken but whose journals
+balance is counted `journalOrganisationsSound`. A failure of any of the four reads fails the
+tenant's whole transaction and counts it in `journalProofsFailed`.
+
 A `BREAK` it records is resolved by a person holding `reconciliation.resolve`, as any other. Nothing
 here mutates a journal, resolves a break or advances a date.
 
@@ -66,6 +91,8 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `journalOrganisations` | the run considered none while tenants with a fiscal calendar exist (the job is not running) |
 | `journalOrganisationsUnsound`, `unsoundJournals` | > 0: **critical**. A journal disagrees with its lines; nothing in the posting path writes one, so a writer bypassed it or a constraint was off |
 | `journalOrganisationsSound`, `journalOrganisationsNotEligible` | informational |
+| `numberingCounterUnsound`, `numberingGapOrganisations`, `numberingGaps` | > 0: **critical** (alert A3). A tenant's journal counter disagrees with its numbers, or its newest numbers are not consecutive; nothing in the posting path or the application role's privileges does either |
+| `postingRuleWindowOrganisations`, `postingRuleWindowViolations` | > 0: warning (alert W11). A rule version's window moved under a posting already made |
 | `journalProofsFailed` | > 0: a tenant's journal proof threw |
 | `foreignAccounts` | the run considered none while foreign-currency accounts exist (the foreign step is not running) |
 | `foreignProjectionUnsound`, `foreignDriftRows`, `foreignOpeningChainBreaks` | > 0: a foreign account's projection disagrees with the journal, in either currency |
@@ -107,6 +134,10 @@ never stops another. The remedy for an unsound account is the operator rebuild o
   `organisation_id` order (a UUIDv7, so creation order), rotating by UTC day in the same way. Each
   tenant's proof is one range scan of `idx_journal_entry_posting_date` over `window-days`, and each
   journal's lines are read through `uq_journal_line_entry_number`.
+- **Numbering and rule windows.** The counter proof is two index probes whatever the ledger's
+  size. The gap proof reads at most `numbering-window-entries` numbers (default 100,000) per
+  tenant and the rule-window proof one date range of the journals, per tenant, inside the tenant
+  transaction above, so the tenant bound `max-organisations-per-run` bounds them too.
 - **No locks.** Every read is a snapshot read, and the one write is an evidence row. The sweep takes
   no advisory lock, no `business_date` lock and no row lock, so a posting in flight is never waited
   for and never waits (`ControlAccountProofSweepIntegrationTests` commits a posting from another
@@ -126,6 +157,7 @@ never stops another. The remedy for an unsound account is the operator rebuild o
 | `finaxis.accounting.proof-sweep.max-control-accounts-per-run` | `1000` | Accounts per run |
 | `finaxis.accounting.proof-sweep.max-foreign-accounts-per-run` | `1000` | Foreign-currency accounts whose projection one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_FOREIGN_ACCOUNTS`) |
 | `finaxis.accounting.proof-sweep.max-organisations-per-run` | `1000` | Tenants whose journals one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS`) |
+| `finaxis.accounting.proof-sweep.numbering-window-entries` | `100000` | Newest entry numbers per tenant the gap proof reads (1-1,000,000; `FINAXIS_ACCOUNTING_PROOF_SWEEP_NUMBERING_WINDOW_ENTRIES`) |
 | `finaxis.accounting.reconciliation-tolerance` | `0` | See below |
 
 On by default, unlike the retention job and the scheduled advance: it deletes nothing and moves no
@@ -145,6 +177,39 @@ themselves there, since they are what finds a drifting projection. It is left on
 lock, so a posting never waits for it, and turning it off when no providers exist would also stop
 the projection proofs. A deployment that wants it off sets `enabled: false`; the cost of that is
 that nothing proves the projection unless a person asks.
+
+## What the numbering and rule-window proofs cost (#450)
+
+The issue assumed the operator queries were cheap enough to schedule and asked for a measurement
+first. Measured on PostgreSQL 18.4 (the test image), all `V1`-`V55` migrations applied, shared
+buffers 256 MB, a warm cache, after `VACUUM ANALYZE`, on 4 vCPU: 101 tenants and 2,000,000
+journals with their postings (one tenant of 1,000,000 journals spread over three years, a hundred
+of 10,000), 20 rule versions each. `EXPLAIN (ANALYZE)` execution times:
+
+| Query | Shape | Result |
+| --- | --- | --- |
+| Counter, operator file as written (`count(*)`, `max()`, counter) | 1,000,000-journal tenant | 66 ms, parallel index-only scan: grows with the tenant's journals |
+| Counter, the sweep's form (highest number, counter row) | 1,000,000-journal tenant | 0.06 ms, backward index probe |
+| Gaps, whole sequence | 1,000,000-journal tenant | 510-630 ms, index-only scan of every number |
+| Gaps, newest 10,000 numbers | 1,000,000-journal tenant | 5 ms |
+| Gaps, newest 10,000 numbers | 10,000-journal tenant | 5.9 ms |
+| Rule window, operator file as written, 31 days | 1,000,000-journal tenant | 228 ms, **parallel sequential scan of all of `posting_request`**: no index leads with the date |
+| Rule window, the sweep's form, 31 days | 1,000,000-journal tenant (28,000 postings) | 37 ms |
+| Rule window, the sweep's form, 31 days | 10,000-journal tenant (284 postings) | 1.0 ms |
+
+An unvacuumed table was slower still (the visibility map is empty, so the index-only scans fetch
+heap pages: the whole-sequence gap proof took 1.05 s and the counter proof 285 ms), which is a
+reason to read the ratios, not the milliseconds. The conclusion: **the operator queries as written
+are not all cheap enough for a nightly sweep over a thousand tenants** (the counter's `count(*)`
+and the rule-window's `posting_request` scan both grow with a tenant's whole history, and the
+latter reads every tenant's table), so the sweep bounds them: the counter proof drops the
+whole-sequence count (the gap proof covers the newest numbers), the gaps proof reads a window of
+`numbering-window-entries` numbers, and the rule-window proof is driven by the journal's date
+index. A typical tenant costs about 7 ms for the three together; the heaviest measured tenant about
+45 ms. A run over the default 1,000 tenants adds under ten seconds, inside the existing
+transactions' budget. No migration was needed: adding an index on `posting_request` for the
+operator form is a possible later change if someone wants the whole-history query scheduled. The
+numbers are of one machine; re-measure on a production-sized copy before raising the defaults.
 
 ## The tolerance
 
@@ -173,6 +238,11 @@ the tolerance in `tolerance` and its source and the checkpoint it leaned on in
   business date and committed after that day's build; the next build's trailing re-scan repairs it
   (until then an as-of balance still counts it, because the reader's guard starts where the
   re-scan does).
+- **A number missing older than the newest `numbering-window-entries`**, and the whole-sequence
+  identity `count(journals) = max(entry_number)`. A rotation that reaches a tenant daily sees a gap
+  formed since its last visit as long as the tenant posts fewer numbers than the window in a day
+  (100,000 by default); the operator proof reads the whole sequence.
+- **A posting whose journal was posted before the window**, as for the journal proof.
 - **A journal posted before the window.** A backdated posting into an older open period, or a
   defect written by hand into an old date, is outside the journal proof's window. A period close
   refuses a period whose debits and credits differ (`PERIOD_TRIAL_BALANCE_UNBALANCED`), so it is

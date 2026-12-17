@@ -88,7 +88,15 @@ class ScheduledProofRuleTests {
                 .map { it.target.name }
                 .toSet()
 
-        assertEquals(setOf("headerVersusLines"), calls)
+        assertEquals(
+            setOf(
+                "headerVersusLines",
+                "numberingCounter",
+                "numberingGaps",
+                "postingRuleWindowViolations",
+            ),
+            calls,
+        )
     }
 
     @Test
