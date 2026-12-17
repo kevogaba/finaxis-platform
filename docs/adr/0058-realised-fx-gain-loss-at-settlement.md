@@ -2,9 +2,13 @@
 
 ## Status
 
-**Proposed** (2026-12-16, #489, the follow-up ADR 0055 decision 9 deferred; under epic #55). This
-record is design only: no migration and no code accompany it. The owner questions below are open,
-each with a recommendation. Numbers (`V56`, the ADR number itself) are assigned at merge.
+**Accepted** with every option marked recommended (2026-12-17, #489, the follow-up ADR 0055
+decision 9 deferred; under epic #55). The migration is `V57` (the first draft said `V56`, which
+the balance-watch migration took). The engine, the chart, the rule and manual-journal flags and
+the operator proof query `docs/operations/sql/journal-realised-fx.sql` are built. Still open, by
+this record's own staging: the sweep step for the proof (owner question 7, option A) and the
+decision 10 measurement against #119 and the plan test, which gate raising the posting rate for
+tenants with foreign accounts.
 
 Date: 2026-12-16
 
@@ -209,8 +213,10 @@ beside it:
   exists to disagree with it;
 - a declarative CHECK `chk_journal_line_market_amount`: it is null, or the line is foreign, its
   `amount` is positive, `market_functional_amount > 0`, and `abs(market_functional_amount -
-  amount × exchange_rate) <= 0.5` (a loose bound: exactness at the currency's minor unit is the
-  engine's, because the digits live in a lookup, not in the row).
+  amount × exchange_rate) <= 0.5 × entry_line_count` (a loose bound, half a unit per line of the
+  journal because a residual leg is the rest of the fact's total and carries every other share's
+  rounding: exactness at the currency's minor unit is the engine's, because the digits live in a
+  lookup, not in the row).
 
 That answers the issue's concern that this "changes what `exchange_rate` on such a line means": it
 does not. `chk_journal_line_same_currency_identity` is already relaxed for foreign lines (ADR 0050
@@ -348,7 +354,7 @@ recorded. **No figure is claimed here**: nothing has been measured for this desi
 
 ### 11. One migration
 
-`V56` if no other migration lands first (numbers are assigned at merge; #370's design assumes the
+`V57` (`V56` landed first; numbers are assigned at merge; #370's design assumes the
 next free number too). It adds `FX_REALISED` to `chk_gl_account_designation` with its shape CHECK;
 `journal_line.market_functional_amount` and `chk_journal_line_market_amount`;
 `manual_journal_line.settles_at_carrying BOOLEAN NOT NULL` (backfilled `FALSE`);
@@ -444,7 +450,7 @@ This record was written from the code and documents, with no database run:
 ## The pull requests
 
 1. **This record and the ERD.** No code.
-2. **The migration (`V56`) and the chart.** Decision 7's designation on the chart service and API,
+2. **The migration (`V57`) and the chart.** Decision 7's designation on the chart service and API,
    the restriction (`requireAdmitsEntryType`, the rule refusal), the new columns on the manual line
    and the rule leg with their DTO fields and refusals; the fixtures that insert these rows.
 3. **The engine.** Decisions 2-5, 8 and 9: the carrying read, the restatement and the derived line,

@@ -41,7 +41,8 @@ clearing accounts above a tenant-approved threshold (#449) on a schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
-exist; realised gain or loss at settlement (its decision 9) does not. #53's meters (ADR 0052),
+exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
+`V57`). #53's meters (ADR 0052),
 their alert documentation and runbooks exist
 (`docs/operations/accounting-observability.md`; no alert rules file is committed).
 The accounting go/no-go gate (#54) is recorded in `docs/architecture/accounting-readiness-report.md`:
@@ -923,6 +924,32 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   block is now `…01`-`…37`; 97 codes, 96 `ACTIVE`) for the administrators only (V23's rule),
   and no non-admin bundle. Thresholds are tenant data, not application properties. Asserts its
   pre- and post-conditions in-file; one transaction, `lock_timeout` 5 s; not idempotent.
+- `V57__accounting_realised_fx_at_settlement.sql` — **columns, constraints and backfills, no table,
+  no grant, no permission, no trigger** (#489, ADR 0058, Accepted with every recommended option;
+  `V56` is #452's balance-watch migration): the `FX_REALISED` designation joins `chk_gl_account_
+  designation` with `chk_gl_account_designation_fx_realised` (income or expense, postable, not
+  control, not `manual_posting_allowed`; functional by the chart service), shown beside the other
+  two (one live holder per tenant); only the engine's derived line and a `REVERSAL` post to it
+  (`GlAccountPostingPolicy.requireAdmitsEntryType`, 422 `accounting.fx_realised_account_restricted`;
+  never deactivated, 409 `accounting.fx_realised_account_in_use`).
+  `journal_line.market_functional_amount` (`NUMERIC(23, 6)`, null; `chk_journal_line_market_amount`,
+  foreign and positive and within half a unit of `amount x exchange_rate`) keeps the market value
+  `M` of a restated line, whose `functional_amount` is the carried value `C`; and
+  `manual_journal_line.settles_at_carrying` / `posting_rule_leg.settles_at_carrying` (`BOOLEAN NOT
+  NULL`, backfilled `FALSE`; `chk_posting_rule_leg_settles_not_rounding`). A flagged line is a
+  reduction of a foreign monetary balance within its account and branch scope, never above it
+  (`accounting.settlement_not_reducing`), alone for its account in the journal
+  (`accounting.settlement_lines_not_combined`), with a carried value that does not round to zero
+  (`accounting.settlement_carrying_value_zero`) and a live `FX_REALISED` account
+  (`accounting.fx_realised_account_missing`). `SettlementCarrying` restates it inside the SETTLE
+  stage from `CarryingBalanceReader` (series-keyed checkpoint plus delta as of the posting date, in
+  the posting transaction, the `FX_REALISED` account joining the ascending-id lock set) and writes
+  one realised line `|M - C|`; a reversal mirrors `C` and the line with no market amount. The rule
+  leg's and the manual line's flags stay out of the fingerprint. The proof is
+  `docs/operations/sql/journal-realised-fx.sql`; the sweep step and ADR 0058 decision 10's #119
+  measurement are open. One transaction, `lock_timeout` 5 s, asserts its pre- and post-conditions
+  in-file, not idempotent. **A test fixture that inserts a `gl_account` designated `FX_REALISED`
+  follows `V54`'s shape; one that inserts a `journal_line` may set `marketFunctionalAmount`.**
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -987,6 +1014,8 @@ manual-journal revision tables (append-only). `V44` asserts that the migrating r
 `V54` is the revaluation schema (the monetary flag, the `FX_REVALUATION` designation, a zero
 foreign line, two evidence tables, two permissions).
 `V55` is the exchange rule's rounding leg (a column, a shape CHECK, a unique index).
+`V56` is the balance watch. `V57` is the realised FX at settlement (a designation, a market amount
+on a line, two settlement flags).
 `V56` is the balance watch (the `balance_watch` tag, the threshold table, two permissions).
 Do not invent accounting tables or columns outside those documents.
 

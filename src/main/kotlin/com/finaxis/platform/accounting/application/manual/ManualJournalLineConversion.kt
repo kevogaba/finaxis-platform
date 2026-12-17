@@ -4,10 +4,12 @@ import com.finaxis.platform.accounting.application.ledger.DeclaredRateCheck
 import com.finaxis.platform.accounting.application.ledger.DeclaredRatePolicy
 import com.finaxis.platform.accounting.application.ledger.LegConversionPolicy
 import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
+import com.finaxis.platform.common.application.InvalidOperationException
 import java.util.UUID
 
 /** How far a manual journal's lines must be converted at a given step (ADR 0050 decision 8). */
@@ -39,13 +41,16 @@ internal object ManualJournalLineConversion {
      * refusal before a checker is asked. Approval itself passes none, because the engine's own
      * check of the same lines, inside its `SERIALIZABLE` transaction, is the one that counts.
      */
+    @Suppress("LongParameterList") // The collaborators of one conversion; a bag would hide them.
     fun convertLines(
         lines: List<ManualJournalLine>,
         accountsById: Map<UUID, GlAccount>,
         functionalCurrency: String,
         completeness: LineCompleteness,
         rateCheck: DeclaredRateCheck? = null,
+        hasRealisedAccount: Boolean = true,
     ): List<ManualJournalLine> {
+        requireSettlementLines(lines, accountsById, functionalCurrency, hasRealisedAccount)
         lines.forEach { line ->
             PostingLegsPolicy.requireAccountCurrency(
                 accountsById.getValue(line.accountId),
@@ -78,6 +83,52 @@ internal object ManualJournalLineConversion {
     }
 
     /**
+     * The settlement flag's own rules (ADR 0058 decisions 2 and 7), asked wherever the lines are
+     * checked so a maker meets a refusal before a checker is asked: a flagged line names a foreign
+     * monetary account, at most one flagged line per account, and the tenant holds a live
+     * `FX_REALISED` account. Whether it reduces the position, and by how much, depends on the
+     * ledger at posting and is the engine's.
+     */
+    private fun requireSettlementLines(
+        lines: List<ManualJournalLine>,
+        accountsById: Map<UUID, GlAccount>,
+        functionalCurrency: String,
+        hasRealisedAccount: Boolean,
+    ) {
+        val flagged = lines.filter { it.settlesAtCarrying }
+        if (flagged.isEmpty()) {
+            return
+        }
+        if (flagged.any {
+                val account = accountsById.getValue(it.accountId)
+                !account.isMonetary || account.currencyCode == functionalCurrency
+            }
+        ) {
+            refuse(
+                PostingErrorCodes.SETTLEMENT_NOT_REDUCING,
+                "A settlement line names a foreign monetary account.",
+            )
+        }
+        if (flagged.map { it.accountId }.distinct().size != flagged.size) {
+            refuse(
+                PostingErrorCodes.SETTLEMENT_LINES_NOT_COMBINED,
+                "A journal carries one settlement line per account; sum them.",
+            )
+        }
+        if (!hasRealisedAccount) {
+            refuse(
+                PostingErrorCodes.FX_REALISED_ACCOUNT_MISSING,
+                "A settlement line needs the organisation's FX-realised account.",
+            )
+        }
+    }
+
+    private fun refuse(
+        code: String,
+        detail: String,
+    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
+
+    /**
      * The line as a leg, carrying whatever conversion it declares: what the engine posts at
      * approval, and what [LegConversionPolicy] checks at submission.
      */
@@ -89,6 +140,7 @@ internal object ManualJournalLineConversion {
             narrative = line.narrative,
             functionalPerUnitRate = line.functionalPerUnitRate,
             functionalAmount = line.functionalAmount,
+            settlesAtCarrying = line.settlesAtCarrying,
         )
 
     /**

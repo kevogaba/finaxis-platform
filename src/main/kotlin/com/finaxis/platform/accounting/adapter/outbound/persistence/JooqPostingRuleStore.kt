@@ -292,6 +292,7 @@ class JooqPostingRuleStore(
                 POSTING_RULE_LEG.AMOUNT_PERCENTAGE,
                 POSTING_RULE_LEG.IS_RESIDUAL,
                 POSTING_RULE_LEG.IS_ROUNDING,
+                POSTING_RULE_LEG.SETTLES_AT_CARRYING,
                 POSTING_RULE_LEG.NARRATIVE,
                 POSTING_RULE_LEG.CREATED_AT,
                 POSTING_RULE_LEG.CREATED_BY,
@@ -311,6 +312,7 @@ class JooqPostingRuleStore(
                     leg.amountPercentage,
                     leg.isResidual,
                     leg.isRounding,
+                    leg.settlesAtCarrying,
                     leg.narrative,
                     now,
                     actorId,
@@ -362,6 +364,7 @@ class JooqPostingRuleStore(
             isResidual = record.isResidual.requireValue(),
             isRounding = record.isRounding.requireValue(),
             narrative = record.narrative,
+            settlesAtCarrying = record.settlesAtCarrying.requireValue(),
         )
 
     private fun requireActiveTransaction(operation: String) {

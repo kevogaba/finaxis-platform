@@ -2926,7 +2926,11 @@ The cursor of the rule list is the last rule `code` and the versions' is the low
 that is not an event code or a `size` outside `1..100` is `400 invalid_parameter`. Dates are
 `dd-MM-yyyy`. A leg is `side` (`DEBIT` or `CREDIT`), `account_id`, `amount_source` (a fact code),
 `amount_percentage` (a decimal string in (0, 100], default `100`), `is_residual` and `narrative`,
-numbered by position. A leg in a response also carries `is_rounding` (ADR 0057, `V55`): on the
+numbered by position. A leg also carries `settles_at_carrying` (ADR 0058, `V57`, default `false`;
+on a request it asks the engine to restate that foreign leg at its account's carrying value and
+book the realised gain or loss, refused on a rounding leg and, at submission and approval, when the
+tenant has no `FX_REALISED` account: `422 accounting.fx_realised_account_missing`). A leg in a
+response also carries `is_rounding` (ADR 0057, `V55`): on the
 rounding leg `side` and `amount_source` are `null`. A request declares that leg with `"rounding":
 true` and an `account_id` only, which must be the tenant's `FX_ROUNDING` account; `side`,
 `amount_source`, `amount_percentage` and `is_residual` are then absent, and a request carrying any
@@ -3047,7 +3051,15 @@ is a `DRAFT`; `submit` (and approval) refuses it with `422 accounting.exchange_r
 so is a line that declares one of the pair without the other, at any step. A pair that disagrees
 with `amount` is `422 accounting.functional_amount_mismatch` (the functional amount is `amount x
 rate` rounded half-even at the functional currency's minor unit, so a rate written the other way
-round is refused here). A line is returned with both fields, the rate at its storage scale
+round is refused here). A manual line may also carry `settles_at_carrying` (ADR 0058, `V57`,
+default `false`, returned and kept in `revisions`): the engine then restates that foreign line at its account's carrying
+value and books the realised gain or loss on the tenant's `FX_REALISED` account. It is refused on
+a line that is not a reduction of a foreign monetary balance (`422
+accounting.settlement_not_reducing`), on two flagged lines of one account
+(`accounting.settlement_lines_not_combined`), when the carried value rounds to zero
+(`accounting.settlement_carrying_value_zero`) and with no realised account
+(`accounting.fx_realised_account_missing`). A line is returned with both fields, the rate at its
+storage scale
 (`"1.0000000000"`), `null` for both on a draft foreign line that has none yet; the `revisions` lines
 carry them as the replaced version held them. The other conversion codes of `PostingErrorCodes`
 apply to these routes as to a posting: `exchange_rate_invalid` (a rate that is not exactly `1` on a

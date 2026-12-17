@@ -340,6 +340,7 @@ class JournalSchemaFixture(
         currencyCode: String = "KES",
         functionalCurrencyCode: String = "KES",
         entryLineCount: Int? = null,
+        marketFunctionalAmount: BigDecimal? = null,
     ): UUID =
         dsl
             .insertInto(JOURNAL_LINE)
@@ -359,6 +360,7 @@ class JournalSchemaFixture(
             .set(JOURNAL_LINE.FUNCTIONAL_CURRENCY_CODE, functionalCurrencyCode)
             .set(JOURNAL_LINE.FUNCTIONAL_AMOUNT, functionalAmount)
             .set(JOURNAL_LINE.EXCHANGE_RATE, exchangeRate)
+            .set(JOURNAL_LINE.MARKET_FUNCTIONAL_AMOUNT, marketFunctionalAmount)
             .set(JOURNAL_LINE.SOURCE_MODULE, "savings")
             .set(JOURNAL_LINE.SUBLEDGER_REFERENCE, subledgerReference)
             .set(JOURNAL_LINE.CREATED_AT, now())

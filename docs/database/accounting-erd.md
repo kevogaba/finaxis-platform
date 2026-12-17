@@ -3600,7 +3600,7 @@ no trigger.
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_journal_line_market_amount` | `CHECK (market_functional_amount IS NULL OR (currency_code <> functional_currency_code AND amount > 0 AND market_functional_amount > 0 AND abs(market_functional_amount - amount * exchange_rate) <= 0.5))` | A restated line is foreign and positive, and its market value is within half a unit of `amount × rate`; the exact minor-unit rounding is the engine's, as for every conversion (ADR 0050 decision 4) |
+| `chk_journal_line_market_amount` | `CHECK (market_functional_amount IS NULL OR (currency_code <> functional_currency_code AND amount > 0 AND market_functional_amount > 0 AND abs(market_functional_amount - amount * exchange_rate) <= 0.5 * entry_line_count))` | A restated line is foreign and positive, and its market value is within half a unit per line of the journal of `amount × rate`: a residual leg is the rest of the fact's total, so it carries every other share's rounding (ADR 0057); the exact minor-unit rounding is the engine's, as for every conversion (ADR 0050 decision 4) |
 
 `exchange_rate` keeps meaning the declared (market) rate, which ADR 0054's check judges, and
 `chk_journal_line_same_currency_identity` is unchanged. A reversal's mirrored lines carry `NULL`.
@@ -3618,17 +3618,18 @@ The engine adds a derived line on the `FX_REALISED` account (functional currency
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_posting_rule_leg_settles_shape` | `CHECK (NOT (is_rounding AND settles_at_carrying))` | A rounding leg (ADR 0057) is derived and never a settlement |
+| `chk_posting_rule_leg_settles_not_rounding` | `CHECK (NOT (is_rounding AND settles_at_carrying))` | A rounding leg (ADR 0057) is derived and never a settlement |
 
 The rule leg's flag is rule configuration and stays **out** of the posting fingerprint (a retry
-stays valid after a rule changes or retires); only a flag the caller supplies, on an explicit-leg
-request such as a manual journal's line, joins it.
+stays valid after a rule changes or retires). A manual line's flag is not hashed either: a manual
+journal's source reference derives from its immutable draft, so a retry cannot differ (an
+assumption of the #489 delivery; ADR 0058 left it open).
 The rules a CHECK cannot state are the engine's and the rule service's: the line reduces a foreign
 monetary balance within its branch scope, does not exceed it, is the only flagged line for its
 account and scope in the journal, and the tenant holds a live `FX_REALISED` account (ADR 0058
 decisions 2, 6 and 7).
 
-### What the #489 migration would prove before it merges
+### What the #489 migration proves (`RealisedFxSchemaIntegrationTests`)
 
 - A `FX_REALISED` designation on a non-income-or-expense, header, control or
   `manual_posting_allowed` account is refused, as is a second holder.

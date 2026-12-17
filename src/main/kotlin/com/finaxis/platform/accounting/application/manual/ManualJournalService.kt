@@ -24,6 +24,7 @@ import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalAggregate
@@ -764,6 +765,13 @@ class ManualJournalService(
                         it.postingDate,
                     )
                 },
+                // The flag's one tenant-level rule, read once for the lines that use it.
+                hasRealisedAccount =
+                    lines.none { it.settlesAtCarrying } ||
+                        accounts.findDesignated(
+                            organisationId,
+                            GlAccountDesignation.FX_REALISED,
+                        ) != null,
             )
         } catch (refusal: ApplicationException) {
             // The balance check runs here, before the engine is reached, so the engine never counts

@@ -140,6 +140,10 @@ data class ManualJournal(
  * A line in the functional currency is stored with `1` and its amount; a line in another currency
  * may stay without them while it is a draft, and must carry both, agreeing with each other, before
  * it is submitted.
+ *
+ * [settlesAtCarrying] (`V57`, ADR 0058) is the maker's statement that the line settles a foreign
+ * monetary balance: the draft balances at the market rate it declares and the engine restates the
+ * line at the position's carrying value at approval.
  */
 data class ManualJournalLine(
     val lineNumber: Int,
@@ -150,4 +154,5 @@ data class ManualJournalLine(
     val narrative: String?,
     val functionalPerUnitRate: BigDecimal? = null,
     val functionalAmount: BigDecimal? = null,
+    val settlesAtCarrying: Boolean = false,
 )

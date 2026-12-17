@@ -1,7 +1,9 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.application.balances.BalanceKey
+import com.finaxis.platform.accounting.application.balances.LedgerSeriesBalanceSource
 import com.finaxis.platform.accounting.application.balances.LedgerSeriesMovementSource
+import com.finaxis.platform.accounting.application.balances.SignedBalances
 import com.finaxis.platform.accounting.application.balances.TransactionCurrencyPositionQuery
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import org.jooq.DSLContext
@@ -27,6 +29,7 @@ import java.util.UUID
 class JooqLedgerSeriesMovementSource(
     private val dsl: DSLContext,
 ) : LedgerSeriesMovementSource,
+    LedgerSeriesBalanceSource,
     TransactionCurrencyPositionQuery {
     override fun signedMovementBySeries(
         organisationId: UUID,
@@ -54,6 +57,42 @@ class JooqLedgerSeriesMovementSource(
                     currencyCode = record.value2().requireValue().trim(),
                 ) to (record.value3() ?: BigDecimal.ZERO)
             }
+
+    /**
+     * One series' movement over the range in both currencies (ADR 0058 decision 3). The branch is
+     * part of the key: `branch_id IS NULL` for head office, never a missing predicate. The signed
+     * own-currency sum applies the direction here, as [openTransactionCurrencySeries] does, because
+     * `journal_line` has no generated signed column for it.
+     */
+    override fun signedMovementOfSeries(
+        key: BalanceKey,
+        afterDate: LocalDate,
+        toDate: LocalDate,
+    ): SignedBalances {
+        val record =
+            dsl
+                .select(
+                    DSL.sum(JOURNAL_LINE.SIGNED_FUNCTIONAL_AMOUNT),
+                    DSL.sum(
+                        DSL
+                            .`when`(JOURNAL_LINE.DIRECTION.eq(DEBIT), JOURNAL_LINE.AMOUNT)
+                            .otherwise(JOURNAL_LINE.AMOUNT.neg()),
+                    ),
+                ).from(JOURNAL_LINE)
+                .where(JOURNAL_LINE.ORGANISATION_ID.eq(key.organisationId))
+                .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(key.accountId))
+                .and(JOURNAL_LINE.POSTING_DATE.le(toDate))
+                .and(JOURNAL_LINE.POSTING_DATE.gt(afterDate))
+                .and(
+                    key.branchId
+                        ?.let { JOURNAL_LINE.BRANCH_ID.eq(it) }
+                        ?: JOURNAL_LINE.BRANCH_ID.isNull,
+                ).fetchOne()
+        return SignedBalances(
+            functional = record?.value1() ?: BigDecimal.ZERO,
+            accountCurrency = record?.value2() ?: BigDecimal.ZERO,
+        )
+    }
 
     /**
      * `HAVING sum(signed amount) <> 0` per `(branch, currency)`, counted. The sign comes from the

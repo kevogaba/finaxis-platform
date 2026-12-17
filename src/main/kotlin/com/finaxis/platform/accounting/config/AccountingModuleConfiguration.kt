@@ -20,6 +20,7 @@ import com.finaxis.platform.accounting.application.ledger.JournalStore
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
+import com.finaxis.platform.accounting.application.ledger.SettlementCarryingReader
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
@@ -125,6 +126,7 @@ class AccountingModuleConfiguration {
         snapshots: SnapshotIsolationGuard,
         rateChecks: DeclaredRateChecks,
         telemetry: AccountingTelemetry,
+        carrying: SettlementCarryingReader,
     ) = PostingEngine(
         contextLookup,
         metadata,
@@ -139,6 +141,7 @@ class AccountingModuleConfiguration {
         snapshots,
         rateChecks,
         telemetry,
+        carrying,
     )
 
     /**
