@@ -57,12 +57,15 @@ before building a balance-bearing product on the posting path.
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
-the stores behind its ports. Everything else in E0 is still planned: the pack-version lifecycle
+the stores behind its ports. #504 built the configuration change log: `V60` (`configuration_change`,
+append-only, and `config_change.view`), the `ConfigurationChangeRecorder` port in `common::audit`,
+`GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts and
+posting rules. Everything else in E0 is still planned: the pack-version lifecycle
 (#509), the parameter catalogue (#506), the `RegulatoryPolicy` port and the daily content check
 (#510), the seeded packs (#511), the tenant binding (#512), the REST routes (#513), the
-configuration change log (#504), the per-tenant data keys (#505), the calendar (#507) and the
-authority limits (#508). Its design is `docs/adr/0060-regulatory-packs-and-market-policy.md`
-(Accepted with the recommended options) and `docs/database/regulatory-erd.md`. Treat the module as
+per-tenant data keys (#505), the calendar (#507) and the authority limits (#508). Its design is
+`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
+`docs/database/regulatory-erd.md`. Treat the module as
 partly built, not as a finished policy: no product module posts until E0's policy port and binding
 exist.
 
@@ -1028,9 +1031,19 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   three permissions in the E0 block `42000000-…`: `regulatory_pack.view` (`VIEW`, `LOW`, `…001`),
   `regulatory_pack.propose` and `regulatory_pack.approve` (`MUTATION`, `HIGH`, `…002`, `…003`, each
   requiring `regulatory_pack.view`), all `PLATFORM` scope, module `regulatory`, held by
-  `PLATFORM_SUPER_ADMIN` only; the catalogue is now 100 codes, 99 `ACTIVE`. The two HIGH codes are
+  `PLATFORM_SUPER_ADMIN` only; the catalogue was then 100 codes, 99 `ACTIVE`. The two HIGH codes are
   in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` (ceiling 2) until #509 audits them
   and lowers the ceiling back to 0.
+- `V60__configuration_change_log.sql` — **one table and one permission, no trigger** (#504,
+  ADR 0060 D9, W4): `configuration_change`, one row per changed column of a configuration write
+  with its old and new values as `JSONB` (SQL `NULL` means no side, JSON `null` a `NULL` value),
+  `ADD`/`MODIFY`/`DELETE`, the actor, an approver, the request id and `value_masked`. It is written
+  only through `ConfigurationChangeRecorder`, in the transaction of the write it records; the
+  application role holds **`SELECT, INSERT` only** (`NarrowedTablePrivileges`), and there is no
+  retention path. A global write records under the `PLATFORM` organisation (Q4). One transaction,
+  `lock_timeout` 5 s; not idempotent. The permission `config_change.view` (`VIEW`, `MEDIUM`,
+  `…004`, module `audit`) goes to the administrators only (V23's rule); the catalogue is now 101
+  codes, 100 `ACTIVE`, and the E0 block is `…001`-`…004`.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1100,6 +1113,7 @@ on a line, two settlement flags).
 `V56` is the balance watch (the `balance_watch` tag, the threshold table, two permissions).
 `V58` is the year-end close (the `RETAINED_EARNINGS` designation and the `CLOSING` entry type).
 `V59` is the regulatory pack schema (four tables, the first `regulatory` migration).
+`V60` is the configuration change log (one table, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1400,6 +1414,11 @@ Do not invent accounting tables or columns outside those documents.
   new accounting audit row runs `AccountingAuditScan`. Widening the allow-list is a reviewed
   change to the class, its pinning test and the table in `docs/architecture/audit-logging.md`. A
   sub-ledger provider's reconciliation `detail` is bounded the same way (`SubledgerDetailPolicy`).
+- **A configuration write records its change through `ConfigurationChangeRecorder`** (#504,
+  ADR 0060 D9/W4): one row per changed column with old and new values in `configuration_change`, in
+  the write's own transaction (`MANDATORY`), catalogue-sensitive values masked, never a reason. Its
+  values never go to `audit_event`. Tenant settings, GL accounts and posting rules record today;
+  each later configuration (packs, bindings, limits, closures) adopts it in its own issue.
 - **Accounting telemetry goes through `AccountingTelemetry` only** (#53, ADR 0052). Accounting
   meters, observations and structured integrity events are written only through it, with closed
   enums: never an amount, narrative, account code, identifier or exception message.

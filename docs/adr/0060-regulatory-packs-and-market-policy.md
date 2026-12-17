@@ -11,7 +11,10 @@ except where a decision here amends one and says so: **Q10 amends D2** (four pac
 Acceptance settles design choices only: it verifies no legal figure, "What could not be verified"
 stands unchanged, and every value #511 seeds is still confirmed by the owner before its migration
 merges. **Partly built:** #503 built `V59`, the `regulatory` module's descriptor, its stores and
-the `regulatory_pack.*` permissions; every other decision in this record is still planned.
+the `regulatory_pack.*` permissions. #504 built D9 and W4 (`V60`, the configuration change log):
+the append-only `configuration_change` table, the `config_change.view` permission, the
+`ConfigurationChangeRecorder` port in `common::audit`, the read route and the adoption by tenant
+settings, GL accounts and posting rules. Every other decision in this record is still planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.

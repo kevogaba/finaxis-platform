@@ -356,6 +356,25 @@ created, but carries the branch it was for (ADR 0031); `posting_rule.reject` app
   and decide whether a controlled one-off data fix is warranted. This is why the rule is enforced
   at the write rather than at the read.
 
+## Configuration change log (#504)
+
+A configuration write has two records with two jobs. `audit_event` holds the **fact**: who did
+what, to which entity, with what outcome, and no value. The configuration change log
+(`configuration_change`, ADR 0060 D9) holds the **values**: one row per changed column with its old
+and new value, written in the transaction of the write it records through
+`ConfigurationChangeRecorder` (`common::audit`, `MANDATORY`). A value never goes to `audit_event`
+through that path, and the change log never stores a reason.
+
+- Read it with `GET /api/v1/tenant/configuration-changes`, under `config_change.view` (`MEDIUM`,
+  administrators only). A reader sees the masked form of a catalogue-sensitive value
+  (`***REDACTED***`, `value_masked`), never the raw one.
+- An adopter keeps its existing audit row. Tenant settings still write their sensitivity-redacted
+  values into `settings.update`; stripping them is a follow-up (ERD "Writing a change row",
+  decision A).
+- The table is append-only for the application role (`SELECT, INSERT`); there is no retention job.
+- The encoding, masking and the one-row-per-column rule are in `docs/database/regulatory-erd.md`
+  ("Writing a change row (#504)").
+
 ## Severity policy (#184)
 
 A writer that knows the severity of its event passes it (`AuditCommand.severity`; accounting does

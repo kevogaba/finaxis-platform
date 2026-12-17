@@ -32,6 +32,12 @@ status, and a `kind` and `grant_scope` (see "Catalogue metadata"). Module codes 
 `regulatory_pack.propose` and `regulatory_pack.approve` (`HIGH`), held by `PLATFORM_SUPER_ADMIN`
 only. No route checks them until #509 and #513.
 
+`V60__configuration_change_log.sql` (#504, ADR 0060) adds `config_change.view` (`42000000-…-004`,
+`VIEW`, `TENANT` scope, `MEDIUM`, module `audit`), the read of the configuration change log with old
+and new values (sensitive values masked). It is held by `PLATFORM_SUPER_ADMIN`, every seeded
+`TENANT_ADMIN` outside the `PLATFORM` organisation and the bootstrap `local-admin` only;
+`TENANT_AUDITOR` does not hold it.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).
