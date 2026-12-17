@@ -6,6 +6,10 @@ import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.audit.ConfigurationChange
+import com.finaxis.platform.common.audit.ConfigurationChangeKind
+import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
+import com.finaxis.platform.common.audit.ConfigurationValues
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
@@ -35,6 +39,7 @@ class TenantSettingsServiceTests {
     private val clock = Clock.fixed(Instant.parse("2026-07-17T10:15:30Z"), ZoneOffset.UTC)
     private val auditService = AuditService(auditEvents, clock)
     private val organisations = FakeBootstrapStore()
+    private val configurationChanges = RecordingConfigurationChangeRecorder()
     private val service =
         TenantSettingsService(
             lifecycleStore,
@@ -44,6 +49,7 @@ class TenantSettingsServiceTests {
             auditService,
             events,
             clock,
+            configurationChanges,
         )
 
     private val organisationId = uuidV7()
@@ -326,6 +332,41 @@ class TenantSettingsServiceTests {
     }
 
     @Test
+    fun `a write records the setting's change through the recorder`() {
+        activate()
+
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(
+                organisationId,
+                "default_timezone",
+                "Africa/Nairobi",
+                actorId,
+            ),
+        )
+
+        val change = configurationChanges.recorded.single()
+        assertEquals("organisation_setting", change.tableAffected)
+        assertEquals(organisationId, change.entityId)
+        val column = change.columns.single()
+        assertEquals("default_timezone", column.column)
+        assertEquals(ConfigurationChangeKind.ADD, column.kind)
+    }
+
+    @Test
+    fun `a refused write records no configuration change`() {
+        activate()
+        organisations.currency[organisationId] = "KES"
+
+        assertFailsWith<InvalidOperationException> {
+            service.createOrUpdate(
+                CreateOrUpdateTenantSettingCommand(organisationId, "base_currency", "USD", actorId),
+            )
+        }
+
+        assertEquals(emptyList(), configurationChanges.recorded)
+    }
+
+    @Test
     fun `changing a maker-checker switch is audited HIGH and another setting is not`() {
         activate()
         service.createOrUpdate(
@@ -520,6 +561,121 @@ class TenantSettingsServiceTests {
     }
 
     @Test
+    fun `deactivate records the value it closes, read under the lock not before it`() {
+        activate()
+        settingsStore.put(
+            organisationId,
+            StoredSetting("default_timezone", "Europe/London", "TIMEZONE", false),
+        )
+        // A stale unlocked read would see an older value than the one actually closed.
+        settingsStore.staleRead =
+            StoredSetting("default_timezone", "Africa/Nairobi", "TIMEZONE", false)
+
+        service.deactivate(
+            DeactivateTenantSettingCommand(organisationId, "default_timezone", actorId),
+        )
+
+        val column =
+            configurationChanges.recorded
+                .single()
+                .columns
+                .single()
+        assertEquals("Europe/London", column.oldValue)
+    }
+
+    @Test
+    fun `deactivating a stored sensitive row masks it even if the catalogue is not sensitive`() {
+        activate()
+        settingsStore.put(
+            organisationId,
+            StoredSetting("default_timezone", "Africa/Nairobi", "TIMEZONE", true),
+        )
+
+        service.deactivate(
+            DeactivateTenantSettingCommand(organisationId, "default_timezone", actorId),
+        )
+
+        val column =
+            configurationChanges.recorded
+                .single()
+                .columns
+                .single()
+        assertEquals(ConfigurationValues.MASK, column.oldValue)
+        assertTrue(column.sensitive)
+    }
+
+    @Test
+    fun `a stored sensitive row stays masked when the catalogue no longer marks it sensitive`() {
+        activate()
+        settingsStore.put(
+            organisationId,
+            StoredSetting("default_timezone", PLAINTEXT, "TIMEZONE", sensitive = true),
+        )
+
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(
+                organisationId,
+                "default_timezone",
+                "Europe/London",
+                actorId,
+            ),
+        )
+
+        assertNoPlaintextRecorded()
+    }
+
+    @Test
+    fun `a stored sensitive row stays masked when a deactivation removes it`() {
+        activate()
+        settingsStore.put(
+            organisationId,
+            StoredSetting("default_timezone", PLAINTEXT, "TIMEZONE", sensitive = true),
+        )
+
+        service.deactivate(
+            DeactivateTenantSettingCommand(organisationId, "default_timezone", actorId),
+        )
+
+        assertNoPlaintextRecorded()
+    }
+
+    private fun assertNoPlaintextRecorded() {
+        val change =
+            configurationChanges.recorded
+                .single()
+                .columns
+                .single()
+        assertTrue(change.sensitive)
+        assertFalse(PLAINTEXT in listOf(change.oldValue, change.newValue).toString())
+        val audit = auditEvents.saved.single()
+        // The audit writer redacts the before-state before it persists the row.
+        assertTrue("REDACTED" in audit.before.toString())
+        assertFalse(PLAINTEXT in audit.before.toString())
+        assertFalse(PLAINTEXT in audit.after.toString())
+        assertFalse(PLAINTEXT in audit.metadata.toString())
+    }
+
+    @Test
+    fun `a platform-scope write records the change under the tenant with the platform actor`() {
+        activate()
+        val platformActor = uuidV7()
+
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(
+                organisationId,
+                "audit_retention_days",
+                "3000",
+                platformActor,
+                platformScope = true,
+            ),
+        )
+
+        val change = configurationChanges.recorded.single()
+        assertEquals(organisationId, change.organisationId)
+        assertEquals(platformActor, change.actorId)
+    }
+
+    @Test
     fun `deactivate is a no-op when no setting is currently active`() {
         activate()
 
@@ -536,6 +692,15 @@ class TenantSettingsServiceTests {
         const val BASE_CURRENCY_MIRROR_DETAIL =
             "base_currency is derived from the organisation's base currency " +
                 "and cannot be changed here."
+    }
+}
+
+/** Collects the changes [TenantSettingsService] records, in order. */
+private class RecordingConfigurationChangeRecorder : ConfigurationChangeRecorder {
+    val recorded = mutableListOf<ConfigurationChange>()
+
+    override fun record(change: ConfigurationChange) {
+        recorded += change
     }
 }
 
@@ -598,12 +763,15 @@ private class FakeSettingsStore : OrganisationSettingsStore {
     /** Every key [currentSetting] was asked for, in order. */
     val readKeys = mutableListOf<String>()
 
+    /** When set, [currentSetting] answers this row instead of the stored one (a stale read). */
+    var staleRead: StoredSetting? = null
+
     override fun currentSetting(
         organisationId: UUID,
         key: String,
     ): StoredSetting? {
         readKeys += key
-        return data[organisationId to key]
+        return staleRead ?: data[organisationId to key]
     }
 
     override fun currentSettingsList(organisationId: UUID): List<StoredSetting> =
@@ -739,3 +907,5 @@ private class RecordingAuditRepository : AuditEventRepository {
         saved.add(event)
     }
 }
+
+private const val PLAINTEXT = "plaintext-secret"
