@@ -85,6 +85,15 @@ data class ManualJournalLineRequest(
     @field:Pattern(regexp = POSITIVE_AMOUNT_PATTERN)
     @field:Schema(type = "string", nullable = true, example = "12950.00")
     val functionalAmount: String? = null,
+    @field:Schema(
+        defaultValue = "false",
+        description =
+            "The line settles a foreign monetary balance (ADR 0058): the draft balances at the " +
+                "declared market rate and the engine restates the line at the position's " +
+                "carrying value at approval, booking the realised gain or loss to the " +
+                "FX_REALISED account. Needs that account, and a foreign monetary line account.",
+    )
+    val settlesAtCarrying: Boolean = false,
 )
 
 /**
@@ -222,6 +231,8 @@ data class ManualJournalLineResponse(
                 "functional-currency line, null on a draft foreign line with no conversion yet.",
     )
     val functionalAmount: String?,
+    @field:Schema(description = "The line is restated at the carrying value at approval.")
+    val settlesAtCarrying: Boolean,
 )
 
 /** A manual journal without its lines, as the listing carries it. */
@@ -307,6 +318,7 @@ fun ManualJournalLine.toResponse(): ManualJournalLineResponse =
         narrative = narrative,
         functionalPerUnitRate = functionalPerUnitRate?.toPlainString(),
         functionalAmount = functionalAmount?.toPlainString(),
+        settlesAtCarrying = settlesAtCarrying,
     )
 
 /** Projects a manual journal, without its lines, onto its public representation. */

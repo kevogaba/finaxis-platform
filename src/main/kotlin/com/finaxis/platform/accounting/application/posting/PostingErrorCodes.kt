@@ -66,6 +66,46 @@ object PostingErrorCodes {
         "accounting.fx_revaluation_account_restricted"
 
     /**
+     * The tenant's `FX_REALISED` account cannot be deactivated (ADR 0058 decision 7): a
+     * settlement's derived realised line books its gain or loss there.
+     */
+    const val FX_REALISED_ACCOUNT_IN_USE = "accounting.fx_realised_account_in_use"
+
+    /**
+     * A line on the tenant's `FX_REALISED` account in a journal that is not the reversal of a
+     * settlement, or a posting rule that names the account (ADR 0058 decision 7): only the
+     * engine's derived line posts there, and `manual_posting_allowed = false` stops no rule.
+     */
+    const val FX_REALISED_ACCOUNT_RESTRICTED = "accounting.fx_realised_account_restricted"
+
+    /**
+     * A line is flagged as a settlement and the tenant has no live `FX_REALISED` account to book
+     * the realised gain or loss to (ADR 0058 decision 7). Refused at submission and at posting.
+     */
+    const val FX_REALISED_ACCOUNT_MISSING = "accounting.fx_realised_account_missing"
+
+    /**
+     * A flagged settlement line that does not reduce the position it names (ADR 0058 decision 2):
+     * its account is not a foreign monetary account, it moves the own-currency balance away from
+     * zero, or it exceeds the balance. Names no amount; an over-settlement is two lines.
+     */
+    const val SETTLEMENT_NOT_REDUCING = "accounting.settlement_not_reducing"
+
+    /**
+     * More than one flagged line on one account in a journal (ADR 0058 decision 2): after one
+     * proportional reduction the carrying rate shifts by the rounding, so the caller sums them.
+     */
+    const val SETTLEMENT_LINES_NOT_COMBINED = "accounting.settlement_lines_not_combined"
+
+    /**
+     * A flagged settlement whose carrying value rounds to zero, or whose position carries a
+     * functional value of the wrong sign (ADR 0058 decision 3): it cannot be a restated line,
+     * because a line never carries a zero functional amount. The caller posts it as an ordinary
+     * line and the next revaluation run clears the residue. Names no amount.
+     */
+    const val SETTLEMENT_CARRYING_VALUE_ZERO = "accounting.settlement_carrying_value_zero"
+
+    /**
      * An account that is not an `ASSET` or a `LIABILITY` flagged monetary (`V54`, ADR 0055
      * decision 2): equity stays at its historical rate and income and expense accounts are
      * functional-only, which `chk_gl_account_monetary_class` would refuse as a `23514`.

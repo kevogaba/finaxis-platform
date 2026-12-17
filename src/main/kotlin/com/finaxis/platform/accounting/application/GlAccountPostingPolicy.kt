@@ -57,6 +57,19 @@ object GlAccountPostingPolicy {
                         "journal, its reversal or a year-end close may post to it.",
             )
         }
+        // The engine's derived realised line is appended after this check runs, so a leg that
+        // names the account reached here from a caller or a rule: refused for every entry type but
+        // the reversal that mirrors a derived line (ADR 0058 decision 7).
+        if (account.designation == GlAccountDesignation.FX_REALISED &&
+            entryType != JournalEntryType.REVERSAL
+        ) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.FX_REALISED_ACCOUNT_RESTRICTED,
+                safeDetail =
+                    "Account ${account.code} is the FX-realised account: only the engine's " +
+                        "derived settlement line, its reversal or a year-end close may post to it.",
+            )
+        }
     }
 
     /**

@@ -63,6 +63,12 @@ enum class PostingRequestStatus {
  * currency. A leg in the functional currency may omit both (it converts at par); a leg in any other
  * currency declares both, and the engine refuses any two of amount, rate and functional amount that
  * disagree. A settled leg - what the engine writes - always carries both.
+ *
+ * [settlesAtCarrying] (`V57`, ADR 0058) is the caller's or the rule's statement that the leg
+ * settles a foreign monetary balance, so the engine restates it at the position's carrying value
+ * and derives the realised line; it is false on every leg a caller does not flag, and never on a
+ * reversal's mirror. [marketFunctionalAmount] is set only by the engine on such a leg: the amount
+ * at the declared market rate, kept beside [functionalAmount], which becomes the carried value.
  */
 data class PostingLeg(
     val accountId: UUID,
@@ -73,6 +79,8 @@ data class PostingLeg(
     val subledgerModule: String? = null,
     val functionalPerUnitRate: BigDecimal? = null,
     val functionalAmount: BigDecimal? = null,
+    val settlesAtCarrying: Boolean = false,
+    val marketFunctionalAmount: BigDecimal? = null,
 ) {
     init {
         require(subledgerModule == null || subledgerReference != null) {

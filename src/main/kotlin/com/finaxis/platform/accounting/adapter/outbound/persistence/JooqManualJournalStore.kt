@@ -217,6 +217,7 @@ class JooqManualJournalStore(
                 MANUAL_JOURNAL_LINE.CURRENCY_CODE,
                 MANUAL_JOURNAL_LINE.EXCHANGE_RATE,
                 MANUAL_JOURNAL_LINE.FUNCTIONAL_AMOUNT,
+                MANUAL_JOURNAL_LINE.SETTLES_AT_CARRYING,
                 MANUAL_JOURNAL_LINE.NARRATIVE,
                 MANUAL_JOURNAL_LINE.CREATED_AT,
                 MANUAL_JOURNAL_LINE.CREATED_BY,
@@ -235,6 +236,7 @@ class JooqManualJournalStore(
                     line.currencyCode,
                     line.functionalPerUnitRate,
                     line.functionalAmount,
+                    line.settlesAtCarrying,
                     line.narrative,
                     now,
                     actorId,
@@ -327,6 +329,7 @@ class JooqManualJournalStore(
                     ).apply {
                         line.functionalPerUnitRate?.let { put(EXCHANGE_RATE, it.toPlainString()) }
                         line.functionalAmount?.let { put(FUNCTIONAL_AMOUNT, it.toPlainString()) }
+                        if (line.settlesAtCarrying) put(SETTLES_AT_CARRYING, true)
                     }
                 },
             ),
@@ -369,6 +372,7 @@ class JooqManualJournalStore(
                                 (line[EXCHANGE_RATE] as String?)?.let(::BigDecimal),
                             functionalAmount =
                                 (line[FUNCTIONAL_AMOUNT] as String?)?.let(::BigDecimal),
+                            settlesAtCarrying = line[SETTLES_AT_CARRYING] == true,
                         )
                     },
             amendedBy = record.createdBy.requireValue(),
@@ -403,6 +407,7 @@ class JooqManualJournalStore(
             narrative = record.narrative,
             functionalPerUnitRate = record.exchangeRate,
             functionalAmount = record.functionalAmount,
+            settlesAtCarrying = record.settlesAtCarrying.requireValue(),
         )
 
     private fun requireActiveTransaction(operation: String) {
@@ -423,5 +428,8 @@ class JooqManualJournalStore(
         // Added by ADR 0050 decision 8; absent from a line without its conversion.
         const val EXCHANGE_RATE = "exchangeRate"
         const val FUNCTIONAL_AMOUNT = "functionalAmount"
+
+        // Added by ADR 0058; absent from a line that is not flagged as a settlement.
+        const val SETTLES_AT_CARRYING = "settlesAtCarrying"
     }
 }

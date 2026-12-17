@@ -453,7 +453,9 @@ and a run's detail and `fx_revaluation.run` for the run. Running a revaluation c
 post `REVALUATION` journals into the period being revalued without `journal.post_prior_period` (ADR
 0055 decision 6; the engine waives the break-glass gate for that entry type alone, and the period is
 still locked `FOR SHARE` and must be `OPEN`). The `FX_REVALUATION` account takes no manual journal and no posting rule
-(422 `accounting.fx_revaluation_account_restricted`).
+(422 `accounting.fx_revaluation_account_restricted`), and the `FX_REALISED` account (#489, ADR
+0058) takes only the engine's derived line and a reversal's mirror of it (422
+`accounting.fx_realised_account_restricted`); `V57` adds no permission.
 
 **Reference exchange rates and the tolerance (`V53`, #444, ADR 0054).** The administrators hold all
 five codes (V23's rule). `ACCOUNTING_OPERATOR` gets `exchange_rate.view` and `exchange_rate.propose`

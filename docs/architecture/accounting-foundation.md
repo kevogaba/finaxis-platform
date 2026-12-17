@@ -337,6 +337,16 @@ engine's FX-rounding bound judges it on every posting and dry run, so a gap of h
 or more is `accounting.fx_rounding_line_invalid`, and a margin is a third functional fact the
 product declares, credited to an income account by the rule, never a derived leg (decision 4).
 
+A leg may also settle at carrying value (`settles_at_carrying`, ADR 0058, `V57`): the engine
+reads the position of the leg's account and branch scope as of the posting date, restates the
+line at `C = |Φ| x a / |F|` (rounded half-even; the whole `|Φ|` when `a = |F|`), keeps the market
+value `M` in `journal_line.market_functional_amount` and derives one realised line `|M - C|` on
+the tenant's `FX_REALISED` account (the flagged line's side when `M > C`, the other when
+`M < C`, none when equal). Only a reduction of a foreign monetary balance qualifies, one flagged
+line per account per journal, and a reversal mirrors `C` and the realised line with no market
+amount. The realised line makes the journal mixed, so its header is in the functional currency.
+The operator proof is `docs/operations/sql/journal-realised-fx.sql`.
+
 The rule is held to four checks. Each fact's legs sit on accounts of one currency
 (`accounting.posting_rule_fact_currency_conflict`, at submission and approval). The rounding leg
 names the tenant's `FX_ROUNDING` account and no other, and a version holds at most one

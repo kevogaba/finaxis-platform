@@ -138,6 +138,14 @@ data class PostingRuleLegRequest(
                 "is_residual; account_id is the tenant's FX_ROUNDING account.",
     )
     val rounding: Boolean = false,
+    @field:Schema(
+        defaultValue = "false",
+        description =
+            "The leg settles a foreign monetary balance: the engine restates it at the " +
+                "position's carrying value at posting and books the realised gain or loss to " +
+                "the FX_REALISED account (ADR 0058). Not on a rounding leg.",
+    )
+    val settlesAtCarrying: Boolean = false,
 )
 
 /** Request payload for the next `DRAFT` version of a rule. */
@@ -299,6 +307,8 @@ data class PostingRuleLegResponse(
     val isResidual: Boolean,
     @field:Schema(description = "The leg the engine derives from the exchange's rounding gap.")
     val isRounding: Boolean,
+    @field:Schema(description = "The leg is restated at the carrying value at posting.")
+    val settlesAtCarrying: Boolean,
     val narrative: String?,
 )
 
@@ -415,6 +425,7 @@ fun PostingRuleLeg.toResponse(): PostingRuleLegResponse =
         amountPercentage = amountPercentage.stripTrailingZeros().toPlainString(),
         isResidual = isResidual,
         isRounding = isRounding,
+        settlesAtCarrying = settlesAtCarrying,
         narrative = narrative,
     )
 

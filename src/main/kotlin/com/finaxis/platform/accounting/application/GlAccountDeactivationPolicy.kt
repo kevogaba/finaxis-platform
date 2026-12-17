@@ -109,7 +109,8 @@ class GlAccountDeactivationPolicy(
 
     /**
      * The `FX_ROUNDING` account stays in the chart while the tenant has one (ADR 0050 decision 6),
-     * and so does the `FX_REVALUATION` account (ADR 0055 decision 4), which a run books to:
+     * and so do the `FX_REVALUATION` account (ADR 0055 decision 4), which a run books to, and the
+     * `FX_REALISED` account (ADR 0058 decision 7), which a settlement books to:
      * withdrawing either would leave a cross-currency manual journal, or a revaluation, nowhere to
      * post. A replacement is a new account, designated as a draft once this one is cancelled or
      * released.
@@ -123,6 +124,10 @@ class GlAccountDeactivationPolicy(
 
                 GlAccountDesignation.FX_REVALUATION -> {
                     PostingErrorCodes.FX_REVALUATION_ACCOUNT_IN_USE to "FX-revaluation"
+                }
+
+                GlAccountDesignation.FX_REALISED -> {
+                    PostingErrorCodes.FX_REALISED_ACCOUNT_IN_USE to "FX-realised"
                 }
 
                 null -> {

@@ -266,6 +266,10 @@ enum class AccountResolution {
  * [side] and [amountSource] are therefore null exactly when [isRounding] is true, as
  * `chk_posting_rule_leg_rounding_shape` holds in the database; every reader of a leg treats a
  * null fact and a null side as a rounding leg.
+ *
+ * [settlesAtCarrying] (`V57`, ADR 0058 decision 6) marks a leg that settles a foreign monetary
+ * balance: the engine restates it at the position's carrying value at posting. It is rule
+ * configuration, so it is not part of the request fingerprint.
  */
 data class PostingRuleLeg(
     val legNumber: Int,
@@ -277,6 +281,7 @@ data class PostingRuleLeg(
     val isResidual: Boolean,
     val narrative: String?,
     val isRounding: Boolean = false,
+    val settlesAtCarrying: Boolean = false,
 ) {
     init {
         val hasNeither = side == null && amountSource == null
@@ -287,6 +292,7 @@ data class PostingRuleLeg(
         require(!isRounding || (!isResidual && amountPercentage.compareTo(WHOLE) == 0)) {
             "A rounding leg is not a residual and takes the whole of what it derives"
         }
+        require(!(isRounding && settlesAtCarrying)) { "A rounding leg is never a settlement" }
     }
 }
 

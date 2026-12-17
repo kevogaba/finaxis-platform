@@ -347,8 +347,12 @@ private fun requireSubledgerPosition(
  * is written, rather than failing the header insert; checked on one side only, because the two
  * have just been proved equal. Transaction amounts in different currencies are never required
  * to balance.
+ *
+ * Also run over the final list when the settlement pass appended or restated a line (ADR 0058), so
+ * the header and the verification read see exactly what is written: a journal whose legs were in
+ * one currency becomes mixed, and so a functional-currency header, when a realised line joins it.
  */
-private fun requireBalanced(
+internal fun requireBalanced(
     legs: List<PostingLeg>,
     functionalCurrency: String,
 ): SettledLegs {

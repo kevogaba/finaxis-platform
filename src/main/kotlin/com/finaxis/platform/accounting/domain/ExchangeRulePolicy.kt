@@ -25,6 +25,12 @@ object ExchangeRulePolicy {
     const val ROUNDING_ACCOUNT_INVALID = "accounting.posting_rule_legs_invalid"
 
     /**
+     * A settlement leg and the tenant has no live `FX_REALISED` account (ADR 0058 decision 7); the
+     * same code the engine raises at posting (`PostingErrorCodes.FX_REALISED_ACCOUNT_MISSING`).
+     */
+    const val REALISED_ACCOUNT_MISSING = "accounting.fx_realised_account_missing"
+
+    /**
      * Refuses a version whose legs cannot be an exchange rule, reading each account through
      * [accountOf] (null for one that cannot be read, which the account checks refuse by their own
      * code):
@@ -61,6 +67,45 @@ object ExchangeRulePolicy {
             throw InvalidOperationException(
                 code = ROUNDING_ACCOUNT_INVALID,
                 safeDetail = "A rounding leg names the tenant's FX-rounding account.",
+            )
+        }
+    }
+
+    /**
+     * Refuses a version whose flagged legs cannot be settlements (ADR 0058 decision 6): each names
+     * a foreign monetary account (`posting_rule_legs_invalid` otherwise), and the tenant holds a
+     * live `FX_REALISED` account to book the realised gain or loss to
+     * ([REALISED_ACCOUNT_MISSING], [hasRealisedAccount] false). Asked at
+     * submission and approval, where the author can act; the engine re-checks at posting.
+     */
+    fun requireSettlementShape(
+        legs: List<PostingRuleLeg>,
+        functionalCurrency: String,
+        hasRealisedAccount: Boolean,
+        accountOf: (UUID) -> GlAccount?,
+    ) {
+        val flagged = legs.filter { it.settlesAtCarrying }
+        if (flagged.isEmpty()) {
+            return
+        }
+        // The engine restates one line per account and refuses two (settlement_lines_not_combined),
+        // so a rule that flags an account twice could never post.
+        val misdirected =
+            flagged.any {
+                val account = accountOf(it.accountId)
+                account == null || !account.isMonetary || account.currencyCode == functionalCurrency
+            } || flagged.map { it.accountId }.distinct().size != flagged.size
+        if (misdirected) {
+            throw InvalidOperationException(
+                code = ROUNDING_ACCOUNT_INVALID,
+                safeDetail =
+                    "A settlement leg names a foreign monetary account and is the only one on it.",
+            )
+        }
+        if (!hasRealisedAccount) {
+            throw InvalidOperationException(
+                code = REALISED_ACCOUNT_MISSING,
+                safeDetail = "A settlement leg needs the organisation's FX-realised account.",
             )
         }
     }

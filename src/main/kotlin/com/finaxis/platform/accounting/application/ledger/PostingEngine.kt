@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.FunctionalCurrencyLock
+import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.PostingPeriodResolver
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
@@ -20,6 +21,7 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingDates
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.domain.PostingLeg
@@ -128,7 +130,9 @@ fun interface LegProvider {
  * `business_date` row (`FOR SHARE`) for a current-dated posting, or the `iam` grant rows
  * (`FOR SHARE`: the membership, then the permission and role rows the break-glass check reads) for
  * a backdated one; then the covering `accounting_fiscal_period` row (`FOR SHARE`), every
- * `gl_account` row the legs name (`FOR SHARE`, ascending id), and finally the tenant's
+ * `gl_account` row the legs name (`FOR SHARE`, ascending id; the tenant's `FX_REALISED` account
+ * joins that set when a leg settles at carrying value, ADR 0058, so no lock is added after it),
+ * and finally the tenant's
  * `reference_sequence` row, which the gapless allocator updates. The numbered chain, with the locks
  * taken before the engine (the reversal advisory lock or the `manual_journal` row, then the
  * `posting_request` row of the claim), is in
@@ -140,7 +144,7 @@ fun interface LegProvider {
  * `organisation.base_currency_code` is the draft amendment, which refuses any organisation that is
  * not `DRAFT` and so can never overlap a posting at all.
  */
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 class PostingEngine(
     private val contextLookup: AccountingContextLookup,
     private val metadata: PostingMetadataLookup,
@@ -155,6 +159,7 @@ class PostingEngine(
     private val snapshots: SnapshotIsolationGuard,
     private val rateChecks: DeclaredRateChecks,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
+    private val carrying: SettlementCarryingReader = NoSettlementCarrying,
 ) {
     /**
      * Records one journal for [request] with the legs [legs] supplies, or records nothing.
@@ -265,9 +270,16 @@ class PostingEngine(
                 priorPeriodAuthorisedByCaller = request.entryType == JournalEntryType.REVALUATION,
             )
         val resolved = telemetry.stage(PostingStage.RESOLVE_RULES) { legs.legsFor(period.dates) }
+        // The FX_REALISED account joins the locked set only when a leg is flagged as a settlement
+        // (ADR 0058 decision 4): resolved by an unlocked designation read here and re-validated
+        // under the lock below, in the same ascending-id order as every other account.
+        val realisedId = realisedAccountId(request, context.organisationId, resolved.legs)
         val lockedAccounts =
             telemetry.stage(PostingStage.LOCK_ACCOUNTS) {
-                lockAccounts(context.organisationId, resolved.legs)
+                lockAccounts(
+                    context.organisationId,
+                    resolved.legs.map { it.accountId } + listOfNotNull(realisedId),
+                )
             }
         // [lockAccounts] has already refused every account it could not read, so this map is total
         // over the legs and [PostingLegsPolicy]'s missing-account branch cannot fire here. That
@@ -279,22 +291,7 @@ class PostingEngine(
         // legs the posting rule converted from the facts' rates (ADR 0050 decision 4).
         val settled =
             telemetry.stage(PostingStage.SETTLE) {
-                settleLegs(
-                    request,
-                    resolved.legs,
-                    functionalCurrency,
-                    lockedAccounts::get,
-                    // One bounded read of the references and tolerance for the journal's foreign
-                    // currencies, inside this SERIALIZABLE transaction (ADR 0054 decision 6). The
-                    // dry run and the previews read the same snapshot through the same function.
-                    rateChecks.forLegs(
-                        context.organisationId,
-                        request.entryType,
-                        resolved.legs,
-                        functionalCurrency,
-                        period.dates.postingDate,
-                    ),
-                )
+                settle(request, validated, resolved.legs, period.dates, lockedAccounts, realisedId)
             }
 
         return writeJournal(
@@ -545,6 +542,53 @@ class PostingEngine(
             )
 
     /**
+     * The SETTLE stage: converts the legs, then restates the settlement lines and derives the
+     * realised line (ADR 0058 decisions 4 and 5), over accounts already locked.
+     */
+    @Suppress("LongParameterList") // The stage's inputs, each already resolved by the chain above.
+    private fun settle(
+        request: LedgerPostingRequest,
+        validated: ValidatedPosting,
+        legs: List<PostingLeg>,
+        dates: AccountingDates,
+        lockedAccounts: Map<UUID, GlAccount>,
+        realisedId: UUID?,
+    ): SettledLegs {
+        val context = validated.context
+        val functionalCurrency = validated.functionalCurrency
+        val converted =
+            settleLegs(
+                request,
+                legs,
+                functionalCurrency,
+                lockedAccounts::get,
+                // One bounded read of the references and tolerance for the journal's foreign
+                // currencies, inside this SERIALIZABLE transaction (ADR 0054 decision 6). The dry
+                // run and the previews read the same snapshot through the same function.
+                rateChecks.forLegs(
+                    context.organisationId,
+                    request.entryType,
+                    legs,
+                    functionalCurrency,
+                    dates.postingDate,
+                ),
+            )
+        // After the conversion, the FX-rounding bound and the reference check, which judge the legs
+        // at the market rate the caller declared (ADR 0058 decision 5): only then are the flagged
+        // ones restated and the realised line derived.
+        return SettlementCarrying.restate(
+            converted,
+            functionalCurrency,
+            context.organisationId,
+            context.branchId,
+            dates.postingDate,
+            lockedAccounts::get,
+            realisedId?.let { requireRealisedAccount(lockedAccounts.getValue(it)) },
+            carrying,
+        )
+    }
+
+    /**
      * Takes the posting-time lock on every distinct account the legs reference, in ascending id
      * order, and returns each locked snapshot keyed by its id.
      *
@@ -563,10 +607,10 @@ class PostingEngine(
      */
     private fun lockAccounts(
         organisationId: UUID,
-        legs: List<PostingLeg>,
+        accountIds: List<UUID>,
     ): Map<UUID, GlAccount> =
         UuidLockOrder
-            .sorted(legs.map { it.accountId })
+            .sorted(accountIds)
             .associateWith { accountId ->
                 accounts.lockForPosting(organisationId, accountId)
                     ?: throw InvalidOperationException(
@@ -574,6 +618,40 @@ class PostingEngine(
                         safeDetail = "A referenced general-ledger account does not exist.",
                     )
             }
+
+    /**
+     * The tenant's `FX_REALISED` account when a leg of a journal other than a reversal is flagged
+     * as a settlement, found by an unlocked read of its designation; null when nothing is flagged
+     * or the tenant has none (which [SettlementCarrying.restate] refuses by name).
+     */
+    private fun realisedAccountId(
+        request: LedgerPostingRequest,
+        organisationId: UUID,
+        legs: List<PostingLeg>,
+    ): UUID? =
+        if (request.entryType == JournalEntryType.REVERSAL ||
+            !SettlementCarrying.anyFlagged(legs)
+        ) {
+            null
+        } else {
+            accounts.findDesignated(organisationId, GlAccountDesignation.FX_REALISED)?.id
+        }
+
+    /**
+     * The locked `FX_REALISED` account, still the one that holds the designation and still able to
+     * receive a line: what the unlocked read found may have been deactivated or redesignated
+     * before the lock was taken.
+     */
+    private fun requireRealisedAccount(account: GlAccount): GlAccount {
+        GlAccountPostingPolicy.requirePostable(account)
+        if (account.designation != GlAccountDesignation.FX_REALISED) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.FX_REALISED_ACCOUNT_MISSING,
+                safeDetail = "The organisation's FX-realised account changed; retry the posting.",
+            )
+        }
+        return account
+    }
 
     /**
      * Refuses a correction that names a target this tenant does not hold, whose journal has not
@@ -911,4 +989,13 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
         JournalEntryType.MANUAL -> PostingEntryKind.MANUAL
         JournalEntryType.REVERSAL -> PostingEntryKind.REVERSAL
         JournalEntryType.REVALUATION -> PostingEntryKind.REVALUATION
+    }
+
+/**
+ * The reader a posting engine built without one gets: a flagged settlement cannot be restated, so
+ * it is refused rather than posted at market. The production wiring always supplies the real one.
+ */
+private val NoSettlementCarrying =
+    SettlementCarryingReader { _, _, _, _, _, _ ->
+        error("This posting engine has no settlement carrying reader")
     }

@@ -37,11 +37,15 @@ fun List<PostingRuleLegRequest>.toLegs(): List<PostingRuleLeg> =
     }
 
 private fun PostingRuleLegRequest.toRoundingLeg(legNumber: Int): PostingRuleLeg {
-    if (listOf(side, amountSource, amountPercentage).any { it != null } || isResidual) {
+    if (listOf(side, amountSource, amountPercentage).any { it != null } ||
+        isResidual ||
+        settlesAtCarrying
+    ) {
         throw InvalidOperationException(
             code = PostingErrorCodes.POSTING_RULE_LEGS_INVALID,
             safeDetail =
-                "A rounding leg carries no side, amount_source, amount_percentage or is_residual.",
+                "A rounding leg carries no side, amount_source, amount_percentage, is_residual " +
+                    "or settles_at_carrying.",
         )
     }
     return PostingRuleLeg(
@@ -80,6 +84,7 @@ private fun PostingRuleLegRequest.toFactLeg(legNumber: Int): PostingRuleLeg {
         amountPercentage = percentage,
         isResidual = isResidual,
         narrative = narrative,
+        settlesAtCarrying = settlesAtCarrying,
     )
 }
 

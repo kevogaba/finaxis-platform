@@ -19,5 +19,6 @@ fun List<ManualJournalLineRequest>.toLines(): List<ManualJournalLine> =
             narrative = line.narrative,
             functionalPerUnitRate = line.functionalPerUnitRate?.let(::BigDecimal),
             functionalAmount = line.functionalAmount?.let(::BigDecimal),
+            settlesAtCarrying = line.settlesAtCarrying,
         )
     }

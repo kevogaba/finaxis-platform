@@ -137,6 +137,16 @@ outside the service or an old release approved one. The posting itself is correc
 **rule configuration** that moved. Do not edit the version. Retire or supersede forward, and tell
 the reviewer that dry runs and re-posts for the listed dates answer with the newer version.
 
+### Realised FX
+
+`journal-realised-fx.sql` (#489, ADR 0058): one row per journal whose net on the tenant's
+`FX_REALISED` account is not what its restated settlement lines declare
+(`market_functional_amount` against the carried `functional_amount`, on the line's side), or, for a
+reversal, not the exact opposite of the journal it reverses. Columns: `journal_entry_id`,
+`entry_number`, `entry_type`, `posting_date`, `expected_net` and `actual_net` (credit minus debit).
+Same parameters and window as the header proof. The scheduled sweep does not run it yet
+(ADR 0058 owner question 7, option A).
+
 ## What to do with a finding
 
 Do not edit the journal. A posted journal is corrected only by a reversal followed by a fresh

@@ -156,6 +156,10 @@ class GlAccountCurrencyPolicy(
                     !canCarryRevaluation(candidate, functionalCurrency)
                 }
 
+                GlAccountDesignation.FX_REALISED -> {
+                    !canCarryRevaluation(candidate, functionalCurrency)
+                }
+
                 null -> {
                     false
                 }
@@ -181,6 +185,12 @@ class GlAccountCurrencyPolicy(
 
             GlAccountDesignation.FX_REVALUATION -> {
                 "The FX-revaluation account must be a postable income or expense account in " +
+                    "the functional currency ($functionalCurrency) that does not allow manual " +
+                    "posting and is not a control account."
+            }
+
+            GlAccountDesignation.FX_REALISED -> {
+                "The FX-realised account must be a postable income or expense account in " +
                     "the functional currency ($functionalCurrency) that does not allow manual " +
                     "posting and is not a control account."
             }

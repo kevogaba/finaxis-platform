@@ -106,6 +106,15 @@ enum class GlAccountDesignation {
      * reversal and a year-end close may post to it (`GlAccountPostingPolicy`).
      */
     FX_REVALUATION,
+
+    /**
+     * The one net account the engine books a settlement's realised gain or loss to (`V57`, ADR
+     * 0058 decision 7): an `INCOME` or `EXPENSE`, `POSTABLE`, non-control account that does **not**
+     * allow manual posting, in the tenant's functional currency. Only the engine's derived
+     * realised line, the reversal of one and a year-end close may post to it
+     * (`GlAccountPostingPolicy`).
+     */
+    FX_REALISED,
 }
 
 /**

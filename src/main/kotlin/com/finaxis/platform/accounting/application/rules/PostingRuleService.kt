@@ -22,6 +22,7 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRule
@@ -91,7 +92,7 @@ import java.util.UUID
  */
 @Service
 // Constructor injection of collaborators; splitting the class is a separate design change.
-@Suppress("TooManyFunctions", "LongParameterList")
+@Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 class PostingRuleService(
     private val rules: PostingRuleStore,
     private val accounts: GlAccountStore,
@@ -866,7 +867,7 @@ class PostingRuleService(
         }
     }
 
-    /** [ExchangeRulePolicy]'s two rules, read against the chart at submission and approval. */
+    /** [ExchangeRulePolicy]'s three rules, read against the chart at submission and approval. */
     private fun requireExchangeShape(
         organisationId: UUID,
         legs: List<PostingRuleLeg>,
@@ -878,6 +879,15 @@ class PostingRuleService(
                 }.distinct()
                 .associateWith { accounts.findById(organisationId, it) }
         ExchangeRulePolicy.requireExchangeShape(legs, byId::get)
+        ExchangeRulePolicy.requireSettlementShape(
+            legs,
+            functionalCurrency(organisationId),
+            hasRealisedAccount =
+                legs.none { it.settlesAtCarrying } ||
+                    accounts.findDesignated(organisationId, GlAccountDesignation.FX_REALISED) !=
+                    null,
+            accountOf = byId::get,
+        )
     }
 
     /**
@@ -909,8 +919,9 @@ class PostingRuleService(
                     safeDetail = "A leg names a general-ledger account that does not exist.",
                 )
             GlAccountPostingPolicy.requirePostable(account)
-            // No approved rule may book into the FX-revaluation account: only a revaluation does
-            // (ADR 0055 decision 4), and manual_posting_allowed = false does not stop a rule.
+            // No approved rule may book into the FX-revaluation or FX-realised account: only a
+            // revaluation and the engine's derived settlement line do (ADR 0055 decision 4, ADR
+            // 0058 decision 7), and manual_posting_allowed = false does not stop a rule.
             GlAccountPostingPolicy.requireAdmitsEntryType(account, JournalEntryType.STANDARD)
         }
     }

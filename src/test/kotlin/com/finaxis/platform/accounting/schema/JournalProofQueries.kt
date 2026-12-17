@@ -32,6 +32,20 @@ class JournalProofQueries(
                 .addValue("to_date", to),
         )
 
+    /** Journals of [organisationId] in `[from, to]` whose realised line disagrees with them. */
+    fun realisedFx(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<Map<String, Any?>> =
+        run(
+            "journal-realised-fx.sql",
+            MapSqlParameterSource()
+                .addValue("organisation_id", organisationId)
+                .addValue("from_date", from)
+                .addValue("to_date", to),
+        )
+
     /** A row when the tenant's journal count, highest number and counter do not all agree. */
     fun numberingCounter(organisationId: UUID): List<Map<String, Any?>> =
         run(

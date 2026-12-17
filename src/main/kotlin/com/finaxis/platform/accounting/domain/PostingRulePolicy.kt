@@ -202,6 +202,7 @@ object PostingRulePolicy {
                         subledgerReference = allocation.positionReference,
                         functionalPerUnitRate = allocation.rate,
                         functionalAmount = allocation.functionalAmount,
+                        settlesAtCarrying = leg.settlesAtCarrying,
                     )
             }
         val roundingLeg =
