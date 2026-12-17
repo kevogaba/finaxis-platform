@@ -290,6 +290,8 @@ nothing is lost, only labelled `FX_REVALUATION` rather than split into realised 
 universal migration rule (one migration per issue; a second need becomes its own issue) points the
 same way, since the realised design needs a column or a CHECK this migration does not carry.
 
+The design is now [ADR 0058](0058-realised-fx-gain-loss-at-settlement.md) (Proposed, #489).
+
 ### 10. One migration
 
 `V54` (`V53` is #444's): `gl_account.is_monetary` and its CHECK
