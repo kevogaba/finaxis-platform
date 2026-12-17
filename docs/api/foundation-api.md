@@ -2357,6 +2357,42 @@ out of the system, so it is bounded on every side and it is **audited**.
 | 403    | `forbidden`              | `audit.export` or `audit.view` missing (the first is named)    |
 | 429    | `rate_limit_exceeded`    | Over the `tenant-export` limit                                |
 
+#### Configuration change log
+
+`GET /api/v1/tenant/configuration-changes` lists the configuration changes of the active tenant
+(#504, [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) decision 9), newest first,
+one row per changed column. It is a separate log from `audit_event`: a row holds the old and new
+value of the column, so the audit search and export never carry one. Requires
+`config_change.view` (`MEDIUM`, granted to the administrators only); the service checks it
+against the database, so a refusal is a 403 naming the code (`Missing permission:
+config_change.view.`).
+
+- **Filters** (all optional, combined with AND): `occurred_from` (inclusive), `occurred_to`
+  (exclusive), `entity_type` (an identifier of 1 to 128 characters, such as `POSTING_RULE`),
+  `entity_id`, `actor_id` (the user who made the change). `occurred_to` before `occurred_from` is
+  a 400 on `occurred_to`; an `entity_type` that is not an identifier is a 400 on `entity_type`.
+- **Paging:** `page` (zero-based, default `0`) and `size` (default `25`, 1 to 100), as the other
+  lists. The response is `items` plus `page` metadata with `total_items`.
+- **Item fields:** `id`, `occurred_at`, `actor_type` (`USER` or `SYSTEM`), `actor_user_id`,
+  `approved_by` (set on a change written by an approval, equal to the approving user), `branch_id`,
+  `module`, `entity_type`, `entity_id`, `table_affected`, `column_affected` (a physical column
+  name; a rule's leg set is `legs`), `change_kind` (`ADD`, `MODIFY` or `DELETE`), `old_value_json`
+  and `new_value_json` (JSON text of each side; `null` where the kind has no such side),
+  `value_masked` and `request_id`.
+- **Masking.** A catalogue-sensitive value is served as the mask `"***REDACTED***"` on every
+  side that is present, with `value_masked` set to `true`. Other configuration text (account and
+  rule names, narratives) is served in clear to the administrators who can read the log.
+- **Scope.** Only the caller's organisation is searched; another tenant's changes never appear.
+  Rows written for the `PLATFORM` organisation are not served by this route.
+
+| Status | Code                     | When                                                          |
+|--------|--------------------------|---------------------------------------------------------------|
+| 200    |                          | The page of changes, newest first                             |
+| 400    | `validation_failed`      | `page` below 0, `size` outside 1-100, `occurred_to` before `occurred_from` (on `occurred_to`), or an `entity_type` that is not an identifier (on `entity_type`); the `violations` name the field |
+| 401    |                          | Unauthenticated                                               |
+| 403    | `forbidden`              | `config_change.view` missing (named in the detail)            |
+| 403    | `tenant_context_required`| A platform active context, even one that holds `config_change.view`; the route is tenant-only |
+
 #### Platform audit events
 
 Platform operators read audit logs through `/api/v1/platform/**`; the tenant routes above stay

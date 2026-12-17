@@ -6,8 +6,9 @@ the workflows (W1-W7) it implements. The sub-issues named below transcribe it: i
 proves a change is required, change this document (and ADR 0060 where a decision moves) first,
 record why, then write the forward-only migration.
 
-**#503's four tables are built** (`V59`) and the `regulatory` module exists; every other table
-below is designed, not built. ADR 0060 is `Accepted with the recommended options`: the
+**#503's four tables are built** (`V59`) and the `regulatory` module exists; #504's
+`configuration_change` is built (`V60`) with its recorder; every other table below is designed,
+not built. ADR 0060 is `Accepted with the recommended options`: the
 owner decided every owner question by its recommended option, and this document is drawn to those
 decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
 a decision is listed under "Departures from the epic's diagram". No legal figure is verified by that
@@ -293,10 +294,10 @@ read under its own permission. #366's rule that `audit_event` holds no free text
 | `entity_type` | `TEXT` | no | E.g. `REGULATORY_PACK_VERSION`, `GL_ACCOUNT`, `TENANT_SETTING` |
 | `entity_id` | `UUID` | no | The aggregate changed |
 | `table_affected` | `TEXT` | no | Physical table name |
-| `column_affected` | `TEXT` | no | Physical column, or a catalogue key for a JSON-valued row (a tenant setting, a parameter) |
+| `column_affected` | `TEXT` | no | Physical column, or a catalogue key for a JSON-valued row (a tenant setting, a parameter), or the name of a child collection replaced whole (`posting_rule_leg`: `legs`, decision C) |
 | `change_kind` | `TEXT` | no | `ADD`, `MODIFY`, `DELETE` (SASRA App. 7, per the epic) |
 | `old_value`, `new_value` | `JSONB` | yes | The values; an SQL `NULL` value is stored as JSON `null`, so SQL `NULL` means "no side" |
-| `value_masked` | `BOOLEAN` | no | `true` when the catalogue marks the value sensitive and both sides hold a mask (W4) |
+| `value_masked` | `BOOLEAN` | no | `true` when the catalogue marks the value sensitive and every present side holds a mask (W4) |
 | `occurred_at` | `TIMESTAMPTZ` | no | The write's transaction time |
 | `request_id` | `TEXT` | yes | `X-Request-Id`, 1-128 characters; `NULL` for a background job |
 | `created_at` | `TIMESTAMPTZ` | no | Append-only: no update columns, no `row_version` (the epic) |
@@ -326,6 +327,67 @@ index on it, once large, follows the `V25` convention (`CONCURRENTLY`, one per m
 **What the application role may do** (the epic): `SELECT, INSERT` only, in
 `NarrowedTablePrivileges`. No deletion path exists; retention is an open item (ADR 0060
 "Assumptions").
+
+### Writing a change row (#504)
+
+The port is `ConfigurationChangeRecorder` in `common::audit` (decision D); its implementation,
+`ConfigurationChangeService`, is `MANDATORY`, so a change row joins the transaction of the write it
+records and commits or rolls back with it (W4). It is never called after the commit, never opens its
+own transaction, and refuses to run outside one.
+
+- **One row per changed column**, in the order the caller lists them. A column whose normalised
+  value is unchanged writes nothing (`ColumnChange.diff` returns `null`), so rewriting the same
+  value records nothing, and a decimal's scale is not a change (`100` is `100.000000`).
+- **Value encoding** (decision F): a string and a boolean as themselves; an integer as a JSON
+  number; a decimal as its plain text without trailing zeros
+  (`stripTrailingZeros().toPlainString()`), a JSON string; a UUID as its text; a date as
+  `dd-MM-yyyy`, the public API format; an enum by name; a list and a string-keyed map
+  recursively. Any other type is refused with a message that names the type and never the value.
+- **Sides.** `ADD` has no old side and `DELETE` no new side (SQL `NULL`, the
+  `chk_configuration_change_sides` shape); a present side that holds `NULL` is the JSON `null`.
+- **Masking.** A column the catalogue marks sensitive stores the mask `***REDACTED***` on every
+  present side, serialised from the mask and never from the raw value, and `value_masked` is `true`.
+- **Never recorded:** reasons (`status_reason`, rejection and withdrawal reasons), row versions and
+  the audit columns (`created_*`, `updated_*`).
+- **Actor.** A null actor or the system-actor sentinel is `actor_type = 'SYSTEM'` with no user;
+  otherwise `USER` with `actor_user_id`. `request_id` is the request's correlation id, `NULL` for a
+  job.
+- **`approved_by`** (decision E) is set on a row written by an approval act and equals the approving
+  actor, who is also the actor; the maker stays in the transition log.
+- **A child collection replaced whole is one row** (decision C): a posting rule version's legs are
+  deleted and re-inserted on every amendment, so the set is one row with `table_affected =
+  'posting_rule_leg'`, `column_affected = 'legs'`, and the ordered array of the legs keyed by
+  their physical column names.
+- **Times.** `occurred_at` and `created_at` are the write's transaction time
+  (`DSL.currentOffsetDateTime()`), so one write's rows share it.
+- **Adopters.** Tenant settings, GL accounts and posting rules are recorded by #504. Packs,
+  bindings, limits and closures adopt in #509, #512, #508 and #507.
+  **Known gap (follow-up):** `OrganisationProvisioningService.saveSettings` writes the
+  `organisation_setting` rows of the initial settings (at draft creation) and of
+  `DEFAULT_SETTINGS` (at approval) without recording them; those writes predate the change log and
+  are not in it. Recording them is a follow-up issue.
+
+#### #504 decisions taken on the owner's behalf (A-F)
+
+The owner delegated these to the advisor; each is recorded here, and the alternative is the one
+the advisor set aside.
+
+- **A.** Tenant-setting audit rows keep their `before` and `after` (`settings.update`). The change
+  log adds no value to `audit_event`. Alternative: strip those values now (a behaviour change to
+  an existing audit contract). Follow-up: strip them later.
+- **B.** Configuration text (account and rule names and descriptions, leg narratives) is stored in
+  clear in the log; only catalogue-sensitive values are masked. Alternative: mask all text, which
+  would make the log useless for App. 7's old-and-new-value extract.
+- **C.** Posting-rule legs are ONE row (`table_affected = posting_rule_leg`,
+  `column_affected = legs`). Alternative: one row per leg column per leg number, which has no
+  physical leg identity to key it by.
+- **D.** The recorder port lives in `common::audit`, not in a new named interface. Alternative: a
+  new `configuration` named interface, which every recording module would have to depend on.
+- **E.** `approved_by` is set only on approval writes: the GL `APPROVE`, and the posting-rule
+  `APPROVE` and the `SUPERSEDE` it triggers. Alternative: set it on every write by the approver's
+  act, which would also mark submissions.
+- **F.** The value encoding is fixed (see "Value encoding" above). Alternative: serialise each
+  value's Java form, which would make `100` and `100.000000` differ.
 
 ## Column definitions for the #505 table
 

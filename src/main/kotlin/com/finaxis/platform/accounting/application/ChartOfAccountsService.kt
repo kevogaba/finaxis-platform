@@ -76,6 +76,7 @@ class ChartOfAccountsService(
     private val controls: AccountingControls,
     private val audits: GlAccountAuditWriter,
     private val currencies: GlAccountCurrencyPolicy,
+    private val changes: GlAccountChangeRecorder,
 ) {
     /**
      * Creates an account in `DRAFT`, validating its placement in the chart.
@@ -128,6 +129,7 @@ class ChartOfAccountsService(
                 writes.create(candidate.toNewAccount(command.actorId))
             }
         audits.created(command.actorId, created)
+        changes.created(command.actorId, created)
         return created
     }
 
@@ -189,6 +191,7 @@ class ChartOfAccountsService(
             )
         }
         audits.amended(command.actorId, current, proposed)
+        changes.amended(command.actorId, current, proposed)
         return proposed.copy(rowVersion = proposed.rowVersion + 1)
     }
 

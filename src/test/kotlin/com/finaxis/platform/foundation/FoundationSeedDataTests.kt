@@ -269,7 +269,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 100
+        const val EXPECTED_CATALOGUE_SIZE = 101
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -312,6 +312,7 @@ class FoundationSeedDataTests(
                 "business_date.view",
                 "cob.complete",
                 "cob.start",
+                "config_change.view",
                 "exchange_rate.approve",
                 "exchange_rate.propose",
                 "exchange_rate.view",
