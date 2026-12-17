@@ -224,6 +224,7 @@ class GlAccountController(
                     currencyCode = request.currencyCode,
                     designation = request.designation,
                     isMonetary = request.isMonetary,
+                    balanceWatch = request.balanceWatch,
                 )
             }
         val created = chart.create(command)
@@ -532,6 +533,7 @@ class GlAccountController(
                 currencyCode = currencyCode,
                 designation = request.designation.toPatch(),
                 isMonetary = request.isMonetary,
+                balanceWatch = request.balanceWatch.toPatch(),
             )
         }
     }

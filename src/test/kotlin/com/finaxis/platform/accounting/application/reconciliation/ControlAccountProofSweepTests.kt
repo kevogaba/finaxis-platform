@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.balances.ProjectionFreshness
 import com.finaxis.platform.accounting.application.balances.ProjectionFreshnessProof
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.watch.BalanceWatchSweep
+import com.finaxis.platform.accounting.application.watch.BalanceWatchTally
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
@@ -34,6 +36,8 @@ class ControlAccountProofSweepTests {
     private val proof = mock<ControlAccountScheduledProof>()
     private val journals =
         mock<JournalIntegrityProofSweep> { on { run() } doReturn JournalSweepTally.NONE }
+    private val balanceWatch =
+        mock<BalanceWatchSweep> { on { run() } doReturn BalanceWatchTally.NONE }
     private val freshness =
         mock<ProjectionFreshnessProof> { on { measure() } doReturn ProjectionFreshness(0, 0, 0) }
 
@@ -95,6 +99,33 @@ class ControlAccountProofSweepTests {
         assertEquals(9, run.projectionMaxLagDays)
         assertEquals(0, run.projectionFreshnessFailed)
         assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `balance watch counts are reported and an account over its threshold needs attention`() {
+        whenever(balanceWatch.run()).thenReturn(BalanceWatchTally(12, 2, 1, 0))
+
+        val run = sweepWith().run()
+
+        assertEquals(12, run.balanceWatchAccounts)
+        assertEquals(2, run.suspenseOverThreshold)
+        assertEquals(1, run.clearingOverThreshold)
+        assertEquals(0, run.balanceWatchFailed)
+        assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `watched accounts all within their thresholds need no attention`() {
+        whenever(balanceWatch.run()).thenReturn(BalanceWatchTally(12, 0, 0, 0))
+
+        assertFalse(sweepWith().run().needsAttention)
+    }
+
+    @Test
+    fun `a balance that could not be read needs attention`() {
+        whenever(balanceWatch.run()).thenReturn(BalanceWatchTally(12, 0, 0, 1))
+
+        assertTrue(sweepWith().run().needsAttention, "a measurement that failed measured nothing")
     }
 
     @Test
@@ -341,6 +372,7 @@ class ControlAccountProofSweepTests {
         Clock.fixed(Instant.ofEpochSecond(day * SECONDS_PER_DAY + HOUR), ZoneOffset.UTC),
         journals,
         freshness,
+        balanceWatch,
     )
 
     private fun foreignCandidates(count: Int) =

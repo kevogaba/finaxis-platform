@@ -112,6 +112,8 @@ class AccountingExposedSurfaceTests {
                 "AccountingDates",
                 "AccountingPermissions",
                 "AccountingSourceReference",
+                "BalanceWatchKind",
+                "BalanceWatchThresholdStatus",
                 "ChartHierarchyPolicy",
                 "ExchangeRateStatus",
                 "ExchangeRateToleranceStatus",

@@ -482,6 +482,9 @@ finaxis:
       # Days a tenant's earliest settled, unprojected journal may trail its business date before the
       # tenant counts as behind in the projection-freshness gauge (#451).
       projection-lag-days: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_PROJECTION_LAG_DAYS:1}
+      # The most tagged suspense and clearing accounts one run reads against the tenant's approved
+      # balance-watch threshold (#449).
+      max-watched-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_WATCHED_ACCOUNTS:1000}
   lifecycle:
     # How long a business-date mutation waits for the postings in flight for the tenant. Since
     # issue #125 a posting holds `business_date` FOR SHARE until it commits, so an advance or a

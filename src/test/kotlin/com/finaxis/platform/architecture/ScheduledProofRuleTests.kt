@@ -8,6 +8,8 @@ import com.finaxis.platform.accounting.application.reconciliation.ControlAccount
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityProofSweep
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityScheduledProof
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
+import com.finaxis.platform.accounting.application.watch.BalanceWatchSweep
+import com.finaxis.platform.accounting.application.watch.BalanceWatchSweepStore
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
 import com.tngtech.archunit.core.domain.JavaClass
@@ -120,6 +122,40 @@ class ScheduledProofRuleTests {
                 "the projection freshness store asks no actor permission and reads every " +
                     "tenant: only the scheduled freshness proof may use it",
             ).check(production)
+    }
+
+    @Test
+    fun `only the balance watch sweep reads the permission-free watched account store`() {
+        noClasses()
+            .that(
+                object : DescribedPredicate<JavaClass>("are not the balance watch sweep") {
+                    override fun test(input: JavaClass): Boolean =
+                        !input.isEquivalentTo(BalanceWatchSweep::class.java) &&
+                            !input.isAssignableTo(BalanceWatchSweepStore::class.java)
+                },
+            ).should()
+            .accessTargetWhere(
+                object : DescribedPredicate<JavaAccess<*>>("the watched account store") {
+                    override fun test(input: JavaAccess<*>): Boolean =
+                        input.targetOwner.isAssignableTo(BalanceWatchSweepStore::class.java)
+                },
+            ).because(
+                "the watched account store asks no actor permission and reads every tenant: " +
+                    "only the scheduled balance watch may use it",
+            ).check(production)
+    }
+
+    @Test
+    fun `the balance watch rule sees the calls it allows`() {
+        val calls =
+            production
+                .get(BalanceWatchSweep::class.java)
+                .accessesFromSelf
+                .filter { it.targetOwner.isAssignableTo(BalanceWatchSweepStore::class.java) }
+                .map { it.target.name }
+                .toSet()
+
+        assertEquals(setOf("countWatchedAccounts", "watchedAccounts"), calls)
     }
 
     @Test

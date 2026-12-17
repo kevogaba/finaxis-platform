@@ -103,6 +103,21 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V56 (#449): a threshold's decision columns only; who proposed it and the amount are
+            // never rewritten.
+            "balance_watch_threshold" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V54 (#445): the evidence of a revaluation run, never rewritten.
             "fx_revaluation_run" to appendOnly,
             "fx_revaluation_line" to appendOnly,

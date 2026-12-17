@@ -139,6 +139,7 @@ class ApplicationRolePrivilegesTests(
                 "fiscal_period_close_request",
                 "exchange_rate",
                 "exchange_rate_tolerance",
+                "balance_watch_threshold",
             ),
             withColumnAcl,
         )

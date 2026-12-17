@@ -93,6 +93,22 @@ class AccountingSeparationOfDutiesPolicyTests(
     }
 
     @Test
+    fun `no non-admin default role holds a balance watch threshold code`() {
+        // #449: raising a threshold silences an alert, so it is an administrator's act.
+        val organisationId = fixture.createActiveOrganisation("sod-balance-watch", ACTOR_ID)
+        val bundles = defaultRoleBundles(organisationId)
+
+        assertEquals(
+            emptyMap(),
+            bundles
+                .filterKeys { it != ADMIN_ROLE }
+                .mapValues { (_, codes) ->
+                    codes intersect AccountingPermissions.BALANCE_WATCH_THRESHOLD
+                }.filterValues { it.isNotEmpty() },
+        )
+    }
+
+    @Test
     fun `no non-admin default role holds an exchange rate tolerance code`() {
         // ADR 0054 decision 8: loosening the band weakens the rate check, so it is an
         // administrator's act. The maker and checker bundles hold rates only.

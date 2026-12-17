@@ -65,6 +65,7 @@ class GlAccountCurrencyPolicy(
         currentAccountId: UUID?,
     ) {
         requireMonetaryClass(candidate)
+        requireBalanceWatchShape(candidate)
         if (candidate.designation != null || candidate.accountClass in PROFIT_AND_LOSS) {
             requireFunctionalWhereRequired(
                 candidate,
@@ -117,6 +118,25 @@ class GlAccountCurrencyPolicy(
                 safeDetail =
                     "Only an asset or a liability account can be monetary: equity stays at its " +
                         "historical rate and income and expense accounts are functional only.",
+            )
+        }
+    }
+
+    /**
+     * Only a postable, non-control asset or liability account is watched (`V56`):
+     * `chk_gl_account_balance_watch_shape` would refuse it as an untranslated `23514`.
+     */
+    private fun requireBalanceWatchShape(candidate: GlAccount) {
+        val watchable =
+            candidate.accountClass in MONETARY_CLASSES &&
+                candidate.usage == AccountUsage.POSTABLE &&
+                !candidate.isControlAccount
+        if (candidate.balanceWatch != null && !watchable) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.GL_ACCOUNT_BALANCE_WATCH_INVALID,
+                safeDetail =
+                    "Only a postable asset or liability account that is not a control account " +
+                        "can be tagged for balance watch.",
             )
         }
     }

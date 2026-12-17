@@ -85,6 +85,14 @@ Then, once per run and across every tenant rather than per tenant (#451):
     day is the drift proof's to report, not this step's. The tenants themselves are named by
     [`sql/projection-freshness.sql`](sql/projection-freshness.sql), never by the metric.
 
+11. **Balance watch** (#449). The GL accounts tagged `SUSPENSE` or `CLEARING`, in `id` order, a
+    window of `max-watched-accounts-per-run` that rotates as the control-account window does. For
+    each, the tenant-wide functional balance as of the tenant's business date (the same bounded
+    checkpoint-plus-delta read the balance route uses, in one `REPEATABLE_READ` read-only
+    transaction) is compared with the tenant's **approved** threshold for that kind; strictly above
+    is counted. An account whose tenant has no approved threshold for its kind is not counted. One
+    account's failed read is counted in `balanceWatchFailed` and does not stop the rest.
+
 Each `WARN` names the tenant and entry numbers, never an amount. These three are reported beside the
 header proof, not as part of its outcome: a tenant whose numbering is broken but whose journals
 balance is counted `journalOrganisationsSound`. A failure of any of the four reads fails the
@@ -116,6 +124,9 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `projectionLaggingOrganisations`, `projectionMaxLagDays` | > 0 for two sweeps (alert W12): a settled day was not projected; `projectionMaxLagDays` is days, not a count |
 | `projectionOrganisations` | the run measured none while tenants with a business date exist (the step is not running) |
 | `projectionFreshnessFailed` | > 0: the freshness read threw; it is counted, and attention-worthy, because nothing was measured |
+| `balanceWatchAccounts` | the run read none while tagged accounts with an approved threshold exist (the step is not running) |
+| `suspenseOverThreshold`, `clearingOverThreshold` | > 0 for two sweeps (alert W13): a tagged account's balance is above its approved threshold; an account count, no tenant or amount |
+| `balanceWatchFailed` | > 0: a watched account's balance read threw; nothing was measured for it |
 | `postingRuleWindowOrganisations`, `postingRuleWindowViolations` | > 0: warning (alert W11). A rule version's window moved under a posting already made |
 | `journalProofsFailed` | > 0: a tenant's journal proof threw |
 | `foreignAccounts` | the run considered none while foreign-currency accounts exist (the foreign step is not running) |
@@ -181,6 +192,7 @@ never stops another. The remedy for an unsound account is the operator rebuild o
 | `finaxis.accounting.proof-sweep.max-control-accounts-per-run` | `1000` | Accounts per run |
 | `finaxis.accounting.proof-sweep.max-foreign-accounts-per-run` | `1000` | Foreign-currency accounts whose projection one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_FOREIGN_ACCOUNTS`) |
 | `finaxis.accounting.proof-sweep.max-organisations-per-run` | `1000` | Tenants whose journals one run proves (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_ORGANISATIONS`) |
+| `finaxis.accounting.proof-sweep.max-watched-accounts-per-run` | `1000` | Tagged suspense and clearing accounts whose balance one run reads (`FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_WATCHED_ACCOUNTS`) |
 | `finaxis.accounting.proof-sweep.numbering-window-entries` | `100000` | Newest entry numbers per tenant the gap proof reads (1-1,000,000; `FINAXIS_ACCOUNTING_PROOF_SWEEP_NUMBERING_WINDOW_ENTRIES`) |
 | `finaxis.accounting.proof-sweep.projection-lag-days` | `1` | Days the earliest settled, unprojected journal may trail a tenant's business date before the tenant counts as behind (0-366; `FINAXIS_ACCOUNTING_PROOF_SWEEP_PROJECTION_LAG_DAYS`) |
 | `finaxis.accounting.reconciliation-tolerance` | `0` | See below |
@@ -251,6 +263,15 @@ tenant, not a rotation window: the gauge is the real count, not a window's. The 
 aggregate gauge is enough for operators holds if the on-call can run
 [`sql/projection-freshness.sql`](sql/projection-freshness.sql) for the names; the file is the same
 predicate, tested against the sweep's statement (`ProjectionFreshnessIntegrationTests`).
+
+## What the balance watch costs (#449)
+
+One windowed statement joins the tagged accounts to the tenant's approved threshold and business
+date (`gl_account` is a small configuration table, and a tenant holds a handful of tagged
+accounts), then each account is one as-of balance read: the existing checkpoint plus a bounded
+journal delta, whose cost is that of the balance route, not of a ledger. The join itself was not
+measured separately on a production-sized copy; the window bounds a run at
+`max-watched-accounts-per-run` such reads, and a failed read is counted, never fatal.
 
 ## The tolerance
 
