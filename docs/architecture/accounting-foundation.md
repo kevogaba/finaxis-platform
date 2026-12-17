@@ -861,7 +861,11 @@ been reported.
 
 **Concurrency between postings.** Two postings into the same tenant serialise on the
 `reference_sequence` row for the `JOURNAL` code, as described above. Postings into *different*
-tenants never contend, because the sequence row is organisation-scoped.
+tenants contend on the row lock never, because the sequence row is organisation-scoped, but they
+can still abort each other under `SERIALIZABLE` while `reference_sequence` is a few pages: the
+planner reads it with a sequential scan, a relation-wide `SIREAD` lock (ADR 0052, decision 2 and its
+#472 amendment). The cost is availability, a 409 `accounting.posting_retries_exhausted` that rolls
+back whole and leaves the key free, so a product slice retries it.
 
 **Interaction with close-of-business.** The business date and the fiscal period are separate
 controls with separate FSMs. Advancing the business date does not close a fiscal period, and
