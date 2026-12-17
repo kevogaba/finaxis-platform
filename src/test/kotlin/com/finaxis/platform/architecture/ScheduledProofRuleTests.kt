@@ -98,6 +98,8 @@ class ScheduledProofRuleTests {
                 "numberingCounter",
                 "numberingGaps",
                 "postingRuleWindowViolations",
+                "realisedFxViolations",
+                "yearCloseResidue",
             ),
             calls,
         )

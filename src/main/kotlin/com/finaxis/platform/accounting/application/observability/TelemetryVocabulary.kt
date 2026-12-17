@@ -316,6 +316,21 @@ enum class SweepFindingKind(
     /** Postings outside the window of the rule version they cite, or citing an unapproved one. */
     POSTING_RULE_WINDOW_VIOLATIONS(ProofSweepRun::postingRuleWindowViolations),
 
+    /** Tenants with a journal whose realised-FX line disagrees with its restated lines (#489). */
+    REALISED_FX_ORGANISATIONS(ProofSweepRun::realisedFxOrganisations),
+
+    /** Journals whose realised-FX line disagrees with their restated lines (#489). */
+    REALISED_FX_VIOLATIONS(ProofSweepRun::realisedFxViolations),
+
+    /** Newest closed fiscal years the zero-balance proof read, one per tenant at most (#370). */
+    YEAR_CLOSE_YEARS(ProofSweepRun::yearCloseYears),
+
+    /** Tenants whose newest closed fiscal year still holds a profit-and-loss balance (#370). */
+    YEAR_CLOSE_ORGANISATIONS(ProofSweepRun::yearCloseOrganisations),
+
+    /** Branch-scope and account balances a closed fiscal year still holds (#370). */
+    YEAR_CLOSE_VIOLATIONS(ProofSweepRun::yearCloseViolations),
+
     /** Tenants the projection-freshness step measured: every tenant with a business date (#451). */
     PROJECTION_ORGANISATIONS(ProofSweepRun::projectionOrganisations),
 

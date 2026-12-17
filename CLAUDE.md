@@ -37,7 +37,9 @@ proves each tenant's recent journals against their lines (#361, the detector for
 can write past `V46`'s commit-time check), its journal counter and the gaps in its newest entry
 numbers, the posting-rule windows of its recent postings (#450) and how far the daily-balance
 projection is behind across tenants (#451, an aggregate: no tenant label) and the suspense and
-clearing accounts above a tenant-approved threshold (#449) on a schedule,
+clearing accounts above a tenant-approved threshold (#449), the realised-FX line of its recent
+journals (#489) and the zero profit-and-loss balance of its newest closed fiscal year (#370) on a
+schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)

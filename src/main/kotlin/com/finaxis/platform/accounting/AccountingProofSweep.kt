@@ -78,6 +78,16 @@ fun interface AccountingProofSweep {
  * version it cites, or citing an unapproved one (#450).
  * @property postingRuleWindowViolations the postings behind [postingRuleWindowOrganisations],
  * capped at a hundred per tenant.
+ * @property realisedFxOrganisations tenants with a journal in the window whose realised
+ * foreign-exchange line is not what its restated lines declare (#489, ADR 0058).
+ * @property realisedFxViolations the journals behind [realisedFxOrganisations], capped at a hundred
+ * per tenant.
+ * @property yearCloseYears tenants' newest closed fiscal years the zero-balance proof read (#370,
+ * ADR 0059): at most one per tenant, none for a tenant with no closed year.
+ * @property yearCloseOrganisations tenants whose newest closed year still holds an income or
+ * expense balance.
+ * @property yearCloseViolations the branch-scope and account balances behind
+ * [yearCloseOrganisations], capped at a hundred per tenant.
  * @property projectionOrganisations how many tenants with a business date the projection-freshness
  * step measured (#451); every tenant, not a rotation window.
  * @property projectionLaggingOrganisations tenants with a settled journal the daily-balance build
@@ -117,6 +127,11 @@ data class ProofSweepRun(
     val numberingGaps: Int = 0,
     val postingRuleWindowOrganisations: Int = 0,
     val postingRuleWindowViolations: Int = 0,
+    val realisedFxOrganisations: Int = 0,
+    val realisedFxViolations: Int = 0,
+    val yearCloseYears: Int = 0,
+    val yearCloseOrganisations: Int = 0,
+    val yearCloseViolations: Int = 0,
     val projectionOrganisations: Int = 0,
     val projectionLaggingOrganisations: Int = 0,
     val projectionMaxLagDays: Int = 0,
@@ -129,15 +144,17 @@ data class ProofSweepRun(
     /**
      * Whether anything needs a person: a break, an unsound projection (a control account's or a
      * foreign-currency account's), a journal that disagrees with its lines, a numbering counter or
-     * gap, a posting outside its rule version's window, a tenant whose projection is behind, or a
-     * failed proof.
+     * gap, a posting outside its rule version's window, a realised-FX line that disagrees with its
+     * journal, a closed year that still holds a profit-and-loss balance, a tenant whose projection
+     * is behind, or a failed proof.
      */
     val needsAttention: Boolean
         get() =
             breaks + projectionUnsound + failed + journalOrganisationsUnsound +
                 journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed +
                 numberingCounterUnsound + numberingGapOrganisations +
-                postingRuleWindowOrganisations + projectionLaggingOrganisations +
+                postingRuleWindowOrganisations + realisedFxOrganisations +
+                yearCloseOrganisations + projectionLaggingOrganisations +
                 projectionFreshnessFailed + suspenseOverThreshold + clearingOverThreshold +
                 balanceWatchFailed > 0
 

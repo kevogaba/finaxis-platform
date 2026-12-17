@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.AccountingCloseReadiness
 import com.finaxis.platform.accounting.CloseReadinessSnapshot
 import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
+import com.finaxis.platform.accounting.RetainedEarningsReadiness
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.reporting.AccountCurrencyMovement
 import com.finaxis.platform.accounting.application.reporting.AccountMovement
@@ -368,6 +369,11 @@ class FiscalPeriodCloseReadinessPolicyTests {
             organisationId: UUID,
             date: LocalDate,
         ) = PostingPeriodAvailability.OPEN
+
+        override fun retainedEarningsReadiness(
+            organisationId: UUID,
+            businessDate: LocalDate,
+        ) = RetainedEarningsReadiness.NOT_DUE
     }
 
     private class FakePredecessors : FiscalPeriodPredecessorStore {

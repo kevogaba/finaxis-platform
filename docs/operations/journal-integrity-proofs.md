@@ -80,7 +80,10 @@ posted in the sweep's window and reaches each posting by its key (this file rang
 is run by hand here and not by the sweep: a number missing older than the newest window, and the
 count identity `count(*) = max(entry_number)` over the whole sequence. See
 [accounting-proof-sweep.md](accounting-proof-sweep.md) for the measurements, and
-[accounting-observability.md](accounting-observability.md) for the alerts (A3, W11).
+[accounting-observability.md](accounting-observability.md) for the alerts (A3, W11). The realised
+foreign-exchange proof (`sql/journal-realised-fx.sql`, #489) and the year-close zero-balance proof
+(`sql/fiscal-year-close-zero-pnl.sql`, #370) are scheduled too, in the same transaction: the first
+over the sweep's window, the second for each tenant's newest closed year only (alert W14).
 
 ## Reading a row
 

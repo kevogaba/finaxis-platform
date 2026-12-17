@@ -13,6 +13,7 @@ import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -68,7 +69,7 @@ class CobReadinessIntegrationTests
                 jsonPath("$.ready") { value(true) }
                 jsonPath("$.status") { value("OPEN") }
                 jsonPath("$.business_date") { exists() }
-                jsonPath("$.checks.length()") { value(7) }
+                jsonPath("$.checks.length()") { value(8) }
                 CHECK_CODES.forEach { code -> checkStatus(code, "PASS") }
                 // No fiscal calendar: the next-period check does not apply, and says so.
                 jsonPath("$.checks[?(@.code=='next_business_date_period_open')].detail") {
@@ -154,6 +155,54 @@ class CobReadinessIntegrationTests
                 checkStatus("next_business_date_period_open", "PASS")
                 jsonPath("$.checks[?(@.code=='next_business_date_period_open')].detail") {
                     value(hasItem(containsString("is OPEN")))
+                }
+            }
+        }
+
+        @Test
+        fun `a year due to close warns until a retained-earnings account is active`() {
+            // ADR 0059 decision 5: the year ends within 60 days and its final period is not
+            // closed, so the close would be refused without the account. Advice only.
+            val organisationId = fixture.createActiveOrganisation("cob-retained", admin)
+            period(organisationId, "OPEN")
+
+            readiness(organisationId, admin).andExpect {
+                jsonPath("$.ready") { value(true) }
+                checkStatus("retained_earnings_account_designated", "WARN")
+                jsonPath("$.checks[?(@.code=='retained_earnings_account_designated')].severity") {
+                    value("ADVISORY")
+                }
+            }
+
+            val accountId = insertRetainedEarnings(organisationId, "ACTIVE")
+            readiness(organisationId, admin).andExpect {
+                checkStatus("retained_earnings_account_designated", "PASS")
+            }
+
+            dsl
+                .update(GL_ACCOUNT)
+                .set(GL_ACCOUNT.STATUS, "INACTIVE")
+                .where(GL_ACCOUNT.ID.eq(accountId))
+                .execute()
+            readiness(organisationId, admin).andExpect {
+                checkStatus("retained_earnings_account_designated", "WARN")
+            }
+        }
+
+        @Test
+        fun `a year that is not yet due or already closed needs no retained-earnings account`() {
+            val distant =
+                fixture.createActiveOrganisation("cob-retained-far", admin).also {
+                    period(it, "OPEN", daysAfterToday = DISTANT, yearEndDaysAfterToday = DISTANT)
+                }
+            val closed =
+                fixture.createActiveOrganisation("cob-retained-closed", admin).also {
+                    period(it, "CLOSED")
+                }
+
+            listOf(distant, closed).forEach { organisationId ->
+                readiness(organisationId, admin).andExpect {
+                    checkStatus("retained_earnings_account_designated", "PASS")
                 }
             }
         }
@@ -372,6 +421,7 @@ class CobReadinessIntegrationTests
             organisationId: UUID,
             status: String,
             daysAfterToday: Long = FORTNIGHT,
+            yearEndDaysAfterToday: Long = FORTNIGHT,
         ) {
             val today =
                 requireNotNull(
@@ -389,7 +439,7 @@ class CobReadinessIntegrationTests
                     .set(ACCOUNTING_FISCAL_YEAR.YEAR_CODE, "FY-COB")
                     .set(ACCOUNTING_FISCAL_YEAR.YEAR_NAME, "Readiness year")
                     .set(ACCOUNTING_FISCAL_YEAR.START_DATE, today)
-                    .set(ACCOUNTING_FISCAL_YEAR.END_DATE, today.plusDays(FORTNIGHT))
+                    .set(ACCOUNTING_FISCAL_YEAR.END_DATE, today.plusDays(yearEndDaysAfterToday))
                     .set(ACCOUNTING_FISCAL_YEAR.CREATED_AT, now)
                     .set(ACCOUNTING_FISCAL_YEAR.UPDATED_AT, now)
                     .returning(ACCOUNTING_FISCAL_YEAR.ID)
@@ -407,6 +457,30 @@ class CobReadinessIntegrationTests
                 .set(ACCOUNTING_FISCAL_PERIOD.CREATED_AT, now)
                 .set(ACCOUNTING_FISCAL_PERIOD.UPDATED_AT, now)
                 .execute()
+        }
+
+        private fun insertRetainedEarnings(
+            organisationId: UUID,
+            status: String,
+        ): UUID {
+            val now = OffsetDateTime.now()
+            return dsl
+                .insertInto(GL_ACCOUNT)
+                .set(GL_ACCOUNT.ORGANISATION_ID, organisationId)
+                .set(GL_ACCOUNT.ACCOUNT_CODE, "3100")
+                .set(GL_ACCOUNT.ACCOUNT_NAME, "Retained earnings")
+                .set(GL_ACCOUNT.ACCOUNT_CLASS, "EQUITY")
+                .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+                .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, true)
+                .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
+                .set(GL_ACCOUNT.IS_MONETARY, false)
+                .set(GL_ACCOUNT.DESIGNATION, "RETAINED_EARNINGS")
+                .set(GL_ACCOUNT.STATUS, status)
+                .set(GL_ACCOUNT.CREATED_AT, now)
+                .set(GL_ACCOUNT.UPDATED_AT, now)
+                .returning(GL_ACCOUNT.ID)
+                .fetchOne()!!
+                .id!!
         }
 
         private fun insertManualJournal(
@@ -495,6 +569,7 @@ class CobReadinessIntegrationTests
 
         private companion object {
             const val FORTNIGHT = 14L
+            const val DISTANT = 200L
 
             val CHECK_CODES =
                 listOf(
@@ -505,6 +580,7 @@ class CobReadinessIntegrationTests
                     "reconciliation_breaks",
                     "reconciliation_tolerance_matches",
                     "next_business_date_period_open",
+                    "retained_earnings_account_designated",
                 )
         }
     }

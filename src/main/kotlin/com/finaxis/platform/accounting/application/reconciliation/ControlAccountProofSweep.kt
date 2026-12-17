@@ -79,7 +79,9 @@ interface ControlAccountSweepStore {
  * account, because a journal that does not balance is a defect in any ledger.
  *
  * The same per-tenant transaction also proves the journal numbering (counter and the newest
- * numbers' gaps) and the posting-rule windows (#450).
+ * numbers' gaps) and the posting-rule windows (#450), the realised foreign-exchange line of every
+ * journal in the window (#489, ADR 0058) and the zero profit-and-loss balance of the tenant's
+ * newest closed fiscal year (#370, ADR 0059).
  *
  * Then the projection's freshness (#451): one cross-tenant aggregate, how many tenants have a
  * settled journal the daily-balance build has not projected and the largest lag, with no tenant
@@ -192,8 +194,9 @@ class ControlAccountProofSweep(
             ScheduledProof.FAILED
         }
 
-    // SLF4J's varargs logging API is the only way to pass the arguments; copied once per sweep.
-    @Suppress("SpreadOperator")
+    // SLF4J's varargs logging API is the only way to pass the arguments; copied once per sweep. The
+    // length is the count of counters in the summary line, not logic.
+    @Suppress("SpreadOperator", "LongMethod")
     private fun report(
         run: ProofSweepRun,
         total: Int,
@@ -208,6 +211,8 @@ class ControlAccountProofSweep(
                 "unsound {} ({} drift row(s), {} opening-chain break(s)), not eligible {}, " +
                 "failed {}, projection not built {}; numbering: counter unsound {}, gap " +
                 "tenant(s) {} ({} gap(s)); posting-rule window: {} tenant(s), {} posting(s); " +
+                "realised FX: {} tenant(s), {} journal(s); year close: {} year(s) proven, {} " +
+                "tenant(s) with a balance left ({} scope(s)); " +
                 "projection freshness: {} tenant(s) measured, {} behind, max lag {} day(s), " +
                 "failed {}"
         val arguments =
@@ -244,6 +249,11 @@ class ControlAccountProofSweep(
                 run.numberingGaps,
                 run.postingRuleWindowOrganisations,
                 run.postingRuleWindowViolations,
+                run.realisedFxOrganisations,
+                run.realisedFxViolations,
+                run.yearCloseYears,
+                run.yearCloseOrganisations,
+                run.yearCloseViolations,
                 run.projectionOrganisations,
                 run.projectionLaggingOrganisations,
                 run.projectionMaxLagDays,
@@ -332,6 +342,11 @@ class ControlAccountProofSweep(
             numberingGaps = journals.numberingGaps,
             postingRuleWindowOrganisations = journals.postingRuleWindowOrganisations,
             postingRuleWindowViolations = journals.postingRuleWindowViolations,
+            realisedFxOrganisations = journals.realisedFxOrganisations,
+            realisedFxViolations = journals.realisedFxViolations,
+            yearCloseYears = journals.yearCloseYears,
+            yearCloseOrganisations = journals.yearCloseOrganisations,
+            yearCloseViolations = journals.yearCloseViolations,
             projectionOrganisations = freshness.value.organisations,
             projectionLaggingOrganisations = freshness.value.lagging,
             projectionMaxLagDays = freshness.value.maxLagDays,

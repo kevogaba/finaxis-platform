@@ -206,6 +206,8 @@ for `journal_verification`, the fiscal period id for `period_close_trial_balance
   `numbering_counter_unsound`, `numbering_gap_organisations`, `numbering_gaps`,
   `posting_rule_window_organisations`, `posting_rule_window_violations` (the numbering and
   posting-rule window proofs, #450; tenants and counts, never a tenant label),
+  `realised_fx_organisations`, `realised_fx_violations` (#489), `year_close_years`,
+  `year_close_organisations`, `year_close_violations` (#370),
   `projection_organisations`, `projection_lagging_organisations`, `projection_max_lag_days`,
   `projection_freshness_failed` (the daily-balance projection's freshness, #451).
   `projection_max_lag_days` is a number of days, not a count of findings, and the one kind that is.
@@ -320,9 +322,10 @@ values are illustrative, to be set by the observability track.
 | W11 | Posting outside its rule window | warning | `posting_rule_window_organisations`, `posting_rule_window_violations` > 0 | 0m |
 | W12 | Projection behind | warning | `projection_lagging_organisations` > 0, latest replica | 26h |
 | W13 | Suspense or clearing over threshold | warning | `suspense_over_threshold` or `clearing_over_threshold` > 0, latest replica | 26h |
+| W14 | Realised FX or year close unsound | warning | `realised_fx_organisations` or `year_close_organisations` > 0, latest replica | 26h |
 
 The exemplar column is in the catalogue: A1, W2 to W6 read counters or timers and can carry an
-exemplar under R3. A2, A3, W1 and W7 to W13 read gauges and cannot.
+exemplar under R3. A2, A3, W1 and W7 to W14 read gauges and cannot.
 
 Not alerted here: the lock-wait
 share of the revisit threshold (see W4 for why).
@@ -689,6 +692,35 @@ sweep from holding the alert open (W7 reports the stale sweep).
   (`reconciliation.run`) repairs a series.
 - **Never.** Edit `gl_account_daily_balance` or its watermark rows to make the lag disappear, or
   advance a tenant's business date to hide it. The journal wins when they disagree.
+
+### W14. Realised FX or year close unsound (warning)
+
+```
+max_over_time((
+  (max(sum by (instance) (
+      finaxis_accounting_proof_sweep_findings{
+        kind=~"realised_fx_organisations|year_close_organisations"})
+    and on (instance) topk(1, finaxis_accounting_proof_sweep_last_run_epoch_seconds)) > 0)
+  and on () (time() - max(finaxis_accounting_proof_sweep_last_run_epoch_seconds) < 26 * 3600)
+)[3d:1h])
+```
+
+`for: 26h`, with the second line, the latest-replica read and the three-day range of W13, for the
+same reasons: the gauge is one rotating window of tenants.
+
+- **What it means.** Either a journal posted in the last `window-days` holds a realised
+  foreign-exchange line that is not what its restated lines declare (#489, ADR 0058), or a tenant's
+  newest closed fiscal year still holds an income or expense balance at its last day (#370, ADR
+  0059). Neither can come from the posting path: the engine derives the realised line, and the
+  year's close clears every balance. A writer bypassed them, or a closed period was reopened,
+  posted into and put back without a re-close.
+- **First query.** The sweep's `WARN` lines name the tenant, the window or the year and the first
+  entry numbers; then [`journal-realised-fx.sql`](sql/journal-realised-fx.sql) or
+  [`fiscal-year-close-zero-pnl.sql`](sql/fiscal-year-close-zero-pnl.sql) for that tenant.
+- **Structured fields to search.** The sweep's summary line (`realised FX`, `year close`).
+- **Who acts.** The accounting owner and a platform engineer. A stale year close is repaired by
+  reopening and re-closing the final period (two actors, break-glass), never by editing a journal.
+- **Never.** Edit a journal or an evidence row to make the proof pass.
 
 ### W13. Suspense or clearing over threshold (warning)
 

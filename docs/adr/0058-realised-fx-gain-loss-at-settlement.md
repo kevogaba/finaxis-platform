@@ -5,10 +5,10 @@
 **Accepted** with every option marked recommended (2026-12-17, #489, the follow-up ADR 0055
 decision 9 deferred; under epic #55). The migration is `V57` (the first draft said `V56`, which
 the balance-watch migration took). The engine, the chart, the rule and manual-journal flags and
-the operator proof query `docs/operations/sql/journal-realised-fx.sql` are built. Still open, by
-this record's own staging: the sweep step for the proof (owner question 7, option A) and the
-decision 10 measurement against #119 and the plan test, which gate raising the posting rate for
-tenants with foreign accounts.
+the operator proof query `docs/operations/sql/journal-realised-fx.sql` are built, and the sweep
+step for the proof (owner question 7, option A) followed in the sweep follow-up. Still open, by
+this record's own staging: the decision 10 measurement against #119 and the plan test, which gate
+raising the posting rate for tenants with foreign accounts.
 
 Date: 2026-12-16
 

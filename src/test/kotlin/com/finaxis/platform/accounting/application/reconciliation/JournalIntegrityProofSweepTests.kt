@@ -173,6 +173,87 @@ class JournalIntegrityProofSweepTests {
     }
 
     @Test
+    fun `realised-FX findings and a closed year's residue are counted beside the journal proof`() {
+        val tenant = UUID(0, 13)
+        businessDate(tenant, BUSINESS_DATE)
+        store.realised[tenant] = List(2) { realisedFinding(it + 1L) }
+        store.yearClose[tenant] = yearResidue(3)
+
+        val proof = proofWith().prove(tenant)
+
+        assertEquals(
+            JournalProof(
+                JournalProofOutcome.SOUND,
+                realisedFxViolations = 2,
+                yearCloseProven = true,
+                yearCloseViolations = 3,
+            ),
+            proof,
+        )
+        assertEquals(
+            listOf(Window(tenant, BUSINESS_DATE.minusDays(30), BUSINESS_DATE)),
+            store.realisedWindowsProven,
+            "the realised-FX proof reads the header proof's window",
+        )
+    }
+
+    @Test
+    fun `a clean closed year is proven, and a tenant with no closed year is not`() {
+        val clean = UUID(0, 14)
+        val none = UUID(0, 15)
+        businessDate(clean, BUSINESS_DATE)
+        businessDate(none, BUSINESS_DATE)
+        store.yearClose[clean] = yearResidue(0)
+
+        assertEquals(
+            JournalProof(JournalProofOutcome.SOUND, yearCloseProven = true),
+            proofWith().prove(clean),
+        )
+        assertEquals(JournalProof(JournalProofOutcome.SOUND), proofWith().prove(none))
+    }
+
+    @Test
+    fun `the realised-FX and year-close findings are capped per tenant`() {
+        val tenant = UUID(0, 16)
+        businessDate(tenant, BUSINESS_DATE)
+        store.realised[tenant] = List(150) { realisedFinding(it + 1L) }
+        store.yearClose[tenant] = yearResidue(150)
+
+        val proof = proofWith().prove(tenant)
+
+        assertEquals(JournalIntegrityScheduledProof.MAX_FINDINGS, proof.realisedFxViolations)
+        assertEquals(JournalIntegrityScheduledProof.MAX_FINDINGS, proof.yearCloseViolations)
+    }
+
+    @Test
+    fun `the sweep sums the realised-FX and year-close counts per tenant`() {
+        store.tenants = List(3) { UUID(1, it.toLong()) }
+        val proof = mock<JournalIntegrityScheduledProof>()
+        whenever(proof.prove(store.tenants[0])).thenReturn(
+            JournalProof(JournalProofOutcome.SOUND, realisedFxViolations = 2),
+        )
+        whenever(proof.prove(store.tenants[1])).thenReturn(
+            JournalProof(
+                JournalProofOutcome.SOUND,
+                yearCloseProven = true,
+                yearCloseViolations = 5,
+            ),
+        )
+        whenever(proof.prove(store.tenants[2])).thenReturn(
+            JournalProof(JournalProofOutcome.SOUND, yearCloseProven = true),
+        )
+
+        val tally = sweepWith(proof).run()
+
+        assertEquals(1, tally.realisedFxOrganisations)
+        assertEquals(2, tally.realisedFxViolations)
+        assertEquals(2, tally.yearCloseYears)
+        assertEquals(1, tally.yearCloseOrganisations)
+        assertEquals(5, tally.yearCloseViolations)
+        assertEquals(3, tally.sound, "neither is a header finding")
+    }
+
+    @Test
     fun `the findings are capped so one broken ledger cannot flood the run`() {
         val tenant = UUID(0, 3)
         businessDate(tenant, BUSINESS_DATE)
@@ -304,6 +385,32 @@ class JournalIntegrityProofSweepTests {
             versionStatus = "ACTIVE",
         )
 
+    private fun realisedFinding(entryNumber: Long) =
+        RealisedFxFinding(
+            journalEntryId = UUID(3, entryNumber),
+            entryNumber = entryNumber,
+            entryType = "SETTLEMENT",
+            postingDate = BUSINESS_DATE,
+            expectedNet = BigDecimal.TEN,
+            actualNet = BigDecimal.ONE,
+        )
+
+    private fun yearResidue(findings: Int) =
+        YearCloseResidue(
+            fiscalYearId = UUID(4, 1),
+            endDate = BUSINESS_DATE,
+            findings =
+                List(findings) {
+                    YearCloseFinding(
+                        null,
+                        UUID(5, it.toLong()),
+                        "4${it}00",
+                        "INCOME",
+                        BigDecimal.TEN,
+                    )
+                },
+        )
+
     private data class Window(
         val organisationId: UUID,
         val from: LocalDate,
@@ -322,6 +429,9 @@ class JournalIntegrityProofSweepTests {
         val ruleWindow = mutableMapOf<UUID, List<PostingRuleWindowFinding>>()
         val gapWindows = mutableListOf<Triple<UUID, Long, Long>>()
         val ruleWindowsProven = mutableListOf<Window>()
+        val realised = mutableMapOf<UUID, List<RealisedFxFinding>>()
+        val realisedWindowsProven = mutableListOf<Window>()
+        val yearClose = mutableMapOf<UUID, YearCloseResidue>()
 
         override fun countOrganisations(): Int = total ?: tenants.size
 
@@ -365,6 +475,22 @@ class JournalIntegrityProofSweepTests {
             ruleWindowsProven += Window(organisationId, from, to)
             return ruleWindow[organisationId].orEmpty().take(limit)
         }
+
+        override fun realisedFxViolations(
+            organisationId: UUID,
+            from: LocalDate,
+            to: LocalDate,
+            limit: Int,
+        ): List<RealisedFxFinding> {
+            realisedWindowsProven += Window(organisationId, from, to)
+            return realised[organisationId].orEmpty().take(limit)
+        }
+
+        override fun yearCloseResidue(
+            organisationId: UUID,
+            limit: Int,
+        ): YearCloseResidue? =
+            yearClose[organisationId]?.let { it.copy(findings = it.findings.take(limit)) }
     }
 
     private companion object {

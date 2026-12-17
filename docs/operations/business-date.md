@@ -95,6 +95,7 @@ read and the start; the real guarantees are unchanged (posting is refused while 
 | `reconciliation_breaks` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope (tenant-wide or one branch) is a `BREAK` |
 | `reconciliation_tolerance_matches` | `ADVISORY` | `WARN` with the control accounts whose latest run in any scope is a `MATCHED` that passed only within a tolerance (#362) |
 | `next_business_date_period_open` | `BLOCKING` | for a tenant **with a fiscal calendar**: `FAIL` unless the fiscal period covering the **day after** the business date is `OPEN` (it names whether none covers it, it is not yet opened, or it is closed); for a tenant with **no fiscal year and no approved GL account**: `PASS` with a detail saying accounting is not in use (#363, #437); with an approved chart and no year: `FAIL`, no period covers the date |
+| `retained_earnings_account_designated` | `ADVISORY` | `WARN` while a fiscal year ends within 60 days of the business date (or has ended) with its final period not yet `CLOSED` or `LOCKED`, and no `ACTIVE` account carries the `RETAINED_EARNINGS` designation: that period's close would be refused (#370, ADR 0059 decision 5). `PASS` otherwise, including a tenant with no fiscal year |
 
 `ready` is true when no `BLOCKING` check failed. The accounting checks come from the
 accounting-owned `AccountingCloseReadiness` port, implemented by accounting's own jOOQ adapter, so
