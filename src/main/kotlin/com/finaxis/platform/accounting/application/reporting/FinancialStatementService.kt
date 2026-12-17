@@ -153,13 +153,23 @@ class FinancialStatementService(
         val scope = resolveWindow(query)
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
+        // The year-end close's own journals are left out (ADR 0059 decision 9): otherwise the
+        // statement of a final period, or of a whole year, would show nil earnings.
         val movements =
-            ledger
-                .movementsByAccount(
-                    query.organisationId,
-                    query.branchId,
-                    scope.fromDate,
-                    scope.toDate,
+            ClosingMovements
+                .without(
+                    ledger.movementsByAccount(
+                        query.organisationId,
+                        query.branchId,
+                        scope.fromDate,
+                        scope.toDate,
+                    ),
+                    ledger.closingMovementsByAccount(
+                        query.organisationId,
+                        query.branchId,
+                        scope.fromDate,
+                        scope.toDate,
+                    ),
                 ).associate {
                     val net = it.debit.subtract(it.credit)
                     it.accountId to SignedBalances(net, net)

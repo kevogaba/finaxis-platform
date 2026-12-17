@@ -16,7 +16,7 @@ product slices may treat accounting as a stable platform dependency, provided:
    so retrying the same request is safe. See [Known limits](#known-limits).
 
 No unresolved P0 or P1 financial-correctness defect is known: the gate found none, and the open
-accounting issues in the tracker (#370, #439, #444-#447, #449-#451, #119) are scoped follow-ups, not defects.
+accounting issues in the tracker (#439, #444-#447, #449-#451, #119) are scoped follow-ups, not defects.
 One availability limit (the cross-tenant conflicts, below) is P2 and is recorded, not waived.
 
 | | |
@@ -199,7 +199,7 @@ transaction, and conflicts are retried and, past five attempts, refused ([Known 
 
 ## Deferred
 
-Year-end close (#370), foreign-currency revaluation and reference rates (#444, #445, #446, #447),
+Foreign-currency revaluation and reference rates (#444, #445, #446, #447),
 sub-ledger statements over REST once a provider exists (#439), journal-numbering and
 posting-rule-window scheduled proofs (#450), projection freshness per tenant (#451), suspense
 balance alerts (#449) and the CI baseline (#119). None blocks a product slice; each is its own

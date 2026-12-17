@@ -111,7 +111,7 @@ class FxRevaluationSchemaIntegrationTests(
                 organisationId,
                 "5016",
                 accountClass = "EQUITY",
-                designation = "RETAINED_EARNINGS",
+                designation = "SOME_FUTURE_DESIGNATION",
             )
         }
 

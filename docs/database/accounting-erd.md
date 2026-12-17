@@ -3103,25 +3103,24 @@ Deferred from #40, with the issue and migration that created each:
 - **Any member or product subsidiary-ledger table** — product-owned-future. Accounting creates none
   and holds no foreign key to them.
 
-## Proposed for issue #370: year-end close (not yet migrated)
+## Issue #370: year-end close (V58)
 
-[ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) is **Proposed**, and
-[ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md) (also Proposed) refreshes it for
-the foreign-currency work that landed after it: the owner chose ADR 0049's recommended options on
-2026-12-09, and ADR 0059 supersedes only its per-currency split (income and expense accounts are
-functional since `V48`) and its list of CHECK values. Nothing below exists in the schema yet but
-the `designation` column (`V48`, widened by `V54`). It is the shape the one #370 migration will
-transcribe, as the next free number (assigned at merge, and after #489's if that lands first).
-Until it lands the tables above are authoritative and `chk_journal_entry_type` stays the four
-types `V54` left: `STANDARD`, `MANUAL`, `REVERSAL` and `REVALUATION`.
+[ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) and
+[ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md), which refreshes it for the
+foreign-currency work that landed after it, are **Accepted** with the owner's recommended options
+(2026-12-09 and 2026-12-17). `V58__accounting_year_end_close.sql` (non-transactional, after #489's
+`V57`) transcribes this section: the `RETAINED_EARNINGS` designation and the `CLOSING` entry type.
+Its ADR 0059 `chk_journal_entry_closing_source` is not built, because `journal_entry` has no
+`source_module` column: the engine refuses a `CLOSING` request from any other module, and
+`YearEndCloseRuleTests` keeps the one caller.
 
 ### `gl_account` addition
 
 `V48` (#122) created the column `designation`, with the closed set `('FX_ROUNDING')`, its shape
 CHECK and `uq_gl_account_designation` (ADR 0050 decision 6), and `V54` (#445) widened it with
 `FX_REVALUATION`. The designations share the column rather than adding one single-value column
-each, so the #370 migration only widens `chk_gl_account_designation` (whichever of #370 and #489
-lands second extends the earlier's set) and adds its own shape CHECK; the unique index already
+each, so `V58` only widens `chk_gl_account_designation` (extending `V57`'s set) and adds its own shape
+CHECK; the unique index already
 counts every designation.
 
 | Column | Type | Null | Meaning |
@@ -3130,7 +3129,7 @@ counts every designation.
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
-| `chk_gl_account_designation` (widened) | `CHECK (designation IN ('FX_ROUNDING', 'FX_REVALUATION', 'RETAINED_EARNINGS'))`, plus `'FX_REALISED'` if #489's migration has landed | A closed set, widened by a forward migration when a designation is added |
+| `chk_gl_account_designation` (widened) | `CHECK (designation IN ('FX_ROUNDING', 'FX_REVALUATION', 'FX_REALISED', 'RETAINED_EARNINGS'))` | A closed set, widened by a forward migration when a designation is added |
 | `chk_gl_account_designation_retained_earnings` | `CHECK (designation IS DISTINCT FROM 'RETAINED_EARNINGS' OR (account_class = 'EQUITY' AND account_usage = 'POSTABLE' AND NOT is_contra_account AND NOT is_control_account))` | Earnings can only be closed into an ordinary, postable equity account: a control account's legs need a sub-ledger position the closing leg does not carry |
 | `uq_gl_account_designation` | unchanged from `V48`: partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (the `V11` precedent); a cancelled draft frees the designation (the `V45` precedent) |
 
@@ -3145,12 +3144,15 @@ appropriations are manual journals out of it.
 | Constraint | Definition | Why |
 | --- | --- | --- |
 | `chk_journal_entry_type` (widened) | `CHECK (entry_type IN ('STANDARD', 'MANUAL', 'REVERSAL', 'REVALUATION', 'CLOSING'))` | A closing journal is told apart in the schema, not by parsing its source reference |
-| `chk_journal_entry_closing_source` | `CHECK (entry_type <> 'CLOSING' OR source_module = 'accounting')` | Only the year-end close writes one; a product module cannot |
 
-Both are added `NOT VALID` and then validated in a later statement of a **non-transactional**
-migration (`executeInTransaction=false`). Only with a commit in between does the scan of a hot
-table run under `SHARE UPDATE EXCLUSIVE`: in one transaction the `ACCESS EXCLUSIVE` lock the
-`ADD CONSTRAINT` took is held through the validation (ADR 0049 decision 9).
+The type CHECK is added `NOT VALID` and then validated in a later statement of a
+**non-transactional** migration (`executeInTransaction=false`). Only with a commit in between does
+the scan of a hot table run under `SHARE UPDATE EXCLUSIVE`: in one transaction the
+`ACCESS EXCLUSIVE` lock the `ADD CONSTRAINT` took is held through the validation (ADR 0049
+decision 9). The ADR's `chk_journal_entry_closing_source` is **not built**: `journal_entry` has no
+`source_module` column, so "only the year-end close writes one" is the engine's rule
+(`accounting.context_mismatch` for a `CLOSING` request from another module) and an architecture
+rule's, not a CHECK's.
 `chk_journal_entry_reversal_link` is unchanged: a `CLOSING` journal is never a reversal and is
 never reversed.
 
@@ -3171,12 +3173,13 @@ final-period close's internal path, with the exemptions `REVALUATION` already ha
 break-glass, the session-branch match and branch postability; ADR 0059 decision 4), and is exempt
 from the FX-rounding bound and the declared-rate check.
 
-### What the #370 migration will prove before it merges
+### What `V58` and its tests prove
 
 - A `RETAINED_EARNINGS` designation on a non-equity, header, contra or control account is
   refused, as is a second retained-earnings account in one tenant. A cancelled draft's
   designation does not block a new one.
-- A `CLOSING` journal from any `source_module` but `accounting` is refused.
+- A `CLOSING` journal from any `source_module` but `accounting` is refused by the engine
+  (`YearEndCloseIntegrationTests`), not by a CHECK.
 - The widened type CHECK admits every existing row: `VALIDATE` succeeds on a ledger of the three
   existing types.
 - The validation runs after a commit, under `SHARE UPDATE EXCLUSIVE`: a posting is not blocked
@@ -3205,7 +3208,7 @@ header's currency rule (see "Engine refusals" below).
 | --- | --- | --- |
 | `chk_gl_account_currency` | `CHECK (currency_code ~ '^[A-Z]{3}$')` | The schema's currency convention; `MoneyPolicy.requireSettlementCurrency` validates the code itself |
 | `uq_gl_account_currency_key` | `UNIQUE (organisation_id, id, currency_code)` | The target of `fk_journal_line_account_currency` |
-| `chk_gl_account_designation` | `CHECK (designation IN ('FX_ROUNDING'))`, to be widened to `RETAINED_EARNINGS` by #370 | A closed set |
+| `chk_gl_account_designation` | `CHECK (designation IN ('FX_ROUNDING'))`, widened by `V54`, `V57` and `V58` | A closed set |
 | `chk_gl_account_designation_fx_rounding` | `CHECK (designation IS DISTINCT FROM 'FX_ROUNDING' OR (account_class IN ('INCOME', 'EXPENSE') AND account_usage = 'POSTABLE' AND NOT is_control_account AND manual_posting_allowed))` | A rounding residue is a profit-and-loss amount, posted on a manual journal. That the account is in the functional currency is the application's check: no CHECK can read the organisation |
 | `uq_gl_account_designation` | partial unique index `(organisation_id, designation) WHERE designation IS NOT NULL AND status <> 'CANCELLED'` | One account per designation per tenant (`V11`); a cancelled draft frees it (`V45`) |
 
@@ -3519,7 +3522,7 @@ Migrated by `V54`. What it holds:
   `chk_gl_account_designation_fx_revaluation` makes it an `INCOME` or `EXPENSE`, postable, not a
   control account and **not** `manual_posting_allowed`; `uq_gl_account_designation` (V48) already
   allows one live holder. The chart service adds the functional-currency rule and, with the engine,
-  the entry-type restriction: only a `REVALUATION` journal and a `REVERSAL` (and, once #370 lands, a
+  the entry-type restriction: only a `REVALUATION` journal and a `REVERSAL` (and, since `V58`, a
   `CLOSING` journal) may post to it, and a posting rule that names it is refused when drafted,
   amended, submitted (the preview) and approved (422
   `accounting.fx_revaluation_account_restricted`).
@@ -3582,9 +3585,8 @@ no trigger.
 
 ### `gl_account` addition
 
-`designation` (created by `V48`, widened by `V54` and, for #370, by that migration) gains
-`FX_REALISED`. The designations share the column, so whichever migration lands first widens
-`chk_gl_account_designation` and the later one extends it.
+`designation` (created by `V48`, widened by `V54`, and by `V58` after this one) gains
+`FX_REALISED`. The designations share the column, so each migration extends the earlier's set.
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
@@ -3689,4 +3691,4 @@ There is no retire act: approving a successor supersedes the one in force.
 | #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration, and the run, the close readiness check and the routes with none either (ADR 0055; realised gain or loss at settlement, decision 9, is still open) |
 | #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
 | #447 | `V55`: `posting_rule_leg.is_rounding`, the nullable fact and side, `chk_posting_rule_leg_rounding_shape` and `uq_posting_rule_leg_rounding`, then, with no migration, the derived rounding leg in `PostingRulePolicy.allocate` and the submission check `accounting.posting_rule_fact_currency_conflict` (ADR 0057, Accepted), and the request DTO's `rounding` leg and the worked example |
-| #370 | Proposed, not migrated: the `RETAINED_EARNINGS` value of `gl_account.designation`, the `CLOSING` journal type and its source-module CHECK (ADR 0049) |
+| #370 | `V58`: the `RETAINED_EARNINGS` value of `gl_account.designation` with its shape CHECK and the `CLOSING` journal type, then the close of a year's final period, the closing journals, the reopen rules, the readiness rules, the reports and the preview with no further migration (ADR 0049, 0059) |

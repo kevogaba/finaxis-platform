@@ -10,7 +10,11 @@ import com.finaxis.platform.accounting.application.FiscalYearSummary
 import com.finaxis.platform.accounting.application.ListFiscalYearsQuery
 import com.finaxis.platform.accounting.application.MaterialiseFiscalYearCommand
 import com.finaxis.platform.accounting.application.MaterialisedFiscalYear
+import com.finaxis.platform.accounting.application.YearEndClosePreview
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
+import com.finaxis.platform.accounting.application.yearend.ClearingLine
+import com.finaxis.platform.accounting.application.yearend.ScopeClosePlan
+import com.finaxis.platform.accounting.application.yearend.YearEndClosePlan
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.ExplicitPeriod
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
@@ -50,6 +54,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.Month
 import kotlin.test.assertEquals
@@ -119,6 +124,45 @@ class FiscalCalendarControllerTests
             val query = argumentCaptor<ListFiscalYearsQuery>()
             verify(queries).listYears(query.capture())
             assertEquals(ListFiscalYearsQuery(organisationId, actorId, 1, 5), query.firstValue)
+        }
+
+        @Test
+        fun `the close preview is read as the caller and shows each scope's net`() {
+            val branch = uuidV7()
+            doReturn(
+                YearEndClosePreview(
+                    fiscalYearId = yearId,
+                    asOf = LocalDate.of(2027, 12, 31),
+                    functionalCurrencyCode = "KES",
+                    retainedEarningsDesignated = true,
+                    plan =
+                        YearEndClosePlan(
+                            LocalDate.of(2027, 12, 31),
+                            listOf(
+                                ScopeClosePlan(
+                                    branch,
+                                    listOf(
+                                        ClearingLine(uuidV7(), "4010", BigDecimal("-500")),
+                                        ClearingLine(uuidV7(), "5010", BigDecimal("200")),
+                                    ),
+                                ),
+                            ),
+                        ),
+                ),
+            ).whenever(queries).yearEndClosePreview(organisationId, yearId, actorId)
+
+            mockMvc
+                .get("${ApiPaths.ACCOUNTING_FISCAL_YEARS}/$yearId/close-preview") {
+                    with(authentication(token("fiscal_period.view")))
+                }.andExpect {
+                    status { isOk() }
+                    jsonPath("$.as_of") { value("31-12-2027") }
+                    jsonPath("$.retained_earnings_designated") { value(true) }
+                    jsonPath("$.scopes[0].branch_id") { value(branch.toString()) }
+                    jsonPath("$.scopes[0].accounts_cleared") { value(2) }
+                    jsonPath("$.scopes[0].net_earnings") { value("300") }
+                    jsonPath("$.scopes[0].retained_earnings_side") { value("CREDIT") }
+                }
         }
 
         @Test

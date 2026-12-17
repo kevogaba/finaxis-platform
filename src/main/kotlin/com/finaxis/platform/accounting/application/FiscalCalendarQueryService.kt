@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.yearend.YearEndClosePlan
+import com.finaxis.platform.accounting.application.yearend.YearEndClosePreviewReader
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
@@ -11,6 +13,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.UUID
@@ -33,6 +36,7 @@ class FiscalCalendarQueryService(
     private val closeEvidence: FiscalPeriodCloseEvidenceReader,
     private val permissions: AccountingPermissionGuard,
     private val pagination: PaginationProperties,
+    private val previews: YearEndClosePreviewReader,
 ) {
     /** One page of the tenant's fiscal years, newest first, each with its derived status. */
     @Transactional(readOnly = true)
@@ -135,6 +139,30 @@ class FiscalCalendarQueryService(
         return closeEvidence.latestCloseEvidence(key)
     }
 
+    /**
+     * What the year-end close of [fiscalYearId] would post **as the ledger stands**: per branch
+     * scope, the accounts it would clear and the net earnings it would move (ADR 0059 decision 6),
+     * so the person approving a final period's close sees what they approve. Posts nothing and
+     * writes no row; its figures are indicative, because the close recomputes under the period's
+     * lock. One `REPEATABLE_READ` snapshot, as every report.
+     */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @GatedRead
+    fun yearEndClosePreview(
+        organisationId: UUID,
+        fiscalYearId: UUID,
+        actorId: UUID,
+    ): YearEndClosePreview {
+        requireView(actorId, organisationId)
+        val year =
+            queries.findYear(organisationId, fiscalYearId)
+                ?: throw ResourceNotFoundException(
+                    code = PostingErrorCodes.PERIOD_NOT_FOUND,
+                    safeDetail = "The fiscal year does not exist.",
+                )
+        return previews.read(organisationId, year.id, year.endDate)
+    }
+
     private fun requireView(
         actorId: UUID,
         organisationId: UUID,
@@ -170,6 +198,16 @@ class FiscalCalendarQueryService(
         return size
     }
 }
+
+/** What a year-end close would post at [asOf] (the year's last day), computed and not written. */
+data class YearEndClosePreview(
+    val fiscalYearId: UUID,
+    val asOf: LocalDate,
+    val functionalCurrencyCode: String,
+    /** Whether the close's second readiness rule holds: an `ACTIVE` retained-earnings account. */
+    val retainedEarningsDesignated: Boolean,
+    val plan: YearEndClosePlan,
+)
 
 /** A request for one page of a tenant's fiscal years. [pageSize] null takes the default. */
 data class ListFiscalYearsQuery(

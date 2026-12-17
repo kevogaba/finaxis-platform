@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalPeriodRespo
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalYearLayoutKind
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalYearLayoutRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.FiscalYearResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.YearEndClosePreviewResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.requireConsistentFields
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.application.AddFiscalPeriodCommand
@@ -126,6 +127,39 @@ class FiscalCalendarController(
     ): FiscalYearResponse {
         val context = contexts.requireTenantContext()
         return queries.getYear(context.organisationId, id, context.actorId).toResponse()
+    }
+
+    /** Preview a fiscal year's close. */
+    @GetMapping("/{id}/close-preview")
+    @PreAuthorize("hasAuthority('fiscal_period.view')")
+    @Operation(
+        summary = "Preview the year-end close",
+        description =
+            "The closing journals the close of the year's final period would post as the " +
+                "ledger stands: per branch scope, the accounts cleared and the net earnings " +
+                "moved into retained earnings. Writes nothing; the figures are indicative, " +
+                "because the close recomputes them under the period's lock.",
+    )
+    @ApiResponses(
+        ApiResponse(
+            responseCode = "200",
+            description = "Preview",
+            content = [
+                Content(
+                    schema = Schema(implementation = YearEndClosePreviewResponse::class),
+                ),
+            ],
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "Not found in the tenant",
+        ),
+    )
+    fun closePreview(
+        @PathVariable id: UUID,
+    ): YearEndClosePreviewResponse {
+        val context = contexts.requireTenantContext()
+        return queries.yearEndClosePreview(context.organisationId, id, context.actorId).toResponse()
     }
 
     /** Create fiscal year. */

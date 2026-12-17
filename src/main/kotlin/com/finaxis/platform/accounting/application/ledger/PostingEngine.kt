@@ -192,6 +192,7 @@ class PostingEngine(
             val validated =
                 telemetry.stage(PostingStage.VALIDATE) {
                     val context = reconcileContext(request)
+                    requireClosingFromAccounting(request)
                     // Before the claim (PST-18): a value its column cannot store is a named 400
                     // here, where it used to fail the claim's insert or the header's as a 500.
                     // Pure, and a request that broke a bound never posted, so no replay can be
@@ -266,8 +267,9 @@ class PostingEngine(
                 dates,
                 request.source,
                 // fx_revaluation.run authorises a revaluation journal into the period being
-                // revalued (ADR 0055 decision 6), so it needs no journal.post_prior_period.
-                priorPeriodAuthorisedByCaller = request.entryType == JournalEntryType.REVALUATION,
+                // revalued (ADR 0055 decision 6), and the final period's close authorises its
+                // year-end journals (ADR 0059 decision 4): neither needs journal.post_prior_period.
+                priorPeriodAuthorisedByCaller = request.entryType.postsOnItsOwnAuthority(),
             )
         val resolved = telemetry.stage(PostingStage.RESOLVE_RULES) { legs.legsFor(period.dates) }
         // The FX_REALISED account joins the locked set only when a leg is flagged as a settlement
@@ -424,7 +426,7 @@ class PostingEngine(
         val branchAgrees =
             claimed.branchId == null ||
                 claimed.branchId == ambient.branchId ||
-                request.entryType == JournalEntryType.REVALUATION
+                request.entryType.postsOnItsOwnAuthority()
         if (claimed.organisationId != ambient.organisationId ||
             claimed.actorId != ambient.actorId ||
             !branchAgrees
@@ -435,6 +437,22 @@ class PostingEngine(
             )
         }
         return claimed
+    }
+
+    /**
+     * A year-end `CLOSING` journal is accounting's own act (ADR 0059 decision 4): the one caller is
+     * the final period's close, so a request of any other source module is refused. `journal_entry`
+     * has no source-module column, so no CHECK can say it (`V58`); this is the rule.
+     */
+    private fun requireClosingFromAccounting(request: LedgerPostingRequest) {
+        if (request.entryType == JournalEntryType.CLOSING &&
+            request.source.sourceModule != AccountingSourceReference.ACCOUNTING_MODULE
+        ) {
+            throw ForbiddenOperationException(
+                code = PostingErrorCodes.CONTEXT_MISMATCH,
+                safeDetail = "Only accounting posts a year-end closing journal.",
+            )
+        }
     }
 
     private fun requireTenantPostable(
@@ -457,7 +475,7 @@ class PostingEngine(
         val postable =
             branchId == null ||
                 tenants.isBranchPostableForPosting(context.organisationId, branchId) ||
-                entryType == JournalEntryType.REVALUATION
+                entryType.postsOnItsOwnAuthority()
         if (!postable) {
             throw ConflictException(
                 code = PostingErrorCodes.BRANCH_NOT_POSTABLE,
@@ -950,7 +968,8 @@ private fun settleLegs(
             }
         }
 
-        JournalEntryType.MANUAL -> {
+        // A closing journal's lines are functional at par, which DECLARED recomputes and checks.
+        JournalEntryType.MANUAL, JournalEntryType.CLOSING -> {
             PostingLegsPolicy.settle(
                 legs,
                 functionalCurrency,
@@ -989,7 +1008,18 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
         JournalEntryType.MANUAL -> PostingEntryKind.MANUAL
         JournalEntryType.REVERSAL -> PostingEntryKind.REVERSAL
         JournalEntryType.REVALUATION -> PostingEntryKind.REVALUATION
+        JournalEntryType.CLOSING -> PostingEntryKind.CLOSING
     }
+
+/**
+ * Whether a journal of this type is posted by an internal act that has already been authorised by
+ * a permission of its own, so the engine waives the caller-facing gates (the backdate break-glass,
+ * the session-branch match and branch postability): a revaluation run (`fx_revaluation.run`, ADR
+ * 0055) and the final period's close (`fiscal_period.close`, ADR 0059 decision 4). Both post a
+ * journal per branch scope on a tenant-wide authority.
+ */
+private fun JournalEntryType.postsOnItsOwnAuthority(): Boolean =
+    this == JournalEntryType.REVALUATION || this == JournalEntryType.CLOSING
 
 /**
  * The reader a posting engine built without one gets: a flagged settlement cannot be restated, so

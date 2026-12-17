@@ -61,6 +61,21 @@ interface LedgerReportingQueries {
     ): List<AccountMovement>
 
     /**
+     * The movement of year-end `CLOSING` journals alone over the same range and scope as
+     * [movementsByAccount] (ADR 0059 decision 9), which the income statement and a pre-closing
+     * trial balance subtract so the close does not erase the year's earnings from them. A few
+     * lines per close (one journal per branch scope, one line per account it cleared), so a
+     * filtered read of the window's headers is bounded by the window; the projection carries no
+     * entry type and none is added. Empty by default, for a port with nothing to subtract.
+     */
+    fun closingMovementsByAccount(
+        organisationId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate?,
+        toDate: LocalDate,
+    ): List<AccountMovement> = emptyList()
+
+    /**
      * The own-currency movement of the named accounts over the same range [movementsByAccount]
      * reads, the sums of `amount` (ADR 0053 decisions 4 and 8).
      *

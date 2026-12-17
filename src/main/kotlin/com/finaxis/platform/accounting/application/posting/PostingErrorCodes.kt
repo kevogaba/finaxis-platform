@@ -85,6 +85,48 @@ object PostingErrorCodes {
     const val FX_REALISED_ACCOUNT_MISSING = "accounting.fx_realised_account_missing"
 
     /**
+     * The tenant's `RETAINED_EARNINGS` account cannot be deactivated (ADR 0059 decision 3): the
+     * year-end close books the year's earnings there.
+     */
+    const val RETAINED_EARNINGS_ACCOUNT_IN_USE = "accounting.retained_earnings_account_in_use"
+
+    /**
+     * The final period of a fiscal year cannot be closed because the tenant has no `ACTIVE`
+     * retained-earnings account to book the year's earnings to (ADR 0059 decision 5).
+     */
+    const val RETAINED_EARNINGS_ACCOUNT_MISSING = "accounting.retained_earnings_account_missing"
+
+    /**
+     * The final period of a fiscal year cannot be closed while another period of the year is not
+     * `CLOSED` or `LOCKED` (ADR 0059 decision 5).
+     */
+    const val FISCAL_YEAR_HAS_OPEN_PERIOD = "accounting.fiscal_year_has_open_period"
+
+    /**
+     * A period of a fiscal year whose final period is `CLOSED` or `LOCKED` cannot be reopened;
+     * reopen the final period first (ADR 0059 decision 7).
+     */
+    const val FISCAL_YEAR_CLOSED = "accounting.fiscal_year_closed"
+
+    /**
+     * The final period of a year cannot be reopened while a later fiscal year has a `CLOSED` or
+     * `LOCKED` period; reopen the years in reverse order (ADR 0059 decision 7).
+     */
+    const val FISCAL_YEAR_FOLLOWED_BY_CLOSED_YEAR = "accounting.fiscal_year_followed_by_closed_year"
+
+    /**
+     * A year-end `CLOSING` journal is never reversed (ADR 0059 decision 4); a reopen and a
+     * re-close post only what is left.
+     */
+    const val CLOSING_JOURNAL_NOT_REVERSIBLE = "accounting.closing_journal_not_reversible"
+
+    /**
+     * The year-end close of one branch scope would exceed the journal-size bound (ADR 0059 owner
+     * question 5): nothing posts.
+     */
+    const val YEAR_END_CLOSE_SCOPE_TOO_LARGE = "accounting.year_end_close_scope_too_large"
+
+    /**
      * A flagged settlement line that does not reduce the position it names (ADR 0058 decision 2):
      * its account is not a foreign monetary account, it moves the own-currency balance away from
      * zero, or it exceeds the balance. Names no amount; an over-settlement is two lines.

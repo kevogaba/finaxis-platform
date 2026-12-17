@@ -457,6 +457,14 @@ still locked `FOR SHARE` and must be `OPEN`). The `FX_REVALUATION` account takes
 0058) takes only the engine's derived line and a reversal's mirror of it (422
 `accounting.fx_realised_account_restricted`); `V57` adds no permission.
 
+**The year-end close (`V58`, #370, ADR 0059)** adds no permission, table or grant. It runs under
+`fiscal_period.close` (the direct close or a request's approval, with ADR 0048's second person) and
+the readiness policy, which are the authority for the `CLOSING` journals it posts: the engine waives
+the backdate break-glass, the session-branch match and branch postability for that entry type alone,
+and refuses a `CLOSING` request from any module but accounting. `YearEndCloseRuleTests` keeps
+`YearEndCloseService` to the period lifecycle's close. The preview reads under
+`fiscal_period.view`. Reopening a final period stays the `fiscal_period.reopen` break-glass act.
+
 **Reference exchange rates and the tolerance (`V53`, #444, ADR 0054).** The administrators hold all
 five codes (V23's rule). `ACCOUNTING_OPERATOR` gets `exchange_rate.view` and `exchange_rate.propose`
 and `ACCOUNTING_APPROVER` gets `exchange_rate.view` and `exchange_rate.approve`. **No non-admin

@@ -14,7 +14,8 @@ import kotlin.test.assertTrue
 /**
  * ADR 0058 decisions 6 and 7 in the pure rule policy: a flagged leg names a foreign monetary
  * account and needs the tenant's `FX_REALISED` account, a rounding leg is never a settlement, a
- * flagged leg survives allocation, and only a reversal may name the realised account.
+ * flagged leg survives allocation, and only a reversal or a year-end closing journal may name the
+ * realised account.
  */
 class SettlementRulePolicyTests {
     private val usd = uuidV7()
@@ -126,12 +127,12 @@ class SettlementRulePolicyTests {
     }
 
     @Test
-    fun `only a reversal may name the realised account`() {
+    fun `only a reversal or a closing journal may name the realised account`() {
         val realised =
             account(uuidV7(), "KES", AccountClass.INCOME, GlAccountDesignation.FX_REALISED)
 
         JournalEntryType.entries.forEach { type ->
-            if (type == JournalEntryType.REVERSAL) {
+            if (type == JournalEntryType.REVERSAL || type == JournalEntryType.CLOSING) {
                 GlAccountPostingPolicy.requireAdmitsEntryType(realised, type)
             } else {
                 val refused =

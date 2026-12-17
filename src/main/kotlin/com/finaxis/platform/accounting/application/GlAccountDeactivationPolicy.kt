@@ -130,6 +130,10 @@ class GlAccountDeactivationPolicy(
                     PostingErrorCodes.FX_REALISED_ACCOUNT_IN_USE to "FX-realised"
                 }
 
+                GlAccountDesignation.RETAINED_EARNINGS -> {
+                    PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_IN_USE to "retained-earnings"
+                }
+
                 null -> {
                     return
                 }

@@ -41,6 +41,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
     private val readiness = FakeReadiness()
     private val predecessors = FakePredecessors()
     private val ledger = FakeLedger()
+    private val years = FakeYears()
     private val meters = SimpleMeterRegistry()
 
     private val period =
@@ -253,6 +254,60 @@ class FiscalPeriodCloseReadinessPolicyTests {
         assertTrue(FiscalPeriodCloseEvidence.fromMetadata(null) == null)
     }
 
+    private fun finalPeriod(otherPeriodsNotClosed: Long = 0) =
+        FiscalYearPosition(
+            fiscalYearId = UUID.randomUUID(),
+            yearStart = LocalDate.of(2027, 1, 1),
+            yearEnd = period.endDate,
+            isFinalPeriod = true,
+            otherPeriodsNotClosed = otherPeriodsNotClosed,
+            finalPeriodClosed = false,
+            laterYearClosedPeriods = 0,
+        )
+
+    @Test
+    fun `the final period of a year closes with its year-end position as evidence`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        years.position = finalPeriod()
+
+        val evidence = policy().requireReady(period, beforePeriodEnd = false)
+
+        assertEquals(years.position, evidence.yearEnd)
+    }
+
+    @Test
+    fun `a period that is not the final one carries no year-end position`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        years.position = finalPeriod().copy(isFinalPeriod = false, otherPeriodsNotClosed = 4)
+
+        assertEquals(null, policy().requireReady(period, beforePeriodEnd = false).yearEnd)
+    }
+
+    @Test
+    fun `the final period never takes the override of the period end`() {
+        businessDates.date = LocalDate.of(2027, 2, 10)
+        years.position = finalPeriod()
+
+        assertEquals("accounting.fiscal_period_not_ended", refusal(beforePeriodEnd = true))
+    }
+
+    @Test
+    fun `another period of the year that is not closed refuses the final close`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        years.position = finalPeriod(otherPeriodsNotClosed = 2)
+
+        assertEquals("accounting.fiscal_year_has_open_period", refusal())
+    }
+
+    @Test
+    fun `a year with no active retained earnings account cannot be closed`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        years.position = finalPeriod()
+        years.retainedEarnings = false
+
+        assertEquals("accounting.retained_earnings_account_missing", refusal())
+    }
+
     private fun refusal(
         properties: AccountingProperties = AccountingProperties(),
         beforePeriodEnd: Boolean = false,
@@ -271,6 +326,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
             ledger,
             properties,
             fxRevaluation,
+            years,
             AccountingTelemetry(meters, ObservationRegistry.NOOP),
         )
 
@@ -381,4 +437,14 @@ class FiscalPeriodCloseReadinessPolicyTests {
     private companion object {
         val ORG: UUID = UUID.fromString("10000000-0000-0000-0000-000000000001")
     }
+}
+
+/** A year store whose answers a test sets; by default every period is an ordinary one. */
+private class FakeYears : FiscalYearStructureStore {
+    var position: FiscalYearPosition? = null
+    var retainedEarnings = true
+
+    override fun positionOf(period: FiscalPeriodSnapshot) = position
+
+    override fun hasActiveRetainedEarnings(organisationId: UUID) = retainedEarnings
 }

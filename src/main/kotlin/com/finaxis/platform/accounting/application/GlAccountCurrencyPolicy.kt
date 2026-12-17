@@ -160,6 +160,10 @@ class GlAccountCurrencyPolicy(
                     !canCarryRevaluation(candidate, functionalCurrency)
                 }
 
+                GlAccountDesignation.RETAINED_EARNINGS -> {
+                    !canCarryRetainedEarnings(candidate, functionalCurrency)
+                }
+
                 null -> {
                     false
                 }
@@ -194,6 +198,12 @@ class GlAccountCurrencyPolicy(
                     "the functional currency ($functionalCurrency) that does not allow manual " +
                     "posting and is not a control account."
             }
+
+            GlAccountDesignation.RETAINED_EARNINGS -> {
+                "The retained-earnings account must be a postable equity account in the " +
+                    "functional currency ($functionalCurrency) that is not a contra or " +
+                    "control account."
+            }
         }
 
     private fun requireProfitAndLossFunctional(
@@ -221,6 +231,17 @@ class GlAccountCurrencyPolicy(
             candidate.usage == AccountUsage.POSTABLE &&
             !candidate.isControlAccount &&
             candidate.manualPostingAllowed &&
+            candidate.currencyCode == functionalCurrency
+
+    /** The shape `chk_gl_account_designation_retained_earnings` holds, and functional. */
+    private fun canCarryRetainedEarnings(
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        candidate.accountClass == AccountClass.EQUITY &&
+            candidate.usage == AccountUsage.POSTABLE &&
+            !candidate.isContraAccount &&
+            !candidate.isControlAccount &&
             candidate.currencyCode == functionalCurrency
 
     /** The shape `chk_gl_account_designation_fx_revaluation` holds, and functional. */

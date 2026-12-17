@@ -25,6 +25,9 @@ enum class PostingEntryKind {
 
     /** A period-end revaluation of foreign monetary balances (`V54`, ADR 0055). */
     REVALUATION,
+
+    /** The year-end close's journal (`V58`, ADR 0059). */
+    CLOSING,
 }
 
 /** How one posting call ended, as the `outcome` tag of the posting meters. */

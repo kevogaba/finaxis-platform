@@ -124,6 +124,13 @@ class ReportController(
         @Parameter(description = BRANCH_DESCRIPTION)
         @RequestParam(required = false, name = "branch_id")
         branchId: UUID?,
+        @Parameter(
+            description =
+                "Leaves the year-end close's `CLOSING` journals out of the window's movements, " +
+                    "for the pre-closing view; the default is post-closing.",
+        )
+        @RequestParam(required = false, name = "exclude_closing_journals")
+        excludeClosingJournals: Boolean?,
     ): TrialBalanceResponse {
         val context = contexts.requireTenantContext()
         return ledgerReports
@@ -135,6 +142,7 @@ class ReportController(
                     fiscalPeriodId = fiscalPeriodId,
                     fromDate = from?.let { parseQueryDate(it, "from") },
                     toDate = to?.let { parseQueryDate(it, "to") },
+                    excludeClosingJournals = excludeClosingJournals ?: false,
                 ),
             ).toResponse()
     }
