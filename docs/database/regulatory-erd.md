@@ -1,0 +1,811 @@
+# Regulatory Schema
+
+This document is the database-design authority for epic #501 (E0, the regulatory foundation).
+[ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) records the decisions (D1-D13) and
+the workflows (W1-W7) it implements. The sub-issues named below transcribe it: if implementation
+proves a change is required, change this document (and ADR 0060 where a decision moves) first,
+record why, then write the forward-only migration.
+
+**Nothing here is built.** No E0 migration exists, the `regulatory` module does not exist yet, and
+every table below is designed, not built. ADR 0060 is `Accepted with the recommended options`: the
+owner decided every owner question by its recommended option, and this document is drawn to those
+decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
+a decision is listed under "Departures from the epic's diagram". No legal figure is verified by that
+acceptance: the catalogue's statuses below stand.
+
+Read it with [the foundation schema](foundation-schema.md), whose conventions every table inherits
+(`id` `UUID PRIMARY KEY DEFAULT uuidv7()`, `guid UUID NOT NULL DEFAULT uuidv7()` with a unique
+constraint, `created_at`/`created_by`/`updated_at`/`updated_by`, `row_version BIGINT NOT NULL
+DEFAULT 0` with `CHECK (row_version >= 0)`), with CLAUDE.md "Database and identifiers", and with
+[the accounting schema](accounting-erd.md), whose approval-lifecycle tables (`V47`, `V53`, `V56`),
+exclusion constraints (`V6`, `V8`) and narrowed privileges (`V42`) these tables copy.
+
+## Migration numbers
+
+On `main` at `d5335c7` the migrations reach `V58` and the ADRs reach 0059. **Every E0 migration
+takes the next free version at implementation time**: check `src/main/resources/db/migration`, never
+this document, which fixes no number. At most one migration per sub-issue (epic rule).
+
+| Sub-issue | Migration | Tables and reference data |
+| --- | --- | --- |
+| #502 (E0.1) | none | This document and ADR 0060 |
+| #503 (E0.2) | one, next free | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
+| #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
+| #505 (E0.12) | one, next free | `tenant_data_key`; the `tenant_data_key.*` permissions (Q9) |
+| #507 (E0.9) | one, next free | `market_public_holiday`, `business_calendar_closure`; the calendar permissions |
+| #508 (E0.11) | one, next free | `authority_limit`; the `authority_limit.*` permissions |
+| #511 (E0.6) | one, next free | **Data only**: the four packs (D2 as amended by Q10), their version 1 and its parameters (catalogue v1, below), each version with `content_digest`, `parameter_revision = 1` and an `APPROVE` transition-log row carrying both in `metadata_jsonb`, so the load check (`regulatory_pack_version`) accepts it, its actors the two `MIGRATION` sentinels (Q1). No table |
+| #512 (E0.7) | one, next free | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
+| #506, #509, #510, #513, #514, #515 | none | Code only |
+
+## Entity relationships
+
+```mermaid
+erDiagram
+    regulatory_pack ||--o{ regulatory_pack_version : "has versions"
+    regulatory_pack_version ||--o{ regulatory_parameter : "holds"
+    regulatory_pack_version ||--o{ regulatory_pack_version_transition_log : "logs"
+    regulatory_pack ||--o{ organisation_regulatory_binding : "bound by"
+    organisation ||--o{ organisation_regulatory_binding : "binds to"
+    organisation ||--o{ business_calendar_closure : "closes on"
+    branch ||--o{ business_calendar_closure : "closes on"
+    organisation ||--o{ configuration_change : "records"
+    organisation ||--o{ authority_limit : "sets"
+    role ||--o{ authority_limit : "limits"
+    user_account ||--o{ authority_limit : "limits"
+    organisation ||--o{ tenant_data_key : "owns"
+```
+
+The epic's diagram names the user table `app_user`; the table is `user_account` (`V1`), and this
+document uses that name. No other entity is renamed.
+
+## Table classification
+
+| Table | Scope | Kind | Owning module (D13) | Sub-issue |
+| --- | --- | --- | --- | --- |
+| `regulatory_pack` | global (D1) | reference data | `regulatory` | #503 |
+| `regulatory_pack_version` | global | authoritative, approval lifecycle | `regulatory` | #503 |
+| `regulatory_parameter` | global | authoritative, insert-only | `regulatory` | #503 |
+| `regulatory_pack_version_transition_log` | global | append-only FSM log | `regulatory` | #503 |
+| `organisation_regulatory_binding` | tenant | authoritative, approval lifecycle | `regulatory` | #512 |
+| `market_public_holiday` | global | reference data | `lifecycle` | #507 |
+| `business_calendar_closure` | tenant | authoritative, maker-checker | `lifecycle` | #507 |
+| `configuration_change` | tenant (platform rows under the `PLATFORM` organisation, Q4) | append-only evidence | `common` | #504 |
+| `authority_limit` | tenant | authoritative, maker-checker | `iam` | #508 |
+| `tenant_data_key` | tenant | key material (wrapped) | `common` | #505 |
+
+**Global tables** (`regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, the
+transition log and `market_public_holiday`) have no `organisation_id` (D1). They are written only by
+platform routes under `PLATFORM`-scope permissions, or by migrations run as the owner (#511). A
+tenant reads them only through `RegulatoryPolicy` (W3) and the tenant profile API (#513). Their
+composite keys are therefore single-column, and their exclusion constraints are scoped to the pack
+or market, not to a tenant.
+
+## Departures from the epic's diagram
+
+The epic's diagram is relationship-level; this document is column-level, so it adds columns the
+diagram omits. Each addition is listed here so a reviewer can refuse it. None changes a decision of
+D1-D13 or W1-W7 except where an accepted owner decision of ADR 0060 does, and that row names it.
+
+| Table | Added or changed | Why |
+| --- | --- | --- |
+| all | `guid`, audit columns, `row_version` | The epic's own note ("each also carries ..."), and `foundation-schema.md` |
+| `regulatory_pack_version` | `proposed_by`, `submitted_at`, `approved_at`, `status_reason` | W1's "checker is not author or submitter" needs the author recorded beside `submitted_by` and `approved_by`; return and reject carry a reason |
+| `regulatory_pack` | four packs, licence classes `TIER3A` and `TIER3B` for Tanzania | **Q10 amends D2**: the epic's ERD and body name three packs (`TZ-TCDC-TIER3`); GN 675 licenses two categories with different minimum core capital |
+| `regulatory_pack_version` | `parameter_revision` (Q1) | Lets an author amend a `DRAFT` while parameters stay insert-only (the epic's privilege rule) |
+| `regulatory_pack_version` | two `MIGRATION` sentinel actor ids on #511's seeded rows (Q1) | A migration has no person; the second-actor and submission CHECKs stay whole |
+| `regulatory_pack_version` | a reason required on `CANCELLED` (withdrawal) | W1 names a reason for return and reject only; a withdrawal is required to say why too, as every accounting cancellation does (`AccountingControls.requireReason`) |
+| `regulatory_pack_version` | `uq_regulatory_pack_version_open`: at most one `DRAFT` or `PENDING_APPROVAL` version per pack | Not in W1; it keeps two drafts from racing to the same dates (the posting-rule lifecycle's pending-version check, made declarative) |
+| `regulatory_parameter` | `parameter_revision` (Q1); no `updated_*`, no `row_version` | Insert-only by the epic's privilege rule, so the update columns would never be written |
+| `regulatory_pack_version_transition_log` | keeps `updated_*` and `row_version` | **A departure from the epic's wording**: the epic lists this log among the append-only tables that carry no `updated_*` or `row_version`. It keeps them because it copies `gl_account_transition_log`, the shape every transition log in the repository has and the shared transition persistence writes; the grant (`SELECT, INSERT`) still makes it append-only. Owner may refuse this row |
+| `regulatory_pack_version_transition_log` | no `organisation_id`, plus `metadata_jsonb` | A global entity has no tenant; `metadata_jsonb` as in every transition log |
+| `organisation_regulatory_binding` | `requested_at`, `decided_at`, `decision_reason`; `effective_from` nullable while pending, rejected or withdrawn | Decision recorded whole (the `V47` shape); a tenant draft does not yet know its opening business date (W2), and a binding rejected or withdrawn with its draft never learns one |
+| `organisation_regulatory_binding` | status `WITHDRAWN` (Q5's sub-question) | Not in the epic's four statuses: a tenant draft amended to name another pack closes its pending binding by its requester |
+| `market_public_holiday` | `source_citation`, `status` (Q7) | A holiday drives due dates, so it is cited like a parameter; a cancelled holiday is kept, not deleted |
+| `business_calendar_closure` | `branch_key`, the `V53` decision columns, `cancelled_*` (Q8) | The partial unique indexes need a non-null branch key (`V40`'s device); maker-checker per the epic |
+| `configuration_change` | `guid`, `created_at`, `actor_type`, `value_masked` | Identifier convention; a system write has no user; W4's masking must be visible to the reader |
+| `authority_limit` | `subject_key`, the `V53` decision columns | The exclusion constraint needs one non-null subject column |
+| `tenant_data_key` | `algorithm`, `activated_at`, `retired_at`, `destroyed_at`, `chk_tenant_data_key_dates`; `wrapped_key` nullable; the grant widened to `wrapped_key`, `kek_reference`, `retired_at`, `destroyed_at` (Q9) | Key lifecycle evidence; destruction must remove the wrapped key and KEK rotation re-wraps it. **A departure from the epic's status-only grant**, decided by Q9 |
+| `regulatory_pack_version` | the content check on load and daily (Q1) | The epic's grant leaves `parameter_revision` and `content_digest` updatable and parameters insertable into an approved revision, so "approved content cannot change" is held by detection, not by the grant |
+
+## Column definitions for the #503 tables
+
+### `regulatory_pack`
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | The identifier conventions |
+| `pack_code` | `TEXT` | no | `TZ-TCDC-TIER3A`, `TZ-TCDC-TIER3B`, `KE-SASRA-DT`, `KE-SASRA-NWDT` (D2 as amended by Q10) |
+| `market_code` | `CHAR(2)` | no | ISO 3166-1 alpha-2; must equal a bound organisation's `country_code` (D2, checked in the service) |
+| `regulator` | `TEXT` | no | `TCDC`, `SASRA` |
+| `licence_class` | `TEXT` | no | `TIER3A`, `TIER3B` (GN 675's categories A and B, Q10), `DT`, `NWDT` |
+| `name` | `TEXT` | no | Display name, 1-200 characters |
+| `status` | `TEXT` | no | `ACTIVE` or `RETIRED`; a retired pack accepts no new binding and no new version |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | `created_by`, `updated_by` yes | The convention columns |
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_regulatory_pack_guid` | `UNIQUE (guid)` | Alternate key |
+| `uq_regulatory_pack_code` | `UNIQUE (pack_code)` | One pack per code |
+| `uq_regulatory_pack_identity` | `UNIQUE (market_code, regulator, licence_class)` | D2: a pack **is** market + regulator + licence class |
+| `chk_regulatory_pack_code` | `CHECK (pack_code = market_code \|\| '-' \|\| regulator \|\| '-' \|\| licence_class)` | The code cannot disagree with its parts |
+| `chk_regulatory_pack_market` | `CHECK (market_code ~ '^[A-Z]{2}$')` | `organisation.country_code`'s rule (`V1`) |
+| `chk_regulatory_pack_regulator`, `chk_regulatory_pack_licence_class` | `CHECK (x ~ '^[A-Z][A-Z0-9]{1,15}$')` | Shape only: the set of regulators and classes is data, and a new market needs no DDL |
+| `chk_regulatory_pack_name` | `CHECK (char_length(name) BETWEEN 1 AND 200 AND name ~ '[^[:space:]]')` | Bounded, not blank |
+| `chk_regulatory_pack_status` | `CHECK (status IN ('ACTIVE', 'RETIRED'))` | |
+| `chk_regulatory_pack_version` | `CHECK (row_version >= 0)` | Convention |
+
+No index beyond the keys: four rows, read by primary key or code.
+
+**What the application role may do** (decided here; the epic fixes only parameters and versions):
+`SELECT` and `UPDATE (status, updated_at, updated_by, row_version)`. No `INSERT`: packs are seeded
+by migration (#511, run as the owner) and a new market is a release, as D6 makes a strategy. The
+column grant serves retirement and the `FOR SHARE` lock a binding or a version proposal takes on
+its pack (a locking read needs `UPDATE` on one column, `V42`). No `DELETE`: bindings and versions
+reference it. Listed in `NarrowedTablePrivileges`.
+
+### `regulatory_pack_version`
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `pack_id` | `UUID` | no | Owning pack |
+| `version_number` | `INTEGER` | no | 1-based ordinal within the pack |
+| `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `CANCELLED`, `SUPERSEDED` (W1) |
+| `status_reason` | `TEXT` | yes | The reason of a return, rejection or withdrawal, 1-500 characters |
+| `effective_from` | `DATE` | no | First date governed, inclusive; refused at approval if on or before the current date (W1, Q2) |
+| `effective_to` | `DATE` | yes | Last date governed, inclusive; `NULL` while open-ended; set to the day before a successor's `effective_from` when the successor is approved. Service rule (as posting rules have): **a successor starts strictly after the start of the version it supersedes**, refused by name (`regulatory.pack_version_starts_before_predecessor`, suggested) before `chk_regulatory_pack_version_window` could fail with `23514` |
+| `change_summary` | `TEXT` | no | What this version changes and why, 1-2000 characters, not blank |
+| `parameter_revision` | `INTEGER` | no | The revision of `regulatory_parameter` rows this version consists of; starts at 1, bumped by each amend (Q1) |
+| `content_digest` | `CHAR(64)` | yes | Lower-case hex SHA-256 of the canonical content (pack code, version number, `effective_from`, and every parameter of `parameter_revision` as `key`, `value_type`, canonical JSON `value`, `source_citation`, sorted by key). Set at submission; `NULL` only while `DRAFT` or `CANCELLED` from `DRAFT` |
+| `proposed_by` | `UUID` | no | The author (W1's "platform maker"); never a system sentinel **when the service writes it**. A migration-seeded version (#511) carries the **author sentinel** here and in `submitted_by`, and the distinct **approver sentinel** in `approved_by` (Q1's seeded-actor decision): two `MIGRATION` sentinel ids, admitted only on rows a migration writes, never written by the service; #511 chooses and documents their values |
+| `submitted_by`, `submitted_at` | `UUID`, `TIMESTAMPTZ` | yes | The latest submitter and when; cleared by a return |
+| `approved_by`, `approved_at` | `UUID`, `TIMESTAMPTZ` | yes | The checker; set exactly when `APPROVED` or `SUPERSEDED` |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | | Convention |
+
+Actor columns have no foreign key, as in every accounting table: the record outlives the actor.
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_regulatory_pack_version_guid` | `UNIQUE (guid)` | |
+| `uq_regulatory_pack_version_number` | `UNIQUE (pack_id, version_number)` | Ordinals do not repeat |
+| `fk_regulatory_pack_version_pack` | `FOREIGN KEY (pack_id) REFERENCES regulatory_pack (id)` | |
+| `chk_regulatory_pack_version_number` | `CHECK (version_number > 0)` | |
+| `chk_regulatory_pack_version_status` | `CHECK (status IN (...six...))` | W1 |
+| `chk_regulatory_pack_version_window` | `CHECK (effective_to IS NULL OR effective_to >= effective_from)` | |
+| `chk_regulatory_pack_version_closed_when_superseded` | `CHECK (status <> 'SUPERSEDED' OR effective_to IS NOT NULL)` | A superseded version has an end |
+| `chk_regulatory_pack_version_approval` | `CHECK ((status IN ('APPROVED', 'SUPERSEDED')) = (approved_by IS NOT NULL AND approved_at IS NOT NULL))` | Approval recorded whole, exactly when approved |
+| `chk_regulatory_pack_version_second_actor` | `CHECK (approved_by IS NULL OR (approved_by <> proposed_by AND approved_by IS DISTINCT FROM submitted_by))` | W1: the checker is neither author nor submitter; the service refuses first with a `DENIED` audit row |
+| `chk_regulatory_pack_version_submission` | `CHECK (status NOT IN ('PENDING_APPROVAL', 'APPROVED', 'SUPERSEDED', 'REJECTED') OR (submitted_by IS NOT NULL AND submitted_at IS NOT NULL AND content_digest IS NOT NULL))` | Nothing is decided that was not submitted with a digest |
+| `chk_regulatory_pack_version_digest` | `CHECK (content_digest IS NULL OR content_digest ~ '^[0-9a-f]{64}$')` | |
+| `chk_regulatory_pack_version_reason` | `CHECK ((status IN ('REJECTED', 'CANCELLED')) <= (status_reason IS NOT NULL) AND (status_reason IS NULL OR (char_length(status_reason) BETWEEN 1 AND 500 AND status_reason ~ '[^[:space:]]')))` | A rejection and a withdrawal say why; a returned `DRAFT` may keep the return's reason |
+| `chk_regulatory_pack_version_summary` | `CHECK (char_length(change_summary) BETWEEN 1 AND 2000 AND change_summary ~ '[^[:space:]]')` | |
+| `chk_regulatory_pack_version_revision` | `CHECK (parameter_revision > 0)` | Q1 |
+| `chk_regulatory_pack_version_version` | `CHECK (row_version >= 0)` | |
+| `ex_regulatory_pack_version_no_overlap` | `EXCLUDE USING gist (pack_id extensions.gist_uuid_ops WITH =, daterange(effective_from, effective_to, '[]') WITH &&) WHERE (status IN ('APPROVED', 'SUPERSEDED'))` | D3: approved versions of one pack never govern the same date. `V8`'s `ex_posting_rule_version_no_overlap`, scoped to the pack instead of the tenant and rule; `btree_gist` is `V6`'s, in schema `extensions` |
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_regulatory_pack_version_open` | `UNIQUE (pack_id) WHERE status IN ('DRAFT', 'PENDING_APPROVAL')` | At most one version in preparation per pack, so two drafts cannot race to the same dates (the posting-rule lifecycle's "is there a pending version" check, made declarative) |
+| `idx_regulatory_pack_version_in_force` | `(pack_id, effective_from DESC) WHERE status IN ('APPROVED', 'SUPERSEDED')` | W3's "version in force on date `d`": the first row with `effective_from <= d`, then `effective_to` checked |
+
+**What the application role may do** (the epic: "may update only a version's lifecycle columns, so
+approved content cannot change"): `SELECT`, `INSERT`, and `UPDATE (status, status_reason,
+effective_to, parameter_revision, content_digest, submitted_by, submitted_at, approved_by,
+approved_at, updated_at, updated_by, row_version)`. Not `pack_id`, `version_number`,
+`proposed_by`, `effective_from` or `change_summary`. Under Q1's decision an amend changes
+parameters by revision and `effective_from`/`change_summary` only by withdrawing and proposing
+again. `parameter_revision` and
+`content_digest` are in the grant for amend and submission; after approval the service refuses any
+write. **The grant does not make approved content immutable**, and this document does not claim it
+does: the application role can still re-point an `APPROVED` version at another
+`parameter_revision` (rewriting `content_digest` to match), and it can insert a new key into the
+approved revision, which `uq_regulatory_parameter_key` does not refuse because it blocks only a
+duplicate key. The epic's "approved content cannot change" therefore holds against the application
+role only as **detection, on every use and daily** (Q1):
+
+- **On load.** When `RegulatoryPolicy` (W3) first builds a `PolicySnapshot` for a version id in a
+  process (the cache is per version id and cleared on start), it recomputes the digest from the
+  parameter rows of the version's `parameter_revision` and compares it, and the revision, with the
+  stored `content_digest` **and** with the `APPROVE` row of
+  `regulatory_pack_version_transition_log`, whose `metadata_jsonb` records the digest and the
+  revision approved (that table is insert-only). A mismatch refuses the snapshot
+  (`regulatory.pack_version_content_mismatch`, a suggested code) and every consumer of that version
+  fails closed.
+- **On a schedule, daily.** A recurring JobRunr job owned by #510 (a `regulatory` job modelled on
+  `accounting-proof-sweep`, **once a day**) recomputes the same three-way comparison for every
+  `APPROVED` and `SUPERSEDED` version, so a change made while a snapshot is cached, which the load
+  check cannot see until the next start, is reported by the next daily run, at most a day later.
+  It is not a step of `accounting-proof-sweep` (Q1: the content is not accounting's).
+- #515 runs the same comparison once at the readiness gate; it is not the control.
+
+The residual, named: an application role that writes a forged parameter row, revision, digest
+**and** a second `APPROVE` log row consistently defeats all three, because it holds `INSERT` on the
+log too. The checks catch a defect or a single stray write, not a deliberate forger holding the
+application role, which is the same model as `V46` and the journal proofs. Q1's option D, not
+chosen, would have narrowed the grant further without closing the gap. No `DELETE`. Listed in
+`NarrowedTablePrivileges`.
+
+### `regulatory_parameter`
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `pack_version_id` | `UUID` | no | Owning version |
+| `parameter_revision` | `INTEGER` | no | The amend revision this row belongs to (Q1) |
+| `parameter_key` | `TEXT` | no | A catalogue key (D5); unknown keys are refused by the service at insert and at approval |
+| `value_type` | `TEXT` | no | The catalogue's type for the key, copied so the row is self-describing: `BOOLEAN`, `INTEGER`, `DECIMAL`, `PERCENT`, `MONEY`, `MONTH_DAY`, `LANGUAGE`, `LANGUAGE_LIST`, `CURRENCY`, `TIMEZONE`, `ENUM` |
+| `value` | `JSONB` | no | The value; its shape is the catalogue's, validated in code (#506) |
+| `source_citation` | `TEXT` | no | Instrument and regulation number, e.g. `GN 675 of 2019, reg 46(1)` (D5); 1-500 characters. A value no instrument states cites `ADR 0060 <decision>` or `owner decision <date>`, only for a key the catalogue allows it on (Q3) |
+| `created_at`, `created_by` | `TIMESTAMPTZ`, `UUID` | `created_by` yes | Insert-only, so no update columns |
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_regulatory_parameter_guid` | `UNIQUE (guid)` | |
+| `uq_regulatory_parameter_key` | `UNIQUE (pack_version_id, parameter_revision, parameter_key)` | One value per key per revision (the epic's `UK`) |
+| `fk_regulatory_parameter_version` | `FOREIGN KEY (pack_version_id) REFERENCES regulatory_pack_version (id)` | |
+| `chk_regulatory_parameter_key` | `CHECK (parameter_key ~ '^[a-z][a-z0-9_]{1,63}$')` | Shape only; the closed set is code (D5) |
+| `chk_regulatory_parameter_value_type` | `CHECK (value_type IN (...eleven...))` | A new type is a code release and a migration |
+| `chk_regulatory_parameter_citation` | `CHECK (char_length(source_citation) BETWEEN 1 AND 500 AND source_citation ~ '[^[:space:]]')` | The E0 rule "every parameter is cited", declaratively; the service also refuses an uncited value at approval (W1) |
+| `chk_regulatory_parameter_revision` | `CHECK (parameter_revision > 0)` | |
+
+The unique key's index serves the foreign key and the policy load (every parameter of one version
+and revision). No other index.
+
+**What the application role may do** (the epic): `SELECT, INSERT` only, listed in
+`NarrowedTablePrivileges`. An approved version's parameters therefore cannot be rewritten by the
+application; a correction is a new version (D3).
+
+### `regulatory_pack_version_transition_log`
+
+Copies `gl_account_transition_log` (`V6`) except for the tenant: `id`, `guid`, `entity_id`
+(`UUID NOT NULL`, `fk_regulatory_pack_version_transition_log_version` → `regulatory_pack_version
+(id)`), `transition_name`, `status_from`, `status_to`, `created_at`, `created_by`, `updated_at`,
+`updated_by`, `row_version`, `metadata_jsonb JSONB NOT NULL DEFAULT '{}'`, `reason TEXT`;
+`uq_..._guid`, `chk_..._version`, and the index `(entity_id, created_at DESC)`. `created_by` is what
+makes "the approver is not the latest submitter" answerable from data. Transitions (W1): `PROPOSE`
+(log row `DRAFT` to `DRAFT` on creation, as the accounting logs record creation), `AMEND`, `SUBMIT`,
+`WITHDRAW`, `RETURN`, `REJECT`, `APPROVE`, `SUPERSEDE`. `metadata_jsonb` holds ids, counts, the
+digest and the `parameter_revision` (the `APPROVE` row must carry both, since the load check and
+the daily step compare them), never a parameter value: values are in the version and in
+`configuration_change` (W1, W4).
+
+**What the application role may do** (the epic): `SELECT, INSERT`, in `NarrowedTablePrivileges`.
+
+## Column definitions for the #504 table
+
+### `configuration_change`
+
+Not `audit_event` (D9): an append-only record of configuration writes **with** old and new values,
+read under its own permission. #366's rule that `audit_event` holds no free text stands.
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `organisation_id` | `UUID` | no | The tenant whose configuration changed; for a global write (a pack version, a market holiday) the `PLATFORM` organisation `00000000-0000-0000-0000-000000000000` (Q4) |
+| `actor_type` | `TEXT` | no | `audit_event`'s set: `USER`, `SYSTEM`, `SERVICE_ACCOUNT`, `INTEGRATION`, `MIGRATION`, `SCHEDULER` |
+| `actor_user_id` | `UUID` | yes | The writer; required when `actor_type = 'USER'` |
+| `approved_by` | `UUID` | yes | The checker, where the write is an approval |
+| `branch_id` | `UUID` | yes | The branch the change applies to, if any |
+| `module` | `TEXT` | no | Owning module code, e.g. `regulatory`, `accounting`, `lifecycle`, `iam` |
+| `entity_type` | `TEXT` | no | E.g. `REGULATORY_PACK_VERSION`, `GL_ACCOUNT`, `TENANT_SETTING` |
+| `entity_id` | `UUID` | no | The aggregate changed |
+| `table_affected` | `TEXT` | no | Physical table name |
+| `column_affected` | `TEXT` | no | Physical column, or a catalogue key for a JSON-valued row (a tenant setting, a parameter) |
+| `change_kind` | `TEXT` | no | `ADD`, `MODIFY`, `DELETE` (SASRA App. 7, per the epic) |
+| `old_value`, `new_value` | `JSONB` | yes | The values; an SQL `NULL` value is stored as JSON `null`, so SQL `NULL` means "no side" |
+| `value_masked` | `BOOLEAN` | no | `true` when the catalogue marks the value sensitive and both sides hold a mask (W4) |
+| `occurred_at` | `TIMESTAMPTZ` | no | The write's transaction time |
+| `request_id` | `TEXT` | yes | `X-Request-Id`, 1-128 characters; `NULL` for a background job |
+| `created_at` | `TIMESTAMPTZ` | no | Append-only: no update columns, no `row_version` (the epic) |
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_configuration_change_guid` | `UNIQUE (guid)` | |
+| `fk_configuration_change_organisation` | `FOREIGN KEY (organisation_id) REFERENCES organisation (id)` | |
+| `fk_configuration_change_branch` | `FOREIGN KEY (organisation_id, branch_id) REFERENCES branch (organisation_id, id)` | As `audit_event`'s; a branch is never deleted |
+| `chk_configuration_change_kind` | `CHECK (change_kind IN ('ADD', 'MODIFY', 'DELETE'))` | |
+| `chk_configuration_change_sides` | `CHECK ((change_kind = 'ADD' AND old_value IS NULL AND new_value IS NOT NULL) OR (change_kind = 'MODIFY' AND old_value IS NOT NULL AND new_value IS NOT NULL) OR (change_kind = 'DELETE' AND old_value IS NOT NULL AND new_value IS NULL))` | Each kind has its sides |
+| `chk_configuration_change_actor` | `CHECK (actor_type <> 'USER' OR actor_user_id IS NOT NULL)` | |
+| `chk_configuration_change_actor_type` | `CHECK (actor_type IN (...six...))` | |
+| `chk_configuration_change_names` | `CHECK` on `module`, `entity_type`, `table_affected`, `column_affected`: `~ '^[A-Za-z][A-Za-z0-9_.]{0,127}$'` | Identifiers, never free text |
+| `chk_configuration_change_request_id` | `CHECK (request_id IS NULL OR char_length(request_id) BETWEEN 1 AND 128)` | |
+
+No foreign key on the actor columns: the record outlives the actor.
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `idx_configuration_change_organisation_time` | `(organisation_id, occurred_at DESC)` | The tenant's change list, newest first, paginated |
+| `idx_configuration_change_entity` | `(organisation_id, entity_type, entity_id, occurred_at DESC)` | One aggregate's history |
+
+The table starts empty, so its indexes are created in the same transactional migration. A later
+index on it, once large, follows the `V25` convention (`CONCURRENTLY`, one per migration).
+
+**What the application role may do** (the epic): `SELECT, INSERT` only, in
+`NarrowedTablePrivileges`. No deletion path exists; retention is an open item (ADR 0060
+"Assumptions").
+
+## Column definitions for the #505 table
+
+### `tenant_data_key`
+
+One data-encryption key (DEK) per tenant per version, stored only wrapped by the deployment
+key-encryption key (KEK) behind a port (D11, W6).
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `organisation_id` | `UUID` | no | Owning tenant |
+| `key_version` | `INTEGER` | no | 1-based; ciphertext stores the version it was encrypted under (W6) |
+| `wrapped_key` | `BYTEA` | yes | The DEK wrapped by the KEK; never the plain key. `NULL` only once `DESTROYED` |
+| `kek_reference` | `TEXT` | no | Which KEK (and KEK version) wrapped it, e.g. a secret name or a KMS key ARN; never secret material |
+| `algorithm` | `TEXT` | no | The DEK's algorithm, e.g. `AES-256-GCM` |
+| `status` | `TEXT` | no | `ACTIVE`, `DECRYPT_ONLY`, `DESTROYED` |
+| `activated_at`, `retired_at`, `destroyed_at` | `TIMESTAMPTZ` | `activated_at` no, the others yes | When it became `ACTIVE`, `DECRYPT_ONLY`, `DESTROYED` |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | | Convention |
+
+| Constraint | Kind | Purpose |
+| --- | --- | --- |
+| `uq_tenant_data_key_guid` | `UNIQUE (guid)` | |
+| `uq_tenant_data_key_version` | `UNIQUE (organisation_id, key_version)` | The epic's `UK` |
+| `fk_tenant_data_key_organisation` | `FOREIGN KEY (organisation_id) REFERENCES organisation (id)` | |
+| `chk_tenant_data_key_status` | `CHECK (status IN ('ACTIVE', 'DECRYPT_ONLY', 'DESTROYED'))` | |
+| `chk_tenant_data_key_material` | `CHECK ((status = 'DESTROYED') = (wrapped_key IS NULL))` | Destruction removes the material (Q9) |
+| `chk_tenant_data_key_wrapped_length` | `CHECK (wrapped_key IS NULL OR octet_length(wrapped_key) BETWEEN 16 AND 4096)` | Bounded |
+| `chk_tenant_data_key_dates` | `CHECK ((status = 'ACTIVE' OR retired_at IS NOT NULL) AND (status <> 'DESTROYED' OR destroyed_at IS NOT NULL))` | Lifecycle recorded: W6's DEK rotation writes `retired_at` and destruction `destroyed_at`, which Q9's widened grant allows (the epic's status-only grant could not, so it would have failed even an ordinary rotation) |
+| `chk_tenant_data_key_number`, `chk_tenant_data_key_version` | `CHECK (key_version > 0)`, `CHECK (row_version >= 0)` | |
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_tenant_data_key_active` | `UNIQUE (organisation_id) WHERE status = 'ACTIVE'` | Exactly one key encrypts (W6 step 2); rotation moves the old one to `DECRYPT_ONLY` and inserts the new one in one transaction, in that order |
+
+**What the application role may do** (Q9, widening the epic's "a column-level `UPDATE` on
+`status` only"): `SELECT`, `INSERT` and `UPDATE (status, wrapped_key, kek_reference, retired_at,
+destroyed_at, updated_at, updated_by, row_version)`. D11's KEK rotation re-wraps an existing row
+(`wrapped_key`, `kek_reference`), W6's DEK rotation writes `retired_at`, and destruction sets
+`wrapped_key` to `NULL` and writes `destroyed_at`; each is an application write under
+`tenant_data_key.rotate`. No `DELETE`: a destroyed version stays as evidence that ciphertext under
+it is unreadable. In `NarrowedTablePrivileges`.
+
+## Column definitions for the #507 tables
+
+### `market_public_holiday`
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `market_code` | `CHAR(2)` | no | `regulatory_pack.market_code`'s rule |
+| `holiday_date` | `DATE` | no | |
+| `name` | `TEXT` | no | 1-200 characters; English (W7's default; a translated name is the frontend's) |
+| `source_citation` | `TEXT` | no | The instrument or gazette notice, 1-500 characters (Q7) |
+| `status` | `TEXT` | no | `ACTIVE` or `CANCELLED` (Q7) |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | | Convention |
+
+Constraints: `uq_market_public_holiday_guid`; `chk_market_public_holiday_market` (`^[A-Z]{2}$`);
+`chk_..._name`, `chk_..._citation` (bounded, not blank); `chk_..._status`; `chk_..._version`. Index:
+`uq_market_public_holiday_date`, `UNIQUE (market_code, holiday_date) WHERE status = 'ACTIVE'` (the
+epic's `UK`), which also answers "is `d` a holiday in market `m`" and a range of dates.
+
+**What the application role may do** (decided here): `SELECT`, `INSERT`, `UPDATE (status, name,
+updated_at, updated_by, row_version)`. No `DELETE`: a holiday a past due date relied on is kept
+(`CANCELLED`), and a cancellation is recorded in `configuration_change` with its old value. Writes
+come only from platform routes (D1's rule for global data). In `NarrowedTablePrivileges`.
+
+### `business_calendar_closure`
+
+A tenant (or one branch) closed on a date, proposed by one person and approved by another (the
+epic: "maker-checker"), in `V53`'s shape.
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `organisation_id` | `UUID` | no | |
+| `branch_id` | `UUID` | yes | `NULL` closes the whole tenant |
+| `branch_key` | `UUID` | no | Generated `COALESCE(branch_id, '00000000-0000-0000-0000-000000000000')` `STORED`, `V40`'s device, so the unique indexes treat the tenant-wide closure as one value |
+| `closure_date` | `DATE` | no | |
+| `reason` | `TEXT` | no | Why, 1-500 characters, not blank |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CANCELLED` (Q8) |
+| `proposed_by`, `proposed_at` | `UUID`, `TIMESTAMPTZ` | no | |
+| `decided_by`, `decided_at`, `decision_reason` | `UUID`, `TIMESTAMPTZ`, `TEXT` | yes | `V53`'s decision columns |
+| `cancelled_by`, `cancelled_at`, `cancellation_reason` | `UUID`, `TIMESTAMPTZ`, `TEXT` | yes | The cancellation of an approved closure (Q8) |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | | Convention |
+
+Constraints: `uq_..._guid`; `uq_business_calendar_closure_organisation_id`
+`UNIQUE (organisation_id, id)`; `fk_business_calendar_closure_organisation`;
+`fk_business_calendar_closure_branch` `(organisation_id, branch_id)` →
+`branch (organisation_id, id)`; `chk_..._branch_not_nil` (`branch_id` is never the all-zero UUID);
+`chk_..._status`; `chk_..._decision` (recorded whole exactly when not `PENDING`);
+`chk_..._second_actor` (`status NOT IN ('APPROVED', 'REJECTED', 'CANCELLED') OR decided_by <>
+proposed_by`); `chk_..._cancelled_by_other` (`status <> 'CANCELLED' OR cancelled_by <>
+proposed_by`, Q8's rule: for a `CANCELLED` row `decided_by` is the approver, so the canceller needs
+its own check); `chk_..._withdrawn_by_proposer`; `chk_..._decision_reason` (a rejection and only a
+rejection, 1-500); `chk_..._reason`; `chk_..._cancellation` (recorded whole exactly when
+`CANCELLED`, with a reason); `chk_..._version`.
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_business_calendar_closure_approved` | `UNIQUE (organisation_id, branch_key, closure_date) WHERE status = 'APPROVED'` | One approved closure per scope and date; the calendar's "is `d` closed for branch `b`" reads it for `b` and for the all-zero key |
+| `uq_business_calendar_closure_pending` | `UNIQUE (organisation_id, branch_key, closure_date) WHERE status = 'PENDING'` | One pending request per scope and date |
+
+**What the application role may do** (decided here): `SELECT`, `INSERT`, `UPDATE (status,
+decided_by, decided_at, decision_reason, cancelled_by, cancelled_at, cancellation_reason,
+updated_at, updated_by, row_version)`. Who proposed which date for which scope, and why, cannot be
+rewritten. No `DELETE`. In `NarrowedTablePrivileges`.
+
+## Column definitions for the #508 table
+
+### `authority_limit`
+
+The largest amount a role or a user may approve for one operation class (D10, W5). Opt-in: with no
+approved row for a class, behaviour is unchanged.
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `organisation_id` | `UUID` | no | |
+| `subject_type` | `TEXT` | no | `ROLE` or `USER` |
+| `role_id` | `UUID` | yes | Set exactly when `ROLE` |
+| `user_id` | `UUID` | yes | Set exactly when `USER`; a `user_account` (global) who is a member of the tenant (service rule) |
+| `subject_key` | `UUID` | no | Generated `COALESCE(role_id, user_id)` `STORED`, for the exclusion constraint |
+| `operation_class` | `TEXT` | no | `JOURNAL_APPROVE`, `JOURNAL_REVERSE` in E0 (W5); E4 and E6 add theirs. The closed set is a code enum |
+| `currency_code` | `CHAR(3)` | no | The currency `max_amount` is in: the tenant's functional currency, the act's functional amount being compared (Q11) |
+| `max_amount` | `NUMERIC(23, 6)` | no | `>= 0`, the ledger's money scale |
+| `effective_from`, `effective_to` | `DATE` | `effective_to` yes | Business dates, inclusive |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED` (`V53`'s rate set) |
+| `proposed_by`, `proposed_at`, `decided_by`, `decided_at`, `decision_reason` | | `decided_*`, reason yes | `V53`'s decision columns |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | | Convention |
+
+Constraints: `uq_..._guid`; `uq_authority_limit_organisation_id`; `fk_authority_limit_organisation`;
+`fk_authority_limit_role` `(organisation_id, role_id)` → `role (organisation_id, id)` (a limit
+cannot name another tenant's role); `fk_authority_limit_user` `(user_id)` → `user_account (id)`;
+`chk_authority_limit_subject` (`(subject_type = 'ROLE' AND role_id IS NOT NULL AND user_id IS NULL)
+OR (subject_type = 'USER' AND user_id IS NOT NULL AND role_id IS NULL)`);
+`chk_authority_limit_operation_class` (`^[A-Z][A-Z0-9_]{1,63}$`, shape only);
+`chk_authority_limit_currency` (`^[A-Z]{3}$`); `chk_authority_limit_amount` (`max_amount >= 0`);
+`chk_authority_limit_window`; `chk_authority_limit_superseded_closed` (a superseded row has an
+`effective_to`); the `V53` decision, second-actor, withdrawal and decision-reason CHECKs;
+`chk_..._version`; and
+
+`ex_authority_limit_no_overlap`:
+
+```sql
+EXCLUDE USING gist (
+    organisation_id extensions.gist_uuid_ops WITH =,
+    subject_key extensions.gist_uuid_ops WITH =,
+    operation_class extensions.gist_text_ops WITH =,
+    currency_code extensions.gist_bpchar_ops WITH =,
+    daterange(effective_from, effective_to, '[]') WITH &&
+) WHERE (status IN ('APPROVED', 'SUPERSEDED'))
+```
+
+One approved limit per subject, class and
+currency on any date. Approving a successor closes the predecessor's `effective_to` the day before
+and supersedes it, as a pack version does. Service rule: **a successor starts strictly after the
+start of the limit it supersedes**, refused by name
+(`iam.authority_limit_starts_before_predecessor`, suggested) before `chk_authority_limit_window`
+could fail with `23514`.
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_authority_limit_pending` | `UNIQUE (organisation_id, subject_key, operation_class, currency_code) WHERE status = 'PENDING'` | One request in flight per subject, class and currency |
+| `idx_authority_limit_lookup` | `(organisation_id, operation_class, subject_key, effective_from DESC) WHERE status IN ('APPROVED', 'SUPERSEDED')` | W5's check: the limits in force for the actor's user id and role ids on the business date |
+
+**What the application role may do** (decided here): `SELECT`, `INSERT`, `UPDATE (status,
+effective_to, decided_by, decided_at, decision_reason, updated_at, updated_by, row_version)`. The
+subject, class, currency, amount and start cannot be rewritten; a change is a successor. No
+`DELETE`. In `NarrowedTablePrivileges`.
+
+## Column definitions for the #512 table
+
+### `organisation_regulatory_binding`
+
+A tenant's binding to a pack, not a version (D4); the version is resolved by date (W3).
+
+| Column | Type | Null | Meaning |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | |
+| `organisation_id` | `UUID` | no | |
+| `pack_id` | `UUID` | no | The pack; its `market_code` equals the organisation's `country_code` and is in `finaxis.deployment.markets` (D2, D8; service) |
+| `effective_from` | `DATE` | yes | First business date bound. A pack-change request carries its future date from the request. A tenant draft's binding has none while `PENDING_APPROVAL` (the opening business date is set at tenant approval, W2) and keeps none if it ends `REJECTED` or `WITHDRAWN` with its draft |
+| `effective_to` | `DATE` | yes | Last date; set to the day before a successor's start when the successor is approved |
+| `status` | `TEXT` | no | `PENDING_APPROVAL`, `ACTIVE`, `ENDED`, `REJECTED` (the epic), `WITHDRAWN` (Q5's sub-question: a tenant-draft binding closed by its requester) |
+| `requested_by`, `requested_at` | `UUID`, `TIMESTAMPTZ` | no | |
+| `approved_by` | `UUID` | yes | The checker (the epic's column); also the rejecter. `NULL` for `WITHDRAWN`: the withdrawer is the requester, by the service rule, recorded in the audit and configuration-change rows |
+| `decided_at`, `decision_reason` | `TIMESTAMPTZ`, `TEXT` | yes | When it left `PENDING_APPROVAL`, withdrawal included; a rejection's reason |
+| `created_at`, `created_by`, `updated_at`, `updated_by`, `row_version` | | | Convention |
+
+Constraints: `uq_..._guid`; `uq_organisation_regulatory_binding_organisation_id`;
+`fk_..._organisation`; `fk_..._pack` → `regulatory_pack (id)`;
+`chk_..._status` (the five statuses); `chk_..._dated` (`status IN ('PENDING_APPROVAL',
+'REJECTED', 'WITHDRAWN') OR effective_from IS NOT NULL`: a tenant-draft binding rejected or
+withdrawn with its draft never had a date); `chk_..._window`; `chk_..._ended_closed` (`status <>
+'ENDED' OR effective_to IS NOT NULL`); `chk_..._decision` (`((status = 'PENDING_APPROVAL') =
+(decided_at IS NULL)) AND ((status IN ('ACTIVE', 'ENDED', 'REJECTED')) = (approved_by IS NOT
+NULL))`: a decision is dated whenever the row leaves `PENDING_APPROVAL`, and has a checker unless
+it was a withdrawal, which has none); `chk_..._second_actor` (`approved_by IS NULL OR approved_by
+<> requested_by`, which a withdrawal satisfies by having no checker); `chk_..._decision_reason` (a
+rejection and only a rejection, 1-500); `chk_..._version`; and
+
+`ex_organisation_regulatory_binding_in_force`: `EXCLUDE USING gist (organisation_id
+extensions.gist_uuid_ops WITH =, daterange(effective_from, effective_to, '[]') WITH &&) WHERE
+(status IN ('ACTIVE', 'ENDED'))`: one binding in force per organisation per date (the epic). An
+`ACTIVE` binding may start in the future (W2's pack change). "Never retroactive" binds **a
+successor binding** (a pack change): the service refuses one that starts on or before the tenant's
+business date. **An initial binding** (no binding in force before it) starts on the tenant's
+current business date: the opening business date for a new tenant (W2), or the business date at
+which an operator binds an existing tenant (Q6).
+
+**When the tenant draft does not go ahead** (ADR 0060, W2's consequences): a rejected tenant draft
+moves its `PENDING_APPROVAL` binding to `REJECTED` (rejected by the tenant's checker,
+`effective_from` still `NULL`, which `chk_..._dated` admits); a draft returned to its maker keeps
+its binding `PENDING_APPROVAL`; a draft amended to name another pack cannot re-point the row
+(`pack_id` is not in the grant), so the binding's requester moves it to `WITHDRAWN` (no checker,
+`decided_at` set, `effective_from` still `NULL`) and a new `PENDING_APPROVAL` binding names the new
+pack, in the amendment's transaction (Q5's sub-question; `uq_..._pending` admits the new row once
+the old one has left `PENDING_APPROVAL`). Only a tenant-draft binding is withdrawn: a pending
+pack-change request is rejected (Q5). Who may change the pack of a draft amended by someone other
+than its maker is an open item of ADR 0060.
+
+| Index | Definition | Justifying query |
+| --- | --- | --- |
+| `uq_organisation_regulatory_binding_pending` | `UNIQUE (organisation_id) WHERE status = 'PENDING_APPROVAL'` | One change request at a time |
+| `idx_organisation_regulatory_binding_in_force` | `(organisation_id, effective_from DESC) WHERE status IN ('ACTIVE', 'ENDED')` | W3 step 2 |
+
+**What the application role may do** (decided here): `SELECT`, `INSERT`, `UPDATE (status,
+effective_from, effective_to, approved_by, decided_at, decision_reason, updated_at, updated_by,
+row_version)`. `effective_from` is in the grant only because a draft tenant's binding learns its
+date at approval; the service writes it on that transition alone. The tenant and the pack cannot be
+rewritten. No `DELETE`. In `NarrowedTablePrivileges`.
+
+## Permissions: the `42000000-…` block
+
+E0 takes the block `42000000-0000-0000-0000-0000000000NN`, after foundation (`40000000-…`) and
+accounting (`41000000-…`). **The ids below are a plan, not an allocation**: each migration asserts
+in-file that the ids it takes are free and takes the next free ones if an earlier sub-issue took
+fewer (the `V56` precondition). Every row writes `kind`, `grant_scope` and, for a `MUTATION`, its
+`permission_view_requirement` rows in the same migration (`V22`), or
+`PermissionCatalogueMetadataTests` fails.
+
+**Grants, by `V23`'s rule.** `PLATFORM_SUPER_ADMIN` gets every code. Every tenant's seeded
+`TENANT_ADMIN` and the bootstrap `local-admin` get every `TENANT`-scope code. **No non-admin
+seeded bundle gets any E0 code**; a tenant composes its own roles. `ACCOUNTING_APPROVER` does not
+hold the authority-limit view (Q12).
+
+| Id (planned) | Code | Kind | Scope | Risk | Requires view(s) | Module code | Sub-issue |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `…001` | `regulatory_pack.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #503 |
+| `…002` | `regulatory_pack.propose` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 |
+| `…003` | `regulatory_pack.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 |
+| `…004` | `config_change.view` | `VIEW` | `TENANT` | `MEDIUM` | | `audit` | #504 |
+| `…005` | `tenant_data_key.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #505 (Q9) |
+| `…006` | `tenant_data_key.rotate` | `MUTATION` | `PLATFORM` | `CRITICAL` | `tenant_data_key.view` | `regulatory` | #505 (Q9) |
+| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
+| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 |
+| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
+| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
+| `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 |
+| `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
+| `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
+| `…014` | `regulatory_policy.view` | `VIEW` | `TENANT` | `LOW` | | `regulatory` | #512 |
+| `…015` | `regulatory_binding.request` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (Q5) |
+| `…016` | `regulatory_binding.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 |
+
+Notes on the plan:
+
+- `market_holiday.manage` is a `PLATFORM` mutation whose view is a `TENANT` code: the `V22` rule
+  requires a mutation's view to be a `VIEW`, not one of the same scope, but a platform holder must
+  then hold `business_calendar.view` in the platform organisation. If #507 finds this awkward, it
+  adds a `PLATFORM` view `market_holiday.view` instead and says so.
+- A `HIGH` or `CRITICAL` code needs an audit call site (`HighRiskOperationAuditCoverageTests`, the
+  reason `V54` chose `MEDIUM` for `fx_revaluation.run`). Every `HIGH` code above has one in its
+  sub-issue: the pack and binding lifecycles, the limit decisions and the key rotation each write an
+  audit row (no values) as W1 says.
+- An authority-limit approver must not approve a limit on themselves or on a role they hold: the
+  `user.assign_self` reasoning of ADR 0044 applies (Q12).
+- The tenant profile route of #513 reads the effective policy under `regulatory_policy.view`; the
+  existing `tenant.view` is platform-only (`V23`).
+
+## Parameter catalogue v1
+
+The catalogue is code (D5): a closed list of keys, each with a value type, a unit, the owning epic
+and a validation. This section is the **list #506 implements and #511 seeds**, with a value per
+pack. **No value here is signed off.** The E0 rule "figures are confirmed, not assumed" holds: the
+owner signs off each value before #511 merges, and the reference register the issue names
+(`claude/regulatory-references-tcdc-sasra.md`) was not available to this document, so every value
+was sought from primary text in the session that wrote it (2026-12-17).
+
+**Status** is exactly one of:
+
+- `VERIFIED`: the text was read in this session; the clause is quoted below with the URL it was read
+  from. For the two gazetted texts read, this is the text **as made** (the Gazette supplement), not
+  a consolidated version: see "Sources" for what that leaves open.
+- `UNVERIFIED`: the figure is believed (from a secondary summary or from memory) but was not read
+  from a primary text in this session.
+- `GAP`: no reliable figure is known; the owner decides.
+
+### Sources read in this session
+
+| Short name | Instrument | Where read | What it is |
+| --- | --- | --- | --- |
+| GN 675 | The Microfinance (Savings and Credit Cooperative Societies) Regulations, 2019, Government Notice No. 675, published 13 September 2019, made under the Microfinance Act (Cap. 407) | `https://www.bot.go.tz/Publications/Acts,%20Regulations,%20Circulars,%20Guidelines/Regulations/sw/2020031803513152.pdf` (Bank of Tanzania; despite the `sw` path the text is English) | Gazette supplement No. 37, as made. Reg 2: "These Regulations shall apply to all microfinance service providers under Tier 3." Reg 3: "“Tier 3” means a category of microfinance service providers comprising of SACCOS." |
+| LN 82 | The Sacco Societies (Non-Deposit-Taking Business) Regulations, 2020, Legal Notice No. 82, Kenya Gazette Supplement No. 67, 5 May 2020 | `https://sites.tufts.edu/flpfi/files/2020/05/THE-SACCO-SOCIETIES-NON-DEPOSIT-TAKING-BUSINESS-REGULA-TIONS-2020.pdf.pdf` (a copy of the Gazette supplement hosted by Tufts University) | As made. Reg 1(2): they "shall come into operation on such a day as shall be published in the Gazette" |
+| LN 95 | The Sacco Societies (Deposit-taking Sacco Business) Regulations, 2010, Legal Notice No. 95 of 2010 | **Not read.** `new.kenyalaw.org` answered every request (HTML, `/source`, versioned `eng@2010-06-25` and `eng@2022-12-31` URLs) with an AWS WAF JavaScript challenge (`HTTP 202`, `x-amzn-waf-action: challenge`, empty body); `policyvault.africa` reset the connection; the parliament library timed out. `judy.legal` showed only its table of contents (regulation headings, no text) | Regulation **numbers** below come from that table of contents; no LN 95 figure is `VERIFIED` |
+
+Not read, and not reachable from this session: the TCDC *Guidelines on Acquisition or Developing a
+Core SACCOS System* (31 October 2024; `tcdc.go.tz` is blocked by the network proxy and no other host
+was found), the SASRA draft *Guidelines on ICT for Regulated SACCO Societies* (`sasra.go.ke`
+blocked), the Sacco Societies Act 2008 and the Co-operative Societies Act (Cap. 490).
+
+### The keys
+
+Units: `%` is a percentage stored as a decimal number of percent (`8` means 8%); `money` is an
+amount in the market currency (`TZS`, `KES`). "TZ A" is `TZ-TCDC-TIER3A`, "TZ B" is
+`TZ-TCDC-TIER3B` (Q10), "DT" is `KE-SASRA-DT`, "NWDT" is `KE-SASRA-NWDT`. Owning epic is E0 for
+every key here (D7). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
+46(1), 48(1) and 51(3) bind every SACCOS whatever its category.
+
+| Key | Type | Unit | TZ A | TZ B | DT | NWDT |
+| --- | --- | --- | --- | --- | --- | --- |
+| `supported_languages` | `LANGUAGE_LIST` | ISO 639-1 | `[en, sw]` (owner, W7) | `[en, sw]` (owner, W7) | `[en]` (owner, W7) | `[en]` (owner, W7) |
+| `default_language` | `LANGUAGE` | ISO 639-1 | `en` (owner, W7) | `en` (owner, W7) | `en` (owner, W7) | `en` (owner, W7) |
+| `market_currency` | `CURRENCY` | ISO 4217 | `TZS` UNVERIFIED | `TZS` UNVERIFIED | `KES` UNVERIFIED | `KES` UNVERIFIED |
+| `market_timezone` | `TIMEZONE` | IANA | `Africa/Dar_es_Salaam` UNVERIFIED | `Africa/Dar_es_Salaam` UNVERIFIED | `Africa/Nairobi` UNVERIFIED | `Africa/Nairobi` UNVERIFIED |
+| `member_identity_document` | `ENUM` | | GAP | GAP | GAP | GAP |
+| `financial_year_start` | `MONTH_DAY` | `dd-MM` | `01-01` VERIFIED (GN 675 reg 51(3)) | `01-01` VERIFIED (GN 675 reg 51(3)) | `01-01` UNVERIFIED | `01-01` UNVERIFIED |
+| `min_core_capital_amount` | `MONEY` | money | `10,000,000` VERIFIED (GN 675 reg 18(1)) | `200,000,000` VERIFIED (GN 675 reg 18(2)) | `10,000,000` UNVERIFIED (LN 95 reg 9) | `5,000,000` VERIFIED (LN 82 reg 11(1)(a)) |
+| `min_core_capital_to_total_assets_pct` | `PERCENT` | % | `8` VERIFIED (GN 675 reg 18(3)(a)) | `8` VERIFIED (GN 675 reg 18(3)(a)) | `10` UNVERIFIED (LN 95 reg 9) | `8` VERIFIED (LN 82 reg 11(1)(b)) |
+| `min_institutional_capital_to_total_assets_pct` | `PERCENT` | % | `6` VERIFIED (GN 675 reg 18(3)(b)) | `6` VERIFIED (GN 675 reg 18(3)(b)) | `8` UNVERIFIED (LN 95 reg 9) | GAP (reg 11 read: no such ratio) |
+| `min_net_institutional_capital_to_total_assets_pct` | `PERCENT` | % | `6` VERIFIED (GN 675 reg 18(3)(c)) | `6` VERIFIED (GN 675 reg 18(3)(c)) | GAP | GAP |
+| `min_core_capital_to_deposits_pct` | `PERCENT` | % | GAP (reg 18 read: no such ratio) | GAP (reg 18 read: no such ratio) | `8` UNVERIFIED (LN 95 reg 9) | `5` VERIFIED (LN 82 reg 11(1)(c); base is non-withdrawable deposits) |
+| `min_retained_and_reserves_share_of_core_capital_pct` | `PERCENT` | % | GAP | GAP | GAP | `50` VERIFIED (LN 82 reg 11(1)(b) proviso) |
+| `min_liquidity_ratio_pct` | `PERCENT` | % | `15` VERIFIED (GN 675 reg 46(1)) | `15` VERIFIED (GN 675 reg 46(1)) | `15` UNVERIFIED (LN 95 reg 13) | `10` VERIFIED (LN 82 reg 14(3)) |
+| `max_external_borrowing_to_total_assets_pct` | `PERCENT` | % | `25` VERIFIED (GN 675 reg 48(1)(b)) | `25` VERIFIED (GN 675 reg 48(1)(b)) | `25` UNVERIFIED (LN 95 reg 35) | `25` VERIFIED (LN 82 reg 35(1)) |
+| `authority_limits_required` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
+| `business_day_convention` | `ENUM` | strategy (D6) | GAP | GAP | GAP | GAP |
+| `weekend_days` | `ENUM` list | ISO day names | GAP | GAP | GAP | GAP |
+
+Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
+legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the
+three switch rows at the end, whose values are policy choices no instrument read here fixes; they
+are `GAP` until the owner chooses, and are then cited to the owner's decision (Q3).
+`market_currency` and `market_timezone` are facts of ISO 4217 and the IANA database rather than of
+the regulations, and are `UNVERIFIED` because neither standard was read this session.
+`member_identity_document` (the national identifier a member registers with) is `GAP`: no identity
+instrument was read. It is one of D7's three "identity parameters", with `market_currency` and
+`market_timezone` (Q3).
+
+The ratio definitions differ by market even where the figure agrees: the liquidity ratio's base is
+"members’ total deposits, savings, short term borrowings and other short term liabilities" in
+GN 675 and "non-withdrawable deposits and short-term liabilities" in LN 82. #506's validation
+attaches the base to the key's documentation, and E8's reporting computes each market's own base.
+
+### Quoted clauses (`VERIFIED` rows)
+
+GN 675 (Bank of Tanzania copy, above):
+
+- Reg 18(1): "A SACCOS with category A licence shall commence operations with and maintain at all
+  times a minimum core capital of ten million shillings ."
+- Reg 18(2): "A SACCOS with category B licence shall commence operations with and maintain at all
+  times a minimum core capital of two hundred million shillings."
+- Reg 18(3): "Every SACCOS shall at all times maintain- (a) core capital of not less than eight
+  percent of total assets; (b) institutional capital of not less than six percent of total assets;
+  and (c) net institutional capital of not less than six percent of total assets."
+- Reg 46(1): "A SACCOS shall maintain minimum liquid assets amounting to not less than fifteen
+  percent of its members’ total deposits, savings, short term borrowings and other short term
+  liabilities."
+- Reg 48(1): "Upon approval by the general meeting, a SACCOS may borrow from external sources
+  provided that- (a) the borrowing is approved by the Bank or Delegated Authority; and (b) its total
+  external borrowings do not exceed twenty five percent of total assets."
+- Reg 51(3): "For the purpose of accounting, auditing and reporting, a financial year of a SACCOS
+  shall commence on 1st January and end on 31st December of each year."
+- Reg 13(1) (supporting Q10, not a parameter): "A SACCOS with category A licence may carry out any
+  of the following activities: (a) offering membership and voluntary shares; (b) accepting savings
+  from its members; (c) granting loans to its members; (d) making investments; and (e) such other
+  activities as may be authorized by the Bank or Delegated Authority."
+- Reg 13(2) (supporting Q10): "A SACCOS with category B licence may carry out any of the following
+  activities: (a) all activities under subregulation (1) to this regulation; (b) accepting deposits
+  from its members; ..." (the list continues to (i)). Reading "only category B takes deposits"
+  from these two lists is this document's inference: reg 13(1) names savings, not deposits.
+- Reg 77(3) (supporting W7, not a parameter): "The disclosures referred to in subregulation (2)
+  shall be displayed in Kiswahili or both Kiswahili and English."
+
+LN 82 (Tufts copy, above):
+
+- Reg 11(1): "A non-deposit-taking Sacco society shall maintain a core capital which shall comprise
+  of— (a) not less than five million shillings; (b) not less than eight percent of the total
+  assets of the Sacco society: provided that at least fifty per cent of the core capital shall be
+  composed of retained earnings and disclosed reserves; and (c) not less than five percent of the
+  total non-withdrawable deposits held by the Sacco society on behalf of its members."
+- Reg 4(1) (supporting Q14, not a parameter): "For the purposes of section 3 (1) (b) of the Act,
+  the following shall be specified non-deposit taking business— (a) non-deposit taking business in
+  which the total non-withdrawable deposits from members is equal to or exceeds the sum of one
+  hundred million shillings; (b) non-deposit taking business in which the Sacco society mobilises
+  membership and subscription to its share capital through digital or other electronic payment
+  platforms; or (c) non-deposit taking business in which the Sacco society mobilises membership
+  and subscription to its share capital from persons who are ordinarily resident outside the
+  country."
+- Reg 14(3): "A non-deposit-taking Sacco society shall maintain a liquidity ratio of not less than
+  ten per cent of the Sacco society’s non-withdrawable deposits and short-term liabilities in
+  liquid assets."
+- Reg 35(1): "A non-deposit-taking Sacco society shall not borrow externally in excess of
+  twenty-five per cent of its total assets without the written permission of the Authority."
+
+### Read, but deferred to the epic that owns them (D7)
+
+Figures read in this session that belong to a later epic's keys. They are recorded so the reading
+is not lost, **not** seeded by #511. **None is `VERIFIED`**: the clauses were read from the same
+PDFs but are not quoted here, so by this document's rule each is unquoted and must be quoted (or
+re-read) by the owning epic before it is cited.
+
+| Figure | TZ (GN 675) | NWDT (LN 82) | Likely owner |
+| --- | --- | --- | --- |
+| Loan to one member, as % of core capital | 10 if secured by voluntary shares, savings, time deposits or goods; 5 otherwise (reg 33(1), (2)) | 10, without the Authority's written approval (reg 32(4)) | E6 Loans |
+| Loans to employees and officers (TZ) / insiders (KE), aggregate | 5% of total assets (reg 35(5)) | 10% of gross loan portfolio (reg 36(4)) | E6 Loans |
+| Deposits in one bank or institution | 25% of core capital (reg 47) | not looked for | E7 or E9 |
+| Membership shares as loan collateral | not used as collateral (reg 33(3)(d)) | shares offered as security refused (reg 32(3)) | E3 Shares / E6 |
+| Loan-loss provisioning rates | not looked for | 1, 5, 25, 50, 100 per cent by class, performing to loss (reg 42) | E6 Loans |
+
+### What #511 needs before it seeds
+
+1. The owner's sign-off on every value above. The design questions are decided (ADR 0060): Q3
+   (citations), Q10 (four packs), Q14 (the NWDT pack serves specified NWDT SACCOs only), Q1's
+   seeded actors (two `MIGRATION` sentinels) and Q15, which is #502's "owner's decision on how
+   E0.6 proceeds": #511 does not merge until every value it seeds is `VERIFIED` against a primary
+   text and signed off, and a `GAP` key is left out of version 1. Acceptance of those decisions
+   verifies no figure.
+2. LN 95 read from a primary text (a Kenya Law consolidated version or the Gazette), turning each
+   `UNVERIFIED` DT figure into `VERIFIED` or a corrected figure, and the DT rows that are `GAP`
+   filled or declared absent.
+3. The consolidation status of GN 675 and LN 82 (any amendment since 2019 and 2020) and LN 82's
+   commencement notice, so `effective_from` of the NWDT pack's version 1 is defensible.
+
+**What the seed writes for each version 1**, so `RegulatoryPolicy`'s load check and the recurring
+content check accept it: `parameter_revision = 1`, the `content_digest` computed by the same
+canonical rule from the seeded parameter rows, and one `APPROVE` row in
+`regulatory_pack_version_transition_log` whose `metadata_jsonb` carries that digest and revision.
+Without that row every pack's version 1 is refused on load and every bound tenant fails closed.
+The actors are the two `MIGRATION` sentinel ids of Q1's decision: the **author sentinel** as
+`proposed_by` and `submitted_by`, the distinct **approver sentinel** as `approved_by` and as the
+`APPROVE` log row's `created_by`. #511's migration chooses their values, documents them, and
+asserts in-file that they differ from each other and from `SystemActor.ID`; the service never
+writes either.
+
+## Database privileges, summary
+
+| Table | Application role holds | Source of the rule |
+| --- | --- | --- |
+| `regulatory_pack` | `SELECT`, `UPDATE (status, updated_at, updated_by, row_version)` | Decided here |
+| `regulatory_pack_version` | `SELECT`, `INSERT`, `UPDATE` on the lifecycle columns listed above | The epic |
+| `regulatory_parameter` | `SELECT`, `INSERT` | The epic |
+| `regulatory_pack_version_transition_log` | `SELECT`, `INSERT` | The epic |
+| `organisation_regulatory_binding` | `SELECT`, `INSERT`, `UPDATE` on the decision columns and `effective_from` | Decided here |
+| `market_public_holiday` | `SELECT`, `INSERT`, `UPDATE (status, name, updated_*, row_version)` | Decided here (Q7) |
+| `business_calendar_closure` | `SELECT`, `INSERT`, `UPDATE` on the decision and cancellation columns | Decided here (Q8) |
+| `configuration_change` | `SELECT`, `INSERT` | The epic |
+| `authority_limit` | `SELECT`, `INSERT`, `UPDATE` on the decision columns and `effective_to` | Decided here |
+| `tenant_data_key` | `SELECT`, `INSERT`, `UPDATE (status, wrapped_key, kek_reference, retired_at, destroyed_at, updated_*, row_version)` | The epic, widened by Q9 |
+
+Every table: no `DELETE`, no `TRUNCATE`, `REFERENCES` or `TRIGGER`; each migration grants after a
+`REVOKE ALL` (the `V43` precedent, so the grant holds whichever owner role runs it), asserts the
+grant in-file, adds the table to `ApplicationRolePrivilegesTests`' expected map and, where narrowed,
+to `NarrowedTablePrivileges`. No table here adds a trigger (ADR 0024 does not apply); every rule is
+a key, a CHECK, an exclusion constraint or the service.
+
+## Cross-links to implementing issues
+
+| Issue | Implements |
+| --- | --- |
+| #502 | This document and ADR 0060 |
+| #503 | The `regulatory` module descriptor, the pack tables and their grants, the pack permissions |
+| #504 | `configuration_change`, `ConfigurationChangeRecorder` (W4), `config_change.view` |
+| #505 | `tenant_data_key`, the KEK port and W6's lifecycle |
+| #506 | The catalogue (D5, D6) and the typed validation, with no migration |
+| #507 | `market_public_holiday`, `business_calendar_closure` and the calendar service |
+| #508 | `authority_limit` and `AuthorityLimits.check` (W5) |
+| #509 | The pack-version lifecycle (W1), with no migration |
+| #510 | `RegulatoryPolicy` and `PolicySnapshot` (W3), the content check on first load and the daily content-check job, with no migration |
+| #511 | The four packs' version 1, data only, from the signed-off catalogue above |
+| #512 | `organisation_regulatory_binding`, the market guard and W2 |
+| #513 | The regulatory REST routes and the tenant profile's policy fields (W7) |
+| #514 | `finaxis.deployment.markets` (D8) and the segregation suite |
+| #515 | The readiness gate, which re-reads this document against the built schema |
