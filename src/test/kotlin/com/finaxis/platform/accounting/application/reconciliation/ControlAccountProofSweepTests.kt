@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting.application.reconciliation
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.ProofSweepRun
+import com.finaxis.platform.accounting.application.balances.ProjectionFreshness
+import com.finaxis.platform.accounting.application.balances.ProjectionFreshnessProof
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.config.AccountingProofSweepProperties
 import com.finaxis.platform.common.application.ConflictException
@@ -32,6 +34,8 @@ class ControlAccountProofSweepTests {
     private val proof = mock<ControlAccountScheduledProof>()
     private val journals =
         mock<JournalIntegrityProofSweep> { on { run() } doReturn JournalSweepTally.NONE }
+    private val freshness =
+        mock<ProjectionFreshnessProof> { on { measure() } doReturn ProjectionFreshness(0, 0, 0) }
 
     @Test
     fun `a disabled sweep reads nothing and reports nothing`() {
@@ -78,6 +82,42 @@ class ControlAccountProofSweepTests {
 
         whenever(journals.run()).thenReturn(JournalSweepTally(2, 1, 0, 1, 0, 0))
         assertFalse(sweepWith().run().needsAttention, "an uninitialised tenant is not a finding")
+    }
+
+    @Test
+    fun `projection freshness is reported and a lagging tenant needs attention`() {
+        whenever(freshness.measure()).thenReturn(ProjectionFreshness(40, 3, 9))
+
+        val run = sweepWith().run()
+
+        assertEquals(40, run.projectionOrganisations)
+        assertEquals(3, run.projectionLaggingOrganisations)
+        assertEquals(9, run.projectionMaxLagDays)
+        assertEquals(0, run.projectionFreshnessFailed)
+        assertTrue(run.needsAttention)
+    }
+
+    @Test
+    fun `a tenant set that is all current needs no attention`() {
+        whenever(freshness.measure()).thenReturn(ProjectionFreshness(40, 0, 0))
+
+        val run = sweepWith().run()
+
+        assertEquals(40, run.projectionOrganisations)
+        assertFalse(run.needsAttention)
+    }
+
+    @Test
+    fun `a freshness read that throws is counted and stops no other step`() {
+        whenever(freshness.measure()).thenThrow(IllegalStateException("boom"))
+        whenever(journals.run()).thenReturn(JournalSweepTally(2, 2, 0, 0, 0, 0))
+
+        val run = sweepWith().run()
+
+        assertEquals(1, run.projectionFreshnessFailed)
+        assertEquals(0, run.projectionOrganisations)
+        assertEquals(2, run.journalOrganisationsSound, "the other steps still ran")
+        assertTrue(run.needsAttention, "a measurement that failed measured nothing")
     }
 
     @Test
@@ -300,6 +340,7 @@ class ControlAccountProofSweepTests {
         properties,
         Clock.fixed(Instant.ofEpochSecond(day * SECONDS_PER_DAY + HOUR), ZoneOffset.UTC),
         journals,
+        freshness,
     )
 
     private fun foreignCandidates(count: Int) =

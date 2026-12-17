@@ -56,8 +56,10 @@ Read these before any number. Each is checked against ADR 0052 and the code.
   `finaxis.lifecycle.business-date.auto-advance.mode` is `OFF` (the default). `DRY_RUN` publishes
   them. After a restart they are absent until the first non-`OFF` run.
 - **R10. Some things are not measured yet.** Suspense and clearing thresholds are unsupported
-  (follow-up #449). Per-tenant projection freshness is not emitted (#451). No alert below reads
-  them. The numbering and posting-rule window proofs are scheduled and emitted (#450).
+  (follow-up #449). No alert below reads them. The numbering and posting-rule window proofs are
+  scheduled and emitted (#450), and so is projection freshness, as an aggregate with no tenant
+  label (#451): the tenant list is the operator SQL
+  [`projection-freshness.sql`](sql/projection-freshness.sql).
 - **R11. A counter records a detection even when the operation rolls back.** A detection is counted
   in process, outside the database transaction. A refused posting that rolls back still leaves its
   integrity counter increased, so the counter counts detections and not committed ledger state.
@@ -203,7 +205,10 @@ for `journal_verification`, the fiscal period id for `period_close_trial_balance
   `foreign_opening_chain_breaks`, `foreign_projection_not_built` (the foreign-currency half, #443),
   `numbering_counter_unsound`, `numbering_gap_organisations`, `numbering_gaps`,
   `posting_rule_window_organisations`, `posting_rule_window_violations` (the numbering and
-  posting-rule window proofs, #450; tenants and counts, never a tenant label).
+  posting-rule window proofs, #450; tenants and counts, never a tenant label),
+  `projection_organisations`, `projection_lagging_organisations`, `projection_max_lag_days`,
+  `projection_freshness_failed` (the daily-balance projection's freshness, #451).
+  `projection_max_lag_days` is a number of days, not a count of findings, and the one kind that is.
 - Meaning: the count of that kind in the latest sweep this replica ran. It is a gauge, not a
   counter, so the value is the count itself. A rotation window publishes only that window's counts.
 - Prometheus: `finaxis_accounting_proof_sweep_findings` (no suffix; the annotation is not exported).
@@ -313,11 +318,12 @@ values are illustrative, to be set by the observability track.
 | W9 | Sweep proofs failed | warning | `failed` or `foreign_proofs_failed`, latest replica | 26h |
 | W10 | Journal proofs failed | warning | sweep `journal_proofs_failed` > 0, latest replica | 26h |
 | W11 | Posting outside its rule window | warning | `posting_rule_window_organisations`, `posting_rule_window_violations` > 0 | 0m |
+| W12 | Projection behind | warning | `projection_lagging_organisations` > 0, latest replica | 26h |
 
 The exemplar column is in the catalogue: A1, W2 to W6 read counters or timers and can carry an
-exemplar under R3. A2, A3, W1 and W7 to W11 read gauges and cannot.
+exemplar under R3. A2, A3, W1 and W7 to W12 read gauges and cannot.
 
-Not alerted here: suspense and clearing (#449), projection freshness (#451), and the lock-wait
+Not alerted here: suspense and clearing (#449), and the lock-wait
 share of the revisit threshold (see W4 for why).
 
 ### A1. Integrity violation (critical)
@@ -642,6 +648,47 @@ max_over_time(max(finaxis_accounting_proof_sweep_findings{
 - **Who acts.** The accounting owner, with the rule's maker and checker.
 - **Never.** Edit the version or the posting. Retire or supersede forward.
 
+### W12. Daily-balance projection behind (warning)
+
+```
+(max(max by (instance) (
+    finaxis_accounting_proof_sweep_findings{kind="projection_lagging_organisations"})
+  and on (instance) topk(1, finaxis_accounting_proof_sweep_last_run_epoch_seconds)) > 0)
+  and on () (time() - max(finaxis_accounting_proof_sweep_last_run_epoch_seconds) < 26 * 3600)
+```
+
+The first line reads only the replica whose sweep ran last, as W9 does: with several replicas, a
+replica that last swept while the projection was behind keeps exporting that positive gauge, and
+a plain `max` over all replicas would hold the alert open after a later replica's clean sweep.
+The outer `max` drops the `instance` label, so the alert keeps one identity and `for: 26h` does not
+reset when the latest sweep moves to another replica.
+
+`for: 26h`, as W9: the condition must hold through two consecutive daily sweeps, so a build that
+is only slow, which the next sweep sees finished, does not fire. The second line keeps a stale
+sweep from holding the alert open (W7 reports the stale sweep).
+
+- **What it means.** One or more tenants have a journal recorded on a business date the tenant has
+  already left, after the projection watermark, so the daily-balance build for that day did not run
+  or did not finish. As-of balances stay correct (the reader adds the unprojected journals to its
+  delta), but they get slower, the trial balance and statements read more of the journal, and the
+  scheduled projection proofs are comparing a projection that is missing a day. The gauge
+  `projection_max_lag_days` says how many days behind the worst tenant is, and
+  `projection_organisations` how many tenants were measured (zero while tenants exist means the
+  step is not running).
+- **First query.** The tenants: run
+  [`sql/projection-freshness.sql`](sql/projection-freshness.sql) read-only with `lag_days` set to
+  the configured `projection-lag-days`. It names each tenant, its watermark, its earliest
+  unprojected business date and the lag. Then the JobRunr dashboard for failed
+  `BuildDailyBalanceJobRequest` jobs of those tenants, and `projection.builds{outcome="failed"}`
+  (W5) for the trend.
+- **Structured fields to search.** The sweep's summary line (`projection freshness`), and the build
+  job's failure record.
+- **Who acts.** The platform engineer retries or fixes the failed build job; the tenant's own
+  accounting owner is not involved. If the job cannot be fixed, the operator rebuild
+  (`reconciliation.run`) repairs a series.
+- **Never.** Edit `gl_account_daily_balance` or its watermark rows to make the lag disappear, or
+  advance a tenant's business date to hide it. The journal wins when they disagree.
+
 ## Open items
 
 - **Per-finding severities.** `projection_unsound`, `drift_rows`, `opening_chain_breaks` and
@@ -650,4 +697,4 @@ max_over_time(max(finaxis_accounting_proof_sweep_findings{
   `failed` and `foreign_proofs_failed` are W9, `journal_proofs_failed` is W10. The other foreign
   findings (`foreign_projection_unsound`, `foreign_drift_rows`, `foreign_opening_chain_breaks`,
   `foreign_projection_not_built`) follow their functional counterparts: no severity yet.
-- **Follow-ups:** suspense and clearing (#449), projection freshness (#451).
+- **Follow-ups:** suspense and clearing (#449).

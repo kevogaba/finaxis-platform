@@ -1,6 +1,8 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.application.balances.DailyBalanceProjectionService
+import com.finaxis.platform.accounting.application.balances.ProjectionFreshnessProof
+import com.finaxis.platform.accounting.application.balances.ProjectionFreshnessStore
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountReconciliationService
 import com.finaxis.platform.accounting.application.reconciliation.ControlAccountScheduledProof
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityProofSweep
@@ -97,6 +99,40 @@ class ScheduledProofRuleTests {
             ),
             calls,
         )
+    }
+
+    @Test
+    fun `only the freshness proof reads the permission-free projection freshness store`() {
+        noClasses()
+            .that(
+                object : DescribedPredicate<JavaClass>("are not the freshness proof") {
+                    override fun test(input: JavaClass): Boolean =
+                        !input.isEquivalentTo(ProjectionFreshnessProof::class.java) &&
+                            !input.isAssignableTo(ProjectionFreshnessStore::class.java)
+                },
+            ).should()
+            .accessTargetWhere(
+                object : DescribedPredicate<JavaAccess<*>>("the projection freshness store") {
+                    override fun test(input: JavaAccess<*>): Boolean =
+                        input.targetOwner.isAssignableTo(ProjectionFreshnessStore::class.java)
+                },
+            ).because(
+                "the projection freshness store asks no actor permission and reads every " +
+                    "tenant: only the scheduled freshness proof may use it",
+            ).check(production)
+    }
+
+    @Test
+    fun `the freshness rule sees the call it allows`() {
+        val calls =
+            production
+                .get(ProjectionFreshnessProof::class.java)
+                .accessesFromSelf
+                .filter { it.targetOwner.isAssignableTo(ProjectionFreshnessStore::class.java) }
+                .map { it.target.name }
+                .toSet()
+
+        assertEquals(setOf("measure"), calls)
     }
 
     @Test

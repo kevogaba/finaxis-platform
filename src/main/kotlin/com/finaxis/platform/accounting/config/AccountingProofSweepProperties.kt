@@ -47,6 +47,13 @@ data class AccountingProofSweepProperties(
      * posting. Measured in `accounting-proof-sweep.md`.
      */
     val numberingWindowEntries: Int = DEFAULT_NUMBERING_WINDOW_ENTRIES,
+    /**
+     * How many days the earliest unprojected, already-settled journal may trail a tenant's current
+     * business date before the tenant counts as behind (#451). `1` (the default) tolerates the day
+     * a build is still running for and counts a tenant two or more days behind; `0` counts any
+     * settled day not yet projected.
+     */
+    val projectionLagDays: Int = DEFAULT_PROJECTION_LAG_DAYS,
 ) {
     init {
         require(windowDays in 1..MAXIMUM_WINDOW_DAYS) {
@@ -60,6 +67,10 @@ data class AccountingProofSweepProperties(
         }
         require(maxForeignAccountsPerRun > 0) {
             "finaxis.accounting.proof-sweep.max-foreign-accounts-per-run must be positive."
+        }
+        require(projectionLagDays in 0..MAXIMUM_WINDOW_DAYS) {
+            "finaxis.accounting.proof-sweep.projection-lag-days must be between 0 and " +
+                "$MAXIMUM_WINDOW_DAYS"
         }
         require(numberingWindowEntries in 1..MAXIMUM_NUMBERING_WINDOW_ENTRIES) {
             "finaxis.accounting.proof-sweep.numbering-window-entries must be between 1 and " +
@@ -83,6 +94,9 @@ data class AccountingProofSweepProperties(
 
         /** A thousand foreign-currency accounts: the two projection proofs each, no evidence. */
         const val DEFAULT_MAX_FOREIGN_ACCOUNTS: Int = 1000
+
+        /** One day: a build that has not run yet for the day just left is not yet behind. */
+        const val DEFAULT_PROJECTION_LAG_DAYS: Int = 1
 
         /** A hundred thousand numbers: about 5 ms to 50 ms per tenant, measured (#450). */
         const val DEFAULT_NUMBERING_WINDOW_ENTRIES: Int = 100_000
