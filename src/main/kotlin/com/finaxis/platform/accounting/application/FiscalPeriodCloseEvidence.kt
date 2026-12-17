@@ -25,6 +25,9 @@ import java.time.LocalDate
  * @property accountsRevalued how many monetary foreign accounts the close confirmed were carried at
  * the closing rate (ADR 0055 decision 7); zero when the tenant has none, and for a close recorded
  * before revaluation existed.
+ * @property yearEnd the period's year when it is the year's final period, so its close is the
+ * year-end close (ADR 0059): carried to the lifecycle service to post the closing journals, and
+ * never stored in the proof.
  */
 data class FiscalPeriodCloseEvidence(
     val periodStart: LocalDate,
@@ -35,6 +38,7 @@ data class FiscalPeriodCloseEvidence(
     val accountsMoved: Int,
     val periodEndOverridden: Boolean,
     val accountsRevalued: Int = 0,
+    val yearEnd: FiscalYearPosition? = null,
 ) {
     /** The transition-log metadata this evidence is stored as: one nested object under [KEY]. */
     fun toMetadata(): Map<String, Any?> =

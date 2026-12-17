@@ -215,7 +215,7 @@ class AccountCurrencySchemaIntegrationTests(
             }
         }
         assertViolates("chk_gl_account_designation") {
-            chart.insertAccount(organisationId, "5030", designation = "RETAINED_EARNINGS")
+            chart.insertAccount(organisationId, "5030", designation = "SOME_FUTURE_DESIGNATION")
         }
 
         // The controls: an expense and an income account of the right shape each take it, in

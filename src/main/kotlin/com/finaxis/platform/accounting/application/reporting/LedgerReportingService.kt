@@ -178,12 +178,24 @@ class LedgerReportingService(
                 asOfDate = scope.fromDate.minusDays(1),
             )
         val movements =
-            ledger
-                .movementsByAccount(
-                    query.organisationId,
-                    query.branchId,
-                    scope.fromDate,
-                    scope.toDate,
+            ClosingMovements
+                .without(
+                    ledger.movementsByAccount(
+                        query.organisationId,
+                        query.branchId,
+                        scope.fromDate,
+                        scope.toDate,
+                    ),
+                    if (query.excludeClosingJournals) {
+                        ledger.closingMovementsByAccount(
+                            query.organisationId,
+                            query.branchId,
+                            scope.fromDate,
+                            scope.toDate,
+                        )
+                    } else {
+                        emptyList()
+                    },
                 ).associateBy { it.accountId }
         // A functional-currency account's own-currency movement is its functional movement; only a
         // foreign account's is read, from `amount`, for the accounts named (ADR 0053 decision 4).
@@ -690,6 +702,10 @@ private data class ReportScope(
  * The window is **either** [fiscalPeriodId] **or** both of [fromDate] and [toDate]; naming both
  * forms is refused rather than resolved, so a caller never gets a period report over dates it did
  * not choose.
+ *
+ * A trial balance is **post-closing** by default: the year-end close's `CLOSING` journals are in
+ * the balances like any other. [excludeClosingJournals] asks for the pre-closing view an auditor
+ * wants, with the window's closing journals left out of its movements (ADR 0059 decision 9).
  */
 data class TrialBalanceQuery(
     val organisationId: UUID,
@@ -698,6 +714,7 @@ data class TrialBalanceQuery(
     val fiscalPeriodId: UUID? = null,
     val fromDate: LocalDate? = null,
     val toDate: LocalDate? = null,
+    val excludeClosingJournals: Boolean = false,
 )
 
 /**

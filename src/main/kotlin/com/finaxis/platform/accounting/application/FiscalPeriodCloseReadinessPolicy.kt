@@ -50,6 +50,8 @@ import java.time.LocalDate
  * | no manual journal awaiting approval would post into it | `PERIOD_PENDING_MANUAL_JOURNALS` |
  * | no control account's latest run is a `BREAK` (if configured) | `PERIOD_RECONCILIATION_BREAK` |
  * | foreign positions are at the closing rate (ADR 0055) | `FX_REVALUATION_NOT_CURRENT` |
+ * | a final period: its year's other periods are closed | `FISCAL_YEAR_HAS_OPEN_PERIOD` |
+ * | a final period: an active retained-earnings account | `RETAINED_EARNINGS_ACCOUNT_MISSING` |
  * | the period's debits equal its credits | `PERIOD_TRIAL_BALANCE_UNBALANCED` |
  *
  * A race the guards do not close: a manual journal *submitted* after the count, because submitting
@@ -66,6 +68,7 @@ class FiscalPeriodCloseReadinessPolicy(
     private val ledger: LedgerReportingQueries,
     private val properties: AccountingProperties,
     private val fxRevaluation: FxRevaluationCloseCheck,
+    private val years: FiscalYearStructureStore,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -80,7 +83,11 @@ class FiscalPeriodCloseReadinessPolicy(
     ): FiscalPeriodCloseEvidence {
         val businessDate = businessDateOf(period)
         val ended = businessDate.isAfter(period.endDate)
-        if (!ended && !beforePeriodEnd) {
+        val year = years.positionOf(period)?.takeIf { it.isFinalPeriod }
+        // No override reaches the final period of a year: its close posts the year's closing
+        // journals dated the year's last day, which the business date has to have passed (ADR 0059
+        // decision 5).
+        if (!ended && (!beforePeriodEnd || year != null)) {
             throw periodNotEnded()
         }
         requirePreviousClosed(period)
@@ -97,7 +104,39 @@ class FiscalPeriodCloseReadinessPolicy(
         // read under it, never before the lock: a check that read first would be the race ADR 0022
         // exists to prevent.
         val accountsRevalued = fxRevaluation.requireCurrent(period)
+        // The year rules come after the revaluation guard and before any closing journal is built
+        // (ADR 0059 decision 5): the journals touch only income, expense and equity accounts, so
+        // they cannot make a passing revaluation guard stale.
+        year?.let { requireYearReady(period, it) }
         return proofOf(period, businessDate, overridden = !ended, accountsRevalued)
+            .copy(yearEnd = year)
+    }
+
+    /**
+     * The two rules of a year's final period (ADR 0059 decision 5), read under the period's lock:
+     * every other period of the year is `CLOSED` or `LOCKED`, and the tenant has an `ACTIVE`
+     * designated retained-earnings account.
+     */
+    private fun requireYearReady(
+        period: FiscalPeriodSnapshot,
+        year: FiscalYearPosition,
+    ) {
+        if (year.otherPeriodsNotClosed > 0) {
+            throw ConflictException(
+                code = PostingErrorCodes.FISCAL_YEAR_HAS_OPEN_PERIOD,
+                safeDetail =
+                    "${year.otherPeriodsNotClosed} other period(s) of this fiscal year are not " +
+                        "closed; close them before the year's final period.",
+            )
+        }
+        if (!years.hasActiveRetainedEarnings(period.key.organisationId)) {
+            throw ConflictException(
+                code = PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_MISSING,
+                safeDetail =
+                    "The organisation has no active retained-earnings account designated; " +
+                        "designate one before closing a fiscal year.",
+            )
+        }
     }
 
     private fun periodNotEnded() =

@@ -1180,10 +1180,14 @@ journal balances, so the signed sum over every account is zero:
 `assets = liabilities + equity + (income − expenses)`. Income and expense accounts accumulate until
 a year-end close moves them into retained earnings, and this platform has no year-end close — so the
 parenthetical is real money and a statement omitting it would be out by the tenant's profit to date.
-When a close is implemented, the arithmetic is unchanged: the figure simply becomes the earnings
-since the last close. [ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md)
-(Proposed, #370) designs that close: closing a year's final period posts `CLOSING` journals into a
-designated retained-earnings account.
+Since the year-end close (#370, `V58`) the arithmetic is unchanged: the figure is the earnings
+since the last close. [ADR 0049](../adr/0049-year-end-close-and-retained-earnings.md) and
+[ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md) build that close: closing a
+year's final period posts one functional `CLOSING` journal per branch scope, clearing every income
+and expense balance at the year's last day into the designated `RETAINED_EARNINGS` account, which
+the balance sheet then shows as equity with a zero current-earnings figure. The income statement
+leaves the `CLOSING` journals out, so it keeps reporting the year's earnings, and the trial balance
+is post-closing unless `exclude_closing_journals` is asked for.
 
 **Open and closed periods are not consulted.** A statement of an `OPEN` period is a report of the
 ledger as it stands and changes when someone posts, which is what mid-period means. A statement of a

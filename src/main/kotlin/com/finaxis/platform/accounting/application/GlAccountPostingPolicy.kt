@@ -36,7 +36,7 @@ object GlAccountPostingPolicy {
     /**
      * Rejects a line on the tenant's `FX_REVALUATION` account in a journal that is not one a
      * revaluation account may carry (`V54`, ADR 0055 decision 4): a `REVALUATION`, the `REVERSAL`
-     * of one, or (when #370 adds the type) a year-end `CLOSING`, which clears the account like any
+     * of one, or a year-end `CLOSING`, which clears the account like any
      * income or expense. `manual_posting_allowed = false` stops a person's manual journal, but a
      * posting rule and the engine's ordinary settlement check only that the account is postable,
      * so the restriction is its own check, asked at posting and at posting-rule submission (the
@@ -61,7 +61,8 @@ object GlAccountPostingPolicy {
         // names the account reached here from a caller or a rule: refused for every entry type but
         // the reversal that mirrors a derived line (ADR 0058 decision 7).
         if (account.designation == GlAccountDesignation.FX_REALISED &&
-            entryType != JournalEntryType.REVERSAL
+            entryType != JournalEntryType.REVERSAL &&
+            entryType != JournalEntryType.CLOSING
         ) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.FX_REALISED_ACCOUNT_RESTRICTED,
@@ -115,7 +116,7 @@ object GlAccountPostingPolicy {
 
     /** The journals that may carry a line on the `FX_REVALUATION` account (`CLOSING`: #370). */
     private val REVALUATION_ACCOUNT_ENTRY_TYPES =
-        setOf(JournalEntryType.REVALUATION, JournalEntryType.REVERSAL)
+        setOf(JournalEntryType.REVALUATION, JournalEntryType.REVERSAL, JournalEntryType.CLOSING)
 
     private fun notPostable(detail: String) =
         InvalidOperationException(

@@ -451,3 +451,11 @@ What still must not change:
 [adr-0022]: ../adr/0022-accounting-date-and-fiscal-period-concurrency.md
 [adr-0025]: ../adr/0025-serializable-posting-and-the-covering-period-lock.md
 [adr-0026]: ../adr/0026-real-time-gates-on-the-serializable-posting-path.md
+
+## The year-end close (#370)
+
+A fiscal year's closure is still derived from its periods. Closing the **final** period (the one
+ending on the year's last day) is the year-end close: it also posts the `CLOSING` journals that
+clear income and expense into retained earnings, in the close's own transaction and under the
+period's lock, and it never accepts `close_before_period_end`. Reopening is ordered, final period
+first. See [ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md).

@@ -56,7 +56,7 @@ class RealisedFxSchemaIntegrationTests(
                 organisationId,
                 "4016",
                 accountClass = "EQUITY",
-                designation = "RETAINED_EARNINGS",
+                designation = "SOME_FUTURE_DESIGNATION",
             )
         }
         chart.insertAccount(organisationId, "4001", "INCOME", designation = REALISED)

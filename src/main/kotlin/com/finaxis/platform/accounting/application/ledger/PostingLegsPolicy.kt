@@ -153,7 +153,11 @@ object PostingLegsPolicy {
                     // A revaluation restates a balance the account already holds, as a reversal
                     // takes one back, so it may name an account deactivated since (ADR 0055
                     // amendment): the period it revalues can still be open.
-                    if (options.entryType == JournalEntryType.REVALUATION) {
+                    // A year-end close clears what an account held at the year end, active or
+                    // deactivated since (ADR 0059 decision 2).
+                    if (options.entryType == JournalEntryType.REVALUATION ||
+                        options.entryType == JournalEntryType.CLOSING
+                    ) {
                         GlAccountPostingPolicy.requireReversible(account)
                     } else {
                         GlAccountPostingPolicy.requirePostable(account)

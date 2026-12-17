@@ -2,12 +2,14 @@
 
 ## Status
 
-**Proposed** (2026-12-16, #370, tracker #356, epic #55). Design only: no migration and no code
-accompany it. It **refreshes [ADR 0049](0049-year-end-close-and-retained-earnings.md)**, which is
-itself Proposed (the owner accepted its recommended answers on 2026-12-09) and was written before
-ADRs 0050 to 0057 landed. Where this record is silent, ADR 0049 stands; where they differ, this
-record is the proposal and says why. It moves to Accepted with the migration that transcribes it,
-and ADR 0049 then moves with it. Migration and ADR numbers are assigned at merge.
+**Accepted with the recommended options** (2026-12-17, #370, tracker #356, epic #55), and
+realised by `V58` and the change that carries it. It **refreshes
+[ADR 0049](0049-year-end-close-and-retained-earnings.md)**, which moves with it (the owner accepted
+ADR 0049's recommended answers on 2026-12-09). Where this record is silent, ADR 0049 stands; where
+they differ, this record is the decision and says why. Option B of "Alternatives" (a stored
+fiscal-year status machine) is not built.
+
+Built as written, with the deviations in "Implementation notes" at the end of this record.
 
 Date: 2026-12-16
 
@@ -240,9 +242,8 @@ window, like `proveProjection`.
 
 ### 11. One migration
 
-The next free number (**`V56` if #489's migration has not landed, `V57` if it has**; numbers are
-assigned at merge, and both designs widen `chk_gl_account_designation`, so the later one extends the
-earlier's set rather than replacing it). Non-transactional, as ADR 0049 decision 9 explains
+The next free number (**`V58`**: `V57` is #489's realised-FX migration, which this one extends; both widen
+`chk_gl_account_designation`, so the later one extends the earlier's set rather than replacing it). Non-transactional, as ADR 0049 decision 9 explains
 (`V<N>__….sql.conf` with `executeInTransaction=false`, one statement per commit, each guarded
 so a failed run is re-run), carrying:
 
@@ -360,3 +361,30 @@ This record was written from the code and documents, with no database run:
   new door beyond one caller.
 - A final period cannot be reopened while a later year has a closed period.
 - No new permission, table or grant: the migration is two CHECKs and a designation.
+
+## Implementation notes
+
+What the change that realised this record did differently from what it wrote, and what it left:
+
+- **`chk_journal_entry_closing_source` is not built.** `journal_entry` has no `source_module`
+  column (`V7` keeps it on `posting_request` and `journal_line`), so no declarative CHECK can read
+  it. The rule is the engine's (`PostingEngine.requireClosingFromAccounting`: a `CLOSING` request
+  whose source module is not `accounting` is refused `accounting.context_mismatch`) and
+  `YearEndCloseRuleTests` keeps `YearEndCloseService` to one caller. A trigger or a new column was
+  not added for it (ADR 0024).
+- `V58` is the migration number (the ADR said `V56` or `V57`). It is non-transactional
+  (`V58__accounting_year_end_close.sql.conf`).
+- The final period never accepts `close_before_period_end`: its close posts journals dated the
+  year's last day, which the business date has to have passed.
+- A `CLOSING` line may name an `INACTIVE` account (a balance on one still has to be cleared); the
+  retained-earnings account itself must be `ACTIVE`.
+- One journal clears at most 2,000 accounts (`YearEndCloseService.MAX_ACCOUNTS_PER_SCOPE`,
+  `accounting.year_end_close_scope_too_large`): owner question 5, option A, with the engine's own
+  limit unmeasured (#119).
+- The sibling-period reads of the year rules are plain reads: the close routes are `SERIALIZABLE`,
+  where a sibling that changed under the read is a serialization failure and not a stale answer.
+- `exclude_closing_journals` is a parameter of the JSON trial balance only, not of its CSV export.
+- Not built: a `year_end` flag on the close request's response, the close-of-business `WARN` check
+  `retained_earnings_account_designated`, a sweep step for the zero-balance proof
+  (`docs/operations/sql/fiscal-year-close-zero-pnl.sql` is the operator query), and the #119 lock
+  time measurement.

@@ -29,6 +29,7 @@ import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -121,6 +122,19 @@ internal class PostingTenantFixture(
             debitAccountId = schema.insertAccount(organisationId, "1010", "ASSET"),
             creditAccountId = schema.insertAccount(organisationId, "2010", "LIABILITY"),
         )
+    }
+
+    /**
+     * Makes the tenant's year run one day past its period, so a suite that closes the period is
+     * not closing a year's final period (whose close is the year-end close, ADR 0059) when it runs
+     * in December.
+     */
+    fun endYearAfterPeriod(organisationId: UUID) {
+        dsl
+            .update(ACCOUNTING_FISCAL_YEAR)
+            .set(ACCOUNTING_FISCAL_YEAR.END_DATE, DSL.field("end_date + 1", LocalDate::class.java))
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .execute()
     }
 
     /** One OPEN period covering [date], inside a fiscal year covering its calendar year. */

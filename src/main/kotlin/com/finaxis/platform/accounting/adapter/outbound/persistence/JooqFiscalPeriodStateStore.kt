@@ -2,10 +2,18 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.application.FiscalPeriodPredecessorStore
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
+import com.finaxis.platform.accounting.application.FiscalYearPosition
+import com.finaxis.platform.accounting.application.FiscalYearStructureStore
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
+import com.finaxis.platform.accounting.domain.FiscalPeriodTransition
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
+import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
+import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import org.jooq.DSLContext
 import org.jooq.Record5
 import org.springframework.stereotype.Component
@@ -42,7 +50,8 @@ class JooqFiscalPeriodStateStore(
     private val dsl: DSLContext,
     private val clock: Clock,
 ) : FiscalPeriodStateStore,
-    FiscalPeriodPredecessorStore {
+    FiscalPeriodPredecessorStore,
+    FiscalYearStructureStore {
     /**
      * Finds the period whose inclusive bounds contain [postingDate], without locking.
      *
@@ -135,6 +144,92 @@ class JooqFiscalPeriodStateStore(
             .fetchOne()
             ?.let(::toSnapshot)
     }
+
+    /**
+     * The period's year and what its siblings and later years say (ADR 0059): plain reads, taken
+     * by a close or a reopen that already holds the period's exclusive lock. Bounded by the year's
+     * periods (at most a few dozen) and by an indexed range over the later years' periods.
+     */
+    override fun positionOf(period: FiscalPeriodSnapshot): FiscalYearPosition? {
+        val organisationId = period.key.organisationId
+        val year = yearOf(period) ?: return null
+        val yearId = requireNotNull(year.get(ACCOUNTING_FISCAL_YEAR.ID))
+        val yearEnd = requireNotNull(year.get(ACCOUNTING_FISCAL_YEAR.END_DATE))
+        val closed = listOf(FiscalPeriodStatus.CLOSED.name, FiscalPeriodStatus.LOCKED.name)
+        val inYear =
+            ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID
+                .eq(organisationId)
+                .and(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID.eq(yearId))
+        return FiscalYearPosition(
+            fiscalYearId = yearId,
+            yearStart = requireNotNull(year.get(ACCOUNTING_FISCAL_YEAR.START_DATE)),
+            yearEnd = yearEnd,
+            isFinalPeriod = period.endDate == yearEnd,
+            otherPeriodsNotClosed =
+                dsl
+                    .fetchCount(
+                        ACCOUNTING_FISCAL_PERIOD,
+                        inYear
+                            .and(ACCOUNTING_FISCAL_PERIOD.ID.ne(period.key.fiscalPeriodId))
+                            .and(ACCOUNTING_FISCAL_PERIOD.STATUS.notIn(closed)),
+                    ).toLong(),
+            finalPeriodClosed =
+                dsl.fetchExists(
+                    ACCOUNTING_FISCAL_PERIOD,
+                    inYear
+                        .and(ACCOUNTING_FISCAL_PERIOD.END_DATE.eq(yearEnd))
+                        .and(ACCOUNTING_FISCAL_PERIOD.STATUS.`in`(closed)),
+                ),
+            laterYearClosedPeriods =
+                dsl
+                    .fetchCount(
+                        ACCOUNTING_FISCAL_PERIOD,
+                        ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID
+                            .eq(organisationId)
+                            .and(ACCOUNTING_FISCAL_PERIOD.START_DATE.gt(yearEnd))
+                            .and(ACCOUNTING_FISCAL_PERIOD.STATUS.`in`(closed)),
+                    ).toLong(),
+            priorCloses = closesOf(period).toLong(),
+        )
+    }
+
+    private fun yearOf(period: FiscalPeriodSnapshot) =
+        dsl
+            .select(
+                ACCOUNTING_FISCAL_YEAR.ID,
+                ACCOUNTING_FISCAL_YEAR.START_DATE,
+                ACCOUNTING_FISCAL_YEAR.END_DATE,
+            ).from(ACCOUNTING_FISCAL_YEAR)
+            .join(ACCOUNTING_FISCAL_PERIOD)
+            .on(
+                ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID
+                    .eq(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID)
+                    .and(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID.eq(ACCOUNTING_FISCAL_YEAR.ID)),
+            ).where(ACCOUNTING_FISCAL_PERIOD.ORGANISATION_ID.eq(period.key.organisationId))
+            .and(ACCOUNTING_FISCAL_PERIOD.ID.eq(period.key.fiscalPeriodId))
+            .fetchOne()
+
+    private fun closesOf(period: FiscalPeriodSnapshot) =
+        dsl.fetchCount(
+            FISCAL_PERIOD_TRANSITION_LOG,
+            FISCAL_PERIOD_TRANSITION_LOG.ORGANISATION_ID
+                .eq(period.key.organisationId)
+                .and(FISCAL_PERIOD_TRANSITION_LOG.ENTITY_ID.eq(period.key.fiscalPeriodId))
+                .and(
+                    FISCAL_PERIOD_TRANSITION_LOG.TRANSITION_NAME.eq(
+                        FiscalPeriodTransition.CLOSE.name,
+                    ),
+                ),
+        )
+
+    override fun hasActiveRetainedEarnings(organisationId: UUID): Boolean =
+        dsl.fetchExists(
+            GL_ACCOUNT,
+            GL_ACCOUNT.ORGANISATION_ID
+                .eq(organisationId)
+                .and(GL_ACCOUNT.DESIGNATION.eq(GlAccountDesignation.RETAINED_EARNINGS.name))
+                .and(GL_ACCOUNT.STATUS.eq(GlAccountStatus.ACTIVE.name)),
+        )
 
     /**
      * Writes the new status under the exclusive lock the caller already holds.

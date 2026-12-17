@@ -146,6 +146,13 @@ internal class JournalReversalFixture(
         date: LocalDate,
     ): UUID {
         val now = OffsetDateTime.now()
+        // A December period would end on its year's last day and so be its final period, whose
+        // close is the year-end close (ADR 0059): a suite that closes the fixture's period must
+        // not depend on the month it runs in, so the year then runs on to the next December.
+        val yearEnd =
+            date.withDayOfYear(date.lengthOfYear()).let {
+                if (date.monthValue == 12) it.plusYears(1) else it
+            }
         val yearId =
             dsl
                 .insertInto(ACCOUNTING_FISCAL_YEAR)
@@ -153,7 +160,7 @@ internal class JournalReversalFixture(
                 .set(ACCOUNTING_FISCAL_YEAR.YEAR_CODE, "FY${date.year}")
                 .set(ACCOUNTING_FISCAL_YEAR.YEAR_NAME, "Financial year ${date.year}")
                 .set(ACCOUNTING_FISCAL_YEAR.START_DATE, date.withDayOfYear(1))
-                .set(ACCOUNTING_FISCAL_YEAR.END_DATE, date.withDayOfYear(date.lengthOfYear()))
+                .set(ACCOUNTING_FISCAL_YEAR.END_DATE, yearEnd)
                 .set(ACCOUNTING_FISCAL_YEAR.CREATED_AT, now)
                 .set(ACCOUNTING_FISCAL_YEAR.UPDATED_AT, now)
                 .returning(ACCOUNTING_FISCAL_YEAR.ID)

@@ -2827,6 +2827,7 @@ the keyset envelope.
 | POST   | `/fiscal-years/{id}/periods`                  | Append one period (201)                    | `fiscal_period.open`    |
 | GET    | `/fiscal-periods`                             | List periods (`fiscal_year_id`, `status`)  | `fiscal_period.view`    |
 | GET    | `/fiscal-periods/{id}`                        | Period state: dates and status             | `fiscal_period.view`    |
+| GET    | `/fiscal-years/{id}/close-preview`            | What closing the final period would post  | `fiscal_period.view`    |
 | GET    | `/fiscal-periods/{id}/close-evidence`         | What the latest close proved (204 if none) | `fiscal_period.view`    |
 | POST   | `/fiscal-periods/{id}/open`                   | `FUTURE` to `OPEN`                         | `fiscal_period.open`    |
 | POST   | `/fiscal-periods/{id}/close`                  | Direct close, reason                       | `fiscal_period.close`   |
@@ -2891,6 +2892,26 @@ tenant's year or period), `fiscal_period_close_request_not_found` (404),
 `fiscal_calendar_period_count_invalid`, `fiscal_period_name_invalid`,
 `fiscal_period_not_contiguous`, `fiscal_period_outside_year` and `fiscal_calendar_page_invalid`
 (rule refusals).
+
+**Year-end close (#370, ADR 0059).** There is no route to close a year: closing a year's **final
+period** (the one ending on the year's last day) through the close, or a close request's approval,
+**is** the year-end close. In the same transaction it posts one functional `CLOSING` journal per
+branch scope that holds an income or expense balance, dated the year's last day, clearing each
+account into the tenant's `RETAINED_EARNINGS` account (a line only when the scope's net is not
+zero); the `CLOSE` log row's metadata lists the journals (ids and counts) and the audit row carries
+`journals_posted`. `GET /fiscal-years/{id}/close-preview` returns what that close would post per
+scope (`scopes[]`: `branch_id`, `accounts_cleared`, `net_earnings`, `retained_earnings_side`), plus
+`retained_earnings_designated` and `as_of`; it posts and writes nothing and is indicative. The final
+period never takes `close_before_period_end`. Reopening is ordered: a period of a closed year is
+reopened only after the final period (`fiscal_year_closed`), and the final period only while no
+later year has a closed period (`fiscal_year_followed_by_closed_year`); reopening reverses nothing,
+and a re-close posts only the difference. A `CLOSING` journal is never reversed
+(`closing_journal_not_reversible`, 422). Further 409 refusals:
+`fiscal_year_has_open_period`, `retained_earnings_account_missing`,
+`retained_earnings_account_in_use` (deactivating the designated account) and
+`year_end_close_scope_too_large` (a scope of more than 2,000 accounts). The trial balance takes
+`exclude_closing_journals` (default `false`, post-closing); the income statement never includes a
+`CLOSING` journal.
 
 #### Posting rules
 
@@ -3376,8 +3397,9 @@ balanced before they are returned (`balanced` is always `true`; an unbalanced le
 `accounting.balance_sheet_unbalanced` for the sheet). Amounts keep the ledger's stored scale and
 a zero may print as `"0"`, so a client parses decimals and never compares strings. The balance
 sheet's `current_earnings` is
-**profit since inception**: until a year-end close exists (#370) nothing closes income and expense
-into equity, so every income and expense posted so far is current earnings. The roll-up and the
+**profit since the last year-end close** (#370): a closed year's income and expense sit in the
+retained-earnings equity account, so only what has been earned since is current earnings, and a
+tenant that has never closed a year reports its profit since inception. The roll-up and the
 statements are single documents sized by the tenant's chart (itself listed by the paginated
 `/gl-accounts`), not listings, so they carry no page.
 

@@ -147,6 +147,18 @@ reversal, not the exact opposite of the journal it reverses. Columns: `journal_e
 Same parameters and window as the header proof. The scheduled sweep does not run it yet
 (ADR 0058 owner question 7, option A).
 
+### Year-end close
+
+`fiscal-year-close-zero-pnl.sql` (#370, ADR 0059): one row per branch scope and `INCOME` or
+`EXPENSE` account whose signed functional balance at the last day of one fiscal year is not zero,
+**for a year whose final period is `CLOSED` or `LOCKED`** (a year still open returns nothing).
+Parameters `:organisation_id` and `:fiscal_year_id`. Columns: `branch_id` (null is head office),
+`gl_account_id`, `account_code`, `account_class` and `signed_balance`. A row is a close that went
+stale (a period of the year was reopened and its status restored outside the service), a journal
+dated inside the closed year past the close, or a `CLOSING` journal that was removed. Repair is an
+accounting decision: reopen the final period and close it again, which posts only the difference.
+The scheduled sweep does not run it yet.
+
 ## What to do with a finding
 
 Do not edit the journal. A posted journal is corrected only by a reversal followed by a fresh

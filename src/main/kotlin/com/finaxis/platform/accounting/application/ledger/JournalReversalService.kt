@@ -310,6 +310,14 @@ class JournalReversalService(
                     safeDetail = "The journal entry does not exist.",
                 )
         requireNotAReversal(original)
+        if (original.entryType == JournalEntryType.CLOSING) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.CLOSING_JOURNAL_NOT_REVERSIBLE,
+                safeDetail =
+                    "A year-end closing journal is not reversed; reopen the final period and " +
+                        "close it again to clear what moved.",
+            )
+        }
         return original
     }
 

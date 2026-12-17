@@ -2,10 +2,12 @@
 
 ## Status
 
-**Proposed.** Design only (#370). No migration, no code. On 2026-12-09 the owner accepted the
-recommended answer to every design question (see "Owner decisions"). Only the start date stays
-open, and it is a scheduling question, not a design one. The ADR moves to Accepted with the
-migration that transcribes it.
+**Accepted** (2026-12-17), realised by `V58` and the change that carries it, as refreshed by
+[ADR 0059](0059-year-end-close-and-retained-earnings.md), which is the decision where the two
+differ. On 2026-12-09 the owner accepted the recommended answer to every design question (see
+"Owner decisions"); only the start date stayed open, and it is a scheduling question, not a design
+one. Its `chk_journal_entry_closing_source` is not built (`journal_entry` has no `source_module`
+column): ADR 0059's "Implementation notes" say what holds the rule instead.
 
 Date: 2026-12-09
 

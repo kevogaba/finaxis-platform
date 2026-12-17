@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.application.FiscalPeriodCloseRequestSnaps
 import com.finaxis.platform.accounting.application.FiscalPeriodCloseRequestStatus
 import com.finaxis.platform.accounting.application.FiscalPeriodView
 import com.finaxis.platform.accounting.application.FiscalYearSummary
+import com.finaxis.platform.accounting.application.YearEndClosePreview
 import com.finaxis.platform.accounting.domain.FiscalCalendarPlanner
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.WeekPatternKind
@@ -279,4 +280,42 @@ fun FiscalPeriodCloseRequestSnapshot.toResponse() =
         decidedAt = decidedAt,
         decisionReason = decisionReason,
         rowVersion = rowVersion,
+    )
+
+/** What the year-end close would post for one branch scope, as the ledger stands. */
+data class YearEndCloseScopeResponse(
+    @field:Schema(description = "The branch scope; null is head office, never every branch.")
+    val branchId: UUID?,
+    val accountsCleared: Int,
+    @field:Schema(description = "Profit positive, loss negative, a decimal string.")
+    val netEarnings: String,
+    @field:Schema(description = "CREDIT for a profit, DEBIT for a loss, null when it breaks even.")
+    val retainedEarningsSide: String?,
+)
+
+/** The preview of a fiscal year's close: indicative, as the close recomputes under its lock. */
+data class YearEndClosePreviewResponse(
+    val fiscalYearId: UUID,
+    val asOf: LocalDate,
+    val functionalCurrencyCode: String,
+    val retainedEarningsDesignated: Boolean,
+    val scopes: List<YearEndCloseScopeResponse>,
+)
+
+/** The wire form of [YearEndClosePreview]. */
+fun YearEndClosePreview.toResponse() =
+    YearEndClosePreviewResponse(
+        fiscalYearId = fiscalYearId,
+        asOf = asOf,
+        functionalCurrencyCode = functionalCurrencyCode,
+        retainedEarningsDesignated = retainedEarningsDesignated,
+        scopes =
+            plan.scopes.map {
+                YearEndCloseScopeResponse(
+                    branchId = it.branchId,
+                    accountsCleared = it.lines.size,
+                    netEarnings = it.netEarnings.toPlainString(),
+                    retainedEarningsSide = it.retainedEarningsSide?.name,
+                )
+            },
     )

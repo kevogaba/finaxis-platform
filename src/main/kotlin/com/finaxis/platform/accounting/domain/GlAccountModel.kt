@@ -115,6 +115,14 @@ enum class GlAccountDesignation {
      * (`GlAccountPostingPolicy`).
      */
     FX_REALISED,
+
+    /**
+     * The one equity account a year-end close moves the year's earnings into (`V58`, ADR 0059
+     * decision 3): an `EQUITY`, `POSTABLE`, non-contra, non-control account in the tenant's
+     * functional currency. Unlike the FX designations it keeps `manual_posting_allowed`, since
+     * dividends and appropriations are ordinary manual journals out of it.
+     */
+    RETAINED_EARNINGS,
 }
 
 /**

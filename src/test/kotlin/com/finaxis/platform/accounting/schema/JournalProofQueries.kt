@@ -46,6 +46,18 @@ class JournalProofQueries(
                 .addValue("to_date", to),
         )
 
+    /** A row per branch scope and account whose income or expense survives a closed year. */
+    fun yearEndZeroProfitAndLoss(
+        organisationId: UUID,
+        fiscalYearId: UUID,
+    ): List<Map<String, Any?>> =
+        run(
+            "fiscal-year-close-zero-pnl.sql",
+            MapSqlParameterSource()
+                .addValue("organisation_id", organisationId)
+                .addValue("fiscal_year_id", fiscalYearId),
+        )
+
     /** A row when the tenant's journal count, highest number and counter do not all agree. */
     fun numberingCounter(organisationId: UUID): List<Map<String, Any?>> =
         run(

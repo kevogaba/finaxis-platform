@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.application.reporting.LedgerCursor
 import com.finaxis.platform.accounting.application.reporting.LedgerMovement
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingQueries
 import com.finaxis.platform.accounting.application.reporting.LedgerWalkPosition
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
@@ -60,6 +61,29 @@ class JooqLedgerReportingQueries(
         } else {
             branchMovements(organisationId, branchId, fromDate, toDate)
         }
+
+    override fun closingMovementsByAccount(
+        organisationId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate?,
+        toDate: LocalDate,
+    ): List<AccountMovement> =
+        dsl
+            .select(JOURNAL_LINE.GL_ACCOUNT_ID, debitSum(), creditSum())
+            .from(JOURNAL_ENTRY)
+            .join(JOURNAL_LINE)
+            .on(
+                JOURNAL_LINE.ORGANISATION_ID
+                    .eq(JOURNAL_ENTRY.ORGANISATION_ID)
+                    .and(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(JOURNAL_ENTRY.ID)),
+            ).where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.ENTRY_TYPE.eq(CLOSING_ENTRY_TYPE))
+            .and(JOURNAL_ENTRY.POSTING_DATE.le(toDate))
+            .and(fromDate?.let { JOURNAL_ENTRY.POSTING_DATE.ge(it) } ?: DSL.noCondition())
+            .and(branchId?.let { JOURNAL_LINE.BRANCH_ID.eq(it) } ?: DSL.noCondition())
+            .groupBy(JOURNAL_LINE.GL_ACCOUNT_ID)
+            .fetch { movement(it.value1(), it.value2(), it.value3()) }
+            .filterNotNull()
 
     /**
      * One grouped aggregate over `idx_journal_line_branch_account_date`.
@@ -478,6 +502,7 @@ class JooqLedgerReportingQueries(
 
     private companion object {
         const val DEBIT_DIRECTION = "DEBIT"
+        val CLOSING_ENTRY_TYPE = JournalEntryType.CLOSING.name
         const val CREDIT_DIRECTION = "CREDIT"
         const val DEBIT = "debit"
         const val CREDIT = "credit"

@@ -25,6 +25,13 @@ enum class JournalEntryType {
      * one journal whose line may carry a zero foreign amount.
      */
     REVALUATION,
+
+    /**
+     * The year-end close (`V58`, ADR 0059): one functional-currency journal per branch scope that
+     * clears every income and expense balance into the designated retained-earnings account. Only
+     * the final period's close writes one, and `journal.reverse` refuses it.
+     */
+    CLOSING,
 }
 
 /**

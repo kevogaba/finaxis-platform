@@ -128,6 +128,7 @@ class FiscalPeriodCloseRaceIntegrationTests(
     @Test
     fun `a close waits for a posting in flight and its proof includes that posting`() {
         val tenant = posting.provisionTenant("close-race-proof")
+        posting.endYearAfterPeriod(tenant.organisationId)
         val key = FiscalPeriodKey(tenant.organisationId, tenant.periodId)
         val periodEnd = periodEndOf(key)
         // The business date moves past the period first, so the close is allowed to run; a

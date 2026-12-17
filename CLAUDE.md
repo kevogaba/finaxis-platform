@@ -42,7 +42,7 @@ clearing accounts above a tenant-approved threshold (#449) on a schedule,
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
 exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
-`V57`). #53's meters (ADR 0052),
+`V57`) and the year-end close (#370, ADR 0059, `V58`). #53's meters (ADR 0052),
 their alert documentation and runbooks exist
 (`docs/operations/accounting-observability.md`; no alert rules file is committed).
 The accounting go/no-go gate (#54) is recorded in `docs/architecture/accounting-readiness-report.md`:
@@ -109,6 +109,27 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
   `FX_REVALUATION_CLOSING_RATE_MISSING`; it passes for a tenant with no monetary foreign position, and
   the count of accounts it confirmed is `closeProof.accountsRevalued`. A new close condition still
   belongs in the policy.
+- **The year-end close** (#370, ADR 0049 refreshed by ADR 0059; schema `V58`). A fiscal year has no
+  status of its own: closing its **final period** (the one ending on the year's last day), directly
+  or by ADR 0048's approval, **is** the year-end close, and `FiscalPeriodCloseReadinessPolicy`
+  derives the position from the periods (`FiscalYearStructureStore`, read under the period's lock).
+  For the final period it adds, after `fx_revaluation_current`: every other period of the year
+  `CLOSED` or `LOCKED` (`fiscal_year_has_open_period`), an `ACTIVE` `RETAINED_EARNINGS` account
+  (`retained_earnings_account_missing`), and no `close_before_period_end`. Then, in the same
+  `SERIALIZABLE` transaction and before the `CLOSE` transition, `YearEndCloseService` posts, per
+  branch scope (head office is the tenant total less the branches, as the revaluation reads it),
+  **one functional `CLOSING` journal** dated the year's last day `E`: every `INCOME` and `EXPENSE`
+  account with a non-zero balance at `E` cleared on the opposite side, balanced by one line on the
+  retained-earnings account **only when the scope's net is not zero**. `YearEndClosePlanner` is the
+  one computation (the close and `GET /api/v1/accounting/fiscal-years/{id}/close-preview`); a
+  re-close after a reopen posts only the difference (`posting_request.source_reference` is
+  `fiscal-year-close:<year>:<branch key>:<n>`, `n` the period's prior `CLOSE` rows plus one) and a
+  scope above 2,000 accounts is refused. The `CLOSE` log row's metadata lists the journals (ids and
+  counts) and the audit row carries only `journalsPosted`. Reopen is ordered
+  (`fiscal_year_closed`, `fiscal_year_followed_by_closed_year`) and reverses nothing. The income
+  statement never counts a `CLOSING` journal, and the trial balance is post-closing unless
+  `exclude_closing_journals`. The proof is `docs/operations/sql/fiscal-year-close-zero-pnl.sql`
+  (the sweep step is open). Never add a second caller of `YearEndCloseService`.
 - **A close may be a request and an approval** (#379, ADR 0048). `FiscalPeriodCloseRequestService`
   requests, rejects and withdraws (a request names an `OPEN` period, one `PENDING` per period), and
   `FiscalPeriodLifecycleService.approveCloseRequest` approves, which **is** the close (same
@@ -951,6 +972,26 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   in-file, not idempotent. **A test fixture that inserts a `gl_account` designated `FX_REALISED`
   follows `V54`'s shape; one that inserts a `journal_line` may set `marketFunctionalAmount`.**
 
+- `V58__accounting_year_end_close.sql` — **two widened CHECKs and one shape CHECK, no table, no
+  grant, no permission, no trigger** (#370, ADR 0049 as refreshed by ADR 0059, Accepted with the
+  recommended options; non-transactional, `V58__….sql.conf` with `executeInTransaction=false`, the
+  `V25` convention, because `journal_entry` is hot): `chk_gl_account_designation` admits
+  `RETAINED_EARNINGS` beside `FX_ROUNDING`, `FX_REVALUATION` and `FX_REALISED`, with
+  `chk_gl_account_designation_retained_earnings` (`EQUITY`, postable, not contra, not control; one
+  live holder per tenant by `V48`'s `uq_gl_account_designation`; functional currency is the chart
+  service's rule; it is never deactivated, 409 `accounting.retained_earnings_account_in_use`), and
+  `chk_journal_entry_type` admits `CLOSING` (added `NOT VALID`, then `VALIDATE`d after a commit under
+  `SHARE UPDATE EXCLUSIVE`). The ADR's `chk_journal_entry_closing_source` is **not built**
+  (`journal_entry` has no `source_module`): `PostingEngine.requireClosingFromAccounting` refuses a
+  `CLOSING` request from any module but `accounting`, and `YearEndCloseRuleTests` keeps
+  `YearEndCloseService` to one caller. A `CLOSING` journal is never reversed
+  (`accounting.closing_journal_not_reversible`) and posts, like `REVALUATION`, without the backdate
+  break-glass, the session-branch match or branch postability (`postsOnItsOwnAuthority`), with no
+  FX-rounding bound or declared-rate check. See "Fiscal calendar and period close". Asserts its pre-
+  and post-conditions in-file. **A test fixture that designates `RETAINED_EARNINGS` follows that
+  shape; one that closes a year's final period needs such an account and runs inside the
+  accounting boundary (`PostingTransactionBoundary.execute`), as the close routes do.**
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1017,6 +1058,7 @@ foreign line, two evidence tables, two permissions).
 `V56` is the balance watch. `V57` is the realised FX at settlement (a designation, a market amount
 on a line, two settlement flags).
 `V56` is the balance watch (the `balance_watch` tag, the threshold table, two permissions).
+`V58` is the year-end close (the `RETAINED_EARNINGS` designation and the `CLOSING` entry type).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -4,6 +4,8 @@ import com.finaxis.platform.accounting.AccountingCloseControls
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.yearend.ClosingJournal
+import com.finaxis.platform.accounting.application.yearend.YearEndCloseService
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.FiscalPeriodAggregate
@@ -58,6 +60,8 @@ class FiscalPeriodLifecycleService(
     private val controls: AccountingControls,
     private val closeRequests: FiscalPeriodCloseRequestStore,
     private val closeControls: AccountingCloseControls,
+    private val years: FiscalYearStructureStore,
+    private val yearEndClose: YearEndCloseService,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /** Opens a provisioned period for posting. */
@@ -193,8 +197,11 @@ class FiscalPeriodLifecycleService(
             apply(
                 command,
                 FiscalPeriodTransition.REOPEN,
-                checkOnly { requireDifferentActorFromTheClose(it, attempt) },
-            )
+            ) { reopen, locked ->
+                requireDifferentActorFromTheClose(reopen, attempt)
+                requireYearAllowsReopen(locked)
+                Established()
+            }
         }
 
     /**
@@ -329,14 +336,44 @@ class FiscalPeriodLifecycleService(
         locked: FiscalPeriodSnapshot,
     ): Established {
         val evidence = closeReadiness.requireReady(locked, command.closeBeforePeriodEnd)
+        // The final period of a year: its close is the year-end close, so the closing journals are
+        // posted here, under the period's lock and in this transaction, before the CLOSE
+        // transition (ADR 0059 decision 1). The ids and counts go on the log row; the audit row
+        // gets the count only.
+        val journals =
+            evidence.yearEnd?.let { yearEndClose.post(locked, it, command.actorId) }.orEmpty()
         return Established(
-            metadata = evidence.toMetadata(),
+            metadata =
+                evidence.toMetadata() +
+                    if (evidence.yearEnd == null) {
+                        emptyMap()
+                    } else {
+                        mapOf(YEAR_END_CLOSE to closingProof(journals))
+                    },
             auditFacts =
                 mapOf(
                     AccountingAuditCommands.PERIOD_END_OVERRIDDEN to evidence.periodEndOverridden,
-                ),
+                ) +
+                    if (evidence.yearEnd == null) {
+                        emptyMap()
+                    } else {
+                        mapOf(AccountingAuditCommands.JOURNALS_POSTED to journals.size)
+                    },
         )
     }
+
+    /** The closing journals' ids and the accounts each cleared: identifiers and counts only. */
+    private fun closingProof(journals: List<ClosingJournal>): Map<String, Any?> =
+        mapOf(
+            "journals" to
+                journals.map {
+                    mapOf(
+                        "journalEntryId" to it.journalEntryId.toString(),
+                        "branchId" to it.branchId?.toString(),
+                        "accountsCleared" to it.accountsCleared,
+                    )
+                },
+        )
 
     /**
      * The direct close's checks under the lock: no pending request, then the tenant's switch, then
@@ -446,6 +483,32 @@ class FiscalPeriodLifecycleService(
     )
 
     /**
+     * The year's two reopen rules (ADR 0059 decision 7), read under the period's lock: a period of
+     * a year whose final period is `CLOSED` or `LOCKED` is not reopened until the final period is
+     * (`accounting.fiscal_year_closed`), and a final period is not reopened while a later year has
+     * a closed period (`accounting.fiscal_year_followed_by_closed_year`), because the later year's
+     * balances and close proof would be wrong until the re-close. Reopening reverses nothing.
+     */
+    private fun requireYearAllowsReopen(locked: FiscalPeriodSnapshot) {
+        val year = years.positionOf(locked) ?: return
+        if (!year.isFinalPeriod && year.finalPeriodClosed) {
+            throw ConflictException(
+                code = PostingErrorCodes.FISCAL_YEAR_CLOSED,
+                safeDetail =
+                    "The final period of this fiscal year is closed; reopen it before any " +
+                        "other period of the year.",
+            )
+        }
+        if (year.isFinalPeriod && year.laterYearClosedPeriods > 0) {
+            throw ConflictException(
+                code = PostingErrorCodes.FISCAL_YEAR_FOLLOWED_BY_CLOSED_YEAR,
+                safeDetail =
+                    "A later fiscal year has a closed period; reopen the later years first.",
+            )
+        }
+    }
+
+    /**
      * Rejects an actor who is the period's most recent closer.
      *
      * **Must run while the period's exclusive row lock is held**, which is why `apply` invokes it
@@ -523,6 +586,9 @@ class FiscalPeriodLifecycleService(
         const val ACTOR_TYPE_USER = "USER"
         const val RESOURCE_TYPE_FISCAL_PERIOD = "FISCAL_PERIOD"
         const val ORGANISATION_ID = "organisationId"
+
+        /** The `CLOSE` row's metadata key for the closing journals a year-end close posted. */
+        const val YEAR_END_CLOSE = "yearEndClose"
 
         /** The audit action each transition records. */
         val AUDIT_ACTIONS =
