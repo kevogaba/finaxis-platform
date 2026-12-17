@@ -6,8 +6,8 @@ the workflows (W1-W7) it implements. The sub-issues named below transcribe it: i
 proves a change is required, change this document (and ADR 0060 where a decision moves) first,
 record why, then write the forward-only migration.
 
-**Nothing here is built.** No E0 migration exists, the `regulatory` module does not exist yet, and
-every table below is designed, not built. ADR 0060 is `Accepted with the recommended options`: the
+**#503's four tables are built** (`V59`) and the `regulatory` module exists; every other table
+below is designed, not built. ADR 0060 is `Accepted with the recommended options`: the
 owner decided every owner question by its recommended option, and this document is drawn to those
 decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
 a decision is listed under "Departures from the epic's diagram". No legal figure is verified by that
@@ -23,13 +23,14 @@ exclusion constraints (`V6`, `V8`) and narrowed privileges (`V42`) these tables 
 ## Migration numbers
 
 On `main` at `d5335c7` the migrations reach `V58` and the ADRs reach 0059. **Every E0 migration
-takes the next free version at implementation time**: check `src/main/resources/db/migration`, never
-this document, which fixes no number. At most one migration per sub-issue (epic rule).
+takes the next free version at implementation time**: check `src/main/resources/db/migration`.
+This document fixes no number for an issue not yet built (#503 is `V59`, built). At most one
+migration per sub-issue (epic rule).
 
 | Sub-issue | Migration | Tables and reference data |
 | --- | --- | --- |
 | #502 (E0.1) | none | This document and ADR 0060 |
-| #503 (E0.2) | one, next free | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
+| #503 (E0.2) | `V59` | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
 | #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
 | #505 (E0.12) | one, next free | `tenant_data_key`; the `tenant_data_key.*` permissions (Q9) |
 | #507 (E0.9) | one, next free | `market_public_holiday`, `business_calendar_closure`; the calendar permissions |
@@ -262,7 +263,8 @@ Copies `gl_account_transition_log` (`V6`) except for the tenant: `id`, `guid`, `
 (`UUID NOT NULL`, `fk_regulatory_pack_version_transition_log_version` → `regulatory_pack_version
 (id)`), `transition_name`, `status_from`, `status_to`, `created_at`, `created_by`, `updated_at`,
 `updated_by`, `row_version`, `metadata_jsonb JSONB NOT NULL DEFAULT '{}'`, `reason TEXT`;
-`uq_..._guid`, `chk_..._version`, and the index `(entity_id, created_at DESC)`. `created_by` is what
+`uq_..._guid`, `chk_..._version`, and the index `idx_regulatory_pack_version_transition_log_entity`
+`(entity_id, created_at DESC)` (`V59`). `created_by` is what
 makes "the approver is not the latest submitter" answerable from data. Transitions (W1): `PROPOSE`
 (log row `DRAFT` to `DRAFT` on creation, as the accounting logs record creation), `AMEND`, `SUBMIT`,
 `WITHDRAW`, `RETURN`, `REJECT`, `APPROVE`, `SUPERSEDE`. `metadata_jsonb` holds ids, counts, the

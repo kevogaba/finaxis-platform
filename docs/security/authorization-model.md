@@ -27,6 +27,11 @@ status, and a `kind` and `grant_scope` (see "Catalogue metadata"). Module codes 
 `branch`, `iam`, `audit`, `settings`, and `accounting`; risk levels are `LOW`, `MEDIUM`, `HIGH`, and
 `CRITICAL`.
 
+`V59__regulatory_pack_schema.sql` (#503, ADR 0060) opens the E0 block `42000000-…` with three
+`PLATFORM`-scope codes under the new module code `regulatory`: `regulatory_pack.view` (`LOW`), and
+`regulatory_pack.propose` and `regulatory_pack.approve` (`HIGH`), held by `PLATFORM_SUPER_ADMIN`
+only. No route checks them until #509 and #513.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).
@@ -139,7 +144,7 @@ migration, and are published by `GET /api/v1/tenant/permissions` (and `/{permiss
 
 **`kind`** says what a code is:
 
-- `VIEW` (18): a read, which requires nothing. The twelve foundation reads (`tenant.view`,
+- `VIEW` (21): a read, which requires nothing. The twelve foundation reads (`tenant.view`,
   `branch.view`, `user.view`, `membership.view`, `branch_assignment.view`, `role.view`,
   `role_assignment.view`, `permission.view`, `settings.view`, `business_date.view`, `audit.view`
   and `iam.profile.read`) and the six accounting views.
@@ -147,16 +152,19 @@ migration, and are published by `GET /api/v1/tenant/permissions` (and `/{permiss
   `tenant_setting.manage_platform`. They gate the caller's own session context, or a platform-only
   setting that is read and written with the same code in the PLATFORM organisation (so no role
   could also hold the tenant `settings.view`). They require nothing and are not views.
-- `MUTATION` (67): everything else. Each requires the view of the resource it writes and returns.
+- `MUTATION` (76): everything else. Each requires the view of the resource it writes and returns.
+
+The two `regulatory_pack` mutations (`V59`) require `regulatory_pack.view`, the one view they imply.
 
 **`grant_scope`** says where a code is evaluated:
 
-- `PLATFORM` (15): only ever evaluated in the PLATFORM organisation, so a tenant role holding it
+- `PLATFORM` (18): only ever evaluated in the PLATFORM organisation, so a tenant role holding it
   gains nothing. They are the ten `tenant.*` lifecycle codes other than `tenant.view` (`create`,
   `update_draft`, `submit_for_approval`, `approve`, `reject`, `activate`, `suspend`, `reactivate`,
   `deprovision`, `bootstrap_retry`), `user.activate`, `user.suspend`, `user.deactivate`,
-  `user.update` and `tenant_setting.manage_platform`.
-- `TENANT` (73): evaluated in a tenant organisation. Some of them are **also** evaluated in the
+  `user.update`, `tenant_setting.manage_platform`, and the three `regulatory_pack.*` codes
+  `regulatory_pack.view`, `regulatory_pack.propose` and `regulatory_pack.approve` (`V59`).
+- `TENANT` (82): evaluated in a tenant organisation. Some of them are **also** evaluated in the
   PLATFORM organisation (at least `tenant.view`, `branch.view`, `user.view`, `membership.view`,
   `branch_assignment.view`, `role.view`, `role_assignment.view`, `permission.view`, `audit.view`,
   `business_date.view`, `branch.create`, `branch.approve`, `branch.activate` and `user.approve`),

@@ -51,9 +51,9 @@ class JooqIamPermissionQueriesTests(
                 PermissionFilter(page = 3, size = 30, sortBy = "permissionCode", sortDir = "ASC"),
             )
 
-        assertEquals(97, first.page.totalItems)
+        assertEquals(100, first.page.totalItems)
         assertEquals(30, first.items.size)
-        assertEquals(7, last.items.size)
+        assertEquals(10, last.items.size)
         assertEquals("accounting_draft.cancel", first.items.first().permissionCode)
         assertEquals(
             0,
@@ -71,7 +71,7 @@ class JooqIamPermissionQueriesTests(
         assertTrue(high.items.isNotEmpty())
         assertTrue(high.items.all { it.riskLevel == "HIGH" })
         assertTrue(high.items.any { it.permissionCode == "user.invite" })
-        assertTrue(high.page.totalItems < 97)
+        assertTrue(high.page.totalItems < 100)
     }
 
     @Test

@@ -306,23 +306,38 @@ class HighRiskOperationAuditCoverageTests(
          * accounting schema so Phase B does not add codes piecemeal, which necessarily creates this
          * gap.
          *
+         * #503 seeds the two HIGH `regulatory_pack` codes ahead of #509's pack-version lifecycle,
+         * which is what builds their audited behaviour. Their two actions are the recorded,
+         * owner-approved exception (decision D-A): they stay here until #509 wires them, and the
+         * ceiling counts them. #509 must discharge both entries and lower the ceiling back to 0.
+         *
          * The set can only shrink, and that is enforced two ways: [MAXIMUM_PENDING_ENFORCEMENT]
          * stops it being widened by hand, and the moment an action gains a real call site -
          * whether written as a literal, through a constants object, or composed by an FSM
          * transition - `actions pending enforcement have no production call site yet` fails until
-         * its entry is deleted. It must reach empty before the accounting readiness gate (#54).
+         * its entry is deleted. The accounting entries had to reach empty before the
+         * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> = emptyMap()
+        val pendingEnforcement: Map<String, String> =
+            mapOf(
+                "regulatory_pack_version.approve" to "#509",
+                "regulatory_pack_version.propose" to "#509",
+            )
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
          * no audit at all could be waved through by *adding* an entry here, which is the opposite
          * of what this map is for. Lower it as entries are discharged; never raise it.
          *
+         * Raised once, from 0 to 2, for the recorded exception #503 makes (see
+         * [pendingEnforcement]): `regulatory_pack.propose` and `regulatory_pack.approve` are HIGH
+         * and have no audit call site until #509. #509 discharges both entries and lowers this back
+         * to 0. Any other rise is a defect in the change that makes it.
+         *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 0
+        const val MAXIMUM_PENDING_ENFORCEMENT = 2
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
@@ -350,6 +365,8 @@ class HighRiskOperationAuditCoverageTests(
                 "posting_rule.create" to "posting_rule.create",
                 "posting_rule.update" to "posting_rule.create_version",
                 "reconciliation.resolve" to "reconciliation.resolve",
+                "regulatory_pack.approve" to "regulatory_pack_version.approve",
+                "regulatory_pack.propose" to "regulatory_pack_version.propose",
                 "branch.approve" to "branch.activate",
                 "branch.close" to "branch.close",
                 "branch.create" to "branch.create_draft",

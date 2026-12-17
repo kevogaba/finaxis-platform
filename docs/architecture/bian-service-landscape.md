@@ -113,17 +113,17 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Current modules
 
-`accounting`, `iam`, `lifecycle`, `notifications`, `common`, `config`, `jooq`.
+`accounting`, `iam`, `lifecycle`, `notifications`, `regulatory`, `common`, `config`, `jooq`.
 
 ### Planned modules
 
 member, savings/deposits, shares, loans, teller/cash, payments,
 billing/fees, reconciliation and financial statements as the product phases land.
 
-`regulatory` (epic #501, E0) comes before them: market packs, tenant binding and the
-`RegulatoryPolicy` port every product module reads market rules through. It is designed in
-[ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) and not yet a module; see
-[its planned mapping](#regulatory-planned-not-yet-a-module).
+The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
+binding and the `RegulatoryPolicy` port every product module reads market rules through, in
+#506-#513; see [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) and
+[its mapping](#regulatory).
 
 ### Capability and context diagram
 
@@ -136,6 +136,7 @@ flowchart TB
       iam["iam<br/>BIAN: Party Authentication,<br/>Party Lifecycle Management (adapted),<br/>Party Reference Data Directory"]
       lifecycle["lifecycle<br/>BIAN: none - platform-specific<br/>tenant and branch FSMs, business date"]
       notifications["notifications<br/>BIAN: Contact Handler (adapted)"]
+      regulatory["regulatory<br/>BIAN: Regulatory Compliance (adapted)<br/>market packs"]
       common["common (no @ApplicationModule)<br/>BIAN: none - cross-cutting"]
       jooq["jooq (OPEN)<br/>BIAN: none - generated metadata"]
     end
@@ -257,12 +258,11 @@ Generated PostgreSQL schema metadata, declared `Type.OPEN`.
 
 The accounting semantic anchor. See the next two sections.
 
-### regulatory (planned, not yet a module)
+### regulatory
 
-**Planned by epic #501 (E0) and [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md);
-no `package-info.java` exists yet**, so `BianModuleMappingTests` does not read this section until
-#503 adds the descriptor, which then carries the `BIAN:` line below and renames this heading to
-`### regulatory`.
+Declared by #503 (epic #501, [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md)): the
+module descriptor, the pack schema (`V59`) and its stores. The lifecycle, catalogue, policy port,
+seeded packs, bindings and routes follow in #506 and #509-#513.
 
 | Field | Value |
 | --- | --- |
@@ -271,7 +271,7 @@ no `package-info.java` exists yet**, so `BianModuleMappingTests` does not read t
 | BIAN source URL and fetch date | `https://raw.githubusercontent.com/bian-official/public/master/release14.0.0/semantic-apis/asyncapi-3.x/yamls/RegulatoryCompliance.yaml`, HTTP 200, 2026-12-17 |
 | Accounting relationship | none: it posts nothing; accounting and the product modules read it |
 | Tenant scoping | Packs are global platform reference data (ADR 0060 D1); a tenant's binding is tenant-scoped |
-| Planned `package-info.java` BIAN line | `BIAN: Regulatory Compliance (adapted)` |
+| `package-info.java` BIAN line | `BIAN: Regulatory Compliance (adapted)` |
 
 BIAN v14.0.0 describes the Service Domain as one that "provides a service to interpret regulatory
 requirements, provide guidance and define and implement a portfolio of regulatory compliance tests

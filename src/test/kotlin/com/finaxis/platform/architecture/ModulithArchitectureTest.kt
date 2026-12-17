@@ -1,10 +1,13 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.PlatformApplication
+import com.finaxis.platform.regulatory.domain.RegulatoryPack
+import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionStatus
 import org.junit.jupiter.api.Test
 import org.springframework.modulith.core.ApplicationModules
 import org.springframework.modulith.docs.Documenter
 import java.io.File
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -15,6 +18,19 @@ class ModulithArchitectureTest {
     @Test
     fun `verifies Spring Modulith module boundaries`() {
         ApplicationModules.of(PlatformApplication::class.java).verify()
+    }
+
+    @Test
+    fun `the regulatory module is declared and owns its domain types`() {
+        val module =
+            ApplicationModules
+                .of(PlatformApplication::class.java)
+                .getModuleByName("regulatory")
+                .orElseThrow()
+
+        assertEquals("Regulatory", module.displayName)
+        assertTrue(module.contains(RegulatoryPackVersionStatus::class.java))
+        assertTrue(module.contains(RegulatoryPack::class.java))
     }
 
     @Test
