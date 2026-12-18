@@ -1,0 +1,165 @@
+package com.finaxis.platform.regulatory.application.catalog
+
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.AUTHORITY_LIMITS_REQUIRED
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.FINANCIAL_YEAR_START
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.MARKET_CURRENCY
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.MARKET_TIMEZONE
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT
+import com.finaxis.platform.regulatory.domain.RegulatoryLicenceClasses
+import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The catalogue against `docs/database/regulatory-erd.md`'s "The keys" table (#506). The ERD is the
+ * design authority; these tests fail when the two drift apart.
+ */
+class RegulatoryParameterCatalogConsistencyTests {
+    /** One row of the ERD table: key, type, list flag, unit and the four pack cells. */
+    private data class ErdRow(
+        val key: String,
+        val type: String,
+        val list: Boolean,
+        val unit: String,
+        val cells: Map<String, String>,
+    )
+
+    private fun erdRows(): List<ErdRow> {
+        val lines = File(ERD_PATH).readLines()
+        val start = lines.indexOf("### The keys")
+        val end = lines.indexOfFirst { it.startsWith("Where a row says") }
+        return lines.subList(start, end).filter { it.startsWith("| `") }.map { row ->
+            val cells =
+                row
+                    .split("|")
+                    .drop(1)
+                    .dropLast(1)
+                    .map { it.trim() }
+            val type = cells[1].replace("`", "")
+            ErdRow(
+                key = cells[0].replace("`", ""),
+                type = type.substringBefore(' '),
+                list = type.contains(" list"),
+                unit = cells[2].replace("`", "").substringBefore(" ("),
+                cells = PACKS.zip(cells.subList(3, 7)).toMap(),
+            )
+        }
+    }
+
+    /** A pack's cell names the value as VERIFIED (not UNVERIFIED) or as the owner's sign-off. */
+    private fun isEligible(cell: String): Boolean =
+        Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
+
+    @Test
+    fun `the catalogue has the seventeen keys of the ERD's table`() {
+        assertEquals(17, erdRows().size)
+        assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
+    }
+
+    @Test
+    fun `the catalogue matches the ERD's v1 table in type, list flag and unit`() {
+        val erd = erdRows().associateBy { it.key }
+        RegulatoryParameterCatalog.definitions.forEach { definition ->
+            val row = erd.getValue(definition.key)
+            assertEquals(row.type, definition.valueType.name, "${definition.key} type")
+            assertEquals(row.list, definition.list, "${definition.key} list flag")
+            assertEquals(row.unit, definition.unit, "${definition.key} unit")
+        }
+    }
+
+    @Test
+    fun `a key is required only where the ERD marks its value VERIFIED or owner-signed`() {
+        val erd = erdRows().associateBy { it.key }
+        RegulatoryParameterCatalog.definitions.forEach { definition ->
+            val eligible =
+                erd
+                    .getValue(definition.key)
+                    .cells
+                    .filterValues(::isEligible)
+                    .keys
+                    .map { packToLicence(it) }
+                    .toSet()
+            // Decision F: the identity currency and time zone are required everywhere whatever the
+            // ERD says of their verification, so they are judged by the identity test instead.
+            val required =
+                if (definition.key in IDENTITY_KEYS) emptySet() else definition.requiredFor
+            assertEquals(eligible, required, definition.key)
+        }
+    }
+
+    @Test
+    fun `the identity currency and time zone are required by every licence class`() {
+        listOf(MARKET_CURRENCY, MARKET_TIMEZONE).forEach { key ->
+            assertEquals(RegulatoryLicenceClasses.ALL, definition(key).requiredFor, key)
+        }
+    }
+
+    @Test
+    fun `prudential keys accept instrument citations only`() {
+        RegulatoryParameterCatalog.definitions
+            .filter {
+                it.valueType == RegulatoryParameterValueType.PERCENT ||
+                    it.valueType == RegulatoryParameterValueType.MONEY
+            }.forEach { assertEquals(setOf(CitationForm.INSTRUMENT), it.citationForms, it.key) }
+    }
+
+    @Test
+    fun `a fixed date, currency or zone key accepts instrument citations only`() {
+        listOf(FINANCIAL_YEAR_START, MARKET_CURRENCY, MARKET_TIMEZONE).forEach {
+            assertEquals(setOf(CitationForm.INSTRUMENT), definition(it).citationForms, it)
+        }
+    }
+
+    @Test
+    fun `a decision-only key refuses an instrument and a either-form key accepts both`() {
+        listOf(
+            RegulatoryParameterCatalog.SUPPORTED_LANGUAGES,
+            RegulatoryParameterCatalog.DEFAULT_LANGUAGE,
+            BUSINESS_DAY_CONVENTION,
+            RegulatoryParameterCatalog.WEEKEND_DAYS,
+        ).forEach { assertEquals(setOf(CitationForm.DECISION), definition(it).citationForms, it) }
+        listOf(MEMBER_IDENTITY_DOCUMENT, AUTHORITY_LIMITS_REQUIRED).forEach {
+            assertEquals(
+                setOf(CitationForm.INSTRUMENT, CitationForm.DECISION),
+                definition(it).citationForms,
+                it,
+            )
+        }
+    }
+
+    @Test
+    fun `every key is E0's, and the keys are unique and snake case`() {
+        val keys = RegulatoryParameterCatalog.definitions.map { it.key }
+        assertEquals(keys.size, keys.distinct().size, "keys are unique")
+        assertTrue(keys.all { Regex("[a-z][a-z0-9_]{1,63}").matches(it) }, "keys are snake case")
+        assertTrue(RegulatoryParameterCatalog.definitions.all { it.owningEpic == "E0" })
+    }
+
+    @Test
+    fun `every definition is internally valid and constructs again from its own fields`() {
+        // The definitions are built when the catalogue is first used; copying each one runs its
+        // constructor's checks a second time on the same values.
+        RegulatoryParameterCatalog.definitions.forEach { it.copy() }
+    }
+
+    private fun definition(key: String) = RegulatoryParameterCatalog.definition(key)!!
+
+    /** The licence class of an ERD pack column (TZ A, TZ B, DT, NWDT). */
+    private fun packToLicence(pack: String): String =
+        when (pack) {
+            "TZ A" -> RegulatoryLicenceClasses.TIER3A
+            "TZ B" -> RegulatoryLicenceClasses.TIER3B
+            "DT" -> RegulatoryLicenceClasses.DT
+            "NWDT" -> RegulatoryLicenceClasses.NWDT
+            else -> error("unknown pack column: $pack")
+        }
+
+    private companion object {
+        const val ERD_PATH = "docs/database/regulatory-erd.md"
+        val PACKS = listOf("TZ A", "TZ B", "DT", "NWDT")
+        val IDENTITY_KEYS = setOf(MARKET_CURRENCY, MARKET_TIMEZONE)
+    }
+}

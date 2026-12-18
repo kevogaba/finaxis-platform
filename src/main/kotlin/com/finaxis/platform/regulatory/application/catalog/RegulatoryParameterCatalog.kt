@@ -1,0 +1,213 @@
+package com.finaxis.platform.regulatory.application.catalog
+
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterDefinition.Companion.KEY_PATTERN
+import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
+
+/** A parameter as proposed, before the catalogue judges it (#506, ADR 0060 D5). */
+data class ProposedParameter(
+    /** The catalogue key the parameter is proposed under. */
+    val parameterKey: String,
+    /** The storage type the proposer declares, or null to take the catalogue's type. */
+    val valueType: RegulatoryParameterValueType?,
+    /** The JSON text of the value. */
+    val valueJson: String,
+    /** The source citation of the value. */
+    val sourceCitation: String,
+)
+
+/** A parameter the catalogue accepted, holding its canonical JSON text (#506). */
+data class ValidatedParameter(
+    /** The catalogue key. */
+    val parameterKey: String,
+    /** The storage type, the catalogue's own. */
+    val valueType: RegulatoryParameterValueType,
+    /** The value in canonical JSON text, as it is stored. */
+    val canonicalValueJson: String,
+    /** The source citation, as it was proposed. */
+    val sourceCitation: String,
+)
+
+/**
+ * The outcome of checking one [ProposedParameter]: [parameter] is set exactly when [violations] is
+ * empty.
+ */
+data class ParameterCheck(
+    /** The accepted parameter, or null when it was refused. */
+    val parameter: ValidatedParameter?,
+    /** Every refusal found, in the order the rules judge them. */
+    val violations: List<ParameterViolation>,
+)
+
+/**
+ * The closed, typed set of regulatory parameters (#506, ADR 0060 D5 to D7 and Q3), like
+ * `TenantSettingCatalog`: a key is known only if it is defined here, and each defines its storage
+ * type, unit, owning epic, citation forms and bounds. [check] judges one parameter; a version's
+ * set is judged by `checkVersion`. Nothing in production calls it yet (#509).
+ */
+object RegulatoryParameterCatalog {
+    /** The ISO 639-1 codes of the languages a tenant may support, as a list. */
+    const val SUPPORTED_LANGUAGES = "supported_languages"
+
+    /** The ISO 639-1 code of the language a tenant defaults to. */
+    const val DEFAULT_LANGUAGE = "default_language"
+
+    /** The ISO 4217 code of the market's currency, the currency of every money value. */
+    const val MARKET_CURRENCY = "market_currency"
+
+    /** The IANA time zone of the market. */
+    const val MARKET_TIMEZONE = "market_timezone"
+
+    /** The identity document a member registers with. */
+    const val MEMBER_IDENTITY_DOCUMENT = "member_identity_document"
+
+    /** The day and month a financial year starts. */
+    const val FINANCIAL_YEAR_START = "financial_year_start"
+
+    /** The minimum core capital, as a money amount in the market currency. */
+    const val MIN_CORE_CAPITAL_AMOUNT = "min_core_capital_amount"
+
+    /** The minimum core capital as a percentage of total assets. */
+    const val MIN_CORE_CAPITAL_TO_TOTAL_ASSETS_PCT = "min_core_capital_to_total_assets_pct"
+
+    /** The minimum institutional capital as a percentage of total assets. */
+    const val MIN_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT =
+        "min_institutional_capital_to_total_assets_pct"
+
+    /** The minimum net institutional capital as a percentage of total assets. */
+    const val MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT =
+        "min_net_institutional_capital_to_total_assets_pct"
+
+    /** The minimum core capital as a percentage of deposits. */
+    const val MIN_CORE_CAPITAL_TO_DEPOSITS_PCT = "min_core_capital_to_deposits_pct"
+
+    /** The minimum share of core capital held as retained earnings and reserves. */
+    const val MIN_RETAINED_AND_RESERVES_SHARE_OF_CORE_CAPITAL_PCT =
+        "min_retained_and_reserves_share_of_core_capital_pct"
+
+    /** The minimum liquidity ratio as a percentage. */
+    const val MIN_LIQUIDITY_RATIO_PCT = "min_liquidity_ratio_pct"
+
+    /** The maximum external borrowing as a percentage of total assets. */
+    const val MAX_EXTERNAL_BORROWING_TO_TOTAL_ASSETS_PCT =
+        "max_external_borrowing_to_total_assets_pct"
+
+    /**
+     * Whether the pack makes tenant authority limits (`authority_limit`, W5) mandatory; the go-live
+     * checklist reads it (ADR 0060 D10).
+     */
+    const val AUTHORITY_LIMITS_REQUIRED = "authority_limits_required"
+
+    /** How a date on a non-business day moves. */
+    const val BUSINESS_DAY_CONVENTION = "business_day_convention"
+
+    /** The days of the week that are non-business days. */
+    const val WEEKEND_DAYS = "weekend_days"
+
+    /** The definitions of the v1 catalogue, in the order of the ERD's table. */
+    val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
+
+    private val byKey: Map<String, RegulatoryParameterDefinition> =
+        definitions.associateBy { it.key }
+
+    /** The definition of [key], or null when the catalogue does not define it. */
+    fun definition(key: String): RegulatoryParameterDefinition? = byKey[key]
+
+    /** Every key the catalogue defines. */
+    fun keys(): Set<String> = byKey.keys
+
+    /**
+     * Judges one [parameter]. An unknown key, or a declared type that is not the catalogue's,
+     * stops the check. Otherwise the citation and the value are both judged and every refusal is
+     * reported; the parameter is returned only when nothing is refused. No detail names a
+     * submitted value or an unknown submitted key (#506 decision J).
+     */
+    fun check(parameter: ProposedParameter): ParameterCheck {
+        val definition =
+            byKey[parameter.parameterKey]
+                ?: return ParameterCheck(null, listOf(unknownKey(parameter.parameterKey)))
+        val declared = parameter.valueType
+        if (declared != null && declared != definition.valueType) {
+            return ParameterCheck(null, listOf(typeMismatch(definition)))
+        }
+        val citation =
+            CitationRule.check(
+                definition.key,
+                parameter.sourceCitation,
+                definition.citationForms,
+            )
+        return when (val value = judgeValue(definition, parameter.valueJson)) {
+            is ValueCheck.Accepted -> {
+                if (citation == null) {
+                    accepted(definition, parameter, value.canonicalJson)
+                } else {
+                    ParameterCheck(null, listOf(citation))
+                }
+            }
+
+            is ValueCheck.Refused -> {
+                val refusal = ParameterViolation(definition.key, value.code, value.detail)
+                ParameterCheck(null, listOfNotNull(citation, refusal))
+            }
+        }
+    }
+
+    /**
+     * Checks a whole version's [parameters] for [licenceClass] (#506, ADR 0060 D5 and W1): every
+     * parameter is judged by [check], then the set is judged for a key given twice, a key the class
+     * requires and absent, and the cross-key rules. The result's parameters are empty whenever it
+     * holds a violation; the violations are sorted by key (null first), then code, then detail, so
+     * the same input in any order gives the same result. An unknown licence class requires only the
+     * keys every known class requires. The size of the submitted list is bounded by the caller's
+     * request DTO; each value is already capped by CanonicalJson's length limit.
+     */
+    fun checkVersion(
+        licenceClass: String,
+        parameters: List<ProposedParameter>,
+    ): VersionCheck = ParameterSetRules.check(licenceClass, parameters, definitions, ::check)
+
+    private fun accepted(
+        definition: RegulatoryParameterDefinition,
+        parameter: ProposedParameter,
+        canonicalJson: String,
+    ): ParameterCheck =
+        ParameterCheck(
+            ValidatedParameter(
+                parameterKey = definition.key,
+                valueType = definition.valueType,
+                canonicalValueJson = canonicalJson,
+                sourceCitation = parameter.sourceCitation,
+            ),
+            emptyList(),
+        )
+
+    private fun judgeValue(
+        definition: RegulatoryParameterDefinition,
+        valueJson: String,
+    ): ValueCheck {
+        val node =
+            CanonicalJson.parseOrNull(valueJson)
+                ?: return ValueCheck.Refused(
+                    RegulatoryParameterErrors.VALUE_INVALID,
+                    "${definition.key} must be a well-formed JSON value of at most " +
+                        "${CanonicalJson.MAXIMUM_LENGTH} characters.",
+                )
+        return ParameterValueRules.check(definition, node)
+    }
+
+    /** The key is named only when it has the key shape; a longer or odd text is not echoed. */
+    private fun unknownKey(submitted: String): ParameterViolation =
+        ParameterViolation(
+            parameterKey = submitted.takeIf { KEY_PATTERN.matches(it) },
+            code = RegulatoryParameterErrors.KEY_UNKNOWN,
+            detail = "Unknown regulatory parameter key.",
+        )
+
+    private fun typeMismatch(definition: RegulatoryParameterDefinition): ParameterViolation =
+        ParameterViolation(
+            parameterKey = definition.key,
+            code = RegulatoryParameterErrors.VALUE_TYPE_MISMATCH,
+            detail =
+                "The catalogue's type for parameter ${definition.key} is " +
+                    "${definition.valueType.name}.",
+        )
+}

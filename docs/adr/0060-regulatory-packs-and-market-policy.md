@@ -17,8 +17,9 @@ the append-only `configuration_change` table, the `config_change.view` permissio
 settings, GL accounts and posting rules. #505 built `V61`, the per-tenant data keys (D11, W6, Q9):
 the `tenant_data_key` table, the `tenant_data_key.view` and `tenant_data_key.rotate` permissions,
 the cipher and its key-encryption-key port in `common::data-keys`, the platform routes and the
-runbook `docs/operations/tenant-data-keys.md`. Every other decision in this record is still
-planned.
+runbook `docs/operations/tenant-data-keys.md`. #506 built D5 and D6 in code: the closed
+parameter catalogue with typed validation, Q3's citation forms and the key-by-key version diff
+(no migration). Every other decision in this record is still planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
