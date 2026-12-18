@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 107 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 110 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty four views, three context and eighty mutations`() {
+    fun `the catalogue holds twenty five views, three context and eighty two mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty one codes are platform scope and eighty six are tenant scope`() {
+    fun `twenty one codes are platform scope and eighty nine are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -281,12 +281,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 107
-        const val VIEW_COUNT = 24
+        const val CATALOGUE_SIZE = 110
+        const val VIEW_COUNT = 25
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 80
+        const val MUTATION_COUNT = 82
         const val PLATFORM_SCOPE_COUNT = 21
-        const val TENANT_SCOPE_COUNT = 86
+        const val TENANT_SCOPE_COUNT = 89
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -372,6 +372,8 @@ class PermissionCatalogueMetadataTests(
                 "market_holiday.manage" to setOf("business_calendar.view"),
                 "business_calendar.propose" to setOf("business_calendar.view"),
                 "business_calendar.approve" to setOf("business_calendar.view"),
+                "authority_limit.propose" to setOf("authority_limit.view"),
+                "authority_limit.approve" to setOf("authority_limit.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")

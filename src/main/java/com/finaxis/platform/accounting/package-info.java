@@ -18,6 +18,7 @@
     allowedDependencies = {
       "common::application",
       "common::audit",
+      "common::authority",
       "common::context",
       "common::persistence",
       "common::transitions",

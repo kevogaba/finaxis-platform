@@ -1647,6 +1647,85 @@ strictly after and before the date, and a caller who wants "on or after" asks `i
 first. A search reads at most 370 days either way, so a run of non-business days longer than that
 is the `409` `lifecycle.business_calendar_no_business_day` above.
 
+### Authority Limits (#508)
+
+**Tenant authority limits.** Base path: `/api/v1/tenant/authority-limits`. A limit caps the amount
+a role or a user may approve (`JOURNAL_APPROVE`) or reverse (`JOURNAL_REVERSE`), in the tenant's
+functional currency (ADR 0060 D10, W5, Q11). Opt-in: with no approved limit in force, nothing
+changes.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/tenant/authority-limits?subject_type&role_id&user_id&operation_class&status&page&size` | `authority_limit.view`, tenant-wide | none | `200` page, newest first |
+| `GET /api/v1/tenant/authority-limits/{limit_id}` | `authority_limit.view` | none | `200`, any status |
+| `POST /api/v1/tenant/authority-limits` | `authority_limit.propose` (and `user.assign_self` for the self rule) | `{subject_type, role_id?, user_id?, operation_class, currency_code, max_amount, effective_from, effective_to?}` | `201`, `PENDING` |
+| `POST /api/v1/tenant/authority-limits/{limit_id}/approve` | `authority_limit.approve` (and `user.assign_self` for the self rule) | none | `200`, `APPROVED` |
+| `POST /api/v1/tenant/authority-limits/{limit_id}/reject` | `authority_limit.approve` | `{reason}` | `200`, `REJECTED` |
+| `POST /api/v1/tenant/authority-limits/{limit_id}/withdraw` | `authority_limit.propose`, the proposer only | none | `200`, `WITHDRAWN` |
+
+The wire names are snake_case. `subject_type` is `ROLE` or `USER` (a `USER` limit replaces the role
+limits of its user). `operation_class` is `JOURNAL_APPROVE` or `JOURNAL_REVERSE`. `status` is
+`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED`. A `status`, `subject_type` or
+`operation_class` outside its set is a `400` `invalid_parameter`. `max_amount` is a decimal string
+of up to seventeen integer digits and six decimals, and it is returned at the stored scale, so `100`
+comes back as `"100.000000"`. Dates are `dd-MM-yyyy`. A proposal's window starts on or after the
+tenant's business date, and `effective_to`, when given, is not before `effective_from`. Each
+mutation takes an optional `Idempotency-Key`. A refused act commits no idempotency record, so the
+same key succeeds once the cause is removed.
+
+A limit is proposed by one person and decided by another. Its edges:
+
+- **Propose** (`PENDING`): `authority_limit.propose`. A `ROLE` limit names a role of the tenant
+  that is not `ARCHIVED`; a `DISABLED` role is allowed. A `USER` limit names a user with a
+  membership in the tenant that is not `REVOKED`. The currency must be the functional one.
+- **Approve** (`APPROVED`): `authority_limit.approve`, by a person other than the proposer. The
+  approval supersedes the latest-starting approved limit of the same subject, class and currency
+  whose window reaches the new limit's start: that limit ends the day before, and is `SUPERSEDED`.
+  The new limit must start strictly after the start of the limit it supersedes. Approval re-checks
+  the start against the business date (read under a lock), so a day already reached never changes.
+- **Reject** (`REJECTED`): `authority_limit.approve`, by a person other than the proposer, with a
+  reason of 1 to 500 characters that is not only whitespace.
+- **Withdraw** (`WITHDRAWN`): by the proposer only, from `PENDING`.
+
+**The self rule (ADR 0060 Q12).** A proposal or an approval whose subject is the caller, or a role
+the caller holds `ACTIVE` at any scope, also needs `user.assign_self` tenant-wide. Without it the
+caller gets the named `403` (`Missing permission: user.assign_self.`), recorded `DENIED`. Reject and
+withdraw take no self rule. Only the seeded administrators hold `authority_limit.*`; no other
+bundle does, `ACCOUNTING_APPROVER` included.
+
+An unknown limit id, or one of another tenant, is a `404` `resource_not_found`. A refused
+second-person act (a self decision or a withdrawal by anyone but the proposer) is recorded `DENIED`
+in the audit log.
+
+Error codes on these routes (the detail never echoes an amount, a date, a currency or a reason):
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A missing required field, a malformed amount or currency, or a blank reason |
+| `400` | `invalid_parameter` | An unknown filter value, or a page or size out of bounds |
+| `403` | `forbidden` | The permission is missing, named in the detail (including `user.assign_self` for the self rule) |
+| `403` | `iam.authority_limit_platform_organisation` | The `PLATFORM` organisation holds no tenant limits |
+| `403` | `iam.authority_limit_self_decision` | The proposer approves or rejects their own limit |
+| `403` | `iam.authority_limit_not_proposer` | Another person withdraws a limit |
+| `404` | `resource_not_found` | An unknown limit id, or an unknown role on a `ROLE` proposal |
+| `409` | `iam.authority_limit_role_archived` | The role of a `ROLE` limit is `ARCHIVED` |
+| `409` | `iam.authority_limit_pending_exists` | A `PENDING` limit already exists for the subject, class and currency |
+| `409` | `iam.authority_limit_not_pending` | A decision or a withdrawal on a limit that is not `PENDING` |
+| `409` | `iam.authority_limit_business_date_missing` | The tenant has no business date to judge a start against |
+| `422` | `iam.authority_limit_subject_invalid` | The subject does not name exactly the id its type requires |
+| `422` | `iam.authority_limit_user_not_member` | A `USER` limit names a user with no membership of the tenant that is not revoked |
+| `422` | `iam.authority_limit_currency_not_functional` | The currency is not the tenant's functional one |
+| `422` | `iam.authority_limit_amount_invalid` | A negative amount, or one with more than six decimals or seventeen integer digits |
+| `422` | `iam.authority_limit_window_invalid` | `effective_to` is before `effective_from`, or a date is outside years 1 to 9999 |
+| `422` | `iam.authority_limit_effective_from_past` | The start is before the business date |
+| `422` | `iam.authority_limit_starts_before_predecessor` | The start is not after the start of the limit it supersedes |
+| `422` | `iam.authority_limit_reason_required` | A rejection with no reason (the service's backstop to `400`) |
+| `422` | `iam.authority_limit_reason_too_long` | A reason of more than 500 characters |
+
+**Accounting refusal.** A manual-journal approval or a journal reversal over the actor's limit is
+refused `403` `accounting.authority_limit_exceeded` on those accounting routes (see
+[Accounting](#accounting)), with the detail "The amount is above your authority limit for this act."
+
 ### Current Tenant
 
 Base path: `/api/v1/tenant`.

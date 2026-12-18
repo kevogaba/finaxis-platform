@@ -214,6 +214,7 @@ pinning test and to this table):
 | `requestedBy` | the user id of the person who asked for a fiscal period's close (#379), on the rows a second person's decision writes, so a row names both people without a join | `UUID` |
 | `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence | `CODE`: lower-case words of `a-z0-9_` joined by dots, at most 100 characters |
 | `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) | `CODE` |
+| `operationClass` | a `DENIED` row only (#508, ADR 0060 W5): the class of act an authority-limit refusal judged, `JOURNAL_APPROVE` or `JOURNAL_REVERSE`. Never the amount, the limit or the currency it was judged against | `ENUMERATION_NAME` |
 
 A null value fits every shape (a reversal with no explicit posting date writes `postingDate: null`).
 
@@ -263,7 +264,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
 | `accounting_report.export` (`MEDIUM`; ADR 0051 Q4: one per trial-balance CSV file produced; an over-cap refusal writes one `FAILURE` row of the same action with the actual `lineCount`; a permission or scope refusal writes none) | `TRIAL_BALANCE` (the fiscal period, or the organisation for a date window) | `fromDate`, `endDate`, `lineCount` (the rows exported, or on the `FAILURE` row the rows that exceeded the cap; never a cell). The row's branch is the exported branch, when one was named |
-| any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal |
+| any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal, and `operationClass` for an authority-limit refusal (#508) |
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
 lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve, a
@@ -479,6 +480,29 @@ a proposal and a holiday's creation write `ADD` rows, and each later act writes 
 the columns it changed. The closure's columns are `branch_id` (only when set), `closure_date` and
 `status`, plus `approved_by` on an approval; the holiday's are `market_code`, `holiday_date`,
 `name`, `source_citation` and `status`. A reason is never written to the change log either.
+
+## Authority limits (#508)
+
+The authority limit lifecycle writes one `HIGH` row per successful act through the common audit
+service (`AuthorityLimitAudit`, resource type `AUTHORITY_LIMIT`, the resource being the limit):
+
+- `authority_limit.propose`, `authority_limit.approve`, `authority_limit.reject` and
+  `authority_limit.withdraw`. Metadata is `status`, `subjectType` (`ROLE` or `USER`) and
+  `operationClass` (`JOURNAL_APPROVE` or `JOURNAL_REVERSE`), plus `supersededLimitId` on an
+  approval that superseded a predecessor, and `reasonLength` on a rejection. The typed
+  `subjectUserId` (V29) is the user of a `USER` limit and null for a role limit.
+
+A row holds no value: no amount, currency, date or reason text. The values are kept in the
+configuration change log, in the transaction of the act: `ADD` on a proposal, `MODIFY` of `status`
+on each later act, and on a supersession `MODIFY` of the predecessor's `effective_to` and `status`,
+with `approved_by` on every row an approval writes.
+
+A refused act (the self rule, a self decision, or a withdrawal by anyone but the proposer) is a
+`DENIED` row at severity `HIGH`, with the refusal code as its reason (for example
+`iam.authority_limit_self_requires_assign_self`), written through `AuditService.recordIndependently`
+so the caller's rollback cannot remove it. A refused accounting act is recorded under its own action
+(`journal.approve` or `journal.reverse`) with the `operationClass` fact named in the accounting
+allow-list above; it never carries the amount or the limit.
 
 ## Current Adapter
 

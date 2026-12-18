@@ -11,7 +11,7 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **107 permission codes**: 54 foundation codes seeded by
+The global catalogue in `permission` holds **110 permission codes**: 54 foundation codes seeded by
 `V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
 `V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
 `V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
@@ -21,9 +21,10 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 (#161, ADR 0033), and `role.archive` (tenant scope), added by `V33__role_archive.sql` (#297, ADR
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
-ADR 0044). One of the 107, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so 106
-are `ACTIVE`. Each has a stable `permission_code`, `module_code`, `risk_level`, `system_permission`,
-status, and a `kind` and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
+ADR 0044), and the three `authority_limit` codes (`V63`, #508, see below). One of the 110,
+`branch.activate`, is **DEPRECATED** (see "Branch approval"), so 109 are `ACTIVE`. Each has a
+stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind`
+and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
 `branch`, `iam`, `audit`, `settings`, `accounting`, `regulatory`, and `lifecycle`; risk levels are
 `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`.
 
@@ -64,6 +65,28 @@ administrators' three codes are derived from `grant_scope` for a new tenant.
   to a tenant-wide holder (ADR 0030 point 6).
 - **Holidays (Q7).** Single-step platform writes with no second person: a holiday is created,
   renamed or cancelled by a `market_holiday.manage` holder alone.
+
+`V63__authority_limits.sql` (#508, ADR 0060 D10, Q11, Q12) adds three codes in module `iam`, all
+`TENANT` scope, held by `PLATFORM_SUPER_ADMIN` and every seeded `TENANT_ADMIN` and the bootstrap
+`local-admin` only:
+
+| Id | Code | Kind | Risk | Requires view | Holders |
+| --- | --- | --- | --- | --- | --- |
+| `…011` | `authority_limit.view` | `VIEW` | `LOW` | | The administrators above |
+| `…012` | `authority_limit.propose` | `MUTATION` | `HIGH` | `authority_limit.view` | The same administrators |
+| `…013` | `authority_limit.approve` | `MUTATION` | `HIGH` | `authority_limit.view` | The same administrators |
+
+`ACCOUNTING_APPROVER` does not hold them, though it approves the journals the limits govern (Q12).
+The `authority_limit.propose` code also withdraws one's own proposal, and `authority_limit.approve`
+approves or rejects another person's. The catalogue is now 110 codes, 109 `ACTIVE`, and the E0
+block is `…001`-`…013`.
+
+**The self rule (Q12).** A limit on oneself, or on a role the caller holds at any scope, also needs
+`user.assign_self` tenant-wide, checked on the propose route and at approval, after the route's own
+permission. A refusal is the named 403 of `user.assign_self` and a `DENIED` row with reason
+`iam.authority_limit_self_requires_assign_self`. Only the administrators hold `user.assign_self`,
+so a non-administrator cannot limit themselves or a role they hold. Reject and withdraw take no
+self rule.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
@@ -1018,6 +1041,8 @@ which also answers 404 for an unknown branch) and before any other lookup.
 - A caller without it gets the standard named 403 (`Missing permission: user.assign_self.`),
   recorded as one `api.access_denied` row. Held only at a branch, or in another tenant, it does
   not count.
+- The authority limit routes apply the same rule to a limit on oneself or on a role one holds
+  (`authority_limit.propose` and `.approve`, ADR 0060 Q12; see the catalogue section above).
 - An allowed self-assignment writes the usual `user.assign_role` or `branch.assign_user` row, with
   the administrator as both actor and subject.
 

@@ -413,6 +413,8 @@ class HighRiskOperationAuditCoverageTests(
                 "user.update" to "user.update",
                 "membership.update" to "membership.update",
                 "audit.export" to "audit.export",
+                "authority_limit.approve" to "authority_limit.approve",
+                "authority_limit.propose" to "authority_limit.propose",
             )
     }
 }

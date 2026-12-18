@@ -193,6 +193,23 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
+            // a change is a successor. Its decision, its supersession and its window's end are the
+            // only columns the application role moves.
+            "authority_limit" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

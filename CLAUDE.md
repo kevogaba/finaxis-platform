@@ -75,16 +75,17 @@ catalogue in code only (no migration; the next free migration was then `V62`):
 value rules, the citation forms of ADR 0060 Q3, the required keys per licence class, `checkVersion`
 and the key-by-key `RegulatoryParameterDiff`; nothing calls it until #509. #507 built `V62` (the
 business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
-`BusinessCalendar` port; see "Database and identifiers"). **A new regulatory
-parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's
-"Parameter catalogue v1" table, in the same change; a new value type also needs a migration
-widening `chk_regulatory_parameter_value_type`.** Everything else in E0 is
-still planned: the pack-version lifecycle (#509), the `RegulatoryPolicy` port and the daily content
-check (#510), the seeded packs (#511), the tenant
-binding (#512), the REST routes (#513) and the authority limits (#508). Its
-design is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended
-options) and `docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished
-policy: no product module posts until E0's policy port and binding exist.
+`BusinessCalendar` port; see "Database and identifiers"). #508 built `V63` (the authority limits:
+`authority_limit`, the `AuthorityLimits` port in `common::authority`, and its first adopters,
+manual-journal approval and reversal; see "Database and identifiers" and "Authorization"). **A new
+regulatory parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the
+ERD's "Parameter catalogue v1" table, in the same change; a new value type also needs a migration
+widening `chk_regulatory_parameter_value_type`.** Everything else in E0 is still planned: the
+pack-version lifecycle (#509), the `RegulatoryPolicy` port and the daily content check (#510), the
+seeded packs (#511), the tenant binding (#512) and the REST routes (#513). Its design is
+`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
+`docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished policy: no
+product module posts until E0's policy port and binding exist.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1088,7 +1089,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `business_calendar.propose` and `business_calendar.approve` (`MUTATION`, `TENANT`, `MEDIUM`,
   requiring the view, `…009` and `…010`) go to `PLATFORM_SUPER_ADMIN` (all four) and to every seeded
   `TENANT_ADMIN` and the bootstrap `local-admin` (the three tenant codes) only; no non-admin bundle
-  holds one. The catalogue is now 107 codes, 106 `ACTIVE`, and the E0 block is `…001`-`…010`. The
+  holds one. The catalogue was then 107 codes, 106 `ACTIVE`, and the E0 block `…001`-`…010`. The
   port's market is `organisation.country_code` and its weekend is Saturday and Sunday, a stand-in
   until #510 and #512 give the tenant's pack (`JooqCalendarProfileSource` is the one place that
   changes); the business date is not moved by it. One transaction under `lock_timeout` 5 s; not
@@ -1098,6 +1099,27 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `lifecycle.business_calendar_date_out_of_range`). The first outside consumer must expose
   `BusinessCalendarErrors.NO_BUSINESS_DAY` through the API package or a named interface, and a route
   that passes client dates to the port must bound the year first.
+- `V63__authority_limits.sql` — **one table and three permissions, no trigger** (#508, ADR 0060
+  D10, W5, Q11, Q12): `authority_limit`, the largest amount a `ROLE` or a `USER` may approve
+  (`JOURNAL_APPROVE`) or reverse (`JOURNAL_REVERSE`) in the tenant's functional currency,
+  proposed by one person and decided by another in `V53`'s shape. A change is a successor, never
+  an update: `ex_authority_limit_no_overlap` (a `btree_gist` exclusion over the operator classes in
+  schema `extensions`, `V6`) admits one approved window per subject, class and currency. The
+  application role holds **`SELECT, INSERT` and a column-level `UPDATE` on eight columns**
+  (`status`, `effective_to`, `decided_by`, `decided_at`, `decision_reason`, `updated_at`,
+  `updated_by`, `row_version`), no `DELETE`, listed in `NarrowedTablePrivileges`. The permissions
+  `authority_limit.view` (`VIEW`, `LOW`, `…011`), `authority_limit.propose` and
+  `authority_limit.approve` (`MUTATION`, `HIGH`, each requiring the view, `…012` and `…013`), all
+  `TENANT` scope and module `iam`, go to `PLATFORM_SUPER_ADMIN`, every seeded `TENANT_ADMIN` and the
+  bootstrap `local-admin` only: **not `ACCOUNTING_APPROVER`**, which may approve journals but not
+  set the limits that govern them (Q12). The catalogue is now 110 codes, 109 `ACTIVE`, and the E0
+  block is `…001`-`…013`. The resolution (`AuthorityLimitRule`) is Q11's: a `USER` limit replaces
+  every `ROLE` limit, otherwise the **highest** `ROLE` limit held at the act's scope governs, and
+  with no limit in force the answer is `NONE_CONFIGURED` and the act proceeds. A refusal is
+  `accounting.authority_limit_exceeded` (403), recorded as a `DENIED` `journal.approve` or
+  `journal.reverse` row whose `operationClass` fact names the class and never the amount, the limit
+  or the currency. Part 1 (the table) is not re-runnable; part 2 (the permissions) is idempotent.
+  One transaction, `lock_timeout` 5 s; asserts its pre- and post-conditions in-file.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1170,6 +1192,7 @@ on a line, two settlement flags).
 `V60` is the configuration change log (one table, one permission).
 `V61` is the tenant data keys (one table, two permissions).
 `V62` is the business calendar (two tables, four permissions).
+`V63` is the authority limits (one table, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1282,6 +1305,22 @@ Do not invent accounting tables or columns outside those documents.
   tenant settings are single-step today. The scheduled sweep's permission-free entry points
   (`runAsSystem`, `proveAsSystem`) are callable only by `ControlAccountScheduledProof`
   (`ScheduledProofRuleTests`); see `docs/operations/accounting-proof-sweep.md`.
+- **Amount authority is a port** (#508, ADR 0060 W5, D10): `AuthorityLimits.check` in
+  `common::authority` answers `WITHIN`, `OVER` or `NONE_CONFIGURED` for an actor, an operation
+  class and a functional amount on the business date. `iam` implements it
+  (`AuthorityLimitResolver`, `MANDATORY` propagation, no blocking lock on limit rows); `accounting`
+  and any later module depend on `common::authority`, never on `iam`. A guarded act calls it
+  inside its own transaction and under its own lock, through a module adapter
+  (`AuthorityLimitGuard` for accounting), which refuses `OVER` through its controls with a
+  `DENIED` row that names the class of act and never the amount, the limit or the currency. Only
+  `OVER` refuses. A new guarded class is an enum value of `AuthorityOperationClass` plus its
+  adopter. The limit administration acts (propose, approve, reject, withdraw) run at the default
+  isolation and never at `SERIALIZABLE`,
+  so a limit decision never aborts a guarded act with a serialization failure (PostgreSQL tracks
+  a read-write conflict only between two `SERIALIZABLE` transactions); the check itself joins
+  whatever transaction the adopter holds, and the act is judged on its own snapshot. The limit
+  routes are `iam`'s and carry the Q12 self rule (`user.assign_self`),
+  see `docs/security/authorization-model.md`.
 - **A declared foreign rate is checked against the approved reference, through one function**
   (#444, ADR 0054): a tenant enforces exactly when it has an approved default
   `exchange_rate_tolerance`, and with none a posting is unchanged. Any path that carries a

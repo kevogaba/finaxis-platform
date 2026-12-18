@@ -90,6 +90,9 @@ object ApiPaths {
         /** Tenant configuration change log (read-only, #504, ADR 0060 D9). */
         const val CONFIGURATION_CHANGES = "$TENANT/configuration-changes"
 
+        /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
+        const val AUTHORITY_LIMITS = "$TENANT/authority-limits"
+
         /** Accounting endpoint namespace. */
         const val ACCOUNTING = "/accounting"
 
@@ -211,6 +214,9 @@ object ApiPaths {
 
     /** Tenant configuration change log (read-only, #504, ADR 0060 D9). */
     const val CONFIGURATION_CHANGES = "$API_V1${Routes.CONFIGURATION_CHANGES}"
+
+    /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
+    const val AUTHORITY_LIMITS = "$API_V1${Routes.AUTHORITY_LIMITS}"
 
     /** Accounting endpoint namespace. */
     const val ACCOUNTING = "$API_V1${Routes.ACCOUNTING}"

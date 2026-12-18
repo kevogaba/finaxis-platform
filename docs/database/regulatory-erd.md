@@ -37,7 +37,7 @@ migration per sub-issue (epic rule).
 | #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
 | #505 (E0.12) | `V61` (built) | `tenant_data_key`; `tenant_data_key.view` (`…005`), `tenant_data_key.rotate` (`…006`) |
 | #507 (E0.9) | `V62` (built) | `market_public_holiday`, `business_calendar_closure`; `market_holiday.manage`, `business_calendar.view`, `business_calendar.propose`, `business_calendar.approve` (`…007`-`…010`) |
-| #508 (E0.11) | one, next free | `authority_limit`; the `authority_limit.*` permissions |
+| #508 (E0.11) | `V63` (built) | `authority_limit`; `authority_limit.view` (`…011`), `authority_limit.propose` and `authority_limit.approve` (`…012`, `…013`) |
 | #511 (E0.6) | one, next free | **Data only**: the four packs (D2 as amended by Q10), their version 1 and its parameters (catalogue v1, below), each version with `content_digest`, `parameter_revision = 1` and an `APPROVE` transition-log row carrying both in `metadata_jsonb`, so the load check (`regulatory_pack_version`) accepts it, its actors the two `MIGRATION` sentinels (Q1). No table |
 | #512 (E0.7) | one, next free | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
 | #506, #509, #510, #513, #514, #515 | none | Code only |
@@ -641,8 +641,8 @@ One approved limit per subject, class and
 currency on any date. Approving a successor closes the predecessor's `effective_to` the day before
 and supersedes it, as a pack version does. Service rule: **a successor starts strictly after the
 start of the limit it supersedes**, refused by name
-(`iam.authority_limit_starts_before_predecessor`, suggested) before `chk_authority_limit_window`
-could fail with `23514`.
+(`iam.authority_limit_starts_before_predecessor`, built) before `chk_authority_limit_window`
+could fail with `23514`. The refusal code is built (`AuthorityLimitErrors`).
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
@@ -653,6 +653,95 @@ could fail with `23514`.
 effective_to, decided_by, decided_at, decision_reason, updated_at, updated_by, row_version)`. The
 subject, class, currency, amount and start cannot be rewritten; a change is a successor. No
 `DELETE`. In `NarrowedTablePrivileges`.
+
+### As built (#508)
+
+`V63` builds the table and the three permissions. The port (`common::authority`), the resolver,
+the maker-checker service, the two adopters and the six routes are built with no further
+migration. Where the built rules fix what the text above leaves open, one line per decision taken
+on the owner's behalf (the plan's decisions A-R):
+
+- **A.** The schema is as drawn, with no transition log and no FSM. Edges are guarded
+  `UPDATE ... WHERE status = 'PENDING'`, the CHECKs and the service (`V53`'s shape).
+- **B.** The port lives in `common::authority` (`AuthorityLimits`, `AuthorityLimitQuery`,
+  `AuthorityLimitOutcome`, `AuthorityOperationClass`). `iam` implements it, and `accounting` and
+  `iam` list `common::authority` in `allowedDependencies`.
+- **C.** Outcomes are `WITHIN`, `OVER` and `NONE_CONFIGURED`. Only `OVER` refuses. An actor with no
+  applicable limit proceeds (open item 8, O2).
+- **D.** Amounts are `BigDecimal` at `NUMERIC(23, 6)`, never minor units. The wire form is the
+  decimal string `^\d{1,17}(\.\d{1,6})?$`, and comparison is `compareTo(limit) <= 0`, so `100`
+  equals `100.000000`. A response is the read-back of the stored row, so `max_amount` is always
+  at the stored scale (six decimals, for example `250000.000000`).
+- **E.** The currency is the functional one only. A proposal's `currency_code` must equal
+  `organisation.base_currency_code` (422 `iam.authority_limit_currency_not_functional`). The
+  resolver refuses any other currency as a programming error.
+- **F.** There is no branch column, so a user limit applies everywhere. A role counts when the
+  actor's membership, assignment and role are all `ACTIVE` and the assignment is `TENANT`-scope, or
+  `BRANCH`-scope on the act's branch while that branch is `ACTIVE`. An act with no branch counts
+  `TENANT`-scope assignments only. Roles are not filtered by the act's permission (open item 11,
+  O5).
+- **G.** The date is the tenant's business date, read inside the act's transaction with no lock. No
+  business date gives `NONE_CONFIGURED`; a proposal with no business date is a 409
+  `iam.authority_limit_business_date_missing`.
+- **H.** `AuthorityLimits.check` is `MANDATORY`, joins the act's transaction and takes no blocking
+  lock on limit rows. The limit administration acts (propose, approve, reject, withdraw) run at
+  the default isolation and never at `SERIALIZABLE`, so a limit decision never aborts a guarded
+  act with a serialization failure (PostgreSQL tracks a read-write conflict only between two
+  `SERIALIZABLE` transactions); the act is judged on its own snapshot.
+- **I.** Manual-journal approval checks under the draft's header lock, after the maker and branch
+  checks and before `post`, on the sum of the debit lines' functional amounts as declared on the
+  draft, scoped to the draft's branch (open item 10, O4). Reversal checks under the original's
+  advisory lock, after reversibility, the maker check and the date check, and before the replay
+  branch, on `original.totalDebitFunctional`, scoped to the original's branch (open items 12 and
+  14, O6 and O8).
+- **J.** The refusal is `accounting.authority_limit_exceeded` (403), through
+  `AccountingControls.refuse`. Its `DENIED` row carries `operationClass` (`ENUMERATION_NAME`) and
+  never the amount, the limit or the currency. `RejectionReason` maps it to `OTHER`.
+- **K.** Propose gives `PENDING`. Approve and reject need `authority_limit.approve` and a
+  different person from the proposer. Withdraw is the proposer's alone. `effective_from` is on or
+  after the business date at propose, and at approve (read `FOR SHARE` after the row lock).
+  `effective_to`, when set, is not before `effective_from`. Approval supersedes the latest-starting
+  `APPROVED` row of the same subject, class and currency whose window reaches the successor's
+  start: its `effective_to` becomes the day before, and its status `SUPERSEDED`. A successor must
+  start strictly after that row's start (`iam.authority_limit_starts_before_predecessor`, refused at
+  propose and at approve). No act ends a limit without a successor (open item 9, O3). See open
+  item 13 (O7) on a successor that starts on the business date.
+- **L.** The self rule (Q12): proposing or approving a limit on the caller, or on a role the caller
+  holds `ACTIVE` at any scope, also needs `user.assign_self` tenant-wide (a named 403). At approve
+  the role row is locked `FOR NO KEY UPDATE` before its holders are read. A refusal is audited
+  `DENIED` with `iam.authority_limit_self_requires_assign_self` before it is raised. Reject and
+  withdraw take no self rule.
+- **M.** A `ROLE` limit names a role of the tenant: an unknown one is a 404, an `ARCHIVED` one a 409
+  `iam.authority_limit_role_archived`, and a `DISABLED` one is allowed. A `USER` limit names a user
+  with a membership in the tenant that is not `REVOKED` (422
+  `iam.authority_limit_user_not_member`). The `PLATFORM` organisation is refused (403
+  `iam.authority_limit_platform_organisation`). **Subject validity is checked at propose only and
+  is not re-run at approval.** The resolver counts only `ACTIVE` roles and `ACTIVE` memberships,
+  so an archived role or a revoked membership stops governing on its own, without a re-check.
+- **N.** The three permissions are held by the administrators only (V23's rule). No non-admin
+  bundle holds any of them, `ACCOUNTING_APPROVER` included (Q12), and
+  `OrganisationBootstrapDefaults` is unchanged. Both mutations are `HIGH`, and each has an audit
+  call site (`HighRiskOperationAuditCoverageTests`).
+- **O.** One `HIGH` audit row per act (`authority_limit.propose`, `.approve`, `.reject`,
+  `.withdraw`, resource `AUTHORITY_LIMIT`). Its metadata is `status`, `subjectType` and
+  `operationClass`, plus `supersededLimitId` on an approval that superseded one and `reasonLength`
+  on a rejection. `subjectUserId` is the typed field (V29) of a `USER` limit. No amount, currency or
+  date is written. The change rows (`configuration_change`, module `iam`, entity
+  `AUTHORITY_LIMIT`) hold the values: `ADD` on a proposal, `MODIFY` of `status` on each later act,
+  and on a supersession `MODIFY` of the predecessor's `effective_to` and `status`. `approved_by`
+  is set on every row an approval writes. Reasons are never recorded.
+- **P.** Reads are tenant-wide under `authority_limit.view`: a paged list, newest first, filtered
+  by `subject_type`, `role_id`, `user_id`, `operation_class` and `status`, and a detail of any
+  status. Both are `@GatedRead` methods.
+- **Q.** The limit routes are `@IdempotentMutation(scope = TENANT)` in `iam`'s default transaction
+  mode. The adopters' routes are unchanged (`SERIALIZABLE`). A refused act commits no idempotency
+  record, so the same key succeeds once the cause is removed.
+- **R.** No meter, property, job or catalogue key was added. `authority_limits_required` stays
+  with #510 and #511. The refusal precedes the engine, so no new financial write path exists and
+  `FinancialTransactionAtomicityFixture` gains no probe.
+
+The catalogue is now 110 codes, 109 `ACTIVE`; the E0 block is `…001`-`…013`. The six routes are
+`/api/v1/tenant/authority-limits` (see `docs/api/foundation-api.md`).
 
 ## Column definitions for the #512 table
 
@@ -742,9 +831,9 @@ hold the authority-limit view (Q12).
 | `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 (built, `V62`) |
 | `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
 | `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
-| `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 |
-| `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
-| `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
+| `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 (built, `V63`) |
+| `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 (built, `V63`) |
+| `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 (built, `V63`) |
 | `…014` | `regulatory_policy.view` | `VIEW` | `TENANT` | `LOW` | | `regulatory` | #512 |
 | `…015` | `regulatory_binding.request` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (Q5) |
 | `…016` | `regulatory_binding.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 |
@@ -1014,6 +1103,28 @@ in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
    want at least one weekend day required when #511 seeds it.
 6. A withdrawn ISO 4217 code (for example HRK) is accepted for `market_currency`; #511 or the owner
    may curate a list.
+7. **#508 O1, "stricter of several roles" against Q11's "highest".** Built: the highest role limit
+   (Q11, accepted). Recommended: amend the issue's acceptance box, since permissions are additive.
+   The box cannot be ticked as written until the owner decides.
+8. **#508 O2, an actor with no applicable limit in a tenant that limits others.** Built: proceeds
+   (`NONE_CONFIGURED`). Recommended: keep for v1, and fail closed when the pack's
+   `authority_limits_required` is true once #510 and #512 land.
+9. **#508 O3, ending a limit with no successor.** The ERD has no status for it. Recommended: a
+   follow-up migration adding an end request (`ENDED`, maker-checker) with an ADR amendment.
+10. **#508 O4, the manual-journal amount.** Built: the draft's declared debit functional total.
+    Recommended: keep; the checker reviews the declared figures, and a refusal does no posting work.
+11. **#508 O5, roles that do not grant the act's permission.** Built: every role held at scope
+    counts. Recommended: keep for v1; revisit when E4 adds classes whose permissions differ by role.
+12. **#508 O6, product reversals.** `PostingService.reverseInTransaction` reaches the same service,
+    so a product reversal is checked as `JOURNAL_REVERSE`. Recommended: keep.
+13. **#508 O7, a successor that starts on the business date.** A successor starting today ends its
+    predecessor yesterday. Acts already judged today under the predecessor therefore look governed
+    by the successor by window alone. Option: require `effective_from` strictly after the business
+    date when superseding. **Ruling taken: keep decision K and flag this.**
+14. **#508 O8, a reversal replay by a different actor.** The act is judged by that actor's limit
+    before the replay branch, so the check fails safe: an actor over their limit cannot replay a
+    reversal. A same-key retry by the same actor is answered by the idempotency executor before
+    the service runs.
 
 ## Database privileges, summary
 
@@ -1027,7 +1138,7 @@ in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
 | `market_public_holiday` | `SELECT`, `INSERT`, `UPDATE (status, name, updated_*, row_version)` | Decided here (Q7) |
 | `business_calendar_closure` | `SELECT`, `INSERT`, `UPDATE` on the decision and cancellation columns | Decided here (Q8) |
 | `configuration_change` | `SELECT`, `INSERT` | The epic |
-| `authority_limit` | `SELECT`, `INSERT`, `UPDATE` on the decision columns and `effective_to` | Decided here |
+| `authority_limit` | `SELECT`, `INSERT`, `UPDATE` on the decision columns, `effective_to`, `updated_*` and `row_version` | Decided here |
 | `tenant_data_key` | `SELECT`, `INSERT`, `UPDATE (status, wrapped_key, kek_reference, retired_at, destroyed_at, updated_*, row_version)` | The epic, widened by Q9 |
 
 Every table: no `DELETE`, no `TRUNCATE`, `REFERENCES` or `TRIGGER`; each migration grants after a
@@ -1046,7 +1157,7 @@ a key, a CHECK, an exclusion constraint or the service.
 | #505 | `tenant_data_key`, the KEK port and W6's lifecycle |
 | #506 | The catalogue (D5, D6) and the typed validation, with no migration: built (code only) |
 | #507 | `market_public_holiday`, `business_calendar_closure`, the calendar service and the `BusinessCalendar` port: built (`V62`, the `lifecycle` part of D13) |
-| #508 | `authority_limit` and `AuthorityLimits.check` (W5) |
+| #508 | `authority_limit` and `AuthorityLimits.check` (W5): built (`V63`, the port in `common::authority`, iam's resolver, the adopters and the routes) |
 | #509 | The pack-version lifecycle (W1), with no migration |
 | #510 | `RegulatoryPolicy` and `PolicySnapshot` (W3), the content check on first load and the daily content-check job, with no migration |
 | #511 | The four packs' version 1, data only, from the signed-off catalogue above |
