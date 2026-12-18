@@ -113,13 +113,17 @@ class RegulatorySchemaFixture(
     }
 
     /**
-     * Inserts a pack in market `TZ`, regulator `TST`, with a fresh licence class and the given
-     * [status] (`ACTIVE` unless told otherwise).
+     * Inserts a pack in [marketCode] (`TZ` unless told otherwise), regulator `TST`, with a fresh
+     * licence class and the given [status] (`ACTIVE` unless told otherwise).
      */
-    fun insertPack(status: String = "ACTIVE"): InsertedPack {
+    fun insertPack(
+        status: String = "ACTIVE",
+        marketCode: String = "TZ",
+    ): InsertedPack {
         val licenceClass = "L" + uuidV7().toString().takeLast(12).uppercase()
         val draft =
             PackDraft(
+                marketCode = marketCode,
                 licenceClass = licenceClass,
                 name = "Test pack $licenceClass",
                 status = status,

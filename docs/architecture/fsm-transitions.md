@@ -187,6 +187,26 @@ like a job:
 A transition may publish an event, and a post-commit listener may enqueue a JobRunr job. JobRunr is
 not the primary outbox and should not replace Namastack for reliable event externalization.
 
+## Regulatory pack version (#509)
+
+The regulatory pack version graph (`regulatory.domain.RegulatoryPackVersionLifecycle`) is the same
+`TransitionGraph` shape. Its eight edges mirror the declared `GRAPH`, and its
+terminal states, the retired-pack rule and the absence of `eventFactories` are described in
+[the foundation lifecycle FSMs](lifecycle-fsm.md#regulatory-pack-version-509).
+
+```mermaid
+stateDiagram-v2
+    DRAFT --> DRAFT: PROPOSE
+    DRAFT --> DRAFT: AMEND
+    DRAFT --> PENDING_APPROVAL: SUBMIT
+    DRAFT --> CANCELLED: WITHDRAW
+    PENDING_APPROVAL --> DRAFT: RETURN
+    PENDING_APPROVAL --> REJECTED: REJECT
+    PENDING_APPROVAL --> APPROVED: APPROVE
+    APPROVED --> SUPERSEDED: SUPERSEDE
+```
+
+
 ## Testing
 
 Every domain FSM should include tests for:

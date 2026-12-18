@@ -206,7 +206,7 @@ class RegulatoryParameterCatalogSchemaIntegrationTests(
     private fun proposal(row: RegulatoryParameter): ProposedParameter =
         ProposedParameter(row.parameterKey, row.valueType, row.valueJson, row.sourceCitation)
 
-    /** The stored row judged again by the catalogue, as #509 will judge a version it reads. */
+    /** The stored row judged again by the catalogue, as `PackVersionStoredParameters` does. */
     private fun recheck(row: RegulatoryParameter): ValidatedParameter = checked(proposal(row))
 
     private fun assertStored(
