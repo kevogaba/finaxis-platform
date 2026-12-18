@@ -535,6 +535,9 @@ No row holds a value, a citation, a reason, a content digest or a change summary
 digest live in the version's own row and its transition log; the values of an approved change live
 in the configuration change log (`configuration_change`, under the `PLATFORM` organisation).
 
+Content-check findings and resolution refusals (#510) are telemetry, never `audit_event` rows: they
+are meters and one `ERROR` log line (`docs/operations/regulatory-content-check.md`).
+
 ## Current Adapter
 
 `AuditService` writes to an `AuditEventRepository` port. `JooqAuditEventRepository` is the durable

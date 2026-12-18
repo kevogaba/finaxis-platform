@@ -232,7 +232,50 @@ class RegulatorySchemaFixture(
             )!!
             .get(0, UUID::class.java)
 
+    /**
+     * Writes an `APPROVE` transition-log row of [versionId] as the application role, recording
+     * [digest] and [revision] the way the approval does; returns its id.
+     */
+    fun insertApproveRow(
+        versionId: UUID,
+        digest: String,
+        revision: Int,
+    ): UUID =
+        dsl
+            .fetchOne(
+                """
+                INSERT INTO public.regulatory_pack_version_transition_log (
+                    entity_id, transition_name, status_from, status_to, created_at, created_by,
+                    updated_at, metadata_jsonb
+                )
+                VALUES (?, ?, 'PENDING_APPROVAL', 'APPROVED', now(), ?, now(),
+                    CAST(? AS JSONB))
+                RETURNING id
+                """.trimIndent(),
+                versionId,
+                APPROVE,
+                CHECKER,
+                """{"contentDigest":"$digest","parameterRevision":$revision}""",
+            )!!
+            .get(0, UUID::class.java)
+
+    /**
+     * Moves a pending version to `APPROVED` in place, as the application role may (its `status`,
+     * `approved_by` and `approved_at`), without writing an `APPROVE` row.
+     */
+    fun promoteInPlace(versionId: UUID) {
+        dsl.execute(
+            "UPDATE public.regulatory_pack_version SET status = 'APPROVED', approved_by = ?, " +
+                "approved_at = now() WHERE id = ?",
+            CHECKER,
+            versionId,
+        )
+    }
+
     companion object {
+        /** The `APPROVE` transition name, as the log stores it. */
+        const val APPROVE = "APPROVE"
+
         /** The proposer of a version written by this fixture. */
         val MAKER: UUID = UUID.fromString("00000000-0000-0000-0000-0000000000a1")
 

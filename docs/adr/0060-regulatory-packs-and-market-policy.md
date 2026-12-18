@@ -26,7 +26,12 @@ authority limits (D10, W5, Q11, Q12): the `authority_limit` table, the `Authorit
 adopters, manual-journal approval and reversal. #509 built E0.3 (the pack-version lifecycle, no
 migration): the propose, amend, submit, withdraw, return, reject, approve and supersede services
 behind the `RegulatoryPermissionGuard` port, with the platform maker-checker and no routes until
-#513. Q2's current date reads the market's tenants (the superset) until #512 binds them. Every other
+#513. Q2's current date reads the market's tenants (the superset) until #512 binds them. #510 built
+W3 with no migration: `RegulatoryPolicy` and `PolicySnapshot` (`regulatory::policy`), the cache of
+verified content per version id, the content check on first load and the daily
+`regulatory-content-check` job. The binding port's placeholder reports no binding until #512
+deletes it, so `forTenant` refuses `regulatory.binding_missing` until then. Decisions are untouched;
+the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). Every other
 decision in this record is still planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record

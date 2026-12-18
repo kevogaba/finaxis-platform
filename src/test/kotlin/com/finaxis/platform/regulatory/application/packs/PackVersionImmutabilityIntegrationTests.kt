@@ -135,6 +135,10 @@ class PackVersionImmutabilityIntegrationTests(
         }
     }
 
+    /**
+     * Detected by `PackVersionContentCheckIntegrationTests` (#510): a re-pointed revision with a
+     * rewritten digest is `APPROVAL_DIGEST`. This test pins the grant that allows the write.
+     */
     @Test
     fun `an approved revision can still be re-pointed, which #510's digest detection must catch`() {
         val first = approvedPlanted(freshPack(), JAN)

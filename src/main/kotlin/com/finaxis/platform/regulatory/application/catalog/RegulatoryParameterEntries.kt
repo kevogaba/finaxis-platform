@@ -2,8 +2,8 @@ package com.finaxis.platform.regulatory.application.catalog
 
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.DECISION
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.INSTRUMENT
-import com.finaxis.platform.regulatory.domain.BusinessDayConvention
-import com.finaxis.platform.regulatory.domain.MemberIdentityDocument
+import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.domain.RegulatoryLicenceClasses
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
 import java.math.BigDecimal
