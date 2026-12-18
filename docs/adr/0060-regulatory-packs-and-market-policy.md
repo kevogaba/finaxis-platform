@@ -14,7 +14,11 @@ merges. **Partly built:** #503 built `V59`, the `regulatory` module's descriptor
 the `regulatory_pack.*` permissions. #504 built D9 and W4 (`V60`, the configuration change log):
 the append-only `configuration_change` table, the `config_change.view` permission, the
 `ConfigurationChangeRecorder` port in `common::audit`, the read route and the adoption by tenant
-settings, GL accounts and posting rules. Every other decision in this record is still planned.
+settings, GL accounts and posting rules. #505 built `V61`, the per-tenant data keys (D11, W6, Q9):
+the `tenant_data_key` table, the `tenant_data_key.view` and `tenant_data_key.rotate` permissions,
+the cipher and its key-encryption-key port in `common::data-keys`, the platform routes and the
+runbook `docs/operations/tenant-data-keys.md`. Every other decision in this record is still
+planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.

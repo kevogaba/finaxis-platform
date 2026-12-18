@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 101 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 103 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty two views, three context codes and seventy six mutations`() {
+    fun `the catalogue holds twenty three views, three context and seventy seven mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `eighteen codes are platform scope and eighty three are tenant scope`() {
+    fun `twenty codes are platform scope and eighty three are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -281,11 +281,11 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 101
-        const val VIEW_COUNT = 22
+        const val CATALOGUE_SIZE = 103
+        const val VIEW_COUNT = 23
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 76
-        const val PLATFORM_SCOPE_COUNT = 18
+        const val MUTATION_COUNT = 77
+        const val PLATFORM_SCOPE_COUNT = 20
         const val TENANT_SCOPE_COUNT = 83
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
@@ -368,6 +368,7 @@ class PermissionCatalogueMetadataTests(
                     setOf("fx_revaluation.view", "gl_account.view", "journal.view"),
                 "regulatory_pack.propose" to setOf("regulatory_pack.view"),
                 "regulatory_pack.approve" to setOf("regulatory_pack.view"),
+                "tenant_data_key.rotate" to setOf("tenant_data_key.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")
@@ -405,6 +406,8 @@ class PermissionCatalogueMetadataTests(
                 "regulatory_pack.view",
                 "regulatory_pack.propose",
                 "regulatory_pack.approve",
+                "tenant_data_key.view",
+                "tenant_data_key.rotate",
             )
     }
 }

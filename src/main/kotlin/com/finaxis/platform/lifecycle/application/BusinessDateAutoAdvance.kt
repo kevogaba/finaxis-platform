@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.scheduling.BoundedRotation
 import com.finaxis.platform.lifecycle.domain.BusinessDateCalendar
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry

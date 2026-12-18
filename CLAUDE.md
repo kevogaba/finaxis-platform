@@ -60,14 +60,20 @@ version's transition log, with their narrowed grants), the three `regulatory_pac
 the stores behind its ports. #504 built the configuration change log: `V60` (`configuration_change`,
 append-only, and `config_change.view`), the `ConfigurationChangeRecorder` port in `common::audit`,
 `GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts and
-posting rules. Everything else in E0 is still planned: the pack-version lifecycle
-(#509), the parameter catalogue (#506), the `RegulatoryPolicy` port and the daily content check
-(#510), the seeded packs (#511), the tenant binding (#512), the REST routes (#513), the
-per-tenant data keys (#505), the calendar (#507) and the authority limits (#508). Its design is
-`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
-`docs/database/regulatory-erd.md`. Treat the module as
-partly built, not as a finished policy: no product module posts until E0's policy port and binding
-exist.
+posting rules. #505 built the per-tenant data keys in `common` (`common::data-keys`): `V61`
+(`tenant_data_key`, `tenant_data_key.view` and `tenant_data_key.rotate`), `TenantDataCipher`
+(AES-256-GCM envelopes, one data key per tenant and version, wrapped by the deployment
+key-encryption key behind a port and configured under `finaxis.security.data-keys.*`, with no
+default in production), created at tenant approval and by `tenant-data-key-maintenance`, rotated,
+re-keyed, destroyed and re-wrapped through `/api/v1/platform/tenants/{tenant_id}/data-keys` and
+`/api/v1/platform/data-keys/kek-rewrap`. Sensitive tenant settings are its first adopter, dormant
+until a sensitive key exists; see `docs/operations/tenant-data-keys.md`. Everything else in E0 is
+still planned: the pack-version lifecycle (#509), the parameter catalogue (#506), the
+`RegulatoryPolicy` port and the daily content check (#510), the seeded packs (#511), the tenant
+binding (#512), the REST routes (#513), the calendar (#507) and the authority limits (#508). Its
+design is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended
+options) and `docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished
+policy: no product module posts until E0's policy port and binding exist.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1042,8 +1048,22 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   application role holds **`SELECT, INSERT` only** (`NarrowedTablePrivileges`), and there is no
   retention path. A global write records under the `PLATFORM` organisation (Q4). One transaction,
   `lock_timeout` 5 s; not idempotent. The permission `config_change.view` (`VIEW`, `MEDIUM`,
-  `…004`, module `audit`) goes to the administrators only (V23's rule); the catalogue is now 101
+  `…004`, module `audit`) goes to the administrators only (V23's rule); the catalogue was then 101
   codes, 100 `ACTIVE`, and the E0 block is `…001`-`…004`.
+- `V61__tenant_data_keys.sql` — **one table and two permissions, no trigger** (#505, ADR 0060
+  D11/W6/Q9):
+  `tenant_data_key`, one data-encryption key per tenant per version, stored **only wrapped** by the
+  deployment key-encryption key (`kek_reference`), `ACTIVE`/`DECRYPT_ONLY`/`DESTROYED`.
+  `wrapped_key` is `NULL` exactly when destroyed (`chk_tenant_data_key_material`), lifecycle dates
+  are held by `chk_tenant_data_key_dates`, and one `ACTIVE` version per tenant is
+  `uq_tenant_data_key_active`. The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` on `status`, `wrapped_key`, `kek_reference`, `retired_at`, `destroyed_at`, `updated_at`,
+  `updated_by` and `row_version` (Q9, wider than the epic's status-only grant;
+  `NarrowedTablePrivileges`), and no `DELETE`: a destroyed version stays as evidence. One
+  transaction, `lock_timeout` 5 s; not idempotent. The permissions `tenant_data_key.view` (`VIEW`,
+  `LOW`, `…005`) and `tenant_data_key.rotate` (`MUTATION`, `CRITICAL`, requires the view, `…006`),
+  both `PLATFORM` scope and module `regulatory`, go to `PLATFORM_SUPER_ADMIN` only; the catalogue is
+  now 103 codes, 102 `ACTIVE`, and the E0 block is `…001`-`…006`.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1114,6 +1134,7 @@ on a line, two settlement flags).
 `V58` is the year-end close (the `RETAINED_EARNINGS` designation and the `CLOSING` entry type).
 `V59` is the regulatory pack schema (four tables, the first `regulatory` migration).
 `V60` is the configuration change log (one table, one permission).
+`V61` is the tenant data keys (one table, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1426,6 +1447,10 @@ Do not invent accounting tables or columns outside those documents.
   allow-list. See `docs/adr/0052-accounting-observability.md`.
 - **Metrics leave the process by OTLP push only.** The `metrics` and `prometheus` actuator
   endpoints are not exposed (ADR 0052, decision 8), so no scrape endpoint is served on any replica.
+- **A store that keeps `TenantDataCipher` envelopes registers a `TenantCiphertextSource`** (#505),
+  or a destroy of a data-key version can strand its data. No key material (a plaintext, a data key,
+  a key-encryption key or wrapped bytes) is ever logged, audited, returned or put in an exception
+  message; see `docs/operations/tenant-data-keys.md`.
 - The `production` profile (`SPRING_PROFILES_ACTIVE=production`) turns on browser hardening:
   CORS (explicit origins), secure/strict session cookie, HSTS + CSP, and a fail-fast
   active-organisation secret (no default). The API docs (OpenAPI document, Scalar UI) are **off by

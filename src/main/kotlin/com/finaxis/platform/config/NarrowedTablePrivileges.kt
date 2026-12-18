@@ -151,6 +151,23 @@ object NarrowedTablePrivileges {
             "regulatory_pack_version_transition_log" to appendOnly,
             // V60 (#504): the configuration change log is append-only evidence, kept for good.
             "configuration_change" to appendOnly,
+            // V61 (#505, Q9): a key's lifecycle and wrapping columns only. Its tenant, version
+            // and algorithm are never rewritten, and no row is deleted: a destroyed version is
+            // evidence.
+            "tenant_data_key" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "wrapped_key",
+                            "kek_reference",
+                            "retired_at",
+                            "destroyed_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

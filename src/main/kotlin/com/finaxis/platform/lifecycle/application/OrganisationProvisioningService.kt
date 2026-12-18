@@ -10,6 +10,7 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.audit.toAuditFailureReason
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.web.api.InvalidPageRequestException
@@ -50,6 +51,7 @@ class OrganisationProvisioningService(
     private val bootstrapService: InitialAdministratorBootstrapService,
     private val permissionGuard: PermissionGuard,
     private val clock: Clock,
+    private val tenantDataKeys: TenantDataKeyProvisioning,
 ) {
     private val checkerRule = TenantCheckerRule(lifecycleStore, auditService)
     private val initialAdministratorRule =
@@ -176,6 +178,10 @@ class OrganisationProvisioningService(
      * submission on the old submitter's say-so. Locked first, it waits for such a request and
      * reads what it left. The amender rule (see [TenantCheckerRule]) is judged after the
      * lock for the same reason.
+     *
+     * Version 1 of the tenant's data key is created in this transaction (ADR 0060 W6), so a key
+     * that cannot be created, for want of a key-encryption key, rolls the approval back with it:
+     * no tenant is approved without a key to encrypt its sensitive settings under.
      */
     @Transactional
     fun approveProvisioning(command: ApproveOrganisationProvisioningCommand) {
@@ -221,6 +227,9 @@ class OrganisationProvisioningService(
         )
         bootstrapStore.createDefaultReferenceSequences(command.organisationId)
         bootstrapStore.createDefaultRoles(command.organisationId)
+        // The Boolean is intentionally ignored: false means version 1 already exists;
+        // a failure throws and rolls the approval back.
+        tenantDataKeys.createInitialKey(command.organisationId, command.actorId)
 
         adminBootstrapStore.approve(command.organisationId, command.actorId)
 

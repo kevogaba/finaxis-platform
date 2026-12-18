@@ -1,4 +1,4 @@
-package com.finaxis.platform.lifecycle.application
+package com.finaxis.platform.common.scheduling
 
 /**
  * Takes a bounded scheduled job's candidates in turns (#277, ADR 0041). When more candidates exist
@@ -8,8 +8,12 @@ package com.finaxis.platform.lifecycle.application
  * whose dates cannot move, cannot hold the rest back for good. It keeps no cursor, so a restart or
  * a new scheduling server does not reset it.
  */
-internal object BoundedRotation {
-    /** The offset of the window that [slot] reads from [total] candidates, [limit] at a time. */
+object BoundedRotation {
+    /**
+     * The offset of the window that [slot] reads from [total] candidates, [limit] at a time.
+     *
+     * @throws IllegalArgumentException when [limit] is not positive.
+     */
     fun windowOffset(
         total: Int,
         limit: Int,

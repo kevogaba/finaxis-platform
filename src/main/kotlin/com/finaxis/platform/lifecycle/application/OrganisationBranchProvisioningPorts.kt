@@ -1,9 +1,11 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
+import com.finaxis.platform.lifecycle.domain.TenantSettingDefinition
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -259,7 +261,9 @@ data class StoredSetting(
          * stored as, so a caller supplying settings cannot choose their own storage metadata.
          *
          * Throws [com.finaxis.platform.common.application.InvalidOperationException] for a key the
-         * catalog does not define, and whatever the key's own type rule throws for a bad value -
+         * catalog does not define, for a sensitive key (its value is sealed under the tenant's data
+         * key, which a draft does not have until approval creates it, #505 ADR 0060 W6), and
+         * whatever the key's own type rule throws for a bad value -
          * `accounting.currency_invalid` for `base_currency`, for instance. That is the same
          * treatment `TenantSettingsService.createOrUpdate` gives a key, which is the point: an
          * uncatalogued key accepted here would be a setting the `/settings` endpoint refuses to
@@ -270,6 +274,7 @@ data class StoredSetting(
             rawValue: String,
         ): StoredSetting {
             val definition = TenantSettingCatalog.require(key)
+            requireNotSensitive(definition)
             return StoredSetting(
                 key = definition.key,
                 value = TenantSettingCatalog.canonicalize(key, rawValue),
@@ -277,6 +282,21 @@ data class StoredSetting(
                 sensitive = definition.sensitive,
             )
         }
+
+        /**
+         * Refuses a sensitive key at draft time (#505). A sensitive value needs the tenant's
+         * data key, which exists only from approval, so the draft cannot store one; the setting
+         * is set after approval through the settings route. Refused before any write, as a clean
+         * 4xx.
+         */
+        internal fun requireNotSensitive(definition: TenantSettingDefinition) {
+            if (definition.sensitive) {
+                throw InvalidOperationException(safeDetail = SENSITIVE_AT_DRAFT_DETAIL)
+            }
+        }
+
+        private const val SENSITIVE_AT_DRAFT_DETAIL =
+            "A sensitive setting is set after approval, not on the draft."
     }
 }
 

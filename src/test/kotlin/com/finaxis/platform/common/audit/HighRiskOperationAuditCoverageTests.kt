@@ -367,6 +367,7 @@ class HighRiskOperationAuditCoverageTests(
                 "reconciliation.resolve" to "reconciliation.resolve",
                 "regulatory_pack.approve" to "regulatory_pack_version.approve",
                 "regulatory_pack.propose" to "regulatory_pack_version.propose",
+                "tenant_data_key.rotate" to "tenant_data_key.rotate",
                 "branch.approve" to "branch.activate",
                 "branch.close" to "branch.close",
                 "branch.create" to "branch.create_draft",

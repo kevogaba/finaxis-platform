@@ -9,6 +9,7 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.context.PlatformOrganisation
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.PlatformCaller
@@ -67,6 +68,7 @@ class OrganisationProvisioningPlatformGuardTests {
             bootstrapService,
             permissionGuard,
             clock,
+            tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
         )
     private val platformId = PlatformOrganisation.ID
 

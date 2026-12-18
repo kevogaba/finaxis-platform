@@ -3,6 +3,10 @@ package com.finaxis.platform.common.web.api
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.audit.toMessageFreeStackTraceOrUnavailable
+import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
+import com.finaxis.platform.common.datakeys.DataKeyWrapException
+import com.finaxis.platform.common.datakeys.KeyEncryptionKeyUnavailableException
+import com.finaxis.platform.common.datakeys.TenantDataKeyMissingException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
@@ -210,6 +214,43 @@ class ApiExceptionHandler(
             ),
             exception,
         )
+
+    /**
+     * Maps a tenant data key the configured key-encryption keys cannot serve to a `409` with a
+     * generic detail (#505). That covers a KEK that is not configured, bytes that do not unwrap,
+     * a wrap that fails, and a write that raced a rotation (transient; retry). A racing write's
+     * `findActiveForShare` waits behind the rotation; once the rotation commits, the old row is no
+     * longer `ACTIVE` and the new row lies outside the write's snapshot, so the write gets null.
+     * The response and the log carry no key bytes, no KEK reference and no exception message: the
+     * log line keeps the exception class and its message-free stack frames, at `ERROR` so an
+     * operator sees the failure in production.
+     */
+    @ExceptionHandler(
+        KeyEncryptionKeyUnavailableException::class,
+        DataKeyWrapException::class,
+        DataKeyUnwrapException::class,
+        TenantDataKeyMissingException::class,
+    )
+    fun dataKeyUnavailable(
+        exception: RuntimeException,
+        request: HttpServletRequest,
+    ): ResponseEntity<ApiProblem> {
+        logger.error(
+            "Tenant data key unavailable for {}: exceptionClass={}\n{}",
+            request.requestURI,
+            exception.javaClass.name,
+            exception.toMessageFreeStackTraceOrUnavailable(),
+        )
+        return response(
+            problem(
+                HttpStatus.CONFLICT,
+                "data_keys.unavailable",
+                "A tenant data key cannot be used under the current key configuration.",
+                request,
+            ),
+            exception,
+        )
+    }
 
     /** Maps missing static resources and unmapped API routes to the public not-found response. */
     @ExceptionHandler(NoResourceFoundException::class)
