@@ -264,8 +264,10 @@ The active-organisation HMAC secret has no production default. Startup fails fas
 key (`finaxis.accounting.ledger-cursor.secret`, BAL-04) has none either: startup fails fast unless
 `FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET` is configured, at least 32 characters. It is a key of its
 own, so rotating either secret does not touch the other, and a token of one kind can never verify
-as the other. `FINAXIS_PROTECTED_RESOURCE_URL` has no production default either but is
-recommended, not required: unset, startup logs a `WARN` (see "Protected-resource metadata").
+as the other. The per-tenant data-key KEK (`FINAXIS_DATA_KEYS_KEK_ID` and `FINAXIS_DATA_KEYS_KEK`,
+#505) has none either: startup fails fast unless both are configured.
+`FINAXIS_PROTECTED_RESOURCE_URL` has no production default either but is recommended, not required:
+unset, startup logs a `WARN` (see "Protected-resource metadata").
 
 This document is linked from `CLAUDE.md`.
 

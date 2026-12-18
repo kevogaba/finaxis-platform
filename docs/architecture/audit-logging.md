@@ -435,6 +435,26 @@ method security's `AccessDeniedException`, and the filter chain's access-denied 
   platform log. `PlatformAuditSupportReadIntegrationTests` covers this, and `PLATFORM_SUPPORT`
   reading both logs, which writes no row of its own.
 
+## Tenant data keys (#505)
+
+The tenant data-key operations write these audit actions through the common audit service
+(`TenantDataKeyAuditActions`):
+
+- `tenant_data_key.rotate` (`HIGH`, a person): metadata `keyVersion` and `previousKeyVersion`.
+- `tenant_data_key.destroy` (`HIGH`, a person): metadata `keyVersion`.
+- `tenant_data_key.kek_rewrap` (`HIGH`, a person, under the `PLATFORM` organisation): metadata
+  `rewrapped` and `remaining`.
+- `tenant_data_key.rekey` (the system actor, severity chosen by the audit severity policy): counts
+  only, written when a re-key of a retired version completes for a tenant.
+- `tenant_data_key.view` with `outcome=DENIED`: a key-version read refused because the target is
+  the `PLATFORM` organisation. A successful read writes no row.
+
+Each row carries the operator's reason as free text. The reason is kept on purpose: it is the
+evidence of why a key was rotated or destroyed, and the accounting rule that keeps free text off
+audit rows (#366) is not applied here. Operators must not write secrets or personal data as a
+reason. No row holds key material, wrapped or unwrapped, and the creation of an initial key writes
+no audit row.
+
 ## Current Adapter
 
 `AuditService` writes to an `AuditEventRepository` port. `JooqAuditEventRepository` is the durable

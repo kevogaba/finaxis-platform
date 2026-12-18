@@ -696,6 +696,20 @@ finaxis:
       # Production has no default (unset there: a startup WARN and the request's origin); set
       # FINAXIS_PROTECTED_RESOURCE_URL to the public https origin.
       resource: ${FINAXIS_PROTECTED_RESOURCE_URL:http://localhost:${server.port}}
+    # Per-tenant data keys (#505, ADR 0060 D11/W6). Each tenant's data key is stored only wrapped
+    # by this key-encryption key (KEK). The value below is a recognisably local development key:
+    # production has no default (application-production.yaml). A retired KEK stays listed under
+    # retired.<id> (env FINAXIS_SECURITY_DATAKEYS_KEK_RETIRED_<ID>) until the KEK re-wrap route
+    # reports nothing remaining. docs/operations/tenant-data-keys.md.
+    data-keys:
+      kek:
+        current-id: ${FINAXIS_DATA_KEYS_KEK_ID:local1}
+        current-key: ${FINAXIS_DATA_KEYS_KEK:bG9jYWwtZGV2ZWxvcG1lbnQta2VrLWNoYW5nZS1tZSE=}
+      rekey-batch-size: ${FINAXIS_DATA_KEYS_REKEY_BATCH_SIZE:200}
+      rewrap-batch-size: ${FINAXIS_DATA_KEYS_REWRAP_BATCH_SIZE:500}
+      maintenance:
+        schedule: ${FINAXIS_DATA_KEYS_MAINTENANCE_SCHEDULE:0 20 * * * *}
+        max-organisations-per-run: ${FINAXIS_DATA_KEYS_MAINTENANCE_MAX_ORGS:500}
 
 springdoc:
   # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is

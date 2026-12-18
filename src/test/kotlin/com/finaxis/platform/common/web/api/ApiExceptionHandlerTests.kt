@@ -7,6 +7,10 @@ import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
+import com.finaxis.platform.common.datakeys.DataKeyWrapException
+import com.finaxis.platform.common.datakeys.KeyEncryptionKeyUnavailableException
+import com.finaxis.platform.common.datakeys.TenantDataKeyMissingException
 import jakarta.validation.ConstraintViolation
 import jakarta.validation.ConstraintViolationException
 import org.junit.jupiter.api.Test
@@ -43,6 +47,53 @@ import kotlin.test.assertTrue
 /** Verifies every MVC error family has the same safe RFC 9457 representation. */
 class ApiExceptionHandlerTests {
     private val handler = ApiExceptionHandler(ApiProblemFactory())
+
+    @Test
+    fun `a data key the key configuration cannot serve is a 409 with no key detail`() {
+        val failures =
+            listOf(
+                KeyEncryptionKeyUnavailableException("config:kek-secret"),
+                DataKeyWrapException(),
+                DataKeyUnwrapException(),
+                TenantDataKeyMissingException("version-secret is not stored"),
+            )
+
+        failures.forEach { failure ->
+            val response = handler.dataKeyUnavailable(failure, request())
+
+            assertProblem(
+                response.body!!,
+                409,
+                "data_keys.unavailable",
+                "A tenant data key cannot be used under the current key configuration.",
+            )
+            assertFalse(response.body!!.detail.contains("secret"))
+        }
+    }
+
+    @Test
+    fun `a data key failure is logged once at error by class and frames, never by message`() {
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
+        logger.addAppender(appender)
+        try {
+            handler.dataKeyUnavailable(
+                KeyEncryptionKeyUnavailableException("config:kek-secret"),
+                request(),
+            )
+        } finally {
+            logger.detachAppender(appender)
+        }
+
+        val event = appender.list.single { it.level == Level.ERROR }
+        assertEquals(1, appender.list.count { it.level == Level.ERROR })
+        assertTrue(
+            event.formattedMessage.contains(KeyEncryptionKeyUnavailableException::class.java.name),
+        )
+        assertTrue(event.formattedMessage.contains("/api/v1/tenants"))
+        assertNull(event.throwableProxy)
+        assertFalse(event.formattedMessage.contains("kek-secret"))
+    }
 
     @Test
     fun `maps malformed JSON without exposing parser details`() {

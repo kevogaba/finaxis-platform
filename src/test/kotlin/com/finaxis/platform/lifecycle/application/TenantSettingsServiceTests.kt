@@ -10,6 +10,7 @@ import com.finaxis.platform.common.audit.ConfigurationChange
 import com.finaxis.platform.common.audit.ConfigurationChangeKind
 import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.ConfigurationValues
+import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
@@ -27,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -605,6 +607,112 @@ class TenantSettingsServiceTests {
     }
 
     @Test
+    fun `a platform-scope write runs inside the tenant's data scope`() {
+        activate()
+
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(
+                organisationId,
+                "audit_retention_days",
+                "3000",
+                uuidV7(),
+                platformScope = true,
+            ),
+        )
+
+        assertEquals(listOf<UUID?>(organisationId), settingsStore.writeScopes)
+    }
+
+    @Test
+    fun `a platform-scope deactivate, get and list read inside the tenant's data scope`() {
+        activate()
+        settingsStore.put(
+            organisationId,
+            StoredSetting("audit_retention_days", "3000", "INT", sensitive = false),
+        )
+
+        service.deactivate(
+            DeactivateTenantSettingCommand(
+                organisationId,
+                "audit_retention_days",
+                uuidV7(),
+                platformScope = true,
+            ),
+        )
+        assertEquals("lockedCurrentSetting" to organisationId, settingsStore.readScopes.last())
+
+        settingsStore.readScopes.clear()
+        service.get(GetTenantSettingQuery(organisationId, "audit_retention_days", uuidV7(), true))
+        assertEquals("currentSetting" to organisationId, settingsStore.readScopes.last())
+
+        settingsStore.readScopes.clear()
+        service.list(ListTenantSettingsQuery(organisationId, uuidV7(), platformScope = true))
+        assertEquals("currentSettingsList" to organisationId, settingsStore.readScopes.last())
+    }
+
+    @Test
+    fun `a stored sensitive row stays masked when the catalogue no longer marks it sensitive`() {
+        activate()
+        val key = TenantSettingCatalog.BUSINESS_DATE_AUTO_ADVANCE_KEY
+        settingsStore.put(
+            organisationId,
+            StoredSetting(key, PLAINTEXT, "BOOLEAN", sensitive = true),
+        )
+
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(organisationId, key, "false", actorId),
+        )
+
+        assertNoPlaintextRecorded()
+    }
+
+    @Test
+    fun `a stored sensitive row stays masked when a deactivation removes it`() {
+        activate()
+        val key = TenantSettingCatalog.BUSINESS_DATE_AUTO_ADVANCE_KEY
+        settingsStore.put(
+            organisationId,
+            StoredSetting(key, PLAINTEXT, "BOOLEAN", sensitive = true),
+        )
+
+        service.deactivate(DeactivateTenantSettingCommand(organisationId, key, actorId))
+
+        assertNoPlaintextRecorded()
+    }
+
+    private fun assertNoPlaintextRecorded() {
+        val change =
+            configurationChanges.recorded
+                .single()
+                .columns
+                .single()
+        assertTrue(change.sensitive)
+        assertFalse(PLAINTEXT in listOf(change.oldValue, change.newValue).toString())
+        val audit = auditEvents.saved.single()
+        // The audit writer masks a Redacted value before it persists the row.
+        assertNotNull(audit.before)
+        assertFalse(PLAINTEXT in audit.before.toString())
+        assertFalse(PLAINTEXT in audit.after.toString())
+        assertFalse(PLAINTEXT in audit.metadata.toString())
+    }
+
+    @Test
+    fun `a tenant-scope write opens no explicit data scope`() {
+        activate()
+
+        service.createOrUpdate(
+            CreateOrUpdateTenantSettingCommand(
+                organisationId,
+                TenantSettingCatalog.BUSINESS_DATE_AUTO_ADVANCE_KEY,
+                "false",
+                actorId,
+            ),
+        )
+
+        assertEquals(listOf<UUID?>(null), settingsStore.writeScopes)
+    }
+
+    @Test
     fun `a platform-scope write records the change under the tenant with the platform actor`() {
         activate()
         val platformActor = uuidV7()
@@ -685,6 +793,12 @@ private class FakeLifecycleStoreForSettings : OrganisationLifecycleProvisioningS
 private class FakeSettingsStore : OrganisationSettingsStore {
     private val data = mutableMapOf<Pair<UUID, String>, StoredSetting>()
 
+    /** The explicit tenant data scope the thread held at each write (#505, decision B). */
+    val writeScopes = mutableListOf<UUID?>()
+
+    /** The read operation and the explicit tenant data scope the thread held at each read. */
+    val readScopes = mutableListOf<Pair<String, UUID?>>()
+
     fun put(
         organisationId: UUID,
         setting: StoredSetting,
@@ -719,17 +833,23 @@ private class FakeSettingsStore : OrganisationSettingsStore {
         organisationId: UUID,
         key: String,
     ): StoredSetting? {
+        readScopes += "currentSetting" to TenantDataScope.current()
         readKeys += key
         return staleRead ?: data[organisationId to key]
     }
 
-    override fun currentSettingsList(organisationId: UUID): List<StoredSetting> =
-        data.filterKeys { it.first == organisationId }.values.toList()
+    override fun currentSettingsList(organisationId: UUID): List<StoredSetting> {
+        readScopes += "currentSettingsList" to TenantDataScope.current()
+        return data.filterKeys { it.first == organisationId }.values.toList()
+    }
 
     override fun lockedCurrentSetting(
         organisationId: UUID,
         key: String,
-    ): StoredSetting? = data[organisationId to key]
+    ): StoredSetting? {
+        readScopes += "lockedCurrentSetting" to TenantDataScope.current()
+        return data[organisationId to key]
+    }
 
     override fun upsertSetting(
         organisationId: UUID,
@@ -739,6 +859,7 @@ private class FakeSettingsStore : OrganisationSettingsStore {
         sensitive: Boolean,
         actorId: UUID,
     ): StoredSetting? {
+        writeScopes += TenantDataScope.current()
         val before = data[organisationId to key]
         data[organisationId to key] = StoredSetting(key, value, valueType, sensitive)
         return before
@@ -750,6 +871,8 @@ private class FakeSettingsStore : OrganisationSettingsStore {
         actorId: UUID,
     ): Boolean = data.remove(organisationId to key) != null
 }
+
+private const val PLAINTEXT = "plaintext-secret"
 
 private class FakePermissionGuard : PermissionGuard {
     private val denied = mutableSetOf<Pair<UUID, String>>()

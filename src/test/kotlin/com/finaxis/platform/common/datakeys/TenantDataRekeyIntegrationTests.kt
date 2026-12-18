@@ -1,0 +1,289 @@
+package com.finaxis.platform.common.datakeys
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataRekeyFailedException
+import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataRekeyJobRequest
+import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataRekeyJobRequestHandler
+import com.finaxis.platform.common.jobs.deterministicJobId
+import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
+import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
+import org.jobrunr.jobs.states.StateName
+import org.jobrunr.storage.JobNotFoundException
+import org.jobrunr.storage.StorageProvider
+import org.jooq.DSLContext
+import org.jooq.JSONB
+import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
+import java.time.OffsetDateTime
+import java.util.Base64
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+
+/**
+ * The re-key of a tenant's ciphertext after a rotation (#505, ADR 0060 W6 step 5): every envelope,
+ * history rows included, moves to the active version with its plaintext unchanged; the re-key is
+ * idempotent; the job is enqueued only after its rotation commits, under a deterministic id, and
+ * opens the tenant's own scope; and a completed run is audited with ids and counts only.
+ */
+@Import(PostgresTestConfiguration::class)
+@SpringBootTest
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+@Suppress("LongParameterList")
+class TenantDataRekeyIntegrationTests(
+    private val dsl: DSLContext,
+    private val keys: TenantDataKeyService,
+    private val rekey: TenantDataRekeyService,
+    private val handler: TenantDataRekeyJobRequestHandler,
+    private val settings: OrganisationSettingsStore,
+    private val storage: StorageProvider,
+    transactionManager: PlatformTransactionManager,
+) {
+    private val fixture = JournalSchemaFixture(dsl)
+    private val transaction = TransactionTemplate(transactionManager)
+    private val person: UUID = insertPerson(dsl)
+
+    private fun tenantWithKey(label: String): UUID =
+        fixture.createOrganisation(label).also { keys.createInitialKey(it, SystemActor.ID) }
+
+    private fun write(
+        organisation: UUID,
+        key: String,
+        value: String,
+    ) {
+        transaction.executeWithoutResult {
+            TenantDataScope.within(organisation) {
+                settings.upsertSetting(organisation, key, value, "STRING", true, SystemActor.ID)
+            }
+        }
+    }
+
+    private fun currentValue(
+        organisation: UUID,
+        key: String,
+    ): String? =
+        TenantDataScope.within(organisation) {
+            settings.currentSetting(organisation, key)?.value
+        }
+
+    /** Every stored row of the tenant, history included, as its key and its raw JSON value. */
+    private fun rawRows(organisation: UUID): List<Pair<String, String>> =
+        dsl
+            .select(ORGANISATION_SETTING.SETTING_KEY, ORGANISATION_SETTING.SETTING_VALUE)
+            .from(ORGANISATION_SETTING)
+            .where(ORGANISATION_SETTING.ORGANISATION_ID.eq(organisation))
+            .orderBy(ORGANISATION_SETTING.ID)
+            .fetch()
+            .map { row ->
+                requireNotNull(row.value1()) to requireNotNull(row.value2()).data()
+            }
+
+    @Test
+    fun `rekeying moves every ciphertext, history included, without changing its plaintext`() {
+        val org = tenantWithKey("rekey-history")
+        write(org, "test_secret", "v-one")
+        write(org, "test_secret", "v-two")
+        write(org, "test_other", "v-three")
+        keys.rotate(org, person, "rotate")
+
+        val result = rekey.rekey(org)
+
+        assertEquals(2, result.keyVersion)
+        assertEquals(mapOf("organisation_setting" to 3), result.reencrypted)
+        assertEquals(0L, result.remaining)
+        assertEquals(mapOf(2 to 3L), keys.ciphertextCounts(org))
+        assertEquals("v-two", currentValue(org, "test_secret"))
+        keys.destroy(org, 1, person, "re-keyed")
+        assertEquals("v-three", currentValue(org, "test_other"))
+    }
+
+    @Test
+    fun `rekeying twice moves nothing the second time`() {
+        val org = tenantWithKey("rekey-twice")
+        write(org, "test_secret", "again")
+        keys.rotate(org, person, "rotate")
+        rekey.rekey(org)
+
+        val second = rekey.rekey(org)
+
+        assertEquals(mapOf("organisation_setting" to 0), second.reencrypted)
+        assertEquals(0L, second.remaining)
+    }
+
+    @Test
+    fun `a re-key leaves other tenants alone`() {
+        val org = tenantWithKey("rekey-owner")
+        val other = tenantWithKey("rekey-bystander")
+        write(other, "test_secret", "theirs")
+        val before = rawRows(other)
+        write(org, "test_secret", "ours")
+        keys.rotate(org, person, "rotate")
+
+        rekey.rekey(org)
+
+        assertEquals(before, rawRows(other))
+        assertEquals(mapOf(1 to 1L), keys.ciphertextCounts(other))
+    }
+
+    @Test
+    fun `rotation enqueues the re-key job after commit under a deterministic id`() {
+        val org = tenantWithKey("rekey-enqueue")
+
+        keys.rotate(org, person, "rotate")
+
+        val job = storage.getJobById(deterministicJobId("tenant-data-rekey:$org:2"))
+        assertEquals(StateName.ENQUEUED, job.state)
+    }
+
+    @Test
+    fun `a rolled-back rotation enqueues no re-key`() {
+        val org = tenantWithKey("rekey-rollback")
+
+        transaction.executeWithoutResult {
+            keys.rotate(org, person, "rotate")
+            it.setRollbackOnly()
+        }
+
+        assertFailsWith<JobNotFoundException> {
+            storage.getJobById(deterministicJobId("tenant-data-rekey:$org:2"))
+        }
+    }
+
+    @Test
+    fun `the re-key job opens the tenant's data scope`() {
+        val org = tenantWithKey("rekey-job")
+        write(org, "test_secret", "job-moved")
+        keys.rotate(org, person, "rotate")
+
+        handler.run(TenantDataRekeyJobRequest(org))
+
+        assertEquals(mapOf(2 to 1L), keys.ciphertextCounts(org))
+        assertEquals("job-moved", currentValue(org, "test_secret"))
+        assertNull(TenantDataScope.current(), "the job leaves no scope open")
+    }
+
+    @Test
+    fun `a re-key that finds a value which is not an envelope fails without moving anything`() {
+        val org = tenantWithKey("rekey-poison-shape")
+        plantSensitiveSetting(dsl, org, "test_poison", "not-an-envelope")
+        keys.rotate(org, person, "rotate")
+
+        assertSanitisedFailure(
+            org,
+            MalformedTenantCiphertextException::class.java.name,
+            "not-an-envelope",
+        )
+    }
+
+    @Test
+    fun `a re-key that finds an envelope with a corrupt tag fails without moving anything`() {
+        val org = tenantWithKey("rekey-poison-tag")
+        val corrupt =
+            "${TenantCiphertext.PREFIX}.1." +
+                Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(40) { 7 })
+        plantSensitiveSetting(dsl, org, "test_poison", corrupt)
+        keys.rotate(org, person, "rotate")
+
+        assertSanitisedFailure(
+            org,
+            TenantDataDecryptionException::class.java.name,
+            corrupt,
+        )
+    }
+
+    /**
+     * The job's failure is the exception's class name and nothing else: no cause, no message text,
+     * no stored value. The rejected batch rolls back, so the stored values are unchanged, and the
+     * run writes no completion audit row. Returning at all is the proof that it does not loop.
+     */
+    private fun assertSanitisedFailure(
+        org: UUID,
+        expectedClass: String,
+        plantedText: String,
+    ) {
+        val before = rawRows(org)
+        val failure =
+            assertFailsWith<TenantDataRekeyFailedException> {
+                handler.run(TenantDataRekeyJobRequest(org))
+            }
+        assertEquals(expectedClass, failure.message)
+        assertNull(failure.cause)
+        assertFalse(plantedText in failure.message.orEmpty())
+        assertEquals(before, rawRows(org), "the failed re-key moved nothing")
+        assertEquals(
+            0,
+            dsl
+                .fetch(
+                    "SELECT 1 FROM audit_event WHERE organisation_id = ? AND action = ?",
+                    org,
+                    TenantDataKeyAuditActions.REKEY,
+                ).size,
+            "a failed re-key writes no completion audit row",
+        )
+        assertNull(TenantDataScope.current(), "the failed job leaves no scope open")
+    }
+
+    @Test
+    fun `a completed re-key is audited with counts only`() {
+        val org = tenantWithKey("rekey-audit")
+        write(org, "test_secret", "audited")
+        keys.rotate(org, person, "rotate")
+
+        rekey.rekey(org)
+
+        val rows =
+            dsl
+                .fetch(
+                    "SELECT * FROM audit_event WHERE organisation_id = ? AND action = ?",
+                    org,
+                    TenantDataKeyAuditActions.REKEY,
+                ).intoMaps()
+        assertEquals(1, rows.size)
+        val row = rows.single()
+        assertEquals("SYSTEM", row["actor_type"])
+        val metadata = ObjectMapper().readTree(row["metadata_jsonb"].toString())
+        assertEquals(
+            setOf("keyVersion", "reencrypted", "remaining"),
+            metadata.fieldNames().asSequence().toSet(),
+        )
+        assertEquals(2, metadata["keyVersion"].asInt())
+        assertEquals(1, metadata["reencrypted"].asInt())
+        assertEquals(0, metadata["remaining"].asInt())
+    }
+}
+
+/**
+ * Plants a current sensitive setting row whose stored JSON is [storedValue] exactly, bypassing the
+ * settings store (which would encrypt it). A test uses it to put a value the re-key must refuse
+ * under a tenant's key.
+ */
+internal fun plantSensitiveSetting(
+    dsl: DSLContext,
+    organisation: UUID,
+    key: String,
+    storedValue: String,
+) {
+    val now = OffsetDateTime.now()
+    dsl
+        .insertInto(ORGANISATION_SETTING)
+        .set(ORGANISATION_SETTING.ORGANISATION_ID, organisation)
+        .set(ORGANISATION_SETTING.SETTING_KEY, key)
+        .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.jsonb("\"$storedValue\""))
+        .set(ORGANISATION_SETTING.VALUE_TYPE, "STRING")
+        .set(ORGANISATION_SETTING.IS_SENSITIVE, true)
+        .set(ORGANISATION_SETTING.EFFECTIVE_FROM, now)
+        .set(ORGANISATION_SETTING.CREATED_AT, now)
+        .set(ORGANISATION_SETTING.CREATED_BY, SystemActor.ID)
+        .set(ORGANISATION_SETTING.UPDATED_AT, now)
+        .set(ORGANISATION_SETTING.UPDATED_BY, SystemActor.ID)
+        .execute()
+}

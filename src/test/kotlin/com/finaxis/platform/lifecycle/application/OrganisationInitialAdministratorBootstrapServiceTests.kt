@@ -5,6 +5,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
@@ -64,6 +65,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
             bootstrapService,
             permissionGuard,
             clock,
+            tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
         )
 
     @Test

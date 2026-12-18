@@ -1493,6 +1493,53 @@ written. The `status` in the response is read back from the user account through
 query (`user.view`, platform organisation), so it is the stored status, and it needs no platform
 membership of the target.
 
+### Tenant Data Keys (Platform)
+
+The platform administers each tenant's data key (#505, ADR 0060 W6): it lists the versions, rotates
+the key, destroys a retired version and re-wraps live keys under the current key-encryption key.
+No route returns key material. A version is named by its number, its status and its
+`kek_reference` (for example `config:local1`), never by its wrapped or plaintext bytes, and a
+mutation answers only numbers and counts. Every route is in the platform organisation, and a
+tenant-context caller is refused `403 platform_context_required`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/tenants/{tenant_id}/data-keys?page&size` | `tenant_data_key.view` | none | `200` page of versions, newest first |
+| `POST /api/v1/platform/tenants/{tenant_id}/data-keys/rotate` | `tenant_data_key.rotate` | `{reason}` | `200` `{version, previous_version}` |
+| `POST /api/v1/platform/tenants/{tenant_id}/data-keys/{version_number}/destroy` | `tenant_data_key.rotate` | `{reason}` | `204` |
+| `POST /api/v1/platform/data-keys/kek-rewrap` | `tenant_data_key.rotate` | `{reason}` | `200` `{rewrapped, remaining}` |
+
+`tenant_data_key.rotate` is `CRITICAL` and requires `tenant_data_key.view`. Both are held by
+`PLATFORM_SUPER_ADMIN` only. Each mutation takes an optional `Idempotency-Key`. The `reason` is
+required, not blank and at most 500 characters, and is recorded in the audit row.
+
+A version item carries `version`, `status` (`ACTIVE`, `DECRYPT_ONLY` or `DESTROYED`), `algorithm`,
+`kek_reference`, `activated_at`, `retired_at`, `destroyed_at` and `ciphertext_count`, the number of
+stored ciphertexts still encrypted under that version, summed over every registered source.
+
+Rotation retires the active version to `DECRYPT_ONLY`, creates the next version and queues a re-key
+of the tenant's ciphertext to it. Destruction is refused while a version is not `DECRYPT_ONLY` and
+while any ciphertext remains under it, so it waits for the re-key. A tenant with no active key
+cannot rotate. The KEK re-wrap moves at most `finaxis.security.data-keys.rewrap-batch-size` live
+keys per call, so the operator repeats it until `remaining` is `0`.
+
+Error codes on these routes:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | The reason is missing, blank or over 500 characters |
+| `400` | `invalid_parameter` | The page or size is outside its bounds |
+| `403` | `forbidden` | The route's authority is missing, or the caller lacks the mutation's permission or its view: `Missing permission: tenant_data_key.rotate.` or `Missing permission: tenant_data_key.view.` |
+| `403` | `platform_context_required` | A tenant-context caller |
+| `404` | `resource_not_found` | The tenant does not exist (list and rotate) |
+| `404` | `data_keys.version_not_found` | The tenant holds no such version. Destroy on an unknown tenant answers this too, since its version lock returns no rows |
+| `409` | `lifecycle.platform_organisation_protected` | The reserved platform organisation is the target |
+| `409` | `data_keys.no_active_key` | The tenant has no active key to rotate |
+| `409` | `data_keys.tenant_not_eligible` | The tenant's status holds no live data |
+| `409` | `data_keys.version_not_retired` | The version to destroy is not `DECRYPT_ONLY` |
+| `409` | `data_keys.ciphertext_remains` | Ciphertext is still encrypted under the version |
+| `409` | `data_keys.unavailable` | A key cannot be wrapped or unwrapped under the configured key-encryption keys (a configuration fault: an operator must act), or a write raced a rotation (transient: retry the request). The detail names no key or reference, and the failure is logged at `ERROR` by class name. |
+
 ### Current Tenant
 
 Base path: `/api/v1/tenant`.

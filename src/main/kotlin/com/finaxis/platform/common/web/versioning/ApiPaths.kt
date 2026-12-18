@@ -33,6 +33,9 @@ object ApiPaths {
         /** Platform-organisation audit log endpoint namespace (read-only). */
         const val PLATFORM_AUDIT_EVENTS = "$PLATFORM/audit-events"
 
+        /** Platform tenant data-key endpoint namespace: the KEK re-wrap (#505). */
+        const val PLATFORM_DATA_KEYS = "$PLATFORM/data-keys"
+
         /** Platform pending-approval count endpoint namespace (read-only badge counts). */
         const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
 
@@ -145,6 +148,9 @@ object ApiPaths {
 
     /** Platform-organisation audit log endpoint namespace (read-only). */
     const val PLATFORM_AUDIT_EVENTS = "$API_V1${Routes.PLATFORM_AUDIT_EVENTS}"
+
+    /** Platform tenant data-key endpoint namespace: the KEK re-wrap (#505). */
+    const val PLATFORM_DATA_KEYS = "$API_V1${Routes.PLATFORM_DATA_KEYS}"
 
     /** Platform pending-approval count endpoint namespace (read-only badge counts). */
     const val PLATFORM_APPROVALS = "$API_V1${Routes.PLATFORM_APPROVALS}"

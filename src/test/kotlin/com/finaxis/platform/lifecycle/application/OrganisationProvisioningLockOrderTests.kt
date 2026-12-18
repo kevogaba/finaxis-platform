@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.lifecycle.PermissionGuard
@@ -51,6 +52,7 @@ class OrganisationProvisioningLockOrderTests {
             mock(InitialAdministratorBootstrapService::class.java),
             mock(PermissionGuard::class.java),
             clock,
+            tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
         )
 
     @Test
