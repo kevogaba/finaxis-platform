@@ -23,8 +23,11 @@ parameter catalogue with typed validation, Q3's citation forms and the key-by-ke
 holidays, tenant and branch closures and the `BusinessCalendar` port. #508 built `V63`, the
 authority limits (D10, W5, Q11, Q12): the `authority_limit` table, the `AuthorityLimits` port in
 `common::authority` implemented by `iam`, the maker-checker service and routes, and the first
-adopters, manual-journal approval and reversal. Every other decision in this record is still
-planned.
+adopters, manual-journal approval and reversal. #509 built E0.3 (the pack-version lifecycle, no
+migration): the propose, amend, submit, withdraw, return, reject, approve and supersede services
+behind the `RegulatoryPermissionGuard` port, with the platform maker-checker and no routes until
+#513. Q2's current date reads the market's tenants (the superset) until #512 binds them. Every other
+decision in this record is still planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
