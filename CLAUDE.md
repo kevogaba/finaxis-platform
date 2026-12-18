@@ -17,7 +17,8 @@ preserving security boundaries and testability.
 
 Modules (`com.finaxis.platform`): `iam` (identity, authorization, active-organisation context,
 roles, permissions, and user REST adapters), `lifecycle` (organisation/branch/user/membership
-FSMs, tenant setup, business date, audit views, and REST adapters), `accounting`
+FSMs, tenant setup, business date, audit views, the business calendar (market holidays, tenant and
+branch closures and the `BusinessCalendar` port, #507), and REST adapters), `accounting`
 (general-ledger boundary, posting contracts, the fiscal-calendar and chart-of-accounts schema
 with their lifecycles, the journal schema, the synchronous posting engine, versioned posting rules,
 reversal, control-account reconciliation, manual journals, the daily-balance projection, the trial
@@ -59,25 +60,28 @@ pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_pa
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
 the stores behind its ports. #504 built the configuration change log: `V60` (`configuration_change`,
 append-only, and `config_change.view`), the `ConfigurationChangeRecorder` port in `common::audit`,
-`GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts and
-posting rules. #505 built the per-tenant data keys in `common` (`common::data-keys`): `V61`
-(`tenant_data_key`, `tenant_data_key.view` and `tenant_data_key.rotate`), `TenantDataCipher`
+`GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts,
+posting rules and the business calendar (#507). #505 built the per-tenant data keys in
+`common` (`common::data-keys`): `V61` (`tenant_data_key`, `tenant_data_key.view` and
+`tenant_data_key.rotate`), `TenantDataCipher`
 (AES-256-GCM envelopes, one data key per tenant and version, wrapped by the deployment
 key-encryption key behind a port and configured under `finaxis.security.data-keys.*`, with no
 default in production), created at tenant approval and by `tenant-data-key-maintenance`, rotated,
 re-keyed, destroyed and re-wrapped through `/api/v1/platform/tenants/{tenant_id}/data-keys` and
 `/api/v1/platform/data-keys/kek-rewrap`. Sensitive tenant settings are its first adopter, dormant
 until a sensitive key exists; see `docs/operations/tenant-data-keys.md`. #506 built the parameter
-catalogue in code only (no migration; the next free migration is still `V62`):
+catalogue in code only (no migration; the next free migration was then `V62`):
 `RegulatoryParameterCatalog` in `regulatory.application.catalog` holds the 17 v1 keys, their typed
 value rules, the citation forms of ADR 0060 Q3, the required keys per licence class, `checkVersion`
-and the key-by-key `RegulatoryParameterDiff`; nothing calls it until #509. **A new regulatory
+and the key-by-key `RegulatoryParameterDiff`; nothing calls it until #509. #507 built `V62` (the
+business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
+`BusinessCalendar` port; see "Database and identifiers"). **A new regulatory
 parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's
 "Parameter catalogue v1" table, in the same change; a new value type also needs a migration
 widening `chk_regulatory_parameter_value_type`.** Everything else in E0 is
 still planned: the pack-version lifecycle (#509), the `RegulatoryPolicy` port and the daily content
 check (#510), the seeded packs (#511), the tenant
-binding (#512), the REST routes (#513), the calendar (#507) and the authority limits (#508). Its
+binding (#512), the REST routes (#513) and the authority limits (#508). Its
 design is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended
 options) and `docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished
 policy: no product module posts until E0's policy port and binding exist.
@@ -1069,8 +1073,31 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `NarrowedTablePrivileges`), and no `DELETE`: a destroyed version stays as evidence. One
   transaction, `lock_timeout` 5 s; not idempotent. The permissions `tenant_data_key.view` (`VIEW`,
   `LOW`, `…005`) and `tenant_data_key.rotate` (`MUTATION`, `CRITICAL`, requires the view, `…006`),
-  both `PLATFORM` scope and module `regulatory`, go to `PLATFORM_SUPER_ADMIN` only; the catalogue is
-  now 103 codes, 102 `ACTIVE`, and the E0 block is `…001`-`…006`.
+  both `PLATFORM` scope and module `regulatory`, go to `PLATFORM_SUPER_ADMIN` only; the catalogue
+  was then 103 codes, 102 `ACTIVE`, and the E0 block was `…001`-`…006`.
+- `V62__business_calendar.sql` — **two tables, four permissions, no trigger** (#507, ADR 0060 D13,
+  Q7, Q8): `market_public_holiday` (platform-owned, global; `ACTIVE` or `CANCELLED`, never deleted,
+  with the `source_citation` that makes the day a holiday) and `business_calendar_closure` (a tenant
+  or one branch closed on a date: proposed by one person, approved, rejected or withdrawn in `V53`'s
+  shape, and cancelled by a second person before its date once approved). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on `market_public_holiday` (`status`, `name`,
+  `updated_at`, `updated_by`, `row_version`) and on `business_calendar_closure` (its decision and
+  cancellation columns, `updated_at`, `updated_by`, `row_version`), and no `DELETE`
+  (`NarrowedTablePrivileges`). The permissions `market_holiday.manage` (`MUTATION`, `PLATFORM`,
+  `MEDIUM`, requires the view, `…007`), `business_calendar.view` (`VIEW`, `TENANT`, `LOW`, `…008`),
+  `business_calendar.propose` and `business_calendar.approve` (`MUTATION`, `TENANT`, `MEDIUM`,
+  requiring the view, `…009` and `…010`) go to `PLATFORM_SUPER_ADMIN` (all four) and to every seeded
+  `TENANT_ADMIN` and the bootstrap `local-admin` (the three tenant codes) only; no non-admin bundle
+  holds one. The catalogue is now 107 codes, 106 `ACTIVE`, and the E0 block is `…001`-`…010`. The
+  port's market is `organisation.country_code` and its weekend is Saturday and Sunday, a stand-in
+  until #510 and #512 give the tenant's pack (`JooqCalendarProfileSource` is the one place that
+  changes); the business date is not moved by it. One transaction under `lock_timeout` 5 s; not
+  idempotent except its permission section (`ON CONFLICT DO NOTHING`). The `BusinessCalendar` port
+  has no web caller, and `lifecycle` already depends on `accounting`, so `accounting` can never use
+  it. Calendar dates are bounded to years 1 to 9999 (a query 400 `invalid_parameter`, a body 422
+  `lifecycle.business_calendar_date_out_of_range`). The first outside consumer must expose
+  `BusinessCalendarErrors.NO_BUSINESS_DAY` through the API package or a named interface, and a route
+  that passes client dates to the port must bound the year first.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1142,6 +1169,7 @@ on a line, two settlement flags).
 `V59` is the regulatory pack schema (four tables, the first `regulatory` migration).
 `V60` is the configuration change log (one table, one permission).
 `V61` is the tenant data keys (one table, two permissions).
+`V62` is the business calendar (two tables, four permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1235,6 +1263,13 @@ Do not invent accounting tables or columns outside those documents.
   custom role can carry it. A new path that creates a `user_role_assignment` or
   `user_branch_assignment` for an existing member, or adds to a role's permissions or re-enables it,
   must apply the same check.
+- **A business closure's second person** (#507, ADR 0060 Q8, `BusinessCalendarClosureService`): a
+  closure's proposer never approves, rejects or cancels it, and only the proposer withdraws it; an
+  approver may cancel an approved closure before its date. Decisions name only a closure id, so
+  they use the authorised combined lookup (ADR 0030 point 6): an unknown or invisible closure is one
+  unnamed 403, and a 404 only for a tenant-wide holder. A refused second-person act is recorded
+  `DENIED` through `AuditService.recordIndependently`. Holidays are single-step platform writes
+  (Q7), with no second person.
 - **A reconciliation tolerance is policy, never input** (#362, SEC-01, ADR 0046):
   `RunReconciliationCommand` has no tolerance field, because `reconciliation.run` is `MEDIUM` and a
   caller-chosen tolerance let a maker turn any break into `MATCHED` evidence with no second person.

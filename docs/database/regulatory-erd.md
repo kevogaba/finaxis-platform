@@ -8,7 +8,8 @@ record why, then write the forward-only migration.
 
 **#503's four tables are built** (`V59`) and the `regulatory` module exists; #504's
 `configuration_change` is built (`V60`) with its recorder; #506's parameter catalogue is built as
-code (no migration, no table); every other table below is designed, not built. ADR 0060 is
+code (no migration, no table); #505's `tenant_data_key` (`V61`) and #507's two tables are built
+(`V62`); every other table below is designed, not built. ADR 0060 is
 `Accepted with the recommended options`: the owner decided every owner question by its recommended
 option, and this document is drawn to those
 decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
@@ -35,7 +36,7 @@ migration per sub-issue (epic rule).
 | #503 (E0.2) | `V59` | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
 | #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
 | #505 (E0.12) | `V61` (built) | `tenant_data_key`; `tenant_data_key.view` (`…005`), `tenant_data_key.rotate` (`…006`) |
-| #507 (E0.9) | one, next free | `market_public_holiday`, `business_calendar_closure`; the calendar permissions |
+| #507 (E0.9) | `V62` (built) | `market_public_holiday`, `business_calendar_closure`; `market_holiday.manage`, `business_calendar.view`, `business_calendar.propose`, `business_calendar.approve` (`…007`-`…010`) |
 | #508 (E0.11) | one, next free | `authority_limit`; the `authority_limit.*` permissions |
 | #511 (E0.6) | one, next free | **Data only**: the four packs (D2 as amended by Q10), their version 1 and its parameters (catalogue v1, below), each version with `content_digest`, `parameter_revision = 1` and an `APPROVE` transition-log row carrying both in `metadata_jsonb`, so the load check (`regulatory_pack_version`) accepts it, its actors the two `MIGRATION` sentinels (Q1). No table |
 | #512 (E0.7) | one, next free | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
@@ -543,6 +544,53 @@ decided_by, decided_at, decision_reason, cancelled_by, cancelled_at, cancellatio
 updated_at, updated_by, row_version)`. Who proposed which date for which scope, and why, cannot be
 rewritten. No `DELETE`. In `NarrowedTablePrivileges`.
 
+### As built (#507)
+
+`V62` builds the two tables and the four permissions; the `lifecycle` part of D13 (the calendar
+service, the routes and the `BusinessCalendar` port) is built with no further migration. Where the
+built rules fix what the text above leaves open, one line per decision taken on the owner's
+behalf (A-N):
+
+- **A.** The schema is as drawn, with no transition log. The closure's edges are guarded
+  `UPDATE ... WHERE status = <from>`, the CHECKs and the service (`V53`/`V56`'s shape).
+- **B.** Closure edges: propose (`business_calendar.propose`, date after the business date);
+  approve and reject (`business_calendar.approve`, not the proposer); withdraw
+  (`business_calendar.propose`, the proposer only); cancel an `APPROVED` closure
+  (`business_calendar.approve`, not the proposer, Q8).
+- **C.** The four codes are the ERD's plan, not the issue's `calendar.view`/`calendar.manage`.
+  `market_holiday.manage` requires the TENANT view, which `PLATFORM_SUPER_ADMIN` holds through
+  `V23`; no `market_holiday.view` is added, so `…011` stays free for #508.
+- **D.** The market and the weekend come from `CalendarProfileSource`. `JooqCalendarProfileSource`
+  reads `organisation.country_code` and Saturday-Sunday until #510 and #512 give the pack.
+- **E.** `isBusinessDay` is false on a weekend day, an `ACTIVE` holiday of the market, an `APPROVED`
+  tenant closure, or an `APPROVED` closure of the given branch. `branch = null` reads tenant-wide
+  closures only. `nextBusinessDay` and `previousBusinessDay` are strictly after and before the
+  date. No `BusinessDayConvention` is applied. A branch outside the tenant is a 404.
+- **F.** One read per call over a 370-day window (holidays and closures in two range queries,
+  then `BusinessDayRule` in memory). No business day in the window is a 409
+  `lifecycle.business_calendar_no_business_day`.
+- **G.** Dates are calendar dates. Nothing reads a clock or converts a zone; a holiday is the
+  market's local date, a closure the tenant's business calendar date, and a branch's own zone is
+  ignored.
+- **H.** A closure's date is strictly after the tenant's business date at propose, approve and
+  cancel. Approve and cancel lock the closure row, then the business date `FOR SHARE`. No business
+  date is a 409 `lifecycle.business_calendar_business_date_missing`.
+- **I.** A holiday is created, and cancelled, only for a date after the later of UTC today plus one
+  day and the greatest business date of a tenant in its market. A rename is free while `ACTIVE`.
+- **J.** The market is an ISO 3166-1 alpha-2 code from `Locale.getISOCountries()`, never `ZZ`
+  (422 `lifecycle.market_holiday_market_invalid`).
+- **K.** A closure's propose checks the branch or tenant permission. Decisions name only a closure
+  id and use the authorised combined lookup (ADR 0030 points 5 and 6). Reads are target-aware.
+- **L.** Audit rows hold identifiers, `status`, `scope`, `marketCode` and `reasonLength`, never a
+  date, name, citation or reason. The change rows hold the values (`ADD` at creation and proposal,
+  `MODIFY` after). Reasons are never recorded. Holiday rows are under the `PLATFORM` organisation.
+- **M.** A refused second-person act is audited `DENIED` through `recordIndependently`.
+- **N.** No meter, property or job. The business-date advance is unchanged.
+
+Dates are bounded to years 1 to 9999. A query date outside it is a 400 `invalid_parameter`, and a
+body date a 422 `lifecycle.business_calendar_date_out_of_range`. The `BusinessCalendar` port has no
+web caller, so `accounting` can never use it (`lifecycle` depends on `accounting`).
+
 ## Column definitions for the #508 table
 
 ### `authority_limit`
@@ -690,10 +738,10 @@ hold the authority-limit view (Q12).
 | `…004` | `config_change.view` | `VIEW` | `TENANT` | `MEDIUM` | | `audit` | #504 |
 | `…005` | `tenant_data_key.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #505 (Q9) |
 | `…006` | `tenant_data_key.rotate` | `MUTATION` | `PLATFORM` | `CRITICAL` | `tenant_data_key.view` | `regulatory` | #505 (Q9) |
-| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
-| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 |
-| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
-| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
+| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
+| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 (built, `V62`) |
+| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
+| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
 | `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 |
 | `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
 | `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
@@ -997,7 +1045,7 @@ a key, a CHECK, an exclusion constraint or the service.
 | #504 | `configuration_change`, `ConfigurationChangeRecorder` (W4), `config_change.view` |
 | #505 | `tenant_data_key`, the KEK port and W6's lifecycle |
 | #506 | The catalogue (D5, D6) and the typed validation, with no migration: built (code only) |
-| #507 | `market_public_holiday`, `business_calendar_closure` and the calendar service |
+| #507 | `market_public_holiday`, `business_calendar_closure`, the calendar service and the `BusinessCalendar` port: built (`V62`, the `lifecycle` part of D13) |
 | #508 | `authority_limit` and `AuthorityLimits.check` (W5) |
 | #509 | The pack-version lifecycle (W1), with no migration |
 | #510 | `RegulatoryPolicy` and `PolicySnapshot` (W3), the content check on first load and the daily content-check job, with no migration |
