@@ -103,11 +103,15 @@ line, never an audit row (`docs/operations/regulatory-content-check.md`;
 reports no binding until #512 deletes it, so `forTenant` refuses `regulatory.binding_missing` until
 then. A consumer depends on `regulatory::policy` (the base package holds only the permission port),
 and no string literal under `src/main` outside `regulatory` is a country or pack code
-(`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). Everything else in E0 is still
-planned: the seeded packs (#511), the tenant binding (#512) and the REST routes (#513). Its design
-is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
-`docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished policy: no
-product module posts until E0's policy port and binding exist.
+(`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). #511 seeded the four packs'
+version 1 with `V64` (data only; see "Database and identifiers"). Its values are verified or
+owner-decided, except the two identity facts (ERD "Open items", item 1), which depart from Q15
+and await the owner's decision, and the merge waits for the owner's per-value sign-off. Everything
+else in E0 is still planned: the tenant binding
+(#512) and the REST routes (#513). Its design is
+`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
+`docs/database/regulatory-erd.md` ("As built (#511)"). Treat the module as partly built, not as a
+finished policy: no product module posts until E0's policy port and binding exist.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1142,6 +1146,30 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `journal.reverse` row whose `operationClass` fact names the class and never the amount, the limit
   or the currency. Part 1 (the table) is not re-runnable; part 2 (the permissions) is idempotent.
   One transaction, `lock_timeout` 5 s; asserts its pre- and post-conditions in-file.
+- `V64__regulatory_seed_packs_v1.sql` — **data only: no table, grant, permission or trigger**
+  (#511, ADR 0060 D2 as amended by Q10, Q1, Q15). It seeds the four packs `TZ-TCDC-TIER3A`,
+  `TZ-TCDC-TIER3B`, `KE-SASRA-DT` and `KE-SASRA-NWDT`, each with one `APPROVED` version 1 from
+  `2026-01-01`, `parameter_revision` 1, the `content_digest` that `PackVersionDigest.of` gives,
+  and 36 parameter rows in all (11, 11, 4 and 10). Each version has its `PROPOSE`, `SUBMIT` and
+  `APPROVE` log rows in #509's shape, and the approval's `ADD` change rows under `PLATFORM`
+  (`actor_type` `MIGRATION`). The actors are the sentinels `00000000-0000-0000-0511-000000000001`
+  (author) and `…0511-000000000002` (approver) of Q1, never a user, and the service never writes
+  them. Only `VERIFIED` values (GN 675 of 2019 and LN 82 of 2020, as made) and W7's languages are
+  seeded. `market_currency` and `market_timezone` are seeded as `PENDING_O1` (the seed
+  definition's class; the owner's decision is ERD Open items, item 1), a departure from Q15, which
+  leaves out every `GAP` and `UNVERIFIED`
+  key: so `KE-SASRA-DT` holds the languages, currency and time zone only (LN 95 is unread), and
+  its prudential accessors refuse `regulatory.parameter_missing`. **Owner sign-off is pending**:
+  the merge waits for it (ADR 0060 Q15). The values are `RegulatoryPackSeedV1` (test code),
+  pinned to the rows, the digests and the ERD's "As built (#511)" lists by three tests. A
+  re-run is refused before any write (a precondition names the pack, or a bound tenant's binding
+  row).
+  **Merge order is a preference:** `V64` refuses to run only once `organisation_regulatory_binding`
+  holds a row, and #512 creates that table empty; merge `V64` first, so that no binding can exist
+  before the packs. Follow-ups: #509 writes `effective_from` as ISO, not
+  `dd-MM-yyyy` (#509); the seeded versions have no `content_digest` change row; and `row_version`
+  is 0. A later version is proposed through the lifecycle, never by migration (D7). **A test never
+  commits a change to a seeded row.**
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1215,6 +1243,7 @@ on a line, two settlement flags).
 `V61` is the tenant data keys (one table, two permissions).
 `V62` is the business calendar (two tables, four permissions).
 `V63` is the authority limits (one table, three permissions).
+`V64` is the four regulatory packs' version 1 (data only; sign-off pending, see the entry above).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
