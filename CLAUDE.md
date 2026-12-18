@@ -42,8 +42,9 @@ clearing accounts above a tenant-approved threshold (#449), the realised-FX line
 journals (#489) and the zero profit-and-loss balance of its newest closed fiscal year (#370) on a
 schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
-`regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions and
-the jOOQ stores behind its ports; no lifecycle or service yet),
+`regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions,
+the pack-version lifecycle and the `RegulatoryPolicy` read path, `regulatory::policy`; see
+"Partly built"),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
 exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
@@ -85,14 +86,26 @@ built the pack-version lifecycle as application services only, with no migration
 port that `iam` implements. A platform maker proposes and a second platform person checks; there are
 **no REST routes until #513**, so no client can call them yet. `V59`'s grant leaves an approved
 version's lifecycle columns writable by the application role and lets it insert parameter rows at a
-new revision: values and citations are unchangeable, while the pointer and the lifecycle are only
-detected (#510); `docs/database/regulatory-erd.md` ("The residual") names it. **A new regulatory
-parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's
-"Parameter catalogue v1" table, in the same change; a new value type also needs a migration widening
-`chk_regulatory_parameter_value_type`.** Everything else in E0 is still planned: the
-`RegulatoryPolicy` port and the daily content check (#510), the seeded packs (#511), the tenant
-binding (#512) and the REST routes (#513). Its design is
-`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
+new revision: values and citations are unchangeable, and the pointer to a revision is detected on
+first load and daily (#510). The lifecycle columns are not: the application role can cancel an
+approved version and reopen its superseded predecessor, which then verifies
+(`docs/database/regulatory-erd.md`, "The residual", names it). **A new regulatory parameter key is a
+catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's "Parameter catalogue
+v1" table, in the same change; a new value type also needs a migration widening
+`chk_regulatory_parameter_value_type`.** #510 built the read path, with no migration:
+`RegulatoryPolicy` (`regulatory::policy`, `forTenant` and `forPack`) returns immutable, typed
+`PolicySnapshot`s that carry their `packVersionId`, cached per version id in the process (empty on
+every start; only verified content is cached). The first load of a version recomputes its digest and
+checks it against the version and its single `APPROVE` row. The daily `regulatory-content-check` job
+repeats the check for every approved and superseded version. A finding is a meter and an `ERROR` log
+line, never an audit row (`docs/operations/regulatory-content-check.md`;
+`docs/database/regulatory-erd.md`, "As built (#510)"). The binding port's only implementation
+reports no binding until #512 deletes it, so `forTenant` refuses `regulatory.binding_missing` until
+then. A consumer depends on `regulatory::policy` (the base package holds only the permission port),
+and no string literal under `src/main` outside `regulatory` is a country or pack code
+(`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). Everything else in E0 is still
+planned: the seeded packs (#511), the tenant binding (#512) and the REST routes (#513). Its design
+is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
 `docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished policy: no
 product module posts until E0's policy port and binding exist.
 

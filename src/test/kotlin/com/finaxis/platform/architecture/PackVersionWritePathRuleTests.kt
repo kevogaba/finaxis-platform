@@ -9,6 +9,7 @@ import com.finaxis.platform.regulatory.adapter.outbound.persistence.JooqRegulato
 import com.finaxis.platform.regulatory.application.packs.PackVersionDecisionService
 import com.finaxis.platform.regulatory.application.packs.PackVersionProposalService
 import com.finaxis.platform.regulatory.application.packs.PackVersionTransitions
+import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionInForceReads
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionStore
 import com.finaxis.platform.regulatory.application.packs.RegulatoryParameterStore
 import com.tngtech.archunit.base.DescribedPredicate
@@ -26,7 +27,9 @@ import kotlin.test.assertTrue
  * persistence adapters of the regulatory module name the generated `regulatory_pack_version` and
  * `regulatory_parameter` tables, so a write cannot go around the lock order and the transition log
  * the services keep. The read paths and the stores themselves are not restricted; the generated
- * `jooq` package is excluded, since its own classes refer to the tables.
+ * `jooq` package is excluded, since its own classes refer to the tables. The version store's reads
+ * sit on `RegulatoryPackVersionInForceReads`, which the store extends (#510), so that interface is
+ * listed with the store: a write moved onto it would still be seen.
  */
 class PackVersionWritePathRuleTests {
     private val production: JavaClasses = ProductionClasses.all
@@ -164,6 +167,7 @@ class PackVersionWritePathRuleTests {
         val VERSION_STORES: Set<String> =
             setOf(
                 RegulatoryPackVersionStore::class.java.name,
+                RegulatoryPackVersionInForceReads::class.java.name,
                 JooqRegulatoryPackVersionStore::class.java.name,
             )
         val PARAMETER_STORES: Set<String> =

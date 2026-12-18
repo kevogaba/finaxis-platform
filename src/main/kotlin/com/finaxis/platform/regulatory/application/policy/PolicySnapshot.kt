@@ -1,0 +1,111 @@
+package com.finaxis.platform.regulatory.application.policy
+
+import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog
+import java.math.BigDecimal
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.MonthDay
+import java.time.ZoneId
+import java.util.Collections
+import java.util.Currency
+import java.util.UUID
+
+/**
+ * The approved values of one regulatory pack version, read once and immutable (ADR 0060 W3, #510).
+ * A consumer stores [packVersionId] with any result it persists (D4); the version number and start
+ * are the evidence of which approval it read. The values are read only through the accessors, one
+ * per catalogue key, each returning its typed value or refusing with `regulatory.parameter_missing`
+ * when the version in force does not hold the key (Q15).
+ *
+ * A snapshot holds no pack, market, regulator or licence class, so a consumer cannot branch on
+ * them (D6). It is built only by `PolicySnapshots.of`, the one place that decodes a version's
+ * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
+ *
+ * Accessors are functions, not properties, because they throw. The class's detekt budget
+ * (`allowedFunctionsPerClass: 20`, which counts private functions too) holds 18 today, the 17
+ * accessors and the private `required`, so two more functions fit; past that the snapshot is to be
+ * split into grouped views, so a later epic's key arrives with its accessor on the right view.
+ */
+class PolicySnapshot internal constructor(
+    /** The approved version the values were read from (ADR 0060 D4). */
+    val packVersionId: UUID,
+    /** The version number the approval recorded for the pack. */
+    val versionNumber: Int,
+    /** The first day the version governs. */
+    val effectiveFrom: LocalDate,
+    values: Map<String, Any>,
+) {
+    private val values: Map<String, Any> = Collections.unmodifiableMap(values.toMap())
+
+    /** The languages a tenant may present its documents in (ISO 639-1). */
+    fun supportedLanguages(): List<String> =
+        required(RegulatoryParameterCatalog.SUPPORTED_LANGUAGES)
+
+    /** The language a tenant defaults to (ISO 639-1). */
+    fun defaultLanguage(): String = required(RegulatoryParameterCatalog.DEFAULT_LANGUAGE)
+
+    /** The currency of the market, every money value's currency (ISO 4217). */
+    fun marketCurrency(): Currency = required(RegulatoryParameterCatalog.MARKET_CURRENCY)
+
+    /** The time zone of the market (IANA). */
+    fun marketTimezone(): ZoneId = required(RegulatoryParameterCatalog.MARKET_TIMEZONE)
+
+    /** The identity document a member registers with. */
+    fun memberIdentityDocument(): MemberIdentityDocument =
+        required(RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT)
+
+    /** The day and month the financial year starts. */
+    fun financialYearStart(): MonthDay = required(RegulatoryParameterCatalog.FINANCIAL_YEAR_START)
+
+    /** The minimum core capital, as an amount in the market currency. */
+    fun minCoreCapitalAmount(): RegulatoryMoney =
+        required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT)
+
+    /** The minimum core capital as a percentage of total assets. */
+    fun minCoreCapitalToTotalAssetsPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_TOTAL_ASSETS_PCT)
+
+    /** The minimum institutional capital as a percentage of total assets. */
+    fun minInstitutionalCapitalToTotalAssetsPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MIN_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT)
+
+    /** The minimum net institutional capital as a percentage of total assets. */
+    fun minNetInstitutionalCapitalToTotalAssetsPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT)
+
+    /** The minimum core capital as a percentage of deposits. */
+    fun minCoreCapitalToDepositsPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_DEPOSITS_PCT)
+
+    /** The minimum share of core capital held as retained earnings and reserves. */
+    fun minRetainedAndReservesShareOfCoreCapitalPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MIN_RETAINED_AND_RESERVES_SHARE_OF_CORE_CAPITAL_PCT)
+
+    /** The minimum liquidity ratio as a percentage. */
+    fun minLiquidityRatioPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MIN_LIQUIDITY_RATIO_PCT)
+
+    /** The maximum external borrowing as a percentage of total assets. */
+    fun maxExternalBorrowingToTotalAssetsPct(): BigDecimal =
+        required(RegulatoryParameterCatalog.MAX_EXTERNAL_BORROWING_TO_TOTAL_ASSETS_PCT)
+
+    /** Whether the pack makes tenant authority limits mandatory (ADR 0060 D10). */
+    fun authorityLimitsRequired(): Boolean =
+        required(RegulatoryParameterCatalog.AUTHORITY_LIMITS_REQUIRED)
+
+    /** How a date on a non-business day moves. */
+    fun businessDayConvention(): BusinessDayConvention =
+        required(RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION)
+
+    /** The days of the week that are non-business days; empty when the market has none. */
+    fun weekendDays(): Set<DayOfWeek> = required(RegulatoryParameterCatalog.WEEKEND_DAYS)
+
+    /**
+     * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of
+     * the wrong type is a decoder fault, an internal error that names the key alone (decision I).
+     */
+    private inline fun <reified T : Any> required(key: String): T {
+        val value = values[key] ?: throw RegulatoryPolicyErrors.parameterMissing(key)
+        return value as? T ?: throw RegulatoryPolicyErrors.parameterUndecodable(key)
+    }
+}

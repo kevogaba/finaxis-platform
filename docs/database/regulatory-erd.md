@@ -213,21 +213,46 @@ role only as **detection, on every use and daily** (Q1):
   parameter rows of the version's `parameter_revision` and compares it, and the revision, with the
   stored `content_digest` **and** with the `APPROVE` row of
   `regulatory_pack_version_transition_log`, whose `metadata_jsonb` records the digest and the
-  revision approved (that table is insert-only). A mismatch refuses the snapshot
-  (`regulatory.pack_version_content_mismatch`, a suggested code) and every consumer of that version
-  fails closed.
-- **On a schedule, daily.** A recurring JobRunr job owned by #510 (a `regulatory` job modelled on
-  `accounting-proof-sweep`, **once a day**) recomputes the same three-way comparison for every
-  `APPROVED` and `SUPERSEDED` version, so a change made while a snapshot is cached, which the load
-  check cannot see until the next start, is reported by the next daily run, at most a day later.
-  It is not a step of `accounting-proof-sweep` (Q1: the content is not accounting's).
+  revision approved (that table is insert-only). Exactly one `APPROVE` row is required: none is
+  `APPROVAL_RECORD_MISSING`, more than one is `APPROVAL_RECORD_AMBIGUOUS`. A mismatch refuses the
+  snapshot (`regulatory.pack_version_content_mismatch`) and every consumer of that version fails
+  closed. Built in #510; "As built (#510)" gives the order of the checks.
+- **On a schedule, daily.** The recurring JobRunr job `regulatory-content-check` (built in #510, a
+  `regulatory` job, **once a day**) runs the same check, with the same single `APPROVE` row, for
+  every `APPROVED` and `SUPERSEDED` version, so a change made while a snapshot is cached, which the
+  load check cannot see until the next start, is reported by the next daily run, at most a day
+  later. It is not a step of `accounting-proof-sweep` (Q1: the content is not accounting's).
 - #515 runs the same comparison once at the readiness gate; it is not the control.
 
-The residual, named: an application role that writes a forged parameter row, revision, digest
-**and** a second `APPROVE` log row consistently defeats all three, because it holds `INSERT` on the
-log too. The checks catch a defect or a single stray write, not a deliberate forger holding the
-application role, which is the same model as `V46` and the journal proofs. Q1's option D, not
-chosen, would have narrowed the grant further without closing the gap. No `DELETE`. Listed in
+The residual, named (decision O3 of #510, pinned by `PackVersionContentCheckIntegrationTests`), in
+two parts. The first is detected; the second is not detected by the digest check at all.
+
+1. **The pointer, detected.** The application role can `UPDATE` a version's `parameter_revision` and
+   `content_digest` and `INSERT` log rows, as the grant above says. So a version with **no genuine
+   `APPROVE` row** verifies once exactly one planted, consistent `APPROVE` row is added. That covers
+   a version inserted whole by the role (an `APPROVED` row, its parameters and its single `APPROVE`
+   row), and a version promoted in place from `DRAFT`, `PENDING_APPROVAL` or `REJECTED`. Without
+   that row it is `APPROVAL_RECORD_MISSING`. Re-pointing an approved version to another revision is
+   detected: its original `APPROVE` row is insert-only, so a new revision fails `APPROVAL_DIGEST` or
+   `APPROVAL_REVISION`, and a second `APPROVE` row is refused as `APPROVAL_RECORD_AMBIGUOUS`. A
+   forger holding the application role who also writes a consistent `APPROVE` row defeats that
+   check.
+2. **The lifecycle, not detected.** The same grant lets the application role `UPDATE` a version's
+   `status`, `status_reason`, `effective_to`, `approved_by` and `approved_at`, approved rows
+   included. So it can move the newest version to `CANCELLED`, which leaves the exclusion
+   constraint, and reopen its `SUPERSEDED` predecessor as `APPROVED` with an open end date. The
+   predecessor then verifies: its digest and revision are genuine and its one `APPROVE` row is
+   genuine. The demoted version is never swept, because the sweep lists only `APPROVED` and
+   `SUPERSEDED`, and callers are silently served the old rules for every date the successor
+   governed. A window shrunk by hand fails closed as `pack_version_missing`; a rollback to a
+   predecessor does not fail at all. **The digest check does not detect lifecycle-column
+   tampering.** A possible follow-up is a `LIFECYCLE` mismatch reason that checks each version with
+   an `APPROVE` row against a legal path through its insert-only transition log. It needs no
+   migration, but an ADR 0060 amendment first. Whether to build it is an owner decision; it is not
+   built.
+
+The check does not re-judge content against the catalogue (decision I). Q1's option D, not chosen,
+would have narrowed the grant further without closing either gap. No `DELETE`. Listed in
 `NarrowedTablePrivileges`.
 
 ### `regulatory_parameter`
@@ -985,12 +1010,15 @@ any revision, so it can insert arbitrary rows at a new revision and re-point the
 The store and the services refuse these writes, but the grant does not. The criterion that the
 content cannot change through the application role is met for the stored values and citations of
 a revision: there is no `UPDATE` or `DELETE` on `regulatory_parameter`. It is only detected, not
-prevented, for the version's pointer to a revision and its lifecycle columns. The residual is
-pinned, not hidden: `PackVersionImmutabilityIntegrationTests`, "an approved revision can still be
-re-pointed, which #510's digest detection must catch", runs those writes in a transaction it rolls
-back (ADR 0060 Q1, O1). The planned detection (#510, on load and daily) is the control for it. A
-forger holding the application role who also writes a matching `APPROVE` log row defeats that
-detection; the same is true of `V46` and the journal proofs.
+prevented, for the version's pointer to a revision. The lifecycle columns are neither prevented
+nor detected: the digest check does not see a lifecycle edit, such as a successor cancelled and
+its predecessor reopened (see "The residual" under the #503 columns). The residual is pinned, not
+hidden: `PackVersionImmutabilityIntegrationTests`, "an approved revision can still be re-pointed,
+which #510's digest detection must catch", runs those writes in a transaction it rolls back (ADR
+0060 Q1, O1). The detection built in #510 (on load and daily, "As built (#510)") is the control for
+the pointer. A forger holding the application role who also writes a consistent `APPROVE` log row
+defeats that detection, which is the named residual above; the same is true of `V46` and the
+journal proofs.
 
 ### The HighRisk ratchet (decision M)
 
@@ -1000,6 +1028,244 @@ and `regulatory_pack.approve` are no longer recorded as unwired. The coverage te
 does not prove the rows are written. That proof is in the persisted-row tests: the proposal and
 decision integration tests read `audit_event` and assert the `regulatory_pack_version.propose` and
 `regulatory_pack_version.approve` rows at severity `HIGH`.
+
+## As built (#510)
+
+#510 adds no migration, table, grant, permission, route or audit row. It builds the read path
+(`RegulatoryPolicy`), the typed snapshots, the per-process cache, the content check on first load
+and the daily job. The implementation plan's decisions A to Q are below, one line each. Where the
+built code fixes what the text above left open, this section governs.
+
+- **A.** The API is the named interface `regulatory.application.policy`
+  (`@NamedInterface("policy")`): `RegulatoryPolicy`, `PolicySnapshot`, `RegulatoryMoney`, the two
+  strategy enums and `RegulatoryPolicyErrors`. A consumer adds `regulatory::policy` to its
+  `allowedDependencies`; none does yet.
+- **B.** `BusinessDayConvention` and `MemberIdentityDocument` moved unchanged to
+  `application.policy`. `RegulatoryLicenceClasses` stayed in `regulatory.domain`, so a consumer
+  cannot name a licence class.
+- **C.** `PolicySnapshot` is a final class, not a `data class`, with an `internal` constructor. It
+  exposes `packVersionId`, `versionNumber` and `effectiveFrom`, and one function per catalogue key,
+  which refuses `regulatory.parameter_missing` when the version lacks the key. It carries no pack,
+  market, regulator or licence code. Only `PolicySnapshots.of` constructs it.
+- **D.** The refusals are in the table below.
+- **E.** Resolution is per call. `forTenant` reads the binding, the pack, then the version in force;
+  `forPack` reads the pack by code, then the version. Only verified content is cached. Resolution
+  opens no transaction of its own.
+- **F.** `PolicySnapshotCache` is an in-process `ConcurrentHashMap` keyed by version id, with no TTL
+  and no size bound. A mismatch is never stored.
+- **G.** The binding port `TenantPackBindingLookup` is internal to `regulatory`. Its only bean is
+  the placeholder `UnboundTenantPackBindingLookup`, which reports no binding. #512 deletes it; a
+  second bean fails the context.
+- **H.** The content check runs in the order below; the first failure is the reason.
+- **I.** The check reads the stored revision and never re-judges it against the catalogue, so a
+  later catalogue release cannot make the check refuse an approved version. The decoder can: a
+  stored value whose type differs from the catalogue's is refused at load with an
+  `IllegalStateException` (a 500) whose message names the key and no value. That is counted as a
+  load `error`. Such a catalogue type change therefore needs a new version first.
+- **J.** The sweep checks each version in its own read-only `REPEATABLE READ` transaction. A version
+  whose check throws is counted as failed, and the run goes on.
+- **K.** `PackVersionContentSweep` pages every `APPROVED` and `SUPERSEDED` version by id, 200 a
+  page. It evicts a mismatch from its own instance's cache, logs and counts it, and publishes the
+  run's counts. The job below triggers it.
+- **L.** Telemetry, not audit: meters, and one `ERROR` log line per mismatch. See "Meters".
+- **M.** Three ArchUnit rules in `RegulatoryPolicyBoundaryRuleTests`: a class outside `regulatory`
+  reaches only the base package and `regulatory.application.policy`; only `PolicySnapshots`
+  constructs a `PolicySnapshot`; only `RegulatoryPolicyTelemetry` in `regulatory` depends on
+  Micrometer. Rules 1 and 2 are proved on planted fixtures. Rule 3 has no planted fixture, and its
+  exemption is shown to bite by a mutant only.
+- **N.** `MarketCodeLiteralRule`, a source rule (see "Deviations"): no `.kt` or `.java` file under
+  `src/main` outside `regulatory` holds a string literal that is an ISO 3166-1 alpha-2 code, has the
+  pack-code shape, or starts with a country code and a hyphen. An OpenAPI `example =` value is
+  exempt. Its KDoc lists the rule's blind spots and the remedy for a false positive.
+- **O.** No module descriptor changed. `regulatory` needs no new module dependency; `iam` keeps
+  `regulatory`.
+- **P.** Test reservations: markets `XM` (2048, `R510M`,
+  `JooqRegulatoryPackVersionInForceIntegrationTests`), `XK` (2049, `R510K`,
+  `PackVersionContentCheckIntegrationTests`), `XJ` (2050, `R510J`,
+  `RegulatoryPolicyServiceIntegrationTests`), `XL` (2051, `R510L`,
+  `RegulatoryPolicyBindingIntegrationTests`) and `XN` (2052, `R510N`,
+  `PackVersionContentSweepIntegrationTests`). Tampering runs in a block that is rolled back.
+- **Q.** No route, permission or `@GatedRead`. Each consumer authorises its own act. A note for
+  #513: `ReadGateRules` refuses a web adapter that depends on an interface bean, so #513 reads the
+  snapshot through a `@GatedRead` service of its own.
+
+### Refusals (decision D)
+
+- `regulatory.binding_missing`: `ConflictException` (409). `forTenant` has no binding in force on
+  the date.
+- `regulatory.pack_version_missing`: `ConflictException` (409). The pack has no approved or
+  superseded version whose window holds the date.
+- `regulatory.pack_not_found`: `ResourceNotFoundException` (404). `forPack`: no pack has the code.
+- `regulatory.pack_version_content_mismatch`: `ConflictException` (409). The first load of a version
+  whose content check fails.
+- `regulatory.parameter_missing`: `ConflictException` (409). An accessor whose key the version does
+  not hold. The message names the key, never a value.
+
+A binding that names a pack the table does not hold is an `IllegalStateException`, not a refusal,
+because the binding's foreign key makes it impossible. None of these refusals writes an audit row.
+
+### Content check (decision H)
+
+`PackVersionContentCheck.check(version, pack)` answers `Verified` or `Mismatch(reason)`, in this
+order:
+
+1. **`DIGEST`.** The digest recomputed from the stored revision differs from `content_digest`, or is
+   null. Stored content that cannot be read, canonicalised or digested (a value over the cap, or
+   nested too deep) is also `DIGEST`, never an exception: approved content passed the catalogue, so
+   such content can only have been planted.
+2. **`APPROVAL_RECORD_MISSING`** or **`APPROVAL_RECORD_AMBIGUOUS`.** The version has no `APPROVE`
+   log row, or more than one. Exactly one is required, since the lifecycle graph has one edge into
+   `APPROVED`.
+3. **`APPROVAL_DIGEST`.** The row's `metadata_jsonb.contentDigest` differs from the version's, or is
+   absent.
+4. **`APPROVAL_REVISION`.** The row's `metadata_jsonb.parameterRevision` differs from the version's,
+   or is absent.
+
+The reasons are the closed enum `ContentMismatchReason`. The check opens no transaction of its own.
+A migration-seeded version (#511, not built) passes only if its seed writes both values in its
+`APPROVE` row; "What #511 needs before it seeds" states the requirement.
+
+### Cache and reads
+
+What a caller can rely on, and what it cannot:
+
+- The binding and the version in force are read on every call. A version boundary, a supersession
+  and a binding change are seen at once. Only verified content is cached.
+- The cache is empty on every start, by construction. A mismatch is never cached, so each call on a
+  tampered version verifies again and refuses (fail closed).
+- **Eviction is per instance** (ADR 0060 O1). The daily sweep evicts a mismatched version from the
+  replica that ran it. Every other replica keeps its cached snapshot until it restarts. The runbook
+  therefore says to restart every replica. The recommended option is to keep this; a stricter
+  option, comparing the cached digest with the row read on every call, is an owner question and is
+  not built.
+- Two concurrent first loads of one version both verify, and both count `verified`; the first stored
+  snapshot is kept.
+- A load that verified just before tampering can store its snapshot just after the sweep evicts the
+  version. That stale snapshot stays until the next sweep, which finds the mismatch and evicts it
+  again.
+- A snapshot first loaded inside a transaction that later rolls back stays cached. The cache does
+  not see the rollback. The sweep checks the committed row, so a committed mismatch is still found.
+- When a consumer calls the policy inside its own `SERIALIZABLE` transaction, the reads join it and
+  take predicate (SIREAD) locks on the binding, version and parameter rows. A concurrent write to
+  those rows can then abort the consumer's transaction with a serialization failure. The reads take
+  no row lock of their own.
+- The sweep reads each version row in its page query, outside the per-version snapshot. A re-point
+  made between the page read and the check is checked against the row the page held, so it is
+  reported one run late and never falsely.
+
+### Meters and log (decision L)
+
+All tags are closed enums, lower-cased. No organisation, pack, version id or code is a tag.
+
+- `finaxis.regulatory.policy.resolutions`: counter, unit `{resolution}`. Tags `entry` (`tenant`,
+  `pack`) and `outcome` (`resolved`, `binding_missing`, `pack_not_found`, `pack_version_missing`,
+  `content_mismatch`).
+- `finaxis.regulatory.content_check.checks`: counter, unit `{check}`. Tags `source` (`load`,
+  `sweep`), `outcome` (`verified`, `mismatch`, `error`) and `reason` (`none` or a mismatch reason).
+- `finaxis.regulatory.content_check.mismatched_versions`: gauge, unit `{version}`. The last sweep's
+  mismatch count.
+- `finaxis.regulatory.content_check.last_run_epoch_seconds`: gauge, unit `s`. When the last sweep
+  finished.
+
+- **One resolution count per call** for the five named outcomes. Any other failure (a database
+  error, a binding naming an absent pack) is not counted, because the outcome enum has no value for
+  it.
+- **A verified check counts after decoding.** A load whose decoding fails is not counted as
+  verified.
+- **`error` is counted by the sweep and by the load.** The sweep counts a check that threw. The load
+  counts a verified revision whose decoding fails (`PolicySnapshotLoader`, Q-H); no other load
+  failure is counted.
+- The last-run gauge advances even when every check of the run failed (M7): the sweep publishes its
+  time whatever its results, so the "Check errors" alert is then the only signal of that run.
+- The two gauges are registered by the first sweep on an instance, so an instance that has not run a
+  sweep since its start has no series for them. Micrometer holds gauge sources weakly, so the values
+  live in the telemetry bean.
+- A mismatch writes one `ERROR` line: `regulatory pack version content mismatch versionId={}
+  reason={} source={}`. It carries the version id and the closed reason, never a digest, citation or
+  value. A sweep failure writes one `WARN` line with the version id and the exception's class name,
+  never its message.
+- **No `audit_event` row** is written for a detection, a refused resolution or a sweep run (ADR 0060
+  O2). No actor acts, and an audit row per refused call would flood the log. The runbook,
+  `docs/operations/regulatory-content-check.md`, says how to read these.
+
+### The job
+
+`PackVersionContentCheckJob` (`regulatory.adapter.inbound.jobrunr`) is the recurring trigger:
+`@Recurring(id = "regulatory-content-check")`, cron `finaxis.regulatory.content-check.schedule`,
+default `0 45 2 * * *`, with `zoneId = "UTC"` pinned on the annotation (M1: JobRunr 9.1.0's
+`@Recurring.zoneId`, so the schedule does not follow the JVM's zone), daily, before
+`accounting-proof-sweep` at 03:15. `retries = 0`.
+`finaxis.regulatory.content-check.enabled` defaults to `true`. The job fails only when a version's
+check threw, with `PackVersionContentCheckFailedException` carrying the first failing class name. A
+mismatch is a finding (a meter and a log line) and does not fail the job.
+
+### The #511 seed contract (M3)
+
+A seeded version 1 passes the load check and the daily check only if its seed writes exactly this:
+
+- `parameter_revision = 1`, and `content_digest` the lowercase hex digest `PackVersionDigest.of`
+  gives over the seeded parameters in their canonical form (decision H; "The digest's canonical
+  form").
+- Exactly one `regulatory_pack_version_transition_log` row for the version with
+  `transition_name = 'APPROVE'`, and `metadata_jsonb = {"contentDigest": "<64 lowercase hex>",
+  "parameterRevision": 1}`. The revision is a JSON integer. The string `"1"` fails
+  `APPROVAL_REVISION`, and a second `APPROVE` row fails `APPROVAL_RECORD_AMBIGUOUS`.
+- Values in the catalogue's canonical JSON. A decimal or a percent is a JSON string (`"0.15"`), not
+  a JSON number. A number still digests, but the decoder then refuses it at load (a 500, counted as
+  a load `error`).
+- #511's Kotlin test does three things for each seeded set: (1) validates it through
+  `RegulatoryParameterCatalog.checkVersion`; (2) recomputes the digest with `PackVersionDigest.of`
+  over the catalogue-validated parameters and compares it with the seeded digest; (3) calls
+  `RegulatoryPolicy.forPack(code, effectiveFrom)` and every accessor on the result. Step 3 proves
+  the content check and the decoder together.
+
+### Deviations and what the rules cannot see
+
+- **Two in-force reads on a super-interface.** `RegulatoryPackVersionInForceReads` holds
+  `findInForce` and `listInForce`, and `RegulatoryPackVersionStore` extends it. detekt allows eight
+  functions per interface and the store already had eight, so the reads moved up. The precedent is
+  `BusinessCalendarClosureStore : ApprovedClosureReader`.
+- **`UnboundTenantPackBindingLookup` is a placeholder.** #512 deletes it, and the context refuses to
+  start with two beans of `TenantPackBindingLookup`, which forces the deletion.
+- **The market-code rule is a source scan.** ArchUnit cannot see a string literal: a `const val` is
+  inlined and an `ldc` constant is no dependency. `MarketCodeLiteralRule` reads the `.kt` and
+  `.java` text of `src/main` instead, with the literals found by `KotlinSourceText`. Its KDoc names
+  the residuals, which are accepted for a lexical rule: lowercase codes, enum constants such as
+  `Market.KE`, template-built codes, escapes and character arrays, a market read from configuration
+  (`application*.yaml` is not scanned), and an assignment to a variable or a named argument called
+  `example`.
+- **Owner questions.** The plan's O1 to O6 were taken as recommended and recorded for review: O1
+  per-instance eviction, O2 telemetry instead of audit rows, O3 exactly one `APPROVE` row, O4 the
+  placeholder binding, O5 the source rule, O6 no pack or market code on the snapshot.
+
+### Residual wording
+
+The residual in "The residual" above has two parts: the pointer (decision O3), which the check sees
+for a re-point, and the lifecycle, which it does not see at all. Its wording matches the class KDoc
+of `PackVersionContentCheck`, which names both. The three tests that pin the pointer are in
+`PackVersionContentCheckIntegrationTests`: the whole-form version verifies, the promoted version
+with one planted `APPROVE` row verifies, and the promoted version without that row is
+`APPROVAL_RECORD_MISSING`.
+
+### For #512 (M9)
+
+#512, the tenant binding, must do the following when it lands:
+
+- Delete `UnboundTenantPackBindingLookup`. With it in place a second `TenantPackBindingLookup` bean
+  fails the context with `NoUniqueBeanDefinitionException`, which forces the deletion.
+- Rewrite or rename the two tests written "until #512": `the context's binding lookup reports no
+  binding` (in `JooqRegulatoryPackVersionInForceIntegrationTests`, an odd fit there) and `the
+  context's policy refuses every tenant until #512 binds them` (in
+  `RegulatoryPolicyServiceIntegrationTests`).
+- Update the runbook's "Binding refusals, after #512 only" note
+  (`docs/operations/regulatory-content-check.md`), and the status sentences in `CLAUDE.md`
+  ("Partly built") and ADR 0060 that say the binding is not built.
+- Choose test markets and years outside the reserved ones: markets `XA` to `XN`, `XY` and `XZ`, and
+  years 2041 to 2052 and 2094 to 2099.
+- Keep `boundPackId`'s `effective_to` inclusive, as the fake encodes it.
+- Narrow `MarketBusinessDates` to bound tenants. Until then the business calendar's current date
+  reads every tenant of the market (the #507 section, decision I). The content check uses no current
+  date, so #510 is unaffected.
 
 ## Permissions: the `42000000-…` block
 
@@ -1206,7 +1472,8 @@ re-read) by the owning epic before it is cited.
 **What the seed writes for each version 1**, so `RegulatoryPolicy`'s load check and the recurring
 content check accept it: `parameter_revision = 1`, the `content_digest` computed by the same
 canonical rule from the seeded parameter rows, and one `APPROVE` row in
-`regulatory_pack_version_transition_log` whose `metadata_jsonb` carries that digest and revision.
+`regulatory_pack_version_transition_log` whose `metadata_jsonb` carries that digest and revision, in
+the exact form of "The #511 seed contract" (As built, #510).
 Without that row every pack's version 1 is refused on load and every bound tenant fails closed.
 The actors are the two `MIGRATION` sentinel ids of Q1's decision: the **author sentinel** as
 `proposed_by` and `submitted_by`, the distinct **approver sentinel** as `approved_by` and as the
@@ -1247,8 +1514,10 @@ These decisions were taken on the owner's behalf by the advisor's recommendation
 in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
 
 - **A. Location.** The catalogue lives in `regulatory.application.catalog`, not `domain`, because
-  it parses JSON with Jackson and `domain` stays framework-independent. The two strategy enums and
-  the licence-class constants stay in `regulatory.domain`.
+  it parses JSON with Jackson and `domain` stays framework-independent. As built in #510, the two
+  strategy enums (`BusinessDayConvention`, `MemberIdentityDocument`) live in
+  `regulatory.application.policy`, the named interface `regulatory::policy`, which the policy
+  snapshot names; the licence-class constants stay in `regulatory.domain`.
 - **B. Band tables.** The rule is built and unit-tested; the type `BAND_TABLE` and every band-table
   key are not. The first such key (E6) adds the type and widens the CHECK in its own migration.
 - **C. Decimals are strings.** `DECIMAL`, `PERCENT` and a `MONEY` amount are JSON strings with no
@@ -1356,7 +1625,7 @@ a key, a CHECK, an exclusion constraint or the service.
 | #507 | `market_public_holiday`, `business_calendar_closure`, the calendar service and the `BusinessCalendar` port: built (`V62`, the `lifecycle` part of D13) |
 | #508 | `authority_limit` and `AuthorityLimits.check` (W5): built (`V63`, the port in `common::authority`, iam's resolver, the adopters and the routes) |
 | #509 | The pack-version lifecycle (W1), with no migration |
-| #510 | `RegulatoryPolicy` and `PolicySnapshot` (W3), the content check on first load and the daily content-check job, with no migration |
+| #510 | `RegulatoryPolicy`, `PolicySnapshot`, the daily content check: built, no migration |
 | #511 | The four packs' version 1, data only, from the signed-off catalogue above |
 | #512 | `organisation_regulatory_binding`, the market guard and W2 |
 | #513 | The regulatory REST routes and the tenant profile's policy fields (W7) |
