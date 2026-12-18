@@ -74,7 +74,7 @@ data class RegulatoryPackVersionLifecycleChange(
 }
 
 /** The port over `regulatory_pack_version` (#503, ADR 0060 D3 and W1). */
-interface RegulatoryPackVersionStore {
+interface RegulatoryPackVersionStore : RegulatoryPackVersionInForceReads {
     /** Inserts a `DRAFT` at `parameter_revision` 1; needs a transaction. */
     fun insert(version: NewRegulatoryPackVersion): RegulatoryPackVersion
 
@@ -125,4 +125,33 @@ interface RegulatoryPackVersionStore {
      * null when the pack has none. For an early refusal only; it takes no lock.
      */
     fun findLatestApproved(packId: UUID): RegulatoryPackVersion?
+}
+
+/**
+ * The reads over `regulatory_pack_version` that answer by date or page the versions in force
+ * (#510). They sit on their own interface, which [RegulatoryPackVersionStore] extends, because the
+ * store's own declarations already reach detekt's `TooManyFunctions` limit for an interface.
+ */
+interface RegulatoryPackVersionInForceReads {
+    /**
+     * The `APPROVED` or `SUPERSEDED` version of [packId] whose window holds [date]: its
+     * `effective_from` is on or before it and its `effective_to` is null or on or after it, or
+     * null. Read without a lock. The exclusion constraint leaves at most one such row; the order
+     * and the limit keep the read on
+     * `idx_regulatory_pack_version_in_force` (#510, W3).
+     */
+    fun findInForce(
+        packId: UUID,
+        date: LocalDate,
+    ): RegulatoryPackVersion?
+
+    /**
+     * The `APPROVED` and `SUPERSEDED` versions of every pack, in id order, strictly after [afterId]
+     * (from the start when null), at most [limit] of them. Read without a lock; [limit] must be
+     * between 1 and 1000. The daily content check pages through it (#510, ADR 0060 Q1).
+     */
+    fun listInForce(
+        afterId: UUID?,
+        limit: Int,
+    ): List<RegulatoryPackVersion>
 }

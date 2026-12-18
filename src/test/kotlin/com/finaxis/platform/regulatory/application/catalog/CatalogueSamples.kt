@@ -106,7 +106,7 @@ object CatalogueSamples {
             ),
             percent(
                 RegulatoryParameterCatalog.MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT,
-                sample = "6",
+                sample = "7",
             ),
             percent(
                 RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_DEPOSITS_PCT,
