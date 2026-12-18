@@ -130,6 +130,31 @@ class AccountingControlsTests {
         assertEquals("accounting.test_required", missing.code)
     }
 
+    @Test
+    fun `refuse records its facts beside the code on the DENIED row and rethrows the instance`() {
+        val refusal = ForbiddenOperationException(code = "accounting.test_refusal")
+
+        val raised =
+            assertFailsWith<ForbiddenOperationException> {
+                controls.refuse(
+                    ATTEMPT,
+                    refusal,
+                    mapOf(AccountingAuditCommands.OPERATION_CLASS to "JOURNAL_APPROVE"),
+                )
+            }
+
+        assertSame(refusal, raised)
+        val denied = audits.saved.single()
+        assertEquals(AuditOutcome.DENIED, denied.outcome)
+        assertEquals(
+            mapOf(
+                "refusalCode" to "accounting.test_refusal",
+                "operationClass" to "JOURNAL_APPROVE",
+            ),
+            denied.metadata,
+        )
+    }
+
     private val audits = RecordingAudits()
     private val controls =
         AccountingControls(

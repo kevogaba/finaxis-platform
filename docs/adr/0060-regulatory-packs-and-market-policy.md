@@ -20,8 +20,11 @@ the cipher and its key-encryption-key port in `common::data-keys`, the platform 
 runbook `docs/operations/tenant-data-keys.md`. #506 built D5 and D6 in code: the closed
 parameter catalogue with typed validation, Q3's citation forms and the key-by-key version diff
 (no migration). #507 built `V62`, the business calendar (D13's `lifecycle` part, Q7, Q8): market
-holidays, tenant and branch closures and the `BusinessCalendar` port. Every other decision in this
-record is still planned.
+holidays, tenant and branch closures and the `BusinessCalendar` port. #508 built `V63`, the
+authority limits (D10, W5, Q11, Q12): the `authority_limit` table, the `AuthorityLimits` port in
+`common::authority` implemented by `iam`, the maker-checker service and routes, and the first
+adopters, manual-journal approval and reversal. Every other decision in this record is still
+planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.

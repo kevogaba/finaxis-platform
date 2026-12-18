@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.application.ledger
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.AuthorityLimitGuard
 import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.observability.PostingEntryKind
@@ -26,6 +27,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.authority.AuthorityOperationClass
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
@@ -102,6 +104,7 @@ class JournalReversalService(
     private val auditService: AuditService,
     private val preparers: ManualJournalPreparerLookup,
     private val controls: AccountingControls,
+    private val authority: AuthorityLimitGuard,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /**
@@ -142,7 +145,9 @@ class JournalReversalService(
                 requireNotDatedBeforeOriginal(journal, command.dates.postingDate)
                 journal
             }
+        // The branch is judged before the limit, so a wrong-branch session gets the plain mismatch.
         val reversalContext = reversalContextFor(command.context, ambient, original)
+        requireWithinReversalLimit(attempt, original)
         val request =
             LedgerPostingRequest(
                 context = reversalContext,
@@ -338,6 +343,23 @@ class JournalReversalService(
             code = PostingErrorCodes.JOURNAL_ALREADY_REVERSED,
             safeDetail = "The journal entry has already been reversed.",
         )
+
+    /**
+     * The reverser's authority limit (ADR 0060 W5, #508): the original's functional debit total,
+     * judged at its branch under the advisory lock, before the replay branch.
+     */
+    private fun requireWithinReversalLimit(
+        attempt: ControlAttempt,
+        journal: JournalEntryView,
+    ) {
+        authority.requireWithinLimit(
+            attempt.copy(branchId = journal.branchId),
+            AuthorityOperationClass.JOURNAL_REVERSE,
+            journal.branchId,
+            journal.totalDebitFunctional,
+            journal.functionalCurrencyCode,
+        )
+    }
 
     /**
      * A reversal is never dated before the journal it reverses (#357).

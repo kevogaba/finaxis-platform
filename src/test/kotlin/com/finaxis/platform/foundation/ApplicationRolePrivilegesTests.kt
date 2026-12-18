@@ -145,6 +145,7 @@ class ApplicationRolePrivilegesTests(
                 "tenant_data_key",
                 "market_public_holiday",
                 "business_calendar_closure",
+                "authority_limit",
             ),
             withColumnAcl,
         )
