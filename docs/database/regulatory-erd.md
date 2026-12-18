@@ -33,7 +33,7 @@ migration per sub-issue (epic rule).
 | #502 (E0.1) | none | This document and ADR 0060 |
 | #503 (E0.2) | `V59` | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
 | #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
-| #505 (E0.12) | one, next free | `tenant_data_key`; the `tenant_data_key.*` permissions (Q9) |
+| #505 (E0.12) | `V61` (built) | `tenant_data_key`; `tenant_data_key.view` (`…005`), `tenant_data_key.rotate` (`…006`) |
 | #507 (E0.9) | one, next free | `market_public_holiday`, `business_calendar_closure`; the calendar permissions |
 | #508 (E0.11) | one, next free | `authority_limit`; the `authority_limit.*` permissions |
 | #511 (E0.6) | one, next free | **Data only**: the four packs (D2 as amended by Q10), their version 1 and its parameters (catalogue v1, below), each version with `content_digest`, `parameter_revision = 1` and an `APPROVE` transition-log row carrying both in `metadata_jsonb`, so the load check (`regulatory_pack_version`) accepts it, its actors the two `MIGRATION` sentinels (Q1). No table |
@@ -430,6 +430,52 @@ destroyed_at, updated_at, updated_by, row_version)`. D11's KEK rotation re-wraps
 `wrapped_key` to `NULL` and writes `destroyed_at`; each is an application write under
 `tenant_data_key.rotate`. No `DELETE`: a destroyed version stays as evidence that ciphertext under
 it is unreadable. In `NarrowedTablePrivileges`.
+
+#### #505 decisions taken on the owner's behalf (A-L)
+
+The owner delegated these to the advisor; each is recorded here, and the alternative is the one
+the advisor set aside.
+
+- **A.** Sensitive tenant settings are the first adopter: `JooqOrganisationSettingsStore` encrypts a
+  value written under a sensitive key, and `OrganisationSettingCiphertextSource` is the first
+  `TenantCiphertextSource`. No catalogue key is sensitive yet, so the path is dormant and proven
+  through the store. Alternative: defer the
+  adoption until a sensitive key exists, which would leave the re-key with no real source.
+- **B.** Context rule: the cipher serves tenant `X` only when the thread's explicit
+  `TenantDataScope` is `X`, or, with no explicit scope, the request context's tenant is `X`. A
+  platform caller acting on a tenant and a background job open the scope explicitly. Alternative:
+  let any `PLATFORM` request use any tenant's key, which weakens W6 step 4.
+- **C.** A version is destroyed only from `DECRYPT_ONLY`, and only while every registered source
+  counts zero ciphertexts under it (`409` otherwise). Destroying a whole tenant at deprovisioning is
+  a follow-up. Alternative: a forced destroy.
+- **D.** KEK re-wrap is a synchronous, bounded platform route (`kek-rewrap`, at most
+  `rewrap-batch-size` keys per call, answering `rewrapped` and `remaining`). It stays a person's act
+  under `tenant_data_key.rotate` (W6). Alternative: a JobRunr job.
+- **E.** Key creation (approval and backfill) writes no audit row: `created_by` and `created_at` are
+  the evidence, and approval is already audited. Rotation, destruction, KEK re-wrap (person, `HIGH`)
+  and each completed re-key (`SYSTEM`) are audited with ids and counts only. Alternative: an audit
+  row per creation, which would shift every test that counts a tenant's audit rows.
+- **F.** Rotation is single-actor: a person holding `tenant_data_key.rotate`, with a reason,
+  never the system actor. Alternative: maker-checker, which needs a request table and so a second
+  migration. **The owner may want maker-checker for a `CRITICAL` code**; this is the decision to
+  confirm.
+- **G.** No data-key cache. Each encrypt and decrypt reads its key row, so a destroy takes effect at
+  once and no unwrapped key outlives a call; unwrapped bytes are zeroed after use. Alternative: a
+  short-lived cache, which would keep a destroyed key usable for its lifetime.
+- **H.** No mutation response names a field containing the token `key` (`version`, not
+  `key_version`): `SafeReplayResponse` refuses to persist a replay body with such a field.
+- **I.** A tenant with no active key cannot rotate (`409 data_keys.no_active_key`); the maintenance
+  job creates the missing version 1. Alternative: rotation creates the first version, which would
+  hide a backfill failure.
+- **J.** Eligible tenants for a key (backfill and rotation) are `PROVISIONING`, `ACTIVE`,
+  `SUSPENDED` and `DEPROVISIONING`; never the `PLATFORM` organisation, and never a `DRAFT` tenant.
+- **K.** The audit ratchet: `tenant_data_key.rotate` maps to the action of the same name, emitted at
+  a real `auditService` call site through `TenantDataKeyAuditActions`. `MAXIMUM_PENDING_ENFORCEMENT`
+  stays at 2.
+- **L.** Telemetry is two Micrometer counters: `finaxis.data_keys.operations` (tag `operation`:
+  `create`, `rotate`, `destroy`, `rewrap`, `rekey`) and `finaxis.data_keys.reencrypted` (tag
+  `source`). Neither carries an organisation id, a version or a value. Alternative: a tag per
+  tenant, which would make the series unbounded.
 
 ## Column definitions for the #507 tables
 

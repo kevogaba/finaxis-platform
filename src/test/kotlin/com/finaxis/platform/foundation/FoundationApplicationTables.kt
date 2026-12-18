@@ -9,7 +9,7 @@ package com.finaxis.platform.foundation
  * the permission view-requirement join table; `V33` the role transition log; `V43` the
  * daily-balance rebuild evidence and the manual-journal revisions; `V47` the fiscal-period close
  * request; `V54` the two FX-revaluation evidence tables; `V59` the four regulatory pack
- * tables; `V60` the configuration change log.
+ * tables; `V60` the configuration change log; `V61` the tenant data keys.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -69,6 +69,7 @@ val APPLICATION_TABLES =
         "role",
         "role_permission",
         "role_transition_log",
+        "tenant_data_key",
         "user_account",
         "user_account_transition_log",
         "user_branch_assignment",

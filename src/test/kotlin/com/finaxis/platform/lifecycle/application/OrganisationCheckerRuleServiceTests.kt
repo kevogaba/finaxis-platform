@@ -4,11 +4,14 @@ import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.datakeys.DataKeyWrapException
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
+import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
 import org.mockito.Mockito.mock
 import java.time.Clock
 import java.time.Instant
@@ -18,6 +21,8 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -33,7 +38,10 @@ class OrganisationCheckerRuleServiceTests {
     private val transitionLogs = BootstrapTransitionLogCapture()
     private val store = BootstrapProvisioningFake(lifecyclePersistence)
     private val adminBootstrapStore = FakeInitialAdminBootstrapStore()
-    private val organisations =
+    private val organisations = provisioning(TenantDataKeyProvisioning { _, _ -> true })
+
+    /** The service over these fakes, with the given data-key provisioning (#505). */
+    private fun provisioning(keys: TenantDataKeyProvisioning) =
         OrganisationProvisioningService(
             FoundationLifecycleService(
                 TransitionExecutor(clock, transitionLogs, BootstrapEventCapture()),
@@ -51,6 +59,7 @@ class OrganisationCheckerRuleServiceTests {
             mock(InitialAdministratorBootstrapService::class.java),
             mock(PermissionGuard::class.java),
             clock,
+            tenantDataKeys = keys,
         )
 
     @Test
@@ -178,6 +187,43 @@ class OrganisationCheckerRuleServiceTests {
             lifecyclePersistence.organisations.getValue(organisationId).state,
         )
         assertTrue(audits.events.none { it.outcome == AuditOutcome.DENIED })
+    }
+
+    @Test
+    fun `a failed key creation stops the approval before the administrator and the tenant`() {
+        val maker = uuidV7()
+        val organisationId = pendingTenant(maker, uuidV7())
+        val failing =
+            provisioning(
+                TenantDataKeyProvisioning {
+                    _,
+                    _,
+                    ->
+                    throw DataKeyWrapException()
+                },
+            )
+
+        assertFailsWith<DataKeyWrapException> {
+            failing.approveProvisioning(
+                ApproveOrganisationProvisioningCommand(organisationId, actorId = uuidV7()),
+            )
+        }
+
+        // The fakes do not roll back, so the absence of these writes is the proof that the key is
+        // created before the administrator is approved and before the tenant is activated. The
+        // head office is activated before the key (a branch transition), so only the tenant's own
+        // ACTIVATE is asserted absent.
+        assertNull(adminBootstrapStore.records.getValue(organisationId).approvedBy)
+        assertTrue(
+            transitionLogs.logs.none {
+                it.aggregateId == organisationId.toString() &&
+                    it.transition == OrganisationLifecycleTransition.ACTIVATE.name
+            },
+        )
+        assertNotEquals(
+            OrganisationLifecycleState.ACTIVE,
+            lifecyclePersistence.organisations.getValue(organisationId).state,
+        )
     }
 
     @Test

@@ -7,6 +7,7 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.context.PlatformOrganisation
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.InternalTransitionEvent
@@ -63,6 +64,7 @@ class OrganisationReturnServiceTests {
             mock(InitialAdministratorBootstrapService::class.java),
             permissionGuard,
             clock,
+            tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
         )
 
     @Test

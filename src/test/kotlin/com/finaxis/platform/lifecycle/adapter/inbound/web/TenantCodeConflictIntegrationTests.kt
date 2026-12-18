@@ -4,6 +4,7 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.context.PlatformOrganisation
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.api.ApiJsonCodec
@@ -180,6 +181,7 @@ class TenantCodeConflictIntegrationTests
                 bootstrapService,
                 permissionGuard,
                 clock,
+                tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             )
 
         private fun <T> inTransaction(block: () -> T): T =

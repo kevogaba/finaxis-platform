@@ -60,6 +60,9 @@ deployment and are not provisioned by it:
 | `FINAXIS_KEYCLOAK_AUDIENCE` | |
 | `FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` | No default — startup fails fast without it |
 | `FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET` | No default — startup fails fast without it. At least 32 characters; seals the general-ledger page cursor (an HMAC key, distinct from the one above). Rotating it only invalidates cursors in flight (they live 30 minutes) |
+| `FINAXIS_DATA_KEYS_KEK_ID` | No default — startup fails fast without it. Lower-case letters and digits, 1 to 32 characters; names the key-encryption key (KEK) that wraps every tenant data key (#505) |
+| `FINAXIS_DATA_KEYS_KEK` | No default — startup fails fast without it. Base64 of exactly 32 bytes (`openssl rand -base64 32`). Losing it makes every tenant's encrypted data unreadable; rotate it by the runbook, `docs/operations/tenant-data-keys.md` |
+| `FINAXIS_SECURITY_DATAKEYS_KEK_RETIRED_<ID>` | Optional. Base64 of 32 bytes of a retired KEK whose lower-case id is `<ID>`; it stays set until a KEK re-wrap reports `remaining` `0` (`docs/operations/tenant-data-keys.md`) |
 | `FINAXIS_CORS_ALLOWED_ORIGINS` | |
 | `FINAXIS_CLIENT_IP_TRUSTED_PROXIES` | **Required behind Traefik**: its address [^client-ip] |
 | `FINAXIS_PROTECTED_RESOURCE_URL` | Recommended: the public `https` origin [^resource] |

@@ -11,9 +11,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The three `regulatory_pack.*` permissions `V59` seeds (#503, ADR 0060; ERD "Permissions: the
- * `42000000-…` block", ids `…001` to `…003`): their metadata, the view each mutation implies, and
- * the one role that holds them.
+ * The `regulatory` module's permissions: the three `regulatory_pack.*` codes `V59` seeds (#503,
+ * ADR 0060; ids `…001` to `…003`) and the two `tenant_data_key.*` codes `V61` seeds (#505, ids
+ * `…005` and `…006`). Their metadata, the view each mutation implies, and the one role that holds
+ * them.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -22,7 +23,7 @@ class RegulatoryPackPermissionsIntegrationTests(
     private val jdbcTemplate: JdbcTemplate,
 ) {
     @Test
-    fun `the three codes are the regulatory module's, with their exact metadata`() {
+    fun `the regulatory module holds the pack codes and the data key codes, with their metadata`() {
         val rows =
             jdbcTemplate.queryForList(
                 "SELECT id::text AS id, permission_code, module_code, risk_level, status, kind, " +
@@ -34,16 +35,25 @@ class RegulatoryPackPermissionsIntegrationTests(
                 listOf(ID_VIEW, "regulatory_pack.view", "LOW", "VIEW"),
                 listOf(ID_PROPOSE, "regulatory_pack.propose", "HIGH", "MUTATION"),
                 listOf(ID_APPROVE, "regulatory_pack.approve", "HIGH", "MUTATION"),
+                listOf(ID_DATA_KEY_VIEW, "tenant_data_key.view", "LOW", "VIEW"),
+                listOf(ID_DATA_KEY_ROTATE, "tenant_data_key.rotate", "CRITICAL", "MUTATION"),
             ),
             rows.map { listOf(it["id"], it["permission_code"], it["risk_level"], it["kind"]) },
         )
         assertTrue(rows.all { it["status"] == "ACTIVE" && it["grant_scope"] == "PLATFORM" })
         assertEquals(
-            RegulatoryPermissions.ALL,
+            RegulatoryPermissions.ALL + DATA_KEY_CODES,
             rows.map { it["permission_code"] }.toSet(),
         )
         assertEquals(
-            listOf(ID_VIEW, ID_PROPOSE, ID_APPROVE, ID_CONFIG_CHANGE_VIEW),
+            listOf(
+                ID_VIEW,
+                ID_PROPOSE,
+                ID_APPROVE,
+                ID_CONFIG_CHANGE_VIEW,
+                ID_DATA_KEY_VIEW,
+                ID_DATA_KEY_ROTATE,
+            ),
             jdbcTemplate.queryForList(
                 "SELECT id::text FROM permission WHERE id::text LIKE '42000000-%' ORDER BY id",
                 String::class.java,
@@ -69,7 +79,7 @@ class RegulatoryPackPermissionsIntegrationTests(
             )
         assertEquals(listOf(PLATFORM_SUPER_ADMIN), holders)
         assertEquals(
-            3L,
+            5L,
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM role_permission rp JOIN permission p " +
                     "ON p.id = rp.permission_id " +
@@ -109,6 +119,9 @@ class RegulatoryPackPermissionsIntegrationTests(
         const val ID_PROPOSE = "42000000-0000-0000-0000-000000000002"
         const val ID_APPROVE = "42000000-0000-0000-0000-000000000003"
         const val ID_CONFIG_CHANGE_VIEW = "42000000-0000-0000-0000-000000000004"
+        const val ID_DATA_KEY_VIEW = "42000000-0000-0000-0000-000000000005"
+        const val ID_DATA_KEY_ROTATE = "42000000-0000-0000-0000-000000000006"
+        val DATA_KEY_CODES = setOf("tenant_data_key.view", "tenant_data_key.rotate")
         const val PLATFORM_SUPER_ADMIN = "50000000-0000-0000-0000-000000000001"
     }
 }
