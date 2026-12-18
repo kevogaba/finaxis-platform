@@ -53,6 +53,10 @@ class RegulatoryPackPermissionsIntegrationTests(
                 ID_CONFIG_CHANGE_VIEW,
                 ID_DATA_KEY_VIEW,
                 ID_DATA_KEY_ROTATE,
+                ID_MARKET_HOLIDAY_MANAGE,
+                ID_CALENDAR_VIEW,
+                ID_CALENDAR_PROPOSE,
+                ID_CALENDAR_APPROVE,
             ),
             jdbcTemplate.queryForList(
                 "SELECT id::text FROM permission WHERE id::text LIKE '42000000-%' ORDER BY id",
@@ -121,6 +125,10 @@ class RegulatoryPackPermissionsIntegrationTests(
         const val ID_CONFIG_CHANGE_VIEW = "42000000-0000-0000-0000-000000000004"
         const val ID_DATA_KEY_VIEW = "42000000-0000-0000-0000-000000000005"
         const val ID_DATA_KEY_ROTATE = "42000000-0000-0000-0000-000000000006"
+        const val ID_MARKET_HOLIDAY_MANAGE = "42000000-0000-0000-0000-000000000007"
+        const val ID_CALENDAR_VIEW = "42000000-0000-0000-0000-000000000008"
+        const val ID_CALENDAR_PROPOSE = "42000000-0000-0000-0000-000000000009"
+        const val ID_CALENDAR_APPROVE = "42000000-0000-0000-0000-000000000010"
         val DATA_KEY_CODES = setOf("tenant_data_key.view", "tenant_data_key.rotate")
         const val PLATFORM_SUPER_ADMIN = "50000000-0000-0000-0000-000000000001"
     }

@@ -1540,6 +1540,113 @@ Error codes on these routes:
 | `409` | `data_keys.ciphertext_remains` | Ciphertext is still encrypted under the version |
 | `409` | `data_keys.unavailable` | A key cannot be wrapped or unwrapped under the configured key-encryption keys (a configuration fault: an operator must act), or a write raced a rotation (transient: retry the request). The detail names no key or reference, and the failure is logged at `ERROR` by class name. |
 
+### Business Calendar (#507)
+
+The business calendar (#507, [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) D13,
+Q7, Q8) holds the market's public holidays, kept by the platform, and the tenant's and its
+branches' closures, which a second person approves. Dates are `dd-MM-yyyy`; a query date is parsed
+strictly, so an ISO date is a `400`. Every date is a calendar date: no clock or zone is read, and a
+branch's own time zone is ignored. Dates fall in years 1 to 9999.
+
+Every list is a bounded page (`page` zero-based, default `0`; `size` default `25`, 1 to 100),
+ordered by date ascending and then by id. `from` and `to` are inclusive. A `to` before `from` is a
+`400` `invalid_parameter`.
+
+**Platform market holidays.** Base path: `/api/v1/platform/market-holidays`. Platform routes are in
+the platform organisation; a tenant-context caller is refused `403 platform_context_required`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/market-holidays?market_code&from&to&status&page&size` | `business_calendar.view` | none | `200` page |
+| `GET /api/v1/platform/market-holidays/{holiday_id}` | `business_calendar.view` | none | `200` |
+| `POST /api/v1/platform/market-holidays` | `market_holiday.manage` | `{market_code, holiday_date, name, source_citation}` | `201` |
+| `PATCH /api/v1/platform/market-holidays/{holiday_id}` | `market_holiday.manage` | `{name}` | `200` |
+| `POST /api/v1/platform/market-holidays/{holiday_id}/cancel` | `market_holiday.manage` | none | `200` |
+
+A holiday is `ACTIVE` or `CANCELLED` and is never deleted. Its `source_citation` is the instrument
+or gazette notice that makes the day a holiday. The change is a single-step write, with no second
+person (Q7). A market is an ISO 3166-1 alpha-2 country code. A holiday can be created, or cancelled,
+only for a date after the later of tomorrow in UTC and the greatest current business date of a
+tenant in that market, so no past day changes. A rename is allowed at any date while the holiday is
+`ACTIVE`, and a rename to the name it already has writes nothing. Cancelling a holiday that is not
+`ACTIVE` is a `409`.
+
+**Tenant business calendar.** Base path: `/api/v1/tenant/business-calendar`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/tenant/business-calendar/holidays?from&to&page&size` | `business_calendar.view` in any branch scope | none | `200` page of `ACTIVE` holidays of the tenant's market |
+| `GET /api/v1/tenant/business-calendar/closures?branch_id&status&from&to&page&size` | `business_calendar.view`, target-aware | none | `200` page |
+| `GET /api/v1/tenant/business-calendar/closures/{closure_id}` | `business_calendar.view`, target-aware | none | `200` |
+| `POST /api/v1/tenant/business-calendar/closures` | `business_calendar.propose` on the branch, or tenant-wide | `{branch_id?, closure_date, reason}` | `201` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/approve` | `business_calendar.approve` | none | `200` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/reject` | `business_calendar.approve` | `{reason}` | `200` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/withdraw` | `business_calendar.propose` | none | `200` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/cancel` | `business_calendar.approve` | `{reason}` | `200` |
+
+`status` is `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `CANCELLED`; any other value is a
+`400` `invalid_parameter`. A `branch_id` omitted from a proposal closes the whole tenant. Each
+mutation takes an optional `Idempotency-Key`, and a reason is required, not blank and at most 500
+code points. A holiday's `name` is 1 to 200 code points and its `source_citation` 1 to 500. The
+holidays a tenant sees are the `ACTIVE` holidays of its market only. A branch-scoped holder sees
+its branches' closures and every tenant-wide closure, because a tenant-wide closure closes its
+branches too.
+
+A closure is proposed by one person and decided by another. Its edges:
+
+- **Propose** (`PENDING`): the date must be after the tenant's current business date. A pending
+  closure for the same scope and date, or an approved one, is refused.
+- **Approve** (`APPROVED`) and **reject** (`REJECTED`): by a `business_calendar.approve` holder who
+  did not propose the closure. Approval re-checks the date against the business date, which
+  locks the business date while it does, so a day already reached never changes.
+- **Withdraw** (`WITHDRAWN`): by the proposer only, from `PENDING`.
+- **Cancel** (`CANCELLED`): an approver who did not propose the closure cancels an `APPROVED`
+  closure before its date, with a reason (Q8).
+
+An unknown closure, or one the caller may not see, is an unnamed `403 forbidden`. A `404` is
+answered only to a caller holding the permission tenant-wide. A caller who holds the permission
+nowhere is refused naming it (`Missing permission: business_calendar.approve.`). A refused
+second-person act is recorded `DENIED` in the audit log.
+
+Text bounds count Unicode code points, the unit the services and PostgreSQL use. The request DTOs
+carry no `@Size` on these fields, so an over-long reason, name or citation is refused by the
+service with a `422` (see the table below), and 200 emoji are a valid name. Blank text is still
+`400 validation_failed`, from the DTO's `@NotBlank`.
+
+Error codes on these routes (the detail never echoes a date, a name or a reason):
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A blank reason, name or citation, or a missing required field |
+| `400` | `invalid_parameter` | A malformed date, a year outside 1 to 9999, a `to` before `from`, an unknown `status`, or a page or size out of bounds |
+| `403` | `forbidden` | The permission is missing, or the closure is not visible to the caller |
+| `403` | `platform_context_required` | A tenant-context caller on a platform route |
+| `404` | `resource_not_found` | A holiday, a closure, or a branch outside the tenant, for a caller who may see it |
+| `409` | `lifecycle.business_calendar_no_business_day` | No business day within 370 days of the date (see below) |
+| `409` | `lifecycle.business_calendar_business_date_missing` | The tenant has no business date to act from |
+| `409` | `lifecycle.business_calendar_closure_pending_exists` | A pending closure already exists for the scope and date |
+| `409` | `lifecycle.business_calendar_closure_already_approved` | An approved closure already exists for the scope and date |
+| `409` | `lifecycle.business_calendar_closure_not_pending` | A decision on a closure that is not `PENDING` |
+| `409` | `lifecycle.business_calendar_closure_not_approved` | A cancel of a closure that is not `APPROVED` |
+| `409` | `lifecycle.market_holiday_exists` | An `ACTIVE` holiday already exists for the market and date |
+| `409` | `lifecycle.market_holiday_not_active` | A rename or cancel of a holiday that is not `ACTIVE` |
+| `403` | `lifecycle.business_calendar_closure_self_decision` | The proposer approves, rejects or cancels their own closure |
+| `403` | `lifecycle.business_calendar_closure_not_proposer` | Another person withdraws a closure |
+| `422` | `lifecycle.business_calendar_closure_date_not_future` | The closure date is not after the business date |
+| `422` | `lifecycle.business_calendar_reason_required` | A reason is blank (the service's backstop to `400`) |
+| `422` | `lifecycle.business_calendar_reason_too_long` | A reason is over 500 code points |
+| `422` | `lifecycle.business_calendar_date_out_of_range` | A body date outside years 1 to 9999 |
+| `422` | `lifecycle.market_holiday_market_invalid` | The market is not an ISO 3166-1 alpha-2 country code |
+| `422` | `lifecycle.market_holiday_text_invalid` | A name or citation is blank or over its limit |
+| `422` | `lifecycle.market_holiday_date_not_future` | A holiday's date is not after the market's reached date |
+
+**Business date rules.** The business-day answers are for application code (the port
+`BusinessCalendar`, which has no web route). A weekend is Saturday and Sunday in every market until
+the regulatory pack supplies the tenant's rule. `nextBusinessDay` and `previousBusinessDay` are
+strictly after and before the date, and a caller who wants "on or after" asks `isBusinessDay`
+first. A search reads at most 370 days either way, so a run of non-business days longer than that
+is the `409` `lifecycle.business_calendar_no_business_day` above.
+
 ### Current Tenant
 
 Base path: `/api/v1/tenant`.
