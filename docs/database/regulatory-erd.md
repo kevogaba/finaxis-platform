@@ -7,9 +7,10 @@ proves a change is required, change this document (and ADR 0060 where a decision
 record why, then write the forward-only migration.
 
 **#503's four tables are built** (`V59`) and the `regulatory` module exists; #504's
-`configuration_change` is built (`V60`) with its recorder; every other table below is designed,
-not built. ADR 0060 is `Accepted with the recommended options`: the
-owner decided every owner question by its recommended option, and this document is drawn to those
+`configuration_change` is built (`V60`) with its recorder; #506's parameter catalogue is built as
+code (no migration, no table); every other table below is designed, not built. ADR 0060 is
+`Accepted with the recommended options`: the owner decided every owner question by its recommended
+option, and this document is drawn to those
 decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
 a decision is listed under "Departures from the epic's diagram". No legal figure is verified by that
 acceptance: the catalogue's statuses below stand.
@@ -880,6 +881,92 @@ The actors are the two `MIGRATION` sentinel ids of Q1's decision: the **author s
 asserts in-file that they differ from each other and from `SystemActor.ID`; the service never
 writes either.
 
+### As built (#506)
+
+The catalogue is code in `regulatory.application.catalog`; nothing persists it before #509. Where
+the built rules fix what the text above leaves open:
+
+- **Citation forms** (Q3, decision E): `INSTRUMENT` only for `market_currency`,
+  `market_timezone`, `financial_year_start`, `min_core_capital_amount` and the seven `PERCENT`
+  keys; `DECISION` only for `supported_languages`, `default_language`, `business_day_convention`
+  and `weekend_days`; either form for `member_identity_document` and `authority_limits_required`.
+- **Required for a licence class** (decision F): the four identity keys
+  (`supported_languages`, `default_language`, `market_currency`, `market_timezone`) for every
+  class. `TIER3A` and `TIER3B` add `financial_year_start`, the two institutional ratios, the
+  core capital amount and ratio, the liquidity ratio and the external borrowing ratio. `NWDT` adds
+  the core capital amount and ratio, the deposits ratio, the retained-earnings share, the liquidity
+  ratio and the external borrowing ratio. `DT` adds nothing. The four `GAP` keys are required for
+  no class. An unknown class requires only the keys every class requires.
+- **Values**: a decimal is a JSON string (decision C). `LANGUAGE_LIST` keeps the submitted order
+  of its distinct codes; `weekend_days` is stored in the week's declaration order (Monday first).
+- **Band tables**: `BandTableRule` exists with 1 to 20 bands, but no key or storage type uses it
+  (decision B).
+- **Size**: `checkVersion` does not bound the list it is given. Each value is capped at 4,096
+  code points on input (`CanonicalJson.MAXIMUM_LENGTH`); a stored value is re-read without that
+  cap, because `jsonb` re-spaces it.
+- **Refusals** are the ten codes of `RegulatoryParameterErrors`; a `VALUE_TYPE_MISMATCH` means a
+  declared type that differs from the catalogue's, and a value of the wrong JSON shape is
+  `VALUE_INVALID`.
+
+## Parameter catalogue decisions (#506)
+
+These decisions were taken on the owner's behalf by the advisor's recommendations and are recorded
+in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
+
+- **A. Location.** The catalogue lives in `regulatory.application.catalog`, not `domain`, because
+  it parses JSON with Jackson and `domain` stays framework-independent. The two strategy enums and
+  the licence-class constants stay in `regulatory.domain`.
+- **B. Band tables.** The rule is built and unit-tested; the type `BAND_TABLE` and every band-table
+  key are not. The first such key (E6) adds the type and widens the CHECK in its own migration.
+- **C. Decimals are strings.** `DECIMAL`, `PERCENT` and a `MONEY` amount are JSON strings with no
+  exponent, canonicalised by `stripTrailingZeros().toPlainString()` (zero is `"0"`). A JSON number
+  is refused. Scale is checked on the canonical value: at most 6 places for `DECIMAL` and 4 for
+  `PERCENT`. The submitted text has at most 20 integer digits.
+- **D. `MONEY` carries its currency.** The canonical value is an object of `amount` and `currency`,
+  both strings. The amount is positive with at most the currency's minor-unit digits, and the
+  currency must equal the version's `market_currency`. A version with a `MONEY` value and no
+  `market_currency` is refused with `regulatory.parameters_inconsistent`, which names the missing
+  key.
+- **E. Citation forms.** A `DECISION` starts `ADR 0060 [DWQ]<n>` or `owner decision dd-MM-yyyy`
+  with a real date. Any text that mentions `owner decision` or `ADR <n>` anywhere, in any case, is
+  classed as a decision, so a misspelt decision citation is refused for an instrument-only key
+  rather than passed as an instrument. Any other non-blank citation of at most 500 code points is
+  an `INSTRUMENT`.
+- **F. Required keys follow the evidence.** A key is required for a class only where the ERD marks
+  its value `VERIFIED` for that class, or the owner signed it off (the languages). The identity
+  currency and time zone are required everywhere, although the ERD marks them `UNVERIFIED` (open
+  item 1). The `GAP` keys are required nowhere, so a Q15 seed that leaves them out passes.
+- **G. Violations are collected.** Every violation is reported, sorted by key (null first), then
+  code, then detail, so the output is deterministic. `VersionCheck.requireValid()` throws
+  `InvalidOperationException` with the first violation's code and its detail; when more remain,
+  the detail ends "(and N more)". A key that was given but refused is not also reported missing.
+- **H. The diff compares the type, the canonical value and the citation.** A citation-only
+  change is `CHANGED`, because the citation is in the content digest. An unchanged key is omitted.
+- **I. Strategy enums and list keys.** `BusinessDayConvention` has the five standard constants
+  (#507 implements them). `MemberIdentityDocument` has `NATIONAL_ID` and `PASSPORT`. `weekend_days`
+  takes distinct `java.time.DayOfWeek` names, zero to six of them. A list's item bounds are part of
+  its definition; `LANGUAGE_LIST` takes one to ten codes.
+- **J. Details never echo a value.** A detail names the key and the rule. `KEY_UNKNOWN` carries the
+  submitted key only when it has the key shape (lower-case snake case, 2 to 64 characters), and
+  never a value or a longer text. `VALUE_TYPE_MISMATCH` names the catalogue's type.
+
+### Open items
+
+1. **Q15 against `market_currency` and `market_timezone` (#511).** Decision F requires both for
+   every class, but the ERD marks them `UNVERIFIED` (neither standard was read), and Q15 seeds only
+   `VERIFIED` values. The owner either accepts a citation to ISO 4217 and the IANA database as
+   verification for these two, or stops requiring them, a one-line change.
+2. **`MemberIdentityDocument`'s members** (`NATIONAL_ID`, `PASSPORT`) are a placeholder until E2's
+   KYC work decides the real set. The key is `GAP` in every pack, so nothing seeds it now.
+3. **`BAND_TABLE`'s arrival (E6).** E6 adds the type to `RegulatoryParameterValueType`, widens
+   `chk_regulatory_parameter_value_type` in its migration and routes the type to `BandTableRule`.
+4. **List-size bound.** `checkVersion` trusts its caller to bound the list. #509's API request DTO
+   must cap the number of parameters a version may carry.
+5. **Weekend days (#511).** `weekend_days` accepts an empty list (zero members). The owner may
+   want at least one weekend day required when #511 seeds it.
+6. A withdrawn ISO 4217 code (for example HRK) is accepted for `market_currency`; #511 or the owner
+   may curate a list.
+
 ## Database privileges, summary
 
 | Table | Application role holds | Source of the rule |
@@ -909,7 +996,7 @@ a key, a CHECK, an exclusion constraint or the service.
 | #503 | The `regulatory` module descriptor, the pack tables and their grants, the pack permissions |
 | #504 | `configuration_change`, `ConfigurationChangeRecorder` (W4), `config_change.view` |
 | #505 | `tenant_data_key`, the KEK port and W6's lifecycle |
-| #506 | The catalogue (D5, D6) and the typed validation, with no migration |
+| #506 | The catalogue (D5, D6) and the typed validation, with no migration: built (code only) |
 | #507 | `market_public_holiday`, `business_calendar_closure` and the calendar service |
 | #508 | `authority_limit` and `AuthorityLimits.check` (W5) |
 | #509 | The pack-version lifecycle (W1), with no migration |

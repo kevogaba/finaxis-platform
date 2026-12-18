@@ -67,9 +67,16 @@ key-encryption key behind a port and configured under `finaxis.security.data-key
 default in production), created at tenant approval and by `tenant-data-key-maintenance`, rotated,
 re-keyed, destroyed and re-wrapped through `/api/v1/platform/tenants/{tenant_id}/data-keys` and
 `/api/v1/platform/data-keys/kek-rewrap`. Sensitive tenant settings are its first adopter, dormant
-until a sensitive key exists; see `docs/operations/tenant-data-keys.md`. Everything else in E0 is
-still planned: the pack-version lifecycle (#509), the parameter catalogue (#506), the
-`RegulatoryPolicy` port and the daily content check (#510), the seeded packs (#511), the tenant
+until a sensitive key exists; see `docs/operations/tenant-data-keys.md`. #506 built the parameter
+catalogue in code only (no migration; the next free migration is still `V62`):
+`RegulatoryParameterCatalog` in `regulatory.application.catalog` holds the 17 v1 keys, their typed
+value rules, the citation forms of ADR 0060 Q3, the required keys per licence class, `checkVersion`
+and the key-by-key `RegulatoryParameterDiff`; nothing calls it until #509. **A new regulatory
+parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's
+"Parameter catalogue v1" table, in the same change; a new value type also needs a migration
+widening `chk_regulatory_parameter_value_type`.** Everything else in E0 is
+still planned: the pack-version lifecycle (#509), the `RegulatoryPolicy` port and the daily content
+check (#510), the seeded packs (#511), the tenant
 binding (#512), the REST routes (#513), the calendar (#507) and the authority limits (#508). Its
 design is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended
 options) and `docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished
