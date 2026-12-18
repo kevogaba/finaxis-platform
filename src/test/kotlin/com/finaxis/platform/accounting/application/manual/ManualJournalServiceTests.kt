@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.manual
 
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.AuthorityLimitGuard
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.SerializablePostingTransaction
@@ -28,6 +29,9 @@ import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.authority.AuthorityLimitOutcome
+import com.finaxis.platform.common.authority.AuthorityLimitQuery
+import com.finaxis.platform.common.authority.AuthorityLimits
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.common.transitions.TransitionLog
@@ -776,6 +780,11 @@ open class ManualJournalServiceTestFixture {
             controls = AccountingControls(permissions, contextLookup, auditService),
             pagination = PaginationProperties(),
             rateChecks = harness.rateChecks,
+            authority =
+                AuthorityLimitGuard(
+                    NoAuthorityLimits,
+                    AccountingControls(permissions, contextLookup, auditService),
+                ),
         )
 
     /**
@@ -907,4 +916,10 @@ open class ManualJournalServiceTestFixture {
         const val CORRELATION = "corr-1"
         const val NARRATIVE = "Correct a mis-posting"
     }
+}
+
+/** An authority port that configures no limit: a tenant with none (ADR 0060 D10). */
+private object NoAuthorityLimits : AuthorityLimits {
+    override fun check(query: AuthorityLimitQuery): AuthorityLimitOutcome =
+        AuthorityLimitOutcome.NONE_CONFIGURED
 }

@@ -198,8 +198,19 @@ class AccountingControls(
     fun refuse(
         attempt: ControlAttempt,
         failure: ApplicationException,
+    ): Nothing = refuse(attempt, failure, emptyMap())
+
+    /**
+     * As [refuse], with [facts] (allow-listed keys only, see [AccountingAuditCommands]) on the
+     * `DENIED` row beside the refusal code, for a refusal that names the class of act it judged,
+     * such as an authority limit's (#508). Never a value the caller may not see.
+     */
+    fun refuse(
+        attempt: ControlAttempt,
+        failure: ApplicationException,
+        facts: Map<String, Any?>,
     ): Nothing {
-        record(attempt, failure)
+        record(attempt, failure, facts)
         throw failure
     }
 
@@ -217,6 +228,7 @@ class AccountingControls(
     private fun record(
         attempt: ControlAttempt,
         failure: ApplicationException,
+        facts: Map<String, Any?> = emptyMap(),
     ) {
         try {
             auditService.recordIndependently(
@@ -229,6 +241,7 @@ class AccountingControls(
                     refusalCode = failure.code,
                     permissionCode = (failure as? MissingPermissionException)?.permissionCode,
                     branchId = attempt.branchId,
+                    facts = facts,
                 ),
             )
         } catch (ex: DataAccessException) {
