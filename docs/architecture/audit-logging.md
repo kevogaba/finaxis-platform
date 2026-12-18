@@ -504,6 +504,37 @@ so the caller's rollback cannot remove it. A refused accounting act is recorded 
 (`journal.approve` or `journal.reverse`) with the `operationClass` fact named in the accounting
 allow-list above; it never carries the amount or the limit.
 
+## Regulatory pack versions (#509)
+
+Every act of a regulatory pack version writes one `HIGH` row through the common audit service
+(`PackVersionAudit`), in the act's transaction. The action is
+`regulatory_pack_version.<transition>`, the resource type is `REGULATORY_PACK_VERSION` and the
+resource is the version (for a supersession, the predecessor). The organisation is the `PLATFORM`
+organisation:
+
+- `regulatory_pack_version.propose`, `.amend`, `.submit`, `.withdraw`, `.return`, `.reject`,
+  `.approve` and `.supersede`, one per transition of the pack-version graph (ADR 0060 W1).
+
+A row's metadata is one of the fixed keys below, each a number or an identifier:
+
+- `packId`, on every row;
+- `versionNumber` (propose); `parameterRevision` (amend, submit, approve); `parameterCount`
+  (propose, amend, submit);
+- `reasonLength` (withdraw only: the reason's length, never its text);
+- `supersededVersionId` (approve, when it supersedes a predecessor) and `supersededBy` (supersede).
+
+A refusal is a `DENIED` row at severity `HIGH`, written through `AuditService.recordIndependently`
+so the caller's rollback cannot remove it. Its `reason` is the stable refusal code
+(`regulatory.pack_version_system_actor`, `regulatory.pack_version_not_author`,
+`regulatory.pack_version_checker_is_author`, `regulatory.pack_version_checker_is_submitter` or
+`regulatory.pack_version_content_mismatch`), and its metadata is `packId` alone. Refusals of an
+input (a reason, a summary, a size or a date) and of state (a retired pack, a stale version) are
+not audited; see the refusal table in `docs/database/regulatory-erd.md` ("Errors").
+
+No row holds a value, a citation, a reason, a content digest or a change summary. The reason and the
+digest live in the version's own row and its transition log; the values of an approved change live
+in the configuration change log (`configuration_change`, under the `PLATFORM` organisation).
+
 ## Current Adapter
 
 `AuditService` writes to an `AuditEventRepository` port. `JooqAuditEventRepository` is the durable

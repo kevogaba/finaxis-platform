@@ -31,7 +31,7 @@ and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
 `V59__regulatory_pack_schema.sql` (#503, ADR 0060) opens the E0 block `42000000-…` with three
 `PLATFORM`-scope codes under the new module code `regulatory`: `regulatory_pack.view` (`LOW`), and
 `regulatory_pack.propose` and `regulatory_pack.approve` (`HIGH`), held by `PLATFORM_SUPER_ADMIN`
-only. No route checks them until #509 and #513.
+only. #509's services check them; the routes come with #513.
 
 `V60__configuration_change_log.sql` (#504, ADR 0060) adds `config_change.view` (`42000000-…-004`,
 `VIEW`, `TENANT` scope, `MEDIUM`, module `audit`), the read of the configuration change log with old
@@ -1045,6 +1045,35 @@ which also answers 404 for an unknown branch) and before any other lookup.
   (`authority_limit.propose` and `.approve`, ADR 0060 Q12; see the catalogue section above).
 - An allowed self-assignment writes the usual `user.assign_role` or `branch.assign_user` row, with
   the administrator as both actor and subject.
+
+## Regulatory pack versions (#509)
+
+Regulatory packs are platform reference data, so their permissions are checked in the `PLATFORM`
+organisation and never in a tenant. The module owns the port it checks through,
+`regulatory.RegulatoryPermissionGuard`, as `accounting` does for its own. `iam` implements it in
+`RegulatoryPermissionGuardAdapter` through `requirePermissionWithViews` at
+`PlatformOrganisation.ID`, so a mutation code is checked together with the view it implies (ADR
+0030). The check is central in the adapter; the services name only the mutation code.
+
+| Act | Permission (and the view it implies) |
+| --- | --- |
+| propose, amend, submit, withdraw | `regulatory_pack.propose` (`regulatory_pack.view`) |
+| return, reject, approve | `regulatory_pack.approve` (`regulatory_pack.view`) |
+
+- The permission is checked first, before any lookup. A caller without the code gets the named 403
+  (`Missing permission: <code>.`) for an unknown id as for a real one.
+- A system actor passes the port, because the authorization check returns early for the system
+  sentinel. The service then refuses it: `regulatory.pack_version_system_actor`, audited `DENIED`.
+  A person makes and checks a pack version.
+- Separation of duties is by identity, not by grant. Amend, submit and withdraw are the author's
+  alone. Return, reject and approve are refused to the version's author, then to its submitter
+  (`regulatory.pack_version_checker_is_author`, `regulatory.pack_version_checker_is_submitter`),
+  each audited `DENIED`. So a holder of both codes cannot approve a version it proposed, and a
+  second person must check it. The refusals are in the table in `docs/database/regulatory-erd.md`.
+- A retired pack refuses propose, amend, submit and approve (`regulatory.pack_retired`). Return,
+  reject and withdraw stay open, so a pending version has a legal exit and a draft can be withdrawn.
+- The three codes are held by `PLATFORM_SUPER_ADMIN` only (`V59`); no other bundle carries them.
+
 
 ## The platform organisation is never a tenant
 

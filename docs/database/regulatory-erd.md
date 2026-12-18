@@ -362,8 +362,8 @@ own transaction, and refuses to run outside one.
   their physical column names.
 - **Times.** `occurred_at` and `created_at` are the write's transaction time
   (`DSL.currentOffsetDateTime()`), so one write's rows share it.
-- **Adopters.** Tenant settings, GL accounts and posting rules are recorded by #504. Packs,
-  bindings, limits and closures adopt in #509, #512, #508 and #507.
+- **Adopters.** Tenant settings, GL accounts and posting rules are recorded by #504. Packs
+  adopted in #509 (done); bindings, limits and closures adopt in #512, #508 and #507.
   **Known gap (follow-up):** `OrganisationProvisioningService.saveSettings` writes the
   `organisation_setting` rows of the initial settings (at draft creation) and of
   `DEFAULT_SETTINGS` (at approval) without recording them; those writes predate the change log and
@@ -805,6 +805,202 @@ row_version)`. `effective_from` is in the grant only because a draft tenant's bi
 date at approval; the service writes it on that transition alone. The tenant and the pack cannot be
 rewritten. No `DELETE`. In `NarrowedTablePrivileges`.
 
+## As built (#509)
+
+`V59` holds the schema, and #509 adds no migration. The lifecycle, the two services, the change
+rows, the audit rows and the permission port are built as application services. **No route exists
+until #513.** Where the built rules fix what the text above leaves open, one entry per decision of
+the #509 implementation plan (A to Q):
+
+- **A.** Placement. The transition enum, the aggregate and `RegulatoryPackVersionLifecycle.GRAPH`
+  are in `regulatory.domain`. The services are in `regulatory.application.packs`: two, the proposal
+  service and the decision service, not one. `PROPOSE` and `AMEND` are `DRAFT` to `DRAFT`, so each
+  is a row of the log.
+- **B.** The port is `regulatory.RegulatoryPermissionGuard`. `iam` implements it in
+  `RegulatoryPermissionGuardAdapter` through `requirePermissionWithViews` at
+  `PlatformOrganisation.ID`. `regulatory` depends on `common::audit`, `common::context` and
+  `common::persistence`; `iam` depends on `regulatory`.
+- **C.** Propose, amend, submit and withdraw need `regulatory_pack.propose`. Return, reject and
+  approve need `regulatory_pack.approve`. The check runs first, before any lookup, so an unknown id
+  answers the named 403 to a caller without the code. A system actor passes the port and is then
+  refused (`regulatory.pack_version_system_actor`, audited `DENIED`).
+- **D.** Amend, submit and withdraw are the author's alone. Return, reject and approve are refused
+  to the author first, then to the submitter, each audited `DENIED`. The author and submitter are
+  read under the version's `FOR UPDATE` lock, after the transition is found legal.
+- **E.** Return, reject and withdraw need a reason of 1 to 500 code points. The change summary is
+  present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
+  never to an audit or change row.
+- **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
+  amend (17 keys today).
+- **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
+  propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
+  comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
+  stored one writes nothing and returns the version unchanged.
+- **H.** `PackVersionDigest.of` is the lower-case hex SHA-256 of the canonical document (see "The
+  digest's canonical form" below). It is computed at submit and recomputed at approve. A mismatch is
+  409 `regulatory.pack_version_content_mismatch`, audited `DENIED`.
+- **I.** The current date is the later of the UTC date and the greatest `business_date` of any
+  tenant whose `country_code` is the market (`JooqMarketBusinessDates`). Propose, submit and approve
+  refuse an `effective_from` that is not after it. This is the superset of ADR 0060 Q2 (O2): it
+  reads every tenant of the market, not only the bound ones, until #512 binds them and narrows the
+  query.
+- **J.** Approve runs: version `FOR UPDATE`, legal transition, person, checker, pack `FOR SHARE`
+  and `ACTIVE`, catalogue over stored rows, digest, current date, predecessor `FOR UPDATE`, the
+  start and contiguity checks, supersede the predecessor, approve. The predecessor is closed before
+  the approval is written, because `ex_regulatory_pack_version_no_overlap` is not deferrable.
+- **K.** The store translates three constraint names into 409s:
+  `uq_regulatory_pack_version_number` (`number_taken`), `uq_regulatory_pack_version_open`
+  (`in_preparation`) and `ex_regulatory_pack_version_no_overlap` (`dates_overlap`). Any other
+  database error is rethrown. The services pre-check the same conditions, so the translation is the
+  race backstop, not a 500.
+- **L.** No migration. `updateLifecycle` refuses any change to an `APPROVED` version other than
+  `SUPERSEDED` with its `effective_to`, and refuses every change to a `SUPERSEDED`, `REJECTED` or
+  `CANCELLED` version. `RegulatoryParameterStore.insertAll` takes the version `FOR SHARE` and
+  refuses one that is not `DRAFT`. `updateLifecycle` is also conditional on `row_version` and
+  `status` (`stale`). `PackVersionWritePathRuleTests` confines the writers to
+  `PackVersionTransitions` and the two services.
+- **M.** Every act is audited at `HIGH` as `regulatory_pack_version.<transition>`, through
+  `lifecycleTransitionCommand`, with the metadata keys listed in
+  `docs/architecture/audit-logging.md` ("Regulatory pack versions (#509)"). Only WITHDRAW adds
+  `reasonLength` (the reason's length in code points, never its text); RETURN, REJECT and WITHDRAW
+  keep the reason in the log's `reason` and `status_reason` alone. A refusal is audited `DENIED`
+  with its code as `reason` and `packId` as metadata. No row carries a value, citation, reason,
+  digest or summary.
+- **N.** Transition-log metadata: PROPOSE `{versionNumber, parameterRevision, parameterCount}`;
+  AMEND `{parameterRevision, parameterCount}`; SUBMIT `{contentDigest, parameterRevision}`; APPROVE
+  `{contentDigest, parameterRevision, supersededVersionId?}`; SUPERSEDE `{supersededBy}`; RETURN,
+  REJECT and WITHDRAW none. Reasons are kept only in the log's `reason`.
+- **O.** One change row per table per act, under `PlatformOrganisation.ID`, module `regulatory`,
+  entity type `REGULATORY_PACK_VERSION`. The table is below.
+- **P.** Test reservations: regulator `R509`; `effective_from` in the years 2041 to 2047; licence
+  classes built from a prefix and an `AtomicInteger`. Assertions filter by version id, pack id or
+  `resource_id`, and a change row's `old_value` and `new_value` are compared parsed, since jsonb
+  reorders keys. Markets `XC`, `XD` and `XH` are each shared by two test classes. A pack's identity
+  is (market, regulator, licence class), so the two classes of a market never collide, but they do
+  not have disjoint years: `XC` is 2043 in both `PackVersionProposalServiceIntegrationTests` (`P5A`
+  licence classes) and `PackVersionProposalRefusalsIntegrationTests` (`P5R`); `XD` is 2044 in both
+  `PackVersionDecisionServiceIntegrationTests` (`P5D`, and a `TIER3A` pack under `R5D`) and
+  `PackVersionDecisionRefusalsIntegrationTests` (`P5E`); `XH` is 2047 in both
+  `PackVersionStoreGuardIntegrationTests` (regulator `R5H`, `P5H` licence classes) and
+  `PackVersionChangeRowIntegrationTests` (regulator `RC` plus a tag, `TIER3A`). The isolation is by
+  licence class or regulator. A test that moves a market's business date (`XC`, `XD`) puts it back
+  with `PackVersionTestSupport.withBusinessDate`, which restores it even when the block throws.
+- **Q.** The refusal vocabulary is `RegulatoryPackVersionErrors`, below.
+
+### Errors
+
+| Code | Class (status) | `DENIED` |
+| --- | --- | --- |
+| `regulatory.pack_not_found` | `ResourceNotFoundException` (404) | no |
+| `regulatory.pack_retired` | `ConflictException` (409) | no |
+| `regulatory.pack_version_not_found` | `ResourceNotFoundException` (404) | no |
+| `regulatory.pack_version_transition_not_allowed` | `ConflictException` (409) | no |
+| `regulatory.pack_version_stale` | `ConflictException` (409) | no |
+| `regulatory.pack_version_in_preparation` | `ConflictException` (409) | no |
+| `regulatory.pack_version_number_taken` | `ConflictException` (409) | no |
+| `regulatory.pack_version_dates_overlap` | `ConflictException` (409) | no |
+| `regulatory.pack_version_not_contiguous` | `ConflictException` (409) | no |
+| `regulatory.pack_version_content_mismatch` | `ConflictException` (409) | yes |
+| `regulatory.pack_version_starts_before_predecessor` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_effective_from_not_future` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_too_many_parameters` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_change_summary_invalid` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_reason_required` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_reason_too_long` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_system_actor` | `ForbiddenOperationException` (403) | yes |
+| `regulatory.pack_version_not_author` | `ForbiddenOperationException` (403) | yes |
+| `regulatory.pack_version_checker_is_author` | `ForbiddenOperationException` (403) | yes |
+| `regulatory.pack_version_checker_is_submitter` | `ForbiddenOperationException` (403) | yes |
+
+Also raised: `MissingPermissionException` (403, `Missing permission: <code>.`) from the port, and
+the catalogue's own codes (`RegulatoryParameterErrors`, 422) from `requireValid()`. Every detail is
+fixed text, with no value, citation, reason or digest.
+
+### Change rows (decision O)
+
+| Act | `regulatory_pack_version` | `regulatory_parameter` (`column_affected` = key) |
+| --- | --- | --- |
+| PROPOSE | six columns ADDED (below) | every key ADDED |
+| AMEND | `parameter_revision` MODIFIED | the difference from the previous revision |
+| SUBMIT | `status`, `content_digest` MODIFIED | none |
+| RETURN | `status`, `content_digest` MODIFIED (to null) | none |
+| REJECT | `status` MODIFIED | none |
+| WITHDRAW | `status` MODIFIED | none |
+| APPROVE | `status` MODIFIED, `approved_by` set | the predecessor difference, `approved_by` set |
+| SUPERSEDE | predecessor: `status`, `effective_to` MODIFIED, `approved_by` set | none |
+
+PROPOSE's six columns are `pack_id`, `version_number`, `effective_from`, `change_summary`, `status`
+and `parameter_revision`. `effective_to` is written on a supersession only when it changes, and an
+approval's parameter difference is all ADDED for a first version. Every row of an approval or a
+supersession carries `approved_by`.
+
+A value is converted by `JsonValues` before the recorder sees it: text is a `String`, an integer a
+`Long`, a decimal a `BigDecimal`, an object a `LinkedHashMap` in sorted field order.
+
+### The digest's canonical form (decision H)
+
+The digested text is `CanonicalJson.write`'s output, pinned byte for byte by
+`PackVersionDigestTests`:
+
+- raw UTF-8: a non-ASCII character is written as itself, never as a `\uXXXX` escape;
+- only `"`, `\` and U+0000 to U+001F are escaped. The five control characters with a short form
+  (`\b`, `\f`, `\n`, `\r`, `\t`) keep it; any other is `\u00XX` with UPPERCASE hex (`\u001F`);
+- no Unicode normalisation: canonically equivalent strings digest differently;
+- object keys are sorted in UTF-16 code-unit order;
+- a decimal is its canonical text and keeps its scale (`1.50` and `1.5` differ).
+
+An offline precomputation, such as the #511 seeds, must reproduce this. Use Python `json.dumps(obj,
+sort_keys=True, separators=(',', ':'), ensure_ascii=False)` and encode the result as UTF-8. Python's
+default `ensure_ascii=True` and its lowercase `\u` hex give a different digest. Its `sort_keys`
+orders by code point, which agrees with UTF-16 order except for a supplementary character against
+U+E000 to U+FFFF.
+
+### Lock order (decisions C and J)
+
+- Propose: pack `FOR SHARE`, then the predecessor read without a lock (an early refusal only).
+- Amend and submit: version `FOR UPDATE`, then pack `FOR SHARE`. A retired pack refuses both.
+- Return and reject: version `FOR UPDATE`, then pack `FOR SHARE`. A retired pack still allows
+  both.
+- Approve: version `FOR UPDATE`, then pack `FOR SHARE`, then predecessor `FOR UPDATE`.
+- Withdraw: version `FOR UPDATE` only. A retired pack still allows it.
+
+The approve race loser waits on the version lock. It then answers `transition_not_allowed` (the
+version is `APPROVED` by then) or `stale`, not `dates_overlap`. A pack holds one version in
+preparation at a time (`uq_regulatory_pack_version_open`), so two approvals of one pack cannot both
+be in preparation.
+
+### Return and the submitter
+
+Return clears `content_digest`, `submitted_by` and `submitted_at`. Its change rows record only
+`status` and `content_digest`, as the table above says. The `SUBMIT` row of the transition log is
+the record of who submitted; the version's columns no longer hold it after a return.
+
+### The residual (ADR 0060 Q1, O1)
+
+`V59`'s grant lets the application role `UPDATE` these columns of a `regulatory_pack_version`,
+approved rows included: `status`, `status_reason`, `effective_to`, `parameter_revision`,
+`content_digest`, `submitted_by`, `submitted_at`, `approved_by`, `approved_at`, `updated_at`,
+`updated_by` and `row_version`. It also lets the role `INSERT` any `regulatory_parameter` row at
+any revision, so it can insert arbitrary rows at a new revision and re-point the version to it.
+The store and the services refuse these writes, but the grant does not. The criterion that the
+content cannot change through the application role is met for the stored values and citations of
+a revision: there is no `UPDATE` or `DELETE` on `regulatory_parameter`. It is only detected, not
+prevented, for the version's pointer to a revision and its lifecycle columns. The residual is
+pinned, not hidden: `PackVersionImmutabilityIntegrationTests`, "an approved revision can still be
+re-pointed, which #510's digest detection must catch", runs those writes in a transaction it rolls
+back (ADR 0060 Q1, O1). The planned detection (#510, on load and daily) is the control for it. A
+forger holding the application role who also writes a matching `APPROVE` log row defeats that
+detection; the same is true of `V46` and the journal proofs.
+
+### The HighRisk ratchet (decision M)
+
+`pendingEnforcement` is empty and `MAXIMUM_PENDING_ENFORCEMENT` is 0, so `regulatory_pack.propose`
+and `regulatory_pack.approve` are no longer recorded as unwired. The coverage test accepts the
+`regulatory_pack_version.*` actions because it derives them from the transition enum's names. It
+does not prove the rows are written. That proof is in the persisted-row tests: the proposal and
+decision integration tests read `audit_event` and assert the `regulatory_pack_version.propose` and
+`regulatory_pack_version.approve` rows at severity `HIGH`.
+
 ## Permissions: the `42000000-…` block
 
 E0 takes the block `42000000-0000-0000-0000-0000000000NN`, after foundation (`40000000-…`) and
@@ -1097,8 +1293,9 @@ in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
    KYC work decides the real set. The key is `GAP` in every pack, so nothing seeds it now.
 3. **`BAND_TABLE`'s arrival (E6).** E6 adds the type to `RegulatoryParameterValueType`, widens
    `chk_regulatory_parameter_value_type` in its migration and routes the type to `BandTableRule`.
-4. **List-size bound.** `checkVersion` trusts its caller to bound the list. #509's API request DTO
-   must cap the number of parameters a version may carry.
+4. **List-size bound.** Closed by #509: `PackVersionLimits.MAX_PARAMETERS` is 100 at the
+   application layer, checked before the catalogue at propose and amend. #513's request DTO repeats
+   the cap.
 5. **Weekend days (#511).** `weekend_days` accepts an empty list (zero members). The owner may
    want at least one weekend day required when #511 seeds it.
 6. A withdrawn ISO 4217 code (for example HRK) is accepted for `market_currency`; #511 or the owner
