@@ -9,7 +9,8 @@ record why, then write the forward-only migration.
 **#503's four tables are built** (`V59`) and the `regulatory` module exists; #504's
 `configuration_change` is built (`V60`) with its recorder; #506's parameter catalogue is built as
 code (no migration, no table); #505's `tenant_data_key` (`V61`) and #507's two tables are built
-(`V62`); every other table below is designed, not built. ADR 0060 is
+(`V62`); every other table below is designed, not built. #511's seed (`V64`, data only) is built
+and awaits the owner's sign-off. ADR 0060 is
 `Accepted with the recommended options`: the owner decided every owner question by its recommended
 option, and this document is drawn to those
 decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
@@ -38,7 +39,7 @@ migration per sub-issue (epic rule).
 | #505 (E0.12) | `V61` (built) | `tenant_data_key`; `tenant_data_key.view` (`…005`), `tenant_data_key.rotate` (`…006`) |
 | #507 (E0.9) | `V62` (built) | `market_public_holiday`, `business_calendar_closure`; `market_holiday.manage`, `business_calendar.view`, `business_calendar.propose`, `business_calendar.approve` (`…007`-`…010`) |
 | #508 (E0.11) | `V63` (built) | `authority_limit`; `authority_limit.view` (`…011`), `authority_limit.propose` and `authority_limit.approve` (`…012`, `…013`) |
-| #511 (E0.6) | one, next free | **Data only**: the four packs (D2 as amended by Q10), their version 1 and its parameters (catalogue v1, below), each version with `content_digest`, `parameter_revision = 1` and an `APPROVE` transition-log row carrying both in `metadata_jsonb`, so the load check (`regulatory_pack_version`) accepts it, its actors the two `MIGRATION` sentinels (Q1). No table |
+| #511 (E0.6) | `V64` (built, pending sign-off) | Data only, no table: see "As built (#511)" |
 | #512 (E0.7) | one, next free | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
 | #506, #509, #510, #513, #514, #515 | none | Code only |
 
@@ -1267,6 +1268,270 @@ with one planted `APPROVE` row verifies, and the promoted version without that r
   reads every tenant of the market (the #507 section, decision I). The content check uses no current
   date, so #510 is unaffected.
 
+## As built (#511)
+
+#511 adds one migration, `V64`: data only, with no table, grant, permission, trigger or
+`audit_event` row. It seeds the four packs' version 1 (`TZ-TCDC-TIER3A`, `TZ-TCDC-TIER3B`,
+`KE-SASRA-DT`, `KE-SASRA-NWDT`): each `APPROVED` from 2026-01-01 with `parameter_revision` 1, 36
+parameter rows (11, 11, 4 and 10), and the `PROPOSE`, `SUBMIT` and `APPROVE` log rows of #509. The
+approval's `ADD` change rows are written under `PLATFORM` (60 rows). Every seeded value is
+`VERIFIED` or owner-decided (W7), except `market_currency` and `market_timezone`, which are seeded
+as `PENDING_O1` (the seed definition's evidence class; the ERD cell for each is `UNVERIFIED`).
+Neither standard was read, and ISO 4217 and the IANA Time Zone Database are not a regulator's
+text, so the two values depart from Q15, which admits only values verified against a primary
+text (see open item 1 and "Follow-ups and merge order"). **Owner sign-off is pending, and the
+merge is blocked until the owner signs the two lists below and decides O1, O2 and O5** (ADR 0060
+Q15). The source is `RegulatoryPackSeedV1` (test code). It is pinned to the rows
+by `RegulatoryPackSeedMigrationIntegrationTests`, to the content check by
+`RegulatoryPackSeedPolicyIntegrationTests`, and to this section by
+`RegulatoryPackSeedDocumentationTests`, which reads the "The keys" table and the quoted clauses.
+
+The decisions, one entry each (the letters A-Q are local to #511):
+
+- **A.** One data-only migration, `V64`, in one transaction with `lock_timeout` 5 s. ASCII only,
+  with no `${` placeholder and no grant.
+- **B.** One reviewable source, `RegulatoryPackSeedV1`, pinned three ways. A Flyway Java
+  migration reading it was rejected: migrations are SQL, and a migration bound to the catalogue
+  would change meaning when the catalogue changes.
+- **C.** The digest is `PackVersionDigest.of` over the catalogue-validated parameters. A changed
+  citation, value, date or code changes the literal and needs a new version.
+- **D.** Two sentinel actors (Q1). The author is `00000000-0000-0000-0511-000000000001` and the
+  approver `00000000-0000-0000-0511-000000000002`. Neither is a user, `SystemActor.ID` or nil.
+- **E.** Three log rows per version, in #509's metadata shape, with integers as JSON integers.
+- **F.** `effective_from` is 2026-01-01 for all four (owner question O2). The migration refuses
+  when `organisation_regulatory_binding` holds a row (a bound tenant), or when the date is after
+  today. An empty table, which #512 creates, does not block it.
+- **G.** The approval's change rows: six version columns and one row per parameter, under
+  `PLATFORM` with `actor_type` `MIGRATION`. There is no `content_digest` row (see the follow-ups).
+- **H.** No `audit_event` row. The transition log is the record of the act.
+- **I.** Identifiers come from the column defaults (`uuidv7()`). Tests find rows by pack code.
+- **J.** A re-run is refused before any write, by a precondition that names the pack or table.
+  It is not idempotent, on purpose.
+- **K.** No grant, privilege or permission change, so the privilege and catalogue tests are
+  untouched.
+- **L.** The shared test database holds the four packs. No test commits a change to a seeded row,
+  and every tamper is rolled back.
+- **M.** The draft pull request carries the per-value checklist. The owner signs there, not in a
+  test.
+- **N.** Seed text is ASCII only, so the canonical form cannot differ by Unicode normalisation.
+- **O.** Pack rows are `ACTIVE`, with names the owner may edit (O7). Change summaries (outside the
+  digest) say what was verified and what was left out.
+- **P.** Timestamps are the transaction's `NOW()`; log rows use `clock_timestamp()` so they sort.
+- **Q.** Versions are `row_version` 0, as the migration leaves them. The first lifecycle write
+  takes the count from there.
+
+### Seeded by V64 (sign-off table)
+
+Owner sign-off: pending (#511 PR). Each item is one seeded parameter as V64 writes it. The value
+is the canonical JSON, the citation is exact (it enters the digest), and the evidence is the seed
+definition's class: VERIFIED, OWNER_DECISION (W7), or PENDING_O1 (the identity facts
+the owner has not decided, ERD open item 1; the ERD's own cell for each is `UNVERIFIED`).
+
+#### `TZ-TCDC-TIER3A`
+
+- `supported_languages`
+  value `["en","sw"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"TZS"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Dar_es_Salaam"`; citation `IANA Time Zone Database`; PENDING_O1
+- `financial_year_start`
+  value `"01-01"`; citation `GN 675 of 2019, reg 51(3)`; VERIFIED
+- `min_core_capital_amount`
+  value `{"amount":"10000000","currency":"TZS"}`; citation `GN 675 of 2019, reg 18(1)`; VERIFIED
+- `min_core_capital_to_total_assets_pct`
+  value `"8"`; citation `GN 675 of 2019, reg 18(3)(a)`; VERIFIED
+- `min_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(b)`; VERIFIED
+- `min_net_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(c)`; VERIFIED
+- `min_liquidity_ratio_pct`
+  value `"15"`; citation `GN 675 of 2019, reg 46(1)`; VERIFIED
+- `max_external_borrowing_to_total_assets_pct`
+  value `"25"`; citation `GN 675 of 2019, reg 48(1)(b)`; VERIFIED
+
+#### `TZ-TCDC-TIER3B`
+
+- `supported_languages`
+  value `["en","sw"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"TZS"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Dar_es_Salaam"`; citation `IANA Time Zone Database`; PENDING_O1
+- `financial_year_start`
+  value `"01-01"`; citation `GN 675 of 2019, reg 51(3)`; VERIFIED
+- `min_core_capital_amount`
+  value `{"amount":"200000000","currency":"TZS"}`; citation `GN 675 of 2019, reg 18(2)`; VERIFIED
+- `min_core_capital_to_total_assets_pct`
+  value `"8"`; citation `GN 675 of 2019, reg 18(3)(a)`; VERIFIED
+- `min_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(b)`; VERIFIED
+- `min_net_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(c)`; VERIFIED
+- `min_liquidity_ratio_pct`
+  value `"15"`; citation `GN 675 of 2019, reg 46(1)`; VERIFIED
+- `max_external_borrowing_to_total_assets_pct`
+  value `"25"`; citation `GN 675 of 2019, reg 48(1)(b)`; VERIFIED
+
+#### `KE-SASRA-DT`
+
+- `supported_languages`
+  value `["en"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"KES"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Nairobi"`; citation `IANA Time Zone Database`; PENDING_O1
+
+#### `KE-SASRA-NWDT`
+
+- `supported_languages`
+  value `["en"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"KES"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Nairobi"`; citation `IANA Time Zone Database`; PENDING_O1
+- `min_core_capital_amount`
+  value `{"amount":"5000000","currency":"KES"}`; citation `LN 82 of 2020, reg 11(1)(a)`; VERIFIED
+- `min_core_capital_to_total_assets_pct`
+  value `"8"`; citation `LN 82 of 2020, reg 11(1)(b)`; VERIFIED
+- `min_core_capital_to_deposits_pct`
+  value `"5"`; citation `LN 82 of 2020, reg 11(1)(c)`; VERIFIED
+- `min_retained_and_reserves_share_of_core_capital_pct`
+  value `"50"`; citation `LN 82 of 2020, reg 11(1)(b) proviso`; VERIFIED
+- `min_liquidity_ratio_pct`
+  value `"10"`; citation `LN 82 of 2020, reg 14(3)`; VERIFIED
+- `max_external_borrowing_to_total_assets_pct`
+  value `"25"`; citation `LN 82 of 2020, reg 35(1)`; VERIFIED
+
+### Not seeded by V64
+
+Left out by Q15 (ADR 0060). The status is the ERD's ("The keys"). The reason is copied from the
+definition byte for byte and names no figure.
+
+#### `TZ-TCDC-TIER3A`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `min_core_capital_to_deposits_pct`: GAP
+  reg 18 read: no such ratio
+- `min_retained_and_reserves_share_of_core_capital_pct`: GAP
+  No figure read
+
+#### `TZ-TCDC-TIER3B`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `min_core_capital_to_deposits_pct`: GAP
+  reg 18 read: no such ratio
+- `min_retained_and_reserves_share_of_core_capital_pct`: GAP
+  No figure read
+
+#### `KE-SASRA-DT`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `financial_year_start`: UNVERIFIED
+  Kenyan financial-year rule not read (LN 95 not read)
+- `min_core_capital_amount`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_core_capital_to_total_assets_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_institutional_capital_to_total_assets_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_net_institutional_capital_to_total_assets_pct`: GAP
+  No figure known
+- `min_core_capital_to_deposits_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_retained_and_reserves_share_of_core_capital_pct`: GAP
+  No figure known
+- `min_liquidity_ratio_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `max_external_borrowing_to_total_assets_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+
+#### `KE-SASRA-NWDT`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `financial_year_start`: UNVERIFIED
+  The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
+  with a year-end date, which suggests but does not state it
+- `min_institutional_capital_to_total_assets_pct`: GAP
+  reg 11 read: no such ratio
+- `min_net_institutional_capital_to_total_assets_pct`: GAP
+  No figure read
+
+### Follow-ups and merge order (blockers first)
+
+- **Merge blockers.** Four items settle before merge, and the merge waits for each:
+  1. **Owner sign-off** of the two lists (the sign-off table). A corrected value or citation
+     changes the digest, so the definition, the migration and both tests change together before
+     merge.
+  2. **O1, the identity pair** (the #511 plan's owner question O1; ERD open item 1). Accepting it
+     is the decision that departs from Q15 (see "The identity pair" below).
+  3. **O2, `effective_from`** (the plan's owner question O2). Recommended: 2026-01-01 (decision F).
+  4. **O5, consolidation and commencement** (ERD "What #511 needs", item 3). The owner attests that
+     GN 675 and LN 82 are unamended for the seeded figures and that LN 82 had commenced by
+     2026-01-01. If not, NWDT's version 1 is dropped from the PR.
+- **Merge order (a preference, not a blocker).** `V64` refuses only when the binding table holds a
+  row. #512 creates that table empty, and Q6 binds no tenant, so `V64` runs whichever merges
+  first while no tenant is bound. Merge `V64` first anyway, so that no binding can exist before
+  the packs do. Once a tenant is bound, `V64` refuses for good (ADR 0060 Q2).
+- **The identity pair.** `market_currency` and `market_timezone` are seeded `PENDING_O1`, though
+  the ERD says `UNVERIFIED`. Striking them from the definition is not a one-line change. #506
+  decision F requires both keys for every licence class, and decision D refuses any MONEY value
+  without `market_currency`. Omitting the pair would also drop `min_core_capital_amount` from TZ A,
+  TZ B and NWDT, so every TZ and NWDT version would lose its capital figure. The alternative
+  therefore changes decisions D and F as well: a design amendment, not a sign-off edit.
+- **Post-sign-off edits** (when the owner accepts option (a) of O1, the recommended option).
+  Before merge, in this order: (1) a dated sub-decision of ADR 0060 Q15 recording that the identity
+  facts cited to ISO 4217 and the IANA Time Zone Database are verified by the owner's sign-off;
+  (2) close ERD open item 1; (3) set the four ERD cells to "VERIFIED (owner, #511 O1)";
+  (4) rename `SeedEvidence.PENDING_O1` (for example to `OWNER_ACCEPTED_STANDARD`) and update the
+  two tests that require "still UNVERIFIED"; (5) replace "pending" in CLAUDE.md, the ADR status and
+  this ERD with the date and the PR link. None of these moves a digest, since the evidence class and
+  the cells sit outside it. The seeded change summaries are permanent: they say that the two
+  identity keys await owner sign-off, and they are not edited.
+- **#509's `effective_from` encoding (#509 follow-up).** #509's `PROPOSE` writes `LocalDate`
+  as ISO. #504's contract and `V64` write `dd-MM-yyyy`, so the change log mixes the two for that
+  column. `V64` follows the contract and is not changed here.
+- **No `content_digest` change row.** The seeded versions carry no `content_digest` change row,
+  since no service wrote its digest as a change. The verifier reads the stored rows, not the log.
+- **Sign-off date.** After the owner signs, the date and the PR link replace "pending" in the
+  first paragraph of this section.
+
 ## Permissions: the `42000000-…` block
 
 E0 takes the block `42000000-0000-0000-0000-0000000000NN`, after foundation (`40000000-…`) and
@@ -1555,9 +1820,12 @@ in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
 ### Open items
 
 1. **Q15 against `market_currency` and `market_timezone` (#511).** Decision F requires both for
-   every class, but the ERD marks them `UNVERIFIED` (neither standard was read), and Q15 seeds only
-   `VERIFIED` values. The owner either accepts a citation to ISO 4217 and the IANA database as
-   verification for these two, or stops requiring them, a one-line change.
+   every class, and #506 decision D refuses any MONEY value without `market_currency`. The ERD marks
+   them `UNVERIFIED` (neither standard was read), and Q15 seeds only `VERIFIED` values. The owner
+   either accepts a citation to ISO 4217 and the IANA database as verification for these two (the
+   recommended option, a departure from Q15 that needs a dated Q15 amendment), or stops requiring
+   them. Stopping is not a one-line change: it also drops `min_core_capital_amount` from TZ A, TZ B
+   and NWDT, so those versions would lose their capital figure, and it changes decisions D and F.
 2. **`MemberIdentityDocument`'s members** (`NATIONAL_ID`, `PASSPORT`) are a placeholder until E2's
    KYC work decides the real set. The key is `GAP` in every pack, so nothing seeds it now.
 3. **`BAND_TABLE`'s arrival (E6).** E6 adds the type to `RegulatoryParameterValueType`, widens
@@ -1626,7 +1894,7 @@ a key, a CHECK, an exclusion constraint or the service.
 | #508 | `authority_limit` and `AuthorityLimits.check` (W5): built (`V63`, the port in `common::authority`, iam's resolver, the adopters and the routes) |
 | #509 | The pack-version lifecycle (W1), with no migration |
 | #510 | `RegulatoryPolicy`, `PolicySnapshot`, the daily content check: built, no migration |
-| #511 | The four packs' version 1, data only, from the signed-off catalogue above |
+| #511 | The four packs' version 1, data only (`V64`, built; pending the owner's sign-off) |
 | #512 | `organisation_regulatory_binding`, the market guard and W2 |
 | #513 | The regulatory REST routes and the tenant profile's policy fields (W7) |
 | #514 | `finaxis.deployment.markets` (D8) and the segregation suite |

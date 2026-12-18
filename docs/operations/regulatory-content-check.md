@@ -26,6 +26,9 @@ residual" and "As built (#510)". This page is the operator's view.
   run goes on with the next version, each failure is logged as one `WARN` line with the version id
   and the exception's class name, and the job fails once with the first class name. The message
   never carries a value.
+- The four version-1s that `V64` seeded (#511) are checked like any approved version. A mismatch on
+  one of them is escalated to the owner, because it means a seeded version's rows or its approval
+  record changed after sign-off.
 
 The same check runs on the first load of a version in each process, before the version's snapshot is
 served. A mismatch there refuses the load with `regulatory.pack_version_content_mismatch`, and a
