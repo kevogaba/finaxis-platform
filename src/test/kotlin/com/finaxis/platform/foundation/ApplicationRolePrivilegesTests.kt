@@ -143,6 +143,8 @@ class ApplicationRolePrivilegesTests(
                 "regulatory_pack",
                 "regulatory_pack_version",
                 "tenant_data_key",
+                "market_public_holiday",
+                "business_calendar_closure",
             ),
             withColumnAcl,
         )

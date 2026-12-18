@@ -11,7 +11,7 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **103 permission codes**: 54 foundation codes seeded by
+The global catalogue in `permission` holds **107 permission codes**: 54 foundation codes seeded by
 `V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
 `V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
 `V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
@@ -21,11 +21,11 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 (#161, ADR 0033), and `role.archive` (tenant scope), added by `V33__role_archive.sql` (#297, ADR
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
-ADR 0044). One of the 103, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so 102
+ADR 0044). One of the 107, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so 106
 are `ACTIVE`. Each has a stable `permission_code`, `module_code`, `risk_level`, `system_permission`,
 status, and a `kind` and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
-`branch`, `iam`, `audit`, `settings`, `accounting`, and `regulatory`; risk levels are `LOW`,
-`MEDIUM`, `HIGH`, and `CRITICAL`.
+`branch`, `iam`, `audit`, `settings`, `accounting`, `regulatory`, and `lifecycle`; risk levels are
+`LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`.
 
 `V59__regulatory_pack_schema.sql` (#503, ADR 0060) opens the E0 block `42000000-…` with three
 `PLATFORM`-scope codes under the new module code `regulatory`: `regulatory_pack.view` (`LOW`), and
@@ -42,6 +42,28 @@ and new values (sensitive values masked). It is held by `PLATFORM_SUPER_ADMIN`, 
 `VIEW`, `PLATFORM` scope, `LOW`, module `regulatory`) and `tenant_data_key.rotate` (`MUTATION`,
 `PLATFORM` scope, `CRITICAL`, requires the view, `…006`). Both are held by `PLATFORM_SUPER_ADMIN`
 only; `rotate` covers the DEK rotation, destroying a retired version and the KEK re-wrap.
+
+`V62__business_calendar.sql` (#507, ADR 0060 D13, Q7, Q8) adds four codes in module `lifecycle`:
+
+| Id | Code | Kind | Scope | Risk | Requires view | Holders |
+| --- | --- | --- | --- | --- | --- | --- |
+| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `PLATFORM_SUPER_ADMIN` only |
+| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | Every seeded `TENANT_ADMIN`, the bootstrap `local-admin`, `PLATFORM_SUPER_ADMIN` |
+| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | The same tenant administrators |
+| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | The same tenant administrators |
+
+No non-admin seeded bundle holds any of them; a tenant composes its own roles. The
+`market_holiday.manage` mutation requires `business_calendar.view` in the platform organisation
+(the `V22` pairing; the view is a tenant code, held there by `PLATFORM_SUPER_ADMIN`). The tenant
+administrators' three codes are derived from `grant_scope` for a new tenant.
+
+- **Closures (Q8).** A closure's proposer never approves, rejects or cancels it, and only the
+  proposer withdraws it. An approver may cancel an approved closure before its date. The
+  second-person refusals are `DENIED` audit rows (`recordIndependently`). A decision names only
+  a closure id, so an unknown or invisible closure is one unnamed 403, and a 404 is answered only
+  to a tenant-wide holder (ADR 0030 point 6).
+- **Holidays (Q7).** Single-step platform writes with no second person: a holiday is created,
+  renamed or cancelled by a `market_holiday.manage` holder alone.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

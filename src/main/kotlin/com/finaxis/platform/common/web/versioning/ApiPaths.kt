@@ -39,6 +39,9 @@ object ApiPaths {
         /** Platform pending-approval count endpoint namespace (read-only badge counts). */
         const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
 
+        /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
+        const val PLATFORM_MARKET_HOLIDAYS = "$PLATFORM/market-holidays"
+
         /** Active tenant endpoint namespace. */
         const val TENANT = "/tenant"
 
@@ -71,6 +74,9 @@ object ApiPaths {
 
         /** Tenant controlled business date endpoint namespace (singleton resource). */
         const val BUSINESS_DATE = "$TENANT/business-date"
+
+        /** Tenant business calendar namespace: holidays and branch or tenant closures (#507). */
+        const val BUSINESS_CALENDAR = "$TENANT/business-calendar"
 
         /** Tenant pending-approval count endpoint namespace (read-only badge counts). */
         const val TENANT_APPROVALS = "$TENANT/approvals"
@@ -155,6 +161,9 @@ object ApiPaths {
     /** Platform pending-approval count endpoint namespace (read-only badge counts). */
     const val PLATFORM_APPROVALS = "$API_V1${Routes.PLATFORM_APPROVALS}"
 
+    /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
+    const val PLATFORM_MARKET_HOLIDAYS = "$API_V1${Routes.PLATFORM_MARKET_HOLIDAYS}"
+
     /** Active tenant endpoint namespace. */
     const val TENANT = "$API_V1${Routes.TENANT}"
 
@@ -187,6 +196,9 @@ object ApiPaths {
 
     /** Tenant controlled business date endpoint namespace (singleton resource). */
     const val BUSINESS_DATE = "$API_V1${Routes.BUSINESS_DATE}"
+
+    /** Tenant business calendar namespace: holidays and branch or tenant closures (#507). */
+    const val BUSINESS_CALENDAR = "$API_V1${Routes.BUSINESS_CALENDAR}"
 
     /** Tenant pending-approval count endpoint namespace (read-only badge counts). */
     const val TENANT_APPROVALS = "$API_V1${Routes.TENANT_APPROVALS}"

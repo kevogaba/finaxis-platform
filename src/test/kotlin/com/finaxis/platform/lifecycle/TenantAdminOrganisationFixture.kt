@@ -101,7 +101,7 @@ class TenantAdminOrganisationFixture(
         dsl
             .insertInto(USER_ACCOUNT)
             .set(USER_ACCOUNT.ID, id)
-            .set(USER_ACCOUNT.USERNAME, "$label-${id.toString().take(12)}")
+            .set(USER_ACCOUNT.USERNAME, "$label-$id")
             .set(USER_ACCOUNT.EMAIL, "$label-$id@platform-operator.test")
             .set(USER_ACCOUNT.DISPLAY_NAME, label)
             .set(USER_ACCOUNT.STATUS, "ACTIVE")
