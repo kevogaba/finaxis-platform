@@ -1543,7 +1543,8 @@ definition byte for byte and names no figure.
 no data, no tenant bound). The code is the binding domain and its store; `TenantDraftBindingService`
 behind the base-package port `TenantRegulatoryBindings`, which lifecycle calls inside the tenant's
 own transaction; `TenantBindingChangeService` for a change request, its approval and its rejection
-(**no routes: #513**); `JooqTenantPackBindingLookup`, which replaces the placeholder and is the
+(its routes are in "As built (#513)"); `JooqTenantPackBindingLookup`, which replaces the placeholder
+and is the
 only `TenantPackBindingLookup` bean; `MarketBusinessDates` narrowed to bound tenants; and
 `finaxis.deployment.markets` (`DeploymentMarketsProperties`). The tenant detail echoes the pack as
 `regulatory_pack_code` (`packCodeOf`: the pack in force on the tenant's business date, else, while
@@ -1554,7 +1555,8 @@ The letters below are #512's own (the plan's), and each is the built state. Wher
 plan differ, the code is what is described, and the difference is noted under "Plan and code".
 
 - **A. Bootstrap tenant not bound.** `V65` binds no tenant (ADR 0060 Q6). `FINAXIS-LOCAL` stays
-  unbound until an operator binds it through the change service (route #513); until then
+  unbound until an operator binds it through the platform binding routes ("As built (#513)"); until
+  then
   `forTenant` refuses it with `regulatory.binding_missing`. Owner question O1 offers the
   alternative.
 - **B. `V64` and `V65` do not interact at runtime.** Flyway applies `V64` first. `V64`'s guard
@@ -1813,6 +1815,204 @@ These differences were found while documenting. The code is the reference.
 - **O7.** The Q13 split for #514, recorded in ADR 0060's Q13 note: the market half fails by
   default, the binding half warns first.
 - **O9.** Suspend, reactivate and deprovision do not touch a binding (H).
+
+## As built (#513)
+
+#513 adds **no migration, table, grant, permission, trigger or audit row** (decision A, R). It is
+the
+regulatory module's first inbound web adapter and its first `@GatedRead` query services:
+
+- `regulatory.adapter.inbound.web`: four controllers (`PlatformRegulatoryPackController`, rows 1-5;
+  `PlatformRegulatoryPackVersionController`, rows 6-12; `PlatformRegulatoryBindingController`, rows
+  13-17; `TenantRegulatoryProfileController`, row 18), their DTOs and mappers, and the ambient
+  caller reader `RegulatoryCaller` (decision L).
+- `regulatory.application.query`: `RegulatoryPackQueryService`, `RegulatoryBindingQueryService` and
+  `RegulatoryProfileQueryService`, each method `@GatedRead`, over two read-only ports
+  (`RegulatoryReadPorts.kt`) with one jOOQ adapter (`JooqRegulatoryQueryStores`).
+- Three small changes to the mutation services (decisions D and E), the permission port's tenant
+  check for the profile (decision K), and `regulatory/package-info.java` (decision M).
+
+### Routes
+
+18 operations over 15 distinct path strings, all under `/api/v1`. The full table with the request
+and
+answer of each is in `docs/api/foundation-api.md` ("Regulatory Packs (Platform, #513)", "Tenant
+Regulatory Bindings (Platform, #513)", "Regulatory Profile (#513)"); the route-to-permission rows
+are
+in `docs/security/authorization-model.md` ("Regulatory REST routes (#513)").
+
+| Rows | Operation | Permission |
+| --- | --- | --- |
+| 1 | `GET /platform/regulatory-packs` | `regulatory_pack.view` |
+| 2 | `GET /platform/regulatory-packs/{pack_id}` | `regulatory_pack.view` |
+| 3 | `GET /platform/regulatory-packs/{pack_id}/versions` | `regulatory_pack.view` |
+| 4 | `GET .../versions/{version_id}` | `regulatory_pack.view` |
+| 5 | `GET .../versions/{version_id}/diff[?against]` | `regulatory_pack.view` |
+| 6 | `POST /platform/regulatory-packs/{pack_id}/versions` | `regulatory_pack.propose` |
+| 7 | `PATCH .../versions/{version_id}` (amend) | `regulatory_pack.propose` |
+| 8 | `POST .../versions/{version_id}/submit` | `regulatory_pack.propose` |
+| 9 | `POST .../versions/{version_id}/withdraw` | `regulatory_pack.propose` |
+| 10 | `POST .../versions/{version_id}/return` | `regulatory_pack.approve` |
+| 11 | `POST .../versions/{version_id}/reject` | `regulatory_pack.approve` |
+| 12 | `POST .../versions/{version_id}/approve` | `regulatory_pack.approve` |
+| 13 | `GET /platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_pack.view` |
+| 14 | `GET .../regulatory-bindings/{binding_id}` | `regulatory_pack.view` |
+| 15 | `POST /platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_binding.request` |
+| 16 | `POST .../regulatory-bindings/{binding_id}/approve` | `regulatory_binding.approve` |
+| 17 | `POST .../regulatory-bindings/{binding_id}/reject` | `regulatory_binding.approve` |
+| 18 | `GET /tenant/regulatory-profile` | `regulatory_policy.view`, tenant-wide |
+
+The mutations are `@IdempotentMutation(scope = PLATFORM)` (row 18 is a read). Each `@PreAuthorize`
+names only the mutation code; the service checks the view it implies. Rate limiting reuses the
+existing path rules `platform-read`, `platform-command` and `tenant-read` (decision N).
+
+### Decisions A-R (one line each; the built choices)
+
+- **A.** No migration and no new permission: every gate exists (`V59`, `V65`).
+- **B.** The route table above; paths under `/api/v1`.
+- **C.** Errors use the centralised customizer; controllers document only route-specific errors,
+  with no `content`, and never 401, 403 (generic), a mutation's generic 400 or 409, 413, 415 or 500.
+- **D.** Every pack-version route is nested under its pack; the six version commands that take only
+  a
+  version id gain `packId`, and `PackVersionTransitions.lockLegal` answers 404 on a mismatch, after
+  the permission check and the lock, before the legality check.
+- **E.** `PackVersionProposalService`, `PackVersionDecisionService` and `TenantBindingChangeService`
+  inject `RegulatoryPermissionGuard` directly, so `ReadGateRules` counts them as governed services;
+  no allowlist entry.
+- **F.** Every route runs in the idempotency executor's `DEFAULT` transaction (READ COMMITTED). No
+  regulatory `IdempotencyTransactionBoundary` is registered, and no route declares `SERIALIZABLE`.
+- **G.** The version diff compares stored parameters at their own current revision, canonicalised,
+  sorted by key. The default baseline is the predecessor: the pack's `APPROVED` or `SUPERSEDED`
+  version with the latest `effective_from` strictly before this one's, never the version itself. A
+  first version has none: every key is `ADDED` and `against_version_id` is `null`. `against` must be
+  a
+  version of the same pack (`404` otherwise); `against` equal to the version answers an empty list.
+  Any status may be diffed.
+- **H.** A version's parameters (at most 100) and a diff (at most the catalogue's keys, 17 in v1,
+  and
+  never more than 200) are returned whole inside the resource. Collections (packs, versions,
+  bindings)
+  are `ApiPage`s with `page` (default 0) and `size` (default 25, 1-100).
+- **I.** Public JSON is snake_case. Dates are `dd-MM-yyyy`, datetimes ISO-8601 offset. A parameter
+  value is any JSON value, kept as its own text (`apiJsonCodec.mapper`), so `"12.5000"` stays a
+  string.
+  The 100-parameter cap is in the request DTO (`@Size`, a `400` `validation_failed`) and in the
+  service (`422` `regulatory.pack_version_too_many_parameters`).
+- **J.** Binding routes live under the tenant, `/platform/tenants/{tenant_id}/regulatory-bindings`.
+  The reads need `regulatory_pack.view` in the platform organisation. An unknown tenant is `404`
+  `regulatory.binding_tenant_not_found`. The platform organisation lists an empty page. A mutation
+  answers the binding it wrote, read back by its id through the gated detail, so the response
+  carries
+  `regulatory_pack_code`.
+- **K.** `GET /api/v1/tenant/regulatory-profile` is tenant context only; the organisation is the
+  caller's active one and is never a parameter. The guard gains a tenant-scope
+  `requireTenantPermission` (`requirePermissionWithViews` at the caller's organisation). Order: the
+  permission, the business date (no row: `409` `regulatory.binding_missing`),
+  `RegulatoryPolicy.forTenant`
+  (`409` `regulatory.binding_missing` or `regulatory.pack_version_missing`), then the version, the
+  pack
+  and the stored parameters at their revision. The answer holds `organisation_id`, `business_date`,
+  `market_code`, `pack`, `version`, `supported_languages`, `default_language` and `parameters`.
+- **L.** `RegulatoryCaller` (`internal object`, no bean, no interface) reads
+  `RequestContexts.current()`:
+  `platformActorId()` needs the platform organisation, `tenant()` any other. It refuses with
+  `platform_context_required` (a platform route without a platform caller) and
+  `tenant_context_required` (a tenant route without a tenant caller, or with a platform caller).
+- **M.** `regulatory/package-info.java` adds `common::web-api`, `common::web-idempotency` and
+  `common::web-versioning`. No new named interface: nothing outside `regulatory` uses the new types.
+- **N.** Rate limiting: no change. No new policy id or property.
+- **O.** Enums and statuses are on the wire by their domain names. A malformed `status` or
+  `market_code` filter is `400` `invalid_parameter`.
+- **P.** A version detail shows `status_reason`, `content_digest` and the actor ids; a binding
+  detail
+  shows `decision_reason`. They are platform-only data behind `regulatory_pack.view`. They are not
+  written to `audit_event`, whose rule is #366's.
+- **Q.** Amend is `PATCH`; an unchanged parameter set answers `200` with the version unchanged.
+- **R.** No audit, change-row or telemetry change. Reads audit nothing. The routes call services
+  that
+  already write their rows.
+
+### Accuracy notes (for a later reader)
+
+- The binding response field is `decided_by`. It holds the person who approved the binding, or who
+  rejected it when its status is `REJECTED`; it is not an `approved_by` field.
+- The pack-version routes answer author-only acts (`PATCH`, `submit`, `withdraw`) and checker acts
+  (`return`, `reject`, `approve`) with route-specific `403`s (separation of duties). `withdraw`,
+  `return` and `reject` accept an empty body, so a missing reason is the service's `422`
+  `regulatory.pack_version_reason_required`, not a `400`.
+- `propose` answers `201` with a `Location` header (the version's URL). The list `200`s carry no
+  explicit item schema in the OpenAPI document.
+- `checker_is_submitter` (`regulatory.pack_version_checker_is_submitter`) is **unreachable through
+  the API**: submission requires the author, so the submitter is always the author, and the author
+  is
+  refused first. It is defence in depth. `PlatformRegulatoryPackVersionApiIntegrationTests` proves
+  it
+  by planting `submitted_by` through the owner connection (`ownerDsl`). Do not delete that test as
+  dead code.
+- Every route runs at READ COMMITTED (decision F). Under `SERIALIZABLE` the binding races (#512's
+  lock
+  protocol) would surface as `40001` retries, not clean refusals; see "Decisions of the #512 fix
+  wave"
+  (d).
+- The profile's `version.effective_to` is the in-force version's last day, and an approved successor
+  version may set it. No pending or scheduled change is shown (O7).
+- Dates in every example are `dd-MM-yyyy`. An unbound tenant is `409` `regulatory.binding_missing`,
+  and
+  a bound pack with no version in force is `409` `regulatory.pack_version_missing`.
+
+### Smoke checks (`scripts/local-smoke.sh`)
+
+The tenant section reads the profile and accepts `200` (printing `default_language` and
+`supported_languages`) or `409` `regulatory.binding_missing`: the bootstrap tenant is unbound on a
+fresh
+database (ADR 0060 Q6). The platform section lists the Tanzanian packs (`page.total_items` is 2),
+reads
+version 1 with its parameters and diffs it (`against_version_id` is null), requests a binding of
+`FINAXIS-LOCAL` to `KE-SASRA-NWDT` (`201`, or `409` `regulatory.binding_pending_exists` on a rerun),
+checks the requester's own approval is refused `403` `regulatory.binding_checker_is_requester`, and
+lists the bindings. Approval by a distinct checker is not exercised live (one platform identity is
+seeded locally); it is covered by the integration tests.
+
+### Tests and reservations
+
+- Test markets `XU` (pack-version routes) and `XV` (bindings and the profile), both in
+  `src/test/resources/application.yaml`'s `finaxis.deployment.markets`. `XW` stays absent.
+- Test years 2059-2064. Regulator `R513` in the test support. Every test pack has its own licence
+  class (`"L"` plus a base-36 `AtomicLong` value, at most 16 characters, never a truncated UUIDv7).
+- Seeded-pack tenants (the Tanzanian and Kenyan language tests) are created through
+  `TenantAdminOrganisationFixture`, bound from today, never to a seeded pack dated in a reserved
+  year.
+- Every assertion narrows to the test's own ids, since the database is shared per JVM.
+
+### Owner questions (for sign-off; the choice built is the recommended one)
+
+- **O1. Profile of an unbound tenant.** Built: `409` `regulatory.binding_missing` (W3 has no default
+  market; W7 puts the language default in the pack). Open for sign-off.
+- **O2. Who reads a tenant's bindings.** Built: `regulatory_pack.view` in the platform organisation,
+  so bindings stay with the packs they name; `tenant.view` would show them to platform support
+  staff.
+- **O3. Binding paths.** Built: `/platform/tenants/{tenant_id}/regulatory-bindings`, which matches
+  the per-tenant service and needs no unbounded cross-tenant list.
+- **O4. Version paths.** Built: nested under the pack, with the pack checked (`404` on a mismatch,
+  decision D). The issue places the routes under `/regulatory-packs`.
+- **O5. Diff baseline.** Built: the predecessor by default, `against` optional (decision G).
+- **O6. Bounded arrays.** Built: a version's parameters and a diff are returned whole, not paged
+  (decision H). CLAUDE.md's rule is about collections.
+- **O7. A scheduled pack change on the profile.** Built: not shown. The tenant detail does not show
+  one
+  either (#512 fix wave (a)).
+- **O8. Which parameters the tenant sees.** Built: every stored key of the version in force, with
+  citations (W7; citations are public law).
+- **O9. Rate limits.** Built: reuse `platform-read`, `platform-command` and `tenant-read`; no new
+  policy.
+- **O10. Governed mutation services.** Built: inject `RegulatoryPermissionGuard` into the three
+  services (decision E), not an allowlist entry in `ReadGateRules`.
+- **O11. Isolation.** Built: `DEFAULT` (READ COMMITTED) and no regulatory boundary (decision F).
+- **O12. Profile date.** Built: the tenant's current business date only. No `as_of` parameter.
+- **O13. Amend verb.** Built: `PATCH .../versions/{version_id}` with the whole parameter set (Q).
+- **O14. A version's transition history.** Built: no route in #513.
+  `RegulatoryPackVersionTransitionLog`
+  exists for a later route; `GET .../versions/{id}/transitions` is not built.
 
 ## Permissions: the `42000000-…` block
 
@@ -2178,6 +2378,6 @@ a key, a CHECK, an exclusion constraint or the service.
 | #510 | `RegulatoryPolicy`, `PolicySnapshot`, the daily content check: built, no migration |
 | #511 | The four packs' version 1, data only (`V64`, built; pending the owner's sign-off) |
 | #512 | `organisation_regulatory_binding`, the market guard and W2: built (`V65`, the draft and change services) |
-| #513 | The regulatory REST routes and the tenant profile's policy fields (W7) |
+| #513 | The regulatory REST routes and the tenant profile (W7): built, no migration ("As built (#513)") |
 | #514 | The start-up market check (D8, Q13; the property is #512's) and the segregation suite |
 | #515 | The readiness gate, which re-reads this document against the built schema |

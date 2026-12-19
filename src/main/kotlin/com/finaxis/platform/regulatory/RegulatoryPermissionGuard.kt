@@ -22,4 +22,15 @@ interface RegulatoryPermissionGuard {
         actorId: UUID,
         permissionCode: String,
     )
+
+    /**
+     * Requires [actorId] to hold [permissionCode] tenant-wide in [organisationId], with the views
+     * the catalogue pairs with it (ADR 0030, decision 4). Used by the tenant regulatory profile
+     * (#513). A system actor passes, as in [requirePlatformPermission]; no web route acts as one.
+     */
+    fun requireTenantPermission(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    )
 }

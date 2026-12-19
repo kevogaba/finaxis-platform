@@ -2,7 +2,6 @@ package com.finaxis.platform.regulatory.application.packs
 
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.regulatory.RegulatoryPermissionGuard
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersion
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionTransition
 import org.springframework.stereotype.Component
@@ -25,21 +24,12 @@ import java.util.UUID
  */
 @Component
 class PackVersionControls(
-    private val permissions: RegulatoryPermissionGuard,
     private val audit: PackVersionAudit,
     private val marketDates: MarketBusinessDates,
     private val clock: Clock,
 ) {
     /** The instant an act is recorded at, read from the application clock. */
     fun now(): OffsetDateTime = OffsetDateTime.now(clock)
-
-    /** Requires [actorId] to hold [code] in the platform organisation (decision C). */
-    fun requirePermission(
-        actorId: UUID,
-        code: String,
-    ) {
-        permissions.requirePlatformPermission(actorId, code)
-    }
 
     /**
      * Refuses a system actor: a person makes and checks rules (decision C). Recorded `DENIED`.

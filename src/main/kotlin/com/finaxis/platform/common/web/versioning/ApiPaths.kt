@@ -1,5 +1,7 @@
 package com.finaxis.platform.common.web.versioning
 
+import java.util.UUID
+
 /**
  * Canonical public API path constants.
  */
@@ -42,8 +44,18 @@ object ApiPaths {
         /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
         const val PLATFORM_MARKET_HOLIDAYS = "$PLATFORM/market-holidays"
 
+        /** Platform regulatory packs and their versions (#513, ADR 0060 W1, W2). */
+        const val PLATFORM_REGULATORY_PACKS = "$PLATFORM/regulatory-packs"
+
+        /** A tenant's regulatory bindings, under the platform tenant (#513, ADR 0060 W3). */
+        const val PLATFORM_TENANT_REGULATORY_BINDINGS =
+            "$PLATFORM_TENANTS/{tenant_id}/regulatory-bindings"
+
         /** Active tenant endpoint namespace. */
         const val TENANT = "/tenant"
+
+        /** The active tenant's regulatory profile: market, pack, version and parameters (#513). */
+        const val TENANT_REGULATORY_PROFILE = "$TENANT/regulatory-profile"
 
         /** Branch management endpoint namespace. */
         const val BRANCHES = "/branches"
@@ -166,6 +178,19 @@ object ApiPaths {
 
     /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
     const val PLATFORM_MARKET_HOLIDAYS = "$API_V1${Routes.PLATFORM_MARKET_HOLIDAYS}"
+
+    /** Platform regulatory packs and their versions (#513). */
+    const val PLATFORM_REGULATORY_PACKS = "$API_V1${Routes.PLATFORM_REGULATORY_PACKS}"
+
+    /** The active tenant's regulatory profile (#513). */
+    const val TENANT_REGULATORY_PROFILE = "$API_V1${Routes.TENANT_REGULATORY_PROFILE}"
+
+    /** The absolute bindings URL of the platform tenant [tenantId] (#513). */
+    fun platformTenantRegulatoryBindings(tenantId: UUID): String =
+        "$API_V1${Routes.PLATFORM_TENANT_REGULATORY_BINDINGS}".replace(
+            "{tenant_id}",
+            tenantId.toString(),
+        )
 
     /** Active tenant endpoint namespace. */
     const val TENANT = "$API_V1${Routes.TENANT}"

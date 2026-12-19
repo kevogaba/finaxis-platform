@@ -2,6 +2,7 @@ package com.finaxis.platform.regulatory.application.bindings
 
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.regulatory.RegulatoryPermissionGuard
 import com.finaxis.platform.regulatory.domain.OrganisationRegulatoryBinding
 import com.finaxis.platform.regulatory.domain.RegulatoryBindingStatus
 import com.finaxis.platform.regulatory.domain.RegulatoryPermissions
@@ -64,9 +65,14 @@ data class BindingDecisionCommand(
  * allow the act is refused the same way. The platform organisation and an unknown tenant are
  * refused without a row, because an audit row needs an existing tenant. Other refusals (dates,
  * packs, a pending binding) are thrown without a row.
+ *
+ * The permission port is a direct dependency, so the web adapter may call this service (#513,
+ * decision E; `ReadGateRules`), which puts the constructor over the detekt limit of six.
  */
 @Service
+@Suppress("LongParameterList")
 class TenantBindingChangeService(
+    private val permissions: RegulatoryPermissionGuard,
     private val controls: RegulatoryBindingControls,
     private val store: OrganisationRegulatoryBindingStore,
     private val facts: BindingTenantFacts,
@@ -80,7 +86,10 @@ class TenantBindingChangeService(
      */
     @Transactional
     fun request(command: RequestBindingChangeCommand): OrganisationRegulatoryBinding {
-        controls.requirePermission(command.actorId, RegulatoryPermissions.BINDING_REQUEST)
+        permissions.requirePlatformPermission(
+            command.actorId,
+            RegulatoryPermissions.BINDING_REQUEST,
+        )
         val tenant = lockOperating(command.organisationId, RegulatoryBindingAct.REQUEST, command)
         if (store.lockPending(tenant.organisationId) != null) {
             throw RegulatoryBindingErrors.pendingExists
@@ -111,7 +120,10 @@ class TenantBindingChangeService(
      */
     @Transactional
     fun approve(command: BindingDecisionCommand): OrganisationRegulatoryBinding {
-        controls.requirePermission(command.actorId, RegulatoryPermissions.BINDING_APPROVE)
+        permissions.requirePlatformPermission(
+            command.actorId,
+            RegulatoryPermissions.BINDING_APPROVE,
+        )
         val tenant = lockOperating(command.organisationId, RegulatoryBindingAct.APPROVE, command)
         val pending = lockPendingOf(command)
         requireNotRequester(pending, command, RegulatoryBindingAct.APPROVE)
@@ -153,7 +165,10 @@ class TenantBindingChangeService(
      */
     @Transactional
     fun reject(command: BindingDecisionCommand): OrganisationRegulatoryBinding {
-        controls.requirePermission(command.actorId, RegulatoryPermissions.BINDING_APPROVE)
+        permissions.requirePlatformPermission(
+            command.actorId,
+            RegulatoryPermissions.BINDING_APPROVE,
+        )
         val tenant = lockOperating(command.organisationId, RegulatoryBindingAct.REJECT, command)
         val pending = lockPendingOf(command)
         requireNotRequester(pending, command, RegulatoryBindingAct.REJECT)

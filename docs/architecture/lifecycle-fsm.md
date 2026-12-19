@@ -310,5 +310,6 @@ stateDiagram-v2
 - The graph declares no `eventFactories`: nothing outside `regulatory` consumes a version's state
   change yet. The bindings of #512 will read the approved row.
 - The services that drive it are `PackVersionProposalService` (propose, amend, submit, withdraw) and
-  `PackVersionDecisionService` (return, reject, approve). They are application services only; no
-  route exists until #513.
+  `PackVersionDecisionService` (return, reject, approve). #513 routes them under
+  `/api/v1/platform/regulatory-packs/{pack_id}/versions`
+  (`PlatformRegulatoryPackVersionController`).

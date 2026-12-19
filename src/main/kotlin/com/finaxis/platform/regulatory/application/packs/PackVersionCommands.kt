@@ -22,12 +22,16 @@ data class AmendPackVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
     val parameters: List<ProposedParameter>,
+    /** The pack the route names; a version of another pack is 404 (ADR 0060, #513). */
+    val packId: UUID? = null,
 )
 
 /** Submits a `DRAFT` version for a checker, recording its content digest (#509, decision H). */
 data class SubmitPackVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
+    /** The pack the route names; a version of another pack is 404 (ADR 0060, #513). */
+    val packId: UUID? = null,
 )
 
 /** Withdraws a `DRAFT` version by its author, with a reason (#509, decision E, W1). */
@@ -35,6 +39,8 @@ data class WithdrawPackVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
     val reason: String,
+    /** The pack the route names; a version of another pack is 404 (ADR 0060, #513). */
+    val packId: UUID? = null,
 )
 
 /**
@@ -44,6 +50,8 @@ data class ReturnPackVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
     val reason: String,
+    /** The pack the route names; a version of another pack is 404 (ADR 0060, #513). */
+    val packId: UUID? = null,
 )
 
 /** Rejects a `PENDING_APPROVAL` version, with the checker's reason (#509, decision E). */
@@ -51,6 +59,8 @@ data class RejectPackVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
     val reason: String,
+    /** The pack the route names; a version of another pack is 404 (ADR 0060, #513). */
+    val packId: UUID? = null,
 )
 
 /**
@@ -59,4 +69,6 @@ data class RejectPackVersionCommand(
 data class ApprovePackVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
+    /** The pack the route names; a version of another pack is 404 (ADR 0060, #513). */
+    val packId: UUID? = null,
 )

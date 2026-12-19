@@ -181,8 +181,9 @@ check does not show".
 7. If the approved content cannot be restored, do not delete or edit the version further. The
    application role has no `DELETE` on the version tables, and an approved version stays as
    evidence. Replace it with a new version through the lifecycle: propose, submit and approve a
-   successor, which supersedes the predecessor. No route exists until #513, so this step runs
-   through the services, as a deliberate operator act.
+   successor, which supersedes the predecessor, through `POST
+   /api/v1/platform/regulatory-packs/{pack_id}/versions` and the version's `submit` and
+   `approve` routes (a second platform identity approves), as a deliberate operator act.
    Until the successor starts, consumers on the dates the mismatched version governs fail closed
    with `regulatory.pack_version_content_mismatch` (409). A successor must start strictly after the
    current business date (ADR 0060 W1), so that refusal lasts until then. A back-dated read inside

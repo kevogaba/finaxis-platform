@@ -1752,6 +1752,242 @@ Error codes on these routes (the detail never echoes an amount, a date, a curren
 refused `403` `accounting.authority_limit_exceeded` on those accounting routes (see
 [Accounting](#accounting)), with the detail "The amount is above your authority limit for this act."
 
+### Regulatory Packs (Platform, #513)
+
+**Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is
+the platform's reference data for one market, regulator and licence class (ADR 0060 W1, W2). Its
+versions are proposed by one platform person and checked by a second. Every route needs the
+platform organisation context: a tenant token is refused `403` `platform_context_required`. Every
+mutation is an idempotent platform-scope mutation in the default (READ COMMITTED) transaction;
+`Idempotency-Key` is optional and the server generates one when omitted. The reads are rate limited
+by `platform-read`, the mutations by `platform-command`: no new rate-limit policy is added.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/regulatory-packs?market_code&status&page&size` | `regulatory_pack.view` | none | `200` page, by pack code |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}` | `regulatory_pack.view` | none | `200`, any status |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}/versions?status&page&size` | `regulatory_pack.view` | none | `200` page, newest version number first |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}/versions/{version_id}` | `regulatory_pack.view` | none | `200`, the version with its parameters |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}/versions/{version_id}/diff?against` | `regulatory_pack.view` | none | `200`, the keys that differ |
+| `POST /api/v1/platform/regulatory-packs/{pack_id}/versions` | `regulatory_pack.propose` | `{effective_from, change_summary, parameters}` | `201`, `Location` set to the version |
+| `PATCH .../versions/{version_id}` | `regulatory_pack.propose`, the author only | `{parameters}` | `200` |
+| `POST .../versions/{version_id}/submit` | `regulatory_pack.propose`, the author only | none | `200`, `PENDING_APPROVAL` |
+| `POST .../versions/{version_id}/withdraw` | `regulatory_pack.propose`, the author only | `{reason}` | `200`, `CANCELLED` |
+| `POST .../versions/{version_id}/return` | `regulatory_pack.approve` | `{reason}` | `200`, back to `DRAFT` |
+| `POST .../versions/{version_id}/reject` | `regulatory_pack.approve` | `{reason}` | `200`, `REJECTED` |
+| `POST .../versions/{version_id}/approve` | `regulatory_pack.approve` | none | `200`, `APPROVED` |
+
+The `...` rows sit under `/api/v1/platform/regulatory-packs/{pack_id}/versions`. Every version route
+is nested under its pack: a version id that belongs to another pack is `404`
+`regulatory.pack_version_not_found`, and the refusal changes nothing. The named `403` for a missing
+authority comes first, so a caller without the code learns nothing about the version.
+
+A mutation's `@PreAuthorize` names only its mutation code. The service checks the view it implies
+(`regulatory_pack.view`) and the separation of duties. The author may not check their own version,
+so `return`, `reject` and `approve` are refused `403` to the author
+(`regulatory.pack_version_checker_is_author`) and to the submitter
+(`regulatory.pack_version_checker_is_submitter`). `amend`, `submit` and `withdraw` are refused
+`403` `regulatory.pack_version_not_author` to anyone but the author. `withdraw`, `return` and
+`reject` accept an empty body: a missing reason is the service's `422`
+`regulatory.pack_version_reason_required`, and a reason over 500 characters is
+`regulatory.pack_version_reason_too_long`.
+
+**Pack reads.** The list is filtered by `market_code` (two upper-case letters) and `status`
+(`ACTIVE` or `RETIRED`). A malformed filter is `400` `invalid_parameter`. The version list is
+filtered by `status` (`DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `CANCELLED` or
+`SUPERSEDED`). `page` and `size` follow [Pagination](#pagination). A version's detail carries its
+parameters at their current revision, by key: at most 100, returned whole inside the resource and
+not paged, because the array is bounded (ADR 0060 decision H).
+
+**Diff semantics.** `GET .../versions/{version_id}/diff` compares the stored parameters of the
+baseline (before) with those of the version (after), each at its own current revision. A key is
+listed when its value type, canonical value or citation differs, sorted by key, with `ADDED`,
+`REMOVED` or `CHANGED`. Without `against` the baseline is the predecessor: the pack's `APPROVED` or
+`SUPERSEDED` version with the latest `effective_from` strictly before this one's, never the version
+itself. A first version has no predecessor, so every key is `ADDED` and `against_version_id` is
+`null`. `against` must be a version of the same pack (`404` otherwise). `against` equal to the
+version answers an empty list. Any status may be diffed, so a draft can be compared with the version
+it would replace.
+
+**Dates and values.** Request dates are `dd-MM-yyyy` (`effective_from`). A parameter's `value` is
+any
+JSON value: a string stays a string (`"12.5000"`), and nothing passes through a floating-point
+number. A proposal or amendment carries at least one and at most 100 parameters; more is `400`
+`validation_failed` before the service's own `422` `regulatory.pack_version_too_many_parameters`.
+
+**Errors.** Besides the shared `400`, `401`, `403`, `409`, `413`, `415` and `500` (see
+[Error Responses](#errors)), these routes answer:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `platform_context_required` | A tenant token reads or acts on a pack route |
+| `403` | `regulatory.pack_version_not_author` | Amend, submit or withdraw by a person other than the author |
+| `403` | `regulatory.pack_version_checker_is_author` | Return, reject or approve by the author |
+| `403` | `regulatory.pack_version_checker_is_submitter` | Return, reject or approve by the submitter |
+| `404` | `regulatory.pack_not_found` | Unknown pack |
+| `404` | `regulatory.pack_version_not_found` | Unknown version, or a version of another pack (and an unknown `against`) |
+| `409` | `regulatory.pack_retired` | Propose, amend, submit or approve on a retired pack |
+| `409` | `regulatory.pack_version_in_preparation` | A version of the pack is still `DRAFT` or `PENDING_APPROVAL` when proposing |
+| `409` | `regulatory.pack_version_number_taken` | The next number was taken by a concurrent proposal |
+| `409` | `regulatory.pack_version_transition_not_allowed` | The act does not apply to the version's status |
+| `409` | `regulatory.pack_version_content_mismatch` | Approval after the content changed since submission |
+| `409` | `regulatory.pack_version_dates_overlap` | Approval whose dates overlap a version in force |
+| `422` | `regulatory.pack_version_effective_from_not_future` | The start is not in the future, or not after the latest approved version |
+| `422` | `regulatory.pack_version_starts_before_predecessor` | The start is not after the version it supersedes |
+| `422` | `regulatory.pack_version_reason_required` | A withdrawal, return or rejection with no reason |
+| `422` | `regulatory.pack_version_reason_too_long` | A reason of more than 500 characters |
+| `422` | `regulatory.parameter_key_unknown` | A parameter key is not in the catalogue |
+| `422` | `regulatory.parameter_value_invalid` | A value is malformed for its type, or an explicit `null` |
+
+**Example: propose a version.** Request:
+
+```json
+{
+  "effective_from": "01-01-2027",
+  "change_summary": "Liquidity ratio update",
+  "parameters": [
+    {
+      "parameter_key": "min_liquidity_ratio_pct",
+      "value_type": "PERCENT",
+      "value": "15",
+      "source_citation": "GN 675 of 2019, reg 46(1)"
+    }
+  ]
+}
+```
+
+Response `201` with `Location: /api/v1/platform/regulatory-packs/{pack_id}/versions/{version_id}`:
+
+```json
+{
+  "id": "0195f2a4-7c1e-7d2a-9b6e-3f1a2c4d5e6f",
+  "pack_id": "0195f2a0-1111-7000-8000-000000000001",
+  "version_number": 2,
+  "status": "DRAFT",
+  "status_reason": null,
+  "effective_from": "01-01-2027",
+  "effective_to": null,
+  "change_summary": "Liquidity ratio update",
+  "parameter_revision": 1,
+  "content_digest": null,
+  "proposed_by": "0195f2a0-2222-7000-8000-000000000002",
+  "submitted_by": null,
+  "submitted_at": null,
+  "approved_by": null,
+  "approved_at": null
+}
+```
+
+**Example: diff a version with its predecessor.** `GET .../versions/{version_id}/diff` answers:
+
+```json
+{
+  "version_id": "0195f2a4-7c1e-7d2a-9b6e-3f1a2c4d5e6f",
+  "against_version_id": "0195f2a0-3333-7000-8000-000000000003",
+  "differences": [
+    {
+      "parameter_key": "min_liquidity_ratio_pct",
+      "kind": "CHANGED",
+      "before": {
+        "value_type": "PERCENT",
+        "value": "15",
+        "source_citation": "GN 675 of 2019, reg 46(1)"
+      },
+      "after": {
+        "value_type": "PERCENT",
+        "value": "20",
+        "source_citation": "GN 675 of 2019, reg 46(1) (as amended)"
+      }
+    }
+  ]
+}
+```
+
+### Tenant Regulatory Bindings (Platform, #513)
+
+**A tenant's regulatory binding.** Base path:
+`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`. A binding names the pack a tenant is
+bound to, over an inclusive window (ADR 0060 W2, W3, Q5, Q6). The reads are in the platform
+organisation and need `regulatory_pack.view`: holders of either binding mutation hold that view, and
+`tenant.view` is not used, so bindings are not shown to staff who cannot see packs. The platform
+organisation has no binding and lists an empty page. An unknown tenant is `404`
+`regulatory.binding_tenant_not_found` on every route.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/tenants/{tenant_id}/regulatory-bindings?status&page&size` | `regulatory_pack.view` | none | `200` page, newest request first |
+| `GET /api/v1/platform/tenants/{tenant_id}/regulatory-bindings/{binding_id}` | `regulatory_pack.view` | none | `200`, any status |
+| `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_binding.request` | `{regulatory_pack_code, effective_from?}` | `201`, `Location` set to the binding |
+| `POST .../regulatory-bindings/{binding_id}/approve` | `regulatory_binding.approve` | none | `200`, `ACTIVE` |
+| `POST .../regulatory-bindings/{binding_id}/reject` | `regulatory_binding.approve` | `{reason}` | `200`, `REJECTED` |
+
+A binding's status is `PENDING_APPROVAL`, `ACTIVE`, `ENDED`, `REJECTED` or `WITHDRAWN`. The response
+carries `regulatory_pack_code` and the decision: `decided_by` and `decided_at` name the person who
+approved the binding, or who rejected it when its status is `REJECTED`, and `decision_reason` holds
+a
+rejection's reason. The requester is never the decider (`regulatory.binding_checker_is_requester`,
+`403`). `binding_id` belongs to the tenant in the path; another tenant's binding is `404`
+`regulatory.binding_not_found`.
+
+An unbound tenant takes an initial binding by a request with no `effective_from`; it starts on the
+tenant's business date at approval. A bound tenant takes a change: `effective_from` is required and
+must be after the business date. Approving a change ends the binding it replaces the day before. A
+reject needs a reason (`422` `regulatory.binding_reason_invalid` when missing, blank or over 500
+characters). A mutation answers the binding it wrote, read back through the detail route.
+
+**Errors.** Besides the shared errors (see [Error Responses](#errors)), these routes answer:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `platform_context_required` | A tenant token reads or acts on a binding route |
+| `403` | `regulatory.binding_checker_is_requester` | The requester approves or rejects the binding |
+| `403` | `regulatory.binding_system_actor` | A system actor acts on a binding |
+| `404` | `regulatory.binding_tenant_not_found` | Unknown tenant |
+| `404` | `regulatory.binding_not_found` | Unknown binding, or another tenant's |
+| `409` | `regulatory.binding_pending_exists` | A binding is already pending for the tenant |
+| `409` | `regulatory.binding_tenant_not_operating` | The tenant is not `ACTIVE` or `SUSPENDED` |
+| `409` | `regulatory.binding_platform_organisation` | The platform organisation cannot be bound |
+| `409` | `regulatory.binding_dates_overlap` | The window overlaps another binding |
+| `409` | `regulatory.binding_transition_not_allowed` | Approve or reject on a binding not `PENDING_APPROVAL` |
+| `409` | `regulatory.binding_stale` | The binding changed since it was read |
+| `422` | `regulatory.market_not_deployed` | The pack's market is not in `finaxis.deployment.markets` |
+| `422` | `regulatory.binding_pack_not_found` | Unknown pack code |
+| `422` | `regulatory.binding_pack_retired` | The pack is retired |
+| `422` | `regulatory.binding_market_mismatch` | The pack belongs to another market than the tenant's |
+| `422` | `regulatory.binding_pack_unchanged` | The pack is the one already bound |
+| `422` | `regulatory.binding_effective_from_required` | A bound tenant's change has no start |
+| `422` | `regulatory.binding_effective_from_not_allowed` | An unbound tenant's initial binding names a start |
+| `422` | `regulatory.binding_effective_from_not_future` | The start is not after the business date |
+| `422` | `regulatory.binding_starts_before_predecessor` | The start is not after the binding it ends |
+| `422` | `regulatory.binding_reason_invalid` | A rejection with no reason, or one over 500 characters |
+
+**Example: request a binding for an unbound tenant.** Request:
+
+```json
+{
+  "regulatory_pack_code": "KE-SASRA-NWDT"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "id": "0195f2b1-4d2e-7c3f-8a9b-1c2d3e4f5a6b",
+  "organisation_id": "22222222-2222-2222-2222-222222222222",
+  "pack_id": "0195f2a0-4444-7000-8000-000000000004",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
+  "status": "PENDING_APPROVAL",
+  "effective_from": null,
+  "effective_to": null,
+  "requested_by": "0195f2a0-2222-7000-8000-000000000002",
+  "requested_at": "2026-12-19T09:14:03.512+03:00",
+  "decided_by": null,
+  "decided_at": null,
+  "decision_reason": null
+}
+```
+
 ### Current Tenant
 
 Base path: `/api/v1/tenant`.
@@ -1765,6 +2001,87 @@ The response uses `TenantDetailResponse`, including `bootstrap_status` and
 [Maker-Checker Tenant Onboarding](#maker-checker-tenant-onboarding)), and the always-present,
 nullable `status_reason` of the tenant's last transition (see
 [Platform Tenant Administration](#platform-tenant-administration)).
+
+### Regulatory Profile (#513)
+
+**The tenant's regulatory profile.** `GET /api/v1/tenant/regulatory-profile` (ADR 0060 W2, W3, W7;
+row 18). It is tenant context only, and the organisation is the caller's active one: no parameter
+names a tenant, so another tenant's profile cannot be asked for. It needs `regulatory_policy.view`,
+tenant-wide (held by every seeded `TENANT_ADMIN` and the bootstrap `local-admin`). It is a read: it
+writes nothing and audits nothing. Rate limiting uses the `tenant-read` policy.
+
+The profile shows the market, the pack bound on the tenant's business date, the version of that pack
+in force on the date, the languages the tenant may present in with its default, and every stored
+parameter of that version. It shows no pending or scheduled change (ADR 0060 O7). The version's
+`effective_to` is the last day the version is in force, and an approved successor may set it.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/regulatory-profile` | `regulatory_policy.view`, tenant-wide | `200` profile; `409` when not in force |
+
+**Answer (`200`).** `organisation_id`, `business_date` (`dd-MM-yyyy`), `market_code`, `pack`
+(`code`,
+`name`, `regulator`, `licence_class`), `version` (`id`, `version_number`, `effective_from`,
+`effective_to`, `null` when open), `supported_languages`, `default_language` and `parameters` (each
+`parameter_key`, `value_type`, `value` and `source_citation`, by key). A parameter absent from the
+version is absent from the list: a `GAP` key is not stored.
+
+**Languages (W7).** The two Tanzanian packs offer `["en", "sw"]` with `en` as the default; the two
+Kenyan packs offer `["en"]`. A client shows a choice of language only when `supported_languages` has
+more than one entry, and it never hard-codes a language by market.
+
+**Unbound tenant.** A tenant with no binding in force on its business date is refused `409`
+`regulatory.binding_missing`, not answered with nulls: the market and the default language come from
+the pack, and there is no default market (ADR 0060 W3, Q6). The bootstrap tenant `FINAXIS-LOCAL` is
+unbound until an operator binds it through the platform binding routes (see
+[Tenant Regulatory Bindings](#tenant-regulatory-bindings-platform-513)). A bound pack with no
+version
+in force is `409` `regulatory.pack_version_missing`.
+
+**Other refusals.** A platform-context token is `403` `tenant_context_required`. A token without
+`regulatory_policy.view` is `403` with the named detail `Missing permission:
+regulatory_policy.view.`
+
+**Example (`200`, a Tanzanian tenant bound to `TZ-TCDC-TIER3A`):**
+
+```json
+{
+  "organisation_id": "22222222-2222-2222-2222-222222222222",
+  "business_date": "15-03-2027",
+  "market_code": "TZ",
+  "pack": {
+    "code": "TZ-TCDC-TIER3A",
+    "name": "Tanzania Tier 3 SACCOS, category A licence (GN 675 of 2019)",
+    "regulator": "TCDC",
+    "licence_class": "TIER3A"
+  },
+  "version": {
+    "id": "0195f2a0-5555-7000-8000-000000000005",
+    "version_number": 1,
+    "effective_from": "01-01-2026",
+    "effective_to": null
+  },
+  "supported_languages": ["en", "sw"],
+  "default_language": "en",
+  "parameters": [
+    {
+      "parameter_key": "supported_languages",
+      "value_type": "LANGUAGE_LIST",
+      "value": ["en", "sw"],
+      "source_citation": "<the citation stored with the version>"
+    },
+    {
+      "parameter_key": "default_language",
+      "value_type": "LANGUAGE",
+      "value": "en",
+      "source_citation": "<the citation stored with the version>"
+    }
+  ]
+}
+```
+
+The `parameters` array lists every stored key of the version; the example shows two of them, and
+the citation text is whatever the version stores, shown here as a placeholder.
 
 ### Tenant Users
 
