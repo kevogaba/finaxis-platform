@@ -48,6 +48,10 @@ sentry:
   environment: ${FINAXIS_DEPLOYMENT_ENVIRONMENT:production}
 
 finaxis:
+  deployment:
+    # No default: a production deployment must declare its markets (ADR 0060 D8), so the
+    # application refuses to start without FINAXIS_DEPLOYMENT_MARKETS.
+    markets: ${FINAXIS_DEPLOYMENT_MARKETS}
   iam:
     active-organisation-context:
       secret: ${FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET}

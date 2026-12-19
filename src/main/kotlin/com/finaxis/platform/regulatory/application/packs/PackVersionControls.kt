@@ -130,21 +130,21 @@ class PackVersionControls(
     }
 
     /**
-     * Today for a pack of [marketCode] (decision I): the later of the UTC date and the greatest
-     * business date of the market's tenants.
+     * Today for the pack [packId] (decision I, narrowed by #512 decision P): the later of the UTC
+     * date and the greatest business date of the tenants bound to the pack.
      */
-    fun currentDate(marketCode: String): LocalDate =
+    fun currentDate(packId: UUID): LocalDate =
         PackVersionCurrentDate.of(
             LocalDate.now(clock.withZone(ZoneOffset.UTC)),
-            marketDates.greatestBusinessDateIn(marketCode),
+            marketDates.greatestBusinessDateOfBound(packId),
         )
 
-    /** Requires [effectiveFrom] to be after today for [marketCode] (decision I). */
+    /** Requires [effectiveFrom] to be after today for the pack [packId] (decision I). */
     fun requireFuture(
         effectiveFrom: LocalDate,
-        marketCode: String,
+        packId: UUID,
     ) {
-        if (!effectiveFrom.isAfter(currentDate(marketCode))) {
+        if (!effectiveFrom.isAfter(currentDate(packId))) {
             throw RegulatoryPackVersionErrors.effectiveFromNotFuture
         }
     }

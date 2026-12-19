@@ -212,6 +212,7 @@ class FunctionalCurrencyFreezeIntegrationTests(
             withRequestContext {
                 organisationProvisioningService.amendDraft(
                     AmendOrganisationDraftCommand(
+                        packCode = null,
                         organisationId = tenant.organisationId,
                         tenantCode = tenantCode,
                         displayName = "Amended After Posting",

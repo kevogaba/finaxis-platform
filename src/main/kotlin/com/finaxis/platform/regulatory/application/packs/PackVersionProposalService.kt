@@ -56,7 +56,7 @@ class PackVersionProposalService(
             RegulatoryParameterCatalog
                 .checkVersion(pack.licenceClass, command.parameters)
                 .requireValid()
-        controls.requireFuture(command.effectiveFrom, pack.marketCode)
+        controls.requireFuture(command.effectiveFrom, pack.id)
         requireAfterPredecessor(command.packId, command.effectiveFrom)
         val inserted =
             transitions.translating {
@@ -156,7 +156,7 @@ class PackVersionProposalService(
         controls.requireAuthor(actor, current, SUBMIT)
         val pack = transitions.lockActivePack(current.packId)
         val validated = storedParameters.validated(current, pack)
-        controls.requireFuture(current.effectiveFrom, pack.marketCode)
+        controls.requireFuture(current.effectiveFrom, pack.id)
         val digest =
             PackVersionDigest.of(
                 pack.packCode,

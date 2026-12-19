@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.TestMemberNumbers
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
@@ -70,6 +71,7 @@ class TenantAdminOrganisationFixture(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "$labelPrefix-${uuidV7()}",
                             displayName = "$labelPrefix Organisation",
                             legalName = "$labelPrefix Organisation Limited",

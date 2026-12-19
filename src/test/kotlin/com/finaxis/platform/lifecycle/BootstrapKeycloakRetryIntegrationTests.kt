@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle
 
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
@@ -129,6 +130,7 @@ class BootstrapKeycloakRetryIntegrationTests(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = tenantCode,
                             displayName = "Bootstrap Retry Organisation",
                             legalName = "Bootstrap Retry Organisation Limited",

@@ -1075,6 +1075,23 @@ organisation and never in a tenant. The module owns the port it checks through,
 - The three codes are held by `PLATFORM_SUPER_ADMIN` only (`V59`); no other bundle carries them.
 
 
+## Regulatory bindings (#512)
+
+`V65` (ADR 0060 W2, Q5, Q12) adds three permissions in the E0 block `42000000-…`:
+
+- `regulatory_policy.view` (`VIEW`, `TENANT` scope, `LOW`, id `…014`). Every seeded `TENANT_ADMIN`
+  and the bootstrap `local-admin` hold it; no other seeded role does.
+- `regulatory_binding.request` (`MUTATION`, `PLATFORM` scope, `HIGH`, id `…015`) and
+  `regulatory_binding.approve` (`MUTATION`, `PLATFORM` scope, `HIGH`, id `…016`), each requiring
+  `regulatory_pack.view`. Only `PLATFORM_SUPER_ADMIN` holds them.
+
+The tenant draft's pack is checked by the tenant's own permissions (`tenant.update_draft`,
+`tenant.approve`, `tenant.reject`), and a pack change or initial binding of a bound tenant by
+`regulatory_binding.request` and `regulatory_binding.approve`, both checked through
+`RegulatoryPermissionGuard` at platform scope with their views (ADR 0030). A decider may not be the
+binding's requester, and a system actor is refused in every binding act (see "Regulatory bindings"
+in `docs/architecture/audit-logging.md`).
+
 ## The platform organisation is never a tenant
 
 The reserved `PLATFORM` organisation (`00000000-0000-0000-0000-000000000000`, seeded by `V2`) is the

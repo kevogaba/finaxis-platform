@@ -112,10 +112,14 @@ replicas.
 
   A counter starts on its first event, so the first error of a series after a start can be missed
   (accounting R13).
-- **Binding refusals, after #512 only.** A rising
+- **Binding refusals (since #512).** A rising
   `finaxis_regulatory_policy_resolutions_total{outcome="binding_missing"}` means a tenant has no
-  binding in force on the date. Until #512 deletes the placeholder that reports no binding, this
-  series rises for every call, so do not alert on it before then.
+  binding in force on the date (ADR 0060 Q2 and the binding of `V65`, #512). It counts real refusals
+  now that the placeholder is gone. Expect it for every tenant that has not been bound yet: the
+  bootstrap tenant `FINAXIS-LOCAL` and any `ACTIVE` or `SUSPENDED` tenant stay unbound until an
+  operator binds it (`docs/operations/tenant-provisioning.md`, "Regulatory pack"). Read a rise in
+  this series as "an operator has not bound a tenant", not as a fault in the binding, until those
+  tenants are bound, and alert on it only once they are.
 
 ## What each reason means
 

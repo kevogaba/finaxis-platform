@@ -271,7 +271,7 @@ class PackVersionDecisionServiceIntegrationTests(
         val checker = tenants.createPlatformOperator("checker-past")
         val pending = proposeAndSubmit(maker, pack, JAN)
 
-        PackVersionTestSupport.withBusinessDate(tenants, dsl, MARKET, JAN.plusDays(1)) {
+        PackVersionTestSupport.withBusinessDate(tenants, dsl, pack.id, JAN.plusDays(1)) {
             val refusal =
                 assertFailsWith<InvalidOperationException> {
                     withRequestContext {

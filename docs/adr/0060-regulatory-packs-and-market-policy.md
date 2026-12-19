@@ -26,11 +26,12 @@ authority limits (D10, W5, Q11, Q12): the `authority_limit` table, the `Authorit
 adopters, manual-journal approval and reversal. #509 built E0.3 (the pack-version lifecycle, no
 migration): the propose, amend, submit, withdraw, return, reject, approve and supersede services
 behind the `RegulatoryPermissionGuard` port, with the platform maker-checker and no routes until
-#513. Q2's current date reads the market's tenants (the superset) until #512 binds them. #510 built
-W3 with no migration: `RegulatoryPolicy` and `PolicySnapshot` (`regulatory::policy`), the cache of
-verified content per version id, the content check on first load and the daily
-`regulatory-content-check` job. The binding port's placeholder reports no binding until #512
-deletes it, so `forTenant` refuses `regulatory.binding_missing` until then. Decisions are untouched;
+#513. Q2's current date reads the tenants bound to the pack, as decision P narrowed it, since #512.
+#510 built W3 with no migration: `RegulatoryPolicy` and `PolicySnapshot` (`regulatory::policy`), the
+cache of verified content per version id, the content check on first load and the daily
+`regulatory-content-check` job. #512 deleted the placeholder binding port and built `V65` (the
+binding table and its three permissions) with the tenant binding: the draft's pack, the approval
+that activates it, and the change services with no routes until #513. Decisions are untouched;
 the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). #511 built
 `V64` (data only, no table): the four packs' version 1, with the verified figures and W7's languages
 seeded, and `market_currency` and `market_timezone` seeded `PENDING_O1` because the decision on
@@ -186,6 +187,10 @@ refused at draft and at start-up.
 - *Consequences.* A typed property, validated at start. The `PLATFORM` organisation (`country_code
   ZZ`, `V2`) is never a tenant and is exempt. "Refused at start-up" stops the application, behind
   a `FAIL`/`WARN`/`OFF` property (Q13).
+- *As built (#512).* The draft half: `finaxis.deployment.markets` (`DeploymentMarketsProperties`,
+  `KE,TZ` by default outside production, no default in production) and the refusal
+  `regulatory.market_not_deployed` (422) at create and amend, with the pack and market re-checks at
+  submit and approval. The start-up half is #514 (Q13).
 
 ### D9. The configuration change log is not `audit_event`
 
@@ -526,6 +531,12 @@ no legal figure (see "What could not be verified").
       default). A country deployment holding another country's tenant is the wrong database.
     - **Alternatives not chosen.** B: the application starts and each such tenant is refused at
       every request.
+    - **Note (#512, no decision changed).** #512 built no start-up check: the issue puts it out of
+      scope, and it is #514. The recommendation for #514 is in the ERD's "As built (#512)": split
+      the market half (`FAIL` default) from the binding half (`WARN` first, raised to `FAIL` by a
+      dated amendment once every existing tenant is bound). Under Q6 an existing tenant is bound
+      only through #513's route on a running application, so a `FAIL` binding half would stop the
+      application that hosts that route.
 14. **Which Kenyan non-deposit-taking SACCOs the NWDT pack serves.** LN 82 reg 4 applies to
     *specified* non-deposit-taking business only: non-withdrawable deposits of one hundred million
     shillings or more, or membership mobilised through digital platforms, or from persons resident
@@ -557,12 +568,13 @@ them yet.
   lets an `organisation.amend_draft` holder other than the maker amend a draft. Options: a. only
   the draft's maker may change its pack, and another amender's change of pack is refused
   (recommended: keeps Q5's "the requester withdraws" exact); b. the amender withdraws the binding
-  and becomes the requester of the new one.
+  and becomes the requester of the new one. **Built (#512) with option a, pending the owner's
+  confirmation.**
 - **B. Whether a pack-change request may also be withdrawn.** Q5 decides a pending pack-change
   request is rejected, not withdrawn, while its sub-question adds `WITHDRAWN` for tenant drafts.
   Options: a. keep the split, `WITHDRAWN` only for a tenant-draft binding, a service rule
   (recommended: it is what was decided); b. let a pack-change requester withdraw too, which the
-  schema already admits.
+  schema already admits. **Built (#512) with option a, pending the owner's confirmation.**
 
 ## Assumptions
 

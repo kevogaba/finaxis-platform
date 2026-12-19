@@ -485,6 +485,11 @@ finaxis:
       # The most tagged suspense and clearing accounts one run reads against the tenant's approved
       # balance-watch threshold (#449).
       max-watched-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_WATCHED_ACCOUNTS:1000}
+  deployment:
+    # The markets this deployment serves (ADR 0060 D8): a tenant draft whose country is outside
+    # them is refused. Local and test default to KE,TZ; production names no default
+    # (application-production.yaml), so an instance without it does not start.
+    markets: ${FINAXIS_DEPLOYMENT_MARKETS:KE,TZ}
   regulatory:
     # The daily content check of every approved and superseded regulatory pack version (#510,
     # ADR 0060 Q1): the digest recomputed from the stored parameters and compared, with the

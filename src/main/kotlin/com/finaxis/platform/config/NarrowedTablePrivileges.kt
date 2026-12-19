@@ -210,6 +210,23 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V65 (#512): a binding's tenant, pack and requester are never rewritten; a change is a
+            // successor or a withdraw-and-replace, and no row is deleted.
+            "organisation_regulatory_binding" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_from",
+                            "effective_to",
+                            "approved_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),
