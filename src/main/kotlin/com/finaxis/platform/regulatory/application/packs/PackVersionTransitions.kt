@@ -54,8 +54,20 @@ class PackVersionTransitions(
      * refuses propose, amend, submit and approve; return, reject and withdraw stay open so that a
      * pending version has a legal exit and a draft can be withdrawn (ADR 0060 W1).
      */
-    fun lockActivePack(packId: UUID): RegulatoryPack {
-        val pack = lockPack(packId)
+    fun lockActivePack(packId: UUID): RegulatoryPack = requireActive(lockPack(packId))
+
+    /**
+     * As [lockActivePack], but the pack is taken `FOR NO KEY UPDATE` (#512, decision J's upgrade),
+     * the version approval's lock: it excludes a binding activation of the same pack, which holds
+     * `FOR SHARE`, so the approval's future-date check sees every binding committed before it.
+     */
+    fun lockActivePackExclusive(packId: UUID): RegulatoryPack {
+        val pack =
+            packs.lockForNoKeyUpdate(packId) ?: throw RegulatoryPackVersionErrors.packNotFound
+        return requireActive(pack)
+    }
+
+    private fun requireActive(pack: RegulatoryPack): RegulatoryPack {
         val retired = pack.status != RegulatoryPackStatus.ACTIVE
         if (retired) throw RegulatoryPackVersionErrors.packRetired
         return pack

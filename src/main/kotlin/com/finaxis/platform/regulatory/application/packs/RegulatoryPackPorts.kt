@@ -21,6 +21,14 @@ interface RegulatoryPackStore {
 
     /** Takes the row `FOR SHARE` (a proposal's and a binding's lock); needs a transaction. */
     fun lockForShare(packId: UUID): RegulatoryPack?
+
+    /**
+     * Takes the row `FOR NO KEY UPDATE`, the version approval's lock (#512, decision J's
+     * upgrade). It conflicts with `FOR SHARE`, so an approval and a binding activation of this
+     * pack exclude each other, while the foreign keys' `FOR KEY SHARE` does not conflict with it,
+     * so a binding or a version that names the pack is still inserted. Needs a transaction.
+     */
+    fun lockForNoKeyUpdate(packId: UUID): RegulatoryPack?
 }
 
 /** The fields a proposal supplies for a new `DRAFT` version of [packId] (ADR 0060 D3). */

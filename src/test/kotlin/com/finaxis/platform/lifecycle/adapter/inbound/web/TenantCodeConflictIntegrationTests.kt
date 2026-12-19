@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.context.PlatformOrganisation
@@ -30,8 +31,10 @@ import com.finaxis.platform.lifecycle.application.OrganisationBootstrapStore
 import com.finaxis.platform.lifecycle.application.OrganisationLifecycleProvisioningStore
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationQueryStore
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
@@ -182,6 +185,7 @@ class TenantCodeConflictIntegrationTests
                 permissionGuard,
                 clock,
                 tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
+                bindings = mock(TenantRegulatoryBindings::class.java),
             )
 
         private fun <T> inTransaction(block: () -> T): T =
@@ -189,6 +193,7 @@ class TenantCodeConflictIntegrationTests
 
         private fun createCommand(code: String) =
             CreateOrganisationDraftCommand(
+                packCode = TestRegulatoryPacks.KENYA,
                 tenantCode = code,
                 displayName = "Race Tenant",
                 legalName = null,
@@ -204,6 +209,7 @@ class TenantCodeConflictIntegrationTests
             organisationId: UUID,
             code: String,
         ) = AmendOrganisationDraftCommand(
+            packCode = null,
             organisationId = organisationId,
             tenantCode = code,
             displayName = "Amended Tenant",
@@ -233,6 +239,7 @@ class TenantCodeConflictIntegrationTests
                 content =
                     apiJsonCodec.mapper.writeValueAsString(
                         CreateTenantDraftRequest(
+                            regulatoryPackCode = TestRegulatoryPacks.KENYA,
                             tenantCode = code,
                             displayName = "Code Tenant",
                             countryCode = "KE",

@@ -153,7 +153,7 @@ class PackVersionDecisionRefusalsIntegrationTests(
         val checker = tenants.createPlatformOperator("checker-today")
         val pending = proposeAndSubmit(maker, pack, JAN)
 
-        PackVersionTestSupport.withBusinessDate(tenants, dsl, MARKET, JAN) {
+        PackVersionTestSupport.withBusinessDate(tenants, dsl, pack.id, JAN) {
             assertEquals(
                 RegulatoryPackVersionErrors.EFFECTIVE_FROM_NOT_FUTURE,
                 refuse<InvalidOperationException> { approve(checker, pending.id) },

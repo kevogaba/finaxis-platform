@@ -18,6 +18,11 @@ data class CreateOrganisationDraftCommand(
     val countryCode: String,
     val baseCurrencyCode: String,
     val timezone: String,
+    /**
+     * The regulatory pack the tenant binds to (ADR 0060 W2), or null for none. There is no
+     * default: every caller states it, so a test that does not care passes null on purpose.
+     */
+    val packCode: String?,
     val initialSettings: Map<String, String> = emptyMap(),
     val businessDate: LocalDate? = null,
     val requestedBy: UUID,
@@ -50,6 +55,11 @@ data class AmendOrganisationDraftCommand(
     val countryCode: String,
     val baseCurrencyCode: String,
     val timezone: String,
+    /**
+     * The regulatory pack the amended draft names (ADR 0060 W2). Null keeps a pending binding
+     * as it is, and re-checks its pack against the amended country. There is no default.
+     */
+    val packCode: String?,
     val initialSettings: Map<String, String> = emptyMap(),
     val businessDate: LocalDate? = null,
     val actorId: UUID,

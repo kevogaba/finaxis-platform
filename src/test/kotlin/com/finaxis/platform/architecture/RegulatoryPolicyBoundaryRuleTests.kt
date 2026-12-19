@@ -19,7 +19,8 @@ import kotlin.test.assertTrue
  * that does it, so a rule that silently stops matching fails here.
  *
  * 1. Other modules read market rules only through `regulatory::policy` (the named interface) or
- *    the module's base package, which holds the permission port `RegulatoryPermissionGuard`.
+ *    the module's base package, which holds the permission port `RegulatoryPermissionGuard` and
+ *    the tenant binding port `TenantRegulatoryBindings` (#512).
  *    The rule runs over production (`ProductionClasses.all`, root `com.finaxis.platform` classes
  *    included) and the one fixture package, and nothing else: it does not police test code, and
  *    tests legitimately reach internals. Spring Modulith's `verify()` already refuses a dependency
@@ -36,7 +37,7 @@ class RegulatoryPolicyBoundaryRuleTests {
     }
 
     @Test
-    fun `other modules use only the regulatory policy interface and the permission port`() {
+    fun `other modules use only the policy interface, the permission port and the binding port`() {
         dependencyRule().check(production)
     }
 
@@ -85,7 +86,8 @@ class RegulatoryPolicyBoundaryRuleTests {
                 },
             ).because(
                 "modules read market rules only through regulatory::policy (ADR 0060 W3); " +
-                    "the permission port in the base package is the only other exposed type",
+                    "the permission port and the tenant binding port in the base package are " +
+                    "the only other exposed types",
             )
 
     private fun snapshotConstructionRule(): ArchRule =

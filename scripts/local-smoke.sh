@@ -413,6 +413,7 @@ CREATE_DRAFT_BODY="$(
   "tenant_code": "$TENANT_CODE",
   "display_name": "Local Smoke Tenant",
   "country_code": "KE",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
   "base_currency_code": "KES",
   "timezone": "Africa/Nairobi",
   "admin": {

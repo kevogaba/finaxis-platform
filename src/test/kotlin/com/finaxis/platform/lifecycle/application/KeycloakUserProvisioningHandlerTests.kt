@@ -150,7 +150,7 @@ class KeycloakUserProvisioningHandlerTests {
                 organisationId: UUID,
                 date: java.time.LocalDate,
                 overwrite: Boolean,
-            ) = Unit
+            ): java.time.LocalDate = date
 
             override fun timezone(organisationId: UUID): String = "UTC"
 

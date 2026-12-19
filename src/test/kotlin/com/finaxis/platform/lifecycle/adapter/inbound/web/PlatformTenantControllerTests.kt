@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -134,6 +135,7 @@ class PlatformTenantControllerTests
 
             val request =
                 CreateTenantDraftRequest(
+                    regulatoryPackCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "acme-test",
                     displayName = "Acme Test",
                     countryCode = "KE",
@@ -177,6 +179,7 @@ class PlatformTenantControllerTests
         fun `createDraft rejects non-platform tenant context`() {
             val request =
                 CreateTenantDraftRequest(
+                    regulatoryPackCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "acme-test",
                     displayName = "Acme Test",
                     countryCode = "KE",
@@ -406,6 +409,7 @@ class PlatformTenantControllerTests
                 )
             val create =
                 CreateTenantDraftRequest(
+                    regulatoryPackCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "acme-test",
                     displayName = "Acme Test",
                     countryCode = "KE",
@@ -983,6 +987,7 @@ class PlatformTenantControllerTests
                     path.removePrefix("${ApiPaths.PLATFORM_TENANTS}/").count { it == '/' } == 0 -> {
                     apiJsonCodec.mapper.writeValueAsString(
                         CreateTenantDraftRequest(
+                            regulatoryPackCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "acme-test",
                             displayName = "Acme Test",
                             countryCode = "KE",

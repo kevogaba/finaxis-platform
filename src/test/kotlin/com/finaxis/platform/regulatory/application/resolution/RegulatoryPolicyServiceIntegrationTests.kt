@@ -6,6 +6,7 @@ import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.regulatory.application.bindings.OrganisationRegulatoryBindingStore
 import com.finaxis.platform.regulatory.application.packs.PackVersionDecisionService
 import com.finaxis.platform.regulatory.application.packs.PackVersionProposalService
 import com.finaxis.platform.regulatory.application.packs.PackVersionStoredParameters
@@ -15,6 +16,7 @@ import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionTr
 import com.finaxis.platform.regulatory.application.packs.RegulatoryParameterStore
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicyErrors
+import com.finaxis.platform.regulatory.bindings.RegulatoryBindingTestSupport
 import com.finaxis.platform.regulatory.domain.RegulatoryPackStatus
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture
 import io.micrometer.core.instrument.MeterRegistry
@@ -26,11 +28,13 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
 import java.util.Currency
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * The policy read path against PostgreSQL (#510, ADR 0060 W3). One pack per test, in market `XJ`,
@@ -60,6 +64,9 @@ class RegulatoryPolicyServiceIntegrationTests(
 
     @Autowired
     private lateinit var organisations: OrganisationProvisioningService
+
+    @Autowired
+    private lateinit var bindingStore: OrganisationRegulatoryBindingStore
 
     @Autowired
     private lateinit var parameters: RegulatoryParameterStore
@@ -221,9 +228,30 @@ class RegulatoryPolicyServiceIntegrationTests(
     }
 
     @Test
-    fun `the context's policy refuses every tenant until #512 binds them`() {
+    fun `the context's policy refuses a tenant with no binding`() {
         assertRefused(RegulatoryPolicyErrors.BINDING_MISSING) {
             policy.forTenant(uuidV7(), JAN)
+        }
+    }
+
+    /**
+     * A tenant bound through `organisation_regulatory_binding` resolves to the version in force of
+     * its pack, from the binding's start (#512). The binding is written and rolled back in one
+     * transaction, so no committed tenant of this test is bound.
+     */
+    @Test
+    fun `the context's policy resolves a bound tenant through the binding table`() {
+        val organisation =
+            RegulatoryBindingTestSupport(appDsl, dsl).insertOrganisation(market = BOUND_MARKET)
+        val pack = support.pack(BOUND_MARKET, PREFIX)
+        val version = support.approve(pack, BOUND_FROM)
+
+        transactions.execute { status ->
+            val binding =
+                bindingStore.insertPending(organisation, pack.id, uuidV7(), BOUND_FROM, BOUND_AT)
+            assertTrue(bindingStore.activate(binding, BOUND_FROM, uuidV7(), BOUND_AT))
+            assertEquals(version.id, policy.forTenant(organisation, BOUND_FROM).packVersionId)
+            status.setRollbackOnly()
         }
     }
 
@@ -302,6 +330,15 @@ class RegulatoryPolicyServiceIntegrationTests(
     private companion object {
         const val MARKET = "XJ"
         const val PREFIX = "R510J"
+
+        /** The reserved market of the bound tenant (#512; never deployed, as the plan requires). */
+        const val BOUND_MARKET = "XR"
+
+        /** The first day of the bound tenant's binding and of its pack's version. */
+        val BOUND_FROM: LocalDate = LocalDate.of(2056, 1, 1)
+
+        /** The instant the binding's writes record: the day before it starts. */
+        val BOUND_AT: Instant = Instant.parse("2055-12-31T10:00:00Z")
         const val LICENCE_CLASS = "TIER3A"
         const val RESOLUTIONS = "finaxis.regulatory.policy.resolutions"
         const val CHECKS = "finaxis.regulatory.content_check.checks"

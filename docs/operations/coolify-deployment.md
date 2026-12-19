@@ -56,6 +56,7 @@ deployment and are not provisioned by it:
 | `FINAXIS_DATABASE_APP_ROLE` | Optional: the group role V42 grants (default `finaxis_app`) [^db-roles] |
 | `FINAXIS_REDIS_HOST` / `_PORT` | Optional: `FINAXIS_REDIS_TIMEOUT` (default `60s`, cache and session) and `FINAXIS_RATE_LIMIT_REDIS_TIMEOUT` (default `5s`, the rate limiter, which fails open after it) |
 | `FINAXIS_RABBITMQ_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | RabbitMQ 4.0+; startup fails fast while it is unreachable [^amqp] |
+| `FINAXIS_DEPLOYMENT_MARKETS` | **Required, no default** — startup fails fast without it. The comma-separated ISO 3166-1 alpha-2 countries this deployment serves, for example `KE,TZ`; each is two upper-case letters, none listed twice (ADR 0060 D8). A tenant draft whose country is outside them is refused (`regulatory.market_not_deployed`). **Set it before upgrading to the release that has `V65`**: that release refuses to start without it, so a missed variable stops the upgrade rather than a tenant |
 | `FINAXIS_KEYCLOAK_ISSUER_URI` | **Must be the public URL** [^issuer] |
 | `FINAXIS_KEYCLOAK_AUDIENCE` | |
 | `FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` | No default — startup fails fast without it |

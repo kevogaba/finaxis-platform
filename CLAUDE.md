@@ -43,8 +43,8 @@ journals (#489) and the zero profit-and-loss balance of its newest closed fiscal
 schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
 `regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions,
-the pack-version lifecycle and the `RegulatoryPolicy` read path, `regulatory::policy`; see
-"Partly built"),
+the pack-version lifecycle, the `RegulatoryPolicy` read path (`regulatory::policy`) and the tenant
+binding of `V65` (#512, the base-package port `TenantRegulatoryBindings`); see "Partly built"),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
 exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
@@ -100,18 +100,25 @@ checks it against the version and its single `APPROVE` row. The daily `regulator
 repeats the check for every approved and superseded version. A finding is a meter and an `ERROR` log
 line, never an audit row (`docs/operations/regulatory-content-check.md`;
 `docs/database/regulatory-erd.md`, "As built (#510)"). The binding port's only implementation
-reports no binding until #512 deletes it, so `forTenant` refuses `regulatory.binding_missing` until
-then. A consumer depends on `regulatory::policy` (the base package holds only the permission port),
+has no binding in force on a date, so `forTenant` refuses `regulatory.binding_missing` for it (the
+binding is #512's, below). A consumer depends on `regulatory::policy` (the base package holds the
+permission port, `RegulatoryPermissionGuard`, and the binding port, `TenantRegulatoryBindings`),
 and no string literal under `src/main` outside `regulatory` is a country or pack code
 (`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). #511 seeded the four packs'
 version 1 with `V64` (data only; see "Database and identifiers"). Its values are verified or
 owner-decided, except the two identity facts (ERD "Open items", item 1), which depart from Q15
-and await the owner's decision, and the merge waits for the owner's per-value sign-off. Everything
-else in E0 is still planned: the tenant binding
-(#512) and the REST routes (#513). Its design is
-`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
-`docs/database/regulatory-erd.md` ("As built (#511)"). Treat the module as partly built, not as a
-finished policy: no product module posts until E0's policy port and binding exist.
+and await the owner's decision, and the merge waits for the owner's per-value sign-off. #512 built
+the tenant binding (`V65`, `organisation_regulatory_binding`, and the three
+`regulatory_policy.view`, `regulatory_binding.request` and `regulatory_binding.approve`
+permissions): a tenant's draft names a pack (`regulatory_pack_code`), its own checker approves the
+binding with the tenant and it takes effect on the opening business date, and a change is a
+future-dated request that a second platform person approves. The draft's market guard reads
+`finaxis.deployment.markets`, which production requires. The change services have **no routes until
+#513**, and the start-up check (Q13) is #514. Still planned: the REST routes (#513) and the
+start-up check (#514). Designs are `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted
+with the recommended options) and `docs/database/regulatory-erd.md` ("As built (#511)" and "As
+built (#512)"). Treat the module as partly built, not as a finished policy: no product module posts
+until E0 is complete (#513, #514).
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1170,6 +1177,26 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `dd-MM-yyyy` (#509); the seeded versions have no `content_digest` change row; and `row_version`
   is 0. A later version is proposed through the lifecycle, never by migration (D7). **A test never
   commits a change to a seeded row.**
+- `V65__organisation_regulatory_binding.sql` — **one table, three permissions, no trigger** (#512,
+  ADR 0060 D4, D8, W2, Q5, Q6; `docs/database/regulatory-erd.md`, "As built (#512)"). It creates
+  `organisation_regulatory_binding`, one pack a tenant is bound to over an inclusive window of
+  business dates (`status` `PENDING_APPROVAL`, `ACTIVE`, `ENDED`, `REJECTED` or `WITHDRAWN`). The
+  exclusion constraint `ex_organisation_regulatory_binding_in_force` (`daterange(..., '[]')`, the
+  `extensions.gist_uuid_ops` operator class from `V6`) keeps one binding in force per date; the
+  partial unique index `uq_organisation_regulatory_binding_pending` allows one pending row per
+  tenant. The application role holds `SELECT, INSERT` and a column-level `UPDATE` on the lifecycle
+  and decision columns; the tenant, the pack and the requester are never rewritten, and nothing is
+  deleted. It seeds `regulatory_policy.view` (`TENANT`, `LOW`, `…014`), `regulatory_binding.request`
+  and `regulatory_binding.approve` (`PLATFORM`, `HIGH`, `…015`, `…016`, each requiring
+  `regulatory_pack.view`), and grants all three to `PLATFORM_SUPER_ADMIN`, and the view to every
+  seeded `TENANT_ADMIN` and the bootstrap `local-admin` (V23's rule; the binding codes stay with the
+  platform super administrator, ADR 0060 Q12). The catalogue is 113 codes, 112 `ACTIVE`; the E0
+  block `…001`-`…016` is fully allocated. **It binds no tenant (ADR 0060 Q6):** the bootstrap
+  tenant `FINAXIS-LOCAL` stays unbound until an operator binds it. A test fixture that approves a
+  tenant names a pack (`TestRegulatoryPacks.KENYA`, the seeded `KE-SASRA-NWDT`), because approval
+  activates a binding. `V64`'s refusal to run once a binding row exists is tested against the shared
+  test table, so its binding tests are rewritten, and fixture tenants bound to a seeded pack move
+  that pack's current date in a shared test context (`PackVersionCurrentDate`).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1244,6 +1271,7 @@ on a line, two settlement flags).
 `V62` is the business calendar (two tables, four permissions).
 `V63` is the authority limits (one table, three permissions).
 `V64` is the four regulatory packs' version 1 (data only; sign-off pending, see the entry above).
+`V65` is the tenant regulatory binding (one table, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1585,14 +1613,15 @@ Do not invent accounting tables or columns outside those documents.
   message; see `docs/operations/tenant-data-keys.md`.
 - The `production` profile (`SPRING_PROFILES_ACTIVE=production`) turns on browser hardening:
   CORS (explicit origins), secure/strict session cookie, HSTS + CSP, and a fail-fast
-  active-organisation secret (no default). The API docs (OpenAPI document, Scalar UI) are **off by
-  default in production** and switched on at container start by `FINAXIS_API_DOCS_ENABLED=true`
-  (document, Scalar and public access together; `FINAXIS_SCALAR_ENABLED` and
-  `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` set each on its own). They are a Spring Security gate
-  (`finaxis.security.api-docs.*`), never a springdoc/Scalar enable flag, because Spring AOT freezes
-  a property-conditioned bean at image build — see `docs/security/production-hardening.md`. CSRF
-  stays disabled because auth is bearer-JWT only. See also
-  `docs/security/active-organisation-context.md`.
+  active-organisation secret (no default). `FINAXIS_DEPLOYMENT_MARKETS` has no default either: the
+  instance does not start without the countries it serves (ADR 0060 D8). The API docs (OpenAPI
+  document, Scalar UI) are **off by default in production** and switched on at container start by
+  `FINAXIS_API_DOCS_ENABLED=true` (document, Scalar and public access together;
+  `FINAXIS_SCALAR_ENABLED` and `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` set each on its own). They
+  are a Spring Security gate (`finaxis.security.api-docs.*`), never a springdoc/Scalar enable flag,
+  because Spring AOT freezes a property-conditioned bean at image build — see
+  `docs/security/production-hardening.md`. CSRF stays disabled because auth is bearer-JWT only. See
+  also `docs/security/active-organisation-context.md`.
 - Sentry is off for local development by default; enable it via environment config elsewhere.
 
 ## Testing

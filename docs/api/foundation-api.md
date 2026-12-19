@@ -1167,6 +1167,29 @@ tenant's draft fields, and the rules for the optional parts are:
   then has, so a timezone amended on the draft needs no business date. A date named on create or
   amend is kept as stated. Drafts created before this change were seeded a derived date at create;
   amend them with `business_date` if their timezone changed.
+- `regulatory_pack_code` (#512, ADR 0060 W2) names the regulatory pack the tenant is bound to. It is
+  optional on create and amend, and the tenant detail echoes it. It is the pack in force on the
+  tenant's business date. Otherwise, while the tenant is still `DRAFT`, `PENDING_APPROVAL` or
+  `PROVISIONING`, it is the pending binding's pack (a draft may carry a business date, and its
+  pending pack shows either way). Any other tenant (`ACTIVE`, `SUSPENDED`, `REJECTED`) shows `null`
+  until a binding is in force, so an unapproved pack of an active tenant is not shown. A pending
+  change of a bound tenant is not shown. Any `tenant.view` holder sees
+  the code on `GET /api/v1/tenant` (low sensitivity; the owner may tighten this). Refusals, all
+  `4xx` and fixed text:
+  - `regulatory.market_not_deployed` (422): the `country_code` is not in
+    `finaxis.deployment.markets`. Checked on create and amend whether or not a pack is named.
+  - `regulatory.binding_pack_not_found` (422), `regulatory.binding_pack_retired` (422) and
+    `regulatory.binding_market_mismatch` (422): the named pack is unknown, retired, or of another
+    market than `country_code`.
+  - `regulatory.binding_pack_change_not_requester` (403): an amend names a different pack while a
+    binding is pending, and the amender is not the pending binding's requester.
+  - `regulatory.binding_pending_exists` (409): a concurrent request raced this one.
+  - `regulatory.binding_required` (409) on `POST .../submit` and `POST .../approve`: the tenant has
+    no pending binding (a tenant submitted before #512 needs a pack amended in; see
+    `docs/operations/tenant-provisioning.md`, "Regulatory pack").
+
+  A market or pack that is refused on amend writes nothing. Pack changes after approval are not
+  routed yet (#513).
 
 A refused amend writes nothing: the draft, its administrator and its settings stay as they were.
 Amend without `admin`:
@@ -1177,7 +1200,8 @@ Amend without `admin`:
   "display_name": "Acme Financial Services (renamed)",
   "country_code": "KE",
   "base_currency_code": "KES",
-  "timezone": "Africa/Nairobi"
+  "timezone": "Africa/Nairobi",
+  "regulatory_pack_code": "KE-SASRA-NWDT"
 }
 ```
 
@@ -1197,6 +1221,7 @@ Tenant draft request and response:
   "country_code": "KE",
   "base_currency_code": "KES",
   "timezone": "Africa/Nairobi",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
   "admin": {
     "email": "admin@acme.test",
     "username": "admin",
@@ -1230,6 +1255,7 @@ Tenant detail response:
   "country_code": "KE",
   "base_currency_code": "KES",
   "timezone": "Africa/Nairobi",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
   "status": "ACTIVE",
   "status_reason": "KYC pack reviewed.",
   "bootstrap_status": "COMPLETED",

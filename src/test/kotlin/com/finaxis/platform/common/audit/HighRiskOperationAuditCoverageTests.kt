@@ -415,6 +415,8 @@ class HighRiskOperationAuditCoverageTests(
                 "audit.export" to "audit.export",
                 "authority_limit.approve" to "authority_limit.approve",
                 "authority_limit.propose" to "authority_limit.propose",
+                "regulatory_binding.approve" to "regulatory_binding.approve",
+                "regulatory_binding.request" to "regulatory_binding.request",
             )
     }
 }

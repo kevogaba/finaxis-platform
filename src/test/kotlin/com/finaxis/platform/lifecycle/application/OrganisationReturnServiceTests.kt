@@ -15,6 +15,7 @@ import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.kotlin.doThrow
@@ -65,6 +66,7 @@ class OrganisationReturnServiceTests {
             permissionGuard,
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
+            bindings = mock(TenantRegulatoryBindings::class.java),
         )
 
     @Test
@@ -441,6 +443,7 @@ class OrganisationReturnServiceTests {
         actorId: UUID,
         adminEmail: String,
     ) = AmendOrganisationDraftCommand(
+        packCode = null,
         organisationId = organisationId,
         tenantCode = "amended-tenant",
         displayName = "Amended Tenant",

@@ -128,6 +128,7 @@ class PlatformTenantController(
                 timezone = request.timezone,
                 initialSettings = request.initialSettings,
                 businessDate = request.businessDate,
+                packCode = request.regulatoryPackCode,
                 requestedBy = caller.actorId,
                 admin = request.admin.toDomain(),
             )
@@ -309,6 +310,7 @@ class PlatformTenantController(
                 timezone = request.timezone,
                 initialSettings = request.initialSettings,
                 businessDate = request.businessDate,
+                packCode = request.regulatoryPackCode,
                 actorId = caller.actorId,
                 requestId = uuidV7(),
                 admin = request.admin?.toDomain(),
@@ -791,6 +793,7 @@ class PlatformTenantController(
             statusReason = statusReason,
             bootstrapStatus = bootstrapStatus,
             bootstrapFailureCode = bootstrapFailureCode,
+            regulatoryPackCode = regulatoryPackCode,
             createdAt = createdAt,
             updatedAt = updatedAt,
             admin = administratorDraft?.toAdminResponse(),

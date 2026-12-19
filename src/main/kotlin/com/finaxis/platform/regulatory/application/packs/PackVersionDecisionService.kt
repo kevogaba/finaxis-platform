@@ -14,7 +14,10 @@ import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionTransition.RE
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionTransition.RETURN
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionTransition.SUPERSEDE
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import java.sql.Connection
 import java.time.LocalDate
 import java.util.UUID
 
@@ -24,9 +27,11 @@ import java.util.UUID
  * (`@Transactional`); a refusal of an identity rule is recorded `DENIED` and survives the rollback.
  *
  * Lock order (decision J; the same as the maker's acts, so no two acts wait on each other): the
- * version `FOR UPDATE`, then its pack `FOR SHARE`, then the pack's latest approved predecessor
- * `FOR UPDATE`. A checker is never the author or the submitter of the version, and a system actor
- * is never a checker (decisions C and D).
+ * version `FOR UPDATE`, then its pack (`FOR SHARE` for return and reject, `FOR NO KEY UPDATE` for
+ * approve, #512), then the pack's latest approved predecessor `FOR UPDATE`. The approval's pack
+ * lock excludes a binding activation of the pack (which takes `FOR SHARE`), so a tenant bound
+ * meanwhile is seen by the future-date check. A checker is never the author or the submitter of the
+ * version, and a system actor is never a checker (decisions C and D).
  */
 @Service
 class PackVersionDecisionService(
@@ -109,6 +114,19 @@ class PackVersionDecisionService(
      * the predecessor is superseded and the version approved, so the exclusion constraint on
      * approved windows, which is not deferrable, sees the predecessor closed first.
      *
+     * The pack is taken `FOR NO KEY UPDATE` (#512), so a binding activation of the pack waits for
+     * this approval or this approval waits for it. `requireFuture` runs after that lock, under READ
+     * COMMITTED, so its bound-date read sees every binding committed before the lock was granted;
+     * a binding activated first is refused here with `effective_from_not_future`, and an approval
+     * first leaves the binding to activate after it, so no tenant is bound to a superseded pack.
+     * The bound-date read is unlocked; the ERD's known limit covers the business-date advance.
+     *
+     * The guarantee relies on READ COMMITTED statement snapshots: under REPEATABLE READ or
+     * SERIALIZABLE the snapshot would predate the pack lock's wait, so a binding committed during
+     * the wait would be invisible. The method therefore runs `READ_COMMITTED` (its declared
+     * isolation applies only to a transaction it starts, so [requireReadCommitted] refuses an outer
+     * REPEATABLE READ or SERIALIZABLE transaction, #512). No caller may run it inside one.
+     *
      * The predecessor is `ORDER BY effective_from DESC LIMIT 1 FOR UPDATE`, which can return no row
      * after a wait: a concurrent approval may have superseded the row this read chose. That is safe
      * because a pack holds one open version at a time (`uq_regulatory_pack_version_open`). Two
@@ -122,14 +140,15 @@ class PackVersionDecisionService(
      * change rows carry the difference against the predecessor's parameters (all `ADDED` for a
      * first version), each with the approver.
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     fun approve(command: ApprovePackVersionCommand): RegulatoryPackVersion {
+        requireReadCommitted()
         val actor = command.actorId
         controls.requirePermission(actor, APPROVE_CODE)
         val current = transitions.lockLegal(command.versionId, APPROVE)
         controls.requirePerson(actor, current.packId, current.id, APPROVE)
         controls.requireChecker(actor, current, APPROVE)
-        val pack = transitions.lockActivePack(current.packId)
+        val pack = transitions.lockActivePackExclusive(current.packId)
         val validated = storedParameters.validated(current, pack)
         val digest =
             PackVersionDigest.of(
@@ -139,7 +158,7 @@ class PackVersionDecisionService(
                 validated,
             )
         controls.requireDigest(actor, current, digest, APPROVE)
-        controls.requireFuture(current.effectiveFrom, pack.marketCode)
+        controls.requireFuture(current.effectiveFrom, pack.id)
         val predecessor = versions.lockLatestApproved(current.packId)
         val before = predecessor?.let { storedParameters.revision(it) }.orEmpty()
         val superseded = predecessor?.let { mapOf(SUPERSEDED_VERSION to it.id) }.orEmpty()
@@ -179,6 +198,22 @@ class PackVersionDecisionService(
             approvedBy = actor,
         )
         return moved
+    }
+
+    /**
+     * Refuses to run inside an outer REPEATABLE READ or SERIALIZABLE transaction (#512): Spring
+     * ignores a declared isolation when it joins an existing transaction, so the outer level would
+     * otherwise stand. The message names no data.
+     */
+    private fun requireReadCommitted() {
+        val level = TransactionSynchronizationManager.getCurrentTransactionIsolationLevel()
+        check(
+            level != Connection.TRANSACTION_REPEATABLE_READ &&
+                level != Connection.TRANSACTION_SERIALIZABLE,
+        ) {
+            "pack version approval must run READ COMMITTED, not inside a REPEATABLE READ " +
+                "or SERIALIZABLE transaction"
+        }
     }
 
     /**

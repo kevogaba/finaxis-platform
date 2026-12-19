@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
@@ -31,6 +32,7 @@ import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.TenantSettingValueType
 import com.finaxis.platform.lifecycle.domain.TimeZoneRule
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -83,6 +85,7 @@ class OrganisationBranchProvisioningServiceTests {
             permissionGuard,
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
+            bindings = mock(TenantRegulatoryBindings::class.java),
         )
     private val branches =
         BranchProvisioningService(
@@ -138,6 +141,7 @@ class OrganisationBranchProvisioningServiceTests {
             assertFailsWith<InvalidOperationException> {
                 organisations.createDraft(
                     CreateOrganisationDraftCommand(
+                        packCode = TestRegulatoryPacks.KENYA,
                         tenantCode = "offset",
                         displayName = "Offset SACCO",
                         legalName = "Offset SACCO Limited",
@@ -169,6 +173,7 @@ class OrganisationBranchProvisioningServiceTests {
         val result =
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "acme",
                     displayName = "Acme SACCO",
                     legalName = "Acme SACCO Limited",
@@ -209,6 +214,7 @@ class OrganisationBranchProvisioningServiceTests {
         val result =
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "system-acme",
                     displayName = "System Acme SACCO",
                     legalName = "System Acme SACCO Limited",
@@ -1214,6 +1220,7 @@ class OrganisationBranchProvisioningServiceTests {
         baseCurrencyCode: String,
     ): CreateOrganisationDraftCommand =
         CreateOrganisationDraftCommand(
+            packCode = TestRegulatoryPacks.KENYA,
             tenantCode = tenantCode,
             displayName = "Acme SACCO",
             legalName = "Acme SACCO Limited",
@@ -1229,6 +1236,7 @@ class OrganisationBranchProvisioningServiceTests {
         baseCurrencyCode: String,
     ): AmendOrganisationDraftCommand =
         AmendOrganisationDraftCommand(
+            packCode = null,
             organisationId = organisationId,
             tenantCode = "acme-currency",
             displayName = "Acme SACCO",
@@ -1309,6 +1317,7 @@ class OrganisationInitialSettingsProvisioningTests {
             mock(PermissionGuard::class.java),
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
+            bindings = mock(TenantRegulatoryBindings::class.java),
         )
 
     @Test
@@ -1408,6 +1417,7 @@ class OrganisationInitialSettingsProvisioningTests {
         initialSettings: Map<String, String>,
     ): CreateOrganisationDraftCommand =
         CreateOrganisationDraftCommand(
+            packCode = TestRegulatoryPacks.KENYA,
             tenantCode = tenantCode,
             displayName = "Acme SACCO",
             legalName = "Acme SACCO Limited",
@@ -1499,9 +1509,12 @@ private class ProvisioningFake(
         organisationId: UUID,
         date: LocalDate,
         overwrite: Boolean,
-    ) {
+    ): LocalDate {
         if (overwrite || organisationId !in businessDates) businessDates[organisationId] = date
+        return businessDates.getValue(organisationId)
     }
+
+    override fun countryCode(organisationId: UUID): String = "KE"
 
     override fun hasRequiredMetadata(organisationId: UUID) = organisationId in metadataComplete
 
