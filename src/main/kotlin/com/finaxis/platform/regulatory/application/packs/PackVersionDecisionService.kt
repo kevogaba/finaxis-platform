@@ -139,7 +139,7 @@ class PackVersionDecisionService(
                 validated,
             )
         controls.requireDigest(actor, current, digest, APPROVE)
-        controls.requireFuture(current.effectiveFrom, pack.marketCode)
+        controls.requireFuture(current.effectiveFrom, pack.id)
         val predecessor = versions.lockLatestApproved(current.packId)
         val before = predecessor?.let { storedParameters.revision(it) }.orEmpty()
         val superseded = predecessor?.let { mapOf(SUPERSEDED_VERSION to it.id) }.orEmpty()

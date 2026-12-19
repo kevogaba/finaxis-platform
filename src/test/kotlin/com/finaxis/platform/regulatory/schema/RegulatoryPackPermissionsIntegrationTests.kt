@@ -37,12 +37,22 @@ class RegulatoryPackPermissionsIntegrationTests(
                 listOf(ID_APPROVE, "regulatory_pack.approve", "HIGH", "MUTATION"),
                 listOf(ID_DATA_KEY_VIEW, "tenant_data_key.view", "LOW", "VIEW"),
                 listOf(ID_DATA_KEY_ROTATE, "tenant_data_key.rotate", "CRITICAL", "MUTATION"),
+                listOf(ID_POLICY_VIEW, "regulatory_policy.view", "LOW", "VIEW"),
+                listOf(ID_BINDING_REQUEST, "regulatory_binding.request", "HIGH", "MUTATION"),
+                listOf(ID_BINDING_APPROVE, "regulatory_binding.approve", "HIGH", "MUTATION"),
             ),
             rows.map { listOf(it["id"], it["permission_code"], it["risk_level"], it["kind"]) },
         )
-        assertTrue(rows.all { it["status"] == "ACTIVE" && it["grant_scope"] == "PLATFORM" })
+        assertTrue(rows.all { it["status"] == "ACTIVE" })
+        // The profile view is a tenant's own read (ADR 0060 W7); the rest are platform acts.
+        val scopes = rows.associate { it["permission_code"] to it["grant_scope"] }
+        assertEquals("TENANT", scopes["regulatory_policy.view"])
         assertEquals(
-            RegulatoryPermissions.ALL + DATA_KEY_CODES,
+            setOf("PLATFORM"),
+            scopes.filterKeys { it != "regulatory_policy.view" }.values.toSet(),
+        )
+        assertEquals(
+            RegulatoryPermissions.ALL + DATA_KEY_CODES + BINDING_CODES,
             rows.map { it["permission_code"] }.toSet(),
         )
         assertEquals(
@@ -60,6 +70,9 @@ class RegulatoryPackPermissionsIntegrationTests(
                 ID_AUTHORITY_VIEW,
                 ID_AUTHORITY_PROPOSE,
                 ID_AUTHORITY_APPROVE,
+                ID_POLICY_VIEW,
+                ID_BINDING_REQUEST,
+                ID_BINDING_APPROVE,
             ),
             jdbcTemplate.queryForList(
                 "SELECT id::text FROM permission WHERE id::text LIKE '42000000-%' ORDER BY id",
@@ -76,20 +89,24 @@ class RegulatoryPackPermissionsIntegrationTests(
     }
 
     @Test
-    fun `only the platform super admin holds a regulatory pack code`() {
+    fun `only the platform super admin holds a regulatory platform code`() {
         // Seeded roles only: a custom role that a test grants a code to is the caller's own
-        // composition, not the seeded catalogue this test pins (#509, Task 6).
+        // composition, not the seeded catalogue this test pins (#509, Task 6). The module filter
+        // covers the data key and binding codes too; the profile view is a tenant's own read
+        // (ADR 0060 W7), so that code is excluded from the query, not the seeded tenant
+        // administrators by name.
         val holders =
             jdbcTemplate.queryForList(
                 "SELECT DISTINCT rp.role_id::text FROM role_permission rp " +
                     "JOIN permission p ON p.id = rp.permission_id " +
                     "JOIN role r ON r.id = rp.role_id " +
-                    "WHERE p.module_code = 'regulatory' AND r.system_role",
+                    "WHERE p.module_code = 'regulatory' " +
+                    "AND p.permission_code <> 'regulatory_policy.view' AND r.system_role",
                 String::class.java,
             )
         assertEquals(listOf(PLATFORM_SUPER_ADMIN), holders)
         assertEquals(
-            5L,
+            8L,
             jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM role_permission rp JOIN permission p " +
                     "ON p.id = rp.permission_id " +
@@ -138,7 +155,16 @@ class RegulatoryPackPermissionsIntegrationTests(
         const val ID_AUTHORITY_VIEW = "42000000-0000-0000-0000-000000000011"
         const val ID_AUTHORITY_PROPOSE = "42000000-0000-0000-0000-000000000012"
         const val ID_AUTHORITY_APPROVE = "42000000-0000-0000-0000-000000000013"
+        const val ID_POLICY_VIEW = "42000000-0000-0000-0000-000000000014"
+        const val ID_BINDING_REQUEST = "42000000-0000-0000-0000-000000000015"
+        const val ID_BINDING_APPROVE = "42000000-0000-0000-0000-000000000016"
         val DATA_KEY_CODES = setOf("tenant_data_key.view", "tenant_data_key.rotate")
+        val BINDING_CODES =
+            setOf(
+                "regulatory_policy.view",
+                "regulatory_binding.request",
+                "regulatory_binding.approve",
+            )
         const val PLATFORM_SUPER_ADMIN = "50000000-0000-0000-0000-000000000001"
     }
 }

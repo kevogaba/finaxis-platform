@@ -141,7 +141,7 @@ class PackVersionProposalRefusalsIntegrationTests(
         PackVersionTestSupport.withBusinessDate(
             tenants,
             ownerDsl,
-            MARKET,
+            pack.id,
             FROM_DECEMBER.plusDays(1),
         ) {
             val refusal =

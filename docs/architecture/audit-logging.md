@@ -538,6 +538,35 @@ in the configuration change log (`configuration_change`, under the `PLATFORM` or
 Content-check findings and resolution refusals (#510) are telemetry, never `audit_event` rows: they
 are meters and one `ERROR` log line (`docs/operations/regulatory-content-check.md`).
 
+## Regulatory bindings (#512)
+
+Every act of a tenant's regulatory binding writes one `HIGH` row through the common audit service,
+in the act's transaction, under the **tenant's** organisation (the binding is tenant configuration).
+The resource type is `ORGANISATION_REGULATORY_BINDING` and the resource is the binding:
+
+- `regulatory_binding.request`, `.withdraw`, `.approve` and `.reject`. `withdraw` is written only by
+  a tenant draft's pack change, never by a change request (a pending change is rejected, not
+  withdrawn).
+
+A row's metadata is one of these fixed keys, none of them free text:
+
+- `bindingId`, `packId`, `packCode` and `origin` (`TENANT_DRAFT` or `CHANGE_REQUEST`), on every row;
+- `effectiveFrom` (`dd-MM-yyyy`, approval only) and `predecessorBindingId` (approval, when it ended
+  the binding in force);
+- `reasonLength` (rejection only): the reason's length, never its text.
+
+A refusal is a `DENIED` row at severity `HIGH`, written through `AuditService.recordIndependently`
+so the caller's rollback cannot remove it. Its `reason` is the stable code (a `regulatory.binding_*`
+constant of `RegulatoryBindingErrors`, such as `regulatory.binding_checker_is_requester` or
+`regulatory.binding_system_actor`), and its `resource_id` is the binding when there is one. It
+carries no pack code and no text, because a pack code can be caller input. A refusal of an unknown
+tenant, or of the platform organisation, writes no row, because an audit row needs an existing
+tenant.
+
+Configuration change rows (`configuration_change`, module `regulatory`, table
+`organisation_regulatory_binding`) hold the columns that changed and never the reason; see
+`docs/database/regulatory-erd.md` ("As built (#512)").
+
 ## Current Adapter
 
 `AuditService` writes to an `AuditEventRepository` port. `JooqAuditEventRepository` is the durable

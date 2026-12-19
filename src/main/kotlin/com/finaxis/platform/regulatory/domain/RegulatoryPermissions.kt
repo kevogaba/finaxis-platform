@@ -18,6 +18,21 @@ object RegulatoryPermissions {
     /** Approves, returns or rejects a pack version another platform person submitted (`HIGH`). */
     const val PACK_APPROVE = "regulatory_pack.approve"
 
-    /** Every regulatory permission code. */
+    /**
+     * Reads a tenant's regulatory profile: its bound pack and the parameters in force (`LOW`,
+     * `VIEW`, `TENANT` scope, ADR 0060 W3, W7). The one tenant-scoped code of the module.
+     */
+    const val POLICY_VIEW = "regulatory_policy.view"
+
+    /** Requests a tenant's binding to a pack, or a future-dated change (`HIGH`, `PLATFORM`). */
+    const val BINDING_REQUEST = "regulatory_binding.request"
+
+    /** Approves or rejects a binding request another platform person made (`HIGH`, `PLATFORM`). */
+    const val BINDING_APPROVE = "regulatory_binding.approve"
+
+    /**
+     * The pack codes `V59` seeds (#503). The binding codes of `V65` (#512) are not in this set:
+     * they are reached by their own constants, and a test names them beside it.
+     */
     val ALL: Set<String> = setOf(PACK_VIEW, PACK_PROPOSE, PACK_APPROVE)
 }

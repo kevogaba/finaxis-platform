@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.datakeys.DataKeyWrapException
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
@@ -24,6 +25,7 @@ import com.finaxis.platform.lifecycle.application.OrganisationProvisioningServic
 import com.finaxis.platform.lifecycle.application.OrganisationQueryStore
 import com.finaxis.platform.lifecycle.application.SubmitOrganisationForApprovalCommand
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -59,6 +61,7 @@ class TenantApprovalDataKeyIntegrationTests(
     private val bootstrapService: InitialAdministratorBootstrapService,
     private val permissionGuard: PermissionGuard,
     private val clock: Clock,
+    private val tenantBindings: TenantRegulatoryBindings,
     transactionManager: PlatformTransactionManager,
 ) {
     private val transaction = TransactionTemplate(transactionManager)
@@ -118,6 +121,7 @@ class TenantApprovalDataKeyIntegrationTests(
                 permissionGuard,
                 clock,
                 tenantDataKeys = TenantDataKeyProvisioning { _, _ -> throw DataKeyWrapException() },
+                bindings = tenantBindings,
             )
 
         assertFailsWith<DataKeyWrapException> {
@@ -171,6 +175,7 @@ class TenantApprovalDataKeyIntegrationTests(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "$labelPrefix-${uuidV7()}",
                             displayName = "$labelPrefix Organisation",
                             legalName = "$labelPrefix Organisation Limited",

@@ -13,6 +13,7 @@ import com.finaxis.platform.lifecycle.FoundationCaller
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.PlatformCaller
 import com.finaxis.platform.lifecycle.TenantCaller
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.springframework.stereotype.Service
 import java.util.UUID
 
@@ -24,6 +25,7 @@ import java.util.UUID
 class FoundationQueryService(
     private val store: FoundationQueryStore,
     private val permissionGuard: PermissionGuard,
+    private val bindings: TenantRegulatoryBindings,
 ) {
     /**
      * Retrieves detailed tenant metadata by id, validating caller context and permissions. The
@@ -48,7 +50,11 @@ class FoundationQueryService(
                 permissionGuard.requirePlatformPermission(caller.actorId, "tenant.view")
             }
         }
-        return store.findTenantById(id)?.withMakersFor(caller)?.withAdministratorDraftFor(caller)
+        return store
+            .findTenantById(id)
+            ?.withMakersFor(caller)
+            ?.withAdministratorDraftFor(caller)
+            ?.let { it.copy(regulatoryPackCode = bindings.packCodeOf(id, it.currentBusinessDate)) }
             ?: throw ResourceNotFoundException(safeDetail = "Tenant not found: $id")
     }
 

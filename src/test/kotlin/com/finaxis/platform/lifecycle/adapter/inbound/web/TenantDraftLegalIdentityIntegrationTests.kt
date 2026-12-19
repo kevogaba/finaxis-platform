@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
@@ -134,6 +135,7 @@ class TenantDraftLegalIdentityIntegrationTests
                 content =
                     apiJsonCodec.mapper.writeValueAsString(
                         CreateTenantDraftRequest(
+                            regulatoryPackCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "legal-${shortId()}",
                             displayName = "Legal Tenant",
                             legalName = legalName,

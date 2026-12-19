@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.accounting.support.AtomicityProbe
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
@@ -54,6 +55,7 @@ class TenantReturnAtomicityIntegrationTests(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "ret-atomic-${uuidV7().toString().takeLast(8)}",
                             displayName = "Return Atomic Tenant",
                             legalName = null,
