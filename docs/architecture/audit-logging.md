@@ -455,6 +455,31 @@ audit rows (#366) is not applied here. Operators must not write secrets or perso
 reason. No row holds key material, wrapped or unwrapped, and the creation of an initial key writes
 no audit row.
 
+## Business calendar (#507)
+
+The business calendar writes these audit actions through the common audit service
+(`BusinessCalendarAuditActions`), each at severity `MEDIUM`:
+
+- `business_calendar.closure_propose`, `business_calendar.closure_approve`,
+  `business_calendar.closure_reject`, `business_calendar.closure_withdraw` and
+  `business_calendar.closure_cancel` (resource type `BUSINESS_CALENDAR_CLOSURE`). Metadata is
+  `scope` (`TENANT` or `BRANCH`) and `status` (the status the closure leaves), plus `reasonLength`
+  on a propose, a reject and a cancel. The row carries the closure's branch when it has one.
+- `market_holiday.create`, `market_holiday.rename` and `market_holiday.cancel` (resource type
+  `MARKET_PUBLIC_HOLIDAY`, written under the `PLATFORM` organisation). Metadata is `marketCode` and
+  `status`.
+- A refused second-person act (self-decision, or a withdrawal by anyone but the proposer) is a
+  `DENIED` row with the refusal code as its reason, at severity `HIGH`, written through
+  `AuditService.recordIndependently` so the caller's rollback cannot remove it.
+
+An audit row holds no value and no free text: no date, holiday name, source citation or reason.
+Only the length of a reason is recorded. The values are kept in the configuration change log
+(`configuration_change`, "Configuration change log (#504)" above), in the transaction of the act:
+a proposal and a holiday's creation write `ADD` rows, and each later act writes `MODIFY` rows for
+the columns it changed. The closure's columns are `branch_id` (only when set), `closure_date` and
+`status`, plus `approved_by` on an approval; the holiday's are `market_code`, `holiday_date`,
+`name`, `source_citation` and `status`. A reason is never written to the change log either.
+
 ## Current Adapter
 
 `AuditService` writes to an `AuditEventRepository` port. `JooqAuditEventRepository` is the durable
