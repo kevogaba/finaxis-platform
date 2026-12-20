@@ -31,6 +31,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+// The class is over LargeClass's 599-line limit (it was before the sensitive-read cases were
+// added); splitting it is a separate change, so the rule is suppressed as in the other large tests.
+@Suppress("LargeClass")
 class TenantSettingsServiceTests {
     private val lifecycleStore = FakeLifecycleStoreForSettings()
     private val settingsStore = FakeSettingsStore()
@@ -451,6 +454,20 @@ class TenantSettingsServiceTests {
         settingsStore.put(organisationId, StoredSetting("some_secret", "hunter2", "STRING", true))
         val view = service.get(GetTenantSettingQuery(organisationId, "some_secret", actorId))
         assertEquals("***REDACTED***", view.value)
+    }
+
+    @Test
+    fun `get masks a stored sensitive row whose catalogue key is not sensitive`() {
+        activate()
+        settingsStore.put(
+            organisationId,
+            StoredSetting("default_timezone", "Africa/Nairobi", "TIMEZONE", sensitive = true),
+        )
+
+        val view = service.get(GetTenantSettingQuery(organisationId, "default_timezone", actorId))
+
+        assertEquals(ConfigurationValues.MASK, view.value)
+        assertTrue(view.sensitive)
     }
 
     @Test

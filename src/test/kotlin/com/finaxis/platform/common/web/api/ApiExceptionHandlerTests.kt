@@ -10,7 +10,12 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
 import com.finaxis.platform.common.datakeys.DataKeyWrapException
 import com.finaxis.platform.common.datakeys.KeyEncryptionKeyUnavailableException
+import com.finaxis.platform.common.datakeys.MalformedTenantCiphertextException
+import com.finaxis.platform.common.datakeys.TenantDataContextException
+import com.finaxis.platform.common.datakeys.TenantDataDecryptionException
+import com.finaxis.platform.common.datakeys.TenantDataKeyDestroyedException
 import com.finaxis.platform.common.datakeys.TenantDataKeyMissingException
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolation
 import jakarta.validation.ConstraintViolationException
 import org.junit.jupiter.api.Test
@@ -35,6 +40,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.accept.InvalidApiVersionException
 import org.springframework.web.bind.MissingServletRequestParameterException
+import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
@@ -69,6 +75,49 @@ class ApiExceptionHandlerTests {
             )
             assertFalse(response.body!!.detail.contains("secret"))
         }
+    }
+
+    @Test
+    fun `an unreadable stored envelope is a 409 with neither its message nor its tenant`() {
+        val organisationId = "org-7f3c9a1e-secret-id"
+        val failures =
+            listOf(
+                TenantDataDecryptionException("envelope for $organisationId did not authenticate"),
+                TenantDataKeyDestroyedException("version of $organisationId is destroyed"),
+                MalformedTenantCiphertextException("ciphertext of $organisationId is malformed"),
+            )
+
+        failures.forEach { failure ->
+            val response = handler.dataKeyUnavailable(failure, request())
+
+            assertProblem(
+                response.body!!,
+                409,
+                "data_keys.unavailable",
+                "A tenant data key cannot be used under the current key configuration.",
+            )
+            val rendered = response.body!!.toString()
+            assertFalse(rendered.contains(organisationId))
+            assertFalse(rendered.contains(failure.message!!))
+        }
+    }
+
+    @Test
+    fun `every unreadable envelope is a registered data key conflict, a context failure is not`() {
+        val mapped =
+            ApiExceptionHandler::class.java
+                .getMethod(
+                    "dataKeyUnavailable",
+                    RuntimeException::class.java,
+                    HttpServletRequest::class.java,
+                ).getAnnotation(ExceptionHandler::class.java)
+                .value
+                .toList()
+
+        assertFalse(TenantDataContextException::class in mapped)
+        assertTrue(TenantDataDecryptionException::class in mapped)
+        assertTrue(TenantDataKeyDestroyedException::class in mapped)
+        assertTrue(MalformedTenantCiphertextException::class in mapped)
     }
 
     @Test

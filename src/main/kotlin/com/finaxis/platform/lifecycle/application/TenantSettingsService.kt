@@ -146,10 +146,10 @@ class TenantSettingsService(
      * Reads one tenant setting, redacting sensitive values. A sensitive value is decrypted only
      * to be masked, so one undecryptable row fails the read (acceptable under ADR 0060 decision
      * C: a version is not destroyed while ciphertext remains under it). When the key is in the
-     * catalog its declared metadata drives the view; otherwise the metadata falls back to the
-     * stored row so a setting persisted before a catalog change (or under a legacy key) is still
-     * readable. An unknown key with no stored row is rejected via [TenantSettingCatalog.require],
-     * after the permission check.
+     * catalog its declared metadata drives the view, except that a stored sensitive row stays
+     * masked; otherwise the metadata falls back to the stored row so a setting persisted before a
+     * catalog change (or under a legacy key) is still readable. An unknown key with no stored row
+     * is rejected via [TenantSettingCatalog.require], after the permission check.
      */
     @GatedRead
     @Transactional(readOnly = true)
@@ -185,7 +185,8 @@ class TenantSettingsService(
      * Lists all catalog-defined settings plus any stored settings whose key is not in the catalog,
      * redacting sensitive values. A sensitive row is decrypted only to be masked, so one
      * undecryptable row fails the whole page (ADR 0060 decision C). Catalog metadata is
-     * preferred; stored-only keys fall back to their own persisted [StoredSetting] metadata.
+     * preferred; stored-only keys fall back to their own persisted [StoredSetting] metadata. A
+     * stored sensitive row stays masked even where the catalog no longer marks its key sensitive.
      */
     @GatedRead
     @Transactional(readOnly = true)
@@ -428,7 +429,9 @@ class TenantSettingsService(
 
     /**
      * Builds a read view, preferring catalog [definition] metadata and falling back to the
-     * [stored] row's own metadata for keys not in the catalog. Sensitive values are masked.
+     * [stored] row's own metadata for keys not in the catalog. Sensitive values are masked. A
+     * stored sensitive flag also keeps the row masked when the catalog has since marked the key
+     * non-sensitive, matching the write path (a stored row that was sensitive stays masked).
      */
     private fun view(
         key: String,
@@ -436,7 +439,7 @@ class TenantSettingsService(
         stored: StoredSetting?,
         rawValue: String?,
     ): TenantSettingView {
-        val sensitive = definition?.sensitive ?: stored?.sensitive ?: false
+        val sensitive = definition?.sensitive == true || stored?.sensitive == true
         val valueType = definition?.valueType?.name ?: stored?.valueType ?: UNKNOWN_VALUE_TYPE
         val platformAdminOnly = definition?.platformAdminOnly ?: false
         val effectiveRawValue = rawValue ?: definition?.defaultValue
