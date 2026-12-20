@@ -1564,7 +1564,7 @@ Error codes on these routes:
 | `409` | `data_keys.tenant_not_eligible` | The tenant's status holds no live data |
 | `409` | `data_keys.version_not_retired` | The version to destroy is not `DECRYPT_ONLY` |
 | `409` | `data_keys.ciphertext_remains` | Ciphertext is still encrypted under the version |
-| `409` | `data_keys.unavailable` | A key cannot be wrapped or unwrapped under the configured key-encryption keys (a configuration fault: an operator must act), or a write raced a rotation (transient: retry the request). The detail names no key or reference, and the failure is logged at `ERROR` by class name. |
+| `409` | `data_keys.unavailable` | A key cannot be wrapped or unwrapped under the configured key-encryption keys (a configuration fault: an operator must act), or a write raced a rotation (transient: retry the request), or a stored envelope cannot be read: it does not authenticate, names a destroyed version, or is malformed (a data fault: an operator must investigate). The detail names no key, tenant or reference, and the failure is logged at `ERROR` by class name. |
 
 ### Business Calendar (#507)
 

@@ -6,6 +6,9 @@ import com.finaxis.platform.common.audit.toMessageFreeStackTraceOrUnavailable
 import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
 import com.finaxis.platform.common.datakeys.DataKeyWrapException
 import com.finaxis.platform.common.datakeys.KeyEncryptionKeyUnavailableException
+import com.finaxis.platform.common.datakeys.MalformedTenantCiphertextException
+import com.finaxis.platform.common.datakeys.TenantDataDecryptionException
+import com.finaxis.platform.common.datakeys.TenantDataKeyDestroyedException
 import com.finaxis.platform.common.datakeys.TenantDataKeyMissingException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolationException
@@ -218,18 +221,25 @@ class ApiExceptionHandler(
     /**
      * Maps a tenant data key the configured key-encryption keys cannot serve to a `409` with a
      * generic detail (#505). That covers a KEK that is not configured, bytes that do not unwrap,
-     * a wrap that fails, and a write that raced a rotation (transient; retry). A racing write's
-     * `findActiveForShare` waits behind the rotation; once the rotation commits, the old row is no
-     * longer `ACTIVE` and the new row lies outside the write's snapshot, so the write gets null.
-     * The response and the log carry no key bytes, no KEK reference and no exception message: the
-     * log line keeps the exception class and its message-free stack frames, at `ERROR` so an
-     * operator sees the failure in production.
+     * a wrap that fails, a write that raced a rotation (transient; retry), and a stored envelope
+     * the codec cannot read: one that does not authenticate, names a destroyed version, or is not
+     * an envelope this codec produced. `TenantDataContextException` is deliberately not mapped: a
+     * missing scope inside a request is a programming error and stays a `500`.
+     *
+     * A racing write's `findActiveForShare` waits behind the rotation; once the rotation commits,
+     * the old row is no longer `ACTIVE` and the new row lies outside the write's snapshot, so the
+     * write gets null. The response and the log carry no key bytes, no KEK reference and no
+     * exception message: the log line keeps the exception class and its message-free stack
+     * frames, at `ERROR` so an operator sees the failure in production.
      */
     @ExceptionHandler(
         KeyEncryptionKeyUnavailableException::class,
         DataKeyWrapException::class,
         DataKeyUnwrapException::class,
         TenantDataKeyMissingException::class,
+        TenantDataKeyDestroyedException::class,
+        TenantDataDecryptionException::class,
+        MalformedTenantCiphertextException::class,
     )
     fun dataKeyUnavailable(
         exception: RuntimeException,
