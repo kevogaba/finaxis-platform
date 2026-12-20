@@ -2,10 +2,7 @@ package com.finaxis.platform.regulatory.adapter.outbound.persistence
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
-import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionStore
-import com.finaxis.platform.regulatory.application.resolution.TenantPackBindingLookup
-import com.finaxis.platform.regulatory.application.resolution.UnboundTenantPackBindingLookup
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionStatus
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture.PackDraft
@@ -20,20 +17,19 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The version-in-force reads (#510, decision E) and the binding placeholder's answer, against
- * PostgreSQL as the application role. Market `XM`, year 2048, regulators `R510M` plus a counter.
+ * The version-in-force reads (#510, decision E) against PostgreSQL as the application role. Market
+ * `XM`, year 2048, regulators `R510M` plus a counter. The binding lookup is tested in
+ * `JooqTenantPackBindingLookupIntegrationTests` (#512).
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class JooqRegulatoryPackVersionInForceIntegrationTests(
     private val store: RegulatoryPackVersionStore,
-    private val bindings: TenantPackBindingLookup,
     dsl: DSLContext,
     database: IsolatedPostgresDatabase,
 ) {
@@ -175,12 +171,6 @@ class JooqRegulatoryPackVersionInForceIntegrationTests(
         assertFailsWith<IllegalArgumentException> { store.listInForce(null, limit = 1001) }
         assertTrue(store.listInForce(null, limit = 1).size <= 1)
         assertTrue(store.listInForce(null, limit = 1000).size <= 1000)
-    }
-
-    @Test
-    fun `the context's binding lookup reports no binding`() {
-        assertIs<UnboundTenantPackBindingLookup>(bindings)
-        assertNull(bindings.boundPackId(uuidV7(), LocalDate.of(2048, 1, 1)))
     }
 
     private fun newPack(): UUID {

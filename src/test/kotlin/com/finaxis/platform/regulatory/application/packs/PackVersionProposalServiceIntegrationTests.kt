@@ -161,13 +161,13 @@ class PackVersionProposalServiceIntegrationTests(
 
     @Test
     fun `propose refuses an effective date that is not after today and accepts the day after`() {
+        val pack = freshPack()
         PackVersionTestSupport.withBusinessDate(
             tenants,
             ownerDsl,
-            MARKET,
+            pack.id,
             LocalDate.of(2043, 6, 1),
         ) {
-            val pack = freshPack()
             val maker = tenants.createPlatformOperator("maker-today")
 
             val refusal =

@@ -4,7 +4,9 @@ import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.lifecycle.FoundationCaller
 import com.finaxis.platform.lifecycle.PlatformCaller
 import com.finaxis.platform.lifecycle.TenantCaller
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -16,7 +18,12 @@ import kotlin.test.assertEquals
  */
 class FoundationQueryServiceMakerVisibilityTests {
     private val store = FakeFoundationQueryStore()
-    private val service = FoundationQueryService(store, FakePermissionGuard())
+    private val service =
+        FoundationQueryService(
+            store,
+            FakePermissionGuard(),
+            mock(TenantRegulatoryBindings::class.java),
+        )
 
     private val tenantId = UUID.randomUUID()
     private val actorId = UUID.randomUUID()

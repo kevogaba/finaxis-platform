@@ -2,6 +2,7 @@ package com.finaxis.platform.lifecycle.adapter.outbound.persistence
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.TestMemberNumbers
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.RequestContexts
@@ -126,6 +127,7 @@ class JooqFoundationLifecyclePersistenceTests(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "approval-$requestedBy",
                             displayName = "Approval Organisation",
                             legalName = "Approval Organisation Limited",

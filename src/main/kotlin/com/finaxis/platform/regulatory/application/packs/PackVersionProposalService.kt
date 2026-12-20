@@ -20,11 +20,11 @@ import java.util.UUID
  * author, the inputs, the catalogue, the dates, then the write.
  *
  * Lock order (decision J; every act takes its locks in this order, so no two can wait on each
- * other): the version `FOR UPDATE`, then its pack `FOR SHARE`, then the pack's latest approved
- * predecessor `FOR UPDATE`. A proposal has no version yet, so it takes the pack `FOR SHARE` and
- * then reads the predecessor without a lock: its refusal is early, and the approval that changes
- * the predecessor takes the lock. A retired pack refuses propose, amend, submit and approve
- * (`PACK_RETIRED`); return, reject and withdrawal stay open.
+ * other): the version `FOR UPDATE`, then its pack `FOR SHARE` (approve: `FOR NO KEY UPDATE`, #512),
+ * then the pack's latest approved predecessor `FOR UPDATE`. A proposal has no version yet, so it
+ * takes the pack `FOR SHARE` and then reads the predecessor without a lock: its refusal is early,
+ * and the approval that changes the predecessor takes the lock. A retired pack refuses propose,
+ * amend, submit and approve (`PACK_RETIRED`); return, reject and withdrawal stay open.
  *
  * A system actor is refused (decision C) and so is anyone but the author (decision D). A refused
  * `DENIED` row survives the rollback (`recordIndependently`).
@@ -56,7 +56,7 @@ class PackVersionProposalService(
             RegulatoryParameterCatalog
                 .checkVersion(pack.licenceClass, command.parameters)
                 .requireValid()
-        controls.requireFuture(command.effectiveFrom, pack.marketCode)
+        controls.requireFuture(command.effectiveFrom, pack.id)
         requireAfterPredecessor(command.packId, command.effectiveFrom)
         val inserted =
             transitions.translating {
@@ -156,7 +156,7 @@ class PackVersionProposalService(
         controls.requireAuthor(actor, current, SUBMIT)
         val pack = transitions.lockActivePack(current.packId)
         val validated = storedParameters.validated(current, pack)
-        controls.requireFuture(current.effectiveFrom, pack.marketCode)
+        controls.requireFuture(current.effectiveFrom, pack.id)
         val digest =
             PackVersionDigest.of(
                 pack.packCode,

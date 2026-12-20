@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
@@ -46,6 +47,7 @@ class HeadOfficeBootstrapIntegrationTests(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = "head-office-${uuidV7()}",
                             displayName = "Head Office Audit Organisation",
                             legalName = "Head Office Audit Organisation Limited",

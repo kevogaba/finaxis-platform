@@ -278,11 +278,14 @@ class RegulatoryPackSeedMigrationIntegrationTests(
     fun `a re-run of V64 is refused before it writes anything`() {
         val before = seededCounts()
 
-        // This context has no organisation_regulatory_binding (#512 creates it), so the binding
-        // guard passes and the pack-exists precondition is the one a re-run trips.
+        // The binding guard must pass, so the rolled-back transaction empties the table first;
+        // then the pack-exists precondition is the one a re-run trips.
         val refused =
             assertFailsWith<DataAccessException> {
-                transactions.execute { owner.execute(migrationSql()) }
+                transactions.execute {
+                    owner.execute(BINDINGS_CLEARED_DML)
+                    owner.execute(migrationSql())
+                }
             }
         val message = messageOf(refused)
         assertTrue(message.contains("V64:"), "the refusal is V64's: $message")
@@ -295,8 +298,8 @@ class RegulatoryPackSeedMigrationIntegrationTests(
         val refused =
             assertFailsWith<DataAccessException> {
                 transactions.execute {
-                    owner.execute(BINDING_TABLE_DDL)
-                    owner.execute(BINDING_ROW_DML)
+                    owner.execute(BINDINGS_CLEARED_DML)
+                    insertBoundTenantRow()
                     owner.execute(migrationSql())
                 }
             }
@@ -312,7 +315,7 @@ class RegulatoryPackSeedMigrationIntegrationTests(
         val refused =
             assertFailsWith<DataAccessException> {
                 transactions.execute {
-                    owner.execute(BINDING_TABLE_DDL)
+                    owner.execute(BINDINGS_CLEARED_DML)
                     owner.execute(migrationSql())
                 }
             }
@@ -325,6 +328,28 @@ class RegulatoryPackSeedMigrationIntegrationTests(
         assertTrue(
             message.contains("already exists"),
             "the pack-exists precondition refuses the re-run after the binding guard: $message",
+        )
+    }
+
+    /**
+     * Inserts one `ACTIVE` binding of the PLATFORM organisation to a seeded pack, as the owner, for
+     * the caller's rolled-back transaction. Its requester and approver are the two sentinels, so
+     * the row satisfies the table's CHECKs.
+     */
+    private fun insertBoundTenantRow() {
+        owner.update(
+            """
+            INSERT INTO public.organisation_regulatory_binding (
+                organisation_id, pack_id, effective_from, status, requested_by, requested_at,
+                approved_by, decided_at, created_at, updated_at
+            )
+            SELECT '00000000-0000-0000-0000-000000000000', p.id, DATE '2053-01-01', 'ACTIVE',
+                   ?::uuid, now(), ?::uuid, now(), now(), now()
+            FROM public.regulatory_pack p
+            WHERE p.pack_code = 'KE-SASRA-NWDT'
+            """.trimIndent(),
+            author,
+            approver,
         )
     }
 
@@ -510,14 +535,12 @@ class RegulatoryPackSeedMigrationIntegrationTests(
     private companion object {
         const val MIGRATION = "db/migration/V64__regulatory_seed_packs_v1.sql"
 
-        /** The table #512 creates; this context has none, so the test makes one (rolled back). */
-        const val BINDING_TABLE_DDL =
-            "CREATE TABLE public.organisation_regulatory_binding (organisation_id UUID NOT NULL)"
+        /**
+         * Empties `organisation_regulatory_binding` (`V65`, #512) for the rest of the caller's
+         * rolled-back transaction, so no other test class's committed binding is seen.
+         */
+        const val BINDINGS_CLEARED_DML = "DELETE FROM public.organisation_regulatory_binding"
 
-        /** One bound tenant, in the rolled-back transaction only. */
-        val BINDING_ROW_DML: String =
-            "INSERT INTO public.organisation_regulatory_binding (organisation_id) " +
-                "VALUES ('${UUID(0L, 0L)}')"
         val PLATFORM: String = UUID(0L, 0L).toString()
         val PLATFORM_NIL: UUID = UUID(0L, 0L)
     }

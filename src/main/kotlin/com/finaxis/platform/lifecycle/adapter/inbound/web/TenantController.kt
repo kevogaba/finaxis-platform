@@ -69,6 +69,7 @@ class TenantController(
             statusReason = statusReason,
             bootstrapStatus = bootstrapStatus,
             bootstrapFailureCode = bootstrapFailureCode,
+            regulatoryPackCode = regulatoryPackCode,
             createdAt = createdAt,
             updatedAt = updatedAt,
             admin = administratorDraft?.toAdminResponse(),

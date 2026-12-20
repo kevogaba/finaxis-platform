@@ -40,7 +40,7 @@ migration per sub-issue (epic rule).
 | #507 (E0.9) | `V62` (built) | `market_public_holiday`, `business_calendar_closure`; `market_holiday.manage`, `business_calendar.view`, `business_calendar.propose`, `business_calendar.approve` (`…007`-`…010`) |
 | #508 (E0.11) | `V63` (built) | `authority_limit`; `authority_limit.view` (`…011`), `authority_limit.propose` and `authority_limit.approve` (`…012`, `…013`) |
 | #511 (E0.6) | `V64` (built, pending sign-off) | Data only, no table: see "As built (#511)" |
-| #512 (E0.7) | one, next free | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
+| #512 (E0.7) | `V65` (built) | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
 | #506, #509, #510, #513, #514, #515 | none | Code only |
 
 ## Entity relationships
@@ -868,8 +868,8 @@ the #509 implementation plan (A to Q):
 - **I.** The current date is the later of the UTC date and the greatest `business_date` of any
   tenant whose `country_code` is the market (`JooqMarketBusinessDates`). Propose, submit and approve
   refuse an `effective_from` that is not after it. This is the superset of ADR 0060 Q2 (O2): it
-  reads every tenant of the market, not only the bound ones, until #512 binds them and narrows the
-  query.
+  reads every tenant of the market, not only the bound ones. #512 narrowed it to the tenants bound
+  to the pack (its decision P, "As built (#512)").
 - **J.** Approve runs: version `FOR UPDATE`, legal transition, person, checker, pack `FOR SHARE`
   and `ACTIVE`, catalogue over stored rows, digest, current date, predecessor `FOR UPDATE`, the
   start and contiguity checks, supersede the predecessor, approve. The predecessor is closed before
@@ -987,7 +987,11 @@ U+E000 to U+FFFF.
 - Amend and submit: version `FOR UPDATE`, then pack `FOR SHARE`. A retired pack refuses both.
 - Return and reject: version `FOR UPDATE`, then pack `FOR SHARE`. A retired pack still allows
   both.
-- Approve: version `FOR UPDATE`, then pack `FOR SHARE`, then predecessor `FOR UPDATE`.
+- Approve: version `FOR UPDATE`, then pack `FOR NO KEY UPDATE` (#512; it was `FOR SHARE`), then
+  predecessor `FOR UPDATE`. The `FOR NO KEY UPDATE` conflicts with the `FOR SHARE` a binding
+  activation takes on the same pack, so the two exclude each other, while the foreign keys'
+  `FOR KEY SHARE` does not conflict with it (a binding or version that names the pack is still
+  inserted). Activations of different tenants on one pack stay concurrent. No advisory lock.
 - Withdraw: version `FOR UPDATE` only. A retired pack still allows it.
 
 The approve race loser waits on the version lock. It then answers `transition_not_allowed` (the
@@ -1055,8 +1059,8 @@ built code fixes what the text above left open, this section governs.
 - **F.** `PolicySnapshotCache` is an in-process `ConcurrentHashMap` keyed by version id, with no TTL
   and no size bound. A mismatch is never stored.
 - **G.** The binding port `TenantPackBindingLookup` is internal to `regulatory`. Its only bean is
-  the placeholder `UnboundTenantPackBindingLookup`, which reports no binding. #512 deletes it; a
-  second bean fails the context.
+  the placeholder `UnboundTenantPackBindingLookup`, which reported no binding. #512 deleted it
+  (`JooqTenantPackBindingLookup` is the one bean now).
 - **H.** The content check runs in the order below; the first failure is the reason.
 - **I.** The check reads the stored revision and never re-judges it against the catalogue, so a
   later catalogue release cannot make the check refuse an approved version. The decoder can: a
@@ -1226,8 +1230,8 @@ A seeded version 1 passes the load check and the daily check only if its seed wr
   `findInForce` and `listInForce`, and `RegulatoryPackVersionStore` extends it. detekt allows eight
   functions per interface and the store already had eight, so the reads moved up. The precedent is
   `BusinessCalendarClosureStore : ApprovedClosureReader`.
-- **`UnboundTenantPackBindingLookup` is a placeholder.** #512 deletes it, and the context refuses to
-  start with two beans of `TenantPackBindingLookup`, which forces the deletion.
+- **`UnboundTenantPackBindingLookup` was a placeholder.** #512 deleted it; the context refuses to
+  start with two beans of `TenantPackBindingLookup`, which forced the deletion.
 - **The market-code rule is a source scan.** ArchUnit cannot see a string literal: a `const val` is
   inlined and an `ldc` constant is no dependency. `MarketCodeLiteralRule` reads the `.kt` and
   `.java` text of `src/main` instead, with the literals found by `KotlinSourceText`. Its KDoc names
@@ -1250,7 +1254,8 @@ with one planted `APPROVE` row verifies, and the promoted version without that r
 
 ### For #512 (M9)
 
-#512, the tenant binding, must do the following when it lands:
+#512, the tenant binding, did the following when it landed (each item is checked against the code;
+the built state is "As built (#512)"):
 
 - Delete `UnboundTenantPackBindingLookup`. With it in place a second `TenantPackBindingLookup` bean
   fails the context with `NoUniqueBeanDefinitionException`, which forces the deletion.
@@ -1531,6 +1536,283 @@ definition byte for byte and names no figure.
   since no service wrote its digest as a change. The verifier reads the stored rows, not the log.
 - **Sign-off date.** After the owner signs, the date and the PR link replace "pending" in the
   first paragraph of this section.
+
+## As built (#512)
+
+#512 adds one migration, `V65` (the table, its privileges and the three permissions; no trigger,
+no data, no tenant bound). The code is the binding domain and its store; `TenantDraftBindingService`
+behind the base-package port `TenantRegulatoryBindings`, which lifecycle calls inside the tenant's
+own transaction; `TenantBindingChangeService` for a change request, its approval and its rejection
+(**no routes: #513**); `JooqTenantPackBindingLookup`, which replaces the placeholder and is the
+only `TenantPackBindingLookup` bean; `MarketBusinessDates` narrowed to bound tenants; and
+`finaxis.deployment.markets` (`DeploymentMarketsProperties`). The tenant detail echoes the pack as
+`regulatory_pack_code` (`packCodeOf`: the pack in force on the tenant's business date, else, while
+the tenant is `DRAFT`, `PENDING_APPROVAL` or `PROVISIONING`, the pending pack, else null; see
+"Decisions of the #512 fix wave").
+
+The letters below are #512's own (the plan's), and each is the built state. Where the code and the
+plan differ, the code is what is described, and the difference is noted under "Plan and code".
+
+- **A. Bootstrap tenant not bound.** `V65` binds no tenant (ADR 0060 Q6). `FINAXIS-LOCAL` stays
+  unbound until an operator binds it through the change service (route #513); until then
+  `forTenant` refuses it with `regulatory.binding_missing`. Owner question O1 offers the
+  alternative.
+- **B. `V64` and `V65` do not interact at runtime.** Flyway applies `V64` first. `V64`'s guard
+  refuses only while the table holds a row, and `V65` creates it empty. The test side changed:
+  the shared test database now holds the table, so the three binding tests of
+  `RegulatoryPackSeedMigrationIntegrationTests` empty it first and restore it.
+- **C. Permissions.** `regulatory_policy.view` (`…014`, `VIEW`, `TENANT`, `LOW`),
+  `regulatory_binding.request` (`…015`) and `regulatory_binding.approve` (`…016`) (`MUTATION`,
+  `PLATFORM`, `HIGH`, each requiring `regulatory_pack.view`; module `regulatory`). The issue's name
+  `regulatory_profile.view` is not used (owner question O2). `PLATFORM_SUPER_ADMIN` holds all
+  three; every seeded `TENANT_ADMIN` and the bootstrap `local-admin` hold `regulatory_policy.view`
+  only (V23's rule; the binding codes are the platform super administrator's, ADR 0060 Q12). The
+  catalogue is 113 codes, 112 `ACTIVE`, and the E0 block `…001`-`…016` is fully allocated.
+- **D. Application-role privileges.** `SELECT, INSERT` and a column-level `UPDATE` on `status`,
+  `effective_from`, `effective_to`, `approved_by`, `decided_at`, `decision_reason`, `updated_at`,
+  `updated_by` and `row_version`, after a `REVOKE ALL`. No `DELETE`. Listed in
+  `NarrowedTablePrivileges`. The tenant, the pack and the requester are never rewritten, so a pack
+  change is a successor, or a withdrawal of a draft's binding and a new one (Q5).
+- **E. The window is inclusive.** `ex_organisation_regulatory_binding_in_force` is
+  `daterange(effective_from, effective_to, '[]')` over `extensions.gist_uuid_ops`, for `ACTIVE` and
+  `ENDED` rows, so an `ENDED` binding answers on its last day and its successor on its first. A
+  change's approval sets the predecessor's `effective_to` to the successor's start minus one day,
+  predecessor first, in the same transaction. The constraint is not deferrable.
+- **F. Effective dates are business dates, never clock dates.** A draft's binding has no date
+  until the tenant's approval sets it to the opening business date (the date the draft named, or
+  the tenant's local today, as `ensureBusinessDate` keeps it). A change's start must be strictly
+  after the current business date, checked at request and again at approval under the business
+  date's `FOR SHARE` lock; a request gone stale while pending is refused at approval and must be
+  rejected and requested again. An initial binding of a tenant that already has none names no
+  date and starts on its current business date at approval.
+- **G. The pack code is optional on create and amend, required to submit and to approve.** A
+  submission with no pending binding is `regulatory.binding_required` (409), and the approval
+  refuses again inside its transaction, so a tenant submitted before #512 cannot be approved.
+- **H. Existing tenants without a binding.** Recovery is in "Pre-#512 pending tenants" below.
+  `ACTIVE` and `SUSPENDED` tenants stay unbound (Q6) until an operator binds each one. `REJECTED`,
+  `DEPROVISIONED` and `ARCHIVED` tenants are never bound. Suspend, reactivate and deprovision read
+  and move no binding (owner question O9).
+- **I. Market checks at every act.** `finaxis.deployment.markets` is read at create and amend
+  (`regulatory.market_not_deployed`, 422), whether or not a pack is named. The named pack is
+  checked for existence, `ACTIVE` status and `market_code = country_code`, and all of these are
+  re-checked at submission, at tenant approval, and at a change's request and approval. An amend
+  that changes the country while a pending binding names a pack of the old market is refused
+  `regulatory.binding_market_mismatch` unless the same amend names a pack of the new market.
+- **J. Only the requester changes a draft's pack (ADR 0060 open item A, option a).** An amend
+  that names a different pack while a binding is pending is refused
+  `regulatory.binding_pack_change_not_requester` (403, audited `DENIED`) unless the amender is the
+  pending binding's `requested_by`. The requester's change writes `WITHDRAWN` (no checker) and then
+  inserts a new `PENDING_APPROVAL` row, in the amend's transaction. An amend that adds a pack to a
+  draft with no pending binding makes the amender the requester. Owner question O5.
+- **K. A pending change is rejected, never withdrawn (open item B, option a).** `WITHDRAWN` is
+  written only by the draft path. `TenantBindingChangeService` has no withdraw method. Owner
+  question O6.
+- **L. Who checks.** A draft's binding is approved and rejected with the tenant, by the tenant's
+  checker (`tenant.approve`, `tenant.reject`, and `TenantCheckerRule`), so the checker is never its
+  requester, and the `approved_by <> requested_by` check is the backstop. A change needs
+  `regulatory_binding.request` to be made and `regulatory_binding.approve` to be decided, and its
+  decider may not be its requester (`regulatory.binding_checker_is_requester`, 403, audited). A
+  system actor passes the permission guard and is then refused `regulatory.binding_system_actor`
+  (403, audited).
+- **M. Services, not routes.** The change routes, any binding list or detail, and
+  `GET /api/v1/tenant/regulatory-profile` are #513's. No new `@GatedRead` read is added.
+- **N. Audit and change rows.** Actions `regulatory_binding.request`, `.withdraw`, `.approve` and
+  `.reject`, severity `HIGH`, under the tenant's organisation, entity type
+  `ORGANISATION_REGULATORY_BINDING`, with the binding's id as the resource. Metadata keys are
+  closed: `bindingId`, `packId`, `packCode`, `origin` (`TENANT_DRAFT` or `CHANGE_REQUEST`),
+  `effectiveFrom` (`dd-MM-yyyy`, approval only), `predecessorBindingId` (approval, when it ended
+  one) and `reasonLength` (rejection only). A refusal is a `DENIED` row, written through
+  `recordIndependently`, whose `reason` is the stable code and whose `resourceId` is the binding
+  when there is one; it carries no pack code and no text (see "Plan and code"). Change rows
+  (`ConfigurationChangeRecorder`): module `regulatory`, table `organisation_regulatory_binding`,
+  `ADD` of `pack_id` and `status` on insert, then `MODIFY` of `status` and the window dates on each
+  transition, `approved_by` set on an approval's and a rejection's row. The reason is never a change
+  value. A change approval writes two transitions, the predecessor's and then the successor's.
+- **O. No cache invalidation.** `PolicySnapshotCache` is keyed by version id. The binding is read on
+  every `forTenant`, so an approved change is seen on the first call dated on or after its start,
+  on every replica.
+- **P. `MarketBusinessDates` is per pack and counts bound tenants.** It returns the greatest
+  `business_date` of the tenants that hold an `ACTIVE` or `ENDED` binding to the pack, whatever its
+  window, or null when none does. A `PENDING_APPROVAL` binding does not count. Ended bindings do: a
+  tenant that left the pack can only make "today" later, which refuses more and rewrites no past
+  date. The calendar's market read (`JooqCalendarProfileSource`, #507) is unchanged; the pack's
+  `weekend_days` is `GAP` in every seeded pack. With no bound tenant, the pack's current date is the
+  UTC date (`PackVersionCurrentDate`): a pack that no tenant is bound to has no business-date past.
+
+### Lock order
+
+Every act takes the organisation first, `FOR SHARE` (`lockShared`). A change's request then takes
+the pending binding (`FOR UPDATE`), then the open `ACTIVE` binding, then the pack (`FOR SHARE`),
+then the business date (`FOR SHARE`) last. A change's approval or rejection takes the pending row
+by id before the open one, the same order as a request, so the two cannot deadlock. Tenant approval
+and rejection take the organisation `FOR NO KEY UPDATE` in lifecycle, which conflicts with `FOR
+SHARE`, so a binding act and a tenant decision on one tenant serialise there.
+
+A version approval takes its pack `FOR NO KEY UPDATE` (ERD "Lock order (decisions C and J)"), which
+excludes a binding activation's `FOR SHARE` on that pack. So a tenant newly bound to the pack cannot
+be omitted from the approval's future-date check: either the approval is first and the binding
+activates after it, or the binding is first and the approval counts that tenant's business date,
+refusing `effective_from_not_future` if it has reached `effective_from` (and approving otherwise).
+Approval runs `READ_COMMITTED` and refuses an outer REPEATABLE READ or SERIALIZABLE transaction,
+because its guarantee relies on per-statement snapshots taken after the pack lock is granted.
+
+**Known limit (decision accepted, not fixed).** A bound tenant's business-date advance (lifecycle)
+takes no pack lock, and the approval's bound-date read is unlocked. An advance that commits between
+that read and the approval's commit can therefore land on `effective_from` while the predecessor is
+briefly in force. Closing it would need the lifecycle advance to take the regulatory pack lock, a
+cross-module change.
+
+Two orders are deliberate. (1) Tenant approval writes `business_date` before it locks the binding
+and the pack: `ensureBusinessDate` runs first, so the opening date exists when `activateForApproval`
+reads it. The organisation lock already excludes every other binding act on that tenant, so nothing
+can interleave. (2) A change approval takes the business date last, as the plan's order requires.
+
+### Errors (decision D; the refusal codes)
+
+Every code is a `RegulatoryBindingErrors` constant; the detail text names no pack, date, reason or
+rate. "Audited" means a `DENIED` row is written before the refusal is thrown.
+
+| Code | Status | Refused when | Audited |
+| --- | --- | --- | --- |
+| `regulatory.market_not_deployed` | 422 | The country is outside `finaxis.deployment.markets` | No |
+| `regulatory.binding_pack_not_found` | 422 | No pack has the code | No |
+| `regulatory.binding_pack_retired` | 422 | The pack is not `ACTIVE` | No |
+| `regulatory.binding_market_mismatch` | 422 | The pack's market is not the tenant's country | No |
+| `regulatory.binding_required` | 409 | Submission or tenant approval with no pending binding | No |
+| `regulatory.binding_pack_change_not_requester` | 403 | A draft's pack changed by someone other than its pending requester | Yes |
+| `regulatory.binding_pending_exists` | 409 | A second pending request (service check, or the index in a race) | No |
+| `regulatory.binding_dates_overlap` | 409 | The window overlaps one in force (the constraint, in a race) | No |
+| `regulatory.binding_checker_is_requester` | 403 | The decider is the pending binding's requester | Yes |
+| `regulatory.binding_system_actor` | 403 | A system actor requests or decides | Yes |
+| `regulatory.binding_platform_organisation` | 409 | The target is the `PLATFORM` organisation | No |
+| `regulatory.binding_tenant_not_found` | 404 | The organisation id names no tenant | No |
+| `regulatory.binding_tenant_not_operating` | 409 | The tenant's status does not allow the act | Yes (not on submission) |
+| `regulatory.binding_not_found` | 404 | The binding id names no binding of the tenant | No |
+| `regulatory.binding_transition_not_allowed` | 409 | The binding is no longer `PENDING_APPROVAL` | No |
+| `regulatory.binding_stale` | 409 | The conditional update matched no row | No |
+| `regulatory.binding_effective_from_required` | 422 | A change of a bound tenant names no start | No |
+| `regulatory.binding_effective_from_not_allowed` | 422 | An initial binding of a tenant with none names a start | No |
+| `regulatory.binding_effective_from_not_future` | 422 | The start is not after the current business date | No |
+| `regulatory.binding_starts_before_predecessor` | 422 | The start is not after the start of the binding it ends | No |
+| `regulatory.binding_pack_unchanged` | 422 | A change names the pack already bound | No |
+| `regulatory.binding_reason_invalid` | 422 | A rejection reason is blank or over 500 code points | No |
+
+The permission gate answers the usual named 403 of ADR 0030 (`MissingPermissionException`, through
+`requirePermissionWithViews`) before any lookup.
+A refusal of an unknown tenant writes no row, because `audit_event.organisation_id` is a foreign key
+to an organisation that does not exist.
+
+### Change requests
+
+- **Request.** Needs `regulatory_binding.request`. The tenant is `ACTIVE` or `SUSPENDED`. No
+  binding may be pending. With no binding in force, the start must be null and the pack is the
+  request's own. With a binding in force, the pack must differ, the start is required, it must be
+  strictly after the current business date, and strictly after the start of the binding in force.
+- **Approval.** Needs `regulatory_binding.approve`, by a person who is not the requester. The
+  pending binding must still be pending. The pack is re-checked, and the start is re-checked against
+  today. With a binding in force, that binding ends on the day before the new start, then the new
+  one becomes `ACTIVE` from its start. With none, the new one starts on the current business date.
+  A start that went stale while the change was pending fails the not-future or the predecessor
+  refusal at approval, and the change must then be rejected and requested again.
+- **Inclusive ends.** A start is the first date in force and the predecessor's end is the day before
+  it. Exactly one binding is in force on any date.
+- **Rejection.** Requires a reason of 1 to 500 code points that is not blank. The audit row holds
+  its length. A pending change is never withdrawn (decision K).
+- **System actor against `PLATFORM`.** The permission check comes first. Then the platform check
+  refuses with `regulatory.binding_platform_organisation` (409, no row) before the system-actor
+  check runs, so a system actor that holds the code gets 409 there, not 403.
+
+### Pre-#512 pending tenants (decision H)
+
+A tenant submitted before #512 is `PENDING_APPROVAL` with no binding. Its approval is refused
+`regulatory.binding_required`, and the transaction rolls back, so no tenant is approved without a
+binding. Recovery, in order:
+
+1. The checker returns it for changes (`tenant.reject`; the tenant goes back to `DRAFT`, and its
+   binding, having none, is untouched).
+2. A maker amends it with `regulatory_pack_code`. The amend needs `DRAFT`, so step 1 comes first.
+   The amender becomes the requester of the new pending binding (decision J).
+3. The maker resubmits. `submit` refuses with `regulatory.binding_required` until step 2 has run.
+4. A checker other than the maker, the submitter and the amenders approves. The approval activates
+   the binding from the opening business date.
+
+### Decisions of the #512 fix wave
+
+- **(a) What `regulatory_pack_code` shows.** The pack in force on the tenant's business date. Else,
+  while the tenant is `DRAFT`, `PENDING_APPROVAL` or `PROVISIONING`, its pending pack, whether or not
+  it has a business date (a draft may carry one, #271). Any other tenant (`ACTIVE`, `SUSPENDED`,
+  `REJECTED`) shows null until a binding is in force, so an unapproved pending pack of an active
+  tenant is never shown. A pending change of a bound tenant is never shown either: the tenant detail
+  answers the pack it is bound to today.
+- **(b) Visibility (decision Q).** `GET /api/v1/tenant` shows the pack code to any `tenant.view`
+  holder. The code is low sensitivity; the `regulatory_policy.view` gate covers the policy, not the
+  code. The owner may tighten this.
+- **(c) Refusals without a row.** In the change service, a system actor acting on the platform
+  organisation gets 409 (`regulatory.binding_platform_organisation`), not 403, and an unknown tenant
+  gets 404; neither writes an audit row, because an audit row needs an existing tenant. A rejection
+  reason that is blank or over 500 code points is refused without a row.
+- **(d) Isolation of the #513 routes.** A route added by #513 runs at READ COMMITTED, the default.
+  The lock protocol relies on READ COMMITTED re-evaluating a row after a lock wait. Under
+  SERIALIZABLE the request-after-approve race surfaces as a `40001` serialization failure and a
+  retry, not as a clean refusal.
+- **(e) Stale change requests.** A change whose start the business date has reached goes stale.
+  Its approval is refused, so reject it and request it again (the runbook's "Active and suspended
+  tenants" section).
+- **(f) The predecessor.** An approved change ends its predecessor on the day before the successor
+  starts. The predecessor keeps its `approved_by`; the ending checker is on its change row. The
+  approval's audit row names `predecessorBindingId`. The predecessor's `ENDED` transition has change
+  rows but no audit row of its own.
+- **(g) Stranded pending rows (known limits).** A pending change on a tenant that is later
+  deprovisioned cannot be rejected (a rejection needs an `ACTIVE` or `SUSPENDED` tenant), and a
+  draft's pending binding whose requester can no longer act is cleared only by rejecting the
+  tenant. Both are inert (no binding comes into force) and are owner questions O9 and O5.
+
+### Plan and code
+
+These differences were found while documenting. The code is the reference.
+
+- **Lock order in a change request.** The adjustments said to take `lockOpenActive` right after
+  `lockShared`. The code takes the pending row first, then the open `ACTIVE` one, as the class's
+  own documentation states and as the approval and rejection do. Taking the open row first in
+  `request` would invert the order the other two use, so the code's order is the one to keep.
+- **Refusal row.** Decision N said a refusal row carries "`bindingId` or `packCode`". The
+  adjustments override it: a refusal carries the code and an optional `bindingId` only, because a
+  pack code can be caller input.
+- **Start-up.** Decision D8 and Q13 name a start-up refusal. #512 built none; `finaxis.deployment
+  .markets` is read at draft time only.
+
+### Tests and fixtures
+
+- **Reserved markets and years.** The test deployment serves `KE,TZ,XO,XP,XQ,XR,XS,XT`. `XW` is
+  deliberately absent, for the refusal tests. Committed binding rows use years 2053 to 2058.
+- **Fixtures.** A fixture that approves a tenant names a pack (`TestRegulatoryPacks.KENYA`, the
+  seeded `KE-SASRA-NWDT`), because approval activates a binding.
+- **Caveat.** A bound fixture tenant carries its business date into the pack's current date:
+  `PackVersionCurrentDate` uses the later of the UTC date and the greatest bound business date. In a
+  shared test context, binding a fixture tenant to a seeded pack moves that pack's current date for
+  every later test class in that context. The one test that named a business date (2055) now binds
+  through a pack of its own in market `XT`, never the seeded Kenyan pack. A test that moves a
+  shared row restores it, as the test rules require.
+- **Pinned paths.** `TenantApprovalBindingIntegrationTests` pins the refusal of a pre-#512 pending
+  tenant (`an approval without a pending binding is refused and writes nothing`), the return, amend
+  and resubmit path (`a returned tenant keeps its pending binding and approves after an amend and
+  resubmit`), the rollback of an activation, and the platform organisation's refusal. The last is
+  the lifecycle's own guard, `lifecycle.platform_organisation_protected`, which runs before any
+  binding is read on the tenant routes. So `regulatory.binding_platform_organisation` is reached
+  only through the change service.
+
+### Owner questions
+
+- **O1.** The bootstrap tenant: bind it by `V65` (the issue's bullet), or by an operator through
+  route #513 (A, built). The first needs an amendment to ADR 0060 Q6 before any change.
+- **O2.** The name `regulatory_policy.view` (the ERD) against `regulatory_profile.view` (the issue).
+- **O3.** The pack code is optional on create and amend and required at submit and approval (G).
+- **O4.** `finaxis.deployment.markets` has no production default (D8, the start of the property).
+- **O5.** Open item A, option a: only the requester changes a draft's pack (J).
+- **O6.** Open item B, option a: a pending change is rejected, never withdrawn (K).
+- **O7.** The Q13 split for #514, recorded in ADR 0060's Q13 note: the market half fails by
+  default, the binding half warns first.
+- **O9.** Suspend, reactivate and deprovision do not touch a binding (H).
 
 ## Permissions: the `42000000-…` block
 
@@ -1895,7 +2177,7 @@ a key, a CHECK, an exclusion constraint or the service.
 | #509 | The pack-version lifecycle (W1), with no migration |
 | #510 | `RegulatoryPolicy`, `PolicySnapshot`, the daily content check: built, no migration |
 | #511 | The four packs' version 1, data only (`V64`, built; pending the owner's sign-off) |
-| #512 | `organisation_regulatory_binding`, the market guard and W2 |
+| #512 | `organisation_regulatory_binding`, the market guard and W2: built (`V65`, the draft and change services) |
 | #513 | The regulatory REST routes and the tenant profile's policy fields (W7) |
-| #514 | `finaxis.deployment.markets` (D8) and the segregation suite |
+| #514 | The start-up market check (D8, Q13; the property is #512's) and the segregation suite |
 | #515 | The readiness gate, which re-reads this document against the built schema |

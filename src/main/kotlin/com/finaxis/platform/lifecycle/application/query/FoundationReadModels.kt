@@ -48,6 +48,14 @@ data class TenantDetail(
     val legalName: String? = null,
     /** The tenant's registration number, or null when none is recorded. */
     val registrationNumber: String? = null,
+    /** The tenant's current business date, or null when it has none yet (#512's pack read). */
+    val currentBusinessDate: LocalDate? = null,
+    /**
+     * The code of the regulatory pack the tenant is bound to: the pack in force on
+     * [currentBusinessDate], else the pending pack of a draft, else null. Filled by the gated
+     * read, not the store.
+     */
+    val regulatoryPackCode: String? = null,
     val requestedBy: ActorRef? = null,
     val submittedBy: ActorRef? = null,
     /**

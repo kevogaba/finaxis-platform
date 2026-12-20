@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
@@ -103,6 +104,7 @@ class TenantDraftBusinessDateIntegrationTests
             organisations
                 .createDraft(
                     CreateOrganisationDraftCommand(
+                        packCode = TestRegulatoryPacks.KENYA,
                         tenantCode = "bd-${uuidV7()}",
                         displayName = "Business Date Tenant",
                         legalName = "Business Date Tenant Limited",
@@ -131,6 +133,7 @@ class TenantDraftBusinessDateIntegrationTests
                 )
             organisations.amendDraft(
                 AmendOrganisationDraftCommand(
+                    packCode = null,
                     organisationId = id,
                     tenantCode = tenantCode,
                     displayName = "Business Date Tenant",

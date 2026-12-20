@@ -67,7 +67,8 @@ class AuthorityLimitPermissionMigrationTests(
             jdbcTemplate.queryForList(
                 "SELECT id::text AS id, permission_code, kind, grant_scope, risk_level, " +
                     "module_code, status FROM permission WHERE id::text LIKE '42000000-%' " +
-                    "AND id::text >= '42000000-0000-0000-0000-000000000011' ORDER BY id",
+                    "AND id::text >= '42000000-0000-0000-0000-000000000011' " +
+                    "AND id::text <= '42000000-0000-0000-0000-000000000013' ORDER BY id",
             )
         assertEquals(
             EXPECTED_ROWS,

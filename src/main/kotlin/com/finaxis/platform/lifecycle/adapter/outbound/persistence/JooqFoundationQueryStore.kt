@@ -8,6 +8,7 @@ import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.api.boundedPageOffset
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BRANCH_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_HISTORY
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_INITIAL_ADMINISTRATOR_BOOTSTRAP
@@ -135,9 +136,12 @@ class JooqFoundationQueryStore(
                 bootstrap.ADMIN_DISPLAY_NAME,
                 bootstrap.ADMIN_PHONE_E164,
                 bootstrap.SEND_APPLICATION_INVITE,
+                BUSINESS_DATE.CURRENT_BUSINESS_DATE,
             ).from(ORGANISATION)
             .leftJoin(bootstrap)
             .on(bootstrap.ORGANISATION_ID.eq(ORGANISATION.ID))
+            .leftJoin(BUSINESS_DATE)
+            .on(BUSINESS_DATE.ORGANISATION_ID.eq(ORGANISATION.ID))
             .where(ORGANISATION.ID.eq(id))
             .fetchOne { record ->
                 TenantDetail(
@@ -158,6 +162,7 @@ class JooqFoundationQueryStore(
                         ),
                     legalName = record.get(ORGANISATION.LEGAL_NAME),
                     registrationNumber = record.get(ORGANISATION.REGISTRATION_NUMBER),
+                    currentBusinessDate = record.get(BUSINESS_DATE.CURRENT_BUSINESS_DATE),
                     requestedBy = makerOf(null, record.get(bootstrap.REQUESTED_BY)),
                     submittedBy = makerOf(null, record.get(bootstrap.SUBMITTED_BY)),
                     administratorDraft = administratorDraftOf(record),

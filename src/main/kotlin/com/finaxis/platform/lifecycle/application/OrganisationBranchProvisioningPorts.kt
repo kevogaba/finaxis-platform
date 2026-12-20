@@ -89,13 +89,15 @@ const val ORGANISATION_AUDIT_ENTITY_TYPE = "ORGANISATION"
 interface OrganisationBootstrapStore {
     /**
      * Creates the organisation's current business date, and keeps an existing one unless
-     * [overwrite] is set, which replaces it: the date a draft names for its opening.
+     * [overwrite] is set, which replaces it: the date a draft names for its opening. Returns the
+     * date left stored: the existing one when it is kept, else [date] (#512: approval opens the
+     * tenant on that date, so a date the draft named wins over the timezone's).
      */
     fun ensureBusinessDate(
         organisationId: UUID,
         date: LocalDate,
         overwrite: Boolean = false,
-    )
+    ): LocalDate
 
     /** Returns the configured IANA timezone used to derive the default business date. */
     fun timezone(organisationId: UUID): String
@@ -162,6 +164,9 @@ interface OrganisationAccessStore {
 
     /** Revokes each active assignment and returns its durable audit identity. */
     fun revokeActiveAssignments(organisationId: UUID): List<DeprovisionedAssignment>
+
+    /** Returns the organisation's ISO 3166-1 alpha-2 country code (#512, the regulatory market). */
+    fun countryCode(organisationId: UUID): String
 }
 
 /** Lifecycle state read for a branch before controlled organisation deprovisioning. */

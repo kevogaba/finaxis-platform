@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.context.PlatformOrganisation
@@ -254,6 +255,7 @@ class PlatformTenantServiceAuthorisationIntegrationTests
                 ServiceCall("create", "tenant.create") {
                     service.createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = TestRegulatoryPacks.KENYA,
                             tenantCode = DIRECT_CODE,
                             displayName = "S6d Direct",
                             legalName = null,
@@ -269,6 +271,7 @@ class PlatformTenantServiceAuthorisationIntegrationTests
                 ServiceCall("amend", "tenant.update_draft") {
                     service.amendDraft(
                         AmendOrganisationDraftCommand(
+                            packCode = null,
                             organisationId = tenant,
                             tenantCode = DIRECT_CODE,
                             displayName = "S6d Direct",
@@ -385,6 +388,7 @@ class PlatformTenantServiceAuthorisationIntegrationTests
 
         private fun tenantBody() =
             """{"tenant_code":"$TENANT_CODE","display_name":"S6d Tenant","country_code":"KE",""" +
+                """"regulatory_pack_code":"KE-SASRA-NWDT",""" +
                 """"base_currency_code":"KES","timezone":"Africa/Nairobi","admin":""" +
                 """{"email":"admin@s6d.test","username":"s6d-admin",""" +
                 """"display_name":"S6d Admin","phone_e164":"+254700000000",""" +

@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.id.uuidV7
@@ -302,6 +303,7 @@ class TenantApprovalReturnRaceIntegrationTests(
             service
                 .createDraft(
                     CreateOrganisationDraftCommand(
+                        packCode = TestRegulatoryPacks.KENYA,
                         tenantCode = "race-${uuidV7().toString().takeLast(10)}",
                         displayName = "Race Tenant",
                         legalName = null,
@@ -369,6 +371,7 @@ class TenantApprovalReturnRaceIntegrationTests(
         admin: InitialAdministratorDraft = existingAdministrator(tenantId),
     ) = service.amendDraft(
         AmendOrganisationDraftCommand(
+            packCode = null,
             organisationId = tenantId,
             tenantCode = tenantCode(tenantId),
             displayName = displayName,

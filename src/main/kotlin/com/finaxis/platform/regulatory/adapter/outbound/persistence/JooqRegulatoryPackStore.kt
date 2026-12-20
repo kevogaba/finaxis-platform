@@ -44,6 +44,16 @@ class JooqRegulatoryPackStore(
             ?.let(::toPack)
     }
 
+    override fun lockForNoKeyUpdate(packId: UUID): RegulatoryPack? {
+        requireActiveTransaction("Locking a regulatory pack for a no-key update")
+        return dsl
+            .selectFrom(REGULATORY_PACK)
+            .where(REGULATORY_PACK.ID.eq(packId))
+            .forNoKeyUpdate()
+            .fetchOne()
+            ?.let(::toPack)
+    }
+
     private fun toPack(row: RegulatoryPackRecord) =
         RegulatoryPack(
             id = checkNotNull(row.id),
