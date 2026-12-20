@@ -10,11 +10,14 @@ import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionSt
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersion
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionStatus
 import org.jooq.DSLContext
+import org.jooq.Field
 import org.jooq.impl.DSL
+import org.jooq.impl.DSL.inline
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
 import java.sql.SQLException
 import java.time.Clock
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -152,6 +155,44 @@ class JooqRegulatoryPackVersionStore(
             .fetchOne()
             ?.let(::toVersion)
 
+    override fun findInForce(
+        packId: UUID,
+        date: LocalDate,
+    ): RegulatoryPackVersion? =
+        dsl
+            .selectFrom(REGULATORY_PACK_VERSION)
+            .where(REGULATORY_PACK_VERSION.PACK_ID.eq(packId))
+            .and(REGULATORY_PACK_VERSION.STATUS.`in`(IN_FORCE_STATUSES))
+            .and(REGULATORY_PACK_VERSION.EFFECTIVE_FROM.le(date))
+            .and(
+                REGULATORY_PACK_VERSION.EFFECTIVE_TO
+                    .isNull
+                    .or(REGULATORY_PACK_VERSION.EFFECTIVE_TO.ge(date)),
+            ).orderBy(REGULATORY_PACK_VERSION.EFFECTIVE_FROM.desc())
+            .limit(1)
+            .fetchOne()
+            ?.let(::toVersion)
+
+    override fun listInForce(
+        afterId: UUID?,
+        limit: Int,
+    ): List<RegulatoryPackVersion> {
+        require(limit in 1..MAX_PAGE) { "A page holds 1 to $MAX_PAGE versions." }
+        val condition = REGULATORY_PACK_VERSION.STATUS.`in`(IN_FORCE_STATUSES)
+        return dsl
+            .selectFrom(REGULATORY_PACK_VERSION)
+            .where(
+                if (afterId == null) {
+                    condition
+                } else {
+                    condition.and(REGULATORY_PACK_VERSION.ID.gt(afterId))
+                },
+            ).orderBy(REGULATORY_PACK_VERSION.ID)
+            .limit(limit)
+            .fetch()
+            .map(::toVersion)
+    }
+
     /**
      * Refuses a change the lifecycle never makes (decision L): a terminal version is not written at
      * all, and an approved one changes only to `SUPERSEDED` with its `effective_to`, every other
@@ -243,6 +284,21 @@ class JooqRegulatoryPackVersionStore(
     private companion object {
         /** A version's first parameter revision; an amendment raises it, never a new row. */
         const val INITIAL_REVISION = 1
+
+        /** The largest page [listInForce] answers (#510). */
+        const val MAX_PAGE = 1000
+
+        /**
+         * The statuses that govern a date (`idx_regulatory_pack_version_in_force`, #510). Inlined
+         * literals, not bound parameters: a generic plan cannot prove a bound `IN` list implies
+         * the index's partial predicate, so the planner would ignore the index (as
+         * `JooqAuditEventQueries` does for its partial indexes, CLAUDE.md V25-V28).
+         */
+        val IN_FORCE_STATUSES: List<Field<String>> =
+            listOf(
+                RegulatoryPackVersionStatus.APPROVED.name,
+                RegulatoryPackVersionStatus.SUPERSEDED.name,
+            ).map { inline(it) }
 
         /** The constraint each translated violation is named by in the driver's message. */
         val CONSTRAINT_NAMES =

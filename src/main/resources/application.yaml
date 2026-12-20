@@ -485,6 +485,14 @@ finaxis:
       # The most tagged suspense and clearing accounts one run reads against the tenant's approved
       # balance-watch threshold (#449).
       max-watched-accounts-per-run: ${FINAXIS_ACCOUNTING_PROOF_SWEEP_MAX_WATCHED_ACCOUNTS:1000}
+  regulatory:
+    # The daily content check of every approved and superseded regulatory pack version (#510,
+    # ADR 0060 Q1): the digest recomputed from the stored parameters and compared, with the
+    # revision, against the version and its APPROVE log row. On by default; it writes nothing but
+    # meters and logs. docs/operations/regulatory-content-check.md.
+    content-check:
+      enabled: ${FINAXIS_REGULATORY_CONTENT_CHECK_ENABLED:true}
+      schedule: ${FINAXIS_REGULATORY_CONTENT_CHECK_SCHEDULE:0 45 2 * * *}
   lifecycle:
     # How long a business-date mutation waits for the postings in flight for the tenant. Since
     # issue #125 a posting holds `business_date` FOR SHARE until it commits, so an advance or a
