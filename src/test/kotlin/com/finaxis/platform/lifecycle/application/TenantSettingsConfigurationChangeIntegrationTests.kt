@@ -3,20 +3,21 @@ package com.finaxis.platform.lifecycle.application
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.audit.ConfigurationChangeRows
 import com.finaxis.platform.common.audit.ConfigurationValues
+import com.finaxis.platform.common.context.RequestContext
+import com.finaxis.platform.common.context.RequestContexts
+import com.finaxis.platform.common.context.TenantContext
+import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
-import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
-import org.jooq.JSONB
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,6 +35,7 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class TenantSettingsConfigurationChangeIntegrationTests(
     private val settings: TenantSettingsService,
+    private val settingsStore: OrganisationSettingsStore,
     private val dsl: DSLContext,
     transactionManager: PlatformTransactionManager,
     organisationProvisioningService: OrganisationProvisioningService,
@@ -82,7 +84,7 @@ class TenantSettingsConfigurationChangeIntegrationTests(
     @Test
     fun `deactivating a setting records one DELETE row with its old value`() {
         write("Africa/Nairobi")
-        withRequestContext {
+        inTenantRequest {
             settings.deactivate(DeactivateTenantSettingCommand(tenant, KEY, admin))
         }
 
@@ -97,7 +99,7 @@ class TenantSettingsConfigurationChangeIntegrationTests(
     fun `a deletion records the value it actually closed, the latest one`() {
         write("Africa/Nairobi")
         write("Europe/London")
-        withRequestContext {
+        inTenantRequest {
             settings.deactivate(DeactivateTenantSettingCommand(tenant, KEY, admin))
         }
 
@@ -134,7 +136,7 @@ class TenantSettingsConfigurationChangeIntegrationTests(
     fun `a deactivation of a stored sensitive row masks its value in the change log and audit`() {
         plantSensitiveSetting(RAW_VALUE)
 
-        withRequestContext {
+        inTenantRequest {
             settings.deactivate(DeactivateTenantSettingCommand(tenant, KEY, admin))
         }
 
@@ -146,20 +148,17 @@ class TenantSettingsConfigurationChangeIntegrationTests(
         assertRedactedBeforeInAudit()
     }
 
-    /** Plants a current row flagged sensitive under a key the catalogue no longer marks so. */
+    /**
+     * Plants a current row flagged sensitive under a key the catalogue no longer marks so. The
+     * value is written through the store inside the tenant's data scope, so it is stored as a
+     * tenant-data envelope exactly as the application stores one (#505).
+     */
     private fun plantSensitiveSetting(value: String) {
-        val earlier = OffsetDateTime.now().minusMinutes(1)
-        dsl
-            .insertInto(ORGANISATION_SETTING)
-            .set(ORGANISATION_SETTING.ORGANISATION_ID, tenant)
-            .set(ORGANISATION_SETTING.SETTING_KEY, KEY)
-            .set(ORGANISATION_SETTING.SETTING_VALUE, JSONB.jsonb("\"$value\""))
-            .set(ORGANISATION_SETTING.VALUE_TYPE, "TIMEZONE")
-            .set(ORGANISATION_SETTING.IS_SENSITIVE, true)
-            .set(ORGANISATION_SETTING.EFFECTIVE_FROM, earlier)
-            .set(ORGANISATION_SETTING.CREATED_AT, earlier)
-            .set(ORGANISATION_SETTING.UPDATED_AT, earlier)
-            .execute()
+        tx.execute {
+            TenantDataScope.within(tenant) {
+                settingsStore.upsertSetting(tenant, KEY, value, "TIMEZONE", true, admin)
+            }
+        }
     }
 
     private fun assertNoRawValue(vararg texts: String?) {
@@ -183,8 +182,17 @@ class TenantSettingsConfigurationChangeIntegrationTests(
         assertFalse(RAW_VALUE in before)
     }
 
+    /**
+     * Runs [block] as a request of this tenant: the tenant's encrypted settings are readable only
+     * from inside the request's own tenant (#505), as they are for a tenant admin's request.
+     */
+    private fun <T> inTenantRequest(block: () -> T): T =
+        RequestContexts.with(RequestContext(tenant = TenantContext(tenant))) {
+            withRequestContext(block)
+        }
+
     private fun write(value: String) {
-        withRequestContext {
+        inTenantRequest {
             settings.createOrUpdate(CreateOrUpdateTenantSettingCommand(tenant, KEY, value, admin))
         }
     }

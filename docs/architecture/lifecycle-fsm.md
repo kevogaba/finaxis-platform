@@ -280,3 +280,36 @@ stateDiagram-v2
 - The graph declares no `eventFactories`: nothing consumes a role status change. System roles are
   refused (`409`) before the graph is consulted, and a refused transition writes and audits nothing.
 - The audit row is the FSM row (ADR 0031) and no service row repeats it.
+
+## Regulatory pack version (#509)
+
+A regulatory pack version is a state machine in `regulatory.domain.RegulatoryPackVersionLifecycle`,
+run through the same `TransitionExecutor`. Each act writes one row to
+`regulatory_pack_version_transition_log` (`V59`) and one `HIGH` audit row, in the act's transaction.
+The graph is its eight edges, which mirror the declared `GRAPH`:
+
+```mermaid
+stateDiagram-v2
+    DRAFT --> DRAFT: PROPOSE
+    DRAFT --> DRAFT: AMEND
+    DRAFT --> PENDING_APPROVAL: SUBMIT
+    DRAFT --> CANCELLED: WITHDRAW
+    PENDING_APPROVAL --> DRAFT: RETURN
+    PENDING_APPROVAL --> REJECTED: REJECT
+    PENDING_APPROVAL --> APPROVED: APPROVE
+    APPROVED --> SUPERSEDED: SUPERSEDE
+```
+
+- `PROPOSE` and `AMEND` are declared `DRAFT` to `DRAFT`, so the creation and each amendment are
+  rows of the log. `PROPOSE` is the creation row.
+- `REJECTED`, `CANCELLED` and `SUPERSEDED` are terminal. The only edge out of `APPROVED` is
+  supersession, so an approved version's content cannot change through the application (#509
+  decision L, ERD "As built (#509)"; the residual is in its "The residual" section).
+- A retired pack refuses propose, amend, submit and approve. Return, reject and withdraw stay open,
+  so a pending version has a legal exit and a draft can be withdrawn.
+- The graph declares no `eventFactories`: nothing outside `regulatory` consumes a version's state
+  change yet. The bindings of #512 will read the approved row.
+- The services that drive it are `PackVersionProposalService` (propose, amend, submit, withdraw) and
+  `PackVersionDecisionService` (return, reject, approve). #513 routes them under
+  `/api/v1/platform/regulatory-packs/{pack_id}/versions`
+  (`PlatformRegulatoryPackVersionController`).

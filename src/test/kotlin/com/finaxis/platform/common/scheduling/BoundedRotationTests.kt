@@ -1,4 +1,4 @@
-package com.finaxis.platform.lifecycle.application
+package com.finaxis.platform.common.scheduling
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

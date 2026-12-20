@@ -48,6 +48,10 @@ sentry:
   environment: ${FINAXIS_DEPLOYMENT_ENVIRONMENT:production}
 
 finaxis:
+  deployment:
+    # No default: a production deployment must declare its markets (ADR 0060 D8), so the
+    # application refuses to start without FINAXIS_DEPLOYMENT_MARKETS.
+    markets: ${FINAXIS_DEPLOYMENT_MARKETS}
   iam:
     active-organisation-context:
       secret: ${FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET}
@@ -57,6 +61,12 @@ finaxis:
     ledger-cursor:
       secret: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET}
   security:
+    # No default: every tenant's data key is wrapped by this KEK, so production refuses to start
+    # without one (#505). Generate with `openssl rand -base64 32`.
+    data-keys:
+      kek:
+        current-id: ${FINAXIS_DATA_KEYS_KEK_ID}
+        current-key: ${FINAXIS_DATA_KEYS_KEK}
     cors:
       enabled: true
       allowed-origins: ${FINAXIS_CORS_ALLOWED_ORIGINS}

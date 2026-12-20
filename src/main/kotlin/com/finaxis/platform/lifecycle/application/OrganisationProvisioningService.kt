@@ -10,6 +10,7 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.audit.toAuditFailureReason
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.web.api.InvalidPageRequestException
@@ -26,6 +27,7 @@ import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.domain.TenantSettingValueType
 import com.finaxis.platform.lifecycle.domain.TimeZoneRule
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -50,6 +52,8 @@ class OrganisationProvisioningService(
     private val bootstrapService: InitialAdministratorBootstrapService,
     private val permissionGuard: PermissionGuard,
     private val clock: Clock,
+    private val tenantDataKeys: TenantDataKeyProvisioning,
+    private val bindings: TenantRegulatoryBindings,
 ) {
     private val checkerRule = TenantCheckerRule(lifecycleStore, auditService)
     private val initialAdministratorRule =
@@ -60,6 +64,7 @@ class OrganisationProvisioningService(
     fun createDraft(command: CreateOrganisationDraftCommand): OrganisationDraftResult {
         permissionGuard.requirePlatformPermission(command.requestedBy, "tenant.create")
         validateCreate(command)
+        bindings.requireDeployedMarket(command.countryCode)
         validateAdmin(command.admin)
         errorUnless(command.requestedBy != SYSTEM_ACTOR, SafeError.INVALID_OPERATION)
         // Initial settings answer to the catalogue, as the `/settings` endpoint does, so each one
@@ -73,6 +78,15 @@ class OrganisationProvisioningService(
                 .filterNot { it.key == TenantSettingCatalog.BASE_CURRENCY_KEY }
         queryStore.requireTenantCodeFree(command.tenantCode, except = null)
         val organisationId = translatingDuplicateTenantCode { lifecycleStore.createDraft(command) }
+        // The draft's pack binding is pending until the tenant's checker approves it (ADR 0060 W2).
+        bindings.proposeForDraft(
+            organisationId,
+            command.countryCode,
+            command.packCode,
+            command.requestedBy,
+        )
+        // The organisation row is uncommitted here, so a REQUIRES_NEW audit insert would wait on
+        // its foreign key and hang: no refusal on this path may write an independent audit row.
         adminBootstrapStore.createDraft(organisationId, command.admin, command.requestedBy)
         lifecycleStore.saveSettings(organisationId, settings, command.requestedBy)
         // A date is stored only when the caller names one. Otherwise it is derived at approval,
@@ -110,8 +124,17 @@ class OrganisationProvisioningService(
         validateAmend(command)
         command.admin?.let(::validateAdmin)
         errorUnless(command.actorId != SYSTEM_ACTOR, SafeError.INVALID_OPERATION)
+        bindings.requireDeployedMarket(command.countryCode)
 
         queryStore.requireTenantCodeFree(command.tenantCode, except = command.organisationId)
+        // Before the amend: an amend that changes the unique tenant code takes a key-update lock,
+        // and the binding's independent audit write of a refusal would wait on it (ADR 0060 W2).
+        bindings.proposeForDraft(
+            command.organisationId,
+            command.countryCode,
+            command.packCode,
+            command.actorId,
+        )
         translatingDuplicateTenantCode { lifecycleStore.amendDraft(command) }
         command.admin?.let { adminBootstrapStore.amendDraft(command.organisationId, it) }
         command.businessDate?.let {
@@ -153,6 +176,11 @@ class OrganisationProvisioningService(
             ),
         )
         errorUnless(command.actorId != SYSTEM_ACTOR, SafeError.INVALID_OPERATION)
+        // No tenant is submitted without a pending binding to a pack of a deployed market.
+        bindings.requireForSubmission(
+            command.organisationId,
+            accessStore.countryCode(command.organisationId),
+        )
 
         adminBootstrapStore.submit(command.organisationId, command.actorId)
 
@@ -176,6 +204,10 @@ class OrganisationProvisioningService(
      * submission on the old submitter's say-so. Locked first, it waits for such a request and
      * reads what it left. The amender rule (see [TenantCheckerRule]) is judged after the
      * lock for the same reason.
+     *
+     * Version 1 of the tenant's data key is created in this transaction (ADR 0060 W6), so a key
+     * that cannot be created, for want of a key-encryption key, rolls the approval back with it:
+     * no tenant is approved without a key to encrypt its sensitive settings under.
      */
     @Transactional
     fun approveProvisioning(command: ApproveOrganisationProvisioningCommand) {
@@ -208,10 +240,12 @@ class OrganisationProvisioningService(
             ),
         )
         lifecycleStore.saveSettings(command.organisationId, DEFAULT_SETTINGS, SYSTEM_ACTOR)
-        bootstrapStore.ensureBusinessDate(
-            command.organisationId,
-            businessDate(bootstrapStore.timezone(command.organisationId)),
-        )
+        // The date the draft named wins; otherwise the tenant opens on its timezone's today.
+        val openingBusinessDate =
+            bootstrapStore.ensureBusinessDate(
+                command.organisationId,
+                businessDate(bootstrapStore.timezone(command.organisationId)),
+            )
         activateHeadOffice(
             lifecycleService,
             bootstrapStore,
@@ -221,6 +255,10 @@ class OrganisationProvisioningService(
         )
         bootstrapStore.createDefaultReferenceSequences(command.organisationId)
         bootstrapStore.createDefaultRoles(command.organisationId)
+        // The Boolean is intentionally ignored: false means version 1 already exists;
+        // a failure throws and rolls the approval back.
+        tenantDataKeys.createInitialKey(command.organisationId, command.actorId)
+        activateBinding(bindings, accessStore, command, openingBusinessDate)
 
         adminBootstrapStore.approve(command.organisationId, command.actorId)
 
@@ -270,6 +308,7 @@ class OrganisationProvisioningService(
                 TransitionCommand(reason = command.reason.value),
             ),
         )
+        bindings.rejectWithDraft(command.organisationId, command.actorId, command.reason.value)
     }
 
     /**
@@ -645,6 +684,25 @@ private fun validateAmend(command: AmendOrganisationDraftCommand) {
             safeDetail = "initial_settings cannot be changed by an amend.",
         )
     }
+}
+
+/**
+ * Activates the tenant's pending binding from [openingBusinessDate] (ADR 0060 W2). No tenant is
+ * approved without a binding: this runs in the approval's transaction, so a refusal rolls the
+ * whole approval back.
+ */
+private fun activateBinding(
+    bindings: TenantRegulatoryBindings,
+    accessStore: OrganisationAccessStore,
+    command: ApproveOrganisationProvisioningCommand,
+    openingBusinessDate: LocalDate,
+) {
+    bindings.activateForApproval(
+        command.organisationId,
+        accessStore.countryCode(command.organisationId),
+        openingBusinessDate,
+        command.actorId,
+    )
 }
 
 private fun validateAdmin(admin: InitialAdministratorDraft) {

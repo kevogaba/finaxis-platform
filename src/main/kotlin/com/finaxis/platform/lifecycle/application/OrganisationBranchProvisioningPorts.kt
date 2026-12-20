@@ -1,9 +1,11 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
+import com.finaxis.platform.lifecycle.domain.TenantSettingDefinition
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -87,13 +89,15 @@ const val ORGANISATION_AUDIT_ENTITY_TYPE = "ORGANISATION"
 interface OrganisationBootstrapStore {
     /**
      * Creates the organisation's current business date, and keeps an existing one unless
-     * [overwrite] is set, which replaces it: the date a draft names for its opening.
+     * [overwrite] is set, which replaces it: the date a draft names for its opening. Returns the
+     * date left stored: the existing one when it is kept, else [date] (#512: approval opens the
+     * tenant on that date, so a date the draft named wins over the timezone's).
      */
     fun ensureBusinessDate(
         organisationId: UUID,
         date: LocalDate,
         overwrite: Boolean = false,
-    )
+    ): LocalDate
 
     /** Returns the configured IANA timezone used to derive the default business date. */
     fun timezone(organisationId: UUID): String
@@ -160,6 +164,9 @@ interface OrganisationAccessStore {
 
     /** Revokes each active assignment and returns its durable audit identity. */
     fun revokeActiveAssignments(organisationId: UUID): List<DeprovisionedAssignment>
+
+    /** Returns the organisation's ISO 3166-1 alpha-2 country code (#512, the regulatory market). */
+    fun countryCode(organisationId: UUID): String
 }
 
 /** Lifecycle state read for a branch before controlled organisation deprovisioning. */
@@ -259,7 +266,9 @@ data class StoredSetting(
          * stored as, so a caller supplying settings cannot choose their own storage metadata.
          *
          * Throws [com.finaxis.platform.common.application.InvalidOperationException] for a key the
-         * catalog does not define, and whatever the key's own type rule throws for a bad value -
+         * catalog does not define, for a sensitive key (its value is sealed under the tenant's data
+         * key, which a draft does not have until approval creates it, #505 ADR 0060 W6), and
+         * whatever the key's own type rule throws for a bad value -
          * `accounting.currency_invalid` for `base_currency`, for instance. That is the same
          * treatment `TenantSettingsService.createOrUpdate` gives a key, which is the point: an
          * uncatalogued key accepted here would be a setting the `/settings` endpoint refuses to
@@ -270,6 +279,7 @@ data class StoredSetting(
             rawValue: String,
         ): StoredSetting {
             val definition = TenantSettingCatalog.require(key)
+            requireNotSensitive(definition)
             return StoredSetting(
                 key = definition.key,
                 value = TenantSettingCatalog.canonicalize(key, rawValue),
@@ -277,6 +287,21 @@ data class StoredSetting(
                 sensitive = definition.sensitive,
             )
         }
+
+        /**
+         * Refuses a sensitive key at draft time (#505). A sensitive value needs the tenant's
+         * data key, which exists only from approval, so the draft cannot store one; the setting
+         * is set after approval through the settings route. Refused before any write, as a clean
+         * 4xx.
+         */
+        internal fun requireNotSensitive(definition: TenantSettingDefinition) {
+            if (definition.sensitive) {
+                throw InvalidOperationException(safeDetail = SENSITIVE_AT_DRAFT_DETAIL)
+            }
+        }
+
+        private const val SENSITIVE_AT_DRAFT_DETAIL =
+            "A sensitive setting is set after approval, not on the draft."
     }
 }
 

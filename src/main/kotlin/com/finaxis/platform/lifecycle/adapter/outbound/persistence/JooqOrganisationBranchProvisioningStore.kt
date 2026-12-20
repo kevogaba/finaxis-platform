@@ -549,16 +549,15 @@ class JooqOrganisationBootstrapStore(
         organisationId: UUID,
         date: LocalDate,
         overwrite: Boolean,
-    ) {
+    ): LocalDate {
         if (hasBusinessDate(organisationId)) {
-            if (overwrite) {
-                dsl
-                    .update(BUSINESS_DATE)
-                    .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
-                    .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
-                    .execute()
-            }
-            return
+            if (!overwrite) return storedBusinessDate(organisationId)
+            dsl
+                .update(BUSINESS_DATE)
+                .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
+                .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
+                .execute()
+            return date
         }
         dsl
             .insertInto(BUSINESS_DATE)
@@ -566,6 +565,7 @@ class JooqOrganisationBootstrapStore(
             .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
             .set(BUSINESS_DATE.STATUS, "OPEN")
             .execute()
+        return date
     }
 
     override fun timezone(organisationId: UUID): String =
@@ -576,6 +576,15 @@ class JooqOrganisationBootstrapStore(
                 .where(ORGANISATION.ID.eq(organisationId))
                 .fetchOne(ORGANISATION.TIMEZONE),
         ) { "Organisation was not found." }
+
+    private fun storedBusinessDate(organisationId: UUID): LocalDate =
+        requireNotNull(
+            dsl
+                .select(BUSINESS_DATE.CURRENT_BUSINESS_DATE)
+                .from(BUSINESS_DATE)
+                .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisationId))
+                .fetchOne(BUSINESS_DATE.CURRENT_BUSINESS_DATE),
+        ) { "Business date was not found." }
 
     override fun baseCurrencyCode(organisationId: UUID): String? =
         dsl
@@ -1157,6 +1166,15 @@ class JooqOrganisationAccessStore(
     private val dsl: DSLContext,
     private val clock: Clock,
 ) : OrganisationAccessStore {
+    override fun countryCode(organisationId: UUID): String =
+        requireNotNull(
+            dsl
+                .select(ORGANISATION.COUNTRY_CODE)
+                .from(ORGANISATION)
+                .where(ORGANISATION.ID.eq(organisationId))
+                .fetchOne(ORGANISATION.COUNTRY_CODE),
+        ) { "Organisation was not found." }
+
     override fun branchesForDeprovisioning(organisationId: UUID): List<BranchLifecycleSnapshot> =
         dsl
             .select(BRANCH.ID, BRANCH.STATUS)

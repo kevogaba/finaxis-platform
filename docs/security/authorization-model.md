@@ -11,7 +11,7 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **88 permission codes**: 54 foundation codes seeded by
+The global catalogue in `permission` holds **110 permission codes**: 54 foundation codes seeded by
 `V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
 `V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
 `V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
@@ -21,22 +21,72 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 (#161, ADR 0033), and `role.archive` (tenant scope), added by `V33__role_archive.sql` (#297, ADR
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
-ADR 0044). One of the 88, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so 87 are
-`ACTIVE`. Each has a stable `permission_code`, `module_code`, `risk_level`, `system_permission`,
-status, and a `kind` and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
-`branch`, `iam`, `audit`, `settings`, and `accounting`; risk levels are `LOW`, `MEDIUM`, `HIGH`, and
-`CRITICAL`.
+ADR 0044), and the three `authority_limit` codes (`V63`, #508, see below). One of the 110,
+`branch.activate`, is **DEPRECATED** (see "Branch approval"), so 109 are `ACTIVE`. Each has a
+stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind`
+and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
+`branch`, `iam`, `audit`, `settings`, `accounting`, `regulatory`, and `lifecycle`; risk levels are
+`LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`.
 
 `V59__regulatory_pack_schema.sql` (#503, ADR 0060) opens the E0 block `42000000-…` with three
 `PLATFORM`-scope codes under the new module code `regulatory`: `regulatory_pack.view` (`LOW`), and
 `regulatory_pack.propose` and `regulatory_pack.approve` (`HIGH`), held by `PLATFORM_SUPER_ADMIN`
-only. No route checks them until #509 and #513.
+only. #509's services check them; the routes come with #513.
 
 `V60__configuration_change_log.sql` (#504, ADR 0060) adds `config_change.view` (`42000000-…-004`,
 `VIEW`, `TENANT` scope, `MEDIUM`, module `audit`), the read of the configuration change log with old
 and new values (sensitive values masked). It is held by `PLATFORM_SUPER_ADMIN`, every seeded
 `TENANT_ADMIN` outside the `PLATFORM` organisation and the bootstrap `local-admin` only;
 `TENANT_AUDITOR` does not hold it.
+
+`V61__tenant_data_keys.sql` (#505, ADR 0060 Q9) adds `tenant_data_key.view` (`42000000-…-005`,
+`VIEW`, `PLATFORM` scope, `LOW`, module `regulatory`) and `tenant_data_key.rotate` (`MUTATION`,
+`PLATFORM` scope, `CRITICAL`, requires the view, `…006`). Both are held by `PLATFORM_SUPER_ADMIN`
+only; `rotate` covers the DEK rotation, destroying a retired version and the KEK re-wrap.
+
+`V62__business_calendar.sql` (#507, ADR 0060 D13, Q7, Q8) adds four codes in module `lifecycle`:
+
+| Id | Code | Kind | Scope | Risk | Requires view | Holders |
+| --- | --- | --- | --- | --- | --- | --- |
+| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `PLATFORM_SUPER_ADMIN` only |
+| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | Every seeded `TENANT_ADMIN`, the bootstrap `local-admin`, `PLATFORM_SUPER_ADMIN` |
+| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | The same tenant administrators |
+| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | The same tenant administrators |
+
+No non-admin seeded bundle holds any of them; a tenant composes its own roles. The
+`market_holiday.manage` mutation requires `business_calendar.view` in the platform organisation
+(the `V22` pairing; the view is a tenant code, held there by `PLATFORM_SUPER_ADMIN`). The tenant
+administrators' three codes are derived from `grant_scope` for a new tenant.
+
+- **Closures (Q8).** A closure's proposer never approves, rejects or cancels it, and only the
+  proposer withdraws it. An approver may cancel an approved closure before its date. The
+  second-person refusals are `DENIED` audit rows (`recordIndependently`). A decision names only
+  a closure id, so an unknown or invisible closure is one unnamed 403, and a 404 is answered only
+  to a tenant-wide holder (ADR 0030 point 6).
+- **Holidays (Q7).** Single-step platform writes with no second person: a holiday is created,
+  renamed or cancelled by a `market_holiday.manage` holder alone.
+
+`V63__authority_limits.sql` (#508, ADR 0060 D10, Q11, Q12) adds three codes in module `iam`, all
+`TENANT` scope, held by `PLATFORM_SUPER_ADMIN` and every seeded `TENANT_ADMIN` and the bootstrap
+`local-admin` only:
+
+| Id | Code | Kind | Risk | Requires view | Holders |
+| --- | --- | --- | --- | --- | --- |
+| `…011` | `authority_limit.view` | `VIEW` | `LOW` | | The administrators above |
+| `…012` | `authority_limit.propose` | `MUTATION` | `HIGH` | `authority_limit.view` | The same administrators |
+| `…013` | `authority_limit.approve` | `MUTATION` | `HIGH` | `authority_limit.view` | The same administrators |
+
+`ACCOUNTING_APPROVER` does not hold them, though it approves the journals the limits govern (Q12).
+The `authority_limit.propose` code also withdraws one's own proposal, and `authority_limit.approve`
+approves or rejects another person's. The catalogue is now 110 codes, 109 `ACTIVE`, and the E0
+block is `…001`-`…013`.
+
+**The self rule (Q12).** A limit on oneself, or on a role the caller holds at any scope, also needs
+`user.assign_self` tenant-wide, checked on the propose route and at approval, after the route's own
+permission. A refusal is the named 403 of `user.assign_self` and a `DENIED` row with reason
+`iam.authority_limit_self_requires_assign_self`. Only the administrators hold `user.assign_self`,
+so a non-administrator cannot limit themselves or a role they hold. Reject and withdraw take no
+self rule.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
@@ -150,7 +200,7 @@ migration, and are published by `GET /api/v1/tenant/permissions` (and `/{permiss
 
 **`kind`** says what a code is:
 
-- `VIEW` (21): a read, which requires nothing. The twelve foundation reads (`tenant.view`,
+- `VIEW` (23): a read, which requires nothing. The twelve foundation reads (`tenant.view`,
   `branch.view`, `user.view`, `membership.view`, `branch_assignment.view`, `role.view`,
   `role_assignment.view`, `permission.view`, `settings.view`, `business_date.view`, `audit.view`
   and `iam.profile.read`) and the six accounting views.
@@ -158,19 +208,21 @@ migration, and are published by `GET /api/v1/tenant/permissions` (and `/{permiss
   `tenant_setting.manage_platform`. They gate the caller's own session context, or a platform-only
   setting that is read and written with the same code in the PLATFORM organisation (so no role
   could also hold the tenant `settings.view`). They require nothing and are not views.
-- `MUTATION` (76): everything else. Each requires the view of the resource it writes and returns.
+- `MUTATION` (77): everything else. Each requires the view of the resource it writes and returns.
 
 The two `regulatory_pack` mutations (`V59`) require `regulatory_pack.view`, the one view they imply.
+`tenant_data_key.rotate` (`V61`) requires `tenant_data_key.view`, the one view it implies.
 
 **`grant_scope`** says where a code is evaluated:
 
-- `PLATFORM` (18): only ever evaluated in the PLATFORM organisation, so a tenant role holding it
+- `PLATFORM` (20): only ever evaluated in the PLATFORM organisation, so a tenant role holding it
   gains nothing. They are the ten `tenant.*` lifecycle codes other than `tenant.view` (`create`,
   `update_draft`, `submit_for_approval`, `approve`, `reject`, `activate`, `suspend`, `reactivate`,
   `deprovision`, `bootstrap_retry`), `user.activate`, `user.suspend`, `user.deactivate`,
   `user.update`, `tenant_setting.manage_platform`, and the three `regulatory_pack.*` codes
-  `regulatory_pack.view`, `regulatory_pack.propose` and `regulatory_pack.approve` (`V59`).
-- `TENANT` (82): evaluated in a tenant organisation. Some of them are **also** evaluated in the
+  `regulatory_pack.view`, `regulatory_pack.propose` and `regulatory_pack.approve` (`V59`), and the
+  two `tenant_data_key` codes `tenant_data_key.view` and `tenant_data_key.rotate` (`V61`).
+- `TENANT` (83): evaluated in a tenant organisation. Some of them are **also** evaluated in the
   PLATFORM organisation (at least `tenant.view`, `branch.view`, `user.view`, `membership.view`,
   `branch_assignment.view`, `role.view`, `role_assignment.view`, `permission.view`, `audit.view`,
   `business_date.view`, `branch.create`, `branch.approve`, `branch.activate` and `user.approve`),
@@ -989,8 +1041,85 @@ which also answers 404 for an unknown branch) and before any other lookup.
 - A caller without it gets the standard named 403 (`Missing permission: user.assign_self.`),
   recorded as one `api.access_denied` row. Held only at a branch, or in another tenant, it does
   not count.
+- The authority limit routes apply the same rule to a limit on oneself or on a role one holds
+  (`authority_limit.propose` and `.approve`, ADR 0060 Q12; see the catalogue section above).
 - An allowed self-assignment writes the usual `user.assign_role` or `branch.assign_user` row, with
   the administrator as both actor and subject.
+
+## Regulatory pack versions (#509)
+
+Regulatory packs are platform reference data, so their permissions are checked in the `PLATFORM`
+organisation and never in a tenant. The module owns the port it checks through,
+`regulatory.RegulatoryPermissionGuard`, as `accounting` does for its own. `iam` implements it in
+`RegulatoryPermissionGuardAdapter` through `requirePermissionWithViews` at
+`PlatformOrganisation.ID`, so a mutation code is checked together with the view it implies (ADR
+0030). The check is central in the adapter; the services name only the mutation code.
+
+| Act | Permission (and the view it implies) |
+| --- | --- |
+| propose, amend, submit, withdraw | `regulatory_pack.propose` (`regulatory_pack.view`) |
+| return, reject, approve | `regulatory_pack.approve` (`regulatory_pack.view`) |
+
+- The permission is checked first, before any lookup. A caller without the code gets the named 403
+  (`Missing permission: <code>.`) for an unknown id as for a real one.
+- A system actor passes the port, because the authorization check returns early for the system
+  sentinel. The service then refuses it: `regulatory.pack_version_system_actor`, audited `DENIED`.
+  A person makes and checks a pack version.
+- Separation of duties is by identity, not by grant. Amend, submit and withdraw are the author's
+  alone. Return, reject and approve are refused to the version's author, then to its submitter
+  (`regulatory.pack_version_checker_is_author`, `regulatory.pack_version_checker_is_submitter`),
+  each audited `DENIED`. So a holder of both codes cannot approve a version it proposed, and a
+  second person must check it. The refusals are in the table in `docs/database/regulatory-erd.md`.
+- A retired pack refuses propose, amend, submit and approve (`regulatory.pack_retired`). Return,
+  reject and withdraw stay open, so a pending version has a legal exit and a draft can be withdrawn.
+- The three codes are held by `PLATFORM_SUPER_ADMIN` only (`V59`); no other bundle carries them.
+
+
+## Regulatory bindings (#512)
+
+`V65` (ADR 0060 W2, Q5, Q12) adds three permissions in the E0 block `42000000-…`:
+
+- `regulatory_policy.view` (`VIEW`, `TENANT` scope, `LOW`, id `…014`). Every seeded `TENANT_ADMIN`
+  and the bootstrap `local-admin` hold it; no other seeded role does.
+- `regulatory_binding.request` (`MUTATION`, `PLATFORM` scope, `HIGH`, id `…015`) and
+  `regulatory_binding.approve` (`MUTATION`, `PLATFORM` scope, `HIGH`, id `…016`), each requiring
+  `regulatory_pack.view`. Only `PLATFORM_SUPER_ADMIN` holds them.
+
+The tenant draft's pack is checked by the tenant's own permissions (`tenant.update_draft`,
+`tenant.approve`, `tenant.reject`), and a pack change or initial binding of a bound tenant by
+`regulatory_binding.request` and `regulatory_binding.approve`, both checked through
+`RegulatoryPermissionGuard` at platform scope with their views (ADR 0030). A decider may not be the
+binding's requester, and a system actor is refused in every binding act (see "Regulatory bindings"
+in `docs/architecture/audit-logging.md`).
+
+## Regulatory REST routes (#513)
+
+The routes of #513 check the permissions below (no migration; the codes are `V59`, `V65` and the
+catalogue). Each mutation's `@PreAuthorize` names only its mutation code. The services check the
+view
+it implies through the catalogue (ADR 0030), and the separation of duties on top of it. A platform
+route needs the platform organisation context; the tenant profile needs a tenant context.
+
+| Route | Permission | Also checked |
+| --- | --- | --- |
+| `GET /api/v1/platform/regulatory-packs`, `.../{pack_id}`, `.../{pack_id}/versions`, `.../versions/{version_id}`, `.../versions/{version_id}/diff` | `regulatory_pack.view` (platform) | the version must belong to the pack (404) |
+| `POST .../{pack_id}/versions` (propose) | `regulatory_pack.propose` | the view |
+| `PATCH .../versions/{version_id}` (amend), `.../submit`, `.../withdraw` | `regulatory_pack.propose` | the view; the author only (403) |
+| `POST .../versions/{version_id}/return`, `.../reject`, `.../approve` | `regulatory_pack.approve` | the view; not the author or the submitter (403) |
+| `GET /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` and `.../{binding_id}` | `regulatory_pack.view` (platform) | an unknown tenant is 404 `regulatory.binding_tenant_not_found`, after the grant check |
+| `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_binding.request` | the view |
+| `POST .../regulatory-bindings/{binding_id}/approve`, `.../reject` | `regulatory_binding.approve` | the view; not the requester (403) |
+| `GET /api/v1/tenant/regulatory-profile` | `regulatory_policy.view` (tenant-wide) | the caller's own tenant only; a platform-context token is 403 `tenant_context_required` |
+
+- A caller without the code gets the named `403` (`Missing permission: <code>.`), for an unknown id
+  as
+  for a real one, before any lookup or write.
+- A system actor is refused by every pack-version and binding act
+  (`regulatory.pack_version_system_actor`,
+  `regulatory.binding_system_actor`, each audited `DENIED`). Read routes are not audited.
+- The profile takes its organisation from the caller's active context only. No route accepts a
+  tenant
+  id on the tenant side, so one tenant cannot name another's profile.
 
 ## The platform organisation is never a tenant
 

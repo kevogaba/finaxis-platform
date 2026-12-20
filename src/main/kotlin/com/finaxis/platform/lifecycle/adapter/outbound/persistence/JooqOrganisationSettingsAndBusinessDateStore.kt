@@ -1,6 +1,9 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.persistence
 
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.finaxis.platform.common.datakeys.TenantDataCipher
+import com.finaxis.platform.common.datakeys.decryptText
+import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.common.web.api.boundedPageOffset
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_HISTORY
@@ -25,12 +28,24 @@ import java.util.UUID
 /**
  * jOOQ adapter for post-provisioning organisation settings updates. Settings are effective-dated:
  * updating a key closes its currently open row and inserts a new one.
+ *
+ * A sensitive value (#505, ADR 0060 decision A) is stored as a tenant-data envelope under the
+ * tenant's data key, in the context [OrganisationSettingCiphertextSource.contextOf] names, and is
+ * decrypted on every read. Reads and writes of a sensitive value run in the tenant's own
+ * [com.finaxis.platform.common.datakeys.TenantDataScope] or request context, so a platform caller
+ * opens the scope explicitly. This store is the only code that reads or writes a sensitive key's
+ * `organisation_setting.setting_value` through the application. The other readers of that column
+ * name their keys and read only non-sensitive ones: `JooqAuditRetentionStore` (the audit retention
+ * key), `JooqAutoAdvanceCandidateStore` (the business-date auto-advance key) and the provisioning
+ * store's reads (the default timezone and `settings.operational`). The provisioning store's
+ * `saveSettings` writes no sensitive key: a draft refuses one (`StoredSetting.fromCatalog`).
  */
 @Component("organisationSettingsStore")
 class JooqOrganisationSettingsStore(
     private val dsl: DSLContext,
     private val clock: Clock,
     private val objectMapper: ObjectMapper,
+    private val cipher: TenantDataCipher,
 ) : OrganisationSettingsStore {
     override fun currentSettings(
         organisationId: UUID,
@@ -38,13 +53,16 @@ class JooqOrganisationSettingsStore(
     ): Map<String, String> {
         if (keys.isEmpty()) return emptyMap()
         return dsl
-            .select(ORGANISATION_SETTING.SETTING_KEY, ORGANISATION_SETTING.SETTING_VALUE)
-            .from(ORGANISATION_SETTING)
+            .select(
+                ORGANISATION_SETTING.SETTING_KEY,
+                ORGANISATION_SETTING.SETTING_VALUE,
+                ORGANISATION_SETTING.IS_SENSITIVE,
+            ).from(ORGANISATION_SETTING)
             .where(ORGANISATION_SETTING.ORGANISATION_ID.eq(organisationId))
             .and(ORGANISATION_SETTING.SETTING_KEY.`in`(keys))
             .and(ORGANISATION_SETTING.EFFECTIVE_TO.isNull)
             .fetch()
-            .associate { record -> settingEntry(record) }
+            .associate { record -> settingEntry(organisationId, record) }
     }
 
     override fun updateSettings(
@@ -83,7 +101,7 @@ class JooqOrganisationSettingsStore(
             .where(ORGANISATION_SETTING.ORGANISATION_ID.eq(organisationId))
             .and(ORGANISATION_SETTING.SETTING_KEY.eq(key))
             .and(ORGANISATION_SETTING.EFFECTIVE_TO.isNull)
-            .fetchOne(::storedSetting)
+            .fetchOne { record -> storedSetting(organisationId, record) }
 
     override fun lockedCurrentSetting(
         organisationId: UUID,
@@ -107,7 +125,7 @@ class JooqOrganisationSettingsStore(
             ).from(ORGANISATION_SETTING)
             .where(ORGANISATION_SETTING.ORGANISATION_ID.eq(organisationId))
             .and(ORGANISATION_SETTING.EFFECTIVE_TO.isNull)
-            .fetch(::storedSetting)
+            .fetch { record -> storedSetting(organisationId, record) }
 
     override fun upsertSetting(
         organisationId: UUID,
@@ -127,7 +145,7 @@ class JooqOrganisationSettingsStore(
             .set(ORGANISATION_SETTING.SETTING_KEY, key)
             .set(
                 ORGANISATION_SETTING.SETTING_VALUE,
-                JSONB.jsonb(objectMapper.writeValueAsString(value)),
+                encodeValue(organisationId, key, value, sensitive),
             ).set(ORGANISATION_SETTING.VALUE_TYPE, valueType)
             .set(ORGANISATION_SETTING.IS_SENSITIVE, sensitive)
             .set(ORGANISATION_SETTING.EFFECTIVE_FROM, now)
@@ -148,19 +166,64 @@ class JooqOrganisationSettingsStore(
         return closeCurrentSetting(organisationId, key, actorId, now()) == 1
     }
 
-    private fun storedSetting(record: org.jooq.Record): StoredSetting {
+    private fun storedSetting(
+        organisationId: UUID,
+        record: org.jooq.Record,
+    ): StoredSetting {
         val key = requireNotNull(record.get(ORGANISATION_SETTING.SETTING_KEY))
-        val value =
+        val sensitive = record.get(ORGANISATION_SETTING.IS_SENSITIVE) ?: false
+        return StoredSetting(
+            key = key,
+            value = decodeValue(organisationId, key, record, sensitive),
+            valueType = requireNotNull(record.get(ORGANISATION_SETTING.VALUE_TYPE)),
+            sensitive = sensitive,
+        )
+    }
+
+    /**
+     * The stored value of [key] in clear. A sensitive value is an envelope and is decrypted in the
+     * tenant's scope; a value that is not an envelope fails closed in the codec.
+     */
+    private fun decodeValue(
+        organisationId: UUID,
+        key: String,
+        record: org.jooq.Record,
+        sensitive: Boolean,
+    ): String {
+        val stored =
             objectMapper.readValue(
                 requireNotNull(record.get(ORGANISATION_SETTING.SETTING_VALUE)).data(),
                 String::class.java,
             )
-        return StoredSetting(
-            key = key,
-            value = value,
-            valueType = requireNotNull(record.get(ORGANISATION_SETTING.VALUE_TYPE)),
-            sensitive = record.get(ORGANISATION_SETTING.IS_SENSITIVE) ?: false,
-        )
+        return if (sensitive) {
+            cipher.decryptText(
+                organisationId,
+                OrganisationSettingCiphertextSource.contextOf(key),
+                stored,
+            )
+        } else {
+            stored
+        }
+    }
+
+    /** The JSON value to store for [value]: an envelope for a sensitive key, the text otherwise. */
+    private fun encodeValue(
+        organisationId: UUID,
+        key: String,
+        value: String,
+        sensitive: Boolean,
+    ): JSONB {
+        val stored =
+            if (sensitive) {
+                cipher.encryptText(
+                    organisationId,
+                    OrganisationSettingCiphertextSource.contextOf(key),
+                    value,
+                )
+            } else {
+                value
+            }
+        return JSONB.jsonb(objectMapper.writeValueAsString(stored))
     }
 
     private fun lockSettingKey(
@@ -173,14 +236,13 @@ class JooqOrganisationSettingsStore(
         )
     }
 
-    private fun settingEntry(record: org.jooq.Record2<String?, JSONB?>): Pair<String, String> {
+    private fun settingEntry(
+        organisationId: UUID,
+        record: org.jooq.Record,
+    ): Pair<String, String> {
+        val sensitive = record.get(ORGANISATION_SETTING.IS_SENSITIVE) ?: false
         val key = requireNotNull(record.get(ORGANISATION_SETTING.SETTING_KEY))
-        val value =
-            objectMapper.readValue(
-                requireNotNull(record.get(ORGANISATION_SETTING.SETTING_VALUE)).data(),
-                String::class.java,
-            )
-        return key to value
+        return key to decodeValue(organisationId, key, record, sensitive)
     }
 
     private fun closeCurrentSetting(

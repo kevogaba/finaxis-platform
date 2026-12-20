@@ -6,6 +6,7 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.persistence.TransactionLockBound
+import com.finaxis.platform.common.scheduling.BoundedRotation
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory

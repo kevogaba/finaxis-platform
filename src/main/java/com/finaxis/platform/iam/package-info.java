@@ -13,6 +13,7 @@
       "accounting",
       "common::application",
       "common::audit",
+      "common::authority",
       "common::context",
       "common::id",
       "common::persistence",
@@ -26,6 +27,7 @@
       "lifecycle::domain",
       "lifecycle::query",
       "lifecycle::web",
+      "regulatory",
       "jooq"
     })
 package com.finaxis.platform.iam;

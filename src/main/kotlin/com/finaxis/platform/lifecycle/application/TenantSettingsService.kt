@@ -11,6 +11,7 @@ import com.finaxis.platform.common.audit.ConfigurationChange
 import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.Redacted
 import com.finaxis.platform.common.context.PlatformOrganisation
+import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
@@ -45,47 +46,49 @@ class TenantSettingsService(
 ) {
     /** Creates or updates one tenant setting for an active organisation. */
     @Transactional
-    fun createOrUpdate(command: CreateOrUpdateTenantSettingCommand): TenantSettingView {
-        if (command.platformScope) requirePlatformAdministrator(command.actorId)
-        requireActive(command.organisationId, command.platformScope)
-        val definition = TenantSettingCatalog.require(command.key)
-        authorize(definition, command.organisationId, command.actorId, command.platformScope)
-        refuseMirroredKey(command.key)
-        serialiseWithApprovals(command.organisationId, command.key)
-        val canonical = TenantSettingCatalog.canonicalize(command.key, command.value)
-        requireAuthorityToAutoAdvance(command, canonical)
+    fun createOrUpdate(command: CreateOrUpdateTenantSettingCommand): TenantSettingView =
+        inDataScope(command.organisationId, command.platformScope) {
+            if (command.platformScope) requirePlatformAdministrator(command.actorId)
+            requireActive(command.organisationId, command.platformScope)
+            val definition = TenantSettingCatalog.require(command.key)
+            authorize(definition, command.organisationId, command.actorId, command.platformScope)
+            refuseMirroredKey(command.key)
+            serialiseWithApprovals(command.organisationId, command.key)
+            val canonical = TenantSettingCatalog.canonicalize(command.key, command.value)
+            requireAuthorityToAutoAdvance(command, canonical)
 
-        val before =
-            settingsStore.upsertSetting(
+            val before =
+                settingsStore.upsertSetting(
+                    command.organisationId,
+                    command.key,
+                    canonical,
+                    definition.valueType.name,
+                    definition.sensitive,
+                    command.actorId,
+                )
+            // A stored row that was sensitive stays masked even if the catalogue has since changed
+            // (#505): its prior value is the decrypted plaintext, which must not reach a log row.
+            val sensitive = definition.sensitive || before?.sensitive == true
+            recordSettingChange(
+                configurationChanges,
                 command.organisationId,
-                command.key,
-                canonical,
-                definition.valueType.name,
-                definition.sensitive,
                 command.actorId,
+                if (before == null) {
+                    ColumnChange.added(command.key, canonical, sensitive)
+                } else {
+                    ColumnChange.diff(command.key, before.value, canonical, sensitive)
+                },
             )
-        // A stored row that was sensitive stays masked even if the catalogue changed.
-        val sensitive = definition.sensitive || before?.sensitive == true
-        recordSettingChange(
-            configurationChanges,
-            command.organisationId,
-            command.actorId,
-            if (before == null) {
-                ColumnChange.added(command.key, canonical, sensitive)
-            } else {
-                ColumnChange.diff(command.key, before.value, canonical, sensitive)
-            },
-        )
-        auditChange(
-            command.organisationId,
-            command.actorId,
-            command.key,
-            sensitive,
-            SettingChange(before?.value, canonical, command.reason),
-        )
-        publish(command.organisationId, command.actorId, command.key, "TenantSettingsUpdated")
-        return view(command.key, definition, stored = null, rawValue = canonical)
-    }
+            auditChange(
+                command.organisationId,
+                command.actorId,
+                command.key,
+                sensitive,
+                SettingChange(before?.value, canonical, command.reason),
+            )
+            publish(command.organisationId, command.actorId, command.key, "TenantSettingsUpdated")
+            view(command.key, definition, stored = null, rawValue = canonical)
+        }
 
     /**
      * Deactivates one tenant setting for an active organisation. `base_currency` is refused, as
@@ -93,52 +96,69 @@ class TenantSettingsService(
      */
     @Transactional
     fun deactivate(command: DeactivateTenantSettingCommand) {
-        if (command.platformScope) requirePlatformAdministrator(command.actorId)
-        requireActive(command.organisationId, command.platformScope)
-        val definition = TenantSettingCatalog.require(command.key)
-        authorize(definition, command.organisationId, command.actorId, command.platformScope)
-        refuseMirroredKey(command.key)
-        serialiseWithApprovals(command.organisationId, command.key)
+        inDataScope(command.organisationId, command.platformScope) {
+            if (command.platformScope) requirePlatformAdministrator(command.actorId)
+            requireActive(command.organisationId, command.platformScope)
+            val definition = TenantSettingCatalog.require(command.key)
+            authorize(definition, command.organisationId, command.actorId, command.platformScope)
+            refuseMirroredKey(command.key)
+            serialiseWithApprovals(command.organisationId, command.key)
 
-        // Read under the setting's write lock, so the value recorded below is the one this
-        // deactivation actually closes, not one a concurrent write replaced in between.
-        val before = settingsStore.lockedCurrentSetting(command.organisationId, command.key)
-        val deactivated =
-            settingsStore.deactivateSetting(command.organisationId, command.key, command.actorId)
-        if (!deactivated) return
-        // A stored row that was sensitive stays masked even if the catalogue changed.
-        val sensitive = definition.sensitive || before?.sensitive == true
-        if (before != null) {
-            recordSettingChange(
-                configurationChanges,
-                command.organisationId,
-                command.actorId,
-                ColumnChange.deleted(command.key, before.value, sensitive),
-            )
+            // Read under the setting's write lock, so the value recorded below is the one this
+            // deactivation actually closes, not one a concurrent write replaced in between.
+            val before = settingsStore.lockedCurrentSetting(command.organisationId, command.key)
+            val deactivated =
+                settingsStore.deactivateSetting(
+                    command.organisationId,
+                    command.key,
+                    command.actorId,
+                )
+            if (deactivated) {
+                // A stored row that was sensitive stays masked even if the catalogue has since
+                // changed (#505): its prior value is the decrypted plaintext.
+                val sensitive = definition.sensitive || before?.sensitive == true
+                if (before != null) {
+                    recordSettingChange(
+                        configurationChanges,
+                        command.organisationId,
+                        command.actorId,
+                        ColumnChange.deleted(command.key, before.value, sensitive),
+                    )
+                }
+                auditChange(
+                    command.organisationId,
+                    command.actorId,
+                    command.key,
+                    sensitive,
+                    SettingChange(before?.value, null, command.reason),
+                )
+                publish(
+                    command.organisationId,
+                    command.actorId,
+                    command.key,
+                    "TenantSettingDeactivated",
+                )
+            }
         }
-        auditChange(
-            command.organisationId,
-            command.actorId,
-            command.key,
-            sensitive,
-            SettingChange(before?.value, null, command.reason),
-        )
-        publish(command.organisationId, command.actorId, command.key, "TenantSettingDeactivated")
     }
 
     /**
-     * Reads one tenant setting, redacting sensitive values. When the key is in the catalog its
-     * declared metadata drives the view; otherwise the metadata falls back to the stored row so a
-     * setting persisted before a catalog change (or under a legacy key) is still readable. An
-     * unknown key with no stored row is rejected via [TenantSettingCatalog.require], after
-     * the permission check.
+     * Reads one tenant setting, redacting sensitive values. A sensitive value is decrypted only
+     * to be masked, so one undecryptable row fails the read (acceptable under ADR 0060 decision
+     * C: a version is not destroyed while ciphertext remains under it). When the key is in the
+     * catalog its declared metadata drives the view, except that a stored sensitive row stays
+     * masked; otherwise the metadata falls back to the stored row so a setting persisted before a
+     * catalog change (or under a legacy key) is still readable. An unknown key with no stored row
+     * is rejected via [TenantSettingCatalog.require], after the permission check.
      */
     @GatedRead
     @Transactional(readOnly = true)
     fun get(query: GetTenantSettingQuery): TenantSettingView {
         // Authorise per key before the stored row is read, so a caller without the permission
         // learns nothing about whether a key exists (403, never 400 or 404 first).
-        if (query.platformScope) return getAsPlatform(query)
+        if (query.platformScope) {
+            return inDataScope(query.organisationId, platformScope = true) { getAsPlatform(query) }
+        }
         val definition = TenantSettingCatalog.definition(query.key)
         if (definition != null) {
             authorize(definition, query.organisationId, query.actorId, isMutation = false)
@@ -163,13 +183,17 @@ class TenantSettingsService(
 
     /**
      * Lists all catalog-defined settings plus any stored settings whose key is not in the catalog,
-     * redacting sensitive values. Catalog metadata is preferred; stored-only keys fall back to
-     * their own persisted [StoredSetting] metadata.
+     * redacting sensitive values. A sensitive row is decrypted only to be masked, so one
+     * undecryptable row fails the whole page (ADR 0060 decision C). Catalog metadata is
+     * preferred; stored-only keys fall back to their own persisted [StoredSetting] metadata. A
+     * stored sensitive row stays masked even where the catalog no longer marks its key sensitive.
      */
     @GatedRead
     @Transactional(readOnly = true)
     fun list(query: ListTenantSettingsQuery): TenantSettingPage {
-        if (query.platformScope) return listAsPlatform(query)
+        if (query.platformScope) {
+            return inDataScope(query.organisationId, platformScope = true) { listAsPlatform(query) }
+        }
         permissionGuard.requirePermission(
             query.actorId,
             query.organisationId,
@@ -405,7 +429,9 @@ class TenantSettingsService(
 
     /**
      * Builds a read view, preferring catalog [definition] metadata and falling back to the
-     * [stored] row's own metadata for keys not in the catalog. Sensitive values are masked.
+     * [stored] row's own metadata for keys not in the catalog. Sensitive values are masked. A
+     * stored sensitive flag also keeps the row masked when the catalog has since marked the key
+     * non-sensitive, matching the write path (a stored row that was sensitive stays masked).
      */
     private fun view(
         key: String,
@@ -413,7 +439,7 @@ class TenantSettingsService(
         stored: StoredSetting?,
         rawValue: String?,
     ): TenantSettingView {
-        val sensitive = definition?.sensitive ?: stored?.sensitive ?: false
+        val sensitive = definition?.sensitive == true || stored?.sensitive == true
         val valueType = definition?.valueType?.name ?: stored?.valueType ?: UNKNOWN_VALUE_TYPE
         val platformAdminOnly = definition?.platformAdminOnly ?: false
         val effectiveRawValue = rawValue ?: definition?.defaultValue
@@ -475,6 +501,17 @@ class TenantSettingsService(
         const val UNKNOWN_VALUE_TYPE = "STRING"
     }
 }
+
+/**
+ * Runs [block] in the tenant's own data scope for a platform-scope call (#505, ADR 0060 decision
+ * B), so the tenant's data key is the one a sensitive value is sealed under. A tenant-scope call
+ * already runs in its request context's tenant.
+ */
+private fun <T> inDataScope(
+    organisationId: UUID,
+    platformScope: Boolean,
+    block: () -> T,
+): T = if (platformScope) TenantDataScope.within(organisationId, block) else block()
 
 /** A setting's value before and after a change, and the reason given for it. */
 private data class SettingChange(

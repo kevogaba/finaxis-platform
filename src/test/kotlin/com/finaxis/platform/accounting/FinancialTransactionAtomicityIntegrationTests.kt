@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.accounting.support.FinancialTransactionAtomicityFixture
 import com.finaxis.platform.accounting.support.FoundationAtomicityProbes
 import com.finaxis.platform.common.id.uuidV7
@@ -272,6 +273,7 @@ class FinancialTransactionAtomicityIntegrationTests(
         organisationProvisioningService
             .createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "atomicity-d-${uuidV7()}",
                     displayName = "Atomicity Nested Organisation",
                     legalName = "Atomicity Nested Organisation Limited",

@@ -5,6 +5,7 @@ import com.finaxis.platform.lifecycle.domain.BranchLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.UserLifecycleTransition
+import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionTransition
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
@@ -223,6 +224,10 @@ class HighRiskOperationAuditCoverageTests(
             add("branch", BranchLifecycleTransition.entries.toTypedArray())
             add("user_account", UserLifecycleTransition.entries.toTypedArray())
             add("membership", MembershipLifecycleTransition.entries.toTypedArray())
+            add(
+                "regulatory_pack_version",
+                RegulatoryPackVersionTransition.entries.toTypedArray(),
+            )
         }
 
     @Test
@@ -306,10 +311,10 @@ class HighRiskOperationAuditCoverageTests(
          * accounting schema so Phase B does not add codes piecemeal, which necessarily creates this
          * gap.
          *
-         * #503 seeds the two HIGH `regulatory_pack` codes ahead of #509's pack-version lifecycle,
-         * which is what builds their audited behaviour. Their two actions are the recorded,
-         * owner-approved exception (decision D-A): they stay here until #509 wires them, and the
-         * ceiling counts them. #509 must discharge both entries and lower the ceiling back to 0.
+         * #503 seeded the two HIGH `regulatory_pack` codes ahead of #509's pack-version lifecycle.
+         * #509 wired them (the `RegulatoryPackVersionTransition` FSM audits every act as
+         * `regulatory_pack_version.<transition>`), discharged both entries and lowered the ceiling
+         * back to 0. The map is empty.
          *
          * The set can only shrink, and that is enforced two ways: [MAXIMUM_PENDING_ENFORCEMENT]
          * stops it being widened by hand, and the moment an action gains a real call site -
@@ -318,26 +323,21 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> =
-            mapOf(
-                "regulatory_pack_version.approve" to "#509",
-                "regulatory_pack_version.propose" to "#509",
-            )
+        val pendingEnforcement: Map<String, String> = emptyMap()
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
          * no audit at all could be waved through by *adding* an entry here, which is the opposite
          * of what this map is for. Lower it as entries are discharged; never raise it.
          *
-         * Raised once, from 0 to 2, for the recorded exception #503 makes (see
-         * [pendingEnforcement]): `regulatory_pack.propose` and `regulatory_pack.approve` are HIGH
-         * and have no audit call site until #509. #509 discharges both entries and lowers this back
-         * to 0. Any other rise is a defect in the change that makes it.
+         * Raised to 2 by #503 for the recorded exception `regulatory_pack.propose` and
+         * `regulatory_pack.approve`, and lowered back to 0 by #509, which discharged both. Any
+         * rise is a defect in the change that makes it.
          *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 2
+        const val MAXIMUM_PENDING_ENFORCEMENT = 0
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
@@ -367,6 +367,7 @@ class HighRiskOperationAuditCoverageTests(
                 "reconciliation.resolve" to "reconciliation.resolve",
                 "regulatory_pack.approve" to "regulatory_pack_version.approve",
                 "regulatory_pack.propose" to "regulatory_pack_version.propose",
+                "tenant_data_key.rotate" to "tenant_data_key.rotate",
                 "branch.approve" to "branch.activate",
                 "branch.close" to "branch.close",
                 "branch.create" to "branch.create_draft",
@@ -412,6 +413,10 @@ class HighRiskOperationAuditCoverageTests(
                 "user.update" to "user.update",
                 "membership.update" to "membership.update",
                 "audit.export" to "audit.export",
+                "authority_limit.approve" to "authority_limit.approve",
+                "authority_limit.propose" to "authority_limit.propose",
+                "regulatory_binding.approve" to "regulatory_binding.approve",
+                "regulatory_binding.request" to "regulatory_binding.request",
             )
     }
 }

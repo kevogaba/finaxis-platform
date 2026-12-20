@@ -214,6 +214,7 @@ pinning test and to this table):
 | `requestedBy` | the user id of the person who asked for a fiscal period's close (#379), on the rows a second person's decision writes, so a row names both people without a join | `UUID` |
 | `refusalCode` | a `DENIED` row only (#364): the stable error code the refused caller received (`accounting.gl_account_self_approval`, `forbidden`, ...), a code constant and never the detail sentence | `CODE`: lower-case words of `a-z0-9_` joined by dots, at most 100 characters |
 | `permissionCode` | a `DENIED` row only (#364): the catalogue code a permission refusal lacked (`fiscal_period.lock`) | `CODE` |
+| `operationClass` | a `DENIED` row only (#508, ADR 0060 W5): the class of act an authority-limit refusal judged, `JOURNAL_APPROVE` or `JOURNAL_REVERSE`. Never the amount, the limit or the currency it was judged against | `ENUMERATION_NAME` |
 
 A null value fits every shape (a reversal with no explicit posting date writes `postingDate: null`).
 
@@ -263,7 +264,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `reconciliation.tolerance_match` (`HIGH`; actor type `USER`, or `SYSTEM` for a scheduled run) | `CONTROL_ACCOUNT_RECONCILIATION_RUN` | `accountId`, `asOfDate`, `toleranceSource` |
 | `daily_balance.rebuild` | `GL_ACCOUNT_DAILY_BALANCE` (the account) | `fromDate`, `seriesRebuilt`, `builtForBusinessDate`, `reasonLength` |
 | `accounting_report.export` (`MEDIUM`; ADR 0051 Q4: one per trial-balance CSV file produced; an over-cap refusal writes one `FAILURE` row of the same action with the actual `lineCount`; a permission or scope refusal writes none) | `TRIAL_BALANCE` (the fiscal period, or the organisation for a date window) | `fromDate`, `endDate`, `lineCount` (the rows exported, or on the `FAILURE` row the rows that exceeded the cap; never a cell). The row's branch is the exported branch, when one was named |
-| any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal |
+| any of the above, outcome `DENIED` (`HIGH`; #364) | as the attempted act | `refusalCode`, and `permissionCode` for a permission refusal, and `operationClass` for an authority-limit refusal (#508) |
 
 **Refused attempts (#364).** A refused self-approval (GL approve and deactivate, period reopen and
 lock, manual-journal approve, posting-rule approve and retire, reversal, reconciliation resolve, a
@@ -434,6 +435,137 @@ method security's `AccessDeniedException`, and the filter chain's access-denied 
   operator finds it there with `outcome=DENIED`; a refusal with no tenant context lands in the
   platform log. `PlatformAuditSupportReadIntegrationTests` covers this, and `PLATFORM_SUPPORT`
   reading both logs, which writes no row of its own.
+
+## Tenant data keys (#505)
+
+The tenant data-key operations write these audit actions through the common audit service
+(`TenantDataKeyAuditActions`):
+
+- `tenant_data_key.rotate` (`HIGH`, a person): metadata `keyVersion` and `previousKeyVersion`.
+- `tenant_data_key.destroy` (`HIGH`, a person): metadata `keyVersion`.
+- `tenant_data_key.kek_rewrap` (`HIGH`, a person, under the `PLATFORM` organisation): metadata
+  `rewrapped` and `remaining`.
+- `tenant_data_key.rekey` (the system actor, severity chosen by the audit severity policy): counts
+  only, written when a re-key of a retired version completes for a tenant.
+- `tenant_data_key.view` with `outcome=DENIED`: a key-version read refused because the target is
+  the `PLATFORM` organisation. A successful read writes no row.
+
+Each row carries the operator's reason as free text. The reason is kept on purpose: it is the
+evidence of why a key was rotated or destroyed, and the accounting rule that keeps free text off
+audit rows (#366) is not applied here. Operators must not write secrets or personal data as a
+reason. No row holds key material, wrapped or unwrapped, and the creation of an initial key writes
+no audit row.
+
+## Business calendar (#507)
+
+The business calendar writes these audit actions through the common audit service
+(`BusinessCalendarAuditActions`), each at severity `MEDIUM`:
+
+- `business_calendar.closure_propose`, `business_calendar.closure_approve`,
+  `business_calendar.closure_reject`, `business_calendar.closure_withdraw` and
+  `business_calendar.closure_cancel` (resource type `BUSINESS_CALENDAR_CLOSURE`). Metadata is
+  `scope` (`TENANT` or `BRANCH`) and `status` (the status the closure leaves), plus `reasonLength`
+  on a propose, a reject and a cancel. The row carries the closure's branch when it has one.
+- `market_holiday.create`, `market_holiday.rename` and `market_holiday.cancel` (resource type
+  `MARKET_PUBLIC_HOLIDAY`, written under the `PLATFORM` organisation). Metadata is `marketCode` and
+  `status`.
+- A refused second-person act (self-decision, or a withdrawal by anyone but the proposer) is a
+  `DENIED` row with the refusal code as its reason, at severity `HIGH`, written through
+  `AuditService.recordIndependently` so the caller's rollback cannot remove it.
+
+An audit row holds no value and no free text: no date, holiday name, source citation or reason.
+Only the length of a reason is recorded. The values are kept in the configuration change log
+(`configuration_change`, "Configuration change log (#504)" above), in the transaction of the act:
+a proposal and a holiday's creation write `ADD` rows, and each later act writes `MODIFY` rows for
+the columns it changed. The closure's columns are `branch_id` (only when set), `closure_date` and
+`status`, plus `approved_by` on an approval; the holiday's are `market_code`, `holiday_date`,
+`name`, `source_citation` and `status`. A reason is never written to the change log either.
+
+## Authority limits (#508)
+
+The authority limit lifecycle writes one `HIGH` row per successful act through the common audit
+service (`AuthorityLimitAudit`, resource type `AUTHORITY_LIMIT`, the resource being the limit):
+
+- `authority_limit.propose`, `authority_limit.approve`, `authority_limit.reject` and
+  `authority_limit.withdraw`. Metadata is `status`, `subjectType` (`ROLE` or `USER`) and
+  `operationClass` (`JOURNAL_APPROVE` or `JOURNAL_REVERSE`), plus `supersededLimitId` on an
+  approval that superseded a predecessor, and `reasonLength` on a rejection. The typed
+  `subjectUserId` (V29) is the user of a `USER` limit and null for a role limit.
+
+A row holds no value: no amount, currency, date or reason text. The values are kept in the
+configuration change log, in the transaction of the act: `ADD` on a proposal, `MODIFY` of `status`
+on each later act, and on a supersession `MODIFY` of the predecessor's `effective_to` and `status`,
+with `approved_by` on every row an approval writes.
+
+A refused act (the self rule, a self decision, or a withdrawal by anyone but the proposer) is a
+`DENIED` row at severity `HIGH`, with the refusal code as its reason (for example
+`iam.authority_limit_self_requires_assign_self`), written through `AuditService.recordIndependently`
+so the caller's rollback cannot remove it. A refused accounting act is recorded under its own action
+(`journal.approve` or `journal.reverse`) with the `operationClass` fact named in the accounting
+allow-list above; it never carries the amount or the limit.
+
+## Regulatory pack versions (#509)
+
+Every act of a regulatory pack version writes one `HIGH` row through the common audit service
+(`PackVersionAudit`), in the act's transaction. The action is
+`regulatory_pack_version.<transition>`, the resource type is `REGULATORY_PACK_VERSION` and the
+resource is the version (for a supersession, the predecessor). The organisation is the `PLATFORM`
+organisation:
+
+- `regulatory_pack_version.propose`, `.amend`, `.submit`, `.withdraw`, `.return`, `.reject`,
+  `.approve` and `.supersede`, one per transition of the pack-version graph (ADR 0060 W1).
+
+A row's metadata is one of the fixed keys below, each a number or an identifier:
+
+- `packId`, on every row;
+- `versionNumber` (propose); `parameterRevision` (amend, submit, approve); `parameterCount`
+  (propose, amend, submit);
+- `reasonLength` (withdraw only: the reason's length, never its text);
+- `supersededVersionId` (approve, when it supersedes a predecessor) and `supersededBy` (supersede).
+
+A refusal is a `DENIED` row at severity `HIGH`, written through `AuditService.recordIndependently`
+so the caller's rollback cannot remove it. Its `reason` is the stable refusal code
+(`regulatory.pack_version_system_actor`, `regulatory.pack_version_not_author`,
+`regulatory.pack_version_checker_is_author`, `regulatory.pack_version_checker_is_submitter` or
+`regulatory.pack_version_content_mismatch`), and its metadata is `packId` alone. Refusals of an
+input (a reason, a summary, a size or a date) and of state (a retired pack, a stale version) are
+not audited; see the refusal table in `docs/database/regulatory-erd.md` ("Errors").
+
+No row holds a value, a citation, a reason, a content digest or a change summary. The reason and the
+digest live in the version's own row and its transition log; the values of an approved change live
+in the configuration change log (`configuration_change`, under the `PLATFORM` organisation).
+
+Content-check findings and resolution refusals (#510) are telemetry, never `audit_event` rows: they
+are meters and one `ERROR` log line (`docs/operations/regulatory-content-check.md`).
+
+## Regulatory bindings (#512)
+
+Every act of a tenant's regulatory binding writes one `HIGH` row through the common audit service,
+in the act's transaction, under the **tenant's** organisation (the binding is tenant configuration).
+The resource type is `ORGANISATION_REGULATORY_BINDING` and the resource is the binding:
+
+- `regulatory_binding.request`, `.withdraw`, `.approve` and `.reject`. `withdraw` is written only by
+  a tenant draft's pack change, never by a change request (a pending change is rejected, not
+  withdrawn).
+
+A row's metadata is one of these fixed keys, none of them free text:
+
+- `bindingId`, `packId`, `packCode` and `origin` (`TENANT_DRAFT` or `CHANGE_REQUEST`), on every row;
+- `effectiveFrom` (`dd-MM-yyyy`, approval only) and `predecessorBindingId` (approval, when it ended
+  the binding in force);
+- `reasonLength` (rejection only): the reason's length, never its text.
+
+A refusal is a `DENIED` row at severity `HIGH`, written through `AuditService.recordIndependently`
+so the caller's rollback cannot remove it. Its `reason` is the stable code (a `regulatory.binding_*`
+constant of `RegulatoryBindingErrors`, such as `regulatory.binding_checker_is_requester` or
+`regulatory.binding_system_actor`), and its `resource_id` is the binding when there is one. It
+carries no pack code and no text, because a pack code can be caller input. A refusal of an unknown
+tenant, or of the platform organisation, writes no row, because an audit row needs an existing
+tenant.
+
+Configuration change rows (`configuration_change`, module `regulatory`, table
+`organisation_regulatory_binding`) hold the columns that changed and never the reason; see
+`docs/database/regulatory-erd.md` ("As built (#512)").
 
 ## Current Adapter
 

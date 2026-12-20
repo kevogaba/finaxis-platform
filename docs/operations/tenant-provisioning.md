@@ -103,6 +103,57 @@ The global permission catalogue is seeded by Flyway with `permission_code`, `mod
 `tenant.create`, `tenant.submit_for_approval`, `tenant.approve`, `tenant.activate`,
 `tenant.suspend`, and `tenant.deprovision`.
 
+## Regulatory pack
+
+A tenant's draft names the regulatory pack the tenant is bound to, as `regulatory_pack_code` on
+create and amend (#512, ADR 0060 W2). The binding is pending while the draft is in preparation, and
+the tenant's own checker approves it with the tenant: the approval activates it from the tenant's
+opening business date, and a rejection rejects it. Nothing changes the binding at return for
+changes, suspension, reactivation or deprovisioning.
+
+- **Who may name or change the pack.** Any holder of `tenant.update_draft` may name a pack on a
+  draft that has no pending binding, and that amender becomes the binding's requester. Once a
+  binding is pending, only its requester may change the pack; another amender's change is refused
+  `regulatory.binding_pack_change_not_requester` (403). The requester's change withdraws the old
+  binding and opens a new pending one (ADR 0060 open item A, option a, pending the owner's
+  confirmation).
+- **Market check.** The draft's `country_code` must be in `finaxis.deployment.markets` on create and
+  amend, whether or not a pack is named (`regulatory.market_not_deployed`, 422). The pack must
+  exist, be `ACTIVE`, and belong to the country's market.
+- **Submit and approval refusals.** Submission and tenant approval both refuse a tenant with no
+  pending binding (`regulatory.binding_required`, 409). Both re-check the pack and the market, so a
+  deployment or a pack that changed since the draft was amended is refused, not approved. The
+  approver may not be the binding's requester (`regulatory.binding_checker_is_requester`, 403).
+- **Tenants submitted before #512.** Such a tenant is `PENDING_APPROVAL` with no binding, so its
+  approval is refused `regulatory.binding_required` and nothing is approved. Recover it in this
+  order: the checker returns it for changes (`POST .../return`); a maker amends it with
+  `regulatory_pack_code` (the amender becomes the requester); the maker resubmits; a checker other
+  than the maker, the submitter and the amenders approves it.
+- **Active and suspended tenants.** These are not bound by any migration (ADR 0060 Q6). An operator
+  binds each one by an initial binding request, approved by a second person
+  (`regulatory_binding.request` and `regulatory_binding.approve`, `PLATFORM_SUPER_ADMIN`):
+  1. `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` with
+     `{"regulatory_pack_code": "<pack code>"}` and no `effective_from`. The binding starts on the
+     tenant's business date at approval.
+  2. `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings/{binding_id}/approve` by a
+     platform person other than the requester (`403` `regulatory.binding_checker_is_requester`
+     otherwise). Or `POST .../reject` with a reason, which leaves the tenant's binding as it was.
+
+  The binding list and detail are `GET` on the same paths, under `regulatory_pack.view`. The
+  bootstrap tenant `FINAXIS-LOCAL` is one of these tenants: until it is bound, its regulatory
+  profile
+  answers `409` `regulatory.binding_missing`.
+- **A change request gone stale.** When the tenant's business date reaches a pending change's start,
+  the change can no longer be approved (`regulatory.binding_effective_from_not_future`). Reject it
+  with `POST .../regulatory-bindings/{binding_id}/reject` (`regulatory_binding.approve`, with a
+  reason), then request the change again with a later `effective_from` (dated `dd-MM-yyyy`).
+- **Start-up.** A tenant that is `ACTIVE` or `SUSPENDED` and has no binding in force on its
+  business date is reported by the start-up binding check at every start (`WARN` by default;
+  `finaxis.deployment.binding-check`). A live tenant outside the deployment's markets refuses the
+  **start** under the market check's default `FAIL` (`finaxis.deployment.market-check`); the tenant
+  itself is not refused. Both are described in
+  `docs/operations/country-deployments.md`, "Start-up checks".
+
 ## Failed initial-administrator bootstrap
 
 When the bootstrap fails, the record moves to `FAILED` and `bootstrap_failure_code` (on

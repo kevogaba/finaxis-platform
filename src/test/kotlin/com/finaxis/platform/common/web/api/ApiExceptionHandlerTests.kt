@@ -7,6 +7,15 @@ import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
+import com.finaxis.platform.common.datakeys.DataKeyWrapException
+import com.finaxis.platform.common.datakeys.KeyEncryptionKeyUnavailableException
+import com.finaxis.platform.common.datakeys.MalformedTenantCiphertextException
+import com.finaxis.platform.common.datakeys.TenantDataContextException
+import com.finaxis.platform.common.datakeys.TenantDataDecryptionException
+import com.finaxis.platform.common.datakeys.TenantDataKeyDestroyedException
+import com.finaxis.platform.common.datakeys.TenantDataKeyMissingException
+import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.ConstraintViolation
 import jakarta.validation.ConstraintViolationException
 import org.junit.jupiter.api.Test
@@ -31,6 +40,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.HttpMediaTypeNotSupportedException
 import org.springframework.web.accept.InvalidApiVersionException
 import org.springframework.web.bind.MissingServletRequestParameterException
+import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
@@ -43,6 +53,96 @@ import kotlin.test.assertTrue
 /** Verifies every MVC error family has the same safe RFC 9457 representation. */
 class ApiExceptionHandlerTests {
     private val handler = ApiExceptionHandler(ApiProblemFactory())
+
+    @Test
+    fun `a data key the key configuration cannot serve is a 409 with no key detail`() {
+        val failures =
+            listOf(
+                KeyEncryptionKeyUnavailableException("config:kek-secret"),
+                DataKeyWrapException(),
+                DataKeyUnwrapException(),
+                TenantDataKeyMissingException("version-secret is not stored"),
+            )
+
+        failures.forEach { failure ->
+            val response = handler.dataKeyUnavailable(failure, request())
+
+            assertProblem(
+                response.body!!,
+                409,
+                "data_keys.unavailable",
+                "A tenant data key cannot be used under the current key configuration.",
+            )
+            assertFalse(response.body!!.detail.contains("secret"))
+        }
+    }
+
+    @Test
+    fun `an unreadable stored envelope is a 409 with neither its message nor its tenant`() {
+        val organisationId = "org-7f3c9a1e-secret-id"
+        val failures =
+            listOf(
+                TenantDataDecryptionException("envelope for $organisationId did not authenticate"),
+                TenantDataKeyDestroyedException("version of $organisationId is destroyed"),
+                MalformedTenantCiphertextException("ciphertext of $organisationId is malformed"),
+            )
+
+        failures.forEach { failure ->
+            val response = handler.dataKeyUnavailable(failure, request())
+
+            assertProblem(
+                response.body!!,
+                409,
+                "data_keys.unavailable",
+                "A tenant data key cannot be used under the current key configuration.",
+            )
+            val rendered = response.body!!.toString()
+            assertFalse(rendered.contains(organisationId))
+            assertFalse(rendered.contains(failure.message!!))
+        }
+    }
+
+    @Test
+    fun `every unreadable envelope is a registered data key conflict, a context failure is not`() {
+        val mapped =
+            ApiExceptionHandler::class.java
+                .getMethod(
+                    "dataKeyUnavailable",
+                    RuntimeException::class.java,
+                    HttpServletRequest::class.java,
+                ).getAnnotation(ExceptionHandler::class.java)
+                .value
+                .toList()
+
+        assertFalse(TenantDataContextException::class in mapped)
+        assertTrue(TenantDataDecryptionException::class in mapped)
+        assertTrue(TenantDataKeyDestroyedException::class in mapped)
+        assertTrue(MalformedTenantCiphertextException::class in mapped)
+    }
+
+    @Test
+    fun `a data key failure is logged once at error by class and frames, never by message`() {
+        val appender = ListAppender<ILoggingEvent>().also { it.start() }
+        val logger = LoggerFactory.getLogger(ApiExceptionHandler::class.java) as Logger
+        logger.addAppender(appender)
+        try {
+            handler.dataKeyUnavailable(
+                KeyEncryptionKeyUnavailableException("config:kek-secret"),
+                request(),
+            )
+        } finally {
+            logger.detachAppender(appender)
+        }
+
+        val event = appender.list.single { it.level == Level.ERROR }
+        assertEquals(1, appender.list.count { it.level == Level.ERROR })
+        assertTrue(
+            event.formattedMessage.contains(KeyEncryptionKeyUnavailableException::class.java.name),
+        )
+        assertTrue(event.formattedMessage.contains("/api/v1/tenants"))
+        assertNull(event.throwableProxy)
+        assertFalse(event.formattedMessage.contains("kek-secret"))
+    }
 
     @Test
     fun `maps malformed JSON without exposing parser details`() {

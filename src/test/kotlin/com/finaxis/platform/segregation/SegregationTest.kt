@@ -1,0 +1,44 @@
+package com.finaxis.platform.segregation
+
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.context.annotation.Import
+import org.springframework.test.context.TestConstructor
+
+/**
+ * The annotations every tenant-segregation test class carries (ADR 0060 D11; #514 decision I), in
+ * one place, so every class shares one cached context with one database.
+ *
+ * Rate limiting stays on: `SecurityConfiguration` requires the `RateLimitFilter` bean, which exists
+ * only while the limiter does, so `finaxis.rate-limit.enabled=false` does not start the
+ * application. Instead every policy's capacity is raised to [SEGREGATION_RATE_LIMIT], far above
+ * what the suite sends, so a `429` cannot mask a probe. Segregation, not throttling, is what the
+ * suite tests. `SegregationRateLimitRuleTests` fails when a policy is added here without a raise.
+ */
+@Import(SegregationTestConfiguration::class)
+@SpringBootTest(
+    properties = [
+        "finaxis.rate-limit.policies.auth-selection.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.auth-selection.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.platform-read.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.platform-read.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.platform-command.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.platform-command.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.tenant-read.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.tenant-read.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.tenant-command.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.tenant-command.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.tenant-export.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.tenant-export.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.accounting-report.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.accounting-report.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.unmatched.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.unmatched.refill-tokens=$SEGREGATION_RATE_LIMIT",
+    ],
+)
+@AutoConfigureMockMvc
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+annotation class SegregationTest
+
+/** The capacity and refill every rate-limit policy is raised to in the segregation context. */
+internal const val SEGREGATION_RATE_LIMIT = 1_000_000

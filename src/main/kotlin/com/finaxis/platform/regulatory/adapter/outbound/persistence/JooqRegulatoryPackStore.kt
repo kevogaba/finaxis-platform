@@ -1,10 +1,8 @@
 package com.finaxis.platform.regulatory.adapter.outbound.persistence
 
-import com.finaxis.platform.jooq.tables.records.RegulatoryPackRecord
 import com.finaxis.platform.jooq.tables.references.REGULATORY_PACK
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackStore
 import com.finaxis.platform.regulatory.domain.RegulatoryPack
-import com.finaxis.platform.regulatory.domain.RegulatoryPackStatus
 import org.jooq.DSLContext
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -44,15 +42,13 @@ class JooqRegulatoryPackStore(
             ?.let(::toPack)
     }
 
-    private fun toPack(row: RegulatoryPackRecord) =
-        RegulatoryPack(
-            id = checkNotNull(row.id),
-            packCode = checkNotNull(row.packCode),
-            marketCode = checkNotNull(row.marketCode),
-            regulator = checkNotNull(row.regulator),
-            licenceClass = checkNotNull(row.licenceClass),
-            name = checkNotNull(row.name),
-            status = RegulatoryPackStatus.valueOf(checkNotNull(row.status)),
-            rowVersion = checkNotNull(row.rowVersion),
-        )
+    override fun lockForNoKeyUpdate(packId: UUID): RegulatoryPack? {
+        requireActiveTransaction("Locking a regulatory pack for a no-key update")
+        return dsl
+            .selectFrom(REGULATORY_PACK)
+            .where(REGULATORY_PACK.ID.eq(packId))
+            .forNoKeyUpdate()
+            .fetchOne()
+            ?.let(::toPack)
+    }
 }

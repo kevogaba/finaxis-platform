@@ -26,6 +26,11 @@ jobrunr:
   background-job-server:
     enabled: false
 
+finaxis:
+  deployment:
+    # The reserved test markets (XO-XV; XW is deliberately absent, for the refusal tests).
+    markets: KE,TZ,XO,XP,XQ,XR,XS,XT,XU,XV
+
 namastack:
   outbox:
     polling:

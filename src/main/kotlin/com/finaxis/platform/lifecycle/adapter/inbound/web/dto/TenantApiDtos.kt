@@ -20,6 +20,13 @@ import java.time.LocalDate
 import java.util.Optional
 import java.util.UUID
 
+/** The shape of a regulatory pack code, `MARKET-REGULATOR-LICENCE` (as `V59` checks it). */
+private const val REGULATORY_PACK_CODE_PATTERN =
+    "^[A-Z]{2}-[A-Z][A-Z0-9]{1,15}-[A-Z][A-Z0-9]{1,15}$"
+
+/** The longest regulatory pack code: two market letters, two hyphens, two 16-character parts. */
+private const val REGULATORY_PACK_CODE_MAX_LENGTH = 36
+
 /** Request payload for drafting a new tenant organisation. */
 data class CreateTenantDraftRequest(
     @field:NotBlank
@@ -75,6 +82,20 @@ data class CreateTenantDraftRequest(
                 "the tenant's timezone when the tenant is approved.",
     )
     val businessDate: LocalDate? = null,
+    @field:Pattern(
+        regexp = REGULATORY_PACK_CODE_PATTERN,
+        message = "Regulatory pack code must be MARKET-REGULATOR-LICENCE, e.g. KE-SASRA-NWDT.",
+    )
+    @field:Size(min = 1, max = REGULATORY_PACK_CODE_MAX_LENGTH)
+    @field:Schema(
+        example = "KE-SASRA-NWDT",
+        nullable = true,
+        description =
+            "The regulatory pack the tenant binds to (ADR 0060 W2). Optional on create and " +
+                "amend, required before submission. Its market must equal country_code and be " +
+                "one of this deployment's markets.",
+    )
+    val regulatoryPackCode: String? = null,
 )
 
 /**
@@ -149,6 +170,21 @@ data class AmendTenantDraftRequest(
                 "the timezone needs no business date.",
     )
     val businessDate: LocalDate? = null,
+    @field:Pattern(
+        regexp = REGULATORY_PACK_CODE_PATTERN,
+        message = "Regulatory pack code must be MARKET-REGULATOR-LICENCE, e.g. KE-SASRA-NWDT.",
+    )
+    @field:Size(min = 1, max = REGULATORY_PACK_CODE_MAX_LENGTH)
+    @field:Schema(
+        example = "KE-SASRA-NWDT",
+        nullable = true,
+        description =
+            "The regulatory pack the draft names (ADR 0060 W2). Optional on create and " +
+                "amend, required before submission. Its market must equal country_code and be " +
+                "one of this deployment's markets. On amend, absent or null leaves it " +
+                "unchanged; only the person who named it may change it.",
+    )
+    val regulatoryPackCode: String? = null,
 )
 
 /**
@@ -318,6 +354,17 @@ data class TenantDetailResponse(
         example = "IDENTITY_PROVIDER_FAILED",
     )
     val bootstrapFailureCode: InitialAdministratorBootstrapFailureCode? = null,
+    @field:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(
+        nullable = true,
+        requiredMode = Schema.RequiredMode.REQUIRED,
+        example = "KE-SASRA-NWDT",
+        description =
+            "The pack in force on the tenant's business date, else (a draft, which has no " +
+                "business date) the pack its pending binding names, else `null` (ADR 0060 W2). " +
+                "A pending change of a bound tenant is not shown. Always present.",
+    )
+    val regulatoryPackCode: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
     @field:JsonInclude(JsonInclude.Include.ALWAYS)

@@ -1167,6 +1167,29 @@ tenant's draft fields, and the rules for the optional parts are:
   then has, so a timezone amended on the draft needs no business date. A date named on create or
   amend is kept as stated. Drafts created before this change were seeded a derived date at create;
   amend them with `business_date` if their timezone changed.
+- `regulatory_pack_code` (#512, ADR 0060 W2) names the regulatory pack the tenant is bound to. It is
+  optional on create and amend, and the tenant detail echoes it. It is the pack in force on the
+  tenant's business date. Otherwise, while the tenant is still `DRAFT`, `PENDING_APPROVAL` or
+  `PROVISIONING`, it is the pending binding's pack (a draft may carry a business date, and its
+  pending pack shows either way). Any other tenant (`ACTIVE`, `SUSPENDED`, `REJECTED`) shows `null`
+  until a binding is in force, so an unapproved pack of an active tenant is not shown. A pending
+  change of a bound tenant is not shown. Any `tenant.view` holder sees
+  the code on `GET /api/v1/tenant` (low sensitivity; the owner may tighten this). Refusals, all
+  `4xx` and fixed text:
+  - `regulatory.market_not_deployed` (422): the `country_code` is not in
+    `finaxis.deployment.markets`. Checked on create and amend whether or not a pack is named.
+  - `regulatory.binding_pack_not_found` (422), `regulatory.binding_pack_retired` (422) and
+    `regulatory.binding_market_mismatch` (422): the named pack is unknown, retired, or of another
+    market than `country_code`.
+  - `regulatory.binding_pack_change_not_requester` (403): an amend names a different pack while a
+    binding is pending, and the amender is not the pending binding's requester.
+  - `regulatory.binding_pending_exists` (409): a concurrent request raced this one.
+  - `regulatory.binding_required` (409) on `POST .../submit` and `POST .../approve`: the tenant has
+    no pending binding (a tenant submitted before #512 needs a pack amended in; see
+    `docs/operations/tenant-provisioning.md`, "Regulatory pack").
+
+  A market or pack that is refused on amend writes nothing. Pack changes after approval are not
+  routed yet (#513).
 
 A refused amend writes nothing: the draft, its administrator and its settings stay as they were.
 Amend without `admin`:
@@ -1177,7 +1200,8 @@ Amend without `admin`:
   "display_name": "Acme Financial Services (renamed)",
   "country_code": "KE",
   "base_currency_code": "KES",
-  "timezone": "Africa/Nairobi"
+  "timezone": "Africa/Nairobi",
+  "regulatory_pack_code": "KE-SASRA-NWDT"
 }
 ```
 
@@ -1197,6 +1221,7 @@ Tenant draft request and response:
   "country_code": "KE",
   "base_currency_code": "KES",
   "timezone": "Africa/Nairobi",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
   "admin": {
     "email": "admin@acme.test",
     "username": "admin",
@@ -1230,6 +1255,7 @@ Tenant detail response:
   "country_code": "KE",
   "base_currency_code": "KES",
   "timezone": "Africa/Nairobi",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
   "status": "ACTIVE",
   "status_reason": "KYC pack reviewed.",
   "bootstrap_status": "COMPLETED",
@@ -1493,6 +1519,475 @@ written. The `status` in the response is read back from the user account through
 query (`user.view`, platform organisation), so it is the stored status, and it needs no platform
 membership of the target.
 
+### Tenant Data Keys (Platform)
+
+The platform administers each tenant's data key (#505, ADR 0060 W6): it lists the versions, rotates
+the key, destroys a retired version and re-wraps live keys under the current key-encryption key.
+No route returns key material. A version is named by its number, its status and its
+`kek_reference` (for example `config:local1`), never by its wrapped or plaintext bytes, and a
+mutation answers only numbers and counts. Every route is in the platform organisation, and a
+tenant-context caller is refused `403 platform_context_required`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/tenants/{tenant_id}/data-keys?page&size` | `tenant_data_key.view` | none | `200` page of versions, newest first |
+| `POST /api/v1/platform/tenants/{tenant_id}/data-keys/rotate` | `tenant_data_key.rotate` | `{reason}` | `200` `{version, previous_version}` |
+| `POST /api/v1/platform/tenants/{tenant_id}/data-keys/{version_number}/destroy` | `tenant_data_key.rotate` | `{reason}` | `204` |
+| `POST /api/v1/platform/data-keys/kek-rewrap` | `tenant_data_key.rotate` | `{reason}` | `200` `{rewrapped, remaining}` |
+
+`tenant_data_key.rotate` is `CRITICAL` and requires `tenant_data_key.view`. Both are held by
+`PLATFORM_SUPER_ADMIN` only. Each mutation takes an optional `Idempotency-Key`. The `reason` is
+required, not blank and at most 500 characters, and is recorded in the audit row.
+
+A version item carries `version`, `status` (`ACTIVE`, `DECRYPT_ONLY` or `DESTROYED`), `algorithm`,
+`kek_reference`, `activated_at`, `retired_at`, `destroyed_at` and `ciphertext_count`, the number of
+stored ciphertexts still encrypted under that version, summed over every registered source.
+
+Rotation retires the active version to `DECRYPT_ONLY`, creates the next version and queues a re-key
+of the tenant's ciphertext to it. Destruction is refused while a version is not `DECRYPT_ONLY` and
+while any ciphertext remains under it, so it waits for the re-key. A tenant with no active key
+cannot rotate. The KEK re-wrap moves at most `finaxis.security.data-keys.rewrap-batch-size` live
+keys per call, so the operator repeats it until `remaining` is `0`.
+
+Error codes on these routes:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | The reason is missing, blank or over 500 characters |
+| `400` | `invalid_parameter` | The page or size is outside its bounds |
+| `403` | `forbidden` | The route's authority is missing, or the caller lacks the mutation's permission or its view: `Missing permission: tenant_data_key.rotate.` or `Missing permission: tenant_data_key.view.` |
+| `403` | `platform_context_required` | A tenant-context caller |
+| `404` | `resource_not_found` | The tenant does not exist (list and rotate) |
+| `404` | `data_keys.version_not_found` | The tenant holds no such version. Destroy on an unknown tenant answers this too, since its version lock returns no rows |
+| `409` | `lifecycle.platform_organisation_protected` | The reserved platform organisation is the target |
+| `409` | `data_keys.no_active_key` | The tenant has no active key to rotate |
+| `409` | `data_keys.tenant_not_eligible` | The tenant's status holds no live data |
+| `409` | `data_keys.version_not_retired` | The version to destroy is not `DECRYPT_ONLY` |
+| `409` | `data_keys.ciphertext_remains` | Ciphertext is still encrypted under the version |
+| `409` | `data_keys.unavailable` | A key cannot be wrapped or unwrapped under the configured key-encryption keys (a configuration fault: an operator must act), or a write raced a rotation (transient: retry the request), or a stored envelope cannot be read: it does not authenticate, names a destroyed version, or is malformed (a data fault: an operator must investigate). The detail names no key, tenant or reference, and the failure is logged at `ERROR` by class name. |
+
+### Business Calendar (#507)
+
+The business calendar (#507, [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) D13,
+Q7, Q8) holds the market's public holidays, kept by the platform, and the tenant's and its
+branches' closures, which a second person approves. Dates are `dd-MM-yyyy`; a query date is parsed
+strictly, so an ISO date is a `400`. Every date is a calendar date: no clock or zone is read, and a
+branch's own time zone is ignored. Dates fall in years 1 to 9999.
+
+Every list is a bounded page (`page` zero-based, default `0`; `size` default `25`, 1 to 100),
+ordered by date ascending and then by id. `from` and `to` are inclusive. A `to` before `from` is a
+`400` `invalid_parameter`.
+
+**Platform market holidays.** Base path: `/api/v1/platform/market-holidays`. Platform routes are in
+the platform organisation; a tenant-context caller is refused `403 platform_context_required`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/market-holidays?market_code&from&to&status&page&size` | `business_calendar.view` | none | `200` page |
+| `GET /api/v1/platform/market-holidays/{holiday_id}` | `business_calendar.view` | none | `200` |
+| `POST /api/v1/platform/market-holidays` | `market_holiday.manage` | `{market_code, holiday_date, name, source_citation}` | `201` |
+| `PATCH /api/v1/platform/market-holidays/{holiday_id}` | `market_holiday.manage` | `{name}` | `200` |
+| `POST /api/v1/platform/market-holidays/{holiday_id}/cancel` | `market_holiday.manage` | none | `200` |
+
+A holiday is `ACTIVE` or `CANCELLED` and is never deleted. Its `source_citation` is the instrument
+or gazette notice that makes the day a holiday. The change is a single-step write, with no second
+person (Q7). A market is an ISO 3166-1 alpha-2 country code. A holiday can be created, or cancelled,
+only for a date after the later of tomorrow in UTC and the greatest current business date of a
+tenant in that market, so no past day changes. A rename is allowed at any date while the holiday is
+`ACTIVE`, and a rename to the name it already has writes nothing. Cancelling a holiday that is not
+`ACTIVE` is a `409`.
+
+**Tenant business calendar.** Base path: `/api/v1/tenant/business-calendar`.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/tenant/business-calendar/holidays?from&to&page&size` | `business_calendar.view` in any branch scope | none | `200` page of `ACTIVE` holidays of the tenant's market |
+| `GET /api/v1/tenant/business-calendar/closures?branch_id&status&from&to&page&size` | `business_calendar.view`, target-aware | none | `200` page |
+| `GET /api/v1/tenant/business-calendar/closures/{closure_id}` | `business_calendar.view`, target-aware | none | `200` |
+| `POST /api/v1/tenant/business-calendar/closures` | `business_calendar.propose` on the branch, or tenant-wide | `{branch_id?, closure_date, reason}` | `201` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/approve` | `business_calendar.approve` | none | `200` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/reject` | `business_calendar.approve` | `{reason}` | `200` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/withdraw` | `business_calendar.propose` | none | `200` |
+| `POST /api/v1/tenant/business-calendar/closures/{closure_id}/cancel` | `business_calendar.approve` | `{reason}` | `200` |
+
+`status` is `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `CANCELLED`; any other value is a
+`400` `invalid_parameter`. A `branch_id` omitted from a proposal closes the whole tenant. Each
+mutation takes an optional `Idempotency-Key`, and a reason is required, not blank and at most 500
+code points. A holiday's `name` is 1 to 200 code points and its `source_citation` 1 to 500. The
+holidays a tenant sees are the `ACTIVE` holidays of its market only. A branch-scoped holder sees
+its branches' closures and every tenant-wide closure, because a tenant-wide closure closes its
+branches too.
+
+A closure is proposed by one person and decided by another. Its edges:
+
+- **Propose** (`PENDING`): the date must be after the tenant's current business date. A pending
+  closure for the same scope and date, or an approved one, is refused.
+- **Approve** (`APPROVED`) and **reject** (`REJECTED`): by a `business_calendar.approve` holder who
+  did not propose the closure. Approval re-checks the date against the business date, which
+  locks the business date while it does, so a day already reached never changes.
+- **Withdraw** (`WITHDRAWN`): by the proposer only, from `PENDING`.
+- **Cancel** (`CANCELLED`): an approver who did not propose the closure cancels an `APPROVED`
+  closure before its date, with a reason (Q8).
+
+An unknown closure, or one the caller may not see, is an unnamed `403 forbidden`. A `404` is
+answered only to a caller holding the permission tenant-wide. A caller who holds the permission
+nowhere is refused naming it (`Missing permission: business_calendar.approve.`). A refused
+second-person act is recorded `DENIED` in the audit log.
+
+Text bounds count Unicode code points, the unit the services and PostgreSQL use. The request DTOs
+carry no `@Size` on these fields, so an over-long reason, name or citation is refused by the
+service with a `422` (see the table below), and 200 emoji are a valid name. Blank text is still
+`400 validation_failed`, from the DTO's `@NotBlank`.
+
+Error codes on these routes (the detail never echoes a date, a name or a reason):
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A blank reason, name or citation, or a missing required field |
+| `400` | `invalid_parameter` | A malformed date, a year outside 1 to 9999, a `to` before `from`, an unknown `status`, or a page or size out of bounds |
+| `403` | `forbidden` | The permission is missing, or the closure is not visible to the caller |
+| `403` | `platform_context_required` | A tenant-context caller on a platform route |
+| `404` | `resource_not_found` | A holiday, a closure, or a branch outside the tenant, for a caller who may see it |
+| `409` | `lifecycle.business_calendar_no_business_day` | No business day within 370 days of the date (see below) |
+| `409` | `lifecycle.business_calendar_business_date_missing` | The tenant has no business date to act from |
+| `409` | `lifecycle.business_calendar_closure_pending_exists` | A pending closure already exists for the scope and date |
+| `409` | `lifecycle.business_calendar_closure_already_approved` | An approved closure already exists for the scope and date |
+| `409` | `lifecycle.business_calendar_closure_not_pending` | A decision on a closure that is not `PENDING` |
+| `409` | `lifecycle.business_calendar_closure_not_approved` | A cancel of a closure that is not `APPROVED` |
+| `409` | `lifecycle.market_holiday_exists` | An `ACTIVE` holiday already exists for the market and date |
+| `409` | `lifecycle.market_holiday_not_active` | A rename or cancel of a holiday that is not `ACTIVE` |
+| `403` | `lifecycle.business_calendar_closure_self_decision` | The proposer approves, rejects or cancels their own closure |
+| `403` | `lifecycle.business_calendar_closure_not_proposer` | Another person withdraws a closure |
+| `422` | `lifecycle.business_calendar_closure_date_not_future` | The closure date is not after the business date |
+| `422` | `lifecycle.business_calendar_reason_required` | A reason is blank (the service's backstop to `400`) |
+| `422` | `lifecycle.business_calendar_reason_too_long` | A reason is over 500 code points |
+| `422` | `lifecycle.business_calendar_date_out_of_range` | A body date outside years 1 to 9999 |
+| `422` | `lifecycle.market_holiday_market_invalid` | The market is not an ISO 3166-1 alpha-2 country code |
+| `422` | `lifecycle.market_holiday_text_invalid` | A name or citation is blank or over its limit |
+| `422` | `lifecycle.market_holiday_date_not_future` | A holiday's date is not after the market's reached date |
+
+**Business date rules.** The business-day answers are for application code (the port
+`BusinessCalendar`, which has no web route). A weekend is Saturday and Sunday in every market until
+the regulatory pack supplies the tenant's rule. `nextBusinessDay` and `previousBusinessDay` are
+strictly after and before the date, and a caller who wants "on or after" asks `isBusinessDay`
+first. A search reads at most 370 days either way, so a run of non-business days longer than that
+is the `409` `lifecycle.business_calendar_no_business_day` above.
+
+### Authority Limits (#508)
+
+**Tenant authority limits.** Base path: `/api/v1/tenant/authority-limits`. A limit caps the amount
+a role or a user may approve (`JOURNAL_APPROVE`) or reverse (`JOURNAL_REVERSE`), in the tenant's
+functional currency (ADR 0060 D10, W5, Q11). Opt-in: with no approved limit in force, nothing
+changes.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/tenant/authority-limits?subject_type&role_id&user_id&operation_class&status&page&size` | `authority_limit.view`, tenant-wide | none | `200` page, newest first |
+| `GET /api/v1/tenant/authority-limits/{limit_id}` | `authority_limit.view` | none | `200`, any status |
+| `POST /api/v1/tenant/authority-limits` | `authority_limit.propose` (and `user.assign_self` for the self rule) | `{subject_type, role_id?, user_id?, operation_class, currency_code, max_amount, effective_from, effective_to?}` | `201`, `PENDING` |
+| `POST /api/v1/tenant/authority-limits/{limit_id}/approve` | `authority_limit.approve` (and `user.assign_self` for the self rule) | none | `200`, `APPROVED` |
+| `POST /api/v1/tenant/authority-limits/{limit_id}/reject` | `authority_limit.approve` | `{reason}` | `200`, `REJECTED` |
+| `POST /api/v1/tenant/authority-limits/{limit_id}/withdraw` | `authority_limit.propose`, the proposer only | none | `200`, `WITHDRAWN` |
+
+The wire names are snake_case. `subject_type` is `ROLE` or `USER` (a `USER` limit replaces the role
+limits of its user). `operation_class` is `JOURNAL_APPROVE` or `JOURNAL_REVERSE`. `status` is
+`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` or `SUPERSEDED`. A `status`, `subject_type` or
+`operation_class` outside its set is a `400` `invalid_parameter`. `max_amount` is a decimal string
+of up to seventeen integer digits and six decimals, and it is returned at the stored scale, so `100`
+comes back as `"100.000000"`. Dates are `dd-MM-yyyy`. A proposal's window starts on or after the
+tenant's business date, and `effective_to`, when given, is not before `effective_from`. Each
+mutation takes an optional `Idempotency-Key`. A refused act commits no idempotency record, so the
+same key succeeds once the cause is removed.
+
+A limit is proposed by one person and decided by another. Its edges:
+
+- **Propose** (`PENDING`): `authority_limit.propose`. A `ROLE` limit names a role of the tenant
+  that is not `ARCHIVED`; a `DISABLED` role is allowed. A `USER` limit names a user with a
+  membership in the tenant that is not `REVOKED`. The currency must be the functional one.
+- **Approve** (`APPROVED`): `authority_limit.approve`, by a person other than the proposer. The
+  approval supersedes the latest-starting approved limit of the same subject, class and currency
+  whose window reaches the new limit's start: that limit ends the day before, and is `SUPERSEDED`.
+  The new limit must start strictly after the start of the limit it supersedes. Approval re-checks
+  the start against the business date (read under a lock), so a day already reached never changes.
+- **Reject** (`REJECTED`): `authority_limit.approve`, by a person other than the proposer, with a
+  reason of 1 to 500 characters that is not only whitespace.
+- **Withdraw** (`WITHDRAWN`): by the proposer only, from `PENDING`.
+
+**The self rule (ADR 0060 Q12).** A proposal or an approval whose subject is the caller, or a role
+the caller holds `ACTIVE` at any scope, also needs `user.assign_self` tenant-wide. Without it the
+caller gets the named `403` (`Missing permission: user.assign_self.`), recorded `DENIED`. Reject and
+withdraw take no self rule. Only the seeded administrators hold `authority_limit.*`; no other
+bundle does, `ACCOUNTING_APPROVER` included.
+
+An unknown limit id, or one of another tenant, is a `404` `resource_not_found`. A refused
+second-person act (a self decision or a withdrawal by anyone but the proposer) is recorded `DENIED`
+in the audit log.
+
+Error codes on these routes (the detail never echoes an amount, a date, a currency or a reason):
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A missing required field, a malformed amount or currency, or a blank reason |
+| `400` | `invalid_parameter` | An unknown filter value, or a page or size out of bounds |
+| `403` | `forbidden` | The permission is missing, named in the detail (including `user.assign_self` for the self rule) |
+| `403` | `iam.authority_limit_platform_organisation` | The `PLATFORM` organisation holds no tenant limits |
+| `403` | `iam.authority_limit_self_decision` | The proposer approves or rejects their own limit |
+| `403` | `iam.authority_limit_not_proposer` | Another person withdraws a limit |
+| `404` | `resource_not_found` | An unknown limit id, or an unknown role on a `ROLE` proposal |
+| `409` | `iam.authority_limit_role_archived` | The role of a `ROLE` limit is `ARCHIVED` |
+| `409` | `iam.authority_limit_pending_exists` | A `PENDING` limit already exists for the subject, class and currency |
+| `409` | `iam.authority_limit_not_pending` | A decision or a withdrawal on a limit that is not `PENDING` |
+| `409` | `iam.authority_limit_business_date_missing` | The tenant has no business date to judge a start against |
+| `422` | `iam.authority_limit_subject_invalid` | The subject does not name exactly the id its type requires |
+| `422` | `iam.authority_limit_user_not_member` | A `USER` limit names a user with no membership of the tenant that is not revoked |
+| `422` | `iam.authority_limit_currency_not_functional` | The currency is not the tenant's functional one |
+| `422` | `iam.authority_limit_amount_invalid` | A negative amount, or one with more than six decimals or seventeen integer digits |
+| `422` | `iam.authority_limit_window_invalid` | `effective_to` is before `effective_from`, or a date is outside years 1 to 9999 |
+| `422` | `iam.authority_limit_effective_from_past` | The start is before the business date |
+| `422` | `iam.authority_limit_starts_before_predecessor` | The start is not after the start of the limit it supersedes |
+| `422` | `iam.authority_limit_reason_required` | A rejection with no reason (the service's backstop to `400`) |
+| `422` | `iam.authority_limit_reason_too_long` | A reason of more than 500 characters |
+
+**Accounting refusal.** A manual-journal approval or a journal reversal over the actor's limit is
+refused `403` `accounting.authority_limit_exceeded` on those accounting routes (see
+[Accounting](#accounting)), with the detail "The amount is above your authority limit for this act."
+
+### Regulatory Packs (Platform, #513)
+
+**Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is
+the platform's reference data for one market, regulator and licence class (ADR 0060 W1, W2). Its
+versions are proposed by one platform person and checked by a second. Every route needs the
+platform organisation context: a tenant token is refused `403` `platform_context_required`. Every
+mutation is an idempotent platform-scope mutation in the default (READ COMMITTED) transaction;
+`Idempotency-Key` is optional and the server generates one when omitted. The reads are rate limited
+by `platform-read`, the mutations by `platform-command`: no new rate-limit policy is added.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/regulatory-packs?market_code&status&page&size` | `regulatory_pack.view` | none | `200` page, by pack code |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}` | `regulatory_pack.view` | none | `200`, any status |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}/versions?status&page&size` | `regulatory_pack.view` | none | `200` page, newest version number first |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}/versions/{version_id}` | `regulatory_pack.view` | none | `200`, the version with its parameters |
+| `GET /api/v1/platform/regulatory-packs/{pack_id}/versions/{version_id}/diff?against` | `regulatory_pack.view` | none | `200`, the keys that differ |
+| `POST /api/v1/platform/regulatory-packs/{pack_id}/versions` | `regulatory_pack.propose` | `{effective_from, change_summary, parameters}` | `201`, `Location` set to the version |
+| `PATCH .../versions/{version_id}` | `regulatory_pack.propose`, the author only | `{parameters}` | `200` |
+| `POST .../versions/{version_id}/submit` | `regulatory_pack.propose`, the author only | none | `200`, `PENDING_APPROVAL` |
+| `POST .../versions/{version_id}/withdraw` | `regulatory_pack.propose`, the author only | `{reason}` | `200`, `CANCELLED` |
+| `POST .../versions/{version_id}/return` | `regulatory_pack.approve` | `{reason}` | `200`, back to `DRAFT` |
+| `POST .../versions/{version_id}/reject` | `regulatory_pack.approve` | `{reason}` | `200`, `REJECTED` |
+| `POST .../versions/{version_id}/approve` | `regulatory_pack.approve` | none | `200`, `APPROVED` |
+
+The `...` rows sit under `/api/v1/platform/regulatory-packs/{pack_id}/versions`. Every version route
+is nested under its pack: a version id that belongs to another pack is `404`
+`regulatory.pack_version_not_found`, and the refusal changes nothing. The named `403` for a missing
+authority comes first, so a caller without the code learns nothing about the version.
+
+A mutation's `@PreAuthorize` names only its mutation code. The service checks the view it implies
+(`regulatory_pack.view`) and the separation of duties. The author may not check their own version,
+so `return`, `reject` and `approve` are refused `403` to the author
+(`regulatory.pack_version_checker_is_author`) and to the submitter
+(`regulatory.pack_version_checker_is_submitter`). `amend`, `submit` and `withdraw` are refused
+`403` `regulatory.pack_version_not_author` to anyone but the author. `withdraw`, `return` and
+`reject` accept an empty body: a missing reason is the service's `422`
+`regulatory.pack_version_reason_required`, and a reason over 500 characters is
+`regulatory.pack_version_reason_too_long`.
+
+**Pack reads.** The list is filtered by `market_code` (two upper-case letters) and `status`
+(`ACTIVE` or `RETIRED`). A malformed filter is `400` `invalid_parameter`. The version list is
+filtered by `status` (`DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `CANCELLED` or
+`SUPERSEDED`). `page` and `size` follow [Pagination](#pagination). A version's detail carries its
+parameters at their current revision, by key: at most 100, returned whole inside the resource and
+not paged, because the array is bounded (ADR 0060 decision H).
+
+**Diff semantics.** `GET .../versions/{version_id}/diff` compares the stored parameters of the
+baseline (before) with those of the version (after), each at its own current revision. A key is
+listed when its value type, canonical value or citation differs, sorted by key, with `ADDED`,
+`REMOVED` or `CHANGED`. Without `against` the baseline is the predecessor: the pack's `APPROVED` or
+`SUPERSEDED` version with the latest `effective_from` strictly before this one's, never the version
+itself. A first version has no predecessor, so every key is `ADDED` and `against_version_id` is
+`null`. `against` must be a version of the same pack (`404` otherwise). `against` equal to the
+version answers an empty list. Any status may be diffed, so a draft can be compared with the version
+it would replace.
+
+**Dates and values.** Request dates are `dd-MM-yyyy` (`effective_from`). A parameter's `value` is
+any
+JSON value: a string stays a string (`"12.5000"`), and nothing passes through a floating-point
+number. A proposal or amendment carries at least one and at most 100 parameters; more is `400`
+`validation_failed` before the service's own `422` `regulatory.pack_version_too_many_parameters`.
+
+**Errors.** Besides the shared `400`, `401`, `403`, `409`, `413`, `415` and `500` (see
+[Error Responses](#errors)), these routes answer:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `platform_context_required` | A tenant token reads or acts on a pack route |
+| `403` | `regulatory.pack_version_not_author` | Amend, submit or withdraw by a person other than the author |
+| `403` | `regulatory.pack_version_checker_is_author` | Return, reject or approve by the author |
+| `403` | `regulatory.pack_version_checker_is_submitter` | Return, reject or approve by the submitter |
+| `404` | `regulatory.pack_not_found` | Unknown pack |
+| `404` | `regulatory.pack_version_not_found` | Unknown version, or a version of another pack (and an unknown `against`) |
+| `409` | `regulatory.pack_retired` | Propose, amend, submit or approve on a retired pack |
+| `409` | `regulatory.pack_version_in_preparation` | A version of the pack is still `DRAFT` or `PENDING_APPROVAL` when proposing |
+| `409` | `regulatory.pack_version_number_taken` | The next number was taken by a concurrent proposal |
+| `409` | `regulatory.pack_version_transition_not_allowed` | The act does not apply to the version's status |
+| `409` | `regulatory.pack_version_content_mismatch` | Approval after the content changed since submission |
+| `409` | `regulatory.pack_version_dates_overlap` | Approval whose dates overlap a version in force |
+| `422` | `regulatory.pack_version_effective_from_not_future` | The start is not in the future, or not after the latest approved version |
+| `422` | `regulatory.pack_version_starts_before_predecessor` | The start is not after the version it supersedes |
+| `422` | `regulatory.pack_version_reason_required` | A withdrawal, return or rejection with no reason |
+| `422` | `regulatory.pack_version_reason_too_long` | A reason of more than 500 characters |
+| `422` | `regulatory.parameter_key_unknown` | A parameter key is not in the catalogue |
+| `422` | `regulatory.parameter_value_invalid` | A value is malformed for its type, or an explicit `null` |
+
+**Example: propose a version.** Request:
+
+```json
+{
+  "effective_from": "01-01-2027",
+  "change_summary": "Liquidity ratio update",
+  "parameters": [
+    {
+      "parameter_key": "min_liquidity_ratio_pct",
+      "value_type": "PERCENT",
+      "value": "15",
+      "source_citation": "GN 675 of 2019, reg 46(1)"
+    }
+  ]
+}
+```
+
+Response `201` with `Location: /api/v1/platform/regulatory-packs/{pack_id}/versions/{version_id}`:
+
+```json
+{
+  "id": "0195f2a4-7c1e-7d2a-9b6e-3f1a2c4d5e6f",
+  "pack_id": "0195f2a0-1111-7000-8000-000000000001",
+  "version_number": 2,
+  "status": "DRAFT",
+  "status_reason": null,
+  "effective_from": "01-01-2027",
+  "effective_to": null,
+  "change_summary": "Liquidity ratio update",
+  "parameter_revision": 1,
+  "content_digest": null,
+  "proposed_by": "0195f2a0-2222-7000-8000-000000000002",
+  "submitted_by": null,
+  "submitted_at": null,
+  "approved_by": null,
+  "approved_at": null
+}
+```
+
+**Example: diff a version with its predecessor.** `GET .../versions/{version_id}/diff` answers:
+
+```json
+{
+  "version_id": "0195f2a4-7c1e-7d2a-9b6e-3f1a2c4d5e6f",
+  "against_version_id": "0195f2a0-3333-7000-8000-000000000003",
+  "differences": [
+    {
+      "parameter_key": "min_liquidity_ratio_pct",
+      "kind": "CHANGED",
+      "before": {
+        "value_type": "PERCENT",
+        "value": "15",
+        "source_citation": "GN 675 of 2019, reg 46(1)"
+      },
+      "after": {
+        "value_type": "PERCENT",
+        "value": "20",
+        "source_citation": "GN 675 of 2019, reg 46(1) (as amended)"
+      }
+    }
+  ]
+}
+```
+
+### Tenant Regulatory Bindings (Platform, #513)
+
+**A tenant's regulatory binding.** Base path:
+`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`. A binding names the pack a tenant is
+bound to, over an inclusive window (ADR 0060 W2, W3, Q5, Q6). The reads are in the platform
+organisation and need `regulatory_pack.view`: holders of either binding mutation hold that view, and
+`tenant.view` is not used, so bindings are not shown to staff who cannot see packs. The platform
+organisation has no binding and lists an empty page. An unknown tenant is `404`
+`regulatory.binding_tenant_not_found` on every route.
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/tenants/{tenant_id}/regulatory-bindings?status&page&size` | `regulatory_pack.view` | none | `200` page, newest request first |
+| `GET /api/v1/platform/tenants/{tenant_id}/regulatory-bindings/{binding_id}` | `regulatory_pack.view` | none | `200`, any status |
+| `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_binding.request` | `{regulatory_pack_code, effective_from?}` | `201`, `Location` set to the binding |
+| `POST .../regulatory-bindings/{binding_id}/approve` | `regulatory_binding.approve` | none | `200`, `ACTIVE` |
+| `POST .../regulatory-bindings/{binding_id}/reject` | `regulatory_binding.approve` | `{reason}` | `200`, `REJECTED` |
+
+A binding's status is `PENDING_APPROVAL`, `ACTIVE`, `ENDED`, `REJECTED` or `WITHDRAWN`. The response
+carries `regulatory_pack_code` and the decision: `decided_by` and `decided_at` name the person who
+approved the binding, or who rejected it when its status is `REJECTED`, and `decision_reason` holds
+a
+rejection's reason. The requester is never the decider (`regulatory.binding_checker_is_requester`,
+`403`). `binding_id` belongs to the tenant in the path; another tenant's binding is `404`
+`regulatory.binding_not_found`.
+
+An unbound tenant takes an initial binding by a request with no `effective_from`; it starts on the
+tenant's business date at approval. A bound tenant takes a change: `effective_from` is required and
+must be after the business date. Approving a change ends the binding it replaces the day before. A
+reject needs a reason (`422` `regulatory.binding_reason_invalid` when missing, blank or over 500
+characters). A mutation answers the binding it wrote, read back through the detail route.
+
+**Errors.** Besides the shared errors (see [Error Responses](#errors)), these routes answer:
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `platform_context_required` | A tenant token reads or acts on a binding route |
+| `403` | `regulatory.binding_checker_is_requester` | The requester approves or rejects the binding |
+| `403` | `regulatory.binding_system_actor` | A system actor acts on a binding |
+| `404` | `regulatory.binding_tenant_not_found` | Unknown tenant |
+| `404` | `regulatory.binding_not_found` | Unknown binding, or another tenant's |
+| `409` | `regulatory.binding_pending_exists` | A binding is already pending for the tenant |
+| `409` | `regulatory.binding_tenant_not_operating` | The tenant is not `ACTIVE` or `SUSPENDED` |
+| `409` | `regulatory.binding_platform_organisation` | The platform organisation cannot be bound |
+| `409` | `regulatory.binding_dates_overlap` | The window overlaps another binding |
+| `409` | `regulatory.binding_transition_not_allowed` | Approve or reject on a binding not `PENDING_APPROVAL` |
+| `409` | `regulatory.binding_stale` | The binding changed since it was read |
+| `422` | `regulatory.market_not_deployed` | The pack's market is not in `finaxis.deployment.markets` |
+| `422` | `regulatory.binding_pack_not_found` | Unknown pack code |
+| `422` | `regulatory.binding_pack_retired` | The pack is retired |
+| `422` | `regulatory.binding_market_mismatch` | The pack belongs to another market than the tenant's |
+| `422` | `regulatory.binding_pack_unchanged` | The pack is the one already bound |
+| `422` | `regulatory.binding_effective_from_required` | A bound tenant's change has no start |
+| `422` | `regulatory.binding_effective_from_not_allowed` | An unbound tenant's initial binding names a start |
+| `422` | `regulatory.binding_effective_from_not_future` | The start is not after the business date |
+| `422` | `regulatory.binding_starts_before_predecessor` | The start is not after the binding it ends |
+| `422` | `regulatory.binding_reason_invalid` | A rejection with no reason, or one over 500 characters |
+
+**Example: request a binding for an unbound tenant.** Request:
+
+```json
+{
+  "regulatory_pack_code": "KE-SASRA-NWDT"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "id": "0195f2b1-4d2e-7c3f-8a9b-1c2d3e4f5a6b",
+  "organisation_id": "22222222-2222-2222-2222-222222222222",
+  "pack_id": "0195f2a0-4444-7000-8000-000000000004",
+  "regulatory_pack_code": "KE-SASRA-NWDT",
+  "status": "PENDING_APPROVAL",
+  "effective_from": null,
+  "effective_to": null,
+  "requested_by": "0195f2a0-2222-7000-8000-000000000002",
+  "requested_at": "2026-12-19T09:14:03.512+03:00",
+  "decided_by": null,
+  "decided_at": null,
+  "decision_reason": null
+}
+```
+
 ### Current Tenant
 
 Base path: `/api/v1/tenant`.
@@ -1506,6 +2001,87 @@ The response uses `TenantDetailResponse`, including `bootstrap_status` and
 [Maker-Checker Tenant Onboarding](#maker-checker-tenant-onboarding)), and the always-present,
 nullable `status_reason` of the tenant's last transition (see
 [Platform Tenant Administration](#platform-tenant-administration)).
+
+### Regulatory Profile (#513)
+
+**The tenant's regulatory profile.** `GET /api/v1/tenant/regulatory-profile` (ADR 0060 W2, W3, W7;
+row 18). It is tenant context only, and the organisation is the caller's active one: no parameter
+names a tenant, so another tenant's profile cannot be asked for. It needs `regulatory_policy.view`,
+tenant-wide (held by every seeded `TENANT_ADMIN` and the bootstrap `local-admin`). It is a read: it
+writes nothing and audits nothing. Rate limiting uses the `tenant-read` policy.
+
+The profile shows the market, the pack bound on the tenant's business date, the version of that pack
+in force on the date, the languages the tenant may present in with its default, and every stored
+parameter of that version. It shows no pending or scheduled change (ADR 0060 O7). The version's
+`effective_to` is the last day the version is in force, and an approved successor may set it.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/regulatory-profile` | `regulatory_policy.view`, tenant-wide | `200` profile; `409` when not in force |
+
+**Answer (`200`).** `organisation_id`, `business_date` (`dd-MM-yyyy`), `market_code`, `pack`
+(`code`,
+`name`, `regulator`, `licence_class`), `version` (`id`, `version_number`, `effective_from`,
+`effective_to`, `null` when open), `supported_languages`, `default_language` and `parameters` (each
+`parameter_key`, `value_type`, `value` and `source_citation`, by key). A parameter absent from the
+version is absent from the list: a `GAP` key is not stored.
+
+**Languages (W7).** The two Tanzanian packs offer `["en", "sw"]` with `en` as the default; the two
+Kenyan packs offer `["en"]`. A client shows a choice of language only when `supported_languages` has
+more than one entry, and it never hard-codes a language by market.
+
+**Unbound tenant.** A tenant with no binding in force on its business date is refused `409`
+`regulatory.binding_missing`, not answered with nulls: the market and the default language come from
+the pack, and there is no default market (ADR 0060 W3, Q6). The bootstrap tenant `FINAXIS-LOCAL` is
+unbound until an operator binds it through the platform binding routes (see
+[Tenant Regulatory Bindings](#tenant-regulatory-bindings-platform-513)). A bound pack with no
+version
+in force is `409` `regulatory.pack_version_missing`.
+
+**Other refusals.** A platform-context token is `403` `tenant_context_required`. A token without
+`regulatory_policy.view` is `403` with the named detail `Missing permission:
+regulatory_policy.view.`
+
+**Example (`200`, a Tanzanian tenant bound to `TZ-TCDC-TIER3A`):**
+
+```json
+{
+  "organisation_id": "22222222-2222-2222-2222-222222222222",
+  "business_date": "15-03-2027",
+  "market_code": "TZ",
+  "pack": {
+    "code": "TZ-TCDC-TIER3A",
+    "name": "Tanzania Tier 3 SACCOS, category A licence (GN 675 of 2019)",
+    "regulator": "TCDC",
+    "licence_class": "TIER3A"
+  },
+  "version": {
+    "id": "0195f2a0-5555-7000-8000-000000000005",
+    "version_number": 1,
+    "effective_from": "01-01-2026",
+    "effective_to": null
+  },
+  "supported_languages": ["en", "sw"],
+  "default_language": "en",
+  "parameters": [
+    {
+      "parameter_key": "supported_languages",
+      "value_type": "LANGUAGE_LIST",
+      "value": ["en", "sw"],
+      "source_citation": "<the citation stored with the version>"
+    },
+    {
+      "parameter_key": "default_language",
+      "value_type": "LANGUAGE",
+      "value": "en",
+      "source_citation": "<the citation stored with the version>"
+    }
+  ]
+}
+```
+
+The `parameters` array lists every stored key of the version; the example shows two of them, and
+the citation text is whatever the version stores, shown here as a placeholder.
 
 ### Tenant Users
 

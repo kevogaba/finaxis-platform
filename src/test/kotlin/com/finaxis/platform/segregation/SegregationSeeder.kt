@@ -1,0 +1,179 @@
+package com.finaxis.platform.segregation
+
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import com.finaxis.platform.accounting.application.ChartOfAccountsService
+import com.finaxis.platform.accounting.application.FiscalPeriodCloseRequestService
+import com.finaxis.platform.accounting.application.ledger.PostingEngine
+import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
+import com.finaxis.platform.accounting.application.manual.ManualJournalService
+import com.finaxis.platform.accounting.application.rates.ExchangeRateService
+import com.finaxis.platform.accounting.application.rates.ExchangeRateToleranceService
+import com.finaxis.platform.accounting.application.rules.PostingRuleService
+import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdService
+import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.iam.application.authority.AuthorityLimitService
+import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
+import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
+import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
+import com.finaxis.platform.lifecycle.TenantMarket
+import com.finaxis.platform.lifecycle.application.BranchProvisioningService
+import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
+import com.finaxis.platform.lifecycle.withRequestContext
+import org.jooq.DSLContext
+import org.springframework.context.ApplicationContext
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/**
+ * The application services the seeders call, as the application wires them (#514). A data class,
+ * so the seeders take one parameter for all of them; [of] reads them from the context.
+ */
+data class SeedingServices(
+    val organisations: OrganisationProvisioningService,
+    val branches: BranchProvisioningService,
+    val closures: BusinessCalendarClosureService,
+    val authorityLimits: AuthorityLimitService,
+    val manualJournals: ManualJournalService,
+    val engine: PostingEngine,
+    val postings: PostingTransactionBoundary,
+    val postingRules: PostingRuleService,
+    val closeRequests: FiscalPeriodCloseRequestService,
+    val exchangeRates: ExchangeRateService,
+    val tolerances: ExchangeRateToleranceService,
+    val thresholds: BalanceWatchThresholdService,
+    val chart: ChartOfAccountsService,
+) {
+    companion object {
+        /** The services of [context]: each is the one bean the application wires. */
+        fun of(context: ApplicationContext): SeedingServices =
+            SeedingServices(
+                organisations = context.getBean(OrganisationProvisioningService::class.java),
+                branches = context.getBean(BranchProvisioningService::class.java),
+                closures = context.getBean(BusinessCalendarClosureService::class.java),
+                authorityLimits = context.getBean(AuthorityLimitService::class.java),
+                manualJournals = context.getBean(ManualJournalService::class.java),
+                engine = context.getBean(PostingEngine::class.java),
+                postings = context.getBean(PostingTransactionBoundary::class.java),
+                postingRules = context.getBean(PostingRuleService::class.java),
+                closeRequests = context.getBean(FiscalPeriodCloseRequestService::class.java),
+                exchangeRates = context.getBean(ExchangeRateService::class.java),
+                tolerances = context.getBean(ExchangeRateToleranceService::class.java),
+                thresholds = context.getBean(BalanceWatchThresholdService::class.java),
+                chart = context.getBean(ChartOfAccountsService::class.java),
+            )
+    }
+}
+
+/**
+ * Seeds the two tenants the segregation suite probes (#514, decision L): tenant A, the caller, and
+ * tenant B, the target. Each is a real `ACTIVE` Kenyan tenant provisioned through the provisioning
+ * saga, with its own administrator holding the seeded `TENANT_ADMIN` role, and one row of every
+ * lifecycle, IAM and accounting kind ([LifecycleResourceSeeder], [AccountingResourceSeeder]).
+ *
+ * The pair is seeded once per database and cached, so every segregation class in one context
+ * shares it. Planting uses the owner's connection, which the application role may not do (a
+ * fixture writes what the application cannot), and every service call is the application's own.
+ * Reads of the pair are through the same owner connection.
+ *
+ * Seeding is not atomic. A failure after tenant A is written leaves A in the database, and the
+ * next call seeds a fresh pair beside it; the oracles key on B's ids, so the leftover is harmless.
+ * [seededPairs] holds one entry per owner connection, that is one per segregation context in the
+ * JVM, so a context that is closed and rebuilt over a new database seeds its own pair.
+ */
+class SegregationSeeder(
+    services: SeedingServices,
+    database: IsolatedPostgresDatabase,
+) {
+    private val dsl: DSLContext = database.ownerDsl
+    private val fixture = TenantAdminOrganisationFixture(services.organisations, dsl)
+    private val lifecycle =
+        LifecycleResourceSeeder(services.branches, services.closures, services.authorityLimits, dsl)
+    private val accounting = AccountingResourceSeeder(dsl, services)
+
+    /** The seeded pair of this context: seeded on the first call, the same pair after it. */
+    fun tenants(): SegregationTenants =
+        synchronized(seededPairs) {
+            seededPairs.getOrPut(dsl) { seedPair() }
+        }
+
+    private fun seedPair(): SegregationTenants =
+        SegregationTenants(
+            a = seedTenant(MARKER_PREFIX_A),
+            b = seedTenant(MARKER_PREFIX_B),
+        )
+
+    private fun seedTenant(prefix: String): SegregationTenant {
+        val marker = SegregationMarkers.next(prefix)
+        val admin = insertAdministrator(marker)
+        val organisation =
+            withRequestContext {
+                fixture.createActiveOrganisation(marker, admin, TenantMarket.KENYA)
+            }
+        val seeded = lifecycle.seed(organisation, admin, marker)
+        val planted =
+            accounting.seed(
+                organisation,
+                admin,
+                checkNotNull(seeded.ids[ResourceKind.BRANCH]),
+                marker,
+            )
+        return SegregationTenant(
+            organisationId = organisation,
+            adminUserId = admin,
+            adminMembershipId = checkNotNull(seeded.ids[ResourceKind.MEMBERSHIP]),
+            adminSubject = adminSubjectOf(admin),
+            marker = marker,
+            ids = seeded.ids + planted.ids,
+            values = seeded.values + planted.values,
+        )
+    }
+
+    /**
+     * A fresh active user, the tenant's first administrator, with no role of its own yet, and the
+     * Keycloak identity link that [adminSubjectOf] names: the application resolves a token's
+     * subject through that link (`findPrincipalUserByKeycloakSubject`), so without it every auth
+     * probe would find no user.
+     */
+    private fun insertAdministrator(marker: String): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(USER_ACCOUNT)
+            .set(USER_ACCOUNT.ID, id)
+            .set(USER_ACCOUNT.USERNAME, "$marker-admin-$id")
+            .set(USER_ACCOUNT.EMAIL, "$marker-admin-$id@segregation.test")
+            .set(USER_ACCOUNT.DISPLAY_NAME, "$marker administrator")
+            .set(USER_ACCOUNT.STATUS, "ACTIVE")
+            .set(USER_ACCOUNT.CREATED_AT, now)
+            .set(USER_ACCOUNT.CREATED_BY, SystemActor.ID)
+            .set(USER_ACCOUNT.UPDATED_AT, now)
+            .set(USER_ACCOUNT.UPDATED_BY, SystemActor.ID)
+            .execute()
+        dsl
+            .insertInto(KEYCLOAK_IDENTITY_LINK)
+            .set(KEYCLOAK_IDENTITY_LINK.USER_ID, id)
+            .set(KEYCLOAK_IDENTITY_LINK.PROVIDER, "KEYCLOAK")
+            .set(KEYCLOAK_IDENTITY_LINK.SUBJECT, adminSubjectOf(id))
+            .set(KEYCLOAK_IDENTITY_LINK.LINKED_AT, now)
+            .set(KEYCLOAK_IDENTITY_LINK.CREATED_AT, now)
+            .set(KEYCLOAK_IDENTITY_LINK.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+
+    private companion object {
+        const val MARKER_PREFIX_A = "SEGA"
+        const val MARKER_PREFIX_B = "SEGB"
+
+        /** The Keycloak subject of the administrator [userId]: the token and the link agree. */
+        fun adminSubjectOf(userId: UUID): String = "segregation-$userId"
+
+        /**
+         * Seeded pairs by owner connection: one per database, so one per context. A process-wide
+         * map, so it grows by one entry for each segregation context the JVM builds.
+         */
+        val seededPairs = HashMap<DSLContext, SegregationTenants>()
+    }
+}

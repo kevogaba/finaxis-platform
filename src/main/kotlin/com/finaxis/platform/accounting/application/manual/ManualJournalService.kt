@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
+import com.finaxis.platform.accounting.application.AuthorityLimitGuard
 import com.finaxis.platform.accounting.application.ControlAttempt
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
@@ -43,6 +44,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.authority.AuthorityOperationClass
 import com.finaxis.platform.common.persistence.UuidLockOrder
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
@@ -54,6 +56,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.util.UUID
 
 /**
@@ -105,6 +108,7 @@ class ManualJournalService(
     private val controls: AccountingControls,
     private val pagination: PaginationProperties,
     private val rateChecks: DeclaredRateChecks,
+    private val authority: AuthorityLimitGuard,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
     /** Creates a draft with its lines. */
@@ -332,6 +336,7 @@ class ManualJournalService(
                 underLock = { current ->
                     requireDifferentActorFromTheMakers(attempt, current)
                     requireSessionOnTheJournalsBranch(current)
+                    requireWithinApprovalLimit(attempt, current)
                     receipt = post(command.context, current)
                 },
                 journalEntryId = { receipt.journalEntryId },
@@ -562,6 +567,57 @@ class ManualJournalService(
             )
         }
     }
+
+    /**
+     * The approver's authority limit (ADR 0060 W5, #508, decision I): the act's amount is the
+     * draft's debit side as declared, in the tenant's functional currency, judged at the draft's
+     * branch before the engine runs. A tenant with no functional currency has nothing to judge: the
+     * posting refuses it on its own terms.
+     */
+    private fun requireWithinApprovalLimit(
+        attempt: ControlAttempt,
+        journal: ManualJournal,
+    ) {
+        // Fails closed like `post` does: a tenant with no functional currency is a 409 here too.
+        val functionalCurrency = functionalCurrency(attempt.organisationId)
+        authority.requireWithinLimit(
+            attempt.copy(branchId = journal.branchId),
+            AuthorityOperationClass.JOURNAL_APPROVE,
+            journal.branchId,
+            debitFunctionalTotal(
+                journals.findLines(attempt.organisationId, journal.id),
+                functionalCurrency,
+            ),
+            functionalCurrency,
+        )
+    }
+
+    /** The debit lines' functional amounts summed (see [functionalAmountOf]). */
+    private fun debitFunctionalTotal(
+        lines: List<ManualJournalLine>,
+        functionalCurrency: String,
+    ): BigDecimal =
+        lines
+            .filter { it.side == PostingSide.DEBIT }
+            .fold(BigDecimal.ZERO) { total, line ->
+                total + functionalAmountOf(line, functionalCurrency)
+            }
+
+    /**
+     * A line's functional amount. Only a line already in the functional currency may stand for
+     * itself; a foreign line without one is a stored-state defect, never judged at its foreign
+     * amount (an approval reads only lines converted at submission).
+     */
+    private fun functionalAmountOf(
+        line: ManualJournalLine,
+        functionalCurrency: String,
+    ): BigDecimal =
+        line.functionalAmount ?: run {
+            check(line.currencyCode == functionalCurrency) {
+                "a foreign manual journal line carries no functional amount"
+            }
+            line.amount
+        }
 
     /** The posting itself: the draft's lines become legs, and the engine does the rest. */
     private fun post(

@@ -7,9 +7,14 @@ proves a change is required, change this document (and ADR 0060 where a decision
 record why, then write the forward-only migration.
 
 **#503's four tables are built** (`V59`) and the `regulatory` module exists; #504's
-`configuration_change` is built (`V60`) with its recorder; every other table below is designed,
-not built. ADR 0060 is `Accepted with the recommended options`: the
-owner decided every owner question by its recommended option, and this document is drawn to those
+`configuration_change` is built (`V60`) with its recorder; #506's parameter catalogue is built as
+code (no migration, no table); #505's `tenant_data_key` (`V61`) and #507's two tables are built
+(`V62`), as are #508's `authority_limit` (`V63`) and #512's binding (`V65`): every E0 table below
+is built (amended 2026-12-20 by #515, which first read "every other table below is designed, not
+built"). #511's seed (`V64`, data only) is built
+and awaits the owner's sign-off. ADR 0060 is
+`Accepted with the recommended options`: the owner decided every owner question by its recommended
+option, and this document is drawn to those
 decisions, citing each as Q<n>, its number in ADR 0060. What differs from the epic's ERD because of
 a decision is listed under "Departures from the epic's diagram". No legal figure is verified by that
 acceptance: the catalogue's statuses below stand.
@@ -25,19 +30,20 @@ exclusion constraints (`V6`, `V8`) and narrowed privileges (`V42`) these tables 
 
 On `main` at `d5335c7` the migrations reach `V58` and the ADRs reach 0059. **Every E0 migration
 takes the next free version at implementation time**: check `src/main/resources/db/migration`.
-This document fixes no number for an issue not yet built (#503 is `V59`, built). At most one
+This document fixes no number for an issue not yet built (#503 is `V59`, built; since #515 every
+E0 migration, `V59`-`V65`, is built). At most one
 migration per sub-issue (epic rule).
 
 | Sub-issue | Migration | Tables and reference data |
 | --- | --- | --- |
 | #502 (E0.1) | none | This document and ADR 0060 |
-| #503 (E0.2) | `V59` | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
-| #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
-| #505 (E0.12) | one, next free | `tenant_data_key`; the `tenant_data_key.*` permissions (Q9) |
-| #507 (E0.9) | one, next free | `market_public_holiday`, `business_calendar_closure`; the calendar permissions |
-| #508 (E0.11) | one, next free | `authority_limit`; the `authority_limit.*` permissions |
-| #511 (E0.6) | one, next free | **Data only**: the four packs (D2 as amended by Q10), their version 1 and its parameters (catalogue v1, below), each version with `content_digest`, `parameter_revision = 1` and an `APPROVE` transition-log row carrying both in `metadata_jsonb`, so the load check (`regulatory_pack_version`) accepts it, its actors the two `MIGRATION` sentinels (Q1). No table |
-| #512 (E0.7) | one, next free | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
+| #503 (E0.2) | `V59` (built) | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
+| #504 (E0.10) | `V60` (built) | `configuration_change`; `config_change.view` |
+| #505 (E0.12) | `V61` (built) | `tenant_data_key`; `tenant_data_key.view` (`…005`), `tenant_data_key.rotate` (`…006`) |
+| #507 (E0.9) | `V62` (built) | `market_public_holiday`, `business_calendar_closure`; `market_holiday.manage`, `business_calendar.view`, `business_calendar.propose`, `business_calendar.approve` (`…007`-`…010`) |
+| #508 (E0.11) | `V63` (built) | `authority_limit`; `authority_limit.view` (`…011`), `authority_limit.propose` and `authority_limit.approve` (`…012`, `…013`) |
+| #511 (E0.6) | `V64` (built, pending sign-off) | Data only, no table: see "As built (#511)" |
+| #512 (E0.7) | `V65` (built) | `organisation_regulatory_binding`; the binding permissions. No existing tenant is bound by the migration: an operator binds each through the platform route before go-live (Q6) |
 | #506, #509, #510, #513, #514, #515 | none | Code only |
 
 ## Entity relationships
@@ -211,21 +217,47 @@ role only as **detection, on every use and daily** (Q1):
   parameter rows of the version's `parameter_revision` and compares it, and the revision, with the
   stored `content_digest` **and** with the `APPROVE` row of
   `regulatory_pack_version_transition_log`, whose `metadata_jsonb` records the digest and the
-  revision approved (that table is insert-only). A mismatch refuses the snapshot
-  (`regulatory.pack_version_content_mismatch`, a suggested code) and every consumer of that version
-  fails closed.
-- **On a schedule, daily.** A recurring JobRunr job owned by #510 (a `regulatory` job modelled on
-  `accounting-proof-sweep`, **once a day**) recomputes the same three-way comparison for every
-  `APPROVED` and `SUPERSEDED` version, so a change made while a snapshot is cached, which the load
-  check cannot see until the next start, is reported by the next daily run, at most a day later.
-  It is not a step of `accounting-proof-sweep` (Q1: the content is not accounting's).
-- #515 runs the same comparison once at the readiness gate; it is not the control.
+  revision approved (that table is insert-only). Exactly one `APPROVE` row is required: none is
+  `APPROVAL_RECORD_MISSING`, more than one is `APPROVAL_RECORD_AMBIGUOUS`. A mismatch refuses the
+  snapshot (`regulatory.pack_version_content_mismatch`) and every consumer of that version fails
+  closed. Built in #510; "As built (#510)" gives the order of the checks.
+- **On a schedule, daily.** The recurring JobRunr job `regulatory-content-check` (built in #510, a
+  `regulatory` job, **once a day**) runs the same check, with the same single `APPROVE` row, for
+  every `APPROVED` and `SUPERSEDED` version, so a change made while a snapshot is cached, which the
+  load check cannot see until the next start, is reported by the next daily run, at most a day
+  later. It is not a step of `accounting-proof-sweep` (Q1: the content is not accounting's).
+- #515 runs the same comparison once at the readiness gate; it is not the control. (#515,
+  2026-12-20: not run. The gate ran no database; it rests on the load check and the daily job.)
 
-The residual, named: an application role that writes a forged parameter row, revision, digest
-**and** a second `APPROVE` log row consistently defeats all three, because it holds `INSERT` on the
-log too. The checks catch a defect or a single stray write, not a deliberate forger holding the
-application role, which is the same model as `V46` and the journal proofs. Q1's option D, not
-chosen, would have narrowed the grant further without closing the gap. No `DELETE`. Listed in
+The residual, named (decision O3 of #510, pinned by `PackVersionContentCheckIntegrationTests`), in
+two parts. The first is detected; the second is not detected by the digest check at all.
+
+1. **The pointer, detected.** The application role can `UPDATE` a version's `parameter_revision` and
+   `content_digest` and `INSERT` log rows, as the grant above says. So a version with **no genuine
+   `APPROVE` row** verifies once exactly one planted, consistent `APPROVE` row is added. That covers
+   a version inserted whole by the role (an `APPROVED` row, its parameters and its single `APPROVE`
+   row), and a version promoted in place from `DRAFT`, `PENDING_APPROVAL` or `REJECTED`. Without
+   that row it is `APPROVAL_RECORD_MISSING`. Re-pointing an approved version to another revision is
+   detected: its original `APPROVE` row is insert-only, so a new revision fails `APPROVAL_DIGEST` or
+   `APPROVAL_REVISION`, and a second `APPROVE` row is refused as `APPROVAL_RECORD_AMBIGUOUS`. A
+   forger holding the application role who also writes a consistent `APPROVE` row defeats that
+   check.
+2. **The lifecycle, not detected.** The same grant lets the application role `UPDATE` a version's
+   `status`, `status_reason`, `effective_to`, `approved_by` and `approved_at`, approved rows
+   included. So it can move the newest version to `CANCELLED`, which leaves the exclusion
+   constraint, and reopen its `SUPERSEDED` predecessor as `APPROVED` with an open end date. The
+   predecessor then verifies: its digest and revision are genuine and its one `APPROVE` row is
+   genuine. The demoted version is never swept, because the sweep lists only `APPROVED` and
+   `SUPERSEDED`, and callers are silently served the old rules for every date the successor
+   governed. A window shrunk by hand fails closed as `pack_version_missing`; a rollback to a
+   predecessor does not fail at all. **The digest check does not detect lifecycle-column
+   tampering.** A possible follow-up is a `LIFECYCLE` mismatch reason that checks each version with
+   an `APPROVE` row against a legal path through its insert-only transition log. It needs no
+   migration, but an ADR 0060 amendment first. Whether to build it is an owner decision; it is not
+   built.
+
+The check does not re-judge content against the catalogue (decision I). Q1's option D, not chosen,
+would have narrowed the grant further without closing either gap. No `DELETE`. Listed in
 `NarrowedTablePrivileges`.
 
 ### `regulatory_parameter`
@@ -360,8 +392,8 @@ own transaction, and refuses to run outside one.
   their physical column names.
 - **Times.** `occurred_at` and `created_at` are the write's transaction time
   (`DSL.currentOffsetDateTime()`), so one write's rows share it.
-- **Adopters.** Tenant settings, GL accounts and posting rules are recorded by #504. Packs,
-  bindings, limits and closures adopt in #509, #512, #508 and #507.
+- **Adopters.** Tenant settings, GL accounts and posting rules are recorded by #504. Packs
+  adopted in #509 (done); bindings, limits and closures adopt in #512, #508 and #507.
   **Known gap (follow-up):** `OrganisationProvisioningService.saveSettings` writes the
   `organisation_setting` rows of the initial settings (at draft creation) and of
   `DEFAULT_SETTINGS` (at approval) without recording them; those writes predate the change log and
@@ -431,6 +463,52 @@ destroyed_at, updated_at, updated_by, row_version)`. D11's KEK rotation re-wraps
 `tenant_data_key.rotate`. No `DELETE`: a destroyed version stays as evidence that ciphertext under
 it is unreadable. In `NarrowedTablePrivileges`.
 
+#### #505 decisions taken on the owner's behalf (A-L)
+
+The owner delegated these to the advisor; each is recorded here, and the alternative is the one
+the advisor set aside.
+
+- **A.** Sensitive tenant settings are the first adopter: `JooqOrganisationSettingsStore` encrypts a
+  value written under a sensitive key, and `OrganisationSettingCiphertextSource` is the first
+  `TenantCiphertextSource`. No catalogue key is sensitive yet, so the path is dormant and proven
+  through the store. Alternative: defer the
+  adoption until a sensitive key exists, which would leave the re-key with no real source.
+- **B.** Context rule: the cipher serves tenant `X` only when the thread's explicit
+  `TenantDataScope` is `X`, or, with no explicit scope, the request context's tenant is `X`. A
+  platform caller acting on a tenant and a background job open the scope explicitly. Alternative:
+  let any `PLATFORM` request use any tenant's key, which weakens W6 step 4.
+- **C.** A version is destroyed only from `DECRYPT_ONLY`, and only while every registered source
+  counts zero ciphertexts under it (`409` otherwise). Destroying a whole tenant at deprovisioning is
+  a follow-up. Alternative: a forced destroy.
+- **D.** KEK re-wrap is a synchronous, bounded platform route (`kek-rewrap`, at most
+  `rewrap-batch-size` keys per call, answering `rewrapped` and `remaining`). It stays a person's act
+  under `tenant_data_key.rotate` (W6). Alternative: a JobRunr job.
+- **E.** Key creation (approval and backfill) writes no audit row: `created_by` and `created_at` are
+  the evidence, and approval is already audited. Rotation, destruction, KEK re-wrap (person, `HIGH`)
+  and each completed re-key (`SYSTEM`) are audited with ids and counts only. Alternative: an audit
+  row per creation, which would shift every test that counts a tenant's audit rows.
+- **F.** Rotation is single-actor: a person holding `tenant_data_key.rotate`, with a reason,
+  never the system actor. Alternative: maker-checker, which needs a request table and so a second
+  migration. **The owner may want maker-checker for a `CRITICAL` code**; this is the decision to
+  confirm.
+- **G.** No data-key cache. Each encrypt and decrypt reads its key row, so a destroy takes effect at
+  once and no unwrapped key outlives a call; unwrapped bytes are zeroed after use. Alternative: a
+  short-lived cache, which would keep a destroyed key usable for its lifetime.
+- **H.** No mutation response names a field containing the token `key` (`version`, not
+  `key_version`): `SafeReplayResponse` refuses to persist a replay body with such a field.
+- **I.** A tenant with no active key cannot rotate (`409 data_keys.no_active_key`); the maintenance
+  job creates the missing version 1. Alternative: rotation creates the first version, which would
+  hide a backfill failure.
+- **J.** Eligible tenants for a key (backfill and rotation) are `PROVISIONING`, `ACTIVE`,
+  `SUSPENDED` and `DEPROVISIONING`; never the `PLATFORM` organisation, and never a `DRAFT` tenant.
+- **K.** The audit ratchet: `tenant_data_key.rotate` maps to the action of the same name, emitted at
+  a real `auditService` call site through `TenantDataKeyAuditActions`. `MAXIMUM_PENDING_ENFORCEMENT`
+  stays at 2.
+- **L.** Telemetry is two Micrometer counters: `finaxis.data_keys.operations` (tag `operation`:
+  `create`, `rotate`, `destroy`, `rewrap`, `rekey`) and `finaxis.data_keys.reencrypted` (tag
+  `source`). Neither carries an organisation id, a version or a value. Alternative: a tag per
+  tenant, which would make the series unbounded.
+
 ## Column definitions for the #507 tables
 
 ### `market_public_holiday`
@@ -496,6 +574,53 @@ decided_by, decided_at, decision_reason, cancelled_by, cancelled_at, cancellatio
 updated_at, updated_by, row_version)`. Who proposed which date for which scope, and why, cannot be
 rewritten. No `DELETE`. In `NarrowedTablePrivileges`.
 
+### As built (#507)
+
+`V62` builds the two tables and the four permissions; the `lifecycle` part of D13 (the calendar
+service, the routes and the `BusinessCalendar` port) is built with no further migration. Where the
+built rules fix what the text above leaves open, one line per decision taken on the owner's
+behalf (A-N):
+
+- **A.** The schema is as drawn, with no transition log. The closure's edges are guarded
+  `UPDATE ... WHERE status = <from>`, the CHECKs and the service (`V53`/`V56`'s shape).
+- **B.** Closure edges: propose (`business_calendar.propose`, date after the business date);
+  approve and reject (`business_calendar.approve`, not the proposer); withdraw
+  (`business_calendar.propose`, the proposer only); cancel an `APPROVED` closure
+  (`business_calendar.approve`, not the proposer, Q8).
+- **C.** The four codes are the ERD's plan, not the issue's `calendar.view`/`calendar.manage`.
+  `market_holiday.manage` requires the TENANT view, which `PLATFORM_SUPER_ADMIN` holds through
+  `V23`; no `market_holiday.view` is added, so `…011` stays free for #508.
+- **D.** The market and the weekend come from `CalendarProfileSource`. `JooqCalendarProfileSource`
+  reads `organisation.country_code` and Saturday-Sunday until #510 and #512 give the pack.
+- **E.** `isBusinessDay` is false on a weekend day, an `ACTIVE` holiday of the market, an `APPROVED`
+  tenant closure, or an `APPROVED` closure of the given branch. `branch = null` reads tenant-wide
+  closures only. `nextBusinessDay` and `previousBusinessDay` are strictly after and before the
+  date. No `BusinessDayConvention` is applied. A branch outside the tenant is a 404.
+- **F.** One read per call over a 370-day window (holidays and closures in two range queries,
+  then `BusinessDayRule` in memory). No business day in the window is a 409
+  `lifecycle.business_calendar_no_business_day`.
+- **G.** Dates are calendar dates. Nothing reads a clock or converts a zone; a holiday is the
+  market's local date, a closure the tenant's business calendar date, and a branch's own zone is
+  ignored.
+- **H.** A closure's date is strictly after the tenant's business date at propose, approve and
+  cancel. Approve and cancel lock the closure row, then the business date `FOR SHARE`. No business
+  date is a 409 `lifecycle.business_calendar_business_date_missing`.
+- **I.** A holiday is created, and cancelled, only for a date after the later of UTC today plus one
+  day and the greatest business date of a tenant in its market. A rename is free while `ACTIVE`.
+- **J.** The market is an ISO 3166-1 alpha-2 code from `Locale.getISOCountries()`, never `ZZ`
+  (422 `lifecycle.market_holiday_market_invalid`).
+- **K.** A closure's propose checks the branch or tenant permission. Decisions name only a closure
+  id and use the authorised combined lookup (ADR 0030 points 5 and 6). Reads are target-aware.
+- **L.** Audit rows hold identifiers, `status`, `scope`, `marketCode` and `reasonLength`, never a
+  date, name, citation or reason. The change rows hold the values (`ADD` at creation and proposal,
+  `MODIFY` after). Reasons are never recorded. Holiday rows are under the `PLATFORM` organisation.
+- **M.** A refused second-person act is audited `DENIED` through `recordIndependently`.
+- **N.** No meter, property or job. The business-date advance is unchanged.
+
+Dates are bounded to years 1 to 9999. A query date outside it is a 400 `invalid_parameter`, and a
+body date a 422 `lifecycle.business_calendar_date_out_of_range`. The `BusinessCalendar` port has no
+web caller, so `accounting` can never use it (`lifecycle` depends on `accounting`).
+
 ## Column definitions for the #508 table
 
 ### `authority_limit`
@@ -546,8 +671,8 @@ One approved limit per subject, class and
 currency on any date. Approving a successor closes the predecessor's `effective_to` the day before
 and supersedes it, as a pack version does. Service rule: **a successor starts strictly after the
 start of the limit it supersedes**, refused by name
-(`iam.authority_limit_starts_before_predecessor`, suggested) before `chk_authority_limit_window`
-could fail with `23514`.
+(`iam.authority_limit_starts_before_predecessor`, built) before `chk_authority_limit_window`
+could fail with `23514`. The refusal code is built (`AuthorityLimitErrors`).
 
 | Index | Definition | Justifying query |
 | --- | --- | --- |
@@ -558,6 +683,95 @@ could fail with `23514`.
 effective_to, decided_by, decided_at, decision_reason, updated_at, updated_by, row_version)`. The
 subject, class, currency, amount and start cannot be rewritten; a change is a successor. No
 `DELETE`. In `NarrowedTablePrivileges`.
+
+### As built (#508)
+
+`V63` builds the table and the three permissions. The port (`common::authority`), the resolver,
+the maker-checker service, the two adopters and the six routes are built with no further
+migration. Where the built rules fix what the text above leaves open, one line per decision taken
+on the owner's behalf (the plan's decisions A-R):
+
+- **A.** The schema is as drawn, with no transition log and no FSM. Edges are guarded
+  `UPDATE ... WHERE status = 'PENDING'`, the CHECKs and the service (`V53`'s shape).
+- **B.** The port lives in `common::authority` (`AuthorityLimits`, `AuthorityLimitQuery`,
+  `AuthorityLimitOutcome`, `AuthorityOperationClass`). `iam` implements it, and `accounting` and
+  `iam` list `common::authority` in `allowedDependencies`.
+- **C.** Outcomes are `WITHIN`, `OVER` and `NONE_CONFIGURED`. Only `OVER` refuses. An actor with no
+  applicable limit proceeds (open item 8, O2).
+- **D.** Amounts are `BigDecimal` at `NUMERIC(23, 6)`, never minor units. The wire form is the
+  decimal string `^\d{1,17}(\.\d{1,6})?$`, and comparison is `compareTo(limit) <= 0`, so `100`
+  equals `100.000000`. A response is the read-back of the stored row, so `max_amount` is always
+  at the stored scale (six decimals, for example `250000.000000`).
+- **E.** The currency is the functional one only. A proposal's `currency_code` must equal
+  `organisation.base_currency_code` (422 `iam.authority_limit_currency_not_functional`). The
+  resolver refuses any other currency as a programming error.
+- **F.** There is no branch column, so a user limit applies everywhere. A role counts when the
+  actor's membership, assignment and role are all `ACTIVE` and the assignment is `TENANT`-scope, or
+  `BRANCH`-scope on the act's branch while that branch is `ACTIVE`. An act with no branch counts
+  `TENANT`-scope assignments only. Roles are not filtered by the act's permission (open item 11,
+  O5).
+- **G.** The date is the tenant's business date, read inside the act's transaction with no lock. No
+  business date gives `NONE_CONFIGURED`; a proposal with no business date is a 409
+  `iam.authority_limit_business_date_missing`.
+- **H.** `AuthorityLimits.check` is `MANDATORY`, joins the act's transaction and takes no blocking
+  lock on limit rows. The limit administration acts (propose, approve, reject, withdraw) run at
+  the default isolation and never at `SERIALIZABLE`, so a limit decision never aborts a guarded
+  act with a serialization failure (PostgreSQL tracks a read-write conflict only between two
+  `SERIALIZABLE` transactions); the act is judged on its own snapshot.
+- **I.** Manual-journal approval checks under the draft's header lock, after the maker and branch
+  checks and before `post`, on the sum of the debit lines' functional amounts as declared on the
+  draft, scoped to the draft's branch (open item 10, O4). Reversal checks under the original's
+  advisory lock, after reversibility, the maker check and the date check, and before the replay
+  branch, on `original.totalDebitFunctional`, scoped to the original's branch (open items 12 and
+  14, O6 and O8).
+- **J.** The refusal is `accounting.authority_limit_exceeded` (403), through
+  `AccountingControls.refuse`. Its `DENIED` row carries `operationClass` (`ENUMERATION_NAME`) and
+  never the amount, the limit or the currency. `RejectionReason` maps it to `OTHER`.
+- **K.** Propose gives `PENDING`. Approve and reject need `authority_limit.approve` and a
+  different person from the proposer. Withdraw is the proposer's alone. `effective_from` is on or
+  after the business date at propose, and at approve (read `FOR SHARE` after the row lock).
+  `effective_to`, when set, is not before `effective_from`. Approval supersedes the latest-starting
+  `APPROVED` row of the same subject, class and currency whose window reaches the successor's
+  start: its `effective_to` becomes the day before, and its status `SUPERSEDED`. A successor must
+  start strictly after that row's start (`iam.authority_limit_starts_before_predecessor`, refused at
+  propose and at approve). No act ends a limit without a successor (open item 9, O3). See open
+  item 13 (O7) on a successor that starts on the business date.
+- **L.** The self rule (Q12): proposing or approving a limit on the caller, or on a role the caller
+  holds `ACTIVE` at any scope, also needs `user.assign_self` tenant-wide (a named 403). At approve
+  the role row is locked `FOR NO KEY UPDATE` before its holders are read. A refusal is audited
+  `DENIED` with `iam.authority_limit_self_requires_assign_self` before it is raised. Reject and
+  withdraw take no self rule.
+- **M.** A `ROLE` limit names a role of the tenant: an unknown one is a 404, an `ARCHIVED` one a 409
+  `iam.authority_limit_role_archived`, and a `DISABLED` one is allowed. A `USER` limit names a user
+  with a membership in the tenant that is not `REVOKED` (422
+  `iam.authority_limit_user_not_member`). The `PLATFORM` organisation is refused (403
+  `iam.authority_limit_platform_organisation`). **Subject validity is checked at propose only and
+  is not re-run at approval.** The resolver counts only `ACTIVE` roles and `ACTIVE` memberships,
+  so an archived role or a revoked membership stops governing on its own, without a re-check.
+- **N.** The three permissions are held by the administrators only (V23's rule). No non-admin
+  bundle holds any of them, `ACCOUNTING_APPROVER` included (Q12), and
+  `OrganisationBootstrapDefaults` is unchanged. Both mutations are `HIGH`, and each has an audit
+  call site (`HighRiskOperationAuditCoverageTests`).
+- **O.** One `HIGH` audit row per act (`authority_limit.propose`, `.approve`, `.reject`,
+  `.withdraw`, resource `AUTHORITY_LIMIT`). Its metadata is `status`, `subjectType` and
+  `operationClass`, plus `supersededLimitId` on an approval that superseded one and `reasonLength`
+  on a rejection. `subjectUserId` is the typed field (V29) of a `USER` limit. No amount, currency or
+  date is written. The change rows (`configuration_change`, module `iam`, entity
+  `AUTHORITY_LIMIT`) hold the values: `ADD` on a proposal, `MODIFY` of `status` on each later act,
+  and on a supersession `MODIFY` of the predecessor's `effective_to` and `status`. `approved_by`
+  is set on every row an approval writes. Reasons are never recorded.
+- **P.** Reads are tenant-wide under `authority_limit.view`: a paged list, newest first, filtered
+  by `subject_type`, `role_id`, `user_id`, `operation_class` and `status`, and a detail of any
+  status. Both are `@GatedRead` methods.
+- **Q.** The limit routes are `@IdempotentMutation(scope = TENANT)` in `iam`'s default transaction
+  mode. The adopters' routes are unchanged (`SERIALIZABLE`). A refused act commits no idempotency
+  record, so the same key succeeds once the cause is removed.
+- **R.** No meter, property, job or catalogue key was added. `authority_limits_required` stays
+  with #510 and #511. The refusal precedes the engine, so no new financial write path exists and
+  `FinancialTransactionAtomicityFixture` gains no probe.
+
+The catalogue is now 110 codes, 109 `ACTIVE`; the E0 block is `…001`-`…013`. The six routes are
+`/api/v1/tenant/authority-limits` (see `docs/api/foundation-api.md`).
 
 ## Column definitions for the #512 table
 
@@ -621,10 +835,1445 @@ row_version)`. `effective_from` is in the grant only because a draft tenant's bi
 date at approval; the service writes it on that transition alone. The tenant and the pack cannot be
 rewritten. No `DELETE`. In `NarrowedTablePrivileges`.
 
+## As built (#509)
+
+`V59` holds the schema, and #509 adds no migration. The lifecycle, the two services, the change
+rows, the audit rows and the permission port are built as application services. **No route exists
+until #513.** Where the built rules fix what the text above leaves open, one entry per decision of
+the #509 implementation plan (A to Q):
+
+- **A.** Placement. The transition enum, the aggregate and `RegulatoryPackVersionLifecycle.GRAPH`
+  are in `regulatory.domain`. The services are in `regulatory.application.packs`: two, the proposal
+  service and the decision service, not one. `PROPOSE` and `AMEND` are `DRAFT` to `DRAFT`, so each
+  is a row of the log.
+- **B.** The port is `regulatory.RegulatoryPermissionGuard`. `iam` implements it in
+  `RegulatoryPermissionGuardAdapter` through `requirePermissionWithViews` at
+  `PlatformOrganisation.ID`. `regulatory` depends on `common::audit`, `common::context` and
+  `common::persistence`; `iam` depends on `regulatory`.
+- **C.** Propose, amend, submit and withdraw need `regulatory_pack.propose`. Return, reject and
+  approve need `regulatory_pack.approve`. The check runs first, before any lookup, so an unknown id
+  answers the named 403 to a caller without the code. A system actor passes the port and is then
+  refused (`regulatory.pack_version_system_actor`, audited `DENIED`).
+- **D.** Amend, submit and withdraw are the author's alone. Return, reject and approve are refused
+  to the author first, then to the submitter, each audited `DENIED`. The author and submitter are
+  read under the version's `FOR UPDATE` lock, after the transition is found legal.
+- **E.** Return, reject and withdraw need a reason of 1 to 500 code points. The change summary is
+  present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
+  never to an audit or change row.
+- **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
+  amend (17 keys today).
+- **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
+  propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
+  comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
+  stored one writes nothing and returns the version unchanged.
+- **H.** `PackVersionDigest.of` is the lower-case hex SHA-256 of the canonical document (see "The
+  digest's canonical form" below). It is computed at submit and recomputed at approve. A mismatch is
+  409 `regulatory.pack_version_content_mismatch`, audited `DENIED`.
+- **I.** The current date is the later of the UTC date and the greatest `business_date` of any
+  tenant whose `country_code` is the market (`JooqMarketBusinessDates`). Propose, submit and approve
+  refuse an `effective_from` that is not after it. This is the superset of ADR 0060 Q2 (O2): it
+  reads every tenant of the market, not only the bound ones. #512 narrowed it to the tenants bound
+  to the pack (its decision P, "As built (#512)").
+- **J.** Approve runs: version `FOR UPDATE`, legal transition, person, checker, pack `FOR SHARE`
+  and `ACTIVE`, catalogue over stored rows, digest, current date, predecessor `FOR UPDATE`, the
+  start and contiguity checks, supersede the predecessor, approve. The predecessor is closed before
+  the approval is written, because `ex_regulatory_pack_version_no_overlap` is not deferrable.
+- **K.** The store translates three constraint names into 409s:
+  `uq_regulatory_pack_version_number` (`number_taken`), `uq_regulatory_pack_version_open`
+  (`in_preparation`) and `ex_regulatory_pack_version_no_overlap` (`dates_overlap`). Any other
+  database error is rethrown. The services pre-check the same conditions, so the translation is the
+  race backstop, not a 500.
+- **L.** No migration. `updateLifecycle` refuses any change to an `APPROVED` version other than
+  `SUPERSEDED` with its `effective_to`, and refuses every change to a `SUPERSEDED`, `REJECTED` or
+  `CANCELLED` version. `RegulatoryParameterStore.insertAll` takes the version `FOR SHARE` and
+  refuses one that is not `DRAFT`. `updateLifecycle` is also conditional on `row_version` and
+  `status` (`stale`). `PackVersionWritePathRuleTests` confines the writers to
+  `PackVersionTransitions` and the two services.
+- **M.** Every act is audited at `HIGH` as `regulatory_pack_version.<transition>`, through
+  `lifecycleTransitionCommand`, with the metadata keys listed in
+  `docs/architecture/audit-logging.md` ("Regulatory pack versions (#509)"). Only WITHDRAW adds
+  `reasonLength` (the reason's length in code points, never its text); RETURN, REJECT and WITHDRAW
+  keep the reason in the log's `reason` and `status_reason` alone. A refusal is audited `DENIED`
+  with its code as `reason` and `packId` as metadata. No row carries a value, citation, reason,
+  digest or summary.
+- **N.** Transition-log metadata: PROPOSE `{versionNumber, parameterRevision, parameterCount}`;
+  AMEND `{parameterRevision, parameterCount}`; SUBMIT `{contentDigest, parameterRevision}`; APPROVE
+  `{contentDigest, parameterRevision, supersededVersionId?}`; SUPERSEDE `{supersededBy}`; RETURN,
+  REJECT and WITHDRAW none. Reasons are kept only in the log's `reason`.
+- **O.** One change row per table per act, under `PlatformOrganisation.ID`, module `regulatory`,
+  entity type `REGULATORY_PACK_VERSION`. The table is below.
+- **P.** Test reservations: regulator `R509`; `effective_from` in the years 2041 to 2047; licence
+  classes built from a prefix and an `AtomicInteger`. Assertions filter by version id, pack id or
+  `resource_id`, and a change row's `old_value` and `new_value` are compared parsed, since jsonb
+  reorders keys. Markets `XC`, `XD` and `XH` are each shared by two test classes. A pack's identity
+  is (market, regulator, licence class), so the two classes of a market never collide, but they do
+  not have disjoint years: `XC` is 2043 in both `PackVersionProposalServiceIntegrationTests` (`P5A`
+  licence classes) and `PackVersionProposalRefusalsIntegrationTests` (`P5R`); `XD` is 2044 in both
+  `PackVersionDecisionServiceIntegrationTests` (`P5D`, and a `TIER3A` pack under `R5D`) and
+  `PackVersionDecisionRefusalsIntegrationTests` (`P5E`); `XH` is 2047 in both
+  `PackVersionStoreGuardIntegrationTests` (regulator `R5H`, `P5H` licence classes) and
+  `PackVersionChangeRowIntegrationTests` (regulator `RC` plus a tag, `TIER3A`). The isolation is by
+  licence class or regulator. A test that moves a market's business date (`XC`, `XD`) puts it back
+  with `PackVersionTestSupport.withBusinessDate`, which restores it even when the block throws.
+- **Q.** The refusal vocabulary is `RegulatoryPackVersionErrors`, below.
+
+### Errors
+
+| Code | Class (status) | `DENIED` |
+| --- | --- | --- |
+| `regulatory.pack_not_found` | `ResourceNotFoundException` (404) | no |
+| `regulatory.pack_retired` | `ConflictException` (409) | no |
+| `regulatory.pack_version_not_found` | `ResourceNotFoundException` (404) | no |
+| `regulatory.pack_version_transition_not_allowed` | `ConflictException` (409) | no |
+| `regulatory.pack_version_stale` | `ConflictException` (409) | no |
+| `regulatory.pack_version_in_preparation` | `ConflictException` (409) | no |
+| `regulatory.pack_version_number_taken` | `ConflictException` (409) | no |
+| `regulatory.pack_version_dates_overlap` | `ConflictException` (409) | no |
+| `regulatory.pack_version_not_contiguous` | `ConflictException` (409) | no |
+| `regulatory.pack_version_content_mismatch` | `ConflictException` (409) | yes |
+| `regulatory.pack_version_starts_before_predecessor` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_effective_from_not_future` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_too_many_parameters` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_change_summary_invalid` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_reason_required` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_reason_too_long` | `InvalidOperationException` (422) | no |
+| `regulatory.pack_version_system_actor` | `ForbiddenOperationException` (403) | yes |
+| `regulatory.pack_version_not_author` | `ForbiddenOperationException` (403) | yes |
+| `regulatory.pack_version_checker_is_author` | `ForbiddenOperationException` (403) | yes |
+| `regulatory.pack_version_checker_is_submitter` | `ForbiddenOperationException` (403) | yes |
+
+Also raised: `MissingPermissionException` (403, `Missing permission: <code>.`) from the port, and
+the catalogue's own codes (`RegulatoryParameterErrors`, 422) from `requireValid()`. Every detail is
+fixed text, with no value, citation, reason or digest.
+
+### Change rows (decision O)
+
+| Act | `regulatory_pack_version` | `regulatory_parameter` (`column_affected` = key) |
+| --- | --- | --- |
+| PROPOSE | six columns ADDED (below) | every key ADDED |
+| AMEND | `parameter_revision` MODIFIED | the difference from the previous revision |
+| SUBMIT | `status`, `content_digest` MODIFIED | none |
+| RETURN | `status`, `content_digest` MODIFIED (to null) | none |
+| REJECT | `status` MODIFIED | none |
+| WITHDRAW | `status` MODIFIED | none |
+| APPROVE | `status` MODIFIED, `approved_by` set | the predecessor difference, `approved_by` set |
+| SUPERSEDE | predecessor: `status`, `effective_to` MODIFIED, `approved_by` set | none |
+
+PROPOSE's six columns are `pack_id`, `version_number`, `effective_from`, `change_summary`, `status`
+and `parameter_revision`. `effective_to` is written on a supersession only when it changes, and an
+approval's parameter difference is all ADDED for a first version. Every row of an approval or a
+supersession carries `approved_by`.
+
+A value is converted by `JsonValues` before the recorder sees it: text is a `String`, an integer a
+`Long`, a decimal a `BigDecimal`, an object a `LinkedHashMap` in sorted field order.
+
+### The digest's canonical form (decision H)
+
+The digested text is `CanonicalJson.write`'s output, pinned byte for byte by
+`PackVersionDigestTests`:
+
+- raw UTF-8: a non-ASCII character is written as itself, never as a `\uXXXX` escape;
+- only `"`, `\` and U+0000 to U+001F are escaped. The five control characters with a short form
+  (`\b`, `\f`, `\n`, `\r`, `\t`) keep it; any other is `\u00XX` with UPPERCASE hex (`\u001F`);
+- no Unicode normalisation: canonically equivalent strings digest differently;
+- object keys are sorted in UTF-16 code-unit order;
+- a decimal is its canonical text and keeps its scale (`1.50` and `1.5` differ).
+
+An offline precomputation, such as the #511 seeds, must reproduce this. Use Python `json.dumps(obj,
+sort_keys=True, separators=(',', ':'), ensure_ascii=False)` and encode the result as UTF-8. Python's
+default `ensure_ascii=True` and its lowercase `\u` hex give a different digest. Its `sort_keys`
+orders by code point, which agrees with UTF-16 order except for a supplementary character against
+U+E000 to U+FFFF.
+
+### Lock order (decisions C and J)
+
+- Propose: pack `FOR SHARE`, then the predecessor read without a lock (an early refusal only).
+- Amend and submit: version `FOR UPDATE`, then pack `FOR SHARE`. A retired pack refuses both.
+- Return and reject: version `FOR UPDATE`, then pack `FOR SHARE`. A retired pack still allows
+  both.
+- Approve: version `FOR UPDATE`, then pack `FOR NO KEY UPDATE` (#512; it was `FOR SHARE`), then
+  predecessor `FOR UPDATE`. The `FOR NO KEY UPDATE` conflicts with the `FOR SHARE` a binding
+  activation takes on the same pack, so the two exclude each other, while the foreign keys'
+  `FOR KEY SHARE` does not conflict with it (a binding or version that names the pack is still
+  inserted). Activations of different tenants on one pack stay concurrent. No advisory lock.
+- Withdraw: version `FOR UPDATE` only. A retired pack still allows it.
+
+The approve race loser waits on the version lock. It then answers `transition_not_allowed` (the
+version is `APPROVED` by then) or `stale`, not `dates_overlap`. A pack holds one version in
+preparation at a time (`uq_regulatory_pack_version_open`), so two approvals of one pack cannot both
+be in preparation.
+
+### Return and the submitter
+
+Return clears `content_digest`, `submitted_by` and `submitted_at`. Its change rows record only
+`status` and `content_digest`, as the table above says. The `SUBMIT` row of the transition log is
+the record of who submitted; the version's columns no longer hold it after a return.
+
+### The residual (ADR 0060 Q1, O1)
+
+`V59`'s grant lets the application role `UPDATE` these columns of a `regulatory_pack_version`,
+approved rows included: `status`, `status_reason`, `effective_to`, `parameter_revision`,
+`content_digest`, `submitted_by`, `submitted_at`, `approved_by`, `approved_at`, `updated_at`,
+`updated_by` and `row_version`. It also lets the role `INSERT` any `regulatory_parameter` row at
+any revision, so it can insert arbitrary rows at a new revision and re-point the version to it.
+The store and the services refuse these writes, but the grant does not. The criterion that the
+content cannot change through the application role is met for the stored values and citations of
+a revision: there is no `UPDATE` or `DELETE` on `regulatory_parameter`. It is only detected, not
+prevented, for the version's pointer to a revision. The lifecycle columns are neither prevented
+nor detected: the digest check does not see a lifecycle edit, such as a successor cancelled and
+its predecessor reopened (see "The residual" under the #503 columns). The residual is pinned, not
+hidden: `PackVersionImmutabilityIntegrationTests`, "an approved revision can still be re-pointed,
+which #510's digest detection must catch", runs those writes in a transaction it rolls back (ADR
+0060 Q1, O1). The detection built in #510 (on load and daily, "As built (#510)") is the control for
+the pointer. A forger holding the application role who also writes a consistent `APPROVE` log row
+defeats that detection, which is the named residual above; the same is true of `V46` and the
+journal proofs.
+
+### The HighRisk ratchet (decision M)
+
+`pendingEnforcement` is empty and `MAXIMUM_PENDING_ENFORCEMENT` is 0, so `regulatory_pack.propose`
+and `regulatory_pack.approve` are no longer recorded as unwired. The coverage test accepts the
+`regulatory_pack_version.*` actions because it derives them from the transition enum's names. It
+does not prove the rows are written. That proof is in the persisted-row tests: the proposal and
+decision integration tests read `audit_event` and assert the `regulatory_pack_version.propose` and
+`regulatory_pack_version.approve` rows at severity `HIGH`.
+
+## As built (#510)
+
+#510 adds no migration, table, grant, permission, route or audit row. It builds the read path
+(`RegulatoryPolicy`), the typed snapshots, the per-process cache, the content check on first load
+and the daily job. The implementation plan's decisions A to Q are below, one line each. Where the
+built code fixes what the text above left open, this section governs.
+
+- **A.** The API is the named interface `regulatory.application.policy`
+  (`@NamedInterface("policy")`): `RegulatoryPolicy`, `PolicySnapshot`, `RegulatoryMoney`, the two
+  strategy enums and `RegulatoryPolicyErrors`. A consumer adds `regulatory::policy` to its
+  `allowedDependencies`; none does yet.
+- **B.** `BusinessDayConvention` and `MemberIdentityDocument` moved unchanged to
+  `application.policy`. `RegulatoryLicenceClasses` stayed in `regulatory.domain`, so a consumer
+  cannot name a licence class.
+- **C.** `PolicySnapshot` is a final class, not a `data class`, with an `internal` constructor. It
+  exposes `packVersionId`, `versionNumber` and `effectiveFrom`, and one function per catalogue key,
+  which refuses `regulatory.parameter_missing` when the version lacks the key. It carries no pack,
+  market, regulator or licence code. Only `PolicySnapshots.of` constructs it.
+- **D.** The refusals are in the table below.
+- **E.** Resolution is per call. `forTenant` reads the binding, the pack, then the version in force;
+  `forPack` reads the pack by code, then the version. Only verified content is cached. Resolution
+  opens no transaction of its own.
+- **F.** `PolicySnapshotCache` is an in-process `ConcurrentHashMap` keyed by version id, with no TTL
+  and no size bound. A mismatch is never stored.
+- **G.** The binding port `TenantPackBindingLookup` is internal to `regulatory`. Its only bean is
+  the placeholder `UnboundTenantPackBindingLookup`, which reported no binding. #512 deleted it
+  (`JooqTenantPackBindingLookup` is the one bean now).
+- **H.** The content check runs in the order below; the first failure is the reason.
+- **I.** The check reads the stored revision and never re-judges it against the catalogue, so a
+  later catalogue release cannot make the check refuse an approved version. The decoder can: a
+  stored value whose type differs from the catalogue's is refused at load with an
+  `IllegalStateException` (a 500) whose message names the key and no value. That is counted as a
+  load `error`. Such a catalogue type change therefore needs a new version first.
+- **J.** The sweep checks each version in its own read-only `REPEATABLE READ` transaction. A version
+  whose check throws is counted as failed, and the run goes on.
+- **K.** `PackVersionContentSweep` pages every `APPROVED` and `SUPERSEDED` version by id, 200 a
+  page. It evicts a mismatch from its own instance's cache, logs and counts it, and publishes the
+  run's counts. The job below triggers it.
+- **L.** Telemetry, not audit: meters, and one `ERROR` log line per mismatch. See "Meters".
+- **M.** Three ArchUnit rules in `RegulatoryPolicyBoundaryRuleTests`: a class outside `regulatory`
+  reaches only the base package and `regulatory.application.policy`; only `PolicySnapshots`
+  constructs a `PolicySnapshot`; only `RegulatoryPolicyTelemetry` in `regulatory` depends on
+  Micrometer. Rules 1 and 2 are proved on planted fixtures. Rule 3 has no planted fixture, and its
+  exemption is shown to bite by a mutant only.
+- **N.** `MarketCodeLiteralRule`, a source rule (see "Deviations"): no `.kt` or `.java` file under
+  `src/main` outside `regulatory` holds a string literal that is an ISO 3166-1 alpha-2 code, has the
+  pack-code shape, or starts with a country code and a hyphen. An OpenAPI `example =` value is
+  exempt. Its KDoc lists the rule's blind spots and the remedy for a false positive.
+- **O.** No module descriptor changed. `regulatory` needs no new module dependency; `iam` keeps
+  `regulatory`.
+- **P.** Test reservations: markets `XM` (2048, `R510M`,
+  `JooqRegulatoryPackVersionInForceIntegrationTests`), `XK` (2049, `R510K`,
+  `PackVersionContentCheckIntegrationTests`), `XJ` (2050, `R510J`,
+  `RegulatoryPolicyServiceIntegrationTests`), `XL` (2051, `R510L`,
+  `RegulatoryPolicyBindingIntegrationTests`) and `XN` (2052, `R510N`,
+  `PackVersionContentSweepIntegrationTests`). Tampering runs in a block that is rolled back.
+- **Q.** No route, permission or `@GatedRead`. Each consumer authorises its own act. A note for
+  #513: `ReadGateRules` refuses a web adapter that depends on an interface bean, so #513 reads the
+  snapshot through a `@GatedRead` service of its own.
+
+### Refusals (decision D)
+
+- `regulatory.binding_missing`: `ConflictException` (409). `forTenant` has no binding in force on
+  the date.
+- `regulatory.pack_version_missing`: `ConflictException` (409). The pack has no approved or
+  superseded version whose window holds the date.
+- `regulatory.pack_not_found`: `ResourceNotFoundException` (404). `forPack`: no pack has the code.
+- `regulatory.pack_version_content_mismatch`: `ConflictException` (409). The first load of a version
+  whose content check fails.
+- `regulatory.parameter_missing`: `ConflictException` (409). An accessor whose key the version does
+  not hold. The message names the key, never a value.
+
+A binding that names a pack the table does not hold is an `IllegalStateException`, not a refusal,
+because the binding's foreign key makes it impossible. None of these refusals writes an audit row.
+
+### Content check (decision H)
+
+`PackVersionContentCheck.check(version, pack)` answers `Verified` or `Mismatch(reason)`, in this
+order:
+
+1. **`DIGEST`.** The digest recomputed from the stored revision differs from `content_digest`, or is
+   null. Stored content that cannot be read, canonicalised or digested (a value over the cap, or
+   nested too deep) is also `DIGEST`, never an exception: approved content passed the catalogue, so
+   such content can only have been planted.
+2. **`APPROVAL_RECORD_MISSING`** or **`APPROVAL_RECORD_AMBIGUOUS`.** The version has no `APPROVE`
+   log row, or more than one. Exactly one is required, since the lifecycle graph has one edge into
+   `APPROVED`.
+3. **`APPROVAL_DIGEST`.** The row's `metadata_jsonb.contentDigest` differs from the version's, or is
+   absent.
+4. **`APPROVAL_REVISION`.** The row's `metadata_jsonb.parameterRevision` differs from the version's,
+   or is absent.
+
+The reasons are the closed enum `ContentMismatchReason`. The check opens no transaction of its own.
+A migration-seeded version (#511, not built) passes only if its seed writes both values in its
+`APPROVE` row; "What #511 needs before it seeds" states the requirement.
+
+### Cache and reads
+
+What a caller can rely on, and what it cannot:
+
+- The binding and the version in force are read on every call. A version boundary, a supersession
+  and a binding change are seen at once. Only verified content is cached.
+- The cache is empty on every start, by construction. A mismatch is never cached, so each call on a
+  tampered version verifies again and refuses (fail closed).
+- **Eviction is per instance** (ADR 0060 O1). The daily sweep evicts a mismatched version from the
+  replica that ran it. Every other replica keeps its cached snapshot until it restarts. The runbook
+  therefore says to restart every replica. The recommended option is to keep this; a stricter
+  option, comparing the cached digest with the row read on every call, is an owner question and is
+  not built.
+- Two concurrent first loads of one version both verify, and both count `verified`; the first stored
+  snapshot is kept.
+- A load that verified just before tampering can store its snapshot just after the sweep evicts the
+  version. That stale snapshot stays until the next sweep, which finds the mismatch and evicts it
+  again.
+- A snapshot first loaded inside a transaction that later rolls back stays cached. The cache does
+  not see the rollback. The sweep checks the committed row, so a committed mismatch is still found.
+- When a consumer calls the policy inside its own `SERIALIZABLE` transaction, the reads join it and
+  take predicate (SIREAD) locks on the binding, version and parameter rows. A concurrent write to
+  those rows can then abort the consumer's transaction with a serialization failure. The reads take
+  no row lock of their own.
+- The sweep reads each version row in its page query, outside the per-version snapshot. A re-point
+  made between the page read and the check is checked against the row the page held, so it is
+  reported one run late and never falsely.
+
+### Meters and log (decision L)
+
+All tags are closed enums, lower-cased. No organisation, pack, version id or code is a tag.
+
+- `finaxis.regulatory.policy.resolutions`: counter, unit `{resolution}`. Tags `entry` (`tenant`,
+  `pack`) and `outcome` (`resolved`, `binding_missing`, `pack_not_found`, `pack_version_missing`,
+  `content_mismatch`).
+- `finaxis.regulatory.content_check.checks`: counter, unit `{check}`. Tags `source` (`load`,
+  `sweep`), `outcome` (`verified`, `mismatch`, `error`) and `reason` (`none` or a mismatch reason).
+- `finaxis.regulatory.content_check.mismatched_versions`: gauge, unit `{version}`. The last sweep's
+  mismatch count.
+- `finaxis.regulatory.content_check.last_run_epoch_seconds`: gauge, unit `s`. When the last sweep
+  finished.
+
+- **One resolution count per call** for the five named outcomes. Any other failure (a database
+  error, a binding naming an absent pack) is not counted, because the outcome enum has no value for
+  it.
+- **A verified check counts after decoding.** A load whose decoding fails is not counted as
+  verified.
+- **`error` is counted by the sweep and by the load.** The sweep counts a check that threw. The load
+  counts a verified revision whose decoding fails (`PolicySnapshotLoader`, Q-H); no other load
+  failure is counted.
+- The last-run gauge advances even when every check of the run failed (M7): the sweep publishes its
+  time whatever its results, so the "Check errors" alert is then the only signal of that run.
+- The two gauges are registered by the first sweep on an instance, so an instance that has not run a
+  sweep since its start has no series for them. Micrometer holds gauge sources weakly, so the values
+  live in the telemetry bean.
+- A mismatch writes one `ERROR` line: `regulatory pack version content mismatch versionId={}
+  reason={} source={}`. It carries the version id and the closed reason, never a digest, citation or
+  value. A sweep failure writes one `WARN` line with the version id and the exception's class name,
+  never its message.
+- **No `audit_event` row** is written for a detection, a refused resolution or a sweep run (ADR 0060
+  O2). No actor acts, and an audit row per refused call would flood the log. The runbook,
+  `docs/operations/regulatory-content-check.md`, says how to read these.
+
+### The job
+
+`PackVersionContentCheckJob` (`regulatory.adapter.inbound.jobrunr`) is the recurring trigger:
+`@Recurring(id = "regulatory-content-check")`, cron `finaxis.regulatory.content-check.schedule`,
+default `0 45 2 * * *`, with `zoneId = "UTC"` pinned on the annotation (M1: JobRunr 9.1.0's
+`@Recurring.zoneId`, so the schedule does not follow the JVM's zone), daily, before
+`accounting-proof-sweep` at 03:15. `retries = 0`.
+`finaxis.regulatory.content-check.enabled` defaults to `true`. The job fails only when a version's
+check threw, with `PackVersionContentCheckFailedException` carrying the first failing class name. A
+mismatch is a finding (a meter and a log line) and does not fail the job.
+
+### The #511 seed contract (M3)
+
+A seeded version 1 passes the load check and the daily check only if its seed writes exactly this:
+
+- `parameter_revision = 1`, and `content_digest` the lowercase hex digest `PackVersionDigest.of`
+  gives over the seeded parameters in their canonical form (decision H; "The digest's canonical
+  form").
+- Exactly one `regulatory_pack_version_transition_log` row for the version with
+  `transition_name = 'APPROVE'`, and `metadata_jsonb = {"contentDigest": "<64 lowercase hex>",
+  "parameterRevision": 1}`. The revision is a JSON integer. The string `"1"` fails
+  `APPROVAL_REVISION`, and a second `APPROVE` row fails `APPROVAL_RECORD_AMBIGUOUS`.
+- Values in the catalogue's canonical JSON. A decimal or a percent is a JSON string (`"0.15"`), not
+  a JSON number. A number still digests, but the decoder then refuses it at load (a 500, counted as
+  a load `error`).
+- #511's Kotlin test does three things for each seeded set: (1) validates it through
+  `RegulatoryParameterCatalog.checkVersion`; (2) recomputes the digest with `PackVersionDigest.of`
+  over the catalogue-validated parameters and compares it with the seeded digest; (3) calls
+  `RegulatoryPolicy.forPack(code, effectiveFrom)` and every accessor on the result. Step 3 proves
+  the content check and the decoder together.
+
+### Deviations and what the rules cannot see
+
+- **Two in-force reads on a super-interface.** `RegulatoryPackVersionInForceReads` holds
+  `findInForce` and `listInForce`, and `RegulatoryPackVersionStore` extends it. detekt allows eight
+  functions per interface and the store already had eight, so the reads moved up. The precedent is
+  `BusinessCalendarClosureStore : ApprovedClosureReader`.
+- **`UnboundTenantPackBindingLookup` was a placeholder.** #512 deleted it; the context refuses to
+  start with two beans of `TenantPackBindingLookup`, which forced the deletion.
+- **The market-code rule is a source scan.** ArchUnit cannot see a string literal: a `const val` is
+  inlined and an `ldc` constant is no dependency. `MarketCodeLiteralRule` reads the `.kt` and
+  `.java` text of `src/main` instead, with the literals found by `KotlinSourceText`. Its KDoc names
+  the residuals, which are accepted for a lexical rule: lowercase codes, enum constants such as
+  `Market.KE`, template-built codes, escapes and character arrays, a market read from configuration
+  (`application*.yaml` is not scanned), and an assignment to a variable or a named argument called
+  `example`.
+- **Owner questions.** The plan's O1 to O6 were taken as recommended and recorded for review: O1
+  per-instance eviction, O2 telemetry instead of audit rows, O3 exactly one `APPROVE` row, O4 the
+  placeholder binding, O5 the source rule, O6 no pack or market code on the snapshot.
+
+### Residual wording
+
+The residual in "The residual" above has two parts: the pointer (decision O3), which the check sees
+for a re-point, and the lifecycle, which it does not see at all. Its wording matches the class KDoc
+of `PackVersionContentCheck`, which names both. The three tests that pin the pointer are in
+`PackVersionContentCheckIntegrationTests`: the whole-form version verifies, the promoted version
+with one planted `APPROVE` row verifies, and the promoted version without that row is
+`APPROVAL_RECORD_MISSING`.
+
+### For #512 (M9)
+
+#512, the tenant binding, did the following when it landed (each item is checked against the code;
+the built state is "As built (#512)"):
+
+- Delete `UnboundTenantPackBindingLookup`. With it in place a second `TenantPackBindingLookup` bean
+  fails the context with `NoUniqueBeanDefinitionException`, which forces the deletion.
+- Rewrite or rename the two tests written "until #512": `the context's binding lookup reports no
+  binding` (in `JooqRegulatoryPackVersionInForceIntegrationTests`, an odd fit there) and `the
+  context's policy refuses every tenant until #512 binds them` (in
+  `RegulatoryPolicyServiceIntegrationTests`).
+- Update the runbook's "Binding refusals, after #512 only" note
+  (`docs/operations/regulatory-content-check.md`), and the status sentences in `CLAUDE.md`
+  ("Partly built") and ADR 0060 that say the binding is not built.
+- Choose test markets and years outside the reserved ones: markets `XA` to `XN`, `XY` and `XZ`, and
+  years 2041 to 2052 and 2094 to 2099.
+- Keep `boundPackId`'s `effective_to` inclusive, as the fake encodes it.
+- Narrow `MarketBusinessDates` to bound tenants. Until then the business calendar's current date
+  reads every tenant of the market (the #507 section, decision I). The content check uses no current
+  date, so #510 is unaffected.
+
+## As built (#511)
+
+#511 adds one migration, `V64`: data only, with no table, grant, permission, trigger or
+`audit_event` row. It seeds the four packs' version 1 (`TZ-TCDC-TIER3A`, `TZ-TCDC-TIER3B`,
+`KE-SASRA-DT`, `KE-SASRA-NWDT`): each `APPROVED` from 2026-01-01 with `parameter_revision` 1, 36
+parameter rows (11, 11, 4 and 10), and the `PROPOSE`, `SUBMIT` and `APPROVE` log rows of #509. The
+approval's `ADD` change rows are written under `PLATFORM` (60 rows). Every seeded value is
+`VERIFIED` or owner-decided (W7), except `market_currency` and `market_timezone`, which are seeded
+as `PENDING_O1` (the seed definition's evidence class; the ERD cell for each is `UNVERIFIED`).
+Neither standard was read, and ISO 4217 and the IANA Time Zone Database are not a regulator's
+text, so the two values depart from Q15, which admits only values verified against a primary
+text (see open item 1 and "Follow-ups and merge order"). **Owner sign-off is pending, and the
+merge is blocked until the owner signs the two lists below and decides O1, O2 and O5** (ADR 0060
+Q15). The source is `RegulatoryPackSeedV1` (test code). It is pinned to the rows
+by `RegulatoryPackSeedMigrationIntegrationTests`, to the content check by
+`RegulatoryPackSeedPolicyIntegrationTests`, and to this section by
+`RegulatoryPackSeedDocumentationTests`, which reads the "The keys" table and the quoted clauses.
+
+The decisions, one entry each (the letters A-Q are local to #511):
+
+- **A.** One data-only migration, `V64`, in one transaction with `lock_timeout` 5 s. ASCII only,
+  with no `${` placeholder and no grant.
+- **B.** One reviewable source, `RegulatoryPackSeedV1`, pinned three ways. A Flyway Java
+  migration reading it was rejected: migrations are SQL, and a migration bound to the catalogue
+  would change meaning when the catalogue changes.
+- **C.** The digest is `PackVersionDigest.of` over the catalogue-validated parameters. A changed
+  citation, value, date or code changes the literal and needs a new version.
+- **D.** Two sentinel actors (Q1). The author is `00000000-0000-0000-0511-000000000001` and the
+  approver `00000000-0000-0000-0511-000000000002`. Neither is a user, `SystemActor.ID` or nil.
+- **E.** Three log rows per version, in #509's metadata shape, with integers as JSON integers.
+- **F.** `effective_from` is 2026-01-01 for all four (owner question O2). The migration refuses
+  when `organisation_regulatory_binding` holds a row (a bound tenant), or when the date is after
+  today. An empty table, which #512 creates, does not block it.
+- **G.** The approval's change rows: six version columns and one row per parameter, under
+  `PLATFORM` with `actor_type` `MIGRATION`. There is no `content_digest` row (see the follow-ups).
+- **H.** No `audit_event` row. The transition log is the record of the act.
+- **I.** Identifiers come from the column defaults (`uuidv7()`). Tests find rows by pack code.
+- **J.** A re-run is refused before any write, by a precondition that names the pack or table.
+  It is not idempotent, on purpose.
+- **K.** No grant, privilege or permission change, so the privilege and catalogue tests are
+  untouched.
+- **L.** The shared test database holds the four packs. No test commits a change to a seeded row,
+  and every tamper is rolled back.
+- **M.** The draft pull request carries the per-value checklist. The owner signs there, not in a
+  test.
+- **N.** Seed text is ASCII only, so the canonical form cannot differ by Unicode normalisation.
+- **O.** Pack rows are `ACTIVE`, with names the owner may edit (O7). Change summaries (outside the
+  digest) say what was verified and what was left out.
+- **P.** Timestamps are the transaction's `NOW()`; log rows use `clock_timestamp()` so they sort.
+- **Q.** Versions are `row_version` 0, as the migration leaves them. The first lifecycle write
+  takes the count from there.
+
+### Seeded by V64 (sign-off table)
+
+Owner sign-off: pending (#511 PR). Each item is one seeded parameter as V64 writes it. The value
+is the canonical JSON, the citation is exact (it enters the digest), and the evidence is the seed
+definition's class: VERIFIED, OWNER_DECISION (W7), or PENDING_O1 (the identity facts
+the owner has not decided, ERD open item 1; the ERD's own cell for each is `UNVERIFIED`).
+
+#### `TZ-TCDC-TIER3A`
+
+- `supported_languages`
+  value `["en","sw"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"TZS"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Dar_es_Salaam"`; citation `IANA Time Zone Database`; PENDING_O1
+- `financial_year_start`
+  value `"01-01"`; citation `GN 675 of 2019, reg 51(3)`; VERIFIED
+- `min_core_capital_amount`
+  value `{"amount":"10000000","currency":"TZS"}`; citation `GN 675 of 2019, reg 18(1)`; VERIFIED
+- `min_core_capital_to_total_assets_pct`
+  value `"8"`; citation `GN 675 of 2019, reg 18(3)(a)`; VERIFIED
+- `min_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(b)`; VERIFIED
+- `min_net_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(c)`; VERIFIED
+- `min_liquidity_ratio_pct`
+  value `"15"`; citation `GN 675 of 2019, reg 46(1)`; VERIFIED
+- `max_external_borrowing_to_total_assets_pct`
+  value `"25"`; citation `GN 675 of 2019, reg 48(1)(b)`; VERIFIED
+
+#### `TZ-TCDC-TIER3B`
+
+- `supported_languages`
+  value `["en","sw"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"TZS"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Dar_es_Salaam"`; citation `IANA Time Zone Database`; PENDING_O1
+- `financial_year_start`
+  value `"01-01"`; citation `GN 675 of 2019, reg 51(3)`; VERIFIED
+- `min_core_capital_amount`
+  value `{"amount":"200000000","currency":"TZS"}`; citation `GN 675 of 2019, reg 18(2)`; VERIFIED
+- `min_core_capital_to_total_assets_pct`
+  value `"8"`; citation `GN 675 of 2019, reg 18(3)(a)`; VERIFIED
+- `min_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(b)`; VERIFIED
+- `min_net_institutional_capital_to_total_assets_pct`
+  value `"6"`; citation `GN 675 of 2019, reg 18(3)(c)`; VERIFIED
+- `min_liquidity_ratio_pct`
+  value `"15"`; citation `GN 675 of 2019, reg 46(1)`; VERIFIED
+- `max_external_borrowing_to_total_assets_pct`
+  value `"25"`; citation `GN 675 of 2019, reg 48(1)(b)`; VERIFIED
+
+#### `KE-SASRA-DT`
+
+- `supported_languages`
+  value `["en"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"KES"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Nairobi"`; citation `IANA Time Zone Database`; PENDING_O1
+
+#### `KE-SASRA-NWDT`
+
+- `supported_languages`
+  value `["en"]`; citation `ADR 0060 W7`; OWNER_DECISION
+- `default_language`
+  value `"en"`; citation `ADR 0060 W7`; OWNER_DECISION
+- `market_currency`
+  value `"KES"`; citation `ISO 4217`; PENDING_O1
+- `market_timezone`
+  value `"Africa/Nairobi"`; citation `IANA Time Zone Database`; PENDING_O1
+- `min_core_capital_amount`
+  value `{"amount":"5000000","currency":"KES"}`; citation `LN 82 of 2020, reg 11(1)(a)`; VERIFIED
+- `min_core_capital_to_total_assets_pct`
+  value `"8"`; citation `LN 82 of 2020, reg 11(1)(b)`; VERIFIED
+- `min_core_capital_to_deposits_pct`
+  value `"5"`; citation `LN 82 of 2020, reg 11(1)(c)`; VERIFIED
+- `min_retained_and_reserves_share_of_core_capital_pct`
+  value `"50"`; citation `LN 82 of 2020, reg 11(1)(b) proviso`; VERIFIED
+- `min_liquidity_ratio_pct`
+  value `"10"`; citation `LN 82 of 2020, reg 14(3)`; VERIFIED
+- `max_external_borrowing_to_total_assets_pct`
+  value `"25"`; citation `LN 82 of 2020, reg 35(1)`; VERIFIED
+
+### Not seeded by V64
+
+Left out by Q15 (ADR 0060). The status is the ERD's ("The keys"). The reason is copied from the
+definition byte for byte and names no figure.
+
+#### `TZ-TCDC-TIER3A`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `min_core_capital_to_deposits_pct`: GAP
+  reg 18 read: no such ratio
+- `min_retained_and_reserves_share_of_core_capital_pct`: GAP
+  No figure read
+
+#### `TZ-TCDC-TIER3B`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `min_core_capital_to_deposits_pct`: GAP
+  reg 18 read: no such ratio
+- `min_retained_and_reserves_share_of_core_capital_pct`: GAP
+  No figure read
+
+#### `KE-SASRA-DT`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `financial_year_start`: UNVERIFIED
+  Kenyan financial-year rule not read (LN 95 not read)
+- `min_core_capital_amount`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_core_capital_to_total_assets_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_institutional_capital_to_total_assets_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_net_institutional_capital_to_total_assets_pct`: GAP
+  No figure known
+- `min_core_capital_to_deposits_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `min_retained_and_reserves_share_of_core_capital_pct`: GAP
+  No figure known
+- `min_liquidity_ratio_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+- `max_external_borrowing_to_total_assets_pct`: UNVERIFIED
+  ERD: UNVERIFIED, LN 95 not read
+
+#### `KE-SASRA-NWDT`
+
+- `member_identity_document`: GAP
+  No identity instrument read; enum members are a placeholder (ERD open item 2)
+- `authority_limits_required`: GAP
+  The SASRA appendix that motivates it was not read (D10)
+- `business_day_convention`: GAP
+  Policy choice the owner has not made (Q3)
+- `weekend_days`: GAP
+  Policy choice the owner has not made (ERD open item 5)
+- `financial_year_start`: UNVERIFIED
+  The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
+  with a year-end date, which suggests but does not state it
+- `min_institutional_capital_to_total_assets_pct`: GAP
+  reg 11 read: no such ratio
+- `min_net_institutional_capital_to_total_assets_pct`: GAP
+  No figure read
+
+### Follow-ups and merge order (blockers first)
+
+- **Merge blockers.** Four items settle before merge, and the merge waits for each:
+  1. **Owner sign-off** of the two lists (the sign-off table). A corrected value or citation
+     changes the digest, so the definition, the migration and both tests change together before
+     merge.
+  2. **O1, the identity pair** (the #511 plan's owner question O1; ERD open item 1). Accepting it
+     is the decision that departs from Q15 (see "The identity pair" below).
+  3. **O2, `effective_from`** (the plan's owner question O2). Recommended: 2026-01-01 (decision F).
+  4. **O5, consolidation and commencement** (ERD "What #511 needs", item 3). The owner attests that
+     GN 675 and LN 82 are unamended for the seeded figures and that LN 82 had commenced by
+     2026-01-01. If not, NWDT's version 1 is dropped from the PR.
+- **Merge order (a preference, not a blocker).** `V64` refuses only when the binding table holds a
+  row. #512 creates that table empty, and Q6 binds no tenant, so `V64` runs whichever merges
+  first while no tenant is bound. Merge `V64` first anyway, so that no binding can exist before
+  the packs do. Once a tenant is bound, `V64` refuses for good (ADR 0060 Q2).
+- **The identity pair.** `market_currency` and `market_timezone` are seeded `PENDING_O1`, though
+  the ERD says `UNVERIFIED`. Striking them from the definition is not a one-line change. #506
+  decision F requires both keys for every licence class, and decision D refuses any MONEY value
+  without `market_currency`. Omitting the pair would also drop `min_core_capital_amount` from TZ A,
+  TZ B and NWDT, so every TZ and NWDT version would lose its capital figure. The alternative
+  therefore changes decisions D and F as well: a design amendment, not a sign-off edit.
+- **Post-sign-off edits** (when the owner accepts option (a) of O1, the recommended option).
+  Before merge, in this order: (1) a dated sub-decision of ADR 0060 Q15 recording that the identity
+  facts cited to ISO 4217 and the IANA Time Zone Database are verified by the owner's sign-off;
+  (2) close ERD open item 1; (3) set the four ERD cells to "VERIFIED (owner, #511 O1)";
+  (4) rename `SeedEvidence.PENDING_O1` (for example to `OWNER_ACCEPTED_STANDARD`) and update the
+  two tests that require "still UNVERIFIED"; (5) replace "pending" in CLAUDE.md, the ADR status and
+  this ERD with the date and the PR link. None of these moves a digest, since the evidence class and
+  the cells sit outside it. The seeded change summaries are permanent: they say that the two
+  identity keys await owner sign-off, and they are not edited.
+- **#509's `effective_from` encoding (#509 follow-up).** #509's `PROPOSE` writes `LocalDate`
+  as ISO. #504's contract and `V64` write `dd-MM-yyyy`, so the change log mixes the two for that
+  column. `V64` follows the contract and is not changed here.
+- **No `content_digest` change row.** The seeded versions carry no `content_digest` change row,
+  since no service wrote its digest as a change. The verifier reads the stored rows, not the log.
+- **Sign-off date.** After the owner signs, the date and the PR link replace "pending" in the
+  first paragraph of this section.
+
+## As built (#512)
+
+#512 adds one migration, `V65` (the table, its privileges and the three permissions; no trigger,
+no data, no tenant bound). The code is the binding domain and its store; `TenantDraftBindingService`
+behind the base-package port `TenantRegulatoryBindings`, which lifecycle calls inside the tenant's
+own transaction; `TenantBindingChangeService` for a change request, its approval and its rejection
+(its routes are in "As built (#513)"); `JooqTenantPackBindingLookup`, which replaces the placeholder
+and is the
+only `TenantPackBindingLookup` bean; `MarketBusinessDates` narrowed to bound tenants; and
+`finaxis.deployment.markets` (`DeploymentMarketsProperties`). The tenant detail echoes the pack as
+`regulatory_pack_code` (`packCodeOf`: the pack in force on the tenant's business date, else, while
+the tenant is `DRAFT`, `PENDING_APPROVAL` or `PROVISIONING`, the pending pack, else null; see
+"Decisions of the #512 fix wave").
+
+The letters below are #512's own (the plan's), and each is the built state. Where the code and the
+plan differ, the code is what is described, and the difference is noted under "Plan and code".
+
+- **A. Bootstrap tenant not bound.** `V65` binds no tenant (ADR 0060 Q6). `FINAXIS-LOCAL` stays
+  unbound until an operator binds it through the platform binding routes ("As built (#513)"); until
+  then
+  `forTenant` refuses it with `regulatory.binding_missing`. Owner question O1 offers the
+  alternative.
+- **B. `V64` and `V65` do not interact at runtime.** Flyway applies `V64` first. `V64`'s guard
+  refuses only while the table holds a row, and `V65` creates it empty. The test side changed:
+  the shared test database now holds the table, so the three binding tests of
+  `RegulatoryPackSeedMigrationIntegrationTests` empty it first and restore it.
+- **C. Permissions.** `regulatory_policy.view` (`…014`, `VIEW`, `TENANT`, `LOW`),
+  `regulatory_binding.request` (`…015`) and `regulatory_binding.approve` (`…016`) (`MUTATION`,
+  `PLATFORM`, `HIGH`, each requiring `regulatory_pack.view`; module `regulatory`). The issue's name
+  `regulatory_profile.view` is not used (owner question O2). `PLATFORM_SUPER_ADMIN` holds all
+  three; every seeded `TENANT_ADMIN` and the bootstrap `local-admin` hold `regulatory_policy.view`
+  only (V23's rule; the binding codes are the platform super administrator's, ADR 0060 Q12). The
+  catalogue is 113 codes, 112 `ACTIVE`, and the E0 block `…001`-`…016` is fully allocated.
+- **D. Application-role privileges.** `SELECT, INSERT` and a column-level `UPDATE` on `status`,
+  `effective_from`, `effective_to`, `approved_by`, `decided_at`, `decision_reason`, `updated_at`,
+  `updated_by` and `row_version`, after a `REVOKE ALL`. No `DELETE`. Listed in
+  `NarrowedTablePrivileges`. The tenant, the pack and the requester are never rewritten, so a pack
+  change is a successor, or a withdrawal of a draft's binding and a new one (Q5).
+- **E. The window is inclusive.** `ex_organisation_regulatory_binding_in_force` is
+  `daterange(effective_from, effective_to, '[]')` over `extensions.gist_uuid_ops`, for `ACTIVE` and
+  `ENDED` rows, so an `ENDED` binding answers on its last day and its successor on its first. A
+  change's approval sets the predecessor's `effective_to` to the successor's start minus one day,
+  predecessor first, in the same transaction. The constraint is not deferrable.
+- **F. Effective dates are business dates, never clock dates.** A draft's binding has no date
+  until the tenant's approval sets it to the opening business date (the date the draft named, or
+  the tenant's local today, as `ensureBusinessDate` keeps it). A change's start must be strictly
+  after the current business date, checked at request and again at approval under the business
+  date's `FOR SHARE` lock; a request gone stale while pending is refused at approval and must be
+  rejected and requested again. An initial binding of a tenant that already has none names no
+  date and starts on its current business date at approval.
+- **G. The pack code is optional on create and amend, required to submit and to approve.** A
+  submission with no pending binding is `regulatory.binding_required` (409), and the approval
+  refuses again inside its transaction, so a tenant submitted before #512 cannot be approved.
+- **H. Existing tenants without a binding.** Recovery is in "Pre-#512 pending tenants" below.
+  `ACTIVE` and `SUSPENDED` tenants stay unbound (Q6) until an operator binds each one. `REJECTED`,
+  `DEPROVISIONED` and `ARCHIVED` tenants are never bound. Suspend, reactivate and deprovision read
+  and move no binding (owner question O9).
+- **I. Market checks at every act.** `finaxis.deployment.markets` is read at create and amend
+  (`regulatory.market_not_deployed`, 422), whether or not a pack is named. The named pack is
+  checked for existence, `ACTIVE` status and `market_code = country_code`, and all of these are
+  re-checked at submission, at tenant approval, and at a change's request and approval. An amend
+  that changes the country while a pending binding names a pack of the old market is refused
+  `regulatory.binding_market_mismatch` unless the same amend names a pack of the new market.
+- **J. Only the requester changes a draft's pack (ADR 0060 open item A, option a).** An amend
+  that names a different pack while a binding is pending is refused
+  `regulatory.binding_pack_change_not_requester` (403, audited `DENIED`) unless the amender is the
+  pending binding's `requested_by`. The requester's change writes `WITHDRAWN` (no checker) and then
+  inserts a new `PENDING_APPROVAL` row, in the amend's transaction. An amend that adds a pack to a
+  draft with no pending binding makes the amender the requester. Owner question O5.
+- **K. A pending change is rejected, never withdrawn (open item B, option a).** `WITHDRAWN` is
+  written only by the draft path. `TenantBindingChangeService` has no withdraw method. Owner
+  question O6.
+- **L. Who checks.** A draft's binding is approved and rejected with the tenant, by the tenant's
+  checker (`tenant.approve`, `tenant.reject`, and `TenantCheckerRule`), so the checker is never its
+  requester, and the `approved_by <> requested_by` check is the backstop. A change needs
+  `regulatory_binding.request` to be made and `regulatory_binding.approve` to be decided, and its
+  decider may not be its requester (`regulatory.binding_checker_is_requester`, 403, audited). A
+  system actor passes the permission guard and is then refused `regulatory.binding_system_actor`
+  (403, audited).
+- **M. Services, not routes.** The change routes, any binding list or detail, and
+  `GET /api/v1/tenant/regulatory-profile` are #513's. No new `@GatedRead` read is added.
+- **N. Audit and change rows.** Actions `regulatory_binding.request`, `.withdraw`, `.approve` and
+  `.reject`, severity `HIGH`, under the tenant's organisation, entity type
+  `ORGANISATION_REGULATORY_BINDING`, with the binding's id as the resource. Metadata keys are
+  closed: `bindingId`, `packId`, `packCode`, `origin` (`TENANT_DRAFT` or `CHANGE_REQUEST`),
+  `effectiveFrom` (`dd-MM-yyyy`, approval only), `predecessorBindingId` (approval, when it ended
+  one) and `reasonLength` (rejection only). A refusal is a `DENIED` row, written through
+  `recordIndependently`, whose `reason` is the stable code and whose `resourceId` is the binding
+  when there is one; it carries no pack code and no text (see "Plan and code"). Change rows
+  (`ConfigurationChangeRecorder`): module `regulatory`, table `organisation_regulatory_binding`,
+  `ADD` of `pack_id` and `status` on insert, then `MODIFY` of `status` and the window dates on each
+  transition, `approved_by` set on an approval's and a rejection's row. The reason is never a change
+  value. A change approval writes two transitions, the predecessor's and then the successor's.
+- **O. No cache invalidation.** `PolicySnapshotCache` is keyed by version id. The binding is read on
+  every `forTenant`, so an approved change is seen on the first call dated on or after its start,
+  on every replica.
+- **P. `MarketBusinessDates` is per pack and counts bound tenants.** It returns the greatest
+  `business_date` of the tenants that hold an `ACTIVE` or `ENDED` binding to the pack, whatever its
+  window, or null when none does. A `PENDING_APPROVAL` binding does not count. Ended bindings do: a
+  tenant that left the pack can only make "today" later, which refuses more and rewrites no past
+  date. The calendar's market read (`JooqCalendarProfileSource`, #507) is unchanged; the pack's
+  `weekend_days` is `GAP` in every seeded pack. With no bound tenant, the pack's current date is the
+  UTC date (`PackVersionCurrentDate`): a pack that no tenant is bound to has no business-date past.
+
+### Lock order
+
+Every act takes the organisation first, `FOR SHARE` (`lockShared`). A change's request then takes
+the pending binding (`FOR UPDATE`), then the open `ACTIVE` binding, then the pack (`FOR SHARE`),
+then the business date (`FOR SHARE`) last. A change's approval or rejection takes the pending row
+by id before the open one, the same order as a request, so the two cannot deadlock. Tenant approval
+and rejection take the organisation `FOR NO KEY UPDATE` in lifecycle, which conflicts with `FOR
+SHARE`, so a binding act and a tenant decision on one tenant serialise there.
+
+A version approval takes its pack `FOR NO KEY UPDATE` (ERD "Lock order (decisions C and J)"), which
+excludes a binding activation's `FOR SHARE` on that pack. So a tenant newly bound to the pack cannot
+be omitted from the approval's future-date check: either the approval is first and the binding
+activates after it, or the binding is first and the approval counts that tenant's business date,
+refusing `effective_from_not_future` if it has reached `effective_from` (and approving otherwise).
+Approval runs `READ_COMMITTED` and refuses an outer REPEATABLE READ or SERIALIZABLE transaction,
+because its guarantee relies on per-statement snapshots taken after the pack lock is granted.
+
+**Known limit (decision accepted, not fixed).** A bound tenant's business-date advance (lifecycle)
+takes no pack lock, and the approval's bound-date read is unlocked. An advance that commits between
+that read and the approval's commit can therefore land on `effective_from` while the predecessor is
+briefly in force. Closing it would need the lifecycle advance to take the regulatory pack lock, a
+cross-module change.
+
+Two orders are deliberate. (1) Tenant approval writes `business_date` before it locks the binding
+and the pack: `ensureBusinessDate` runs first, so the opening date exists when `activateForApproval`
+reads it. The organisation lock already excludes every other binding act on that tenant, so nothing
+can interleave. (2) A change approval takes the business date last, as the plan's order requires.
+
+### Errors (decision D; the refusal codes)
+
+Every code is a `RegulatoryBindingErrors` constant; the detail text names no pack, date, reason or
+rate. "Audited" means a `DENIED` row is written before the refusal is thrown.
+
+| Code | Status | Refused when | Audited |
+| --- | --- | --- | --- |
+| `regulatory.market_not_deployed` | 422 | The country is outside `finaxis.deployment.markets` | No |
+| `regulatory.binding_pack_not_found` | 422 | No pack has the code | No |
+| `regulatory.binding_pack_retired` | 422 | The pack is not `ACTIVE` | No |
+| `regulatory.binding_market_mismatch` | 422 | The pack's market is not the tenant's country | No |
+| `regulatory.binding_required` | 409 | Submission or tenant approval with no pending binding | No |
+| `regulatory.binding_pack_change_not_requester` | 403 | A draft's pack changed by someone other than its pending requester | Yes |
+| `regulatory.binding_pending_exists` | 409 | A second pending request (service check, or the index in a race) | No |
+| `regulatory.binding_dates_overlap` | 409 | The window overlaps one in force (the constraint, in a race) | No |
+| `regulatory.binding_checker_is_requester` | 403 | The decider is the pending binding's requester | Yes |
+| `regulatory.binding_system_actor` | 403 | A system actor requests or decides | Yes |
+| `regulatory.binding_platform_organisation` | 409 | The target is the `PLATFORM` organisation | No |
+| `regulatory.binding_tenant_not_found` | 404 | The organisation id names no tenant | No |
+| `regulatory.binding_tenant_not_operating` | 409 | The tenant's status does not allow the act | Yes (not on submission) |
+| `regulatory.binding_not_found` | 404 | The binding id names no binding of the tenant | No |
+| `regulatory.binding_transition_not_allowed` | 409 | The binding is no longer `PENDING_APPROVAL` | No |
+| `regulatory.binding_stale` | 409 | The conditional update matched no row | No |
+| `regulatory.binding_effective_from_required` | 422 | A change of a bound tenant names no start | No |
+| `regulatory.binding_effective_from_not_allowed` | 422 | An initial binding of a tenant with none names a start | No |
+| `regulatory.binding_effective_from_not_future` | 422 | The start is not after the current business date | No |
+| `regulatory.binding_starts_before_predecessor` | 422 | The start is not after the start of the binding it ends | No |
+| `regulatory.binding_pack_unchanged` | 422 | A change names the pack already bound | No |
+| `regulatory.binding_reason_invalid` | 422 | A rejection reason is blank or over 500 code points | No |
+
+The permission gate answers the usual named 403 of ADR 0030 (`MissingPermissionException`, through
+`requirePermissionWithViews`) before any lookup.
+A refusal of an unknown tenant writes no row, because `audit_event.organisation_id` is a foreign key
+to an organisation that does not exist.
+
+### Change requests
+
+- **Request.** Needs `regulatory_binding.request`. The tenant is `ACTIVE` or `SUSPENDED`. No
+  binding may be pending. With no binding in force, the start must be null and the pack is the
+  request's own. With a binding in force, the pack must differ, the start is required, it must be
+  strictly after the current business date, and strictly after the start of the binding in force.
+- **Approval.** Needs `regulatory_binding.approve`, by a person who is not the requester. The
+  pending binding must still be pending. The pack is re-checked, and the start is re-checked against
+  today. With a binding in force, that binding ends on the day before the new start, then the new
+  one becomes `ACTIVE` from its start. With none, the new one starts on the current business date.
+  A start that went stale while the change was pending fails the not-future or the predecessor
+  refusal at approval, and the change must then be rejected and requested again.
+- **Inclusive ends.** A start is the first date in force and the predecessor's end is the day before
+  it. Exactly one binding is in force on any date.
+- **Rejection.** Requires a reason of 1 to 500 code points that is not blank. The audit row holds
+  its length. A pending change is never withdrawn (decision K).
+- **System actor against `PLATFORM`.** The permission check comes first. Then the platform check
+  refuses with `regulatory.binding_platform_organisation` (409, no row) before the system-actor
+  check runs, so a system actor that holds the code gets 409 there, not 403.
+
+### Pre-#512 pending tenants (decision H)
+
+A tenant submitted before #512 is `PENDING_APPROVAL` with no binding. Its approval is refused
+`regulatory.binding_required`, and the transaction rolls back, so no tenant is approved without a
+binding. Recovery, in order:
+
+1. The checker returns it for changes (`tenant.reject`; the tenant goes back to `DRAFT`, and its
+   binding, having none, is untouched).
+2. A maker amends it with `regulatory_pack_code`. The amend needs `DRAFT`, so step 1 comes first.
+   The amender becomes the requester of the new pending binding (decision J).
+3. The maker resubmits. `submit` refuses with `regulatory.binding_required` until step 2 has run.
+4. A checker other than the maker, the submitter and the amenders approves. The approval activates
+   the binding from the opening business date.
+
+### Decisions of the #512 fix wave
+
+- **(a) What `regulatory_pack_code` shows.** The pack in force on the tenant's business date. Else,
+  while the tenant is `DRAFT`, `PENDING_APPROVAL` or `PROVISIONING`, its pending pack, whether or not
+  it has a business date (a draft may carry one, #271). Any other tenant (`ACTIVE`, `SUSPENDED`,
+  `REJECTED`) shows null until a binding is in force, so an unapproved pending pack of an active
+  tenant is never shown. A pending change of a bound tenant is never shown either: the tenant detail
+  answers the pack it is bound to today.
+- **(b) Visibility (decision Q).** `GET /api/v1/tenant` shows the pack code to any `tenant.view`
+  holder. The code is low sensitivity; the `regulatory_policy.view` gate covers the policy, not the
+  code. The owner may tighten this.
+- **(c) Refusals without a row.** In the change service, a system actor acting on the platform
+  organisation gets 409 (`regulatory.binding_platform_organisation`), not 403, and an unknown tenant
+  gets 404; neither writes an audit row, because an audit row needs an existing tenant. A rejection
+  reason that is blank or over 500 code points is refused without a row.
+- **(d) Isolation of the #513 routes.** A route added by #513 runs at READ COMMITTED, the default.
+  The lock protocol relies on READ COMMITTED re-evaluating a row after a lock wait. Under
+  SERIALIZABLE the request-after-approve race surfaces as a `40001` serialization failure and a
+  retry, not as a clean refusal.
+- **(e) Stale change requests.** A change whose start the business date has reached goes stale.
+  Its approval is refused, so reject it and request it again (the runbook's "Active and suspended
+  tenants" section).
+- **(f) The predecessor.** An approved change ends its predecessor on the day before the successor
+  starts. The predecessor keeps its `approved_by`; the ending checker is on its change row. The
+  approval's audit row names `predecessorBindingId`. The predecessor's `ENDED` transition has change
+  rows but no audit row of its own.
+- **(g) Stranded pending rows (known limits).** A pending change on a tenant that is later
+  deprovisioned cannot be rejected (a rejection needs an `ACTIVE` or `SUSPENDED` tenant), and a
+  draft's pending binding whose requester can no longer act is cleared only by rejecting the
+  tenant. Both are inert (no binding comes into force) and are owner questions O9 and O5.
+
+### Plan and code
+
+These differences were found while documenting. The code is the reference.
+
+- **Lock order in a change request.** The adjustments said to take `lockOpenActive` right after
+  `lockShared`. The code takes the pending row first, then the open `ACTIVE` one, as the class's
+  own documentation states and as the approval and rejection do. Taking the open row first in
+  `request` would invert the order the other two use, so the code's order is the one to keep.
+- **Refusal row.** Decision N said a refusal row carries "`bindingId` or `packCode`". The
+  adjustments override it: a refusal carries the code and an optional `bindingId` only, because a
+  pack code can be caller input.
+- **Start-up.** Decision D8 and Q13 name a start-up refusal. #512 built none; `finaxis.deployment
+  .markets` is read at draft time only.
+  The start-up checks are built in #514 ("As built (#514)").
+
+### Tests and fixtures
+
+- **Reserved markets and years.** The test deployment serves `KE,TZ,XO,XP,XQ,XR,XS,XT`. `XW` is
+  deliberately absent, for the refusal tests. Committed binding rows use years 2053 to 2058.
+- **Fixtures.** A fixture that approves a tenant names a pack (`TestRegulatoryPacks.KENYA`, the
+  seeded `KE-SASRA-NWDT`), because approval activates a binding.
+- **Caveat.** A bound fixture tenant carries its business date into the pack's current date:
+  `PackVersionCurrentDate` uses the later of the UTC date and the greatest bound business date. In a
+  shared test context, binding a fixture tenant to a seeded pack moves that pack's current date for
+  every later test class in that context. The one test that named a business date (2055) now binds
+  through a pack of its own in market `XT`, never the seeded Kenyan pack. A test that moves a
+  shared row restores it, as the test rules require.
+- **Pinned paths.** `TenantApprovalBindingIntegrationTests` pins the refusal of a pre-#512 pending
+  tenant (`an approval without a pending binding is refused and writes nothing`), the return, amend
+  and resubmit path (`a returned tenant keeps its pending binding and approves after an amend and
+  resubmit`), the rollback of an activation, and the platform organisation's refusal. The last is
+  the lifecycle's own guard, `lifecycle.platform_organisation_protected`, which runs before any
+  binding is read on the tenant routes. So `regulatory.binding_platform_organisation` is reached
+  only through the change service.
+
+### Owner questions
+
+- **O1.** The bootstrap tenant: bind it by `V65` (the issue's bullet), or by an operator through
+  route #513 (A, built). The first needs an amendment to ADR 0060 Q6 before any change.
+- **O2.** The name `regulatory_policy.view` (the ERD) against `regulatory_profile.view` (the issue).
+- **O3.** The pack code is optional on create and amend and required at submit and approval (G).
+- **O4.** `finaxis.deployment.markets` has no production default (D8, the start of the property).
+- **O5.** Open item A, option a: only the requester changes a draft's pack (J).
+- **O6.** Open item B, option a: a pending change is rejected, never withdrawn (K).
+- **O7.** The Q13 split for #514, recorded in ADR 0060's Q13 note: the market half fails by
+  default, the binding half warns first.
+- **O9.** Suspend, reactivate and deprovision do not touch a binding (H).
+
+## As built (#513)
+
+#513 adds **no migration, table, grant, permission, trigger or audit row** (decision A, R). It is
+the
+regulatory module's first inbound web adapter and its first `@GatedRead` query services:
+
+- `regulatory.adapter.inbound.web`: four controllers (`PlatformRegulatoryPackController`, rows 1-5;
+  `PlatformRegulatoryPackVersionController`, rows 6-12; `PlatformRegulatoryBindingController`, rows
+  13-17; `TenantRegulatoryProfileController`, row 18), their DTOs and mappers, and the ambient
+  caller reader `RegulatoryCaller` (decision L).
+- `regulatory.application.query`: `RegulatoryPackQueryService`, `RegulatoryBindingQueryService` and
+  `RegulatoryProfileQueryService`, each method `@GatedRead`, over two read-only ports
+  (`RegulatoryReadPorts.kt`) with one jOOQ adapter (`JooqRegulatoryQueryStores`).
+- Three small changes to the mutation services (decisions D and E), the permission port's tenant
+  check for the profile (decision K), and `regulatory/package-info.java` (decision M).
+
+### Routes
+
+18 operations over 15 distinct path strings, all under `/api/v1`. The full table with the request
+and
+answer of each is in `docs/api/foundation-api.md` ("Regulatory Packs (Platform, #513)", "Tenant
+Regulatory Bindings (Platform, #513)", "Regulatory Profile (#513)"); the route-to-permission rows
+are
+in `docs/security/authorization-model.md` ("Regulatory REST routes (#513)").
+
+| Rows | Operation | Permission |
+| --- | --- | --- |
+| 1 | `GET /platform/regulatory-packs` | `regulatory_pack.view` |
+| 2 | `GET /platform/regulatory-packs/{pack_id}` | `regulatory_pack.view` |
+| 3 | `GET /platform/regulatory-packs/{pack_id}/versions` | `regulatory_pack.view` |
+| 4 | `GET .../versions/{version_id}` | `regulatory_pack.view` |
+| 5 | `GET .../versions/{version_id}/diff[?against]` | `regulatory_pack.view` |
+| 6 | `POST /platform/regulatory-packs/{pack_id}/versions` | `regulatory_pack.propose` |
+| 7 | `PATCH .../versions/{version_id}` (amend) | `regulatory_pack.propose` |
+| 8 | `POST .../versions/{version_id}/submit` | `regulatory_pack.propose` |
+| 9 | `POST .../versions/{version_id}/withdraw` | `regulatory_pack.propose` |
+| 10 | `POST .../versions/{version_id}/return` | `regulatory_pack.approve` |
+| 11 | `POST .../versions/{version_id}/reject` | `regulatory_pack.approve` |
+| 12 | `POST .../versions/{version_id}/approve` | `regulatory_pack.approve` |
+| 13 | `GET /platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_pack.view` |
+| 14 | `GET .../regulatory-bindings/{binding_id}` | `regulatory_pack.view` |
+| 15 | `POST /platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_binding.request` |
+| 16 | `POST .../regulatory-bindings/{binding_id}/approve` | `regulatory_binding.approve` |
+| 17 | `POST .../regulatory-bindings/{binding_id}/reject` | `regulatory_binding.approve` |
+| 18 | `GET /tenant/regulatory-profile` | `regulatory_policy.view`, tenant-wide |
+
+The mutations are `@IdempotentMutation(scope = PLATFORM)` (row 18 is a read). Each `@PreAuthorize`
+names only the mutation code; the service checks the view it implies. Rate limiting reuses the
+existing path rules `platform-read`, `platform-command` and `tenant-read` (decision N).
+
+### Decisions A-R (one line each; the built choices)
+
+- **A.** No migration and no new permission: every gate exists (`V59`, `V65`).
+- **B.** The route table above; paths under `/api/v1`.
+- **C.** Errors use the centralised customizer; controllers document only route-specific errors,
+  with no `content`, and never 401, 403 (generic), a mutation's generic 400 or 409, 413, 415 or 500.
+- **D.** Every pack-version route is nested under its pack; the six version commands that take only
+  a
+  version id gain `packId`, and `PackVersionTransitions.lockLegal` answers 404 on a mismatch, after
+  the permission check and the lock, before the legality check.
+- **E.** `PackVersionProposalService`, `PackVersionDecisionService` and `TenantBindingChangeService`
+  inject `RegulatoryPermissionGuard` directly, so `ReadGateRules` counts them as governed services;
+  no allowlist entry.
+- **F.** Every route runs in the idempotency executor's `DEFAULT` transaction (READ COMMITTED). No
+  regulatory `IdempotencyTransactionBoundary` is registered, and no route declares `SERIALIZABLE`.
+- **G.** The version diff compares stored parameters at their own current revision, canonicalised,
+  sorted by key. The default baseline is the predecessor: the pack's `APPROVED` or `SUPERSEDED`
+  version with the latest `effective_from` strictly before this one's, never the version itself. A
+  first version has none: every key is `ADDED` and `against_version_id` is `null`. `against` must be
+  a
+  version of the same pack (`404` otherwise); `against` equal to the version answers an empty list.
+  Any status may be diffed.
+- **H.** A version's parameters (at most 100) and a diff (at most the catalogue's keys, 17 in v1,
+  and
+  never more than 200) are returned whole inside the resource. Collections (packs, versions,
+  bindings)
+  are `ApiPage`s with `page` (default 0) and `size` (default 25, 1-100).
+- **I.** Public JSON is snake_case. Dates are `dd-MM-yyyy`, datetimes ISO-8601 offset. A parameter
+  value is any JSON value, kept as its own text (`apiJsonCodec.mapper`), so `"12.5000"` stays a
+  string.
+  The 100-parameter cap is in the request DTO (`@Size`, a `400` `validation_failed`) and in the
+  service (`422` `regulatory.pack_version_too_many_parameters`).
+- **J.** Binding routes live under the tenant, `/platform/tenants/{tenant_id}/regulatory-bindings`.
+  The reads need `regulatory_pack.view` in the platform organisation. An unknown tenant is `404`
+  `regulatory.binding_tenant_not_found`. The platform organisation lists an empty page. A mutation
+  answers the binding it wrote, read back by its id through the gated detail, so the response
+  carries
+  `regulatory_pack_code`.
+- **K.** `GET /api/v1/tenant/regulatory-profile` is tenant context only; the organisation is the
+  caller's active one and is never a parameter. The guard gains a tenant-scope
+  `requireTenantPermission` (`requirePermissionWithViews` at the caller's organisation). Order: the
+  permission, the business date (no row: `409` `regulatory.binding_missing`),
+  `RegulatoryPolicy.forTenant`
+  (`409` `regulatory.binding_missing` or `regulatory.pack_version_missing`), then the version, the
+  pack
+  and the stored parameters at their revision. The answer holds `organisation_id`, `business_date`,
+  `market_code`, `pack`, `version`, `supported_languages`, `default_language` and `parameters`.
+- **L.** `RegulatoryCaller` (`internal object`, no bean, no interface) reads
+  `RequestContexts.current()`:
+  `platformActorId()` needs the platform organisation, `tenant()` any other. It refuses with
+  `platform_context_required` (a platform route without a platform caller) and
+  `tenant_context_required` (a tenant route without a tenant caller, or with a platform caller).
+- **M.** `regulatory/package-info.java` adds `common::web-api`, `common::web-idempotency` and
+  `common::web-versioning`. No new named interface: nothing outside `regulatory` uses the new types.
+- **N.** Rate limiting: no change. No new policy id or property.
+- **O.** Enums and statuses are on the wire by their domain names. A malformed `status` or
+  `market_code` filter is `400` `invalid_parameter`.
+- **P.** A version detail shows `status_reason`, `content_digest` and the actor ids; a binding
+  detail
+  shows `decision_reason`. They are platform-only data behind `regulatory_pack.view`. They are not
+  written to `audit_event`, whose rule is #366's.
+- **Q.** Amend is `PATCH`; an unchanged parameter set answers `200` with the version unchanged.
+- **R.** No audit, change-row or telemetry change. Reads audit nothing. The routes call services
+  that
+  already write their rows.
+
+### Accuracy notes (for a later reader)
+
+- The binding response field is `decided_by`. It holds the person who approved the binding, or who
+  rejected it when its status is `REJECTED`; it is not an `approved_by` field.
+- The pack-version routes answer author-only acts (`PATCH`, `submit`, `withdraw`) and checker acts
+  (`return`, `reject`, `approve`) with route-specific `403`s (separation of duties). `withdraw`,
+  `return` and `reject` accept an empty body, so a missing reason is the service's `422`
+  `regulatory.pack_version_reason_required`, not a `400`.
+- `propose` answers `201` with a `Location` header (the version's URL). The list `200`s carry no
+  explicit item schema in the OpenAPI document.
+- `checker_is_submitter` (`regulatory.pack_version_checker_is_submitter`) is **unreachable through
+  the API**: submission requires the author, so the submitter is always the author, and the author
+  is
+  refused first. It is defence in depth. `PlatformRegulatoryPackVersionApiIntegrationTests` proves
+  it
+  by planting `submitted_by` through the owner connection (`ownerDsl`). Do not delete that test as
+  dead code.
+- Every route runs at READ COMMITTED (decision F). Under `SERIALIZABLE` the binding races (#512's
+  lock
+  protocol) would surface as `40001` retries, not clean refusals; see "Decisions of the #512 fix
+  wave"
+  (d).
+- The profile's `version.effective_to` is the in-force version's last day, and an approved successor
+  version may set it. No pending or scheduled change is shown (O7).
+- Dates in every example are `dd-MM-yyyy`. An unbound tenant is `409` `regulatory.binding_missing`,
+  and
+  a bound pack with no version in force is `409` `regulatory.pack_version_missing`.
+
+### Smoke checks (`scripts/local-smoke.sh`)
+
+The tenant section reads the profile and accepts `200` (printing `default_language` and
+`supported_languages`) or `409` `regulatory.binding_missing`: the bootstrap tenant is unbound on a
+fresh
+database (ADR 0060 Q6). The platform section lists the Tanzanian packs (`page.total_items` is 2),
+reads
+version 1 with its parameters and diffs it (`against_version_id` is null), requests a binding of
+`FINAXIS-LOCAL` to `KE-SASRA-NWDT` (`201`, or `409` `regulatory.binding_pending_exists` on a rerun),
+checks the requester's own approval is refused `403` `regulatory.binding_checker_is_requester`, and
+lists the bindings. Approval by a distinct checker is not exercised live (one platform identity is
+seeded locally); it is covered by the integration tests.
+
+### Tests and reservations
+
+- Test markets `XU` (pack-version routes) and `XV` (bindings and the profile), both in
+  `src/test/resources/application.yaml`'s `finaxis.deployment.markets`. `XW` stays absent.
+- Test years 2059-2064. Regulator `R513` in the test support. Every test pack has its own licence
+  class (`"L"` plus a base-36 `AtomicLong` value, at most 16 characters, never a truncated UUIDv7).
+- Seeded-pack tenants (the Tanzanian and Kenyan language tests) are created through
+  `TenantAdminOrganisationFixture`, bound from today, never to a seeded pack dated in a reserved
+  year.
+- Every assertion narrows to the test's own ids, since the database is shared per JVM.
+
+### Owner questions (for sign-off; the choice built is the recommended one)
+
+- **O1. Profile of an unbound tenant.** Built: `409` `regulatory.binding_missing` (W3 has no default
+  market; W7 puts the language default in the pack). Open for sign-off.
+- **O2. Who reads a tenant's bindings.** Built: `regulatory_pack.view` in the platform organisation,
+  so bindings stay with the packs they name; `tenant.view` would show them to platform support
+  staff.
+- **O3. Binding paths.** Built: `/platform/tenants/{tenant_id}/regulatory-bindings`, which matches
+  the per-tenant service and needs no unbounded cross-tenant list.
+- **O4. Version paths.** Built: nested under the pack, with the pack checked (`404` on a mismatch,
+  decision D). The issue places the routes under `/regulatory-packs`.
+- **O5. Diff baseline.** Built: the predecessor by default, `against` optional (decision G).
+- **O6. Bounded arrays.** Built: a version's parameters and a diff are returned whole, not paged
+  (decision H). CLAUDE.md's rule is about collections.
+- **O7. A scheduled pack change on the profile.** Built: not shown. The tenant detail does not show
+  one
+  either (#512 fix wave (a)).
+- **O8. Which parameters the tenant sees.** Built: every stored key of the version in force, with
+  citations (W7; citations are public law).
+- **O9. Rate limits.** Built: reuse `platform-read`, `platform-command` and `tenant-read`; no new
+  policy.
+- **O10. Governed mutation services.** Built: inject `RegulatoryPermissionGuard` into the three
+  services (decision E), not an allowlist entry in `ReadGateRules`.
+- **O11. Isolation.** Built: `DEFAULT` (READ COMMITTED) and no regulatory boundary (decision F).
+- **O12. Profile date.** Built: the tenant's current business date only. No `as_of` parameter.
+- **O13. Amend verb.** Built: `PATCH .../versions/{version_id}` with the whole parameter set (Q).
+- **O14. A version's transition history.** Built: no route in #513.
+  `RegulatoryPackVersionTransitionLog`
+  exists for a later route; `GET .../versions/{id}/transitions` is not built.
+
+## As built (#514)
+
+#514 adds **no migration, table, grant, permission, route, trigger or audit row** (decision A). Its
+production code is in `regulatory`: the two check modes on `DeploymentMarketsProperties`, the
+`DeploymentTenantReport` service, the read-only `DeploymentTenantStore` port with its jOOQ adapter
+`JooqDeploymentTenantStore`, and the start-up bean `DeploymentTenantStartupCheck`. The rest is test
+code under `segregation`, which runs in `qualityGate`. The operator's procedure is
+`docs/operations/country-deployments.md`; the decision record is ADR 0060's Q13 amendment and D8's
+"As built (#514)".
+
+### Decisions A-R (one line each; the built choices)
+
+- **A.** No migration, permission, route or production table change; the checks read
+  `organisation`, `business_date` and `organisation_regulatory_binding`.
+- **B.** The market check refuses a live tenant (`PROVISIONING`, `ACTIVE`, `SUSPENDED`,
+  `DEPROVISIONING`) outside the markets; other statuses warn; `PLATFORM` is exempt.
+- **C.** The binding check reports `ACTIVE` and `SUSPENDED` tenants with no binding in force on
+  their business date (a tenant with no business-date row is unbound); default `WARN`.
+- **D.** Two properties on `finaxis.deployment` (`market-check`, `binding-check`) of the enum
+  `regulatory.config.DeploymentCheckMode` (`FAIL`, `WARN`, `OFF`), not `config`'s enum.
+- **E.** `afterSingletonsInstantiated`: both `OFF` returns before the report; `FAIL` is
+  `check(false)`, which fails `SpringApplication.run`; a database error refuses under the half's
+  `FAIL` and is logged under `WARN`, naming only the exception's simple class name.
+- **F.** Each line names the property and its override, the served markets, counts per country
+  and status, up to ten ids (sorted) and the runbook section; never a tenant code, name, number,
+  email or URL.
+- **G.** The bootstrap tenant `FINAXIS-LOCAL` (`V3`, `KE`, `ACTIVE`, unbound) is not exempt; a
+  non-`KE` deployment starts once under `WARN`, deprovisions it (which ends in `DEPROVISIONED`) and
+  restarts with the default.
+- **H.** The start-up behaviour is tested both ways: unit tests with a fake store (each mode and
+  half, `OFF` never reads), and an integration test per case on a scratch database, with the
+  planted markets `QM` and `QN` (ISO 3166 user-assigned codes, used nowhere else).
+- **I.** One shared suite configuration, `segregation.SegregationTestConfiguration`
+  (`PostgresTestConfiguration` and the planted controller), with one cached context and its own
+  database; the rate limiter stays on, with every policy's capacity raised to 1,000,000.
+- **J.** The route inventory is machine-driven from the `RequestMappingHandlerMapping` bean, limited
+  to production classes, and scoped by path: `INFRASTRUCTURE`, `AUTH`, `PLATFORM`, `TENANT`.
+- **K.** Registries in `segregation.SegregationRegistry` (path kinds, query and body samples,
+  not-exercised routes, infrastructure and auth routes, unseeded and digest-exempt tables,
+  must-show-data routes), each checked for completeness and staleness by a rule test.
+- **L.** Five oracles: differential against an unknown id, foreign data (no B id or marker in A's
+  responses), positive control (B's own `2xx`, and B's data on must-show routes), B untouched (a
+  per-table digest as the owner), and platform routes refusing a tenant. Oracle 5 accepts exactly
+  `403` (`forbidden`, or `platform_context_required` for the context gate). A `400` is not a pass:
+  it leaves the gate unproven and is a finding unless the route is listed in
+  `PLATFORM_ROUTES_REFUSED_BY_VALIDATION` (empty), and any other answer is a finding. Platform
+  probes send fresh path ids, never A's ids. A tenant identifier probe is
+  `REFUSED_IDENTICALLY` when its answer is a `4xx` identical to the unknown-id answer and that
+  answer is outside the not-exercised set (`IdProbeRule`, `ProbeSender.isNotExercised`).
+  **A server error is a finding, never a refusal** (#514 review F7; `FindingType.SERVER_ERROR`,
+  decided by the pure `IdProbeRule.serverError`, status `>= 500`): either answer of an identifier
+  pair, the own-id control, a value probe, a collection probe and B's positive control. A handler
+  that fails before it looks up either id answers both alike, and the generic `500` would
+  otherwise agree and pass as `REFUSED_IDENTICALLY`. B's control answering `5xx` is a
+  `SERVER_ERROR` finding, not `POSITIVE_CONTROL_FAILED`.
+- **M.** Probes per tenant route: path, query, body and collection; a mutation with no identifier
+  is `CONTEXT_ONLY` and is not sent. A collection `GET` with at least one optional uuid filter
+  also gets an **own-ids, unfiltered** probe (#514 review F8): A's own ids for the required
+  parameters and the `CONTROL_QUERIES` sample, and no optional identifier filter at all, not even
+  the scope parameter `fiscal_period_id`. An optional filter set to one of A's ids can hide B's
+  rows of a route whose tenant predicate is missing, and a per-identifier probe replaces only one
+  filter at a time, so this probe is the one that sees an unscoped list. Only when the answer is
+  `accounting.report_scope_invalid` (a route that cannot answer without a period or a date range)
+  is it resent with `CONTROL_SCOPE_PARAMETERS` kept, and its `target` then reads
+  "own ids, unfiltered, scope kept". Judged by `namesB` and the `5xx` rule; a non-`2xx` answer
+  with no finding is `NOT_EXERCISED` (`CollectionRule`), never a refusal.
+- **N.** Stores are proven where a route reaches them and by the B-untouched digest; a table ratchet
+  requires every tenant table to be seeded or listed with a reason.
+- **O.** `DataKeySegregationTests`: an ArchUnit pin of the classes that use `TenantDataCipher`, the
+  cross-tenant decryption and context refusals, and a transplanted envelope read through
+  `GET /api/v1/tenant/settings/{key}` (the dormant sensitive-setting path, planted by the owner).
+- **P.** The planted leak, `segregation.planted.PlantedLeakController`, is in test sources only and
+  reads and writes `branch` without an organisation filter, has a `boom` route that always throws,
+  and lists `user_branch_assignment` unscoped (`/segregation-probe/branch-assignments`); an ArchUnit
+  rule keeps `segregation` out of production.
+- **Q.** The documents: the Q13 amendment (B, C, G), the status line "Built status (#514)", this
+  section, `CLAUDE.md`, the inventories and the runbook. #515 stays planned.
+- **R.** `TenantSegregationSuiteTests` writes `segregation-report.json` and `segregation-report.md`
+  under `build/reports/tenant-segregation` from one run (commit, dirty flag, the latest Flyway
+  version, counts by scope and probe kind, every route's outcome, the not-exercised routes with
+  reasons, the platform refusals, the per-table digest, the data-key and auth classes, the planted
+  leak). No ids, markers, codes, names or emails. CI uploads it from each test shard, 90 days,
+  with the suite's JUnit XML (`TEST-*Segregation*.xml`) and `overwrite: true`; only the shard that
+  ran the suite has files to upload.
+
+### Conflicts between the issue and the code, and their resolutions
+
+1. "An active tenant's market" (the issue) against "any tenant" (Q13 decision A): B, live statuses
+   refuse and the rest warn.
+2. Q13 decision A refuses an unbound tenant; the #512 note recommends `WARN` first: C, the binding
+   half warns by default.
+3. The bootstrap tenant is `KE`, so a Tanzanian deployment refuses its first start: G, a documented
+   first start, not a code exemption.
+4. "Every tenant-scoped route and store": every route is enumerated by machine; stores are proven
+   where reachable and by the digest (N), and the report says so.
+5. "Data keys unusable across tenants": #505 proves the cipher; the sensitive-setting path has no
+   catalogue key yet, so O plants the row by hand.
+6. "One deployment per country" against a list of markets: the property stays a list; the runbook
+   requires one market in production (O5).
+7. The issue's "Rules" allow one migration and the issue says none: A, no migration.
+
+### Known limits of the suite
+
+- A `REFUSED_IDENTICALLY` probe proves that the lookup ran only where the refusal is the lookup
+  itself: a `404`; a `409` or `422` whose code, or code and detail, is in `REFERENCE_LOOKUP_CODES`
+  or `REFERENCE_LOOKUP_REFUSALS` (`ProbeSender`); or a route whose own-id control answers `2xx`
+  (`SegregationRegistry.OWN_ID_CONTROLLED_LOOKUPS`). Any other `4xx` identical to the unknown-id
+  answer shows that the two answers agree, not that a lookup ran. A probe whose unknown-id answer
+  proves nothing about segregation (`ProbeSender.isNotExercised`) fails the suite unless its route
+  is listed in `NOT_EXERCISED` with a reason.
+- The inventory is MVC-only. RFC 9728 and actuator endpoints are infrastructure, not in it.
+- Tables without a seeded row are listed in `UNSEEDED_TENANT_TABLES`, each with its reason; the
+  count is under "Results recorded by the sweep".
+- Oracle 5 (platform routes) accepts exactly `403` (decision L). A `400` is a finding unless the
+  route is in `PLATFORM_ROUTES_REFUSED_BY_VALIDATION`. No planted platform leak exists.
+- The data-key probes pin four classes that use `TenantDataCipher`, by name
+  (`DataKeySegregationTests`): the cipher's own class `AesGcmTenantDataCipher`, its extension
+  facade `TenantDataKeysKt`, and its two users `JooqOrganisationSettingsStore` (the
+  sensitive-setting store) and `OrganisationSettingCiphertextSource` (the key rotation's ciphertext
+  source).
+- Two defects in the data-key path were found by this suite, and their production fix is **not in
+  this PR**: a stored sensitive setting served in clear when its catalogue key is non-sensitive, and
+  an unreadable envelope answered `500` instead of `409 data_keys.unavailable`. The fix is a
+  separate small PR below this one, which merges first ("fix(settings): mask a stored sensitive row
+  and map an unreadable envelope (#505)"). The suite asserts both
+  behaviours: the caller's own envelope is served masked with `sensitive: true`, and a foreign
+  envelope answers exactly `409 data_keys.unavailable` with no plaintext, marker or organisation id.
+- Positive controls drop optional uuid filters, and so does the own-ids, unfiltered probe (decision
+  M). **Residual limit:** a report route that refuses without a period (`report_scope_invalid`)
+  is resent with A's `fiscal_period_id`, which scopes the report to A's period. A tenant predicate
+  missing from such a report's aggregate is hidden wherever A's period holds no row of B's, so
+  those routes are judged only by the period-scoped probe; the list is in "Results recorded by the
+  sweep". A planted route proves the unfiltered probe on the list route it is built for
+  (`PlantedLeakController`, `branch-assignments`).
+- A server error from a probe is a finding, not a refusal (decision L): the suite fails on it, and
+  the planted `branches/{branch_id}/boom` route proves it. The finding is `SERVER_ERROR` on a tenant
+  route; on a platform route it is a finding (`PLATFORM_ROUTE_REACHED` on a platform route).
+- The stores reached only by jobs are outside the HTTP surface (the proof sweep, the retention job
+  and the data-key maintenance).
+
+### Results recorded by the sweep (#514, final run)
+
+This is the one place where the suite's results are recorded. Other documents link here. The
+figures were recorded from the working tree of the change that introduced them (the review-F7/F8/F9
+changes; that tree was dirty, and the report's `git_dirty` flag says so). They are read from
+`build/reports/tenant-segregation/segregation-report.json` and the JUnit XML of the same run; re-run
+the suite on the clean commit when the next quality gate runs there.
+
+- Production findings: 0 (`FindingType.SERVER_ERROR` included). Routes: 227 (166 tenant, 61
+  platform). `NOT_EXERCISED` is empty: every probe pair is exercised.
+- Probe outcomes (329 probes; 311 before the own-ids, unfiltered probe): `REFUSED_IDENTICALLY` 213,
+  `NO_FOREIGN_DATA` 113, `FOREIGN_DATA_ONLY` 3, `FAILED` 0. By kind: path 107, query 37, body 34,
+  collection 90 (18 of them the own-ids, unfiltered probe), platform context 61.
+- Own-ids, unfiltered probe (decision M): 18 routes carry an optional uuid filter, so each got one.
+  14 answered unscoped and named no tenant B. 4 answered `accounting.report_scope_invalid` and were
+  resent with the scope kept (A's own period): `reports/trial-balance`,
+  `reports/trial-balance/export`, `reports/account-rollup` and `reports/income-statement`. Those
+  four are the residual limit above. The 18 routes: `accounting/fiscal-periods`,
+  `accounting/fx-revaluations`, `accounting/gl-accounts/{id}/balance`, `accounting/journals`,
+  `accounting/reports/balance-sheet`, `accounting/reports/gl-accounts/{id}/ledger`, the four
+  report routes above, `tenant/audit-events`, `tenant/audit-events/export`,
+  `tenant/authority-limits`, `tenant/branch-assignments`,
+  `tenant/business-calendar/closures`, `tenant/configuration-changes`, `tenant/memberships` and
+  `tenant/role-assignments`.
+- Oracle 5: 61 platform routes probed, 61 refused with `403`, `GATE_NOT_PROVEN` 0.
+  `PLATFORM_ROUTES_REFUSED_BY_VALIDATION` is empty and its stale check is in place.
+- Reference lookups: 6 registry entries (`REFERENCE_LOOKUP_CODES` and
+  `REFERENCE_LOOKUP_REFUSALS`), each observed by the sweep on 27 probe answers.
+- Unseeded tables: 15 (`UNSEEDED_TENANT_TABLES`). Digested tables: 53, all unchanged by the sweep.
+  `DIGEST_EXEMPT_TABLES` is empty, so every digested table is covered by the B-untouched digest.
+- Planted defects (`PLANTED_TOTAL`, asserted by "the detector reports every planted leak"): 12
+  findings. `FOREIGN_DATA` 4 (the by-id read, the list, the detail and the unscoped branch
+  assignments, the last found only by the own-ids, unfiltered probe), `DIFFERENTIAL_MISMATCH` 3
+  (read, rename, detail), `TENANT_DATA_CHANGED` 1 (rename) and `SERVER_ERROR` 4 (the `boom` route:
+  an id answer for B, an id answer for an unknown id, A's own probe and B's own control).
+- Segregation package: 91 tests in 13 classes. `TenantSegregationSuiteTests` alone took about 9.6
+  minutes (575 s). The run of the 17 classes the brief names (the segregation package, the route
+  inventory, the architecture rules and the regulatory documentation test) was 119 tests with no
+  failure, 10 minutes 26 seconds of test-task wall time.
+- Full `./gradlew test`: 6774 tests, about 29.5 minutes, measured before this change. It was not
+  re-run for this change, which adds three segregation tests; by that arithmetic the count would
+  be 6777, and that figure is not measured.
+- The envelope defects above are fixed on their own branch, not in this PR.
+
+### Owner questions
+
+Each question states the options and the recommendation. "Recommended, built" means the code does
+what is recommended; "pending owner" means no code or decision exists yet.
+
+- **O1. Which tenants refuse the start.** (A) Live statuses refuse (`PROVISIONING`, `ACTIVE`,
+  `SUSPENDED`, `DEPROVISIONING`), the rest warn (**recommended, built**, decision B). (B) Every
+  tenant but `PLATFORM`, as Q13's text reads. (C) `ACTIVE` only, as the issue's word reads. B stops
+  a deployment for an archived tenant's history; C lets a suspended tenant of another country run.
+- **O2. The binding half's default.** (A) `WARN` now, `FAIL` by a later dated amendment once every
+  tenant is bound (**recommended, built**; the Q13 amendment is marked pending your confirmation).
+  (B) `FAIL` now, per Q13 decision A: the bootstrap tenant is unbound in every database, so every
+  deployment, local start and test context would refuse to start until bound, and the bind route is
+  on the application that would not start.
+- **O3. The bootstrap tenant in a non-`KE` deployment.** (A) No exemption; first start under
+  `WARN`, deprovision it, restart (**recommended, built**, decision G). (B) Exempt `FINAXIS-LOCAL`
+  by id. (C) A migration that deprovisions it everywhere (the issue allows 0).
+- **O4. Ids in the start-up lines.** (A) Counts, country codes and up to ten organisation ids
+  (**recommended, built**). (B) Counts and codes only; the operator runs the runbook SQL.
+- **O5. One market per production deployment.** (A) A runbook rule, the property stays a list
+  (**recommended, built**). (B) The `production` profile refuses a list of more than one.
+- **O6. Store coverage.** (A) Through the routes, the B-untouched digest and the table ratchet
+  (**recommended, built**, decision N). (B) Add a reflective probe of every store-port method taking
+  an organisation and an id. (C) A jOOQ execute listener asserting an `organisation_id` predicate on
+  every tenant-table statement (noisy: lookups by primary key that check the tenant in code). (D)
+  PostgreSQL row-level security per tenant (a design change and migrations; a later epic).
+- **O7. The report's home.** (A) A build artifact, generated each run and uploaded by CI
+  (**recommended, built**). (B) Committed per release under `docs/`. (C) A platform route.
+- **O8. CI retention.** (A) 90 days, the annual report taken from the release tag's run or
+  regenerated from the tag (**recommended, built**). (B) Longer retention, or an attached release
+  asset.
+- **O9. The runbook's operational facts** (acceptance criterion 3): the in-country hosting of
+  Sentry, OTLP/Grafana and the mail provider; backup retention and restore-test cadence; who holds
+  each KEK and how it is escrowed; whether Keycloak is one realm per country; and confirmation of
+  SASRA 4.2.k, 12.3.4 and the Tanzania PDPA 2022 readings, which were not re-read here. (A) The
+  owner records each fact in the runbook before it is relied on for SASRA's annual test
+  (**recommended; pending owner**; the runbook keeps "owner to confirm" markers until then). (B)
+  Rely on the runbook with those markers open. Not recommended: the annual test would cite facts
+  nobody has confirmed.
+- **O10. A database error at start under `FAIL`.** (A) Refuse (**recommended, built**). (B) Log and
+  start, as `StoredTimeZoneStartupWarning` does.
+- **O11. Terminated tenants outside the markets.** (A) Warn at every start (**recommended, built**).
+  (B) Refuse until their data is moved. (C) Ignore.
+- **O12. Real leaks found by the sweep** (from Task 6): fix in this PR, or a separate issue per leak
+  with the route listed as a known failure. The second makes the suite red, which `qualityGate` does
+  not allow, so the choice is fix here or block the PR. (A) Fix in this PR. (B) Fix in a separate PR
+  stacked below this one, so this PR's suite is green on its own base (**recommended**). The two
+  data-key defects are fixed by that stacked PR, which merges first (see "Known limits";
+  **pending owner** to confirm the approach).
+- **O13. How are the first platform administrators of a new country deployment created?** A new
+  database has no platform user with `PLATFORM_SUPER_ADMIN`; the repository offers three ways to
+  make one, none built for production. (A) **Bootstrap SQL**, as `V3` seeds the tenant bootstrap
+  `local.admin`: a one-time operator script that inserts the user, its Keycloak link, a `PLATFORM`
+  membership and the `PLATFORM_SUPER_ADMIN` assignment. Cheap, but it writes outside the audited
+  lifecycle and adds a bootstrap identity the accounting readiness report asks to retire.
+  (B) **Break-glass seed**, as `LocalPlatformSmokeMembershipSeeder` does: a seeder that creates a
+  fixed platform membership. It runs only under the `local` profile today, so production would need
+  a new seeder and a configured user id, and it still needs an audit row. (C) **Keycloak-first
+  provisioning**: the person is created and signs in through the country's Keycloak realm, and a
+  one-time, audited platform route grants the first `PLATFORM_SUPER_ADMIN`, as
+  `InitialAdministratorBootstrapService` does for a tenant's first administrator. It keeps
+  credentials out of SQL and every grant in the lifecycle's audit trail, but no platform-level
+  equivalent exists today. **Recommended: (C)**, because the application holds no credentials
+  (CLAUDE.md) and the grant is audited. **Pending owner**; not built, and a follow-up issue would
+  build the route.
+
 ## Permissions: the `42000000-…` block
 
 E0 takes the block `42000000-0000-0000-0000-0000000000NN`, after foundation (`40000000-…`) and
-accounting (`41000000-…`). **The ids below are a plan, not an allocation**: each migration asserts
+accounting (`41000000-…`). **The ids below were a plan, not an allocation** (all sixteen are now
+allocated by `V59`-`V65` exactly as listed, #515, 2026-12-20): each migration asserts
 in-file that the ids it takes are free and takes the next free ones if an earlier sub-issue took
 fewer (the `V56` precondition). Every row writes `kind`, `grant_scope` and, for a `MUTATION`, its
 `permission_view_requirement` rows in the same migration (`V22`), or
@@ -635,31 +2284,32 @@ fewer (the `V56` precondition). Every row writes `kind`, `grant_scope` and, for 
 seeded bundle gets any E0 code**; a tenant composes its own roles. `ACCOUNTING_APPROVER` does not
 hold the authority-limit view (Q12).
 
-| Id (planned) | Code | Kind | Scope | Risk | Requires view(s) | Module code | Sub-issue |
+| Id (allocated) | Code | Kind | Scope | Risk | Requires view(s) | Module code | Sub-issue |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `…001` | `regulatory_pack.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #503 |
-| `…002` | `regulatory_pack.propose` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 |
-| `…003` | `regulatory_pack.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 |
-| `…004` | `config_change.view` | `VIEW` | `TENANT` | `MEDIUM` | | `audit` | #504 |
-| `…005` | `tenant_data_key.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #505 (Q9) |
-| `…006` | `tenant_data_key.rotate` | `MUTATION` | `PLATFORM` | `CRITICAL` | `tenant_data_key.view` | `regulatory` | #505 (Q9) |
-| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
-| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 |
-| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
-| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 |
-| `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 |
-| `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
-| `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 |
-| `…014` | `regulatory_policy.view` | `VIEW` | `TENANT` | `LOW` | | `regulatory` | #512 |
-| `…015` | `regulatory_binding.request` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (Q5) |
-| `…016` | `regulatory_binding.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 |
+| `…001` | `regulatory_pack.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #503 (built, `V59`) |
+| `…002` | `regulatory_pack.propose` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 (built, `V59`) |
+| `…003` | `regulatory_pack.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 (built, `V59`) |
+| `…004` | `config_change.view` | `VIEW` | `TENANT` | `MEDIUM` | | `audit` | #504 (built, `V60`) |
+| `…005` | `tenant_data_key.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #505 (Q9, built, `V61`) |
+| `…006` | `tenant_data_key.rotate` | `MUTATION` | `PLATFORM` | `CRITICAL` | `tenant_data_key.view` | `regulatory` | #505 (Q9, built, `V61`) |
+| `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
+| `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 (built, `V62`) |
+| `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
+| `…010` | `business_calendar.approve` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
+| `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 (built, `V63`) |
+| `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 (built, `V63`) |
+| `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 (built, `V63`) |
+| `…014` | `regulatory_policy.view` | `VIEW` | `TENANT` | `LOW` | | `regulatory` | #512 (built, `V65`) |
+| `…015` | `regulatory_binding.request` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (Q5, built, `V65`) |
+| `…016` | `regulatory_binding.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (built, `V65`) |
 
 Notes on the plan:
 
 - `market_holiday.manage` is a `PLATFORM` mutation whose view is a `TENANT` code: the `V22` rule
   requires a mutation's view to be a `VIEW`, not one of the same scope, but a platform holder must
   then hold `business_calendar.view` in the platform organisation. If #507 finds this awkward, it
-  adds a `PLATFORM` view `market_holiday.view` instead and says so.
+  adds a `PLATFORM` view `market_holiday.view` instead and says so. (#507 kept
+  `business_calendar.view`; `V62` asserts it.)
 - A `HIGH` or `CRITICAL` code needs an audit call site (`HighRiskOperationAuditCoverageTests`, the
   reason `V54` chose `MEDIUM` for `fx_revaluation.run`). Every `HIGH` code above has one in its
   sub-issue: the pack and binding lifecycles, the limit decisions and the key rotation each write an
@@ -826,13 +2476,128 @@ re-read) by the owning epic before it is cited.
 **What the seed writes for each version 1**, so `RegulatoryPolicy`'s load check and the recurring
 content check accept it: `parameter_revision = 1`, the `content_digest` computed by the same
 canonical rule from the seeded parameter rows, and one `APPROVE` row in
-`regulatory_pack_version_transition_log` whose `metadata_jsonb` carries that digest and revision.
+`regulatory_pack_version_transition_log` whose `metadata_jsonb` carries that digest and revision, in
+the exact form of "The #511 seed contract" (As built, #510).
 Without that row every pack's version 1 is refused on load and every bound tenant fails closed.
 The actors are the two `MIGRATION` sentinel ids of Q1's decision: the **author sentinel** as
 `proposed_by` and `submitted_by`, the distinct **approver sentinel** as `approved_by` and as the
 `APPROVE` log row's `created_by`. #511's migration chooses their values, documents them, and
 asserts in-file that they differ from each other and from `SystemActor.ID`; the service never
 writes either.
+
+### As built (#506)
+
+The catalogue is code in `regulatory.application.catalog`; nothing persists it before #509. Where
+the built rules fix what the text above leaves open:
+
+- **Citation forms** (Q3, decision E): `INSTRUMENT` only for `market_currency`,
+  `market_timezone`, `financial_year_start`, `min_core_capital_amount` and the seven `PERCENT`
+  keys; `DECISION` only for `supported_languages`, `default_language`, `business_day_convention`
+  and `weekend_days`; either form for `member_identity_document` and `authority_limits_required`.
+- **Required for a licence class** (decision F): the four identity keys
+  (`supported_languages`, `default_language`, `market_currency`, `market_timezone`) for every
+  class. `TIER3A` and `TIER3B` add `financial_year_start`, the two institutional ratios, the
+  core capital amount and ratio, the liquidity ratio and the external borrowing ratio. `NWDT` adds
+  the core capital amount and ratio, the deposits ratio, the retained-earnings share, the liquidity
+  ratio and the external borrowing ratio. `DT` adds nothing. The four `GAP` keys are required for
+  no class. An unknown class requires only the keys every class requires.
+- **Values**: a decimal is a JSON string (decision C). `LANGUAGE_LIST` keeps the submitted order
+  of its distinct codes; `weekend_days` is stored in the week's declaration order (Monday first).
+- **Band tables**: `BandTableRule` exists with 1 to 20 bands, but no key or storage type uses it
+  (decision B).
+- **Size**: `checkVersion` does not bound the list it is given. Each value is capped at 4,096
+  code points on input (`CanonicalJson.MAXIMUM_LENGTH`); a stored value is re-read without that
+  cap, because `jsonb` re-spaces it.
+- **Refusals** are the ten codes of `RegulatoryParameterErrors`; a `VALUE_TYPE_MISMATCH` means a
+  declared type that differs from the catalogue's, and a value of the wrong JSON shape is
+  `VALUE_INVALID`.
+
+## Parameter catalogue decisions (#506)
+
+These decisions were taken on the owner's behalf by the advisor's recommendations and are recorded
+in the pull request. The code's KDoc cites them as "#506 decision A" to "J".
+
+- **A. Location.** The catalogue lives in `regulatory.application.catalog`, not `domain`, because
+  it parses JSON with Jackson and `domain` stays framework-independent. As built in #510, the two
+  strategy enums (`BusinessDayConvention`, `MemberIdentityDocument`) live in
+  `regulatory.application.policy`, the named interface `regulatory::policy`, which the policy
+  snapshot names; the licence-class constants stay in `regulatory.domain`.
+- **B. Band tables.** The rule is built and unit-tested; the type `BAND_TABLE` and every band-table
+  key are not. The first such key (E6) adds the type and widens the CHECK in its own migration.
+- **C. Decimals are strings.** `DECIMAL`, `PERCENT` and a `MONEY` amount are JSON strings with no
+  exponent, canonicalised by `stripTrailingZeros().toPlainString()` (zero is `"0"`). A JSON number
+  is refused. Scale is checked on the canonical value: at most 6 places for `DECIMAL` and 4 for
+  `PERCENT`. The submitted text has at most 20 integer digits.
+- **D. `MONEY` carries its currency.** The canonical value is an object of `amount` and `currency`,
+  both strings. The amount is positive with at most the currency's minor-unit digits, and the
+  currency must equal the version's `market_currency`. A version with a `MONEY` value and no
+  `market_currency` is refused with `regulatory.parameters_inconsistent`, which names the missing
+  key.
+- **E. Citation forms.** A `DECISION` starts `ADR 0060 [DWQ]<n>` or `owner decision dd-MM-yyyy`
+  with a real date. Any text that mentions `owner decision` or `ADR <n>` anywhere, in any case, is
+  classed as a decision, so a misspelt decision citation is refused for an instrument-only key
+  rather than passed as an instrument. Any other non-blank citation of at most 500 code points is
+  an `INSTRUMENT`.
+- **F. Required keys follow the evidence.** A key is required for a class only where the ERD marks
+  its value `VERIFIED` for that class, or the owner signed it off (the languages). The identity
+  currency and time zone are required everywhere, although the ERD marks them `UNVERIFIED` (open
+  item 1). The `GAP` keys are required nowhere, so a Q15 seed that leaves them out passes.
+- **G. Violations are collected.** Every violation is reported, sorted by key (null first), then
+  code, then detail, so the output is deterministic. `VersionCheck.requireValid()` throws
+  `InvalidOperationException` with the first violation's code and its detail; when more remain,
+  the detail ends "(and N more)". A key that was given but refused is not also reported missing.
+- **H. The diff compares the type, the canonical value and the citation.** A citation-only
+  change is `CHANGED`, because the citation is in the content digest. An unchanged key is omitted.
+- **I. Strategy enums and list keys.** `BusinessDayConvention` has the five standard constants
+  (#507 implements them). `MemberIdentityDocument` has `NATIONAL_ID` and `PASSPORT`. `weekend_days`
+  takes distinct `java.time.DayOfWeek` names, zero to six of them. A list's item bounds are part of
+  its definition; `LANGUAGE_LIST` takes one to ten codes.
+- **J. Details never echo a value.** A detail names the key and the rule. `KEY_UNKNOWN` carries the
+  submitted key only when it has the key shape (lower-case snake case, 2 to 64 characters), and
+  never a value or a longer text. `VALUE_TYPE_MISMATCH` names the catalogue's type.
+
+### Open items
+
+1. **Q15 against `market_currency` and `market_timezone` (#511).** Decision F requires both for
+   every class, and #506 decision D refuses any MONEY value without `market_currency`. The ERD marks
+   them `UNVERIFIED` (neither standard was read), and Q15 seeds only `VERIFIED` values. The owner
+   either accepts a citation to ISO 4217 and the IANA database as verification for these two (the
+   recommended option, a departure from Q15 that needs a dated Q15 amendment), or stops requiring
+   them. Stopping is not a one-line change: it also drops `min_core_capital_amount` from TZ A, TZ B
+   and NWDT, so those versions would lose their capital figure, and it changes decisions D and F.
+2. **`MemberIdentityDocument`'s members** (`NATIONAL_ID`, `PASSPORT`) are a placeholder until E2's
+   KYC work decides the real set. The key is `GAP` in every pack, so nothing seeds it now.
+3. **`BAND_TABLE`'s arrival (E6).** E6 adds the type to `RegulatoryParameterValueType`, widens
+   `chk_regulatory_parameter_value_type` in its migration and routes the type to `BandTableRule`.
+4. **List-size bound.** Closed by #509: `PackVersionLimits.MAX_PARAMETERS` is 100 at the
+   application layer, checked before the catalogue at propose and amend. #513's request DTO repeats
+   the cap.
+5. **Weekend days (#511).** `weekend_days` accepts an empty list (zero members). The owner may
+   want at least one weekend day required when #511 seeds it.
+6. A withdrawn ISO 4217 code (for example HRK) is accepted for `market_currency`; #511 or the owner
+   may curate a list.
+7. **#508 O1, "stricter of several roles" against Q11's "highest".** Built: the highest role limit
+   (Q11, accepted). Recommended: amend the issue's acceptance box, since permissions are additive.
+   The box cannot be ticked as written until the owner decides.
+8. **#508 O2, an actor with no applicable limit in a tenant that limits others.** Built: proceeds
+   (`NONE_CONFIGURED`). Recommended: keep for v1, and fail closed when the pack's
+   `authority_limits_required` is true once #510 and #512 land.
+9. **#508 O3, ending a limit with no successor.** The ERD has no status for it. Recommended: a
+   follow-up migration adding an end request (`ENDED`, maker-checker) with an ADR amendment.
+10. **#508 O4, the manual-journal amount.** Built: the draft's declared debit functional total.
+    Recommended: keep; the checker reviews the declared figures, and a refusal does no posting work.
+11. **#508 O5, roles that do not grant the act's permission.** Built: every role held at scope
+    counts. Recommended: keep for v1; revisit when E4 adds classes whose permissions differ by role.
+12. **#508 O6, product reversals.** `PostingService.reverseInTransaction` reaches the same service,
+    so a product reversal is checked as `JOURNAL_REVERSE`. Recommended: keep.
+13. **#508 O7, a successor that starts on the business date.** A successor starting today ends its
+    predecessor yesterday. Acts already judged today under the predecessor therefore look governed
+    by the successor by window alone. Option: require `effective_from` strictly after the business
+    date when superseding. **Ruling taken: keep decision K and flag this.**
+14. **#508 O8, a reversal replay by a different actor.** The act is judged by that actor's limit
+    before the replay branch, so the check fails safe: an actor over their limit cannot replay a
+    reversal. A same-key retry by the same actor is answered by the idempotency executor before
+    the service runs.
 
 ## Database privileges, summary
 
@@ -846,7 +2611,7 @@ writes either.
 | `market_public_holiday` | `SELECT`, `INSERT`, `UPDATE (status, name, updated_*, row_version)` | Decided here (Q7) |
 | `business_calendar_closure` | `SELECT`, `INSERT`, `UPDATE` on the decision and cancellation columns | Decided here (Q8) |
 | `configuration_change` | `SELECT`, `INSERT` | The epic |
-| `authority_limit` | `SELECT`, `INSERT`, `UPDATE` on the decision columns and `effective_to` | Decided here |
+| `authority_limit` | `SELECT`, `INSERT`, `UPDATE` on the decision columns, `effective_to`, `updated_*` and `row_version` | Decided here |
 | `tenant_data_key` | `SELECT`, `INSERT`, `UPDATE (status, wrapped_key, kek_reference, retired_at, destroyed_at, updated_*, row_version)` | The epic, widened by Q9 |
 
 Every table: no `DELETE`, no `TRUNCATE`, `REFERENCES` or `TRIGGER`; each migration grants after a
@@ -863,13 +2628,13 @@ a key, a CHECK, an exclusion constraint or the service.
 | #503 | The `regulatory` module descriptor, the pack tables and their grants, the pack permissions |
 | #504 | `configuration_change`, `ConfigurationChangeRecorder` (W4), `config_change.view` |
 | #505 | `tenant_data_key`, the KEK port and W6's lifecycle |
-| #506 | The catalogue (D5, D6) and the typed validation, with no migration |
-| #507 | `market_public_holiday`, `business_calendar_closure` and the calendar service |
-| #508 | `authority_limit` and `AuthorityLimits.check` (W5) |
+| #506 | The catalogue (D5, D6) and the typed validation, with no migration: built (code only) |
+| #507 | `market_public_holiday`, `business_calendar_closure`, the calendar service and the `BusinessCalendar` port: built (`V62`, the `lifecycle` part of D13) |
+| #508 | `authority_limit` and `AuthorityLimits.check` (W5): built (`V63`, the port in `common::authority`, iam's resolver, the adopters and the routes) |
 | #509 | The pack-version lifecycle (W1), with no migration |
-| #510 | `RegulatoryPolicy` and `PolicySnapshot` (W3), the content check on first load and the daily content-check job, with no migration |
-| #511 | The four packs' version 1, data only, from the signed-off catalogue above |
-| #512 | `organisation_regulatory_binding`, the market guard and W2 |
-| #513 | The regulatory REST routes and the tenant profile's policy fields (W7) |
-| #514 | `finaxis.deployment.markets` (D8) and the segregation suite |
+| #510 | `RegulatoryPolicy`, `PolicySnapshot`, the daily content check: built, no migration |
+| #511 | The four packs' version 1, data only (`V64`, built; pending the owner's sign-off) |
+| #512 | `organisation_regulatory_binding`, the market guard and W2: built (`V65`, the draft and change services) |
+| #513 | The regulatory REST routes and the tenant profile (W7): built, no migration ("As built (#513)") |
+| #514 | The start-up checks (D8, Q13: built, `DeploymentTenantStartupCheck`, `regulatory`) and the tenant-segregation suite (built, "As built (#514)") |
 | #515 | The readiness gate, which re-reads this document against the built schema |

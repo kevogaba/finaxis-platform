@@ -52,6 +52,7 @@ class AccountingAuditCommandsTests {
                 "linesConsidered",
                 "nameLength",
                 "narrativeLength",
+                "operationClass",
                 "parentAccountId",
                 "periodCount",
                 "periodEndOverridden",
@@ -110,6 +111,7 @@ class AccountingAuditCommandsTests {
                 "linesConsidered" to FactShape.COUNT,
                 "nameLength" to FactShape.LENGTH,
                 "narrativeLength" to FactShape.LENGTH,
+                "operationClass" to FactShape.ENUMERATION_NAME,
                 "parentAccountId" to FactShape.UUID,
                 "periodCount" to FactShape.COUNT,
                 "periodEndOverridden" to FactShape.FLAG,
@@ -247,6 +249,23 @@ class AccountingAuditCommandsTests {
                 resourceId = UUID.randomUUID(),
                 refusalCode = FREE_TEXT,
             )
+        }
+    }
+
+    @Test
+    fun `a denied fact may not overwrite the refusal code or the permission code`() {
+        for (reserved in listOf("refusalCode", "permissionCode")) {
+            assertFailsWith<IllegalArgumentException> {
+                AccountingAuditCommands.denied(
+                    actorId = UUID.randomUUID(),
+                    organisationId = UUID.randomUUID(),
+                    action = "journal.reject",
+                    resourceType = "MANUAL_JOURNAL",
+                    resourceId = UUID.randomUUID(),
+                    refusalCode = "forbidden",
+                    facts = mapOf(reserved to "forbidden"),
+                )
+            }
         }
     }
 
@@ -433,6 +452,40 @@ class AccountingAuditCommandsTests {
             )
         assertEquals("SYSTEM", bySystem.actorType)
         assertEquals(mapOf("refusalCode" to "accounting.system_actor_refused"), bySystem.metadata)
+    }
+
+    @Test
+    fun `a denied command carries its operation class beside the refusal code, never a value`() {
+        val command =
+            AccountingAuditCommands.denied(
+                actorId = UUID.randomUUID(),
+                organisationId = UUID.randomUUID(),
+                action = "journal.approve",
+                resourceType = "MANUAL_JOURNAL",
+                resourceId = UUID.randomUUID(),
+                refusalCode = "accounting.authority_limit_exceeded",
+                facts = mapOf("operationClass" to "JOURNAL_APPROVE"),
+            )
+
+        assertEquals(
+            mapOf(
+                "refusalCode" to "accounting.authority_limit_exceeded",
+                "operationClass" to "JOURNAL_APPROVE",
+            ),
+            command.metadata,
+        )
+        assertEquals(AuditOutcome.DENIED, command.outcome)
+        assertFailsWith<IllegalArgumentException> {
+            AccountingAuditCommands.denied(
+                actorId = UUID.randomUUID(),
+                organisationId = UUID.randomUUID(),
+                action = "journal.approve",
+                resourceType = "MANUAL_JOURNAL",
+                resourceId = null,
+                refusalCode = "accounting.authority_limit_exceeded",
+                facts = mapOf("amount" to "250.00"),
+            )
+        }
     }
 
     private companion object {

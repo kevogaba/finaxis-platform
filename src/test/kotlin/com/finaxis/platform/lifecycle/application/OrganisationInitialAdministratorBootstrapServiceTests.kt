@@ -1,10 +1,12 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
@@ -22,6 +24,7 @@ import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.mockito.Mockito.mock
 import java.time.Clock
 import java.time.Instant
@@ -64,6 +67,8 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
             bootstrapService,
             permissionGuard,
             clock,
+            tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
+            bindings = mock(TenantRegulatoryBindings::class.java),
         )
 
     @Test
@@ -72,6 +77,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         val result =
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "boot-test",
                     displayName = "Bootstrap Test SACCO",
                     legalName = null,
@@ -106,6 +112,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         assertFailsWith<InvalidOperationException> {
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "bad-email",
                     displayName = "Bad Email SACCO",
                     legalName = null,
@@ -132,6 +139,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         assertFailsWith<InvalidOperationException> {
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "bad-email2",
                     displayName = "Bad Email2 SACCO",
                     legalName = null,
@@ -158,6 +166,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         assertFailsWith<InvalidOperationException> {
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "bad-user",
                     displayName = "Bad User SACCO",
                     legalName = null,
@@ -184,6 +193,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         assertFailsWith<InvalidOperationException> {
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "bad-display",
                     displayName = "Bad Display SACCO",
                     legalName = null,
@@ -210,6 +220,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         assertFailsWith<InvalidOperationException> {
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "bad-phone",
                     displayName = "Bad Phone SACCO",
                     legalName = null,
@@ -236,6 +247,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
         assertFailsWith<InvalidOperationException> {
             organisations.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "no-maker",
                     displayName = "No Maker SACCO",
                     legalName = null,
@@ -480,9 +492,12 @@ internal class BootstrapProvisioningFake(
         organisationId: UUID,
         date: LocalDate,
         overwrite: Boolean,
-    ) {
+    ): LocalDate {
         if (overwrite || organisationId !in businessDates) businessDates[organisationId] = date
+        return businessDates.getValue(organisationId)
     }
+
+    override fun countryCode(organisationId: UUID): String = "KE"
 
     override fun hasRequiredMetadata(organisationId: UUID) = organisationId in metadataComplete
 

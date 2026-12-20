@@ -10,7 +10,9 @@ import com.finaxis.platform.lifecycle.FoundationCaller
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.PlatformCaller
 import com.finaxis.platform.lifecycle.TenantCaller
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -19,7 +21,8 @@ import kotlin.test.assertFailsWith
 class FoundationQueryServiceTests {
     private val store = FakeFoundationQueryStore()
     private val permissionGuard = FakePermissionGuard()
-    private val service = FoundationQueryService(store, permissionGuard)
+    private val service =
+        FoundationQueryService(store, permissionGuard, mock(TenantRegulatoryBindings::class.java))
 
     private val tenantId = UUID.randomUUID()
     private val actorId = UUID.randomUUID()

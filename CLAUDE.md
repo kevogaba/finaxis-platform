@@ -17,7 +17,8 @@ preserving security boundaries and testability.
 
 Modules (`com.finaxis.platform`): `iam` (identity, authorization, active-organisation context,
 roles, permissions, and user REST adapters), `lifecycle` (organisation/branch/user/membership
-FSMs, tenant setup, business date, audit views, and REST adapters), `accounting`
+FSMs, tenant setup, business date, audit views, the business calendar (market holidays, tenant and
+branch closures and the `BusinessCalendar` port, #507), and REST adapters), `accounting`
 (general-ledger boundary, posting contracts, the fiscal-calendar and chart-of-accounts schema
 with their lifecycles, the journal schema, the synchronous posting engine, versioned posting rules,
 reversal, control-account reconciliation, manual journals, the daily-balance projection, the trial
@@ -41,8 +42,9 @@ clearing accounts above a tenant-approved threshold (#449), the realised-FX line
 journals (#489) and the zero profit-and-loss balance of its newest closed fiscal year (#370) on a
 schedule,
 `docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
-`regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions and
-the jOOQ stores behind its ports; no lifecycle or service yet),
+`regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions,
+the pack-version lifecycle, the `RegulatoryPolicy` read path (`regulatory::policy`) and the tenant
+binding of `V65` (#512, the base-package port `TenantRegulatoryBindings`); see "Partly built"),
 `common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
 wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
 exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
@@ -59,15 +61,73 @@ pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_pa
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
 the stores behind its ports. #504 built the configuration change log: `V60` (`configuration_change`,
 append-only, and `config_change.view`), the `ConfigurationChangeRecorder` port in `common::audit`,
-`GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts and
-posting rules. Everything else in E0 is still planned: the pack-version lifecycle
-(#509), the parameter catalogue (#506), the `RegulatoryPolicy` port and the daily content check
-(#510), the seeded packs (#511), the tenant binding (#512), the REST routes (#513), the
-per-tenant data keys (#505), the calendar (#507) and the authority limits (#508). Its design is
+`GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts,
+posting rules and the business calendar (#507). #505 built the per-tenant data keys in `common`
+(`common::data-keys`): `V61` (`tenant_data_key`, `tenant_data_key.view` and
+`tenant_data_key.rotate`), `TenantDataCipher` (AES-256-GCM envelopes, one data key per tenant and
+version, wrapped by the deployment key-encryption key behind a port and configured under
+`finaxis.security.data-keys.*`, with no default in production), created at tenant approval and by
+`tenant-data-key-maintenance`, rotated, re-keyed, destroyed and re-wrapped through
+`/api/v1/platform/tenants/{tenant_id}/data-keys` and `/api/v1/platform/data-keys/kek-rewrap`.
+Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
+`docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
+migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
+`regulatory.application.catalog` holds the 17 v1 keys, their typed value rules, the citation forms
+of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
+`RegulatoryParameterDiff`, called by the pack-version services (#509). #507 built `V62` (the
+business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
+`BusinessCalendar` port; see "Database and identifiers"). #508 built `V63` (the authority limits:
+`authority_limit`, the `AuthorityLimits` port in `common::authority`, and its first adopters,
+manual-journal approval and reversal; see "Database and identifiers" and "Authorization"). #509
+built the pack-version lifecycle as application services only, with no migration:
+`RegulatoryPackVersionLifecycle` (the eight transitions of ADR 0060 W1),
+`PackVersionProposalService` (propose, amend, submit, withdraw), `PackVersionDecisionService`
+(return, reject, approve, which supersedes the predecessor), and the `RegulatoryPermissionGuard`
+port that `iam` implements. A platform maker proposes and a second platform person checks; #513
+gave them the REST routes listed under "Partly built" below. `V59`'s grant leaves an approved
+version's lifecycle columns writable by the application role and lets it insert parameter rows at a
+new revision: values and citations are unchangeable, and the pointer to a revision is detected on
+first load and daily (#510). The lifecycle columns are not: the application role can cancel an
+approved version and reopen its superseded predecessor, which then verifies
+(`docs/database/regulatory-erd.md`, "The residual", names it). **A new regulatory parameter key is a
+catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's "Parameter catalogue
+v1" table, in the same change; a new value type also needs a migration widening
+`chk_regulatory_parameter_value_type`.** #510 built the read path, with no migration:
+`RegulatoryPolicy` (`regulatory::policy`, `forTenant` and `forPack`) returns immutable, typed
+`PolicySnapshot`s that carry their `packVersionId`, cached per version id in the process (empty on
+every start; only verified content is cached). The first load of a version recomputes its digest and
+checks it against the version and its single `APPROVE` row. The daily `regulatory-content-check` job
+repeats the check for every approved and superseded version. A finding is a meter and an `ERROR` log
+line, never an audit row (`docs/operations/regulatory-content-check.md`;
+`docs/database/regulatory-erd.md`, "As built (#510)"). The binding port's only implementation
+has no binding in force on a date, so `forTenant` refuses `regulatory.binding_missing` for it (the
+binding is #512's, below). A consumer depends on `regulatory::policy` (the base package holds the
+permission port, `RegulatoryPermissionGuard`, and the binding port, `TenantRegulatoryBindings`),
+and no string literal under `src/main` outside `regulatory` is a country or pack code
+(`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). #511 seeded the four packs'
+version 1 with `V64` (data only; see "Database and identifiers"). Its values are verified or
+owner-decided, except the two identity facts (ERD "Open items", item 1), which depart from Q15
+and await the owner's decision, and the merge waits for the owner's per-value sign-off. #512 built
+the tenant binding (`V65`, `organisation_regulatory_binding`, and the three
+`regulatory_policy.view`, `regulatory_binding.request` and `regulatory_binding.approve`
+permissions): a tenant's draft names a pack (`regulatory_pack_code`), its own checker approves the
+binding with the tenant and it takes effect on the opening business date, and a change is a
+future-dated request that a second platform person approves. The draft's market guard reads
+`finaxis.deployment.markets`, which production requires. #513 built the REST routes: the platform
+pack and version routes (`/api/v1/platform/regulatory-packs`), the platform binding routes
+(`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`) and the tenant profile
+(`GET /api/v1/tenant/regulatory-profile`, under `regulatory_policy.view`). #514 built the
+start-up checks (Q13: `finaxis.deployment.market-check`, default `FAIL`, and
+`finaxis.deployment.binding-check`, default `WARN`; `docs/operations/country-deployments.md`) and
+the tenant-segregation suite (`segregation.TenantSegregationSuiteTests`, its report under
+`build/reports/tenant-segregation`), with no migration. Designs are
 `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
-`docs/database/regulatory-erd.md`. Treat the module as
-partly built, not as a finished policy: no product module posts until E0's policy port and binding
-exist.
+`docs/database/regulatory-erd.md` ("As built (#511)", "As built (#512)", "As built (#513)" and
+"As built (#514)"). Treat the module as partly built, not as a finished policy: no product module
+posts until E0's gate is passed. The gate (#515) is recorded in
+`docs/architecture/regulatory-readiness-report.md`: NOT YET GO, pending the owner's sign-offs and
+`./gradlew qualityGate` on `main`; read its conditions and known limits before a product module
+reads `RegulatoryPolicy`.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1017,7 +1077,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   the database checks against its parts), `regulatory_pack_version` (an effective-dated version with
   W1's six states, its version number unique per pack), `regulatory_parameter` (the cited values per
   `parameter_revision`) and `regulatory_pack_version_transition_log` (the FSM log the shared
-  executor writes, #509). `ex_regulatory_pack_version_no_overlap` keeps approved and superseded
+  executor writes, from #509). `ex_regulatory_pack_version_no_overlap` keeps approved and superseded
   versions of one pack off each other's dates (an inclusive daterange, `extensions.gist_uuid_ops`),
   and `uq_regulatory_pack_version_open` allows one version in preparation per pack. Grants, after a
   `REVOKE ALL` from the application role: the pack `SELECT` and an `UPDATE` of its status columns
@@ -1031,9 +1091,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   three permissions in the E0 block `42000000-…`: `regulatory_pack.view` (`VIEW`, `LOW`, `…001`),
   `regulatory_pack.propose` and `regulatory_pack.approve` (`MUTATION`, `HIGH`, `…002`, `…003`, each
   requiring `regulatory_pack.view`), all `PLATFORM` scope, module `regulatory`, held by
-  `PLATFORM_SUPER_ADMIN` only; the catalogue was then 100 codes, 99 `ACTIVE`. The two HIGH codes are
-  in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` (ceiling 2) until #509 audits them
-  and lowers the ceiling back to 0.
+  `PLATFORM_SUPER_ADMIN` only; the catalogue was then 100 codes, 99 `ACTIVE`. The two HIGH
+  codes were in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` (ceiling 2) until #509,
+  which audited them and lowered the ceiling to 0.
 - `V60__configuration_change_log.sql` — **one table and one permission, no trigger** (#504,
   ADR 0060 D9, W4): `configuration_change`, one row per changed column of a configuration write
   with its old and new values as `JSONB` (SQL `NULL` means no side, JSON `null` a `NULL` value),
@@ -1042,8 +1102,110 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   application role holds **`SELECT, INSERT` only** (`NarrowedTablePrivileges`), and there is no
   retention path. A global write records under the `PLATFORM` organisation (Q4). One transaction,
   `lock_timeout` 5 s; not idempotent. The permission `config_change.view` (`VIEW`, `MEDIUM`,
-  `…004`, module `audit`) goes to the administrators only (V23's rule); the catalogue is now 101
+  `…004`, module `audit`) goes to the administrators only (V23's rule); the catalogue was then 101
   codes, 100 `ACTIVE`, and the E0 block is `…001`-`…004`.
+- `V61__tenant_data_keys.sql` — **one table and two permissions, no trigger** (#505, ADR 0060
+  D11/W6/Q9):
+  `tenant_data_key`, one data-encryption key per tenant per version, stored **only wrapped** by the
+  deployment key-encryption key (`kek_reference`), `ACTIVE`/`DECRYPT_ONLY`/`DESTROYED`.
+  `wrapped_key` is `NULL` exactly when destroyed (`chk_tenant_data_key_material`), lifecycle dates
+  are held by `chk_tenant_data_key_dates`, and one `ACTIVE` version per tenant is
+  `uq_tenant_data_key_active`. The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` on `status`, `wrapped_key`, `kek_reference`, `retired_at`, `destroyed_at`, `updated_at`,
+  `updated_by` and `row_version` (Q9, wider than the epic's status-only grant;
+  `NarrowedTablePrivileges`), and no `DELETE`: a destroyed version stays as evidence. One
+  transaction, `lock_timeout` 5 s; not idempotent. The permissions `tenant_data_key.view` (`VIEW`,
+  `LOW`, `…005`) and `tenant_data_key.rotate` (`MUTATION`, `CRITICAL`, requires the view, `…006`),
+  both `PLATFORM` scope and module `regulatory`, go to `PLATFORM_SUPER_ADMIN` only; the catalogue
+  was then 103 codes, 102 `ACTIVE`, and the E0 block was `…001`-`…006`.
+- `V62__business_calendar.sql` — **two tables, four permissions, no trigger** (#507, ADR 0060 D13,
+  Q7, Q8): `market_public_holiday` (platform-owned, global; `ACTIVE` or `CANCELLED`, never deleted,
+  with the `source_citation` that makes the day a holiday) and `business_calendar_closure` (a tenant
+  or one branch closed on a date: proposed by one person, approved, rejected or withdrawn in `V53`'s
+  shape, and cancelled by a second person before its date once approved). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on `market_public_holiday` (`status`, `name`,
+  `updated_at`, `updated_by`, `row_version`) and on `business_calendar_closure` (its decision and
+  cancellation columns, `updated_at`, `updated_by`, `row_version`), and no `DELETE`
+  (`NarrowedTablePrivileges`). The permissions `market_holiday.manage` (`MUTATION`, `PLATFORM`,
+  `MEDIUM`, requires the view, `…007`), `business_calendar.view` (`VIEW`, `TENANT`, `LOW`, `…008`),
+  `business_calendar.propose` and `business_calendar.approve` (`MUTATION`, `TENANT`, `MEDIUM`,
+  requiring the view, `…009` and `…010`) go to `PLATFORM_SUPER_ADMIN` (all four) and to every seeded
+  `TENANT_ADMIN` and the bootstrap `local-admin` (the three tenant codes) only; no non-admin bundle
+  holds one. The catalogue was then 107 codes, 106 `ACTIVE`, and the E0 block `…001`-`…010`. The
+  port's market is `organisation.country_code` and its weekend is Saturday and Sunday, a stand-in
+  until #510 and #512 give the tenant's pack (`JooqCalendarProfileSource` is the one place that
+  changes); the business date is not moved by it. One transaction under `lock_timeout` 5 s; not
+  idempotent except its permission section (`ON CONFLICT DO NOTHING`). The `BusinessCalendar` port
+  has no web caller, and `lifecycle` already depends on `accounting`, so `accounting` can never use
+  it. Calendar dates are bounded to years 1 to 9999 (a query 400 `invalid_parameter`, a body 422
+  `lifecycle.business_calendar_date_out_of_range`). The first outside consumer must expose
+  `BusinessCalendarErrors.NO_BUSINESS_DAY` through the API package or a named interface, and a route
+  that passes client dates to the port must bound the year first.
+- `V63__authority_limits.sql` — **one table and three permissions, no trigger** (#508, ADR 0060
+  D10, W5, Q11, Q12): `authority_limit`, the largest amount a `ROLE` or a `USER` may approve
+  (`JOURNAL_APPROVE`) or reverse (`JOURNAL_REVERSE`) in the tenant's functional currency,
+  proposed by one person and decided by another in `V53`'s shape. A change is a successor, never
+  an update: `ex_authority_limit_no_overlap` (a `btree_gist` exclusion over the operator classes in
+  schema `extensions`, `V6`) admits one approved window per subject, class and currency. The
+  application role holds **`SELECT, INSERT` and a column-level `UPDATE` on eight columns**
+  (`status`, `effective_to`, `decided_by`, `decided_at`, `decision_reason`, `updated_at`,
+  `updated_by`, `row_version`), no `DELETE`, listed in `NarrowedTablePrivileges`. The permissions
+  `authority_limit.view` (`VIEW`, `LOW`, `…011`), `authority_limit.propose` and
+  `authority_limit.approve` (`MUTATION`, `HIGH`, each requiring the view, `…012` and `…013`), all
+  `TENANT` scope and module `iam`, go to `PLATFORM_SUPER_ADMIN`, every seeded `TENANT_ADMIN` and the
+  bootstrap `local-admin` only: **not `ACCOUNTING_APPROVER`**, which may approve journals but not
+  set the limits that govern them (Q12). The catalogue is now 110 codes, 109 `ACTIVE`, and the E0
+  block is `…001`-`…013`. The resolution (`AuthorityLimitRule`) is Q11's: a `USER` limit replaces
+  every `ROLE` limit, otherwise the **highest** `ROLE` limit held at the act's scope governs, and
+  with no limit in force the answer is `NONE_CONFIGURED` and the act proceeds. A refusal is
+  `accounting.authority_limit_exceeded` (403), recorded as a `DENIED` `journal.approve` or
+  `journal.reverse` row whose `operationClass` fact names the class and never the amount, the limit
+  or the currency. Part 1 (the table) is not re-runnable; part 2 (the permissions) is idempotent.
+  One transaction, `lock_timeout` 5 s; asserts its pre- and post-conditions in-file.
+- `V64__regulatory_seed_packs_v1.sql` — **data only: no table, grant, permission or trigger**
+  (#511, ADR 0060 D2 as amended by Q10, Q1, Q15). It seeds the four packs `TZ-TCDC-TIER3A`,
+  `TZ-TCDC-TIER3B`, `KE-SASRA-DT` and `KE-SASRA-NWDT`, each with one `APPROVED` version 1 from
+  `2026-01-01`, `parameter_revision` 1, the `content_digest` that `PackVersionDigest.of` gives,
+  and 36 parameter rows in all (11, 11, 4 and 10). Each version has its `PROPOSE`, `SUBMIT` and
+  `APPROVE` log rows in #509's shape, and the approval's `ADD` change rows under `PLATFORM`
+  (`actor_type` `MIGRATION`). The actors are the sentinels `00000000-0000-0000-0511-000000000001`
+  (author) and `…0511-000000000002` (approver) of Q1, never a user, and the service never writes
+  them. Only `VERIFIED` values (GN 675 of 2019 and LN 82 of 2020, as made) and W7's languages are
+  seeded. `market_currency` and `market_timezone` are seeded as `PENDING_O1` (the seed
+  definition's class; the owner's decision is ERD Open items, item 1), a departure from Q15, which
+  leaves out every `GAP` and `UNVERIFIED`
+  key: so `KE-SASRA-DT` holds the languages, currency and time zone only (LN 95 is unread), and
+  its prudential accessors refuse `regulatory.parameter_missing`. **Owner sign-off is pending**:
+  the merge waits for it (ADR 0060 Q15). The values are `RegulatoryPackSeedV1` (test code),
+  pinned to the rows, the digests and the ERD's "As built (#511)" lists by three tests. A
+  re-run is refused before any write (a precondition names the pack, or a bound tenant's binding
+  row).
+  **Merge order is a preference:** `V64` refuses to run only once `organisation_regulatory_binding`
+  holds a row, and #512 creates that table empty; merge `V64` first, so that no binding can exist
+  before the packs. Follow-ups: #509 writes `effective_from` as ISO, not
+  `dd-MM-yyyy` (#509); the seeded versions have no `content_digest` change row; and `row_version`
+  is 0. A later version is proposed through the lifecycle, never by migration (D7). **A test never
+  commits a change to a seeded row.**
+- `V65__organisation_regulatory_binding.sql` — **one table, three permissions, no trigger** (#512,
+  ADR 0060 D4, D8, W2, Q5, Q6; `docs/database/regulatory-erd.md`, "As built (#512)"). It creates
+  `organisation_regulatory_binding`, one pack a tenant is bound to over an inclusive window of
+  business dates (`status` `PENDING_APPROVAL`, `ACTIVE`, `ENDED`, `REJECTED` or `WITHDRAWN`). The
+  exclusion constraint `ex_organisation_regulatory_binding_in_force` (`daterange(..., '[]')`, the
+  `extensions.gist_uuid_ops` operator class from `V6`) keeps one binding in force per date; the
+  partial unique index `uq_organisation_regulatory_binding_pending` allows one pending row per
+  tenant. The application role holds `SELECT, INSERT` and a column-level `UPDATE` on the lifecycle
+  and decision columns; the tenant, the pack and the requester are never rewritten, and nothing is
+  deleted. It seeds `regulatory_policy.view` (`TENANT`, `LOW`, `…014`), `regulatory_binding.request`
+  and `regulatory_binding.approve` (`PLATFORM`, `HIGH`, `…015`, `…016`, each requiring
+  `regulatory_pack.view`), and grants all three to `PLATFORM_SUPER_ADMIN`, and the view to every
+  seeded `TENANT_ADMIN` and the bootstrap `local-admin` (V23's rule; the binding codes stay with the
+  platform super administrator, ADR 0060 Q12). The catalogue is 113 codes, 112 `ACTIVE`; the E0
+  block `…001`-`…016` is fully allocated. **It binds no tenant (ADR 0060 Q6):** the bootstrap
+  tenant `FINAXIS-LOCAL` stays unbound until an operator binds it. A test fixture that approves a
+  tenant names a pack (`TestRegulatoryPacks.KENYA`, the seeded `KE-SASRA-NWDT`), because approval
+  activates a binding. `V64`'s refusal to run once a binding row exists is tested against the shared
+  test table, so its binding tests are rewritten, and fixture tenants bound to a seeded pack move
+  that pack's current date in a shared test context (`PackVersionCurrentDate`).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1114,6 +1276,11 @@ on a line, two settlement flags).
 `V58` is the year-end close (the `RETAINED_EARNINGS` designation and the `CLOSING` entry type).
 `V59` is the regulatory pack schema (four tables, the first `regulatory` migration).
 `V60` is the configuration change log (one table, one permission).
+`V61` is the tenant data keys (one table, two permissions).
+`V62` is the business calendar (two tables, four permissions).
+`V63` is the authority limits (one table, three permissions).
+`V64` is the four regulatory packs' version 1 (data only; sign-off pending, see the entry above).
+`V65` is the tenant regulatory binding (one table, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1207,6 +1374,13 @@ Do not invent accounting tables or columns outside those documents.
   custom role can carry it. A new path that creates a `user_role_assignment` or
   `user_branch_assignment` for an existing member, or adds to a role's permissions or re-enables it,
   must apply the same check.
+- **A business closure's second person** (#507, ADR 0060 Q8, `BusinessCalendarClosureService`): a
+  closure's proposer never approves, rejects or cancels it, and only the proposer withdraws it; an
+  approver may cancel an approved closure before its date. Decisions name only a closure id, so
+  they use the authorised combined lookup (ADR 0030 point 6): an unknown or invisible closure is one
+  unnamed 403, and a 404 only for a tenant-wide holder. A refused second-person act is recorded
+  `DENIED` through `AuditService.recordIndependently`. Holidays are single-step platform writes
+  (Q7), with no second person.
 - **A reconciliation tolerance is policy, never input** (#362, SEC-01, ADR 0046):
   `RunReconciliationCommand` has no tolerance field, because `reconciliation.run` is `MEDIUM` and a
   caller-chosen tolerance let a maker turn any break into `MATCHED` evidence with no second person.
@@ -1219,6 +1393,22 @@ Do not invent accounting tables or columns outside those documents.
   tenant settings are single-step today. The scheduled sweep's permission-free entry points
   (`runAsSystem`, `proveAsSystem`) are callable only by `ControlAccountScheduledProof`
   (`ScheduledProofRuleTests`); see `docs/operations/accounting-proof-sweep.md`.
+- **Amount authority is a port** (#508, ADR 0060 W5, D10): `AuthorityLimits.check` in
+  `common::authority` answers `WITHIN`, `OVER` or `NONE_CONFIGURED` for an actor, an operation
+  class and a functional amount on the business date. `iam` implements it
+  (`AuthorityLimitResolver`, `MANDATORY` propagation, no blocking lock on limit rows); `accounting`
+  and any later module depend on `common::authority`, never on `iam`. A guarded act calls it
+  inside its own transaction and under its own lock, through a module adapter
+  (`AuthorityLimitGuard` for accounting), which refuses `OVER` through its controls with a
+  `DENIED` row that names the class of act and never the amount, the limit or the currency. Only
+  `OVER` refuses. A new guarded class is an enum value of `AuthorityOperationClass` plus its
+  adopter. The limit administration acts (propose, approve, reject, withdraw) run at the default
+  isolation and never at `SERIALIZABLE`,
+  so a limit decision never aborts a guarded act with a serialization failure (PostgreSQL tracks
+  a read-write conflict only between two `SERIALIZABLE` transactions); the check itself joins
+  whatever transaction the adopter holds, and the act is judged on its own snapshot. The limit
+  routes are `iam`'s and carry the Q12 self rule (`user.assign_self`),
+  see `docs/security/authorization-model.md`.
 - **A declared foreign rate is checked against the approved reference, through one function**
   (#444, ADR 0054): a tenant enforces exactly when it has an approved default
   `exchange_rate_tolerance`, and with none a posting is unchanged. Any path that carries a
@@ -1426,16 +1616,21 @@ Do not invent accounting tables or columns outside those documents.
   allow-list. See `docs/adr/0052-accounting-observability.md`.
 - **Metrics leave the process by OTLP push only.** The `metrics` and `prometheus` actuator
   endpoints are not exposed (ADR 0052, decision 8), so no scrape endpoint is served on any replica.
+- **A store that keeps `TenantDataCipher` envelopes registers a `TenantCiphertextSource`** (#505),
+  or a destroy of a data-key version can strand its data. No key material (a plaintext, a data key,
+  a key-encryption key or wrapped bytes) is ever logged, audited, returned or put in an exception
+  message; see `docs/operations/tenant-data-keys.md`.
 - The `production` profile (`SPRING_PROFILES_ACTIVE=production`) turns on browser hardening:
   CORS (explicit origins), secure/strict session cookie, HSTS + CSP, and a fail-fast
-  active-organisation secret (no default). The API docs (OpenAPI document, Scalar UI) are **off by
-  default in production** and switched on at container start by `FINAXIS_API_DOCS_ENABLED=true`
-  (document, Scalar and public access together; `FINAXIS_SCALAR_ENABLED` and
-  `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` set each on its own). They are a Spring Security gate
-  (`finaxis.security.api-docs.*`), never a springdoc/Scalar enable flag, because Spring AOT freezes
-  a property-conditioned bean at image build — see `docs/security/production-hardening.md`. CSRF
-  stays disabled because auth is bearer-JWT only. See also
-  `docs/security/active-organisation-context.md`.
+  active-organisation secret (no default). `FINAXIS_DEPLOYMENT_MARKETS` has no default either: the
+  instance does not start without the countries it serves (ADR 0060 D8). The API docs (OpenAPI
+  document, Scalar UI) are **off by default in production** and switched on at container start by
+  `FINAXIS_API_DOCS_ENABLED=true` (document, Scalar and public access together;
+  `FINAXIS_SCALAR_ENABLED` and `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` set each on its own). They
+  are a Spring Security gate (`finaxis.security.api-docs.*`), never a springdoc/Scalar enable flag,
+  because Spring AOT freezes a property-conditioned bean at image build — see
+  `docs/security/production-hardening.md`. CSRF stays disabled because auth is bearer-JWT only. See
+  also `docs/security/active-organisation-context.md`.
 - Sentry is off for local development by default; enable it via environment config elsewhere.
 
 ## Testing
@@ -1471,6 +1666,11 @@ Do not invent accounting tables or columns outside those documents.
   at most four, so two on the CI runner and one on a 2-vCPU runner (`-PtestForks=N` overrides). A
   test that changes shared seed rows restores them after itself as well as before: which class runs
   next on a context depends on how the classes are spread over the forks.
+- The tenant-segregation suite (`segregation`, #514) tries every tenant route as tenant A with
+  tenant B's identifiers. A new tenant route, query parameter, request body or tenant table needs
+  its `SegregationRegistry` entry (`segregation.SegregationRegistry`; the rule tests name it). A
+  segregation finding on a production route is a defect to fix, never an allowlist entry
+  (`docs/operations/country-deployments.md`, section 9).
 - CI splits `qualityGate` into parallel jobs: static analysis, three test shards
   (`-PtestShard=i/3`, by a hash of the top-level class name) and the `Quality Gate` job, which
   verifies the coverage rules over every shard's data (`-PshardCoverage`) and fails unless every

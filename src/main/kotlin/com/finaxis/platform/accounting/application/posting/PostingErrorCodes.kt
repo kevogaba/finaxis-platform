@@ -366,6 +366,13 @@ object PostingErrorCodes {
     /** The actor who posted a journal cannot be the one who reverses it. */
     const val JOURNAL_SELF_REVERSAL = "accounting.journal_self_reversal"
 
+    /**
+     * The act's functional amount is above the actor's authority limit for its class (ADR 0060
+     * W5, #508). The refusal names no amount, limit or currency; the `DENIED` audit row names the
+     * class.
+     */
+    const val AUTHORITY_LIMIT_EXCEEDED = "accounting.authority_limit_exceeded"
+
     /** A reason is longer than `AccountingControls.MAX_REASON_LENGTH`, the shared bound. */
     const val REASON_TOO_LONG = "accounting.reason_too_long"
 

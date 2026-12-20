@@ -1,5 +1,7 @@
 package com.finaxis.platform.common.web.versioning
 
+import java.util.UUID
+
 /**
  * Canonical public API path constants.
  */
@@ -33,11 +35,27 @@ object ApiPaths {
         /** Platform-organisation audit log endpoint namespace (read-only). */
         const val PLATFORM_AUDIT_EVENTS = "$PLATFORM/audit-events"
 
+        /** Platform tenant data-key endpoint namespace: the KEK re-wrap (#505). */
+        const val PLATFORM_DATA_KEYS = "$PLATFORM/data-keys"
+
         /** Platform pending-approval count endpoint namespace (read-only badge counts). */
         const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
 
+        /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
+        const val PLATFORM_MARKET_HOLIDAYS = "$PLATFORM/market-holidays"
+
+        /** Platform regulatory packs and their versions (#513, ADR 0060 W1, W2). */
+        const val PLATFORM_REGULATORY_PACKS = "$PLATFORM/regulatory-packs"
+
+        /** A tenant's regulatory bindings, under the platform tenant (#513, ADR 0060 W3). */
+        const val PLATFORM_TENANT_REGULATORY_BINDINGS =
+            "$PLATFORM_TENANTS/{tenant_id}/regulatory-bindings"
+
         /** Active tenant endpoint namespace. */
         const val TENANT = "/tenant"
+
+        /** The active tenant's regulatory profile: market, pack, version and parameters (#513). */
+        const val TENANT_REGULATORY_PROFILE = "$TENANT/regulatory-profile"
 
         /** Branch management endpoint namespace. */
         const val BRANCHES = "/branches"
@@ -69,6 +87,9 @@ object ApiPaths {
         /** Tenant controlled business date endpoint namespace (singleton resource). */
         const val BUSINESS_DATE = "$TENANT/business-date"
 
+        /** Tenant business calendar namespace: holidays and branch or tenant closures (#507). */
+        const val BUSINESS_CALENDAR = "$TENANT/business-calendar"
+
         /** Tenant pending-approval count endpoint namespace (read-only badge counts). */
         const val TENANT_APPROVALS = "$TENANT/approvals"
 
@@ -80,6 +101,9 @@ object ApiPaths {
 
         /** Tenant configuration change log (read-only, #504, ADR 0060 D9). */
         const val CONFIGURATION_CHANGES = "$TENANT/configuration-changes"
+
+        /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
+        const val AUTHORITY_LIMITS = "$TENANT/authority-limits"
 
         /** Accounting endpoint namespace. */
         const val ACCOUNTING = "/accounting"
@@ -146,8 +170,27 @@ object ApiPaths {
     /** Platform-organisation audit log endpoint namespace (read-only). */
     const val PLATFORM_AUDIT_EVENTS = "$API_V1${Routes.PLATFORM_AUDIT_EVENTS}"
 
+    /** Platform tenant data-key endpoint namespace: the KEK re-wrap (#505). */
+    const val PLATFORM_DATA_KEYS = "$API_V1${Routes.PLATFORM_DATA_KEYS}"
+
     /** Platform pending-approval count endpoint namespace (read-only badge counts). */
     const val PLATFORM_APPROVALS = "$API_V1${Routes.PLATFORM_APPROVALS}"
+
+    /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
+    const val PLATFORM_MARKET_HOLIDAYS = "$API_V1${Routes.PLATFORM_MARKET_HOLIDAYS}"
+
+    /** Platform regulatory packs and their versions (#513). */
+    const val PLATFORM_REGULATORY_PACKS = "$API_V1${Routes.PLATFORM_REGULATORY_PACKS}"
+
+    /** The active tenant's regulatory profile (#513). */
+    const val TENANT_REGULATORY_PROFILE = "$API_V1${Routes.TENANT_REGULATORY_PROFILE}"
+
+    /** The absolute bindings URL of the platform tenant [tenantId] (#513). */
+    fun platformTenantRegulatoryBindings(tenantId: UUID): String =
+        "$API_V1${Routes.PLATFORM_TENANT_REGULATORY_BINDINGS}".replace(
+            "{tenant_id}",
+            tenantId.toString(),
+        )
 
     /** Active tenant endpoint namespace. */
     const val TENANT = "$API_V1${Routes.TENANT}"
@@ -182,6 +225,9 @@ object ApiPaths {
     /** Tenant controlled business date endpoint namespace (singleton resource). */
     const val BUSINESS_DATE = "$API_V1${Routes.BUSINESS_DATE}"
 
+    /** Tenant business calendar namespace: holidays and branch or tenant closures (#507). */
+    const val BUSINESS_CALENDAR = "$API_V1${Routes.BUSINESS_CALENDAR}"
+
     /** Tenant pending-approval count endpoint namespace (read-only badge counts). */
     const val TENANT_APPROVALS = "$API_V1${Routes.TENANT_APPROVALS}"
 
@@ -193,6 +239,9 @@ object ApiPaths {
 
     /** Tenant configuration change log (read-only, #504, ADR 0060 D9). */
     const val CONFIGURATION_CHANGES = "$API_V1${Routes.CONFIGURATION_CHANGES}"
+
+    /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
+    const val AUTHORITY_LIMITS = "$API_V1${Routes.AUTHORITY_LIMITS}"
 
     /** Accounting endpoint namespace. */
     const val ACCOUNTING = "$API_V1${Routes.ACCOUNTING}"

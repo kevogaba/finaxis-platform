@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.MissingPermissionException
@@ -9,9 +10,11 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.context.PlatformOrganisation
+import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.PlatformCaller
+import com.finaxis.platform.regulatory.TenantRegulatoryBindings
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -55,6 +58,7 @@ class OrganisationProvisioningPlatformGuardTests {
     private val adminBootstrapStore = mock(InitialAdministratorBootstrapStore::class.java)
     private val bootstrapService = mock(InitialAdministratorBootstrapService::class.java)
     private val permissionGuard = mock(PermissionGuard::class.java)
+    private val bindings = mock(TenantRegulatoryBindings::class.java)
     private val organisations =
         OrganisationProvisioningService(
             lifecycleService,
@@ -67,6 +71,8 @@ class OrganisationProvisioningPlatformGuardTests {
             bootstrapService,
             permissionGuard,
             clock,
+            tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
+            bindings = bindings,
         )
     private val platformId = PlatformOrganisation.ID
 
@@ -76,6 +82,7 @@ class OrganisationProvisioningPlatformGuardTests {
         assertRefused("organisation.amend_draft", actor) {
             organisations.amendDraft(
                 AmendOrganisationDraftCommand(
+                    packCode = null,
                     organisationId = platformId,
                     tenantCode = "renamed",
                     displayName = "Renamed",
@@ -266,6 +273,7 @@ class OrganisationProvisioningPlatformGuardTests {
             Triple("create", "tenant.create") {
                 organisations.createDraft(
                     CreateOrganisationDraftCommand(
+                        packCode = TestRegulatoryPacks.KENYA,
                         tenantCode = "acme",
                         displayName = "Acme",
                         legalName = null,
@@ -281,6 +289,7 @@ class OrganisationProvisioningPlatformGuardTests {
             Triple("amend", "tenant.update_draft") {
                 organisations.amendDraft(
                     AmendOrganisationDraftCommand(
+                        packCode = null,
                         organisationId = tenantId,
                         tenantCode = "acme",
                         displayName = "Acme",
@@ -430,7 +439,10 @@ class OrganisationProvisioningPlatformGuardTests {
         }
     }
 
-    /** No lock, read, transition or bootstrap happened: only the permission check ran. */
+    /**
+     * No lock, read, transition, bootstrap or regulatory binding act happened: only the permission
+     * check ran.
+     */
     private fun assertUntouched() {
         verifyNoInteractions(
             lifecycleService,
@@ -440,6 +452,7 @@ class OrganisationProvisioningPlatformGuardTests {
             queryStore,
             adminBootstrapStore,
             bootstrapService,
+            bindings,
         )
     }
 }

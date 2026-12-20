@@ -1,0 +1,248 @@
+package com.finaxis.platform.segregation
+
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import com.finaxis.platform.iam.application.port.outbound.AppPrincipalLookup
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
+import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
+import com.finaxis.platform.jooq.tables.references.ORGANISATION
+import org.jooq.impl.DSL
+import org.junit.jupiter.api.Test
+import org.springframework.context.ApplicationContext
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The seeded pair of the segregation suite (#514, decision L): each tenant holds one row of every
+ * resource kind and each row belongs to it; B's journal sits on B's account and carries B's
+ * marker; the two tenants share no id; the markers differ and sit in their own organisation's
+ * display name; and the pair is seeded once per context.
+ */
+@SegregationTest
+class SegregationSeederIntegrationTests(
+    private val context: ApplicationContext,
+    private val database: IsolatedPostgresDatabase,
+) {
+    private val seeder by lazy {
+        SegregationSeeder(SeedingServices.of(context), database)
+    }
+
+    @Test
+    fun `each tenant has one id per resource kind and each row belongs to it`() {
+        val pair = seeder.tenants()
+
+        assertEquals(ResourceKind.entries.toSet(), KIND_TABLE.keys)
+        for (tenant in listOf(pair.a, pair.b)) {
+            assertEquals(
+                ResourceKind.entries.toSet(),
+                tenant.ids.keys,
+                "kinds for ${tenant.marker}",
+            )
+            for (kind in ResourceKind.entries) {
+                val locator = KIND_TABLE.getValue(kind)
+                assertTrue(
+                    belongsTo(locator, tenant.id(kind), tenant.organisationId),
+                    "${tenant.marker}: the $kind row is not in its organisation",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `B's journal is on B's account and carries B's marker`() {
+        val pair = seeder.tenants()
+        val journal = pair.b.id(ResourceKind.JOURNAL)
+        val account = pair.b.id(ResourceKind.GL_ACCOUNT)
+
+        val onAccount =
+            database.ownerDsl.fetchExists(
+                DSL
+                    .selectOne()
+                    .from(JOURNAL_LINE)
+                    .where(JOURNAL_LINE.JOURNAL_ENTRY_ID.eq(journal))
+                    .and(JOURNAL_LINE.GL_ACCOUNT_ID.eq(account)),
+            )
+        val narrative =
+            database.ownerDsl
+                .select(JOURNAL_ENTRY.NARRATIVE)
+                .from(JOURNAL_ENTRY)
+                .where(JOURNAL_ENTRY.ID.eq(journal))
+                .fetchOne(JOURNAL_ENTRY.NARRATIVE)
+
+        assertTrue(onAccount, "B's journal has no line on B's account")
+        assertTrue(narrative?.contains(pair.b.marker) == true, "B's journal lacks B's marker")
+    }
+
+    @Test
+    fun `the two tenants share no id`() {
+        val pair = seeder.tenants()
+
+        assertEquals(emptySet(), pair.a.allIds intersect pair.b.allIds)
+    }
+
+    @Test
+    fun `each administrator's token subject resolves to that administrator`() {
+        val lookup = context.getBean(AppPrincipalLookup::class.java)
+
+        for (tenant in listOf(seeder.tenants().a, seeder.tenants().b)) {
+            val principal = lookup.findPrincipalUserByKeycloakSubject(tenant.adminSubject)
+
+            assertEquals(tenant.adminUserId, principal?.id, "${tenant.marker}: subject")
+        }
+    }
+
+    @Test
+    fun `the markers differ and appear in their own organisation's display name`() {
+        val pair = seeder.tenants()
+
+        assertTrue(pair.a.marker != pair.b.marker)
+        assertEquals(pair.a.marker, displayNameOf(pair.a.organisationId).substringBefore(" "))
+        assertEquals(pair.b.marker, displayNameOf(pair.b.organisationId).substringBefore(" "))
+        assertTrue(pair.b.marker !in displayNameOf(pair.a.organisationId))
+    }
+
+    @Test
+    fun `the control account is a control account and the cash account is not`() {
+        val tenant = seeder.tenants().b
+
+        assertTrue(isControlAccount(tenant.id(ResourceKind.CONTROL_ACCOUNT)), "control account")
+        assertEquals(false, isControlAccount(tenant.id(ResourceKind.GL_ACCOUNT)), "cash account")
+    }
+
+    @Test
+    fun `the expense account is a second account of the tenant`() {
+        val tenant = seeder.tenants().b
+        val expense = UUID.fromString(checkNotNull(tenant.values["expense_account_id"]))
+        val locator = KIND_TABLE.getValue(ResourceKind.GL_ACCOUNT)
+
+        assertTrue(expense != tenant.id(ResourceKind.GL_ACCOUNT), "expense equals cash")
+        assertTrue(belongsTo(locator, expense, tenant.organisationId), "expense is not B's")
+    }
+
+    @Test
+    fun `the business date is recorded in the tenant's own format and parses back`() {
+        for (tenant in listOf(seeder.tenants().a, seeder.tenants().b)) {
+            val recorded = checkNotNull(tenant.values[BUSINESS_DATE_KEY])
+
+            assertTrue(DATE_SHAPE.matches(recorded), "${tenant.marker}: $recorded")
+            assertEquals(recorded, tenant.businessDate().format(BUSINESS_DATE_FORMAT))
+        }
+    }
+
+    @Test
+    fun `the entry number recorded for the journal is a number`() {
+        val entry = checkNotNull(seeder.tenants().b.values["entry_number"])
+
+        assertTrue(entry.toLongOrNull() != null, "entry number is not a number")
+    }
+
+    @Test
+    fun `seeding twice in one context returns the same pair`() {
+        val first = seeder.tenants()
+        val second = seeder.tenants()
+        val other = SegregationSeeder(SeedingServices.of(context), database)
+
+        assertEquals(first, second)
+        assertEquals(first, other.tenants())
+    }
+
+    /** Whether the row of [locator] named by [id] sits in [organisation]. */
+    private fun belongsTo(
+        locator: Locator,
+        id: UUID,
+        organisation: UUID,
+    ): Boolean {
+        val condition =
+            DSL
+                .field(DSL.name(locator.idColumn))
+                .eq(id)
+                .and(DSL.field(DSL.name(locator.organisationColumn)).eq(organisation))
+        return database.ownerDsl.fetchExists(
+            DSL.selectOne().from(DSL.table(DSL.name(locator.table))).where(condition),
+        )
+    }
+
+    /** Whether the GL account [account] is flagged as a control account. */
+    private fun isControlAccount(account: UUID): Boolean =
+        checkNotNull(
+            database.ownerDsl
+                .select(GL_ACCOUNT.IS_CONTROL_ACCOUNT)
+                .from(GL_ACCOUNT)
+                .where(GL_ACCOUNT.ID.eq(account))
+                .fetchOne(GL_ACCOUNT.IS_CONTROL_ACCOUNT),
+        )
+
+    private fun displayNameOf(organisation: UUID): String =
+        checkNotNull(
+            database.ownerDsl
+                .select(ORGANISATION.DISPLAY_NAME)
+                .from(ORGANISATION)
+                .where(ORGANISATION.ID.eq(organisation))
+                .fetchOne(ORGANISATION.DISPLAY_NAME),
+        )
+
+    /** Where a kind's row lives: its table, its id column and its organisation column. */
+    private data class Locator(
+        val table: String,
+        val idColumn: String,
+        val organisationColumn: String,
+    )
+
+    private companion object {
+        /** The shape of a recorded business date: `dd-MM-yyyy`. */
+        val DATE_SHAPE = Regex("\\d{2}-\\d{2}-\\d{4}")
+
+        /**
+         * Each kind's table and columns. A user has no organisation column of its own, so it is
+         * found through its membership, whose `user_id` names it.
+         */
+        val KIND_TABLE: Map<ResourceKind, Locator> =
+            mapOf(
+                ResourceKind.ORGANISATION to Locator("organisation", "id", "id"),
+                ResourceKind.BRANCH to Locator("branch", "id", "organisation_id"),
+                ResourceKind.USER to
+                    Locator("user_organisation_membership", "user_id", "organisation_id"),
+                ResourceKind.MEMBERSHIP to
+                    Locator("user_organisation_membership", "id", "organisation_id"),
+                ResourceKind.ROLE to Locator("role", "id", "organisation_id"),
+                ResourceKind.ROLE_PERMISSION to
+                    Locator("role_permission", "id", "organisation_id"),
+                ResourceKind.ROLE_ASSIGNMENT to
+                    Locator("user_role_assignment", "id", "organisation_id"),
+                ResourceKind.BRANCH_ASSIGNMENT to
+                    Locator("user_branch_assignment", "id", "organisation_id"),
+                ResourceKind.CLOSURE to
+                    Locator("business_calendar_closure", "id", "organisation_id"),
+                ResourceKind.AUTHORITY_LIMIT to Locator("authority_limit", "id", "organisation_id"),
+                ResourceKind.AUDIT_EVENT to Locator("audit_event", "id", "organisation_id"),
+                ResourceKind.GL_ACCOUNT to Locator("gl_account", "id", "organisation_id"),
+                ResourceKind.DRAFT_GL_ACCOUNT to
+                    Locator("gl_account", "id", "organisation_id"),
+                ResourceKind.CONTROL_ACCOUNT to Locator("gl_account", "id", "organisation_id"),
+                ResourceKind.EXPENSE_ACCOUNT to Locator("gl_account", "id", "organisation_id"),
+                ResourceKind.FISCAL_YEAR to
+                    Locator("accounting_fiscal_year", "id", "organisation_id"),
+                ResourceKind.FISCAL_PERIOD to
+                    Locator("accounting_fiscal_period", "id", "organisation_id"),
+                ResourceKind.CLOSE_REQUEST to
+                    Locator("fiscal_period_close_request", "id", "organisation_id"),
+                ResourceKind.POSTING_RULE to Locator("posting_rule", "id", "organisation_id"),
+                ResourceKind.POSTING_RULE_WITHOUT_VERSION to
+                    Locator("posting_rule", "id", "organisation_id"),
+                ResourceKind.POSTING_RULE_VERSION to
+                    Locator("posting_rule_version", "id", "organisation_id"),
+                ResourceKind.MANUAL_JOURNAL to Locator("manual_journal", "id", "organisation_id"),
+                ResourceKind.JOURNAL to Locator("journal_entry", "id", "organisation_id"),
+                ResourceKind.RECONCILIATION_RUN to
+                    Locator("control_account_reconciliation_run", "id", "organisation_id"),
+                ResourceKind.EXCHANGE_RATE to Locator("exchange_rate", "id", "organisation_id"),
+                ResourceKind.EXCHANGE_RATE_TOLERANCE to
+                    Locator("exchange_rate_tolerance", "id", "organisation_id"),
+                ResourceKind.BALANCE_WATCH_THRESHOLD to
+                    Locator("balance_watch_threshold", "id", "organisation_id"),
+                ResourceKind.FX_REVALUATION_RUN to
+                    Locator("fx_revaluation_run", "id", "organisation_id"),
+            )
+    }
+}

@@ -269,7 +269,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 101
+        const val EXPECTED_CATALOGUE_SIZE = 113
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -296,6 +296,9 @@ class FoundationSeedDataTests(
                 "audit.view",
                 "auth.select_branch",
                 "auth.select_organisation",
+                "authority_limit.approve",
+                "authority_limit.propose",
+                "authority_limit.view",
                 "branch.activate",
                 "balance_watch_threshold.approve",
                 "balance_watch_threshold.propose",
@@ -307,6 +310,9 @@ class FoundationSeedDataTests(
                 "branch.update",
                 "branch.view",
                 "branch_assignment.view",
+                "business_calendar.approve",
+                "business_calendar.propose",
+                "business_calendar.view",
                 "business_date.advance",
                 "business_date.reopen",
                 "business_date.view",
@@ -338,6 +344,7 @@ class FoundationSeedDataTests(
                 "journal.reverse",
                 "journal.submit",
                 "journal.view",
+                "market_holiday.manage",
                 "membership.reactivate",
                 "membership.revoke",
                 "membership.suspend",
@@ -352,9 +359,12 @@ class FoundationSeedDataTests(
                 "reconciliation.resolve",
                 "reconciliation.run",
                 "reconciliation.view",
+                "regulatory_binding.approve",
+                "regulatory_binding.request",
                 "regulatory_pack.approve",
                 "regulatory_pack.propose",
                 "regulatory_pack.view",
+                "regulatory_policy.view",
                 "role.activate",
                 "role.archive",
                 "role.assign_permission",
@@ -377,6 +387,8 @@ class FoundationSeedDataTests(
                 "tenant.suspend",
                 "tenant.update_draft",
                 "tenant.view",
+                "tenant_data_key.rotate",
+                "tenant_data_key.view",
                 "tenant_setting.manage_platform",
                 "user.activate",
                 "user.approve",

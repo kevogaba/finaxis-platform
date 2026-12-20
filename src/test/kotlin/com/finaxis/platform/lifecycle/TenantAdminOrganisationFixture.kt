@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.TestMemberNumbers
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
@@ -32,12 +33,16 @@ class TenantAdminOrganisationFixture(
     private val organisationProvisioningService: OrganisationProvisioningService,
     private val dsl: DSLContext,
 ) {
-    /** Creates an ACTIVE organisation and grants [actorId] its TENANT_ADMIN role. */
+    /**
+     * Creates an ACTIVE organisation in [market] (Kenya unless told otherwise) and grants [actorId]
+     * its TENANT_ADMIN role.
+     */
     fun createActiveOrganisation(
         labelPrefix: String,
         actorId: UUID,
+        market: TenantMarket = TenantMarket.KENYA,
     ): UUID {
-        val organisationId = provisionActiveOrganisation(labelPrefix)
+        val organisationId = provisionActiveOrganisation(labelPrefix, market)
         grantTenantAdmin(organisationId, actorId)
         return organisationId
     }
@@ -55,12 +60,15 @@ class TenantAdminOrganisationFixture(
         actorId: UUID,
         vararg permissionCodes: String,
     ): UUID {
-        val organisationId = provisionActiveOrganisation(labelPrefix)
+        val organisationId = provisionActiveOrganisation(labelPrefix, TenantMarket.KENYA)
         grantTenantPermissionsWithViews(organisationId, actorId, *permissionCodes)
         return organisationId
     }
 
-    private fun provisionActiveOrganisation(labelPrefix: String): UUID {
+    private fun provisionActiveOrganisation(
+        labelPrefix: String,
+        market: TenantMarket,
+    ): UUID {
         // The service authorises its own use cases (ADR 0030, step 6), so provisioning is done by
         // two real platform operators: a maker, and a distinct checker (maker-checker).
         val maker = createPlatformOperator("$labelPrefix-maker")
@@ -70,13 +78,14 @@ class TenantAdminOrganisationFixture(
                 organisationProvisioningService
                     .createDraft(
                         CreateOrganisationDraftCommand(
+                            packCode = market.packCode,
                             tenantCode = "$labelPrefix-${uuidV7()}",
                             displayName = "$labelPrefix Organisation",
                             legalName = "$labelPrefix Organisation Limited",
                             registrationNumber = "${labelPrefix.uppercase()}-${uuidV7()}",
-                            countryCode = "KE",
-                            baseCurrencyCode = "KES",
-                            timezone = "Africa/Nairobi",
+                            countryCode = market.countryCode,
+                            baseCurrencyCode = market.currencyCode,
+                            timezone = market.timezone,
                             requestedBy = maker,
                         ),
                     ).organisationId
@@ -101,7 +110,7 @@ class TenantAdminOrganisationFixture(
         dsl
             .insertInto(USER_ACCOUNT)
             .set(USER_ACCOUNT.ID, id)
-            .set(USER_ACCOUNT.USERNAME, "$label-${id.toString().take(12)}")
+            .set(USER_ACCOUNT.USERNAME, "$label-$id")
             .set(USER_ACCOUNT.EMAIL, "$label-$id@platform-operator.test")
             .set(USER_ACCOUNT.DISPLAY_NAME, label)
             .set(USER_ACCOUNT.STATUS, "ACTIVE")
@@ -399,5 +408,27 @@ inline fun <T> withRequestContext(block: () -> T): T {
         } else {
             RequestContextHolder.resetRequestAttributes()
         }
+    }
+}
+
+/**
+ * The market a fixture tenant is provisioned in (#513): its seeded pack, country, base currency and
+ * time zone. Both constants name a pack the migrations seed, so a tenant bound to one is bound
+ * through the real approval (ADR 0060 W2).
+ */
+data class TenantMarket(
+    val packCode: String,
+    val countryCode: String,
+    val currencyCode: String,
+    val timezone: String,
+) {
+    /** The two markets the regulatory tests provision tenants in. */
+    companion object {
+        /** The Kenyan market, the default of every fixture tenant. */
+        val KENYA = TenantMarket(TestRegulatoryPacks.KENYA, "KE", "KES", "Africa/Nairobi")
+
+        /** The Tanzanian market, bound to the seeded Tanzanian pack. */
+        val TANZANIA =
+            TenantMarket(TestRegulatoryPacks.TANZANIA, "TZ", "TZS", "Africa/Dar_es_Salaam")
     }
 }

@@ -21,6 +21,14 @@ interface RegulatoryPackStore {
 
     /** Takes the row `FOR SHARE` (a proposal's and a binding's lock); needs a transaction. */
     fun lockForShare(packId: UUID): RegulatoryPack?
+
+    /**
+     * Takes the row `FOR NO KEY UPDATE`, the version approval's lock (#512, decision J's
+     * upgrade). It conflicts with `FOR SHARE`, so an approval and a binding activation of this
+     * pack exclude each other, while the foreign keys' `FOR KEY SHARE` does not conflict with it,
+     * so a binding or a version that names the pack is still inserted. Needs a transaction.
+     */
+    fun lockForNoKeyUpdate(packId: UUID): RegulatoryPack?
 }
 
 /** The fields a proposal supplies for a new `DRAFT` version of [packId] (ADR 0060 D3). */
@@ -74,7 +82,7 @@ data class RegulatoryPackVersionLifecycleChange(
 }
 
 /** The port over `regulatory_pack_version` (#503, ADR 0060 D3 and W1). */
-interface RegulatoryPackVersionStore {
+interface RegulatoryPackVersionStore : RegulatoryPackVersionInForceReads {
     /** Inserts a `DRAFT` at `parameter_revision` 1; needs a transaction. */
     fun insert(version: NewRegulatoryPackVersion): RegulatoryPackVersion
 
@@ -87,9 +95,71 @@ interface RegulatoryPackVersionStore {
     /**
      * Writes [change] to [current], conditional on its id and [RegulatoryPackVersion.rowVersion];
      * stamps `updated_at` and `row_version + 1`. Null when the condition no longer held.
+     *
+     * Needs a transaction. A version in a terminal state, or an `APPROVED` one changed other than
+     * by its supersession, is refused with [IllegalStateException] before any write (ADR 0060 D3:
+     * an approved version is immutable through the application). A constraint the write breaks is
+     * thrown as [PackVersionConstraintViolation].
      */
     fun updateLifecycle(
         current: RegulatoryPackVersion,
         change: RegulatoryPackVersionLifecycleChange,
     ): RegulatoryPackVersion?
+
+    /**
+     * The next `version_number` of [packId]: one more than the highest of any status, or 1 for a
+     * pack with no version. A read, so a concurrent proposal is refused by the unique key, not
+     * here.
+     */
+    fun nextVersionNumber(packId: UUID): Int
+
+    /** The version of [packId] still in preparation (`DRAFT` or `PENDING_APPROVAL`), or null. */
+    fun findOpenVersion(packId: UUID): RegulatoryPackVersion?
+
+    /**
+     * Takes the `APPROVED` version of [packId] with the latest `effective_from` `FOR UPDATE`, or
+     * null when the pack has none. Needs a transaction. Only an act that will change the
+     * predecessor takes this lock; an early check reads [findLatestApproved].
+     *
+     * The `ORDER BY ... LIMIT 1 FOR UPDATE` may return no row after a wait: a concurrent approval
+     * can have superseded the row this read chose. That is safe because a pack has one open version
+     * at a time (`uq_regulatory_pack_version_open`), so two approvals of one pack never wait on
+     * each other's predecessor in a state the other could change.
+     */
+    fun lockLatestApproved(packId: UUID): RegulatoryPackVersion?
+
+    /**
+     * The `APPROVED` version of [packId] with the latest `effective_from`, read without a lock, or
+     * null when the pack has none. For an early refusal only; it takes no lock.
+     */
+    fun findLatestApproved(packId: UUID): RegulatoryPackVersion?
+}
+
+/**
+ * The reads over `regulatory_pack_version` that answer by date or page the versions in force
+ * (#510). They sit on their own interface, which [RegulatoryPackVersionStore] extends, because the
+ * store's own declarations already reach detekt's `TooManyFunctions` limit for an interface.
+ */
+interface RegulatoryPackVersionInForceReads {
+    /**
+     * The `APPROVED` or `SUPERSEDED` version of [packId] whose window holds [date]: its
+     * `effective_from` is on or before it and its `effective_to` is null or on or after it, or
+     * null. Read without a lock. The exclusion constraint leaves at most one such row; the order
+     * and the limit keep the read on
+     * `idx_regulatory_pack_version_in_force` (#510, W3).
+     */
+    fun findInForce(
+        packId: UUID,
+        date: LocalDate,
+    ): RegulatoryPackVersion?
+
+    /**
+     * The `APPROVED` and `SUPERSEDED` versions of every pack, in id order, strictly after [afterId]
+     * (from the start when null), at most [limit] of them. Read without a lock; [limit] must be
+     * between 1 and 1000. The daily content check pages through it (#510, ADR 0060 Q1).
+     */
+    fun listInForce(
+        afterId: UUID?,
+        limit: Int,
+    ): List<RegulatoryPackVersion>
 }

@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
@@ -104,6 +105,7 @@ class FoundationLifecycleWebIntegrationTests
             // 1. Create tenant draft via POST /api/v1/platform/tenants
             val createRequest =
                 CreateTenantDraftRequest(
+                    regulatoryPackCode = TestRegulatoryPacks.KENYA,
                     tenantCode = tenantCode,
                     displayName = "Web Integration Tenant",
                     legalName = "Web Integration Tenant Ltd",
@@ -471,6 +473,7 @@ class FoundationLifecycleWebIntegrationTests
             initialSettings: Map<String, String> = emptyMap(),
         ): CreateTenantDraftRequest =
             CreateTenantDraftRequest(
+                regulatoryPackCode = TestRegulatoryPacks.KENYA,
                 tenantCode = tenantCode,
                 displayName = "Currency Integration Tenant",
                 legalName = "Currency Integration Tenant Ltd",

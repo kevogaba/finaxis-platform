@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle.adapter.outbound.persistence
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.TestMemberNumbers
+import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
@@ -49,6 +50,7 @@ class JooqOrganisationBranchProvisioningStoreTests(
         val organisationId =
             store.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = "tenant-quote-${uuidV7()}",
                     displayName = "Quote Org",
                     legalName = null,
@@ -125,6 +127,7 @@ class JooqOrganisationBranchProvisioningStoreTests(
     ): UUID =
         store.createDraft(
             CreateOrganisationDraftCommand(
+                packCode = TestRegulatoryPacks.KENYA,
                 tenantCode = "legal-${uuidV7()}",
                 displayName = "Legal Org",
                 legalName = legalName,
@@ -138,6 +141,7 @@ class JooqOrganisationBranchProvisioningStoreTests(
 
     private fun amendCommand(organisationId: UUID): AmendOrganisationDraftCommand =
         AmendOrganisationDraftCommand(
+            packCode = null,
             organisationId = organisationId,
             tenantCode = "amended-${uuidV7()}",
             displayName = "Amended Org",
@@ -175,6 +179,7 @@ class JooqOrganisationBranchProvisioningStoreTests(
         val tenantCode = "no-bootstrap-${uuidV7()}"
         store.createDraft(
             CreateOrganisationDraftCommand(
+                packCode = TestRegulatoryPacks.KENYA,
                 tenantCode = tenantCode,
                 displayName = "No Bootstrap Org",
                 legalName = null,
@@ -206,6 +211,7 @@ class JooqOrganisationBranchProvisioningStoreTests(
         val organisationId =
             store.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = tenantCode,
                     displayName = "With Bootstrap Org",
                     legalName = null,
@@ -258,6 +264,7 @@ class JooqOrganisationBranchProvisioningStoreTests(
         val organisationId =
             store.createDraft(
                 CreateOrganisationDraftCommand(
+                    packCode = TestRegulatoryPacks.KENYA,
                     tenantCode = tenantCode,
                     displayName = "List Bootstrap Org",
                     legalName = null,

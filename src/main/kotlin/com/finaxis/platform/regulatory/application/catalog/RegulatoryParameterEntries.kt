@@ -1,0 +1,240 @@
+package com.finaxis.platform.regulatory.application.catalog
+
+import com.finaxis.platform.regulatory.application.catalog.CitationForm.DECISION
+import com.finaxis.platform.regulatory.application.catalog.CitationForm.INSTRUMENT
+import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
+import com.finaxis.platform.regulatory.domain.RegulatoryLicenceClasses
+import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
+import java.math.BigDecimal
+import java.time.DayOfWeek
+
+/**
+ * The seventeen definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * keys"). A key's required licence classes follow #506 decision F: only where a primary text
+ * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
+ * are required everywhere. A `GAP` key is defined but required nowhere.
+ */
+internal object RegulatoryParameterEntries {
+    private val TIER3 = setOf(RegulatoryLicenceClasses.TIER3A, RegulatoryLicenceClasses.TIER3B)
+    private val NWDT = setOf(RegulatoryLicenceClasses.NWDT)
+    private val TIER3_AND_NWDT = TIER3 + NWDT
+    private val EVERY_CLASS = RegulatoryLicenceClasses.ALL
+    private const val EPIC = "E0"
+    private val PERCENT_MINIMUM = BigDecimal.ZERO
+    private val PERCENT_MAXIMUM = BigDecimal("100")
+
+    private val supportedLanguages =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.SUPPORTED_LANGUAGES,
+            valueType = RegulatoryParameterValueType.LANGUAGE_LIST,
+            unit = "ISO 639-1",
+            owningEpic = EPIC,
+            description = "The languages a tenant may present its documents in.",
+            citationForms = setOf(DECISION),
+            requiredFor = EVERY_CLASS,
+            minimumItems = 1,
+            maximumItems = 10,
+        )
+
+    private val defaultLanguage =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.DEFAULT_LANGUAGE,
+            valueType = RegulatoryParameterValueType.LANGUAGE,
+            unit = "ISO 639-1",
+            owningEpic = EPIC,
+            description = "The language a tenant's documents default to.",
+            citationForms = setOf(DECISION),
+            requiredFor = EVERY_CLASS,
+        )
+
+    private val marketCurrency =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.MARKET_CURRENCY,
+            valueType = RegulatoryParameterValueType.CURRENCY,
+            unit = "ISO 4217",
+            owningEpic = EPIC,
+            description = "The currency of the market, in which every money value is stated.",
+            citationForms = setOf(INSTRUMENT),
+            requiredFor = EVERY_CLASS,
+        )
+
+    private val marketTimezone =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.MARKET_TIMEZONE,
+            valueType = RegulatoryParameterValueType.TIMEZONE,
+            unit = "IANA",
+            owningEpic = EPIC,
+            description = "The time zone of the market, which dates the business day.",
+            citationForms = setOf(INSTRUMENT),
+            requiredFor = EVERY_CLASS,
+        )
+
+    private val memberIdentityDocument =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT,
+            valueType = RegulatoryParameterValueType.ENUM,
+            unit = "",
+            owningEpic = EPIC,
+            description = "The identity document a member registers with.",
+            citationForms = setOf(INSTRUMENT, DECISION),
+            allowedValues = MemberIdentityDocument.entries.map { it.name },
+        )
+
+    private val financialYearStart =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.FINANCIAL_YEAR_START,
+            valueType = RegulatoryParameterValueType.MONTH_DAY,
+            unit = "dd-MM",
+            owningEpic = EPIC,
+            description = "The day and month a financial year starts, for accounts and reports.",
+            citationForms = setOf(INSTRUMENT),
+            requiredFor = TIER3,
+        )
+
+    private val minCoreCapitalAmount =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT,
+            valueType = RegulatoryParameterValueType.MONEY,
+            unit = "money",
+            owningEpic = EPIC,
+            description =
+                "The core capital a SACCO must hold at all times, in the market " +
+                    "currency.",
+            citationForms = setOf(INSTRUMENT),
+            requiredFor = TIER3_AND_NWDT,
+        )
+
+    private val minCoreCapitalToTotalAssets =
+        percent(
+            key = RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_TOTAL_ASSETS_PCT,
+            description = "The minimum core capital as a percentage of total assets.",
+            requiredFor = TIER3_AND_NWDT,
+        )
+
+    private val minInstitutionalCapitalToTotalAssets =
+        percent(
+            key = RegulatoryParameterCatalog.MIN_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT,
+            description = "The minimum institutional capital as a percentage of total assets.",
+            requiredFor = TIER3,
+        )
+
+    private val minNetInstitutionalCapitalToTotalAssets =
+        percent(
+            key = RegulatoryParameterCatalog.MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT,
+            description = "The minimum net institutional capital as a percentage of total assets.",
+            requiredFor = TIER3,
+        )
+
+    private val minCoreCapitalToDeposits =
+        percent(
+            key = RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_DEPOSITS_PCT,
+            description =
+                "The minimum core capital as a percentage of non-withdrawable deposits " +
+                    "(LN 82 reg 11(1)(c)). The Kenyan deposit-taking base is not yet read.",
+            requiredFor = NWDT,
+        )
+
+    private val minRetainedAndReservesShare =
+        percent(
+            key = RegulatoryParameterCatalog.MIN_RETAINED_AND_RESERVES_SHARE_OF_CORE_CAPITAL_PCT,
+            description =
+                "The minimum share of core capital held as retained earnings and " +
+                    "disclosed reserves (LN 82 reg 11(1)(b) proviso).",
+            requiredFor = NWDT,
+        )
+
+    private val minLiquidityRatio =
+        percent(
+            key = RegulatoryParameterCatalog.MIN_LIQUIDITY_RATIO_PCT,
+            description =
+                "The minimum liquidity ratio as a percentage. Its base is " +
+                    "\"members' total deposits, savings, short term borrowings and other short " +
+                    "term liabilities\" under GN 675 reg 46(1), and \"non-withdrawable deposits " +
+                    "and short-term liabilities\" under LN 82 reg 14(3).",
+            requiredFor = TIER3_AND_NWDT,
+        )
+
+    private val maxExternalBorrowing =
+        percent(
+            key = RegulatoryParameterCatalog.MAX_EXTERNAL_BORROWING_TO_TOTAL_ASSETS_PCT,
+            description = "The maximum external borrowing as a percentage of total assets.",
+            requiredFor = TIER3_AND_NWDT,
+        )
+
+    private val authorityLimitsRequired =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.AUTHORITY_LIMITS_REQUIRED,
+            valueType = RegulatoryParameterValueType.BOOLEAN,
+            unit = "",
+            owningEpic = EPIC,
+            description =
+                "Whether the pack makes tenant authority limits (`authority_limit`, W5) " +
+                    "mandatory; the go-live checklist reads it (ADR 0060 D10).",
+            citationForms = setOf(INSTRUMENT, DECISION),
+        )
+
+    private val businessDayConvention =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION,
+            valueType = RegulatoryParameterValueType.ENUM,
+            unit = "strategy",
+            owningEpic = EPIC,
+            description = "How a date that falls on a non-business day moves (ADR 0060 D6).",
+            citationForms = setOf(DECISION),
+            allowedValues = BusinessDayConvention.entries.map { it.name },
+        )
+
+    private val weekendDays =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.WEEKEND_DAYS,
+            valueType = RegulatoryParameterValueType.ENUM,
+            unit = "ISO day names",
+            owningEpic = EPIC,
+            description = "The days of the week that are not business days.",
+            citationForms = setOf(DECISION),
+            list = true,
+            minimumItems = 0,
+            maximumItems = 6,
+            allowedValues = DayOfWeek.entries.map { it.name },
+        )
+
+    /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
+    val all: List<RegulatoryParameterDefinition> =
+        listOf(
+            supportedLanguages,
+            defaultLanguage,
+            marketCurrency,
+            marketTimezone,
+            memberIdentityDocument,
+            financialYearStart,
+            minCoreCapitalAmount,
+            minCoreCapitalToTotalAssets,
+            minInstitutionalCapitalToTotalAssets,
+            minNetInstitutionalCapitalToTotalAssets,
+            minCoreCapitalToDeposits,
+            minRetainedAndReservesShare,
+            minLiquidityRatio,
+            maxExternalBorrowing,
+            authorityLimitsRequired,
+            businessDayConvention,
+            weekendDays,
+        )
+
+    /** A percentage in the closed range 0 to 100, cited to an instrument only. */
+    private fun percent(
+        key: String,
+        description: String,
+        requiredFor: Set<String>,
+    ) = RegulatoryParameterDefinition(
+        key = key,
+        valueType = RegulatoryParameterValueType.PERCENT,
+        unit = "%",
+        owningEpic = EPIC,
+        description = description,
+        citationForms = setOf(INSTRUMENT),
+        requiredFor = requiredFor,
+        minimum = PERCENT_MINIMUM,
+        maximum = PERCENT_MAXIMUM,
+    )
+}

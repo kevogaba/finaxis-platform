@@ -14,7 +14,53 @@ merges. **Partly built:** #503 built `V59`, the `regulatory` module's descriptor
 the `regulatory_pack.*` permissions. #504 built D9 and W4 (`V60`, the configuration change log):
 the append-only `configuration_change` table, the `config_change.view` permission, the
 `ConfigurationChangeRecorder` port in `common::audit`, the read route and the adoption by tenant
-settings, GL accounts and posting rules. Every other decision in this record is still planned.
+settings, GL accounts and posting rules. #505 built `V61`, the per-tenant data keys (D11, W6, Q9):
+the `tenant_data_key` table, the `tenant_data_key.view` and `tenant_data_key.rotate` permissions,
+the cipher and its key-encryption-key port in `common::data-keys`, the platform routes and the
+runbook `docs/operations/tenant-data-keys.md`. #506 built D5 and D6 in code: the closed
+parameter catalogue with typed validation, Q3's citation forms and the key-by-key version diff
+(no migration). #507 built `V62`, the business calendar (D13's `lifecycle` part, Q7, Q8): market
+holidays, tenant and branch closures and the `BusinessCalendar` port. #508 built `V63`, the
+authority limits (D10, W5, Q11, Q12): the `authority_limit` table, the `AuthorityLimits` port in
+`common::authority` implemented by `iam`, the maker-checker service and routes, and the first
+adopters, manual-journal approval and reversal. #509 built E0.3 (the pack-version lifecycle, no
+migration): the propose, amend, submit, withdraw, return, reject, approve and supersede services
+behind the `RegulatoryPermissionGuard` port, with the platform maker-checker; #513 gave them
+their routes. Q2's current date reads the tenants bound to the pack, as decision P narrowed it,
+since #512.
+#510 built W3 with no migration: `RegulatoryPolicy` and `PolicySnapshot` (`regulatory::policy`), the
+cache of verified content per version id, the content check on first load and the daily
+`regulatory-content-check` job. #512 deleted the placeholder binding port and built `V65` (the
+binding table and its three permissions) with the tenant binding: the draft's pack, the approval
+that activates it, and the change services, which #513 routed. Decisions are untouched;
+the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). #511 built
+`V64` (data only, no table): the four packs' version 1, with the verified figures and W7's languages
+seeded, and `market_currency` and `market_timezone` seeded `PENDING_O1` because the decision on
+them (ERD "Open items", item 1) is open. **That seeding departs from Q15 and is not yet a decision
+recorded in this ADR.** Q15's option A says #511 "does not merge until every seeded value is
+`VERIFIED` against a primary text and signed off by the owner". ISO 4217 and the IANA Time Zone
+Database are not a regulator's primary text, so those two identity values are the one departure.
+The W7 languages rest on W7, not on Q15. The merge waits for the owner's per-value sign-off
+(`docs/database/regulatory-erd.md`, "As built (#511)"). The epic rule is that a design change
+amends ADR 0060 first, so once the owner decides, this record needs a dated Q15 amendment; until
+then Q15 stands unamended. Every other decision in this record is built, except what "Implementation notes" item 4 lists
+(amended 2026-12-20 by #515, which replaced "still planned": E0's ten tables and sixteen
+permission codes exist in `V59`-`V65`).
+
+**Built status (#513).** The REST routes of W1, W2 and W7 are built with no migration and no change
+to any decision here: the platform pack and version routes, the platform binding routes and the
+tenant regulatory profile. The built choices and the owner questions behind them (O1-O14) are in
+[the regulatory schema](../database/regulatory-erd.md), "As built (#513)", and the public contract
+is in [the foundation API](../api/foundation-api.md).
+
+**Built status (#514).** The start-up checks of D8 and Q13 (`DeploymentTenantStartupCheck`, the two
+properties of `finaxis.deployment`) and the tenant-segregation suite with its generated report are
+built with no migration, as is the country-deployment runbook
+([country deployments](../operations/country-deployments.md)). The choices made are in the Q13
+amendment below and in [the regulatory schema](../database/regulatory-erd.md), "As built (#514)".
+The readiness gate (#515) is recorded in
+[the regulatory readiness report](../architecture/regulatory-readiness-report.md) (2026-12-20),
+and no product module posts yet.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
@@ -159,6 +205,16 @@ refused at draft and at start-up.
 - *Consequences.* A typed property, validated at start. The `PLATFORM` organisation (`country_code
   ZZ`, `V2`) is never a tenant and is exempt. "Refused at start-up" stops the application, behind
   a `FAIL`/`WARN`/`OFF` property (Q13).
+- *As built (#512).* The draft half: `finaxis.deployment.markets` (`DeploymentMarketsProperties`,
+  `KE,TZ` by default outside production, no default in production) and the refusal
+  `regulatory.market_not_deployed` (422) at create and amend, with the pack and market re-checks at
+  submit and approval. The start-up half is #514 (Q13).
+- *As built (#514).* The start-up half: `finaxis.deployment.market-check` (`FAIL` default; `WARN`
+  logs at `ERROR`; `OFF`) refuses the start while a live tenant (`PROVISIONING`, `ACTIVE`,
+  `SUSPENDED`, `DEPROVISIONING`) sits outside `finaxis.deployment.markets`, and
+  `finaxis.deployment.binding-check` (`WARN` default) reports an `ACTIVE` or `SUSPENDED` tenant with
+  no binding in force on its business date. Both are read by `DeploymentTenantStartupCheck` at
+  every start. No migration. The operator's procedure is `docs/operations/country-deployments.md`.
 
 ### D9. The configuration change log is not `audit_event`
 
@@ -215,6 +271,7 @@ New module `regulatory`; ADR 0060; permission block `42000000-…`. The change l
   `bian-official/public`, `release14.0.0/.../RegulatoryCompliance.yaml`, HTTP 200). Until then the
   module is listed as planned only, in CLAUDE.md and the BIAN landscape. The permission plan
   (sixteen codes, ids `…001`-`…016`, not allocated until each migration asserts them) is in the ERD.
+  (#515, 2026-12-20: the module exists and all sixteen ids are allocated by `V59`-`V65`.)
 
 ### Also signed off
 
@@ -499,6 +556,34 @@ no legal figure (see "What could not be verified").
       default). A country deployment holding another country's tenant is the wrong database.
     - **Alternatives not chosen.** B: the application starts and each such tenant is refused at
       every request.
+    - **Note (#512, no decision changed).** #512 built no start-up check: the issue puts it out of
+      scope, and it is #514. The recommendation for #514 is in the ERD's "As built (#512)": split
+      the market half (`FAIL` default) from the binding half (`WARN` first, raised to `FAIL` by a
+      dated amendment once every existing tenant is bound). Under Q6 an existing tenant is bound
+      only through #513's route on a running application, so a `FAIL` binding half would stop the
+      application that hosts that route.
+    - **Amended (2026-12-19, #514), pending the owner's confirmation.** Decision A stands (no
+      migration, no permission, no route). Three choices of #514 refine option A's text:
+      - **B. What refuses.** Only a tenant in a live status (`PROVISIONING`, `ACTIVE`, `SUSPENDED`,
+        `DEPROVISIONING`) outside the markets refuses the start under `FAIL`. A tenant in any other
+        status is warned in every mode but `OFF`, and `PLATFORM` is exempt. Why: a draft cannot go
+        live outside the markets (create, amend, submit and approval re-check them, #512), and a
+        terminated tenant is never served, so refusing a deployment's start for its history would
+        stop it for data it does not serve. This narrows "any tenant" to the tenants a deployment
+        can serve.
+      - **C. What the binding half checks, and its default.** Only `ACTIVE` and `SUSPENDED` tenants,
+        the statuses an operator binds by hand, are checked, and the default is `WARN`, not `FAIL`.
+        Why: a tenant is bound only through the platform binding route (#513), which lives in the
+        running application, so a `FAIL` default would stop the application that hosts the route
+        and every deployment before its first tenant is bound. Raising the default is a later dated
+        amendment, once every tenant is bound.
+      - **G. The bootstrap tenant is not exempt.** `FINAXIS-LOCAL` (`V3`) is a live `KE` tenant in
+        every database. A deployment that does not serve `KE` refuses its first start under `FAIL`,
+        so its first start is made under `WARN`, the tenant is deprovisioned, and the deployment
+        restarts with the default. Why: a code exemption would be a permanent hole for a known,
+        credentialed tenant; one documented `WARN` start is the lesser risk.
+      The owner's confirmation of B, C and G is pending: the owner questions O1, O2, O3 and O11 of
+      `docs/database/regulatory-erd.md`, "As built (#514)".
 14. **Which Kenyan non-deposit-taking SACCOs the NWDT pack serves.** LN 82 reg 4 applies to
     *specified* non-deposit-taking business only: non-withdrawable deposits of one hundred million
     shillings or more, or membership mobilised through digital platforms, or from persons resident
@@ -530,12 +615,13 @@ them yet.
   lets an `organisation.amend_draft` holder other than the maker amend a draft. Options: a. only
   the draft's maker may change its pack, and another amender's change of pack is refused
   (recommended: keeps Q5's "the requester withdraws" exact); b. the amender withdraws the binding
-  and becomes the requester of the new one.
+  and becomes the requester of the new one. **Built (#512) with option a, pending the owner's
+  confirmation.**
 - **B. Whether a pack-change request may also be withdrawn.** Q5 decides a pending pack-change
   request is rejected, not withdrawn, while its sub-question adds `WITHDRAWN` for tenant drafts.
   Options: a. keep the split, `WITHDRAWN` only for a tenant-draft binding, a service rule
   (recommended: it is what was decided); b. let a pack-change requester withdraw too, which the
-  schema already admits.
+  schema already admits. **Built (#512) with option a, pending the owner's confirmation.**
 
 ## Assumptions
 
@@ -589,7 +675,9 @@ Listed so they can be checked:
   (Cap. 407) and any Kenyan rule on the financial year: not read. Kenya's financial-year start is
   `UNVERIFIED` (LN 82's prescribed forms head their columns "31st Dec Current", which suggests but
   does not state it).
-- No database was run: every constraint in the ERD is a design, untested.
+- No database was run: every constraint in the ERD is a design, untested. (#515, 2026-12-20: true
+  when written; `V59`-`V65` now build them and their schema tests run on PostgreSQL, see the
+  readiness report.)
 
 ## The pull requests
 
@@ -614,8 +702,8 @@ A change to D1-D13 or W1-W7 amends this record first (the epic's rule).
 - Every configuration write in E0's scope records its old and new values outside `audit_event`.
 - Amount authority exists beside permission codes, opt-in per tenant.
 - Each tenant's data has its own key, and the segregation suite proves it each build.
-- Ten new tables and sixteen new permission codes (a plan, in the ERD), each table with its own
-  narrowed grants.
+- Ten new tables and sixteen new permission codes (a plan, in the ERD; built by `V59`-`V65`), each
+  table with its own narrowed grants.
 - Nothing posts from a product module until the policy port and tenant binding exist (the epic's
   rule, as #55 required of the GL).
 - E0 seeds four packs (`TZ-TCDC-TIER3A`, `TZ-TCDC-TIER3B`, `KE-SASRA-DT`, `KE-SASRA-NWDT`), D2 as
@@ -624,4 +712,23 @@ A change to D1-D13 or W1-W7 amends this record first (the epic's rule).
 
 ## Implementation notes
 
-None yet: nothing is built. #515 records here what the built schema does differently.
+Recorded by #515 on 2026-12-20, after re-reading this record and the ERD against `V59`-`V65`. The
+full gate is [the regulatory readiness report](../architecture/regulatory-readiness-report.md).
+
+1. **The schema matches the ERD.** Every table, column, CHECK, exclusion constraint, index, grant
+   and permission id in `V59`-`V65` was compared with the ERD's tables by reading the SQL; no
+   difference of substance was found. The drift was in status text only (this record's "still
+   planned" sentences and the ERD's "planned" ids), amended in place with a dated note.
+2. **Q15 departure (open).** `V64` seeds `market_currency` and `market_timezone`, classed `PENDING_O1` in
+   `RegulatoryPackSeedV1`,
+   citing ISO 4217 and the IANA Time Zone Database. Q15 is not yet amended; the owner decides.
+3. **Q13 amendment (open).** The 2026-12-19 amendment (open items A and B built with option a)
+   still awaits the owner's confirmation.
+4. **Not built though the decisions anticipate it.** No product module reads `RegulatoryPolicy`
+   yet; `lifecycle`'s business calendar still takes its market from `organisation.country_code`
+   and its weekend from `BusinessCalendarDefaults.WEEKEND_DAYS` (Saturday and Sunday), a stand-in
+   until a pack carries `weekend_days`. The rule "a product module never branches on a country"
+   is enforced by `RegulatoryPolicyBoundaryRuleTests` (ArchUnit) and the source scan
+   `MarketCodeLiteralRuleTests`, not by an ArchUnit rule on `country_code` reads.
+5. **D9's coverage gap.** `OrganisationProvisioningService.saveSettings` writes a new tenant's
+   initial settings without a `configuration_change` row (the ERD records it under #504).

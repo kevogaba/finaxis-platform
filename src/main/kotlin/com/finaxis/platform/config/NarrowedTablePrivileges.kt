@@ -151,6 +151,82 @@ object NarrowedTablePrivileges {
             "regulatory_pack_version_transition_log" to appendOnly,
             // V60 (#504): the configuration change log is append-only evidence, kept for good.
             "configuration_change" to appendOnly,
+            // V61 (#505, Q9): a key's lifecycle and wrapping columns only. Its tenant, version
+            // and algorithm are never rewritten, and no row is deleted: a destroyed version is
+            // evidence.
+            "tenant_data_key" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "wrapped_key",
+                            "kek_reference",
+                            "retired_at",
+                            "destroyed_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V62 (#507): a holiday's status, name and bookkeeping only; its date, market and
+            // citation are never rewritten, and a cancelled holiday is kept, never deleted.
+            "market_public_holiday" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf("status", "name", "updated_at", "updated_by", "row_version"),
+                ),
+            // V62 (#507): a closure's decision and cancellation columns only; who proposed which
+            // date for which scope, and why, is never rewritten, and no row is deleted.
+            "business_calendar_closure" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "cancelled_by",
+                            "cancelled_at",
+                            "cancellation_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
+            // a change is a successor. Its decision, its supersession and its window's end are the
+            // only columns the application role moves.
+            "authority_limit" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V65 (#512): a binding's tenant, pack and requester are never rewritten; a change is a
+            // successor or a withdraw-and-replace, and no row is deleted.
+            "organisation_regulatory_binding" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_from",
+                            "effective_to",
+                            "approved_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),
