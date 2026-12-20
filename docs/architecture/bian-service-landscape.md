@@ -120,6 +120,11 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 member, savings/deposits, shares, loans, teller/cash, payments,
 billing/fees, reconciliation and financial statements as the product phases land.
 
+`regulatory` (epic #501, E0) comes before them: market packs, tenant binding and the
+`RegulatoryPolicy` port every product module reads market rules through. It is designed in
+[ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) and not yet a module; see
+[its planned mapping](#regulatory-planned-not-yet-a-module).
+
 ### Capability and context diagram
 
 ```mermaid
@@ -251,6 +256,31 @@ Generated PostgreSQL schema metadata, declared `Type.OPEN`.
 | Qualifier | **adapted** |
 
 The accounting semantic anchor. See the next two sections.
+
+### regulatory (planned, not yet a module)
+
+**Planned by epic #501 (E0) and [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md);
+no `package-info.java` exists yet**, so `BianModuleMappingTests` does not read this section until
+#503 adds the descriptor, which then carries the `BIAN:` line below and renames this heading to
+`### regulatory`.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Regulatory Compliance |
+| Qualifier | **adapted** |
+| BIAN source URL and fetch date | `https://raw.githubusercontent.com/bian-official/public/master/release14.0.0/semantic-apis/asyncapi-3.x/yamls/RegulatoryCompliance.yaml`, HTTP 200, 2026-12-17 |
+| Accounting relationship | none: it posts nothing; accounting and the product modules read it |
+| Tenant scoping | Packs are global platform reference data (ADR 0060 D1); a tenant's binding is tenant-scoped |
+| Planned `package-info.java` BIAN line | `BIAN: Regulatory Compliance (adapted)` |
+
+BIAN v14.0.0 describes the Service Domain as one that "provides a service to interpret regulatory
+requirements, provide guidance and define and implement a portfolio of regulatory compliance tests
+across all appropriate bank activities". Finaxis **adapts** it: the module holds the interpreted
+requirements as versioned, cited parameters per market, regulator and licence class (a pack) and
+serves them to other modules through one read port, `RegulatoryPolicy`; it does not run compliance
+tests of its own. The epic's platform controls (the configuration change log and per-tenant keys in
+`common`, the business calendar in `lifecycle`, authority limits in `iam`, ADR 0060 D13) are not
+part of this module and keep their own modules' mappings.
 
 ## Accounting semantic anchor: BIAN Financial Accounting
 

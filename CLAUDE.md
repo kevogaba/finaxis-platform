@@ -52,6 +52,13 @@ GO, with two conditions (the bootstrap identities are dealt with before a real e
 exposed, and a product slice retries `accounting.posting_retries_exhausted`). Read its known limits
 before building a balance-bearing product on the posting path.
 
+**Planned, not built:** a `regulatory` module (epic #501, E0: market packs, tenant binding, the
+`RegulatoryPolicy` port, the configuration change log, authority limits, per-tenant data keys). Its
+design is `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended
+options; still planned, not built) and `docs/database/regulatory-erd.md`; no E0 migration, module
+descriptor or code exists yet, so do not treat it as a current module. No product module posts
+until E0's policy port and binding exist.
+
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
 `ExternalizedTransitionEvent` → Modulith/Namastack outbox → RabbitMQ (routed by the event's
