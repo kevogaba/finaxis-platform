@@ -51,6 +51,13 @@ tenant regulatory profile. The built choices and the owner questions behind them
 [the regulatory schema](../database/regulatory-erd.md), "As built (#513)", and the public contract
 is in [the foundation API](../api/foundation-api.md).
 
+**Built status (#514).** The start-up checks of D8 and Q13 (`DeploymentTenantStartupCheck`, the two
+properties of `finaxis.deployment`) and the tenant-segregation suite with its generated report are
+built with no migration, as is the country-deployment runbook
+([country deployments](../operations/country-deployments.md)). The choices made are in the Q13
+amendment below and in [the regulatory schema](../database/regulatory-erd.md), "As built (#514)".
+The readiness gate (#515) is still planned, and no product module posts yet.
+
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
 
@@ -198,6 +205,12 @@ refused at draft and at start-up.
   `KE,TZ` by default outside production, no default in production) and the refusal
   `regulatory.market_not_deployed` (422) at create and amend, with the pack and market re-checks at
   submit and approval. The start-up half is #514 (Q13).
+- *As built (#514).* The start-up half: `finaxis.deployment.market-check` (`FAIL` default; `WARN`
+  logs at `ERROR`; `OFF`) refuses the start while a live tenant (`PROVISIONING`, `ACTIVE`,
+  `SUSPENDED`, `DEPROVISIONING`) sits outside `finaxis.deployment.markets`, and
+  `finaxis.deployment.binding-check` (`WARN` default) reports an `ACTIVE` or `SUSPENDED` tenant with
+  no binding in force on its business date. Both are read by `DeploymentTenantStartupCheck` at
+  every start. No migration. The operator's procedure is `docs/operations/country-deployments.md`.
 
 ### D9. The configuration change log is not `audit_event`
 
@@ -544,6 +557,28 @@ no legal figure (see "What could not be verified").
       dated amendment once every existing tenant is bound). Under Q6 an existing tenant is bound
       only through #513's route on a running application, so a `FAIL` binding half would stop the
       application that hosts that route.
+    - **Amended (2026-12-19, #514), pending the owner's confirmation.** Decision A stands (no
+      migration, no permission, no route). Three choices of #514 refine option A's text:
+      - **B. What refuses.** Only a tenant in a live status (`PROVISIONING`, `ACTIVE`, `SUSPENDED`,
+        `DEPROVISIONING`) outside the markets refuses the start under `FAIL`. A tenant in any other
+        status is warned in every mode but `OFF`, and `PLATFORM` is exempt. Why: a draft cannot go
+        live outside the markets (create, amend, submit and approval re-check them, #512), and a
+        terminated tenant is never served, so refusing a deployment's start for its history would
+        stop it for data it does not serve. This narrows "any tenant" to the tenants a deployment
+        can serve.
+      - **C. What the binding half checks, and its default.** Only `ACTIVE` and `SUSPENDED` tenants,
+        the statuses an operator binds by hand, are checked, and the default is `WARN`, not `FAIL`.
+        Why: a tenant is bound only through the platform binding route (#513), which lives in the
+        running application, so a `FAIL` default would stop the application that hosts the route
+        and every deployment before its first tenant is bound. Raising the default is a later dated
+        amendment, once every tenant is bound.
+      - **G. The bootstrap tenant is not exempt.** `FINAXIS-LOCAL` (`V3`) is a live `KE` tenant in
+        every database. A deployment that does not serve `KE` refuses its first start under `FAIL`,
+        so its first start is made under `WARN`, the tenant is deprovisioned, and the deployment
+        restarts with the default. Why: a code exemption would be a permanent hole for a known,
+        credentialed tenant; one documented `WARN` start is the lesser risk.
+      The owner's confirmation of B, C and G is pending: the owner questions O1, O2, O3 and O11 of
+      `docs/database/regulatory-erd.md`, "As built (#514)".
 14. **Which Kenyan non-deposit-taking SACCOs the NWDT pack serves.** LN 82 reg 4 applies to
     *specified* non-deposit-taking business only: non-withdrawable deposits of one hundred million
     shillings or more, or membership mobilised through digital platforms, or from persons resident

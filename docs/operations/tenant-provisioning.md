@@ -147,6 +147,12 @@ changes, suspension, reactivation or deprovisioning.
   the change can no longer be approved (`regulatory.binding_effective_from_not_future`). Reject it
   with `POST .../regulatory-bindings/{binding_id}/reject` (`regulatory_binding.approve`, with a
   reason), then request the change again with a later `effective_from` (dated `dd-MM-yyyy`).
+- **Start-up.** A tenant that is `ACTIVE` or `SUSPENDED` and has no binding in force on its
+  business date is reported by the start-up binding check at every start (`WARN` by default;
+  `finaxis.deployment.binding-check`). A live tenant outside the deployment's markets refuses the
+  **start** under the market check's default `FAIL` (`finaxis.deployment.market-check`); the tenant
+  itself is not refused. Both are described in
+  `docs/operations/country-deployments.md`, "Start-up checks".
 
 ## Failed initial-administrator bootstrap
 

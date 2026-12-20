@@ -1,0 +1,431 @@
+package com.finaxis.platform.segregation
+
+/** A tenant resource the seeder creates once per tenant (decision K). */
+enum class ResourceKind {
+    ORGANISATION,
+    BRANCH,
+    USER,
+    MEMBERSHIP,
+    ROLE,
+    ROLE_PERMISSION,
+    ROLE_ASSIGNMENT,
+    BRANCH_ASSIGNMENT,
+    CLOSURE,
+    AUTHORITY_LIMIT,
+    AUDIT_EVENT,
+    GL_ACCOUNT,
+
+    /**
+     * A DRAFT account its tenant's administrator created: the only account an amendment reaches the
+     * parent check with (`ChartOfAccountsService.update`, review item 1c).
+     */
+    DRAFT_GL_ACCOUNT,
+
+    /** The second account of the seeded journal and draft (`expense_account_id`). */
+    EXPENSE_ACCOUNT,
+    CONTROL_ACCOUNT,
+    FISCAL_YEAR,
+    FISCAL_PERIOD,
+    CLOSE_REQUEST,
+    POSTING_RULE,
+
+    /**
+     * The rule with no version: a create-version probe on a rule with a version in progress is
+     * refused before its legs are read (`posting_rule_version_in_progress`), so the versions route
+     * takes this rule and the other routes [POSTING_RULE], which has a version to show (review
+     * item 6).
+     */
+    POSTING_RULE_WITHOUT_VERSION,
+    POSTING_RULE_VERSION,
+    MANUAL_JOURNAL,
+    JOURNAL,
+    RECONCILIATION_RUN,
+    EXCHANGE_RATE,
+    EXCHANGE_RATE_TOLERANCE,
+    BALANCE_WATCH_THRESHOLD,
+    FX_REVALUATION_RUN,
+}
+
+/** What a path variable names: a tenant resource, or a value that is not an identifier. */
+sealed interface PathKind {
+    /** A uuid of [kind] that the seeder plants for each tenant. */
+    data class Resource(
+        val kind: ResourceKind,
+    ) : PathKind
+
+    /**
+     * A path variable the foreign-data oracle covers but no differential probe can replace: its
+     * value is the seeded value [valueKey] names (`SegregationTenant.values`), probed as tenant A
+     * against tenant B's value, and as B's own value by the positive control (review item 10).
+     */
+    data class NotAnId(
+        val reason: String,
+        val valueKey: String,
+    ) : PathKind
+}
+
+/**
+ * The hand-kept registries of the segregation suite (decision K). The build checks them for
+ * completeness and staleness (`RouteInventoryRuleTests`); a new route needs no edit unless it
+ * brings a new identifier, a new required parameter or a new body.
+ */
+object SegregationRegistry {
+    /**
+     * Path variables, keyed by `"<literal segment before the variable>/{var}"` first, then by
+     * `"{var}"` alone.
+     */
+    val PATH_VARIABLE_KINDS: Map<String, PathKind> =
+        mapOf(
+            "gl-accounts/{id}" to resource(ResourceKind.GL_ACCOUNT),
+            "control-accounts/{id}" to resource(ResourceKind.CONTROL_ACCOUNT),
+            "exchange-rates/{id}" to resource(ResourceKind.EXCHANGE_RATE),
+            "exchange-rate-tolerances/{id}" to resource(ResourceKind.EXCHANGE_RATE_TOLERANCE),
+            "balance-watch-thresholds/{id}" to resource(ResourceKind.BALANCE_WATCH_THRESHOLD),
+            "fiscal-years/{id}" to resource(ResourceKind.FISCAL_YEAR),
+            "fiscal-periods/{id}" to resource(ResourceKind.FISCAL_PERIOD),
+            "fiscal-period-close-requests/{id}" to resource(ResourceKind.CLOSE_REQUEST),
+            "journals/{id}" to resource(ResourceKind.JOURNAL),
+            "manual-journals/{id}" to resource(ResourceKind.MANUAL_JOURNAL),
+            "posting-rules/{id}" to resource(ResourceKind.POSTING_RULE),
+            "posting-rule-versions/{id}" to resource(ResourceKind.POSTING_RULE_VERSION),
+            "reconciliation-runs/{id}" to resource(ResourceKind.RECONCILIATION_RUN),
+            "fx-revaluations/{id}" to resource(ResourceKind.FX_REVALUATION_RUN),
+            "role-assignments/{assignment_id}" to resource(ResourceKind.ROLE_ASSIGNMENT),
+            "branch-assignments/{assignment_id}" to resource(ResourceKind.BRANCH_ASSIGNMENT),
+            "{branch_id}" to resource(ResourceKind.BRANCH),
+            "{membership_id}" to resource(ResourceKind.MEMBERSHIP),
+            "{user_id}" to resource(ResourceKind.USER),
+            "{role_id}" to resource(ResourceKind.ROLE),
+            "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
+            "{closure_id}" to resource(ResourceKind.CLOSURE),
+            "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
+            "{event_id}" to resource(ResourceKind.AUDIT_EVENT),
+            "{key}" to notAnId(KEY_REASON, "setting_key"),
+            "{entry_number}" to notAnId(ENTRY_NUMBER_REASON, "entry_number"),
+            "{permission_id}" to notAnId(PERMISSION_REASON, "permission_id"),
+            "{version_number}" to
+                notAnId("a data key version is a small integer, not an id", "data_key_version"),
+        )
+
+    /**
+     * Path variables a single route takes a different kind for, keyed `"<route key>|{var}"`, looked
+     * up before [PATH_VARIABLE_KINDS]. The route's answer depends on the state of the named row, so
+     * the route is probed against the row that reaches its check (review item 1c and item 6).
+     */
+    val PATH_VARIABLE_KIND_OVERRIDES: Map<String, PathKind> =
+        mapOf(
+            // A DRAFT account the administrator authored: only a draft reaches the parent check.
+            "PATCH /api/{version}/accounting/gl-accounts/{id}|{id}" to
+                resource(ResourceKind.DRAFT_GL_ACCOUNT),
+            // The version-free rule: the create-version route refuses a rule with a version in
+            // progress (`posting_rule_version_in_progress`) before it reads anything else.
+            "POST /api/{version}/accounting/posting-rules/{id}/versions|{id}" to
+                resource(ResourceKind.POSTING_RULE_WITHOUT_VERSION),
+        )
+
+    /**
+     * Uuid query parameters, by wire name, to the resource they name. `entity_id` here is the GL
+     * account of the audit routes, the only kind the audit probe covers; a route whose `entity_id`
+     * names another kind has its own entry in [QUERY_PARAMETER_KIND_OVERRIDES], which wins.
+     */
+    val QUERY_PARAMETER_KINDS: Map<String, ResourceKind> =
+        mapOf(
+            "branch_id" to ResourceKind.BRANCH,
+            "account_id" to ResourceKind.GL_ACCOUNT,
+            "root_account_id" to ResourceKind.GL_ACCOUNT,
+            "fiscal_period_id" to ResourceKind.FISCAL_PERIOD,
+            "fiscal_year_id" to ResourceKind.FISCAL_YEAR,
+            "role_id" to ResourceKind.ROLE,
+            "user_id" to ResourceKind.USER,
+            "subject_user_id" to ResourceKind.USER,
+            "actor_id" to ResourceKind.USER,
+            "entity_id" to ResourceKind.GL_ACCOUNT,
+        )
+
+    /**
+     * Route-specific uuid query parameters, keyed `"<route key>|<wire name>"`, looked up before
+     * [QUERY_PARAMETER_KINDS]. The configuration change log (`ConfigurationChangeController`)
+     * names entities of every kind, not only GL accounts, so its `entity_id` names the seeded
+     * pending authority limit: the proposal writes a change-log row whose entity id is the limit's
+     * id. (The business calendar closure is the alternative, `closureProposed` on
+     * `BusinessCalendarChangeRecorder`.) Limit: the audit probe covers GL-account entities only,
+     * so the log's other kinds are reached by the foreign-data oracle and the differential, not by
+     * a positive control.
+     */
+    val QUERY_PARAMETER_KIND_OVERRIDES: Map<String, ResourceKind> =
+        mapOf(
+            "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
+        )
+
+    /**
+     * Required non-uuid query parameters, by wire name, to a sample value. `filters` is the
+     * `@ModelAttribute` binder of the exchange-rate list, which springdoc publishes as a required
+     * parameter; the value is bound to none of the filters, so the empty sample is the request.
+     */
+    val QUERY_SAMPLES: Map<String, String> =
+        mapOf(
+            "as_of" to "{{TODAY}}",
+            "from" to "{{TODAY}}",
+            "to" to "{{TODAY}}",
+            "occurred_from" to "{{TODAY_INSTANT}}",
+            "q" to "{{B_MARKER}}",
+            "filters" to "",
+        )
+
+    /**
+     * Optional identifier query parameters a positive control keeps, because they choose the
+     * report's scope rather than filter its rows: without a fiscal period or a date range the
+     * report refuses with `accounting.report_scope_invalid`, which is no answer about segregation.
+     */
+    val CONTROL_SCOPE_PARAMETERS: Set<String> = setOf("fiscal_period_id")
+
+    /**
+     * Query parameters whose schema is an array or an object, by wire name, that a tenant route
+     * may publish. Any other structured parameter fails the rule test: a new one must be listed
+     * here with a reason, or be made a scalar.
+     */
+    val STRUCTURED_QUERY_PARAMETERS: Map<String, String> =
+        mapOf(
+            "filters" to
+                "the exchange-rate list's @ModelAttribute binder; its fields are not identifiers",
+        )
+
+    /** Request schema name to its JSON sample (see [SegregationBodySamples]). */
+    val BODY_SAMPLES: Map<String, String> = SegregationBodySamples.BODY_SAMPLES
+
+    /** The extra body samples of a route (see [SegregationBodySamples]). */
+    val BODY_SAMPLE_VARIANTS: Map<String, List<String>> =
+        SegregationBodySamples.BODY_SAMPLE_VARIANTS
+
+    /**
+     * The value a body sample's `row_version` takes, by request schema: the seeded row's version,
+     * so an amend is not refused as stale before its lookup (review item 1). The sample carries
+     * `0` as a placeholder; `ProbeRequestFactory` writes the owner's value.
+     */
+    val ROW_VERSION_VALUES: Map<String, String> =
+        mapOf(
+            "AmendManualJournalRequest" to "manual_journal_row_version",
+            "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
+        )
+
+    /**
+     * Uuid fields of a request body that no sample of that schema carries, keyed
+     * `"<schema>|<json path>"`, with the reason. Empty: the branch-scope fields are sampled by
+     * variants (review item 2). The rule test requires every other uuid field of a sampled body to
+     * be a placeholder in at least one of the schema's samples, and a listed field to be absent
+     * from all of them (stale otherwise).
+     */
+    val BODY_UUID_PATHS_NOT_PROBED: Map<String, String> = emptyMap()
+
+    /**
+     * Platform routes a tenant token refuses with `400` before their gate, although a valid body
+     * is sent (review item 3), keyed by route key, with the reason. Such a route is not proven:
+     * the report counts it as gate-not-proven, never as refused. Empty while every platform route
+     * has a valid sample.
+     */
+    val PLATFORM_ROUTES_REFUSED_BY_VALIDATION: Map<String, String> = emptyMap()
+
+    /**
+     * Route key to the reason a probe pair is not exercised (decision L). Empty: every probe pair
+     * is exercised (review item 1). The map stays, with its stale check (`ProbeEngine`), so a route
+     * that a later change leaves unexercisable is listed with its reason and not silently passed.
+     */
+    val NOT_EXERCISED: Map<String, String> = emptyMap()
+
+    /**
+     * The routes whose branch refusal is a reference lookup only once an own-id control proves it
+     * (review item 1b): the body's `ResourceKind` slot is refused with a generic
+     * `invalid_operation` that carries no detail, so the same body with A's own id must answer
+     * `2xx` first (`TenantRouteProbe.ownIdLookupProven`). A route whose control does not answer
+     * `2xx` stays not exercised, and the report says so.
+     */
+    val OWN_ID_CONTROLLED_LOOKUPS: Map<String, ResourceKind> =
+        mapOf(
+            "PATCH /api/{version}/tenant/memberships/{membership_id}" to ResourceKind.BRANCH,
+            // A branch-scoped assignment is refused with a generic conflict unless the user holds
+            // an active assignment to the branch (`RoleManagementService.validateScope`).
+            "POST /api/{version}/tenant/role-assignments" to ResourceKind.BRANCH,
+        )
+
+    /**
+     * Every route outside the API that the MVC inventory holds, by key; the inventory must match it
+     * exactly. Empty proves less than it seems: the inventory covers MVC handler mappings only. The
+     * RFC 9728 `GET /.well-known/oauth-protected-resource` is served by a Spring Security filter,
+     * and actuator endpoints are not production controllers, so neither can appear here. An empty
+     * set says that no production controller sits outside `api/`, nothing about those two.
+     */
+    val INFRASTRUCTURE_ROUTES: Set<String> = emptySet()
+
+    /** The five hand-probed auth routes, by key; the inventory must match it exactly. */
+    val AUTH_ROUTES: Set<String> =
+        setOf(
+            "GET /api/{version}/auth/me",
+            "GET /api/{version}/auth/organisations",
+            "GET /api/{version}/auth/branches",
+            "POST /api/{version}/auth/select-organisation",
+            "POST /api/{version}/auth/select-branch",
+        )
+
+    /**
+     * Tenant tables that seeding does not fill, by table name, with the reason. A listed table is
+     * still digested (oracle 4), so a write into it by any route is caught even with no row of B's
+     * to compare: the entries below are the transition logs, projections and evidence rows that
+     * the seeder writes directly, without running the transition or job that writes them.
+     */
+    val UNSEEDED_TENANT_TABLES: Map<String, String> =
+        mapOf(
+            "business_date_history" to
+                "written by the business-date advance; the seeder sets the date directly",
+            "fiscal_period_transition_log" to
+                "written by the period lifecycle; the seeder opens periods directly",
+            "gl_account_transition_log" to
+                "written by the GL account lifecycle; the seeder creates accounts directly",
+            "manual_journal_transition_log" to
+                "written by the manual journal lifecycle; the seeder posts no manual journal",
+            "posting_rule_version_transition_log" to
+                "written by the posting rule lifecycle; the seeder creates rules directly",
+            "role_transition_log" to
+                "written by the role lifecycle; the seeder creates roles directly",
+            "user_account_transition_log" to
+                "written by the user lifecycle; the seeder creates users directly",
+            "user_organisation_membership_transition_log" to
+                "written by the membership lifecycle; the seeder creates memberships directly",
+            "membership_permission" to
+                "direct per-membership overrides; the seeder grants through roles only",
+            "identity_dispatch_log" to
+                "written by the identity provisioning job, which the suite does not run",
+            "fx_revaluation_line" to
+                "written by a revaluation run's posting; the seeded run carries no lines",
+            "gl_account_daily_balance" to
+                "the projection built by the business-date advance; the seeder does not build it",
+            "gl_account_daily_balance_rebuild" to
+                "written by an operator rebuild of the projection, which the seeder never runs",
+            "manual_journal_revision" to
+                "written by a manual journal amendment; the seeder amends none",
+            "api_idempotency_record" to
+                "written by the idempotency filter on each mutation; the seeder writes through " +
+                "the services, not the HTTP filter",
+        )
+
+    /** Tables the digest does not cover, by table name, with the reason (none: all digested). */
+    val DIGEST_EXEMPT_TABLES: Map<String, String> = emptyMap()
+
+    /**
+     * Export, report and list routes whose positive control is mandatory (decision L), by route
+     * key, to the kind of the seeded resource the response must name: one of B's ids of that kind
+     * (not B's organisation id or code alone, review item 8). A null kind is the search, which
+     * matches B's marker text instead.
+     */
+    val MUST_SHOW_TENANT_DATA: Map<String, ResourceKind?> =
+        mapOf(
+            "GET /api/{version}/tenant/audit-events" to ResourceKind.AUDIT_EVENT,
+            "GET /api/{version}/tenant/audit-events/export" to ResourceKind.USER,
+            "GET /api/{version}/accounting/reports/trial-balance" to ResourceKind.GL_ACCOUNT,
+            "GET /api/{version}/accounting/reports/trial-balance/export" to ResourceKind.GL_ACCOUNT,
+            "GET /api/{version}/accounting/reports/gl-accounts/{id}/ledger" to
+                ResourceKind.GL_ACCOUNT,
+            "GET /api/{version}/accounting/reports/balance-sheet" to ResourceKind.GL_ACCOUNT,
+            "GET /api/{version}/accounting/journals" to ResourceKind.JOURNAL,
+            "GET /api/{version}/accounting/gl-accounts" to ResourceKind.GL_ACCOUNT,
+            "GET /api/{version}/accounting/balance-watch-thresholds" to
+                ResourceKind.BALANCE_WATCH_THRESHOLD,
+            "GET /api/{version}/accounting/exchange-rate-tolerances" to
+                ResourceKind.EXCHANGE_RATE_TOLERANCE,
+            "GET /api/{version}/accounting/exchange-rates" to ResourceKind.EXCHANGE_RATE,
+            "GET /api/{version}/accounting/fiscal-years" to ResourceKind.FISCAL_YEAR,
+            "GET /api/{version}/accounting/manual-journals" to ResourceKind.MANUAL_JOURNAL,
+            "GET /api/{version}/accounting/posting-rules" to ResourceKind.POSTING_RULE,
+            "GET /api/{version}/branches" to ResourceKind.BRANCH,
+            "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
+            "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
+            "GET /api/{version}/tenant/users" to ResourceKind.USER,
+            "GET /api/{version}/tenant/search" to null,
+            "GET /api/{version}/accounting/fiscal-periods" to ResourceKind.FISCAL_PERIOD,
+            "GET /api/{version}/accounting/fx-revaluations" to ResourceKind.FX_REVALUATION_RUN,
+            "GET /api/{version}/accounting/control-accounts/{id}/reconciliation-runs" to
+                ResourceKind.RECONCILIATION_RUN,
+            "GET /api/{version}/accounting/fiscal-periods/{id}/close-requests" to
+                ResourceKind.CLOSE_REQUEST,
+            "GET /api/{version}/tenant/authority-limits" to ResourceKind.AUTHORITY_LIMIT,
+            "GET /api/{version}/tenant/role-assignments" to ResourceKind.ROLE_ASSIGNMENT,
+            "GET /api/{version}/tenant/branch-assignments" to ResourceKind.BRANCH_ASSIGNMENT,
+            "GET /api/{version}/tenant/business-calendar/closures" to ResourceKind.CLOSURE,
+            // The change log's entities are the seeded pending authority limit (see
+            // QUERY_PARAMETER_KIND_OVERRIDES).
+            "GET /api/{version}/tenant/configuration-changes" to ResourceKind.AUTHORITY_LIMIT,
+            // The list pages at 25 rows, so one seeded permission row need not be on the page;
+            // every row names its role, which is B's own role here.
+            "GET /api/{version}/tenant/roles/{role_id}/permissions" to ResourceKind.ROLE,
+        )
+
+    /**
+     * Query parameters a positive control adds to one route's request, by route key, when the
+     * route cannot show B's data without them: the search matches the marker text, which the
+     * control must name for B's own rows to answer.
+     */
+    val CONTROL_QUERIES: Map<String, Map<String, String>> =
+        mapOf(
+            "GET /api/{version}/tenant/search" to mapOf("q" to "{{B_MARKER}}"),
+        )
+
+    /**
+     * The registry keys a path variable of [route] may be found under, most specific first: the
+     * literal segment before the variable, then the variable alone.
+     */
+    fun pathLookupKeys(
+        route: RouteInfo,
+        variable: String,
+    ): List<String> {
+        val segments = route.pattern.removePrefix("/").split("/")
+        val index = segments.indexOf("{$variable}")
+        val literal = segments.getOrNull(index - 1)?.takeUnless { it.startsWith("{") }
+        return listOfNotNull(literal?.let { "$it/{$variable}" }, "{$variable}")
+    }
+
+    /**
+     * The kind of the uuid query parameter [name] of [route]: a route-specific override first
+     * ([QUERY_PARAMETER_KIND_OVERRIDES]), then the bare name ([QUERY_PARAMETER_KINDS]).
+     */
+    fun queryParameterKind(
+        route: RouteInfo,
+        name: String,
+    ): ResourceKind? {
+        val override = QUERY_PARAMETER_KIND_OVERRIDES[overrideKey(route, name)]
+        return override ?: QUERY_PARAMETER_KINDS[name]
+    }
+
+    /** The override key of query parameter [name] on [route]: `"<route key>|<name>"`. */
+    fun overrideKey(
+        route: RouteInfo,
+        name: String,
+    ): String = "${route.key}|$name"
+
+    /** The first key of [pathLookupKeys] present in [PATH_VARIABLE_KINDS], if any. */
+    fun resolvedPathKey(
+        route: RouteInfo,
+        variable: String,
+    ): String? = pathLookupKeys(route, variable).firstOrNull { it in PATH_VARIABLE_KINDS }
+
+    /** What [variable] of [route] names, if the registry knows it. */
+    fun pathKind(
+        route: RouteInfo,
+        variable: String,
+    ): PathKind? =
+        PATH_VARIABLE_KIND_OVERRIDES[overrideKey(route, "{$variable}")]
+            ?: resolvedPathKey(route, variable)?.let { PATH_VARIABLE_KINDS.getValue(it) }
+
+    private const val CONFIGURATION_CHANGES_PATH = "/api/{version}/tenant/configuration-changes"
+    private const val KEY_REASON =
+        "a catalogue setting key; the organisation is the caller's context"
+    private const val ENTRY_NUMBER_REASON =
+        "numbers repeat per tenant; the foreign-data oracle applies"
+    private const val PERMISSION_REASON =
+        "the permission catalogue is platform reference data"
+
+    private fun resource(kind: ResourceKind): PathKind = PathKind.Resource(kind)
+
+    private fun notAnId(
+        reason: String,
+        valueKey: String,
+    ): PathKind = PathKind.NotAnId(reason, valueKey)
+}

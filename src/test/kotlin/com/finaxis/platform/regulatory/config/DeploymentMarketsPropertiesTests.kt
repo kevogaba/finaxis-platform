@@ -94,6 +94,62 @@ class DeploymentMarketsPropertiesTests {
         }
     }
 
+    @Test
+    fun `the checks default to FAIL for the market and WARN for the binding`() {
+        val properties = DeploymentMarketsProperties(listOf("KE"))
+        assertEquals(DeploymentCheckMode.FAIL, properties.marketCheck)
+        assertEquals(DeploymentCheckMode.WARN, properties.bindingCheck)
+
+        context(BASE_LOCATION).use { context ->
+            val bound = context.getBean(DeploymentMarketsProperties::class.java)
+            assertEquals(DeploymentCheckMode.FAIL, bound.marketCheck)
+            assertEquals(DeploymentCheckMode.WARN, bound.bindingCheck)
+        }
+    }
+
+    @Test
+    fun `the environment overrides each check`() {
+        context(
+            BASE_LOCATION,
+            "finaxis.deployment.market-check=WARN",
+            "finaxis.deployment.binding-check=FAIL",
+        ).use { context ->
+            val bound = context.getBean(DeploymentMarketsProperties::class.java)
+            assertEquals(DeploymentCheckMode.WARN, bound.marketCheck)
+            assertEquals(DeploymentCheckMode.FAIL, bound.bindingCheck)
+        }
+    }
+
+    @Test
+    fun `each check binds from its environment placeholder in application yaml`() {
+        // application.yaml reads the two placeholders (FINAXIS_DEPLOYMENT_MARKET_CHECK and
+        // FINAXIS_DEPLOYMENT_BINDING_CHECK). A command-line argument of a placeholder's name
+        // resolves it exactly as an environment variable would, so the placeholder is under test.
+        context(
+            BASE_LOCATION,
+            "FINAXIS_DEPLOYMENT_MARKET_CHECK=OFF",
+            "FINAXIS_DEPLOYMENT_BINDING_CHECK=FAIL",
+        ).use { context ->
+            val bound = context.getBean(DeploymentMarketsProperties::class.java)
+            assertEquals(DeploymentCheckMode.OFF, bound.marketCheck)
+            assertEquals(DeploymentCheckMode.FAIL, bound.bindingCheck)
+        }
+    }
+
+    @Test
+    fun `an unknown check mode is refused`() {
+        val failure =
+            assertThrows<Exception> {
+                context(BASE_LOCATION, "finaxis.deployment.market-check=MAYBE").use { }
+            }
+
+        val report = causesOf(failure).joinToString(" | ") { it.message.orEmpty() }
+        assertTrue(
+            "market-check" in report || "marketCheck" in report,
+            "the failure names the property: $report",
+        )
+    }
+
     private fun causesOf(failure: Throwable): List<Throwable> =
         generateSequence(failure) { it.cause }.toList()
 

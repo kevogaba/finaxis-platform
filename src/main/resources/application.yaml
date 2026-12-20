@@ -490,6 +490,15 @@ finaxis:
     # them is refused. Local and test default to KE,TZ; production names no default
     # (application-production.yaml), so an instance without it does not start.
     markets: ${FINAXIS_DEPLOYMENT_MARKETS:KE,TZ}
+    # The market start-up check (#514, ADR 0060 D8, Q13): a live tenant (PROVISIONING, ACTIVE,
+    # SUSPENDED, DEPROVISIONING) whose country is outside the markets refuses the start under FAIL,
+    # the default; WARN logs it at ERROR and starts; OFF does not check. docs/operations/
+    # country-deployments.md, "Start-up checks".
+    market-check: ${FINAXIS_DEPLOYMENT_MARKET_CHECK:FAIL}
+    # The binding start-up check (#514, ADR 0060 Q13): an ACTIVE or SUSPENDED tenant with no
+    # regulatory binding in force on its business date. WARN (the default) logs it at WARN; FAIL
+    # refuses the start; OFF does not check.
+    binding-check: ${FINAXIS_DEPLOYMENT_BINDING_CHECK:WARN}
   regulatory:
     # The daily content check of every approved and superseded regulatory pack version (#510,
     # ADR 0060 Q1): the digest recomputed from the stored parameters and compared, with the

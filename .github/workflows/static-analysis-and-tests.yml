@@ -151,6 +151,23 @@ jobs:
       - name: Run tests
         run: ./gradlew --no-daemon test -PtestShard=${{ matrix.shard }}/${{ strategy.job-total }}
 
+      # The tenant-segregation report (#514, SASRA 4.2.k): written by the shard that ran
+      # TenantSegregationSuiteTests, with that suite's JUnit XML; kept for the annual test
+      # (docs/operations/country-deployments.md, section 9). The other shards find no files.
+      - name: Upload the tenant-segregation report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tenant-segregation-report-shard-${{ matrix.shard }}
+          path: |
+            build/reports/tenant-segregation/
+            build/test-results/test/TEST-*Segregation*.xml
+          if-no-files-found: ignore
+          retention-days: 90
+          # A re-run attempt replaces its shard's report: the name is kept across attempts, as
+          # for the coverage data below.
+          overwrite: true
+
       # The coverage data, and from one shard the main classes it was recorded against: JaCoCo
       # matches data to classes by a checksum of their bytecode, so verifying against these exact
       # files means no recompilation can drift from what ran.
