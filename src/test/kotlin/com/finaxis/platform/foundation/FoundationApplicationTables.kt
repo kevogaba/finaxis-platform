@@ -8,7 +8,8 @@ package com.finaxis.platform.foundation
  * evidence table; `V10` the three manual-journal tables; `V14` the daily-balance projection; `V22`
  * the permission view-requirement join table; `V33` the role transition log; `V43` the
  * daily-balance rebuild evidence and the manual-journal revisions; `V47` the fiscal-period close
- * request; `V54` the two FX-revaluation evidence tables.
+ * request; `V54` the two FX-revaluation evidence tables; `V59` the four regulatory pack
+ * tables.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -60,6 +61,10 @@ val APPLICATION_TABLES =
         "posting_rule_version",
         "posting_rule_version_transition_log",
         "reference_sequence",
+        "regulatory_pack",
+        "regulatory_pack_version",
+        "regulatory_pack_version_transition_log",
+        "regulatory_parameter",
         "role",
         "role_permission",
         "role_transition_log",

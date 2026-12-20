@@ -121,6 +121,34 @@ object NarrowedTablePrivileges {
             // V54 (#445): the evidence of a revaluation run, never rewritten.
             "fx_revaluation_run" to appendOnly,
             "fx_revaluation_line" to appendOnly,
+            // V59 (#503): a pack is seeded by migration only, so the application role reads it
+            // and moves its status alone; a version's identity, dates and proposer are never
+            // rewritten, and a parameter or a log row is insert-only.
+            "regulatory_pack" to
+                Narrowed(
+                    setOf("SELECT"),
+                    setOf("status", "updated_at", "updated_by", "row_version"),
+                ),
+            "regulatory_pack_version" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "status_reason",
+                            "effective_to",
+                            "parameter_revision",
+                            "content_digest",
+                            "submitted_by",
+                            "submitted_at",
+                            "approved_by",
+                            "approved_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "regulatory_parameter" to appendOnly,
+            "regulatory_pack_version_transition_log" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),
