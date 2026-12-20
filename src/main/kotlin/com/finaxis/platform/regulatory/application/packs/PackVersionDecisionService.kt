@@ -1,6 +1,7 @@
 package com.finaxis.platform.regulatory.application.packs
 
 import com.finaxis.platform.common.audit.ColumnChange
+import com.finaxis.platform.regulatory.RegulatoryPermissionGuard
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterDiff
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersion
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionStatus
@@ -32,9 +33,13 @@ import java.util.UUID
  * lock excludes a binding activation of the pack (which takes `FOR SHARE`), so a tenant bound
  * meanwhile is seen by the future-date check. A checker is never the author or the submitter of the
  * version, and a system actor is never a checker (decisions C and D).
+ *
+ * The permission port is a direct dependency, so the web adapter may call this service (#513,
+ * decision E; `ReadGateRules`).
  */
 @Service
 class PackVersionDecisionService(
+    private val permissions: RegulatoryPermissionGuard,
     private val versions: RegulatoryPackVersionStore,
     private val controls: PackVersionControls,
     private val transitions: PackVersionTransitions,
@@ -49,8 +54,8 @@ class PackVersionDecisionService(
     @Transactional
     fun returnToDraft(command: ReturnPackVersionCommand): RegulatoryPackVersion {
         val actor = command.actorId
-        controls.requirePermission(actor, APPROVE_CODE)
-        val current = transitions.lockLegal(command.versionId, RETURN)
+        permissions.requirePlatformPermission(actor, APPROVE_CODE)
+        val current = transitions.lockLegal(command.versionId, RETURN, command.packId)
         controls.requirePerson(actor, current.packId, current.id, RETURN)
         controls.requireChecker(actor, current, RETURN)
         transitions.lockPack(current.packId)
@@ -86,8 +91,8 @@ class PackVersionDecisionService(
     @Transactional
     fun reject(command: RejectPackVersionCommand): RegulatoryPackVersion {
         val actor = command.actorId
-        controls.requirePermission(actor, APPROVE_CODE)
-        val current = transitions.lockLegal(command.versionId, REJECT)
+        permissions.requirePlatformPermission(actor, APPROVE_CODE)
+        val current = transitions.lockLegal(command.versionId, REJECT, command.packId)
         controls.requirePerson(actor, current.packId, current.id, REJECT)
         controls.requireChecker(actor, current, REJECT)
         transitions.lockPack(current.packId)
@@ -144,8 +149,8 @@ class PackVersionDecisionService(
     fun approve(command: ApprovePackVersionCommand): RegulatoryPackVersion {
         requireReadCommitted()
         val actor = command.actorId
-        controls.requirePermission(actor, APPROVE_CODE)
-        val current = transitions.lockLegal(command.versionId, APPROVE)
+        permissions.requirePlatformPermission(actor, APPROVE_CODE)
+        val current = transitions.lockLegal(command.versionId, APPROVE, command.packId)
         controls.requirePerson(actor, current.packId, current.id, APPROVE)
         controls.requireChecker(actor, current, APPROVE)
         val pack = transitions.lockActivePackExclusive(current.packId)

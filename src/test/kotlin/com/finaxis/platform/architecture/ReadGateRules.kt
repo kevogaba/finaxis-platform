@@ -37,6 +37,7 @@ import org.springframework.stereotype.Service
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestMethod
+import java.util.UUID
 
 /**
  * The ADR 0030 decision 6 rules, as ArchUnit rules over any set of imported classes, so
@@ -110,6 +111,7 @@ internal object ReadGateRules {
     private const val DEFAULT_ARGUMENTS_BRIDGE = "\$default"
     private const val READ_BACK_HELPER = "get.*AfterAuthorizedMutation"
     private const val ROOT_PACKAGE = "com.finaxis.platform"
+    private const val REGULATORY_QUERY_PACKAGE = "com.finaxis.platform.regulatory.application.query"
     private val BOOTSTRAP_SERVICE: String = InitialAdministratorBootstrapService::class.java.name
     private val SYSTEM_RUN_ENTRY_POINTS = setOf("inviteAsSystem", "approveAsSystem")
     private val COMMON_PACKAGES =
@@ -176,7 +178,19 @@ internal object ReadGateRules {
                 },
             )
 
-    /** A marked query method takes the caller, so the check it makes is the caller's own. */
+    /**
+     * A marked query method names the caller, so the check it makes is the caller's own.
+     *
+     * Two shapes are accepted, one per package. A query service in
+     * `com.finaxis.platform.regulatory.application.query` (#513, ADR 0060) cannot take lifecycle's
+     * `FoundationCaller` (regulatory does not depend on lifecycle), so its marked method must take
+     * `actorId: UUID` as its FIRST parameter, and check it through `RegulatoryPermissionGuard`
+     * before any read, as the reporting packages do. This rule proves that `actorId` is the first
+     * parameter, not that the guard is called with it: the guard call's position is proved only by
+     * [gatedMethodsAuthoriseBeforeReading], which proves that a guard call comes first. Every other
+     * `..application.query..` service takes a `FoundationCaller`.
+     * [gatedMethodsAuthoriseBeforeReading] still applies to both.
+     */
     fun gatedQueryMethodsTakeTheCaller(): ArchRule =
         methods()
             .that()
@@ -185,12 +199,17 @@ internal object ReadGateRules {
             .areDeclaredInClassesThat()
             .resideInAPackage("..application.query..")
             .should(
-                condition("take a FoundationCaller parameter") { method, events ->
+                condition("take a FoundationCaller, or an actorId first in regulatory") {
+                    method,
+                    events,
+                    ->
                     val takesCaller =
-                        method.rawParameterTypes.any {
-                            it.isAssignableTo(
-                                FoundationCaller::class.java,
-                            )
+                        if (isRegulatoryQuery(method)) {
+                            takesActorIdFirst(method)
+                        } else {
+                            method.rawParameterTypes.any {
+                                it.isAssignableTo(FoundationCaller::class.java)
+                            }
                         }
                     if (!takesCaller) {
                         events.add(
@@ -333,6 +352,26 @@ internal object ReadGateRules {
     fun isSystemRunEntryPoint(access: JavaAccess<*>): Boolean =
         access.targetOwner.isEquivalentTo(UserProvisioningService::class.java) &&
             access.target.name in SYSTEM_RUN_ENTRY_POINTS
+
+    /** True for a method of `com.finaxis.platform.regulatory.application.query` or below. */
+    private fun isRegulatoryQuery(method: JavaMethod): Boolean {
+        val pkg = method.owner.packageName
+        return pkg == REGULATORY_QUERY_PACKAGE || pkg.startsWith("$REGULATORY_QUERY_PACKAGE.")
+    }
+
+    /**
+     * True when the first parameter is a `java.util.UUID` named `actorId`. Parameter names are
+     * read by reflection; the build compiles with `-java-parameters` so they are present.
+     */
+    private fun takesActorIdFirst(method: JavaMethod): Boolean {
+        val first = method.rawParameterTypes.firstOrNull() ?: return false
+        return first.isEquivalentTo(UUID::class.java) &&
+            method
+                .reflect()
+                .parameters
+                .firstOrNull()
+                ?.name == "actorId"
+    }
 
     private fun isQueryService(owner: JavaClass): Boolean {
         val pkg = owner.packageName

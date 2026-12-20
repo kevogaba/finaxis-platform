@@ -25,13 +25,14 @@ authority limits (D10, W5, Q11, Q12): the `authority_limit` table, the `Authorit
 `common::authority` implemented by `iam`, the maker-checker service and routes, and the first
 adopters, manual-journal approval and reversal. #509 built E0.3 (the pack-version lifecycle, no
 migration): the propose, amend, submit, withdraw, return, reject, approve and supersede services
-behind the `RegulatoryPermissionGuard` port, with the platform maker-checker and no routes until
-#513. Q2's current date reads the tenants bound to the pack, as decision P narrowed it, since #512.
+behind the `RegulatoryPermissionGuard` port, with the platform maker-checker; #513 gave them
+their routes. Q2's current date reads the tenants bound to the pack, as decision P narrowed it,
+since #512.
 #510 built W3 with no migration: `RegulatoryPolicy` and `PolicySnapshot` (`regulatory::policy`), the
 cache of verified content per version id, the content check on first load and the daily
 `regulatory-content-check` job. #512 deleted the placeholder binding port and built `V65` (the
 binding table and its three permissions) with the tenant binding: the draft's pack, the approval
-that activates it, and the change services with no routes until #513. Decisions are untouched;
+that activates it, and the change services, which #513 routed. Decisions are untouched;
 the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). #511 built
 `V64` (data only, no table): the four packs' version 1, with the verified figures and W7's languages
 seeded, and `market_currency` and `market_timezone` seeded `PENDING_O1` because the decision on
@@ -43,6 +44,12 @@ The W7 languages rest on W7, not on Q15. The merge waits for the owner's per-val
 (`docs/database/regulatory-erd.md`, "As built (#511)"). The epic rule is that a design change
 amends ADR 0060 first, so once the owner decides, this record needs a dated Q15 amendment; until
 then Q15 stands unamended. Every other decision in this record is still planned.
+
+**Built status (#513).** The REST routes of W1, W2 and W7 are built with no migration and no change
+to any decision here: the platform pack and version routes, the platform binding routes and the
+tenant regulatory profile. The built choices and the owner questions behind them (O1-O14) are in
+[the regulatory schema](../database/regulatory-erd.md), "As built (#513)", and the public contract
+is in [the foundation API](../api/foundation-api.md).
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.

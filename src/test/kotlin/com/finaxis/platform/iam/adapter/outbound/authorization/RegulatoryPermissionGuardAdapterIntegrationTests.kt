@@ -72,6 +72,32 @@ class RegulatoryPermissionGuardAdapterIntegrationTests(
         withRequestContext { adapter.requirePlatformPermission(SystemActor.ID, PROPOSE) }
     }
 
+    @Test
+    fun `a tenant holder of the profile view passes in its own tenant`() {
+        val member = seedUser("profile-reader")
+        val organisation =
+            fixture.createActiveOrganisationWithMember("profile-own", member, PROFILE_VIEW)
+
+        withRequestContext { adapter.requireTenantPermission(member, organisation, PROFILE_VIEW) }
+    }
+
+    @Test
+    fun `a holder in another tenant is refused naming the profile view`() {
+        val member = seedUser("profile-stranger")
+        fixture.createActiveOrganisationWithMember("profile-held", member, PROFILE_VIEW)
+        val other =
+            fixture.createActiveOrganisationWithMember("profile-other", member, "branch.view")
+
+        val refusal =
+            assertFailsWith<MissingPermissionException> {
+                withRequestContext {
+                    adapter.requireTenantPermission(member, other, PROFILE_VIEW)
+                }
+            }
+
+        assertTrue(refusal.message.orEmpty().contains(PROFILE_VIEW), refusal.message)
+    }
+
     /** An active user with no platform grant at all (the operator helper grants super admin). */
     private fun seedUser(label: String): UUID {
         val id = uuidV7()
@@ -95,5 +121,6 @@ class RegulatoryPermissionGuardAdapterIntegrationTests(
         const val PACK_VIEW = "regulatory_pack.view"
         const val PROPOSE = "regulatory_pack.propose"
         const val APPROVE = "regulatory_pack.approve"
+        const val PROFILE_VIEW = "regulatory_policy.view"
     }
 }

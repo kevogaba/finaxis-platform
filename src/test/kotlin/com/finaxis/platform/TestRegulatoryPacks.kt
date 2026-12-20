@@ -13,4 +13,7 @@ package com.finaxis.platform
 object TestRegulatoryPacks {
     /** The seeded Kenyan pack, the one a `KE` test tenant binds to. */
     const val KENYA = "KE-SASRA-NWDT"
+
+    /** The seeded Tanzanian pack, the one a `TZ` test tenant binds to (#513). */
+    const val TANZANIA = "TZ-TCDC-TIER3A"
 }

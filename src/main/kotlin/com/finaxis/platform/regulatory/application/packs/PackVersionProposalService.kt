@@ -1,6 +1,7 @@
 package com.finaxis.platform.regulatory.application.packs
 
 import com.finaxis.platform.common.audit.ColumnChange
+import com.finaxis.platform.regulatory.RegulatoryPermissionGuard
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterDiff
 import com.finaxis.platform.regulatory.application.catalog.ValidatedParameter
@@ -28,9 +29,14 @@ import java.util.UUID
  *
  * A system actor is refused (decision C) and so is anyone but the author (decision D). A refused
  * `DENIED` row survives the rollback (`recordIndependently`).
+ *
+ * The permission port is a direct dependency, so the web adapter may call this service (#513,
+ * decision E; `ReadGateRules`), which puts the constructor over the detekt limit of six.
  */
 @Service
+@Suppress("LongParameterList")
 class PackVersionProposalService(
+    private val permissions: RegulatoryPermissionGuard,
     private val versions: RegulatoryPackVersionStore,
     private val parameters: RegulatoryParameterStore,
     private val controls: PackVersionControls,
@@ -46,7 +52,7 @@ class PackVersionProposalService(
     @Transactional
     fun propose(command: ProposePackVersionCommand): RegulatoryPackVersion {
         val actor = command.actorId
-        controls.requirePermission(actor, PROPOSE_CODE)
+        permissions.requirePlatformPermission(actor, PROPOSE_CODE)
         controls.requirePerson(actor, command.packId, null, PROPOSE)
         val pack = transitions.lockActivePack(command.packId)
         requireNoOpenVersion(command.packId)
@@ -101,8 +107,8 @@ class PackVersionProposalService(
     @Transactional
     fun amend(command: AmendPackVersionCommand): RegulatoryPackVersion {
         val actor = command.actorId
-        controls.requirePermission(actor, PROPOSE_CODE)
-        val current = transitions.lockLegal(command.versionId, AMEND)
+        permissions.requirePlatformPermission(actor, PROPOSE_CODE)
+        val current = transitions.lockLegal(command.versionId, AMEND, command.packId)
         controls.requirePerson(actor, current.packId, current.id, AMEND)
         controls.requireAuthor(actor, current, AMEND)
         val pack = transitions.lockActivePack(current.packId)
@@ -150,8 +156,8 @@ class PackVersionProposalService(
     @Transactional
     fun submit(command: SubmitPackVersionCommand): RegulatoryPackVersion {
         val actor = command.actorId
-        controls.requirePermission(actor, PROPOSE_CODE)
-        val current = transitions.lockLegal(command.versionId, SUBMIT)
+        permissions.requirePlatformPermission(actor, PROPOSE_CODE)
+        val current = transitions.lockLegal(command.versionId, SUBMIT, command.packId)
         controls.requirePerson(actor, current.packId, current.id, SUBMIT)
         controls.requireAuthor(actor, current, SUBMIT)
         val pack = transitions.lockActivePack(current.packId)
@@ -197,8 +203,8 @@ class PackVersionProposalService(
     @Transactional
     fun withdraw(command: WithdrawPackVersionCommand): RegulatoryPackVersion {
         val actor = command.actorId
-        controls.requirePermission(actor, PROPOSE_CODE)
-        val current = transitions.lockLegal(command.versionId, WITHDRAW)
+        permissions.requirePlatformPermission(actor, PROPOSE_CODE)
+        val current = transitions.lockLegal(command.versionId, WITHDRAW, command.packId)
         controls.requirePerson(actor, current.packId, current.id, WITHDRAW)
         controls.requireAuthor(actor, current, WITHDRAW)
         val reason = controls.requireReason(command.reason)

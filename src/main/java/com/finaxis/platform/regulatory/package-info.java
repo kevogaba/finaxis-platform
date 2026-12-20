@@ -18,6 +18,9 @@
       "common::audit",
       "common::context",
       "common::persistence",
+      "common::web-api",
+      "common::web-idempotency",
+      "common::web-versioning",
       "jooq"
     })
 package com.finaxis.platform.regulatory;

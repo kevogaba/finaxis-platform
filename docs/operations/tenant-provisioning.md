@@ -130,13 +130,23 @@ changes, suspension, reactivation or deprovisioning.
   `regulatory_pack_code` (the amender becomes the requester); the maker resubmits; a checker other
   than the maker, the submitter and the amenders approves it.
 - **Active and suspended tenants.** These are not bound by any migration (ADR 0060 Q6). An operator
-  binds each one by an initial change request, approved by a second person
-  (`regulatory_binding.request` and `regulatory_binding.approve`, `PLATFORM_SUPER_ADMIN`). The
-  routes are #513's; until they land, the change services are reachable from code only, so no
-  operator can bind such a tenant yet. The bootstrap tenant `FINAXIS-LOCAL` is one of these.
+  binds each one by an initial binding request, approved by a second person
+  (`regulatory_binding.request` and `regulatory_binding.approve`, `PLATFORM_SUPER_ADMIN`):
+  1. `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` with
+     `{"regulatory_pack_code": "<pack code>"}` and no `effective_from`. The binding starts on the
+     tenant's business date at approval.
+  2. `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings/{binding_id}/approve` by a
+     platform person other than the requester (`403` `regulatory.binding_checker_is_requester`
+     otherwise). Or `POST .../reject` with a reason, which leaves the tenant's binding as it was.
+
+  The binding list and detail are `GET` on the same paths, under `regulatory_pack.view`. The
+  bootstrap tenant `FINAXIS-LOCAL` is one of these tenants: until it is bound, its regulatory
+  profile
+  answers `409` `regulatory.binding_missing`.
 - **A change request gone stale.** When the tenant's business date reaches a pending change's start,
   the change can no longer be approved (`regulatory.binding_effective_from_not_future`). Reject it
-  (`regulatory_binding.approve`, with a reason), then request the change again with a later date.
+  with `POST .../regulatory-bindings/{binding_id}/reject` (`regulatory_binding.approve`, with a
+  reason), then request the change again with a later `effective_from` (dated `dd-MM-yyyy`).
 
 ## Failed initial-administrator bootstrap
 

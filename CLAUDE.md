@@ -83,8 +83,8 @@ built the pack-version lifecycle as application services only, with no migration
 `RegulatoryPackVersionLifecycle` (the eight transitions of ADR 0060 W1),
 `PackVersionProposalService` (propose, amend, submit, withdraw), `PackVersionDecisionService`
 (return, reject, approve, which supersedes the predecessor), and the `RegulatoryPermissionGuard`
-port that `iam` implements. A platform maker proposes and a second platform person checks; there are
-**no REST routes until #513**, so no client can call them yet. `V59`'s grant leaves an approved
+port that `iam` implements. A platform maker proposes and a second platform person checks; #513
+gave them the REST routes listed under "Partly built" below. `V59`'s grant leaves an approved
 version's lifecycle columns writable by the application role and lets it insert parameter rows at a
 new revision: values and citations are unchangeable, and the pointer to a revision is detected on
 first load and daily (#510). The lifecycle columns are not: the application role can cancel an
@@ -113,12 +113,16 @@ the tenant binding (`V65`, `organisation_regulatory_binding`, and the three
 permissions): a tenant's draft names a pack (`regulatory_pack_code`), its own checker approves the
 binding with the tenant and it takes effect on the opening business date, and a change is a
 future-dated request that a second platform person approves. The draft's market guard reads
-`finaxis.deployment.markets`, which production requires. The change services have **no routes until
-#513**, and the start-up check (Q13) is #514. Still planned: the REST routes (#513) and the
-start-up check (#514). Designs are `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted
-with the recommended options) and `docs/database/regulatory-erd.md` ("As built (#511)" and "As
-built (#512)"). Treat the module as partly built, not as a finished policy: no product module posts
-until E0 is complete (#513, #514).
+`finaxis.deployment.markets`, which production requires. #513 built the REST routes: the platform
+pack and version routes (`/api/v1/platform/regulatory-packs`), the platform binding routes
+(`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`) and the tenant profile
+(`GET /api/v1/tenant/regulatory-profile`, under `regulatory_policy.view`). The start-up check
+(Q13) is #514, still planned. Designs are
+`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
+`docs/database/regulatory-erd.md` ("As built (#511)", "As built (#512)" and "As built (#513)").
+Treat
+the module as partly built, not as a finished policy: no product module posts
+until E0 is complete (#514).
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →

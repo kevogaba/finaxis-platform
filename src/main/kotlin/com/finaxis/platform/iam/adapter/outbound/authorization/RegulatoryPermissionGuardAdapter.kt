@@ -27,4 +27,12 @@ class RegulatoryPermissionGuardAdapter(
             permissionCode,
         )
     }
+
+    override fun requireTenantPermission(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ) {
+        authorizationService.requirePermissionWithViews(actorId, organisationId, permissionCode)
+    }
 }

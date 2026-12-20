@@ -1,6 +1,5 @@
 package com.finaxis.platform.regulatory.adapter.outbound.persistence
 
-import com.finaxis.platform.jooq.tables.records.RegulatoryPackVersionRecord
 import com.finaxis.platform.jooq.tables.references.REGULATORY_PACK_VERSION
 import com.finaxis.platform.regulatory.application.packs.NewRegulatoryPackVersion
 import com.finaxis.platform.regulatory.application.packs.PackVersionConstraint
@@ -260,26 +259,6 @@ class JooqRegulatoryPackVersionStore(
             .firstOrNull { (name, _) -> messages.any { it.contains("\"$name\"") } }
             ?.value
     }
-
-    private fun toVersion(row: RegulatoryPackVersionRecord) =
-        RegulatoryPackVersion(
-            id = checkNotNull(row.id),
-            packId = checkNotNull(row.packId),
-            versionNumber = checkNotNull(row.versionNumber),
-            status = RegulatoryPackVersionStatus.valueOf(checkNotNull(row.status)),
-            statusReason = row.statusReason,
-            effectiveFrom = checkNotNull(row.effectiveFrom),
-            effectiveTo = row.effectiveTo,
-            changeSummary = checkNotNull(row.changeSummary),
-            parameterRevision = checkNotNull(row.parameterRevision),
-            contentDigest = row.contentDigest,
-            proposedBy = checkNotNull(row.proposedBy),
-            submittedBy = row.submittedBy,
-            submittedAt = row.submittedAt,
-            approvedBy = row.approvedBy,
-            approvedAt = row.approvedAt,
-            rowVersion = checkNotNull(row.rowVersion),
-        )
 
     private companion object {
         /** A version's first parameter revision; an amendment raises it, never a new row. */

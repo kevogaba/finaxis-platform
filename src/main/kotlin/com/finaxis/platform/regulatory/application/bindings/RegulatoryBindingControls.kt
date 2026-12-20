@@ -1,7 +1,6 @@
 package com.finaxis.platform.regulatory.application.bindings
 
 import com.finaxis.platform.common.application.ApplicationException
-import com.finaxis.platform.regulatory.RegulatoryPermissionGuard
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Instant
@@ -15,18 +14,9 @@ import java.util.UUID
  */
 @Component
 class RegulatoryBindingControls(
-    private val permissions: RegulatoryPermissionGuard,
     private val audit: RegulatoryBindingAudit,
     private val clock: Clock,
 ) {
-    /** Requires [actorId] to hold [code] in the platform organisation, and its views (ADR 0030). */
-    fun requirePermission(
-        actorId: UUID,
-        code: String,
-    ) {
-        permissions.requirePlatformPermission(actorId, code)
-    }
-
     /** The instant an act is recorded at, read from the application clock. */
     fun now(): Instant = Instant.now(clock)
 

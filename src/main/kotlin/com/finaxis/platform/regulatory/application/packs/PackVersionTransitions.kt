@@ -76,14 +76,19 @@ class PackVersionTransitions(
     /**
      * Takes [versionId] `FOR UPDATE` and returns it once [transition] is legal from its status:
      * 404 when the version does not exist, then 409 `transition_not_allowed` (decision D: read
-     * under the lock, after the transition is found legal).
+     * under the lock, after the transition is found legal). When [expectedPackId] is given (the
+     * pack a route names, #513, decision D), a version of another pack is the same 404, checked
+     * after the lock and before the legality check, so a wrong pack never reveals the state.
      */
     fun lockLegal(
         versionId: UUID,
         transition: RegulatoryPackVersionTransition,
+        expectedPackId: UUID? = null,
     ): RegulatoryPackVersion {
-        val version =
-            versions.lockForUpdate(versionId) ?: throw RegulatoryPackVersionErrors.versionNotFound
+        val version = versions.lockForUpdate(versionId)
+        if (version == null || (expectedPackId != null && version.packId != expectedPackId)) {
+            throw RegulatoryPackVersionErrors.versionNotFound
+        }
         if (!RegulatoryPackVersionLifecycle.GRAPH.isAllowed(version.status, transition)) {
             throw RegulatoryPackVersionErrors.transitionNotAllowed
         }

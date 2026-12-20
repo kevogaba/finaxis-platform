@@ -1092,6 +1092,35 @@ The tenant draft's pack is checked by the tenant's own permissions (`tenant.upda
 binding's requester, and a system actor is refused in every binding act (see "Regulatory bindings"
 in `docs/architecture/audit-logging.md`).
 
+## Regulatory REST routes (#513)
+
+The routes of #513 check the permissions below (no migration; the codes are `V59`, `V65` and the
+catalogue). Each mutation's `@PreAuthorize` names only its mutation code. The services check the
+view
+it implies through the catalogue (ADR 0030), and the separation of duties on top of it. A platform
+route needs the platform organisation context; the tenant profile needs a tenant context.
+
+| Route | Permission | Also checked |
+| --- | --- | --- |
+| `GET /api/v1/platform/regulatory-packs`, `.../{pack_id}`, `.../{pack_id}/versions`, `.../versions/{version_id}`, `.../versions/{version_id}/diff` | `regulatory_pack.view` (platform) | the version must belong to the pack (404) |
+| `POST .../{pack_id}/versions` (propose) | `regulatory_pack.propose` | the view |
+| `PATCH .../versions/{version_id}` (amend), `.../submit`, `.../withdraw` | `regulatory_pack.propose` | the view; the author only (403) |
+| `POST .../versions/{version_id}/return`, `.../reject`, `.../approve` | `regulatory_pack.approve` | the view; not the author or the submitter (403) |
+| `GET /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` and `.../{binding_id}` | `regulatory_pack.view` (platform) | an unknown tenant is 404 `regulatory.binding_tenant_not_found`, after the grant check |
+| `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` | `regulatory_binding.request` | the view |
+| `POST .../regulatory-bindings/{binding_id}/approve`, `.../reject` | `regulatory_binding.approve` | the view; not the requester (403) |
+| `GET /api/v1/tenant/regulatory-profile` | `regulatory_policy.view` (tenant-wide) | the caller's own tenant only; a platform-context token is 403 `tenant_context_required` |
+
+- A caller without the code gets the named `403` (`Missing permission: <code>.`), for an unknown id
+  as
+  for a real one, before any lookup or write.
+- A system actor is refused by every pack-version and binding act
+  (`regulatory.pack_version_system_actor`,
+  `regulatory.binding_system_actor`, each audited `DENIED`). Read routes are not audited.
+- The profile takes its organisation from the caller's active context only. No route accepts a
+  tenant
+  id on the tenant side, so one tenant cannot name another's profile.
+
 ## The platform organisation is never a tenant
 
 The reserved `PLATFORM` organisation (`00000000-0000-0000-0000-000000000000`, seeded by `V2`) is the

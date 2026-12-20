@@ -43,6 +43,7 @@ import com.finaxis.platform.architecture.fixtures.readgate.other.FixtureEventRea
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
+import com.finaxis.platform.regulatory.application.query.ActorlessRegulatoryFixtureQueryService
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.lang.ArchRule
@@ -76,7 +77,8 @@ import kotlin.test.assertTrue
  *    named-403 integration tests own those routes).
  * 3. A marked method in a query package takes the caller (a `FoundationCaller`), so the check it
  *    makes is the caller's own. Accounting reporting and `AuditQueryService` take an `actorId` in a
- *    query object and are outside this clause only.
+ *    query object and are outside this clause only; the regulatory query services (#513) take
+ *    `actorId: UUID` as their FIRST parameter and check it before any read (`ReadGateRules`).
  * 4. A marked method with a body asks a guard (any `*PermissionGuard`, or a marked delegate)
  *    **before** its first store call, in line order, following calls inside its own class. A store
  *    call is told apart from other bean calls by a name heuristic (`*Store`, `*Reader`, ...), which
@@ -232,6 +234,15 @@ class PermissionFreeReadRuleTests {
             ReadGateRules.gatedQueryMethodsTakeTheCaller(),
             "CallerlessFixtureQueryService",
             CallerlessFixtureQueryService::class.java,
+        )
+    }
+
+    @Test
+    fun `a regulatory query method that does not name the actor first is caught`() {
+        assertViolation(
+            ReadGateRules.gatedQueryMethodsTakeTheCaller(),
+            "ActorlessRegulatoryFixtureQueryService",
+            ActorlessRegulatoryFixtureQueryService::class.java,
         )
     }
 
