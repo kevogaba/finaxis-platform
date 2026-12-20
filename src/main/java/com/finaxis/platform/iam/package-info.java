@@ -27,6 +27,7 @@
       "lifecycle::domain",
       "lifecycle::query",
       "lifecycle::web",
+      "regulatory",
       "jooq"
     })
 package com.finaxis.platform.iam;

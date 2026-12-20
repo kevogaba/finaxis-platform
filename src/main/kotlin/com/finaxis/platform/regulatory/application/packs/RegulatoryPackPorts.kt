@@ -87,9 +87,42 @@ interface RegulatoryPackVersionStore {
     /**
      * Writes [change] to [current], conditional on its id and [RegulatoryPackVersion.rowVersion];
      * stamps `updated_at` and `row_version + 1`. Null when the condition no longer held.
+     *
+     * Needs a transaction. A version in a terminal state, or an `APPROVED` one changed other than
+     * by its supersession, is refused with [IllegalStateException] before any write (ADR 0060 D3:
+     * an approved version is immutable through the application). A constraint the write breaks is
+     * thrown as [PackVersionConstraintViolation].
      */
     fun updateLifecycle(
         current: RegulatoryPackVersion,
         change: RegulatoryPackVersionLifecycleChange,
     ): RegulatoryPackVersion?
+
+    /**
+     * The next `version_number` of [packId]: one more than the highest of any status, or 1 for a
+     * pack with no version. A read, so a concurrent proposal is refused by the unique key, not
+     * here.
+     */
+    fun nextVersionNumber(packId: UUID): Int
+
+    /** The version of [packId] still in preparation (`DRAFT` or `PENDING_APPROVAL`), or null. */
+    fun findOpenVersion(packId: UUID): RegulatoryPackVersion?
+
+    /**
+     * Takes the `APPROVED` version of [packId] with the latest `effective_from` `FOR UPDATE`, or
+     * null when the pack has none. Needs a transaction. Only an act that will change the
+     * predecessor takes this lock; an early check reads [findLatestApproved].
+     *
+     * The `ORDER BY ... LIMIT 1 FOR UPDATE` may return no row after a wait: a concurrent approval
+     * can have superseded the row this read chose. That is safe because a pack has one open version
+     * at a time (`uq_regulatory_pack_version_open`), so two approvals of one pack never wait on
+     * each other's predecessor in a state the other could change.
+     */
+    fun lockLatestApproved(packId: UUID): RegulatoryPackVersion?
+
+    /**
+     * The `APPROVED` version of [packId] with the latest `effective_from`, read without a lock, or
+     * null when the pack has none. For an early refusal only; it takes no lock.
+     */
+    fun findLatestApproved(packId: UUID): RegulatoryPackVersion?
 }

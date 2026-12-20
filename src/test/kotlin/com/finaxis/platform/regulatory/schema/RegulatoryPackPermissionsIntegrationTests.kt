@@ -77,11 +77,14 @@ class RegulatoryPackPermissionsIntegrationTests(
 
     @Test
     fun `only the platform super admin holds a regulatory pack code`() {
+        // Seeded roles only: a custom role that a test grants a code to is the caller's own
+        // composition, not the seeded catalogue this test pins (#509, Task 6).
         val holders =
             jdbcTemplate.queryForList(
                 "SELECT DISTINCT rp.role_id::text FROM role_permission rp " +
                     "JOIN permission p ON p.id = rp.permission_id " +
-                    "WHERE p.module_code = 'regulatory'",
+                    "JOIN role r ON r.id = rp.role_id " +
+                    "WHERE p.module_code = 'regulatory' AND r.system_role",
                 String::class.java,
             )
         assertEquals(listOf(PLATFORM_SUPER_ADMIN), holders)

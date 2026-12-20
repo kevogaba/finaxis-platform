@@ -61,28 +61,37 @@ version's transition log, with their narrowed grants), the three `regulatory_pac
 the stores behind its ports. #504 built the configuration change log: `V60` (`configuration_change`,
 append-only, and `config_change.view`), the `ConfigurationChangeRecorder` port in `common::audit`,
 `GET /api/v1/tenant/configuration-changes`, and its adoption by tenant settings, GL accounts,
-posting rules and the business calendar (#507). #505 built the per-tenant data keys in
-`common` (`common::data-keys`): `V61` (`tenant_data_key`, `tenant_data_key.view` and
-`tenant_data_key.rotate`), `TenantDataCipher`
-(AES-256-GCM envelopes, one data key per tenant and version, wrapped by the deployment
-key-encryption key behind a port and configured under `finaxis.security.data-keys.*`, with no
-default in production), created at tenant approval and by `tenant-data-key-maintenance`, rotated,
-re-keyed, destroyed and re-wrapped through `/api/v1/platform/tenants/{tenant_id}/data-keys` and
-`/api/v1/platform/data-keys/kek-rewrap`. Sensitive tenant settings are its first adopter, dormant
-until a sensitive key exists; see `docs/operations/tenant-data-keys.md`. #506 built the parameter
-catalogue in code only (no migration; the next free migration was then `V62`):
-`RegulatoryParameterCatalog` in `regulatory.application.catalog` holds the 17 v1 keys, their typed
-value rules, the citation forms of ADR 0060 Q3, the required keys per licence class, `checkVersion`
-and the key-by-key `RegulatoryParameterDiff`; nothing calls it until #509. #507 built `V62` (the
+posting rules and the business calendar (#507). #505 built the per-tenant data keys in `common`
+(`common::data-keys`): `V61` (`tenant_data_key`, `tenant_data_key.view` and
+`tenant_data_key.rotate`), `TenantDataCipher` (AES-256-GCM envelopes, one data key per tenant and
+version, wrapped by the deployment key-encryption key behind a port and configured under
+`finaxis.security.data-keys.*`, with no default in production), created at tenant approval and by
+`tenant-data-key-maintenance`, rotated, re-keyed, destroyed and re-wrapped through
+`/api/v1/platform/tenants/{tenant_id}/data-keys` and `/api/v1/platform/data-keys/kek-rewrap`.
+Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
+`docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
+migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
+`regulatory.application.catalog` holds the 17 v1 keys, their typed value rules, the citation forms
+of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
+`RegulatoryParameterDiff`, called by the pack-version services (#509). #507 built `V62` (the
 business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
 `BusinessCalendar` port; see "Database and identifiers"). #508 built `V63` (the authority limits:
 `authority_limit`, the `AuthorityLimits` port in `common::authority`, and its first adopters,
-manual-journal approval and reversal; see "Database and identifiers" and "Authorization"). **A new
-regulatory parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the
-ERD's "Parameter catalogue v1" table, in the same change; a new value type also needs a migration
-widening `chk_regulatory_parameter_value_type`.** Everything else in E0 is still planned: the
-pack-version lifecycle (#509), the `RegulatoryPolicy` port and the daily content check (#510), the
-seeded packs (#511), the tenant binding (#512) and the REST routes (#513). Its design is
+manual-journal approval and reversal; see "Database and identifiers" and "Authorization"). #509
+built the pack-version lifecycle as application services only, with no migration:
+`RegulatoryPackVersionLifecycle` (the eight transitions of ADR 0060 W1),
+`PackVersionProposalService` (propose, amend, submit, withdraw), `PackVersionDecisionService`
+(return, reject, approve, which supersedes the predecessor), and the `RegulatoryPermissionGuard`
+port that `iam` implements. A platform maker proposes and a second platform person checks; there are
+**no REST routes until #513**, so no client can call them yet. `V59`'s grant leaves an approved
+version's lifecycle columns writable by the application role and lets it insert parameter rows at a
+new revision: values and citations are unchangeable, while the pointer and the lifecycle are only
+detected (#510); `docs/database/regulatory-erd.md` ("The residual") names it. **A new regulatory
+parameter key is a catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's
+"Parameter catalogue v1" table, in the same change; a new value type also needs a migration widening
+`chk_regulatory_parameter_value_type`.** Everything else in E0 is still planned: the
+`RegulatoryPolicy` port and the daily content check (#510), the seeded packs (#511), the tenant
+binding (#512) and the REST routes (#513). Its design is
 `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
 `docs/database/regulatory-erd.md`. Treat the module as partly built, not as a finished policy: no
 product module posts until E0's policy port and binding exist.
@@ -1035,7 +1044,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   the database checks against its parts), `regulatory_pack_version` (an effective-dated version with
   W1's six states, its version number unique per pack), `regulatory_parameter` (the cited values per
   `parameter_revision`) and `regulatory_pack_version_transition_log` (the FSM log the shared
-  executor writes, #509). `ex_regulatory_pack_version_no_overlap` keeps approved and superseded
+  executor writes, from #509). `ex_regulatory_pack_version_no_overlap` keeps approved and superseded
   versions of one pack off each other's dates (an inclusive daterange, `extensions.gist_uuid_ops`),
   and `uq_regulatory_pack_version_open` allows one version in preparation per pack. Grants, after a
   `REVOKE ALL` from the application role: the pack `SELECT` and an `UPDATE` of its status columns
@@ -1049,9 +1058,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   three permissions in the E0 block `42000000-…`: `regulatory_pack.view` (`VIEW`, `LOW`, `…001`),
   `regulatory_pack.propose` and `regulatory_pack.approve` (`MUTATION`, `HIGH`, `…002`, `…003`, each
   requiring `regulatory_pack.view`), all `PLATFORM` scope, module `regulatory`, held by
-  `PLATFORM_SUPER_ADMIN` only; the catalogue was then 100 codes, 99 `ACTIVE`. The two HIGH codes are
-  in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` (ceiling 2) until #509 audits them
-  and lowers the ceiling back to 0.
+  `PLATFORM_SUPER_ADMIN` only; the catalogue was then 100 codes, 99 `ACTIVE`. The two HIGH
+  codes were in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` (ceiling 2) until #509,
+  which audited them and lowered the ceiling to 0.
 - `V60__configuration_change_log.sql` — **one table and one permission, no trigger** (#504,
   ADR 0060 D9, W4): `configuration_change`, one row per changed column of a configuration write
   with its old and new values as `JSONB` (SQL `NULL` means no side, JSON `null` a `NULL` value),
