@@ -43,7 +43,9 @@ Database are not a regulator's primary text, so those two identity values are th
 The W7 languages rest on W7, not on Q15. The merge waits for the owner's per-value sign-off
 (`docs/database/regulatory-erd.md`, "As built (#511)"). The epic rule is that a design change
 amends ADR 0060 first, so once the owner decides, this record needs a dated Q15 amendment; until
-then Q15 stands unamended. Every other decision in this record is still planned.
+then Q15 stands unamended. Every other decision in this record is built, except what "Implementation notes" item 4 lists
+(amended 2026-12-20 by #515, which replaced "still planned": E0's ten tables and sixteen
+permission codes exist in `V59`-`V65`).
 
 **Built status (#513).** The REST routes of W1, W2 and W7 are built with no migration and no change
 to any decision here: the platform pack and version routes, the platform binding routes and the
@@ -56,7 +58,9 @@ properties of `finaxis.deployment`) and the tenant-segregation suite with its ge
 built with no migration, as is the country-deployment runbook
 ([country deployments](../operations/country-deployments.md)). The choices made are in the Q13
 amendment below and in [the regulatory schema](../database/regulatory-erd.md), "As built (#514)".
-The readiness gate (#515) is still planned, and no product module posts yet.
+The readiness gate (#515) is recorded in
+[the regulatory readiness report](../architecture/regulatory-readiness-report.md) (2026-12-20),
+and no product module posts yet.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
@@ -267,6 +271,7 @@ New module `regulatory`; ADR 0060; permission block `42000000-…`. The change l
   `bian-official/public`, `release14.0.0/.../RegulatoryCompliance.yaml`, HTTP 200). Until then the
   module is listed as planned only, in CLAUDE.md and the BIAN landscape. The permission plan
   (sixteen codes, ids `…001`-`…016`, not allocated until each migration asserts them) is in the ERD.
+  (#515, 2026-12-20: the module exists and all sixteen ids are allocated by `V59`-`V65`.)
 
 ### Also signed off
 
@@ -670,7 +675,9 @@ Listed so they can be checked:
   (Cap. 407) and any Kenyan rule on the financial year: not read. Kenya's financial-year start is
   `UNVERIFIED` (LN 82's prescribed forms head their columns "31st Dec Current", which suggests but
   does not state it).
-- No database was run: every constraint in the ERD is a design, untested.
+- No database was run: every constraint in the ERD is a design, untested. (#515, 2026-12-20: true
+  when written; `V59`-`V65` now build them and their schema tests run on PostgreSQL, see the
+  readiness report.)
 
 ## The pull requests
 
@@ -695,8 +702,8 @@ A change to D1-D13 or W1-W7 amends this record first (the epic's rule).
 - Every configuration write in E0's scope records its old and new values outside `audit_event`.
 - Amount authority exists beside permission codes, opt-in per tenant.
 - Each tenant's data has its own key, and the segregation suite proves it each build.
-- Ten new tables and sixteen new permission codes (a plan, in the ERD), each table with its own
-  narrowed grants.
+- Ten new tables and sixteen new permission codes (a plan, in the ERD; built by `V59`-`V65`), each
+  table with its own narrowed grants.
 - Nothing posts from a product module until the policy port and tenant binding exist (the epic's
   rule, as #55 required of the GL).
 - E0 seeds four packs (`TZ-TCDC-TIER3A`, `TZ-TCDC-TIER3B`, `KE-SASRA-DT`, `KE-SASRA-NWDT`), D2 as
@@ -705,4 +712,23 @@ A change to D1-D13 or W1-W7 amends this record first (the epic's rule).
 
 ## Implementation notes
 
-None yet: nothing is built. #515 records here what the built schema does differently.
+Recorded by #515 on 2026-12-20, after re-reading this record and the ERD against `V59`-`V65`. The
+full gate is [the regulatory readiness report](../architecture/regulatory-readiness-report.md).
+
+1. **The schema matches the ERD.** Every table, column, CHECK, exclusion constraint, index, grant
+   and permission id in `V59`-`V65` was compared with the ERD's tables by reading the SQL; no
+   difference of substance was found. The drift was in status text only (this record's "still
+   planned" sentences and the ERD's "planned" ids), amended in place with a dated note.
+2. **Q15 departure (open).** `V64` seeds `market_currency` and `market_timezone`, classed `PENDING_O1` in
+   `RegulatoryPackSeedV1`,
+   citing ISO 4217 and the IANA Time Zone Database. Q15 is not yet amended; the owner decides.
+3. **Q13 amendment (open).** The 2026-12-19 amendment (open items A and B built with option a)
+   still awaits the owner's confirmation.
+4. **Not built though the decisions anticipate it.** No product module reads `RegulatoryPolicy`
+   yet; `lifecycle`'s business calendar still takes its market from `organisation.country_code`
+   and its weekend from `BusinessCalendarDefaults.WEEKEND_DAYS` (Saturday and Sunday), a stand-in
+   until a pack carries `weekend_days`. The rule "a product module never branches on a country"
+   is enforced by `RegulatoryPolicyBoundaryRuleTests` (ArchUnit) and the source scan
+   `MarketCodeLiteralRuleTests`, not by an ArchUnit rule on `country_code` reads.
+5. **D9's coverage gap.** `OrganisationProvisioningService.saveSettings` writes a new tenant's
+   initial settings without a `configuration_change` row (the ERD records it under #504).
