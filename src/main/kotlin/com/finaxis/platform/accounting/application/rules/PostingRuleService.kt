@@ -105,6 +105,7 @@ class PostingRuleService(
     private val snapshots: SnapshotIsolationGuard,
     private val controls: AccountingControls,
     private val rateChecks: DeclaredRateChecks,
+    private val changes: PostingRuleChangeRecorder,
 ) {
     /** Creates a rule with no versions yet. */
     @Transactional
@@ -129,6 +130,7 @@ class PostingRuleService(
                 )
             }
         audits.ruleCreated(command.organisationId, command.actorId, rule.id)
+        changes.ruleCreated(command.actorId, rule)
         return rule
     }
 
@@ -165,6 +167,11 @@ class PostingRuleService(
         validateLegs(command.organisationId, command.legs)
         rules.replaceLegs(command.organisationId, version.id, command.legs, command.actorId)
         audits.versionCreated(command.organisationId, command.actorId, version.id)
+        changes.versionCreated(
+            command.actorId,
+            version,
+            rules.findLegs(command.organisationId, version.id),
+        )
         return version
     }
 
@@ -199,6 +206,7 @@ class PostingRuleService(
         }
         governance.requireCurrentVersion(version, command.expectedRowVersion)
         validateLegs(command.organisationId, command.legs)
+        val beforeLegs = rules.findLegs(command.organisationId, version.id)
         rules.replaceLegs(command.organisationId, version.id, command.legs, command.actorId)
         if (!rules.updateDraftVersion(
                 command.organisationId,
@@ -215,7 +223,15 @@ class PostingRuleService(
             // refusals cannot answer a retrying caller differently.
             throw PostingRuleGovernance.staleEdit()
         }
-        return requireNotNull(rules.findVersion(command.organisationId, version.id))
+        val after = requireNotNull(rules.findVersion(command.organisationId, version.id))
+        changes.draftAmended(
+            command.actorId,
+            version,
+            beforeLegs,
+            after,
+            rules.findLegs(command.organisationId, version.id),
+        )
+        return after
     }
 
     /**
@@ -732,7 +748,29 @@ class PostingRuleService(
             current,
             command.reason,
         )
-        return requireNotNull(rules.findVersion(command.organisationId, current.id))
+        return recordedAfter(command, transition, current)
+    }
+
+    /**
+     * Re-reads the version a move just changed, records its change in the configuration log and
+     * returns it. The approver is the actor of an approval and of the supersession it causes.
+     */
+    private fun recordedAfter(
+        command: PostingRuleVersionTransitionCommand,
+        transition: PostingRuleVersionTransition,
+        before: PostingRuleVersion,
+    ): PostingRuleVersion {
+        val after = requireNotNull(rules.findVersion(command.organisationId, before.id))
+        val approvesOrSupersedes =
+            transition == PostingRuleVersionTransition.APPROVE ||
+                transition == PostingRuleVersionTransition.SUPERSEDE
+        changes.transitioned(
+            command.actorId,
+            before,
+            after,
+            approvedBy = command.actorId.takeIf { approvesOrSupersedes },
+        )
+        return after
     }
 
     /** Locks the owning rule, then re-reads the version so the decision uses the locked state. */

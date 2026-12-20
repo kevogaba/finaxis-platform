@@ -6,6 +6,9 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.audit.ColumnChange
+import com.finaxis.platform.common.audit.ConfigurationChange
+import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.Redacted
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
@@ -38,6 +41,7 @@ class TenantSettingsService(
     private val auditService: AuditService,
     private val eventPublisher: TransitionEventPublisher,
     private val clock: Clock,
+    private val configurationChanges: ConfigurationChangeRecorder,
 ) {
     /** Creates or updates one tenant setting for an active organisation. */
     @Transactional
@@ -60,11 +64,23 @@ class TenantSettingsService(
                 definition.sensitive,
                 command.actorId,
             )
+        // A stored row that was sensitive stays masked even if the catalogue changed.
+        val sensitive = definition.sensitive || before?.sensitive == true
+        recordSettingChange(
+            configurationChanges,
+            command.organisationId,
+            command.actorId,
+            if (before == null) {
+                ColumnChange.added(command.key, canonical, sensitive)
+            } else {
+                ColumnChange.diff(command.key, before.value, canonical, sensitive)
+            },
+        )
         auditChange(
             command.organisationId,
             command.actorId,
             command.key,
-            definition.sensitive,
+            sensitive,
             SettingChange(before?.value, canonical, command.reason),
         )
         publish(command.organisationId, command.actorId, command.key, "TenantSettingsUpdated")
@@ -84,15 +100,27 @@ class TenantSettingsService(
         refuseMirroredKey(command.key)
         serialiseWithApprovals(command.organisationId, command.key)
 
-        val before = settingsStore.currentSetting(command.organisationId, command.key)
+        // Read under the setting's write lock, so the value recorded below is the one this
+        // deactivation actually closes, not one a concurrent write replaced in between.
+        val before = settingsStore.lockedCurrentSetting(command.organisationId, command.key)
         val deactivated =
             settingsStore.deactivateSetting(command.organisationId, command.key, command.actorId)
         if (!deactivated) return
+        // A stored row that was sensitive stays masked even if the catalogue changed.
+        val sensitive = definition.sensitive || before?.sensitive == true
+        if (before != null) {
+            recordSettingChange(
+                configurationChanges,
+                command.organisationId,
+                command.actorId,
+                ColumnChange.deleted(command.key, before.value, sensitive),
+            )
+        }
         auditChange(
             command.organisationId,
             command.actorId,
             command.key,
-            definition.sensitive,
+            sensitive,
             SettingChange(before?.value, null, command.reason),
         )
         publish(command.organisationId, command.actorId, command.key, "TenantSettingDeactivated")
@@ -454,3 +482,31 @@ private data class SettingChange(
     val afterValue: String?,
     val reason: String?,
 )
+
+/**
+ * Records one setting's change in the configuration log, in the write's own transaction (#504,
+ * ADR 0060 D9). A `null` [column] is an identical rewrite, which records nothing.
+ */
+private fun recordSettingChange(
+    recorder: ConfigurationChangeRecorder,
+    organisationId: UUID,
+    actorId: UUID,
+    column: ColumnChange?,
+) {
+    if (column == null) return
+    recorder.record(
+        ConfigurationChange(
+            organisationId = organisationId,
+            actorId = actorId,
+            module = CONFIGURATION_MODULE,
+            entityType = TENANT_SETTING_ENTITY,
+            entityId = organisationId,
+            tableAffected = SETTING_TABLE,
+            columns = listOf(column),
+        ),
+    )
+}
+
+private const val CONFIGURATION_MODULE = "lifecycle"
+private const val TENANT_SETTING_ENTITY = "TENANT_SETTING"
+private const val SETTING_TABLE = "organisation_setting"

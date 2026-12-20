@@ -78,6 +78,9 @@ object ApiPaths {
         /** Tenant audit event administration endpoint namespace. */
         const val AUDIT_EVENTS = "$TENANT/audit-events"
 
+        /** Tenant configuration change log (read-only, #504, ADR 0060 D9). */
+        const val CONFIGURATION_CHANGES = "$TENANT/configuration-changes"
+
         /** Accounting endpoint namespace. */
         const val ACCOUNTING = "/accounting"
 
@@ -187,6 +190,9 @@ object ApiPaths {
 
     /** Tenant audit event administration endpoint namespace. */
     const val AUDIT_EVENTS = "$API_V1${Routes.AUDIT_EVENTS}"
+
+    /** Tenant configuration change log (read-only, #504, ADR 0060 D9). */
+    const val CONFIGURATION_CHANGES = "$API_V1${Routes.CONFIGURATION_CHANGES}"
 
     /** Accounting endpoint namespace. */
     const val ACCOUNTING = "$API_V1${Routes.ACCOUNTING}"

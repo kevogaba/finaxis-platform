@@ -64,6 +64,7 @@ class GlAccountLifecycleService(
     private val controls: AccountingControls,
     private val hierarchyLock: ChartHierarchyLock,
     private val deactivation: GlAccountDeactivationPolicy,
+    private val changes: GlAccountChangeRecorder,
 ) {
     /** Submits a draft account for approval: the author's act alone. */
     @Transactional
@@ -301,6 +302,7 @@ class GlAccountLifecycleService(
             ),
         )
         recordAudit(command, transition, moved)
+        recordChange(command, transition, before = current, after = moved)
         return moved
     }
 
@@ -394,6 +396,25 @@ class GlAccountLifecycleService(
             code = REASON_REQUIRED,
             safeDetail = "This chart-of-accounts operation requires a reason.",
         )
+
+    /**
+     * Records the transition's changed columns in the configuration change log, in the same
+     * transaction (#504, ERD "Writing a change row", decision E). An approval names its approver,
+     * who is the actor.
+     */
+    private fun recordChange(
+        command: GlAccountTransitionCommand,
+        transition: GlAccountTransition,
+        before: GlAccount,
+        after: GlAccount,
+    ) {
+        changes.transitioned(
+            actorId = command.actorId,
+            before = before,
+            after = after,
+            approvedBy = command.actorId.takeIf { transition == GlAccountTransition.APPROVE },
+        )
+    }
 
     private fun recordAudit(
         command: GlAccountTransitionCommand,

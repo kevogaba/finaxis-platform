@@ -43,7 +43,7 @@ class RegulatoryPackPermissionsIntegrationTests(
             rows.map { it["permission_code"] }.toSet(),
         )
         assertEquals(
-            listOf(ID_VIEW, ID_PROPOSE, ID_APPROVE),
+            listOf(ID_VIEW, ID_PROPOSE, ID_APPROVE, ID_CONFIG_CHANGE_VIEW),
             jdbcTemplate.queryForList(
                 "SELECT id::text FROM permission WHERE id::text LIKE '42000000-%' ORDER BY id",
                 String::class.java,
@@ -108,6 +108,7 @@ class RegulatoryPackPermissionsIntegrationTests(
         const val ID_VIEW = "42000000-0000-0000-0000-000000000001"
         const val ID_PROPOSE = "42000000-0000-0000-0000-000000000002"
         const val ID_APPROVE = "42000000-0000-0000-0000-000000000003"
+        const val ID_CONFIG_CHANGE_VIEW = "42000000-0000-0000-0000-000000000004"
         const val PLATFORM_SUPER_ADMIN = "50000000-0000-0000-0000-000000000001"
     }
 }

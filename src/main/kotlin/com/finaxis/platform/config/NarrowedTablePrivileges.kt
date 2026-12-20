@@ -149,6 +149,8 @@ object NarrowedTablePrivileges {
                 ),
             "regulatory_parameter" to appendOnly,
             "regulatory_pack_version_transition_log" to appendOnly,
+            // V60 (#504): the configuration change log is append-only evidence, kept for good.
+            "configuration_change" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),
