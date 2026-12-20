@@ -10,7 +10,7 @@ package com.finaxis.platform.foundation
  * daily-balance rebuild evidence and the manual-journal revisions; `V47` the fiscal-period close
  * request; `V54` the two FX-revaluation evidence tables; `V59` the four regulatory pack
  * tables; `V60` the configuration change log; `V61` the tenant data keys; `V62` the business
- * calendar's two tables.
+ * calendar's two tables; `V63` the authority limits.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -25,6 +25,7 @@ val APPLICATION_TABLES =
         "accounting_fiscal_year",
         "api_idempotency_record",
         "audit_event",
+        "authority_limit",
         "balance_watch_threshold",
         "branch",
         "branch_transition_log",

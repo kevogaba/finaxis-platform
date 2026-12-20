@@ -390,6 +390,35 @@ amendment of an account past `DRAFT`, a rename of an approved one above all, at 
 is still a single-actor act: `gl_account.update` has no checker, and the control is the audit row,
 which records who renamed which account and when and never the name (#366).
 
+### Authority limits (#508)
+
+Two accounting acts are capped by the amount the actor may approve or reverse: manual-journal
+approval (`JOURNAL_APPROVE`) and journal reversal (`JOURNAL_REVERSE`), both in the tenant's
+functional currency (ADR 0060 W5, D10). The limits are `iam`'s (`authority_limit`, its routes and
+its maker-checker; see the [authorization model](authorization-model.md)). Accounting consumes the
+port `AuthorityLimits.check` in `common::authority` through `AuthorityLimitGuard`, and it adds no
+permission of its own.
+
+- **Manual-journal approval** is checked under the draft's header lock, after the maker and branch
+  checks and before the engine posts, so a refused approval consumes no journal number. The amount
+  is the sum of the debit lines' functional amounts as declared on the draft, scoped to the draft's
+  branch.
+- **Journal reversal** is checked under the original's advisory lock, after the reversibility, maker
+  and date checks and before the replay branch, so a replay by another person is judged by that
+  person's limit. The amount is the original's functional debit total, scoped to its branch.
+- **The refusal** is `accounting.authority_limit_exceeded` (403, "The amount is above your authority
+  limit for this act."), recorded as a `DENIED` `journal.approve` or `journal.reverse` row through
+  `AccountingControls` and `AuditService.recordIndependently`, so it survives the rollback. The row
+  carries the refusal code and the allow-listed `operationClass` fact (`JOURNAL_APPROVE` or
+  `JOURNAL_REVERSE`). It never carries the amount, the limit or the currency.
+- **Only `OVER` refuses.** An actor with no limit in force, or a tenant that set none, proceeds
+  unchanged. The limit codes themselves (`authority_limit.view`, `.propose`, `.approve`) are held
+  by the administrators only, so `ACCOUNTING_APPROVER` may approve a journal but may not set the
+  limit that governs it (ADR 0060 Q12). The codes are not break-glass: nothing in the accounting
+  bundles changes.
+- **A new guarded act** is an `AuthorityOperationClass` value and its adopter. It calls the port
+  inside its own transaction under its own lock, and refuses through `AccountingControls` only.
+
 ## Default Role Bundles
 
 Organisation approval creates the organisation-local system roles in **Kotlin**, not in any

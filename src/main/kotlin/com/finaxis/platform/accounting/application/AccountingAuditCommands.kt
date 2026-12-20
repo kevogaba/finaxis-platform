@@ -196,6 +196,12 @@ object AccountingAuditCommands {
     /** How many balance series a rebuild replaced (a count). */
     const val SERIES_REBUILT = "seriesRebuilt"
 
+    /**
+     * The class of act an authority-limit refusal judged (`JOURNAL_APPROVE`, `JOURNAL_REVERSE`; ADR
+     * 0060 W5, #508), an enumeration name, never the amount or the limit it was judged against.
+     */
+    const val OPERATION_CLASS = "operationClass"
+
     /** The module a posting came from. */
     const val SOURCE_MODULE = "sourceModule"
 
@@ -253,6 +259,7 @@ object AccountingAuditCommands {
             LINES_CONSIDERED to FactShape.COUNT,
             NAME_LENGTH to FactShape.LENGTH,
             NARRATIVE_LENGTH to FactShape.LENGTH,
+            OPERATION_CLASS to FactShape.ENUMERATION_NAME,
             PARENT_ACCOUNT_ID to FactShape.UUID,
             PERIOD_COUNT to FactShape.COUNT,
             PERIOD_END_OVERRIDDEN to FactShape.FLAG,
@@ -394,7 +401,9 @@ object AccountingAuditCommands {
      * stable error code the caller received, never its detail sentence; [permissionCode] is the
      * catalogue code a permission refusal lacked; [resourceId] is null only when the refused act
      * would have created the record, so none exists yet (a draft refused for a blank title, #389).
-     * Everything else is as for [success], including that the codes must fit [FactShape.CODE].
+     * [facts] carries any further allow-listed fact the refusal names (an authority limit's
+     * `operationClass`, #508), under the same shape rules. Everything else is as for [success],
+     * including that the codes must fit [FactShape.CODE].
      *
      * `LongParameterList` is suppressed for the reason [success] gives: the parameters are the
      * independent facts of one refused attempt (who, which tenant and branch, which act on which
@@ -411,8 +420,13 @@ object AccountingAuditCommands {
         refusalCode: String,
         permissionCode: String? = null,
         branchId: UUID? = null,
-    ): AuditCommand =
-        build(
+        facts: Map<String, Any?> = emptyMap(),
+    ): AuditCommand {
+        // A caller's fact may add a key, never overwrite the refusal code or the permission.
+        require(REFUSAL_CODE !in facts && PERMISSION_CODE !in facts) {
+            "a denied audit fact may not restate the refusal code or the permission code"
+        }
+        return build(
             actorType =
                 if (SystemActor.isSystemActor(
                         actorId,
@@ -432,8 +446,10 @@ object AccountingAuditCommands {
             branchId = branchId,
             facts =
                 mapOf(REFUSAL_CODE to refusalCode) +
-                    permissionCode?.let { mapOf(PERMISSION_CODE to it) }.orEmpty(),
+                    permissionCode?.let { mapOf(PERMISSION_CODE to it) }.orEmpty() +
+                    facts,
         )
+    }
 
     /**
      * The fact that typed text of the given length exists, under [key] (one of the `...Length`
