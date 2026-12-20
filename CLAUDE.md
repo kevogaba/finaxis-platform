@@ -116,13 +116,15 @@ future-dated request that a second platform person approves. The draft's market 
 `finaxis.deployment.markets`, which production requires. #513 built the REST routes: the platform
 pack and version routes (`/api/v1/platform/regulatory-packs`), the platform binding routes
 (`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`) and the tenant profile
-(`GET /api/v1/tenant/regulatory-profile`, under `regulatory_policy.view`). The start-up check
-(Q13) is #514, still planned. Designs are
+(`GET /api/v1/tenant/regulatory-profile`, under `regulatory_policy.view`). #514 built the
+start-up checks (Q13: `finaxis.deployment.market-check`, default `FAIL`, and
+`finaxis.deployment.binding-check`, default `WARN`; `docs/operations/country-deployments.md`) and
+the tenant-segregation suite (`segregation.TenantSegregationSuiteTests`, its report under
+`build/reports/tenant-segregation`), with no migration. Designs are
 `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
-`docs/database/regulatory-erd.md` ("As built (#511)", "As built (#512)" and "As built (#513)").
-Treat
-the module as partly built, not as a finished policy: no product module posts
-until E0 is complete (#514).
+`docs/database/regulatory-erd.md` ("As built (#511)", "As built (#512)", "As built (#513)" and
+"As built (#514)"). Treat the module as partly built, not as a finished policy: no product module
+posts until E0 is complete (#515, the readiness gate, still planned).
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -1661,6 +1663,11 @@ Do not invent accounting tables or columns outside those documents.
   at most four, so two on the CI runner and one on a 2-vCPU runner (`-PtestForks=N` overrides). A
   test that changes shared seed rows restores them after itself as well as before: which class runs
   next on a context depends on how the classes are spread over the forks.
+- The tenant-segregation suite (`segregation`, #514) tries every tenant route as tenant A with
+  tenant B's identifiers. A new tenant route, query parameter, request body or tenant table needs
+  its `SegregationRegistry` entry (`segregation.SegregationRegistry`; the rule tests name it). A
+  segregation finding on a production route is a defect to fix, never an allowlist entry
+  (`docs/operations/country-deployments.md`, section 9).
 - CI splits `qualityGate` into parallel jobs: static analysis, three test shards
   (`-PtestShard=i/3`, by a hash of the top-level class name) and the `Quality Gate` job, which
   verifies the coverage rules over every shard's data (`-PshardCoverage`) and fails unless every

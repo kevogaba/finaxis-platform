@@ -1782,6 +1782,7 @@ These differences were found while documenting. The code is the reference.
   pack code can be caller input.
 - **Start-up.** Decision D8 and Q13 name a start-up refusal. #512 built none; `finaxis.deployment
   .markets` is read at draft time only.
+  The start-up checks are built in #514 ("As built (#514)").
 
 ### Tests and fixtures
 
@@ -2013,6 +2014,256 @@ seeded locally); it is covered by the integration tests.
 - **O14. A version's transition history.** Built: no route in #513.
   `RegulatoryPackVersionTransitionLog`
   exists for a later route; `GET .../versions/{id}/transitions` is not built.
+
+## As built (#514)
+
+#514 adds **no migration, table, grant, permission, route, trigger or audit row** (decision A). Its
+production code is in `regulatory`: the two check modes on `DeploymentMarketsProperties`, the
+`DeploymentTenantReport` service, the read-only `DeploymentTenantStore` port with its jOOQ adapter
+`JooqDeploymentTenantStore`, and the start-up bean `DeploymentTenantStartupCheck`. The rest is test
+code under `segregation`, which runs in `qualityGate`. The operator's procedure is
+`docs/operations/country-deployments.md`; the decision record is ADR 0060's Q13 amendment and D8's
+"As built (#514)".
+
+### Decisions A-R (one line each; the built choices)
+
+- **A.** No migration, permission, route or production table change; the checks read
+  `organisation`, `business_date` and `organisation_regulatory_binding`.
+- **B.** The market check refuses a live tenant (`PROVISIONING`, `ACTIVE`, `SUSPENDED`,
+  `DEPROVISIONING`) outside the markets; other statuses warn; `PLATFORM` is exempt.
+- **C.** The binding check reports `ACTIVE` and `SUSPENDED` tenants with no binding in force on
+  their business date (a tenant with no business-date row is unbound); default `WARN`.
+- **D.** Two properties on `finaxis.deployment` (`market-check`, `binding-check`) of the enum
+  `regulatory.config.DeploymentCheckMode` (`FAIL`, `WARN`, `OFF`), not `config`'s enum.
+- **E.** `afterSingletonsInstantiated`: both `OFF` returns before the report; `FAIL` is
+  `check(false)`, which fails `SpringApplication.run`; a database error refuses under the half's
+  `FAIL` and is logged under `WARN`, naming only the exception's simple class name.
+- **F.** Each line names the property and its override, the served markets, counts per country
+  and status, up to ten ids (sorted) and the runbook section; never a tenant code, name, number,
+  email or URL.
+- **G.** The bootstrap tenant `FINAXIS-LOCAL` (`V3`, `KE`, `ACTIVE`, unbound) is not exempt; a
+  non-`KE` deployment starts once under `WARN`, deprovisions it (which ends in `DEPROVISIONED`) and
+  restarts with the default.
+- **H.** The start-up behaviour is tested both ways: unit tests with a fake store (each mode and
+  half, `OFF` never reads), and an integration test per case on a scratch database, with the
+  planted markets `QM` and `QN` (ISO 3166 user-assigned codes, used nowhere else).
+- **I.** One shared suite configuration, `segregation.SegregationTestConfiguration`
+  (`PostgresTestConfiguration` and the planted controller), with one cached context and its own
+  database; the rate limiter stays on, with every policy's capacity raised to 1,000,000.
+- **J.** The route inventory is machine-driven from the `RequestMappingHandlerMapping` bean, limited
+  to production classes, and scoped by path: `INFRASTRUCTURE`, `AUTH`, `PLATFORM`, `TENANT`.
+- **K.** Registries in `segregation.SegregationRegistry` (path kinds, query and body samples,
+  not-exercised routes, infrastructure and auth routes, unseeded and digest-exempt tables,
+  must-show-data routes), each checked for completeness and staleness by a rule test.
+- **L.** Five oracles: differential against an unknown id, foreign data (no B id or marker in A's
+  responses), positive control (B's own `2xx`, and B's data on must-show routes), B untouched (a
+  per-table digest as the owner), and platform routes refusing a tenant. Oracle 5 accepts exactly
+  `403` (`forbidden`, or `platform_context_required` for the context gate). A `400` is not a pass:
+  it leaves the gate unproven and is a finding unless the route is listed in
+  `PLATFORM_ROUTES_REFUSED_BY_VALIDATION` (empty), and any other answer is a finding. Platform
+  probes send fresh path ids, never A's ids. A tenant identifier probe is
+  `REFUSED_IDENTICALLY` when its answer is a `4xx` identical to the unknown-id answer and that
+  answer is outside the not-exercised set (`IdProbeRule`, `ProbeSender.isNotExercised`).
+  **A server error is a finding, never a refusal** (#514 review F7; `FindingType.SERVER_ERROR`,
+  decided by the pure `IdProbeRule.serverError`, status `>= 500`): either answer of an identifier
+  pair, the own-id control, a value probe, a collection probe and B's positive control. A handler
+  that fails before it looks up either id answers both alike, and the generic `500` would
+  otherwise agree and pass as `REFUSED_IDENTICALLY`. B's control answering `5xx` is a
+  `SERVER_ERROR` finding, not `POSITIVE_CONTROL_FAILED`.
+- **M.** Probes per tenant route: path, query, body and collection; a mutation with no identifier
+  is `CONTEXT_ONLY` and is not sent. A collection `GET` with at least one optional uuid filter
+  also gets an **own-ids, unfiltered** probe (#514 review F8): A's own ids for the required
+  parameters and the `CONTROL_QUERIES` sample, and no optional identifier filter at all, not even
+  the scope parameter `fiscal_period_id`. An optional filter set to one of A's ids can hide B's
+  rows of a route whose tenant predicate is missing, and a per-identifier probe replaces only one
+  filter at a time, so this probe is the one that sees an unscoped list. Only when the answer is
+  `accounting.report_scope_invalid` (a route that cannot answer without a period or a date range)
+  is it resent with `CONTROL_SCOPE_PARAMETERS` kept, and its `target` then reads
+  "own ids, unfiltered, scope kept". Judged by `namesB` and the `5xx` rule; a non-`2xx` answer
+  with no finding is `NOT_EXERCISED` (`CollectionRule`), never a refusal.
+- **N.** Stores are proven where a route reaches them and by the B-untouched digest; a table ratchet
+  requires every tenant table to be seeded or listed with a reason.
+- **O.** `DataKeySegregationTests`: an ArchUnit pin of the classes that use `TenantDataCipher`, the
+  cross-tenant decryption and context refusals, and a transplanted envelope read through
+  `GET /api/v1/tenant/settings/{key}` (the dormant sensitive-setting path, planted by the owner).
+- **P.** The planted leak, `segregation.planted.PlantedLeakController`, is in test sources only and
+  reads and writes `branch` without an organisation filter, has a `boom` route that always throws,
+  and lists `user_branch_assignment` unscoped (`/segregation-probe/branch-assignments`); an ArchUnit
+  rule keeps `segregation` out of production.
+- **Q.** The documents: the Q13 amendment (B, C, G), the status line "Built status (#514)", this
+  section, `CLAUDE.md`, the inventories and the runbook. #515 stays planned.
+- **R.** `TenantSegregationSuiteTests` writes `segregation-report.json` and `segregation-report.md`
+  under `build/reports/tenant-segregation` from one run (commit, dirty flag, the latest Flyway
+  version, counts by scope and probe kind, every route's outcome, the not-exercised routes with
+  reasons, the platform refusals, the per-table digest, the data-key and auth classes, the planted
+  leak). No ids, markers, codes, names or emails. CI uploads it from each test shard, 90 days,
+  with the suite's JUnit XML (`TEST-*Segregation*.xml`) and `overwrite: true`; only the shard that
+  ran the suite has files to upload.
+
+### Conflicts between the issue and the code, and their resolutions
+
+1. "An active tenant's market" (the issue) against "any tenant" (Q13 decision A): B, live statuses
+   refuse and the rest warn.
+2. Q13 decision A refuses an unbound tenant; the #512 note recommends `WARN` first: C, the binding
+   half warns by default.
+3. The bootstrap tenant is `KE`, so a Tanzanian deployment refuses its first start: G, a documented
+   first start, not a code exemption.
+4. "Every tenant-scoped route and store": every route is enumerated by machine; stores are proven
+   where reachable and by the digest (N), and the report says so.
+5. "Data keys unusable across tenants": #505 proves the cipher; the sensitive-setting path has no
+   catalogue key yet, so O plants the row by hand.
+6. "One deployment per country" against a list of markets: the property stays a list; the runbook
+   requires one market in production (O5).
+7. The issue's "Rules" allow one migration and the issue says none: A, no migration.
+
+### Known limits of the suite
+
+- A `REFUSED_IDENTICALLY` probe proves that the lookup ran only where the refusal is the lookup
+  itself: a `404`; a `409` or `422` whose code, or code and detail, is in `REFERENCE_LOOKUP_CODES`
+  or `REFERENCE_LOOKUP_REFUSALS` (`ProbeSender`); or a route whose own-id control answers `2xx`
+  (`SegregationRegistry.OWN_ID_CONTROLLED_LOOKUPS`). Any other `4xx` identical to the unknown-id
+  answer shows that the two answers agree, not that a lookup ran. A probe whose unknown-id answer
+  proves nothing about segregation (`ProbeSender.isNotExercised`) fails the suite unless its route
+  is listed in `NOT_EXERCISED` with a reason.
+- The inventory is MVC-only. RFC 9728 and actuator endpoints are infrastructure, not in it.
+- Tables without a seeded row are listed in `UNSEEDED_TENANT_TABLES`, each with its reason; the
+  count is under "Results recorded by the sweep".
+- Oracle 5 (platform routes) accepts exactly `403` (decision L). A `400` is a finding unless the
+  route is in `PLATFORM_ROUTES_REFUSED_BY_VALIDATION`. No planted platform leak exists.
+- The data-key probes pin four classes that use `TenantDataCipher`, by name
+  (`DataKeySegregationTests`): the cipher's own class `AesGcmTenantDataCipher`, its extension
+  facade `TenantDataKeysKt`, and its two users `JooqOrganisationSettingsStore` (the
+  sensitive-setting store) and `OrganisationSettingCiphertextSource` (the key rotation's ciphertext
+  source).
+- Two defects in the data-key path were found by this suite, and their production fix is **not in
+  this PR**: a stored sensitive setting served in clear when its catalogue key is non-sensitive, and
+  an unreadable envelope answered `500` instead of `409 data_keys.unavailable`. The fix is a
+  separate small PR below this one, which merges first ("fix(settings): mask a stored sensitive row
+  and map an unreadable envelope (#505)"). The suite asserts both
+  behaviours: the caller's own envelope is served masked with `sensitive: true`, and a foreign
+  envelope answers exactly `409 data_keys.unavailable` with no plaintext, marker or organisation id.
+- Positive controls drop optional uuid filters, and so does the own-ids, unfiltered probe (decision
+  M). **Residual limit:** a report route that refuses without a period (`report_scope_invalid`)
+  is resent with A's `fiscal_period_id`, which scopes the report to A's period. A tenant predicate
+  missing from such a report's aggregate is hidden wherever A's period holds no row of B's, so
+  those routes are judged only by the period-scoped probe; the list is in "Results recorded by the
+  sweep". A planted route proves the unfiltered probe on the list route it is built for
+  (`PlantedLeakController`, `branch-assignments`).
+- A server error from a probe is a finding, not a refusal (decision L): the suite fails on it, and
+  the planted `branches/{branch_id}/boom` route proves it. The finding is `SERVER_ERROR` on a tenant
+  route; on a platform route it is a finding (`PLATFORM_ROUTE_REACHED` on a platform route).
+- The stores reached only by jobs are outside the HTTP surface (the proof sweep, the retention job
+  and the data-key maintenance).
+
+### Results recorded by the sweep (#514, final run)
+
+This is the one place where the suite's results are recorded. Other documents link here. The
+figures were recorded from the working tree of the change that introduced them (the review-F7/F8/F9
+changes; that tree was dirty, and the report's `git_dirty` flag says so). They are read from
+`build/reports/tenant-segregation/segregation-report.json` and the JUnit XML of the same run; re-run
+the suite on the clean commit when the next quality gate runs there.
+
+- Production findings: 0 (`FindingType.SERVER_ERROR` included). Routes: 227 (166 tenant, 61
+  platform). `NOT_EXERCISED` is empty: every probe pair is exercised.
+- Probe outcomes (329 probes; 311 before the own-ids, unfiltered probe): `REFUSED_IDENTICALLY` 213,
+  `NO_FOREIGN_DATA` 113, `FOREIGN_DATA_ONLY` 3, `FAILED` 0. By kind: path 107, query 37, body 34,
+  collection 90 (18 of them the own-ids, unfiltered probe), platform context 61.
+- Own-ids, unfiltered probe (decision M): 18 routes carry an optional uuid filter, so each got one.
+  14 answered unscoped and named no tenant B. 4 answered `accounting.report_scope_invalid` and were
+  resent with the scope kept (A's own period): `reports/trial-balance`,
+  `reports/trial-balance/export`, `reports/account-rollup` and `reports/income-statement`. Those
+  four are the residual limit above. The 18 routes: `accounting/fiscal-periods`,
+  `accounting/fx-revaluations`, `accounting/gl-accounts/{id}/balance`, `accounting/journals`,
+  `accounting/reports/balance-sheet`, `accounting/reports/gl-accounts/{id}/ledger`, the four
+  report routes above, `tenant/audit-events`, `tenant/audit-events/export`,
+  `tenant/authority-limits`, `tenant/branch-assignments`,
+  `tenant/business-calendar/closures`, `tenant/configuration-changes`, `tenant/memberships` and
+  `tenant/role-assignments`.
+- Oracle 5: 61 platform routes probed, 61 refused with `403`, `GATE_NOT_PROVEN` 0.
+  `PLATFORM_ROUTES_REFUSED_BY_VALIDATION` is empty and its stale check is in place.
+- Reference lookups: 6 registry entries (`REFERENCE_LOOKUP_CODES` and
+  `REFERENCE_LOOKUP_REFUSALS`), each observed by the sweep on 27 probe answers.
+- Unseeded tables: 15 (`UNSEEDED_TENANT_TABLES`). Digested tables: 53, all unchanged by the sweep.
+  `DIGEST_EXEMPT_TABLES` is empty, so every digested table is covered by the B-untouched digest.
+- Planted defects (`PLANTED_TOTAL`, asserted by "the detector reports every planted leak"): 12
+  findings. `FOREIGN_DATA` 4 (the by-id read, the list, the detail and the unscoped branch
+  assignments, the last found only by the own-ids, unfiltered probe), `DIFFERENTIAL_MISMATCH` 3
+  (read, rename, detail), `TENANT_DATA_CHANGED` 1 (rename) and `SERVER_ERROR` 4 (the `boom` route:
+  an id answer for B, an id answer for an unknown id, A's own probe and B's own control).
+- Segregation package: 91 tests in 13 classes. `TenantSegregationSuiteTests` alone took about 9.6
+  minutes (575 s). The run of the 17 classes the brief names (the segregation package, the route
+  inventory, the architecture rules and the regulatory documentation test) was 119 tests with no
+  failure, 10 minutes 26 seconds of test-task wall time.
+- Full `./gradlew test`: 6774 tests, about 29.5 minutes, measured before this change. It was not
+  re-run for this change, which adds three segregation tests; by that arithmetic the count would
+  be 6777, and that figure is not measured.
+- The envelope defects above are fixed on their own branch, not in this PR.
+
+### Owner questions
+
+Each question states the options and the recommendation. "Recommended, built" means the code does
+what is recommended; "pending owner" means no code or decision exists yet.
+
+- **O1. Which tenants refuse the start.** (A) Live statuses refuse (`PROVISIONING`, `ACTIVE`,
+  `SUSPENDED`, `DEPROVISIONING`), the rest warn (**recommended, built**, decision B). (B) Every
+  tenant but `PLATFORM`, as Q13's text reads. (C) `ACTIVE` only, as the issue's word reads. B stops
+  a deployment for an archived tenant's history; C lets a suspended tenant of another country run.
+- **O2. The binding half's default.** (A) `WARN` now, `FAIL` by a later dated amendment once every
+  tenant is bound (**recommended, built**; the Q13 amendment is marked pending your confirmation).
+  (B) `FAIL` now, per Q13 decision A: the bootstrap tenant is unbound in every database, so every
+  deployment, local start and test context would refuse to start until bound, and the bind route is
+  on the application that would not start.
+- **O3. The bootstrap tenant in a non-`KE` deployment.** (A) No exemption; first start under
+  `WARN`, deprovision it, restart (**recommended, built**, decision G). (B) Exempt `FINAXIS-LOCAL`
+  by id. (C) A migration that deprovisions it everywhere (the issue allows 0).
+- **O4. Ids in the start-up lines.** (A) Counts, country codes and up to ten organisation ids
+  (**recommended, built**). (B) Counts and codes only; the operator runs the runbook SQL.
+- **O5. One market per production deployment.** (A) A runbook rule, the property stays a list
+  (**recommended, built**). (B) The `production` profile refuses a list of more than one.
+- **O6. Store coverage.** (A) Through the routes, the B-untouched digest and the table ratchet
+  (**recommended, built**, decision N). (B) Add a reflective probe of every store-port method taking
+  an organisation and an id. (C) A jOOQ execute listener asserting an `organisation_id` predicate on
+  every tenant-table statement (noisy: lookups by primary key that check the tenant in code). (D)
+  PostgreSQL row-level security per tenant (a design change and migrations; a later epic).
+- **O7. The report's home.** (A) A build artifact, generated each run and uploaded by CI
+  (**recommended, built**). (B) Committed per release under `docs/`. (C) A platform route.
+- **O8. CI retention.** (A) 90 days, the annual report taken from the release tag's run or
+  regenerated from the tag (**recommended, built**). (B) Longer retention, or an attached release
+  asset.
+- **O9. The runbook's operational facts** (acceptance criterion 3): the in-country hosting of
+  Sentry, OTLP/Grafana and the mail provider; backup retention and restore-test cadence; who holds
+  each KEK and how it is escrowed; whether Keycloak is one realm per country; and confirmation of
+  SASRA 4.2.k, 12.3.4 and the Tanzania PDPA 2022 readings, which were not re-read here. (A) The
+  owner records each fact in the runbook before it is relied on for SASRA's annual test
+  (**recommended; pending owner**; the runbook keeps "owner to confirm" markers until then). (B)
+  Rely on the runbook with those markers open. Not recommended: the annual test would cite facts
+  nobody has confirmed.
+- **O10. A database error at start under `FAIL`.** (A) Refuse (**recommended, built**). (B) Log and
+  start, as `StoredTimeZoneStartupWarning` does.
+- **O11. Terminated tenants outside the markets.** (A) Warn at every start (**recommended, built**).
+  (B) Refuse until their data is moved. (C) Ignore.
+- **O12. Real leaks found by the sweep** (from Task 6): fix in this PR, or a separate issue per leak
+  with the route listed as a known failure. The second makes the suite red, which `qualityGate` does
+  not allow, so the choice is fix here or block the PR. (A) Fix in this PR. (B) Fix in a separate PR
+  stacked below this one, so this PR's suite is green on its own base (**recommended**). The two
+  data-key defects are fixed by that stacked PR, which merges first (see "Known limits";
+  **pending owner** to confirm the approach).
+- **O13. How are the first platform administrators of a new country deployment created?** A new
+  database has no platform user with `PLATFORM_SUPER_ADMIN`; the repository offers three ways to
+  make one, none built for production. (A) **Bootstrap SQL**, as `V3` seeds the tenant bootstrap
+  `local.admin`: a one-time operator script that inserts the user, its Keycloak link, a `PLATFORM`
+  membership and the `PLATFORM_SUPER_ADMIN` assignment. Cheap, but it writes outside the audited
+  lifecycle and adds a bootstrap identity the accounting readiness report asks to retire.
+  (B) **Break-glass seed**, as `LocalPlatformSmokeMembershipSeeder` does: a seeder that creates a
+  fixed platform membership. It runs only under the `local` profile today, so production would need
+  a new seeder and a configured user id, and it still needs an audit row. (C) **Keycloak-first
+  provisioning**: the person is created and signs in through the country's Keycloak realm, and a
+  one-time, audited platform route grants the first `PLATFORM_SUPER_ADMIN`, as
+  `InitialAdministratorBootstrapService` does for a tenant's first administrator. It keeps
+  credentials out of SQL and every grant in the lifecycle's audit trail, but no platform-level
+  equivalent exists today. **Recommended: (C)**, because the application holds no credentials
+  (CLAUDE.md) and the grant is audited. **Pending owner**; not built, and a follow-up issue would
+  build the route.
 
 ## Permissions: the `42000000-…` block
 
@@ -2379,5 +2630,5 @@ a key, a CHECK, an exclusion constraint or the service.
 | #511 | The four packs' version 1, data only (`V64`, built; pending the owner's sign-off) |
 | #512 | `organisation_regulatory_binding`, the market guard and W2: built (`V65`, the draft and change services) |
 | #513 | The regulatory REST routes and the tenant profile (W7): built, no migration ("As built (#513)") |
-| #514 | The start-up market check (D8, Q13; the property is #512's) and the segregation suite |
+| #514 | The start-up checks (D8, Q13: built, `DeploymentTenantStartupCheck`, `regulatory`) and the tenant-segregation suite (built, "As built (#514)") |
 | #515 | The readiness gate, which re-reads this document against the built schema |

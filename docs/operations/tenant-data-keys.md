@@ -15,6 +15,8 @@ by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is enc
   yet, so this path is dormant; it is proven by the store's tests.
 - E2 (member personal data) adopts the same cipher later. Any new store that keeps envelopes
   registers a `TenantCiphertextSource`, or a destroy cannot see its ciphertext.
+- The key-encryption key is **per deployment**: each country's deployment holds its own KEK and
+  never another's (`docs/operations/country-deployments.md`, section 5).
 
 ## Configuration
 

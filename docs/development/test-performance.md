@@ -234,6 +234,16 @@ Compilation and static analysis before `:test` took 4.0 min there from clean aga
 before R1. With the test shards of step 5, each 2-vCPU runner would run one fork over about a
 third of the suite instead (an estimate, not simulated).
 
+## The tenant-segregation context
+
+The tenant-segregation suite (`segregation`, #514) runs in one context of its own, with its own
+database, shared by its classes through `SegregationTestConfiguration`. That is one more context,
+with one more Flyway-migrated database, in each test JVM that runs the suite. The classes are
+spread over the CI shards by the hash of their class name, like every other class. The figures of
+the last #514 run are in `docs/database/regulatory-erd.md`, "As built (#514)", "Results recorded by
+the sweep" (the one home for them: the package's test count, its wall time and the full run's). The
+report it writes is described in `docs/operations/country-deployments.md`, section 9.
+
 ## Considered and not done
 
 - **A pre-migrated template database.** Flyway costs 19 s a run, and skipping it would stop the
