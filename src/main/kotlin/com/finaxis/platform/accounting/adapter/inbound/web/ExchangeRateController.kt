@@ -35,9 +35,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.validation.annotation.Validated
-import org.springframework.web.bind.annotation.BindParam
 import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.ModelAttribute
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -89,10 +87,21 @@ class ExchangeRateController(
             description = "`to` is before `from` (`accounting.report_range_invalid`)",
         ),
     )
+    // One explicit parameter per published filter: a parameter object is published under its
+    // Kotlin property names (camelCase), not the snake_case names the wire carries.
+    @Suppress("LongParameterList")
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(required = false) size: Int?,
-        @ModelAttribute filters: ExchangeRateListFilters,
+        @Parameter(description = "ISO 4217 code of the rate's currency.")
+        @RequestParam(name = "currency_code", required = false) currencyCode: String?,
+        @Parameter(description = "`DAILY` or `CLOSING`.")
+        @RequestParam(name = "rate_type", required = false) rateType: ExchangeRateType?,
+        @RequestParam(required = false) status: ExchangeRateStatus?,
+        @Parameter(description = "Earliest `rate_date`, inclusive, as dd-MM-yyyy.")
+        @RequestParam(required = false) from: String?,
+        @Parameter(description = "Latest `rate_date`, inclusive, as dd-MM-yyyy.")
+        @RequestParam(required = false) to: String?,
     ): ApiPage<ExchangeRateResponse> {
         val context = contexts.requireTenantContext()
         val result =
@@ -102,11 +111,11 @@ class ExchangeRateController(
                     actorId = context.actorId,
                     filter =
                         ExchangeRateFilter(
-                            currencyCode = parseCurrencyFilter(filters.currencyCode),
-                            rateType = filters.rateType,
-                            status = filters.status,
-                            rateDateFrom = filters.from?.let { parseQueryDate(it, "from") },
-                            rateDateTo = filters.to?.let { parseQueryDate(it, "to") },
+                            currencyCode = parseCurrencyFilter(currencyCode),
+                            rateType = rateType,
+                            status = status,
+                            rateDateFrom = from?.let { parseQueryDate(it, "from") },
+                            rateDateTo = to?.let { parseQueryDate(it, "to") },
                         ),
                     page = page,
                     pageSize = size,
@@ -320,24 +329,6 @@ class ExchangeRateController(
             .toResponse()
     }
 }
-
-/**
- * The filters of the rate listing, bound by constructor so each stays a flat query parameter on
- * the wire; `page` and `size` are declared on the route itself. `from` and `to` are `dd-MM-yyyy`
- * text, parsed strictly by [parseQueryDate], never by a converter that would also accept an ISO
- * date.
- */
-data class ExchangeRateListFilters(
-    @param:BindParam("currency_code")
-    val currencyCode: String? = null,
-    @param:BindParam("rate_type")
-    val rateType: ExchangeRateType? = null,
-    val status: ExchangeRateStatus? = null,
-    @param:Parameter(description = "Earliest `rate_date`, inclusive, as dd-MM-yyyy.")
-    val from: String? = null,
-    @param:Parameter(description = "Latest `rate_date`, inclusive, as dd-MM-yyyy.")
-    val to: String? = null,
-)
 
 /** The `currency_code` filter, validated as a currency code is; anything else is a 400. */
 internal fun parseCurrencyFilter(raw: String?): String? =

@@ -276,6 +276,8 @@ report it writes is described in `docs/operations/country-deployments.md`, secti
   A new backing service follows `SharedTestContainers`' pattern: one server per JVM, one isolated
   namespace per context.
 - An ArchUnit rule over production code uses `ProductionClasses.all`, not its own importer.
+- `docs/` is an input of every test task (`tasks.withType<Test>` in `build.gradle.kts`), so a test
+  that reads the documentation re-runs on a doc change; an unchanged `docs/` leaves it UP-TO-DATE.
 - Every distinct `@Import`, `properties`, `@MockitoBean` or `@DynamicPropertySource` combination is
   a context boot (about 5 s, once per fork). Reuse an existing combination where the test allows.
 - A test that changes shared seed rows restores them after itself as well as before. Which class

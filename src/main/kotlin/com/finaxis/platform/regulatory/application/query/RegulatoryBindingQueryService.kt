@@ -26,13 +26,13 @@ class RegulatoryBindingQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun list(
-        actorId: UUID,
+        actor: RegulatoryActor,
         organisationId: UUID,
         status: RegulatoryBindingStatus?,
         page: Int,
         size: Int,
     ): RegulatoryPage<BindingView> {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         requireValidPage(page, size)
         requireTenant(organisationId)
         return bindings.listBindings(organisationId, status, RegulatoryPageRequest(page, size))
@@ -42,11 +42,11 @@ class RegulatoryBindingQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun get(
-        actorId: UUID,
+        actor: RegulatoryActor,
         organisationId: UUID,
         bindingId: UUID,
     ): BindingView {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         requireTenant(organisationId)
         return bindings.findBinding(organisationId, bindingId)
             ?: throw RegulatoryBindingErrors.bindingNotFound

@@ -732,3 +732,6 @@ full gate is [the regulatory readiness report](../architecture/regulatory-readin
    `MarketCodeLiteralRuleTests`, not by an ArchUnit rule on `country_code` reads.
 5. **D9's coverage gap.** `OrganisationProvisioningService.saveSettings` writes a new tenant's
    initial settings without a `configuration_change` row (the ERD records it under #504).
+   Closed: the draft writes one row per initial setting, and approval one for the platform's
+   defaults, in the same transaction (follow-up 2 of the readiness report). Closed by
+   kevogaba/finaxis-platform#696.

@@ -78,7 +78,8 @@ import kotlin.test.assertTrue
  * 3. A marked method in a query package takes the caller (a `FoundationCaller`), so the check it
  *    makes is the caller's own. Accounting reporting and `AuditQueryService` take an `actorId` in a
  *    query object and are outside this clause only; the regulatory query services (#513) take
- *    `actorId: UUID` as their FIRST parameter and check it before any read (`ReadGateRules`).
+ *    a `RegulatoryActor` as their FIRST parameter, built only by `RegulatoryCaller`, and check it
+ *    before any read (`ReadGateRules`).
  * 4. A marked method with a body asks a guard (any `*PermissionGuard`, or a marked delegate)
  *    **before** its first store call, in line order, following calls inside its own class. A store
  *    call is told apart from other bean calls by a name heuristic (`*Store`, `*Reader`, ...), which

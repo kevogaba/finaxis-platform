@@ -73,13 +73,12 @@ class PlatformRegulatoryPackController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<RegulatoryPackResponse> {
-        val actorId = RegulatoryCaller.platformActorId()
         val filter =
             PackFilter(
                 marketCode = parseMarketCodeParameter(marketCode),
                 status = parseEnumParameter(status, "status", RegulatoryPackStatus.entries),
             )
-        val result = queries.listPacks(actorId, filter, page, size)
+        val result = queries.listPacks(RegulatoryCaller.platformActor(), filter, page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,
@@ -105,8 +104,7 @@ class PlatformRegulatoryPackController(
     )
     fun getPack(
         @PathVariable("pack_id") packId: UUID,
-    ): RegulatoryPackResponse =
-        queries.pack(RegulatoryCaller.platformActorId(), packId).toResponse()
+    ): RegulatoryPackResponse = queries.pack(RegulatoryCaller.platformActor(), packId).toResponse()
 
     /** Lists one page of a pack's versions, newest first, under `regulatory_pack.view`. */
     @GetMapping("/{pack_id}/versions")
@@ -131,10 +129,10 @@ class PlatformRegulatoryPackController(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<RegulatoryPackVersionResponse> {
-        val actorId = RegulatoryCaller.platformActorId()
+        val actor = RegulatoryCaller.platformActor()
         val result =
             queries.versions(
-                actorId = actorId,
+                actor = actor,
                 packId = packId,
                 status = parseEnumParameter(status, "status", RegulatoryPackVersionStatus.entries),
                 page = page,
@@ -178,7 +176,7 @@ class PlatformRegulatoryPackController(
         @PathVariable("version_id") versionId: UUID,
     ): RegulatoryPackVersionDetailResponse =
         queries
-            .version(RegulatoryCaller.platformActorId(), packId, versionId)
+            .version(RegulatoryCaller.platformActor(), packId, versionId)
             .toResponse(codec)
 
     /**
@@ -218,6 +216,6 @@ class PlatformRegulatoryPackController(
         @RequestParam(required = false) against: UUID?,
     ): RegulatoryPackVersionDiffResponse =
         queries
-            .diff(RegulatoryCaller.platformActorId(), packId, versionId, against)
+            .diff(RegulatoryCaller.platformActor(), packId, versionId, against)
             .toResponse(codec)
 }

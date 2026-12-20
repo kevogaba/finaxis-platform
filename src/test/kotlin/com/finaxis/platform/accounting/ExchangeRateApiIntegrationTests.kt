@@ -231,6 +231,19 @@ class ExchangeRateApiIntegrationTests(
     }
 
     @Test
+    fun `a malformed list filter is a 400 invalid_parameter, never a 500`() {
+        val tenant = tenant("bad-filters")
+        listOf("rate_type=BOGUS", "status=BOGUS", "from=not-a-date").forEach { query ->
+            mockMvc
+                .get("$RATES?$query") { with(authentication(token(tenant, tenant.approver))) }
+                .andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.code") { value("invalid_parameter") }
+                }
+        }
+    }
+
+    @Test
     fun `a page is bounded and another tenant's rates are invisible and untouchable`() {
         val tenant = tenant("page")
         val other = tenant("other")

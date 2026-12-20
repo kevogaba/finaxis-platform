@@ -67,6 +67,6 @@ class TenantRegulatoryProfileController(
     )
     fun profile(): RegulatoryProfileResponse {
         val caller = RegulatoryCaller.tenant()
-        return profiles.profile(caller.actorId, caller.organisationId).toResponse(codec)
+        return profiles.profile(caller.actor, caller.organisationId).toResponse(codec)
     }
 }

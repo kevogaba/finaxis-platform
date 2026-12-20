@@ -38,9 +38,11 @@ import java.util.UUID
  * warned fallback.
  *
  * The bound is the distributed request rate limiter's bucket. With
- * `finaxis.rate-limit.enabled=false` there is none, and every denial is written (with a startup
- * `WARN` saying so): turn the rows off with `finaxis.audit.denied-access.enabled=false` instead if
- * that is unwanted. No per-instance fallback is used, as no production path may rely on one.
+ * `finaxis.rate-limit.enabled=false` and no limiter bean there is none, and every denial is written
+ * (with a startup `WARN` saying so): turn the rows off with
+ * `finaxis.audit.denied-access.enabled=false` instead if that is unwanted. In an AOT image built
+ * with the switch on, the bean exists whatever the environment says, so the bucket still bounds
+ * the rows. No per-instance fallback is used, as no production path may rely on one.
  */
 @Component
 class DeniedAccessAuditor(

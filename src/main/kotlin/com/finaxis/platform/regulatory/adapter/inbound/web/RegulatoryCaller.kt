@@ -3,16 +3,17 @@ package com.finaxis.platform.regulatory.adapter.inbound.web
 import com.finaxis.platform.common.application.WrongContext
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.context.RequestContexts
+import com.finaxis.platform.regulatory.application.query.RegulatoryActor
 import java.util.UUID
 
 /**
  * The caller of a tenant route: the person and the tenant they act in (#513, decision L).
  *
- * @property actorId the authenticated person
+ * @property actor the authenticated person, as the regulatory queries take it
  * @property organisationId the caller's active organisation, never the platform organisation
  */
 internal data class TenantCallerIds(
-    val actorId: UUID,
+    val actor: RegulatoryActor,
     val organisationId: UUID,
 )
 
@@ -27,6 +28,14 @@ internal data class TenantCallerIds(
  * allowlist entry.
  */
 internal object RegulatoryCaller {
+    /**
+     * The person of a platform route, as the regulatory queries take it (see [platformActorId]).
+     *
+     * @throws com.finaxis.platform.common.application.ForbiddenOperationException
+     *   `platform_context_required` as [platformActorId] does
+     */
+    fun platformActor(): RegulatoryActor = RegulatoryActor(platformActorId())
+
     /**
      * The person of a platform route.
      *
@@ -50,7 +59,7 @@ internal object RegulatoryCaller {
     fun tenant(): TenantCallerIds {
         val (actorId, organisationId) = ambient() ?: throw WrongContext.tenantRequired()
         if (organisationId == PlatformOrganisation.ID) throw WrongContext.tenantNotPlatform()
-        return TenantCallerIds(actorId = actorId, organisationId = organisationId)
+        return TenantCallerIds(actor = RegulatoryActor(actorId), organisationId = organisationId)
     }
 
     /** The actor and the active organisation of the ambient request, when both are present. */

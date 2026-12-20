@@ -51,11 +51,31 @@ class RegulatoryPackQueryServiceIntegrationTests(
         val pack = support.freshPack(MARKET)
         val unknown = uuidV7()
 
-        assertEquals(VIEW, permissionRefusal { queries.listPacks(outsider, FILTER, 0, 25) })
-        assertEquals(VIEW, permissionRefusal { queries.pack(outsider, unknown) })
-        assertEquals(VIEW, permissionRefusal { queries.versions(outsider, unknown, null, 0, 25) })
-        assertEquals(VIEW, permissionRefusal { queries.version(outsider, unknown, unknown) })
-        assertEquals(VIEW, permissionRefusal { queries.diff(outsider, pack.id, unknown, null) })
+        assertEquals(
+            VIEW,
+            permissionRefusal {
+                queries.listPacks(RegulatoryActor(outsider), FILTER, 0, 25)
+            },
+        )
+        assertEquals(VIEW, permissionRefusal { queries.pack(RegulatoryActor(outsider), unknown) })
+        assertEquals(
+            VIEW,
+            permissionRefusal {
+                queries.versions(RegulatoryActor(outsider), unknown, null, 0, 25)
+            },
+        )
+        assertEquals(
+            VIEW,
+            permissionRefusal {
+                queries.version(RegulatoryActor(outsider), unknown, unknown)
+            },
+        )
+        assertEquals(
+            VIEW,
+            permissionRefusal {
+                queries.diff(RegulatoryActor(outsider), pack.id, unknown, null)
+            },
+        )
     }
 
     @Test
@@ -66,15 +86,28 @@ class RegulatoryPackQueryServiceIntegrationTests(
         val first = support.approved(maker, checker, pack, JAN_2059)
         val second = support.draft(maker, pack, JAN_2060)
 
-        val newest = withRequestContext { queries.versions(maker, pack.id, null, 0, 1) }
-        val older = withRequestContext { queries.versions(maker, pack.id, null, 1, 1) }
+        val newest =
+            withRequestContext { queries.versions(RegulatoryActor(maker), pack.id, null, 0, 1) }
+        val older =
+            withRequestContext { queries.versions(RegulatoryActor(maker), pack.id, null, 1, 1) }
         val approved =
             withRequestContext {
-                queries.versions(maker, pack.id, RegulatoryPackVersionStatus.APPROVED, 0, 10)
+                queries.versions(
+                    RegulatoryActor(maker),
+                    pack.id,
+                    RegulatoryPackVersionStatus.APPROVED,
+                    0,
+                    10,
+                )
             }
         val listed =
             withRequestContext {
-                queries.listPacks(maker, PackFilter(MARKET, RegulatoryPackStatus.ACTIVE), 0, 1)
+                queries.listPacks(
+                    RegulatoryActor(maker),
+                    PackFilter(MARKET, RegulatoryPackStatus.ACTIVE),
+                    0,
+                    1,
+                )
             }
 
         assertEquals(2L, newest.totalItems)
@@ -82,9 +115,14 @@ class RegulatoryPackQueryServiceIntegrationTests(
         assertEquals(listOf(first.id), older.items.map { it.id })
         assertEquals(listOf(first.id), approved.items.map { it.id })
         assertEquals(1, listed.items.size)
-        assertEquals(pack.packCode, withRequestContext { queries.pack(maker, pack.id) }.packCode)
+        assertEquals(
+            pack.packCode,
+            withRequestContext {
+                queries.pack(RegulatoryActor(maker), pack.id)
+            }.packCode,
+        )
         assertFailsWith<InvalidPageRequestException> {
-            withRequestContext { queries.listPacks(maker, FILTER, 0, 0) }
+            withRequestContext { queries.listPacks(RegulatoryActor(maker), FILTER, 0, 0) }
         }
     }
 
@@ -95,10 +133,10 @@ class RegulatoryPackQueryServiceIntegrationTests(
         val theirs = support.freshPack(MARKET)
         val version = support.draft(maker, mine, JAN_2059)
 
-        assertEquals(PACK_NOT_FOUND, refusalCode { queries.pack(maker, uuidV7()) })
+        assertEquals(PACK_NOT_FOUND, refusalCode { queries.pack(RegulatoryActor(maker), uuidV7()) })
         assertEquals(
             PACK_VERSION_NOT_FOUND,
-            refusalCode { queries.version(maker, theirs.id, version.id) },
+            refusalCode { queries.version(RegulatoryActor(maker), theirs.id, version.id) },
         )
     }
 
@@ -116,7 +154,8 @@ class RegulatoryPackQueryServiceIntegrationTests(
                 support.withDefaultLanguage(parameters, "sw"),
             )
 
-        val detail = withRequestContext { queries.version(maker, pack.id, amended.id) }
+        val detail =
+            withRequestContext { queries.version(RegulatoryActor(maker), pack.id, amended.id) }
 
         assertEquals(2, detail.version.parameterRevision)
         assertEquals(pack.id, detail.pack.id)
@@ -136,7 +175,8 @@ class RegulatoryPackQueryServiceIntegrationTests(
         val successor =
             support.draft(maker, pack, JAN_2060, support.withDefaultLanguage(parameters, "sw"))
 
-        val diff = withRequestContext { queries.diff(maker, pack.id, successor.id, null) }
+        val diff =
+            withRequestContext { queries.diff(RegulatoryActor(maker), pack.id, successor.id, null) }
 
         assertEquals(predecessor.id, diff.againstVersionId)
         val changed = diff.differences.single()
@@ -153,7 +193,8 @@ class RegulatoryPackQueryServiceIntegrationTests(
         val parameters = support.parametersOf(pack)
         val first = support.draft(maker, pack, JAN_2059, parameters)
 
-        val diff = withRequestContext { queries.diff(maker, pack.id, first.id, null) }
+        val diff =
+            withRequestContext { queries.diff(RegulatoryActor(maker), pack.id, first.id, null) }
 
         assertNull(diff.againstVersionId)
         assertEquals(parameters.size, diff.differences.size)
@@ -174,7 +215,12 @@ class RegulatoryPackQueryServiceIntegrationTests(
 
         val code =
             refusalCode {
-                queries.diff(maker, theirs.id, theirsVersion.id, againstId = mineVersion.id)
+                queries.diff(
+                    RegulatoryActor(maker),
+                    theirs.id,
+                    theirsVersion.id,
+                    againstId = mineVersion.id,
+                )
             }
 
         assertEquals(PACK_VERSION_NOT_FOUND, code)
@@ -188,7 +234,7 @@ class RegulatoryPackQueryServiceIntegrationTests(
 
         val diff =
             withRequestContext {
-                queries.diff(maker, pack.id, version.id, againstId = version.id)
+                queries.diff(RegulatoryActor(maker), pack.id, version.id, againstId = version.id)
             }
 
         assertEquals(version.id, diff.againstVersionId)

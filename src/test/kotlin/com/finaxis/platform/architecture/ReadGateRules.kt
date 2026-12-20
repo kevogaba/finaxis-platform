@@ -17,6 +17,8 @@ import com.finaxis.platform.lifecycle.TenantCaller
 import com.finaxis.platform.lifecycle.adapter.inbound.web.CallerContextResolver
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
+import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
+import com.finaxis.platform.regulatory.application.query.RegulatoryActor
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.AccessTarget
 import com.tngtech.archunit.core.domain.JavaAccess
@@ -37,7 +39,6 @@ import org.springframework.stereotype.Service
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestMethod
-import java.util.UUID
 
 /**
  * The ADR 0030 decision 6 rules, as ArchUnit rules over any set of imported classes, so
@@ -184,8 +185,10 @@ internal object ReadGateRules {
      * Two shapes are accepted, one per package. A query service in
      * `com.finaxis.platform.regulatory.application.query` (#513, ADR 0060) cannot take lifecycle's
      * `FoundationCaller` (regulatory does not depend on lifecycle), so its marked method must take
-     * `actorId: UUID` as its FIRST parameter, and check it through `RegulatoryPermissionGuard`
-     * before any read, as the reporting packages do. This rule proves that `actorId` is the first
+     * a [RegulatoryActor] as its FIRST parameter, and check it through `RegulatoryPermissionGuard`
+     * before any read, as the reporting packages do. A bare `UUID` named `actorId` is refused: its
+     * value could come from a path or a body, where a `RegulatoryActor` only comes from
+     * [regulatoryActorsAreBuiltOnlyByTheCaller]. This rule proves that the actor is the first
      * parameter, not that the guard is called with it: the guard call's position is proved only by
      * [gatedMethodsAuthoriseBeforeReading], which proves that a guard call comes first. Every other
      * `..application.query..` service takes a `FoundationCaller`.
@@ -199,13 +202,13 @@ internal object ReadGateRules {
             .areDeclaredInClassesThat()
             .resideInAPackage("..application.query..")
             .should(
-                condition("take a FoundationCaller, or an actorId first in regulatory") {
+                condition("take a FoundationCaller, or a RegulatoryActor first in regulatory") {
                     method,
                     events,
                     ->
                     val takesCaller =
                         if (isRegulatoryQuery(method)) {
-                            takesActorIdFirst(method)
+                            takesRegulatoryActorFirst(method)
                         } else {
                             method.rawParameterTypes.any {
                                 it.isAssignableTo(FoundationCaller::class.java)
@@ -320,6 +323,31 @@ internal object ReadGateRules {
             .haveFullyQualifiedName(SystemActor::class.java.name)
             .because("SystemActor passes every permission guard; a controller must never act as it")
 
+    /**
+     * A [RegulatoryActor] is built from the authenticated request by `RegulatoryCaller` only, the
+     * regulatory counterpart of [callersAreBuiltOnlyByTheResolver]: no other class may call its
+     * constructor or copy it, so a regulatory query's actor cannot be built from request input.
+     * `RegulatoryCaller` is the one class that reads the ambient request for it; the rule covers
+     * all production code, not only web adapters, since a copy elsewhere would be enough.
+     */
+    fun regulatoryActorsAreBuiltOnlyByTheCaller(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, RegulatoryCaller::class.java.name) &&
+                            !isOrNestedIn(input, RegulatoryActor::class.java.name)
+                },
+            ).should()
+            .accessTargetWhere(
+                access("a RegulatoryActor constructor or copy") {
+                    (it.target.name == "<init>" || it.target.name.startsWith("copy")) &&
+                        it.targetOwner.isEquivalentTo(RegulatoryActor::class.java)
+                },
+            ).because("a regulatory read's actor must come from the authenticated request only")
+
     /** A caller is built from the authenticated request by `CallerContextResolver` only. */
     fun callersAreBuiltOnlyByTheResolver(): ArchRule =
         noClasses()
@@ -359,19 +387,9 @@ internal object ReadGateRules {
         return pkg == REGULATORY_QUERY_PACKAGE || pkg.startsWith("$REGULATORY_QUERY_PACKAGE.")
     }
 
-    /**
-     * True when the first parameter is a `java.util.UUID` named `actorId`. Parameter names are
-     * read by reflection; the build compiles with `-java-parameters` so they are present.
-     */
-    private fun takesActorIdFirst(method: JavaMethod): Boolean {
-        val first = method.rawParameterTypes.firstOrNull() ?: return false
-        return first.isEquivalentTo(UUID::class.java) &&
-            method
-                .reflect()
-                .parameters
-                .firstOrNull()
-                ?.name == "actorId"
-    }
+    /** True when the first parameter is a [RegulatoryActor], not a bare id of any name. */
+    private fun takesRegulatoryActorFirst(method: JavaMethod): Boolean =
+        method.rawParameterTypes.firstOrNull()?.isEquivalentTo(RegulatoryActor::class.java) == true
 
     private fun isQueryService(owner: JavaClass): Boolean {
         val pkg = owner.packageName

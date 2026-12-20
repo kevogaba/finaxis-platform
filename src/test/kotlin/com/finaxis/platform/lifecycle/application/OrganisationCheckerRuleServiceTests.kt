@@ -62,6 +62,7 @@ class OrganisationCheckerRuleServiceTests {
             clock,
             tenantDataKeys = keys,
             bindings = mock(TenantRegulatoryBindings::class.java),
+            configurationChanges = CapturedConfigurationChanges(),
         )
 
     @Test

@@ -9,11 +9,11 @@ import org.springframework.test.context.TestConstructor
  * The annotations every tenant-segregation test class carries (ADR 0060 D11; #514 decision I), in
  * one place, so every class shares one cached context with one database.
  *
- * Rate limiting stays on: `SecurityConfiguration` requires the `RateLimitFilter` bean, which exists
- * only while the limiter does, so `finaxis.rate-limit.enabled=false` does not start the
- * application. Instead every policy's capacity is raised to [SEGREGATION_RATE_LIMIT], far above
- * what the suite sends, so a `429` cannot mask a probe. Segregation, not throttling, is what the
- * suite tests. `SegregationRateLimitRuleTests` fails when a policy is added here without a raise.
+ * Rate limiting stays on, by choice rather than necessity: the filter is absent from the chain
+ * while `finaxis.rate-limit.enabled=false`, but every policy's capacity is raised to
+ * [SEGREGATION_RATE_LIMIT], far above what the suite sends, so a `429` cannot mask a probe.
+ * Segregation, not throttling, is what the suite tests.
+ * `SegregationRateLimitRuleTests` fails when a policy is added here without a raise.
  */
 @Import(SegregationTestConfiguration::class)
 @SpringBootTest(

@@ -7,6 +7,7 @@ import net.ltgt.gradle.errorprone.errorprone
 import org.flywaydb.core.Flyway
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.PathSensitivity
 import org.springframework.boot.gradle.tasks.bundling.BootBuildImage
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 import java.lang.management.ManagementFactory
@@ -568,6 +569,13 @@ val defaultTestForks: Int =
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Tests that read the documentation (for example RegulatoryPackSeedDocumentationTests) must
+    // re-run when a document changes, so `docs/` is an input of every test task, every variant
+    // included, with paths relative to the docs root so a moved checkout still matches.
+    inputs
+        .files(fileTree("docs"))
+        .withPropertyName("documentationTestInputs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // Gradle's worker-daemon default (512m) is too small for Spring Boot + Testcontainers
     // integration tests loading many distinct application contexts; raise it explicitly.
     maxHeapSize = "2g"

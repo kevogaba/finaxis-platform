@@ -59,11 +59,11 @@ class RegulatoryProfileQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun profile(
-        actorId: UUID,
+        actor: RegulatoryActor,
         organisationId: UUID,
     ): RegulatoryProfile {
         permissions.requireTenantPermission(
-            actorId,
+            actor.actorId,
             organisationId,
             RegulatoryPermissions.POLICY_VIEW,
         )

@@ -89,7 +89,7 @@ class PlatformRegulatoryBindingController(
     ): ApiPage<RegulatoryBindingResponse> {
         val result =
             queries.list(
-                actorId = RegulatoryCaller.platformActorId(),
+                actor = RegulatoryCaller.platformActor(),
                 organisationId = tenantId,
                 status = parseEnumParameter(status, "status", RegulatoryBindingStatus.entries),
                 page = page,
@@ -128,7 +128,7 @@ class PlatformRegulatoryBindingController(
         @PathVariable("tenant_id") tenantId: UUID,
         @PathVariable("binding_id") bindingId: UUID,
     ): RegulatoryBindingResponse =
-        queries.get(RegulatoryCaller.platformActorId(), tenantId, bindingId).toResponse()
+        queries.get(RegulatoryCaller.platformActor(), tenantId, bindingId).toResponse()
 
     /** Requests a binding for the tenant: a pack change, or an initial binding. */
     @PostMapping
@@ -190,7 +190,13 @@ class PlatformRegulatoryBindingController(
                     effectiveFrom = request.effectiveFrom,
                 ),
             )
-        val binding = queries.get(actorId, tenantId, written.id).toResponse()
+        val binding =
+            queries
+                .get(
+                    RegulatoryCaller.platformActor(),
+                    tenantId,
+                    written.id,
+                ).toResponse()
         val location = ApiPaths.platformTenantRegulatoryBindings(tenantId) + "/${written.id}"
         return ResponseEntity.created(URI(location)).body(binding)
     }
@@ -256,7 +262,7 @@ class PlatformRegulatoryBindingController(
                     bindingId = bindingId,
                 ),
             )
-        return queries.get(actorId, tenantId, written.id).toResponse()
+        return queries.get(RegulatoryCaller.platformActor(), tenantId, written.id).toResponse()
     }
 
     /** Rejects a pending binding of the tenant with the checker's reason. */
@@ -319,6 +325,6 @@ class PlatformRegulatoryBindingController(
                     reason = request?.reason,
                 ),
             )
-        return queries.get(actorId, tenantId, written.id).toResponse()
+        return queries.get(RegulatoryCaller.platformActor(), tenantId, written.id).toResponse()
     }
 }

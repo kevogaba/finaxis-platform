@@ -9,6 +9,7 @@ import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.toAuditFailureReason
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.persistence.SystemActor
@@ -54,6 +55,7 @@ class OrganisationProvisioningService(
     private val clock: Clock,
     private val tenantDataKeys: TenantDataKeyProvisioning,
     private val bindings: TenantRegulatoryBindings,
+    private val configurationChanges: ConfigurationChangeRecorder,
 ) {
     private val checkerRule = TenantCheckerRule(lifecycleStore, auditService)
     private val initialAdministratorRule =
@@ -88,7 +90,14 @@ class OrganisationProvisioningService(
         // The organisation row is uncommitted here, so a REQUIRES_NEW audit insert would wait on
         // its foreign key and hang: no refusal on this path may write an independent audit row.
         adminBootstrapStore.createDraft(organisationId, command.admin, command.requestedBy)
-        lifecycleStore.saveSettings(organisationId, settings, command.requestedBy)
+        // The log of a tenant starts with its first write: each initial setting is recorded in the
+        // draft's own transaction, by the requester who asked for it (regulatory follow-up 2).
+        lifecycleStore.saveAndRecordSettings(
+            configurationChanges,
+            organisationId,
+            settings,
+            command.requestedBy,
+        )
         // A date is stored only when the caller names one. Otherwise it is derived at approval,
         // from the timezone the tenant then has, so a timezone amended on the draft is honoured.
         command.businessDate?.let {
@@ -239,7 +248,8 @@ class OrganisationProvisioningService(
                 TransitionCommand(reason = command.reason?.value),
             ),
         )
-        lifecycleStore.saveSettings(command.organisationId, DEFAULT_SETTINGS, SYSTEM_ACTOR)
+        // The platform's defaults are a system write that the approving checker approved.
+        lifecycleStore.saveAndRecordPlatformDefaults(configurationChanges, command, SYSTEM_ACTOR)
         // The date the draft named wins; otherwise the tenant opens on its timezone's today.
         val openingBusinessDate =
             bootstrapStore.ensureBusinessDate(
@@ -606,19 +616,6 @@ class OrganisationProvisioningService(
     }
 
     private companion object {
-        // Not a tenant setting and deliberately not in TenantSettingCatalog: this is the internal
-        // marker row OrganisationSetupRequirement.DEFAULT_SETTINGS looks for, written by the
-        // platform rather than supplied by a caller, so it is constructed here already typed.
-        val DEFAULT_SETTINGS =
-            listOf(
-                StoredSetting(
-                    key = "settings.operational",
-                    value = "true",
-                    valueType = TenantSettingValueType.STRING.name,
-                    sensitive = false,
-                ),
-            )
-
         const val APPROVE_ACTION = "organisation.approve"
         const val REJECT_ACTION = "organisation.reject"
         const val RETURN_ACTION = "organisation.return_for_changes"
