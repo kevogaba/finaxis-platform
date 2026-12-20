@@ -115,11 +115,12 @@ replicas.
 - **Binding refusals (since #512).** A rising
   `finaxis_regulatory_policy_resolutions_total{outcome="binding_missing"}` means a tenant has no
   binding in force on the date (ADR 0060 Q2 and the binding of `V65`, #512). It counts real refusals
-  now that the placeholder is gone. Expect it for every tenant that has not been bound yet: the
-  bootstrap tenant `FINAXIS-LOCAL` and any `ACTIVE` or `SUSPENDED` tenant stay unbound until an
-  operator binds it (`docs/operations/tenant-provisioning.md`, "Regulatory pack"). Read a rise in
-  this series as "an operator has not bound a tenant", not as a fault in the binding, until those
-  tenants are bound, and alert on it only once they are.
+  now that the placeholder is gone. Expect it for every tenant that has not been bound yet: each
+  `ACTIVE` or `SUSPENDED` tenant other than the bootstrap tenant stays unbound until an operator
+  binds it (`docs/operations/tenant-provisioning.md`, "Regulatory pack"). The bootstrap tenant is
+  bound by `V67` (ADR 0060 Q17). Read a rise in this series as "an operator has not bound a
+  tenant", not as a fault in the binding, until those tenants are bound, and alert on it only once
+  they are.
 
 ## What each reason means
 
@@ -182,13 +183,15 @@ check does not show".
    application role has no `DELETE` on the version tables, and an approved version stays as
    evidence. Replace it with a new version through the lifecycle: propose, submit and approve a
    successor, which supersedes the predecessor, through `POST
-   /api/v1/platform/regulatory-packs/{pack_id}/versions` and the version's `submit` and
-   `approve` routes (a second platform identity approves), as a deliberate operator act.
-   Until the successor starts, consumers on the dates the mismatched version governs fail closed
-   with `regulatory.pack_version_content_mismatch` (409). A successor must start strictly after the
-   current business date (ADR 0060 W1), so that refusal lasts until then. A back-dated read inside
-   the window keeps refusing for good: the version stays the one in force for that date, and a
-   mismatch is never cached. Warn the consumers before the replacement.
+   /api/v1/platform/regulatory-packs/{pack_id}/versions` and the version's `submit` and `approve`
+   routes (a second platform identity approves), as a deliberate operator act. The approval and the
+   supersession of the predecessor happen in one database call (`V68`), so the predecessor is never
+   closed without its successor. Until the successor starts, consumers on the dates the mismatched
+   version governs fail closed with `regulatory.pack_version_content_mismatch` (409). A successor
+   must start after the later of the UTC date and the greatest business date of a tenant bound to
+   the pack (ADR 0060 Q2, checked by `V68` as well as by the service), so that refusal lasts until
+   then. A back-dated read inside the window keeps refusing for good: the version stays the one in
+   force for that date, and a mismatch is never cached. Warn the consumers before the replacement.
 
 ## What the check does not show
 
@@ -196,14 +199,16 @@ check does not show".
   another revision fails the approval's digest or revision. But a version whose content, revision
   and a consistent `APPROVE` row were all written by a person holding the application role verifies.
   That is the residual, part 1, in `docs/database/regulatory-erd.md` ("The residual").
-- A verified result does not show a lifecycle edit, and no alert covers one. The application role
-  can move the newest version to `CANCELLED` and reopen its `SUPERSEDED` predecessor as `APPROVED`
-  with an open `effective_to`. The predecessor's digest and its one `APPROVE` row are genuine, so it
-  verifies. The demoted version is never swept, and consumers are served the old rules for the dates
-  the successor governed. The digest check does not detect this. It is part 2 of the residual, in
-  `docs/database/regulatory-erd.md` ("The residual"). To look for the shape by hand, run this
-  read-only query. A version with an `APPROVE` row should be `APPROVED` or `SUPERSEDED`, so any
-  other status is what to examine:
+- A verified result does not show a lifecycle edit made by a direct statement. Since `V68` the
+  application role cannot make one: it has no `UPDATE` on the lifecycle columns, so it cannot cancel
+  an approved version or reopen a `SUPERSEDED` predecessor. A lifecycle write now goes through
+  `regulatory_lifecycle.prepare_pack_version` or `approve_pack_version`, which refuse those edges.
+  The digest check still does not look for a lifecycle edit, and no alert covers one. Through the
+  functions, the role can still propose, submit and approve a future-dated successor with invented
+  actor ids. That writes a genuine-looking `APPROVE` row, so the check verifies it. The residual is
+  in `docs/database/regulatory-erd.md` ("The residual, after readiness follow-up 11"). To look for
+  the shape by hand, run this read-only query. A version with an `APPROVE` row should be `APPROVED`
+  or `SUPERSEDED`, so any other status is what to examine:
 
   ```sql
   SELECT v.id, v.version_number, v.status, v.status_reason, v.effective_to

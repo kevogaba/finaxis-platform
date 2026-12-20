@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -55,7 +56,7 @@ class PackVersionStoreGuardIntegrationTests(
                     .from(approved, actor)
                     .copy(parameterRevision = 2)
             assertEquals(
-                APPROVED_GUARD,
+                notPreparation("APPROVED"),
                 guardMessage { versions.updateLifecycle(approved, change) },
             )
             status.setRollbackOnly()
@@ -75,7 +76,7 @@ class PackVersionStoreGuardIntegrationTests(
                     statusReason = "Withdrawn",
                 )
             assertEquals(
-                APPROVED_GUARD,
+                notPreparation("APPROVED"),
                 guardMessage { versions.updateLifecycle(approved, change) },
             )
             status.setRollbackOnly()
@@ -83,22 +84,46 @@ class PackVersionStoreGuardIntegrationTests(
     }
 
     @Test
-    fun `an approved version is superseded with its end date`() {
-        val id = planted("XH-E", RegulatoryPackVersionStatus.APPROVED)
+    fun `an approved version is superseded only by the approval of its successor`() {
+        val packId =
+            schema.insertPackRow(
+                PackDraft(marketCode = MARKET, regulator = REGULATOR, licenceClass = "P5HSUC"),
+            )
+        val id =
+            schema.insertVersion(
+                packId,
+                VersionRow(effectiveFrom = FROM).asStatus(RegulatoryPackVersionStatus.APPROVED),
+            )
+        val successor =
+            schema.insertVersion(
+                packId,
+                VersionRow(
+                    versionNumber = 2,
+                    effectiveFrom = FROM.plusMonths(6),
+                    proposedBy = RegulatorySchemaFixture.MAKER,
+                ).asStatus(RegulatoryPackVersionStatus.PENDING_APPROVAL),
+            )
         val actor = uuidV7()
-        // Closed after its own start, as a real supersession is (the window CHECK).
-        val closedOn = FROM.plusMonths(6)
 
         transactions.execute { status ->
             val approved = checkNotNull(versions.findById(id))
             val change =
                 RegulatoryPackVersionLifecycleChange.from(approved, actor).copy(
                     status = RegulatoryPackVersionStatus.SUPERSEDED,
-                    effectiveTo = closedOn,
+                    effectiveTo = FROM.plusMonths(5),
                 )
-            val written = checkNotNull(versions.updateLifecycle(approved, change))
-            assertEquals(RegulatoryPackVersionStatus.SUPERSEDED, written.status)
-            assertEquals(closedOn, written.effectiveTo)
+            assertEquals(
+                notPreparation("APPROVED"),
+                guardMessage { versions.updateLifecycle(approved, change) },
+            )
+            // The approval closes the predecessor the day before the successor starts.
+            val pending = checkNotNull(versions.findById(successor))
+            val approvedSuccessor =
+                checkNotNull(versions.approve(pending, approved, actor, OffsetDateTime.now()))
+            assertEquals(RegulatoryPackVersionStatus.APPROVED, approvedSuccessor.status)
+            val closed = checkNotNull(versions.findById(id))
+            assertEquals(RegulatoryPackVersionStatus.SUPERSEDED, closed.status)
+            assertEquals(FROM.plusMonths(6).minusDays(1), closed.effectiveTo)
             status.setRollbackOnly()
         }
     }
@@ -132,7 +157,7 @@ class PackVersionStoreGuardIntegrationTests(
                             effectiveTo = FROM.minusDays(1),
                         ),
                     )
-                val expected = "A $status regulatory pack version is not written."
+                val expected = notPreparation(status.name)
                 for (change in changes) {
                     assertEquals(
                         expected,
@@ -176,6 +201,10 @@ class PackVersionStoreGuardIntegrationTests(
         )
     }
 
+    /** The refusal of a preparation act on a version in [status]. */
+    private fun notPreparation(status: String): String =
+        "A regulatory pack version in $status is not written by a preparation act."
+
     /** Runs [write], which must throw the guard's [IllegalStateException]; returns its message. */
     private fun guardMessage(write: () -> Any?): String =
         assertFailsWith<IllegalStateException> { write() }.message.orEmpty()
@@ -212,8 +241,6 @@ class PackVersionStoreGuardIntegrationTests(
     private companion object {
         const val MARKET = "XH"
         const val REGULATOR = "R5H"
-        const val APPROVED_GUARD =
-            "An approved regulatory pack version changes only by its supersession."
         const val PREPARATION_GUARD = "A regulatory parameter is recorded only for a DRAFT version."
         val FROM: LocalDate = LocalDate.of(2047, 1, 1)
     }

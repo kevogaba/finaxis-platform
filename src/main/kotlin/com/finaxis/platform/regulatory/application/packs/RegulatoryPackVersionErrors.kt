@@ -1,5 +1,6 @@
 package com.finaxis.platform.regulatory.application.packs
 
+import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -149,6 +150,19 @@ object RegulatoryPackVersionErrors {
                 STARTS_BEFORE_PREDECESSOR,
                 "The version must take effect after the pack's latest approved version.",
             )
+
+    /**
+     * The domain refusal a lifecycle function's refusal stands for (review F2): the Q2 date is the
+     * same 422 the service's own check raises, a predecessor that moved is a 409 `stale`, and any
+     * other refused transition is the 409 the state machine names. Built, never shared.
+     */
+    fun forFunctionRefusal(refusal: PackVersionFunctionRefusal): ApplicationException =
+        when (refusal) {
+            PackVersionFunctionRefusal.EFFECTIVE_FROM_NOT_FUTURE -> effectiveFromNotFuture
+            PackVersionFunctionRefusal.PREDECESSOR_STARTS_NOT_BEFORE -> startsBeforePredecessor
+            PackVersionFunctionRefusal.PREDECESSOR_CHANGED -> stale
+            PackVersionFunctionRefusal.REFUSED -> transitionNotAllowed
+        }
 
     /** The effective date is not in the future. */
     val effectiveFromNotFuture: InvalidOperationException

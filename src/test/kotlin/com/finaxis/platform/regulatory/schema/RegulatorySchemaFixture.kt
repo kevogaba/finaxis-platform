@@ -10,7 +10,8 @@ import java.util.UUID
 /**
  * Rows for the regulatory pack tables (`V59`, #503): a pack is written as the owner, because the
  * application role holds no `INSERT` on it; versions, parameters and log rows are written as the
- * application role, as the stores will write them.
+ * application role, as the stores will write them. A lifecycle state the application may no longer
+ * reach (an approved version planted in place, V68) is written as the owner.
  *
  * [dsl] is the application's connection and [ownerDsl] the owner's. Packs are global and the
  * context's database is shared between test classes, so every pack gets a licence class of its own.
@@ -260,11 +261,12 @@ class RegulatorySchemaFixture(
             .get(0, UUID::class.java)
 
     /**
-     * Moves a pending version to `APPROVED` in place, as the application role may (its `status`,
-     * `approved_by` and `approved_at`), without writing an `APPROVE` row.
+     * Moves a pending version to `APPROVED` in place, without writing an `APPROVE` row. The owner
+     * writes it: since V68 the application role may not change a version's `status`, so only the
+     * owner can plant this state (the approval functions are the application's only route).
      */
     fun promoteInPlace(versionId: UUID) {
-        dsl.execute(
+        ownerDsl.execute(
             "UPDATE public.regulatory_pack_version SET status = 'APPROVED', approved_by = ?, " +
                 "approved_at = now() WHERE id = ?",
             CHECKER,

@@ -7,7 +7,62 @@ port, the configuration change log, authority limits and the per-tenant data key
 says, criterion by criterion, what the evidence proves and where it stops. It mirrors
 [the accounting readiness report](accounting-readiness-report.md).
 
-## Decision
+## Amended decision (2026-12-20, after the follow-up pull requests)
+
+The stack of #679-#693 is merged (the squash commits `55811fa`, `8c74415` and `e43197c` are on
+`main`), and two follow-up pull requests answer the follow-ups below: Group A,
+kevogaba/finaxis-platform#696 (items 2, 8, 9, 12, 13, 14, 15), and Group B, kevogaba/finaxis-platform#697 (items 3, 4, 11
+and a targeted part of 16, with `V66`-`V68`). This section re-issues the verdict; the original
+verdict is kept below as "Decision (original)", and the matrix rows and limits it cites are
+amended in place where a fact changed.
+
+**Still NOT YET GO, on one condition only: the owner's sign-off (original condition 2).** Every
+condition an engineer can meet is met or narrowed:
+
+| Original condition | Now |
+| --- | --- |
+| 1. The stack merges and the gate passes on `main` | **Merged.** The per-pull-request gates were green. CI does not run `qualityGate` on a push to `main`; its push workflows passed except the Gradle dependency-submission job. The full gate was run locally on the tree of #696 and of kevogaba/finaxis-platform#697 (see "Verified at"), which is `main` plus each change. A run on `main` itself is still the owner's to read after the last merge |
+| 2. The owner signs off what only the owner can | **Open, and now the only blocker.** Nothing in either pull request signs off a value: `V66` adds a policy choice (`ADR 0060 Q16`), not a legal source |
+| 3. Every live tenant is bound before a product posts | **Narrowed.** `V67` binds the bootstrap `FINAXIS-LOCAL` to `KE-SASRA-NWDT` (ADR 0060 Q17), so the local profile route answers 200 and `scripts/local-smoke.sh` no longer leaves a `PENDING` request. Any other existing tenant is still bound by an operator, and `finaxis.deployment.binding-check` still defaults to `WARN` |
+| 4. The first product consumer replaces the calendar's stand-in | **Met for the calendar.** A bound tenant's calendar reads its pack's market and its weekend (ADR 0060 Q16); the stand-in stays only for a tenant with no binding or no business date and for a pack whose version has no `weekend_days` |
+| 5. The segregation report is filed | **Open**, unchanged (an owner decision, #514 O7) |
+
+What changed in the evidence, row by row:
+
+- **Criterion 2.** Each pack now has a version 2 from 2027-01-01: version 1's 36 values copied
+  and one `weekend_days` row added per pack (Saturday and Sunday, cited `ADR 0060 Q16`), which is
+  40 parameter rows (12, 12, 5 and 11), 72 change rows and a stored digest for each version
+  (`V66`, `RegulatoryPackSeedV2`). `V66` is fail-safe: if a pack already holds another version or
+  a bound tenant's business date has reached 2027-01-01, it logs a warning and changes nothing
+  (`docs/operations/regulatory-weekend-seed.md`), and the weekend is then proposed through the
+  platform routes with a future date.
+- **Criterion 3.** The bootstrap tenant is bound (`V67`); every other existing tenant is not.
+- **Criterion 4.** The calendar is the first consumer of `RegulatoryPolicy` outside
+  `regulatory`; no product module posts through it yet. #696 also tightened the rule that only the
+  caller builds a regulatory actor (`RegulatoryActorRuleTests`).
+- **Criterion 5.** A new tenant's initial and default settings are recorded (#696).
+- **Pack lifecycle (limit 7).** Prevented, not detected: from `V68` the application role cannot
+  update a version's lifecycle columns, and approval, supersession and the other lifecycle acts go
+  through two `SECURITY DEFINER` functions that refuse any other transition (ADR 0060 Q18, which
+  addresses ADR 0024). What stays: the role can still insert a version whole (the INSERT is not
+  narrowed to the draft columns), the table owner and a superuser are not bound, and a
+  compromised application role can still call the functions, whose validations are the guard.
+- **Criterion 9.** Documentation is a Gradle input of `test` (#696), so a documentation change
+  re-runs the tests that read it.
+
+The calibration is the same as before: this is a reading of the merged and changed code plus the
+tests that ran in the local gates named under "Verified at", not a legal review of any pack value
+and not a run on a production-like database. Two residual facts the owner should know:
+
+1. **`V67` also binds the bootstrap tenant in a production database**, because `V3` creates the
+   tenant everywhere and the migration matches its fixed identifier. A bound tenant's business
+   date counts towards its pack's current date (Q2), and a bound bootstrap tenant no longer shows
+   up in the binding check's warning, so the accounting report's bootstrap-identities condition
+   still stands on its own. A deployment guard is a small follow-up if the owner wants one.
+2. **A dated limit.** Until 2027-01-01 the weekend in force for every pack is the stand-in's
+   Saturday and Sunday, which is also version 2's value, so nothing changes on that day.
+
+## Decision (original)
 
 **NOT YET GO.** E0 is built and, on what could be read, matches its design; it becomes **GO, with
 the conditions below**, once conditions 1 and 2 hold. No product module may read
@@ -40,7 +95,8 @@ verifying (the rate-limit switch and an OpenAPI parameter); they are follow-ups,
 | --- | --- |
 | Branch | `claude/e0-515-readiness-gate`, on `claude/e0-514-country-deployments` at `62359a7` |
 | Date | 2026-12-20 |
-| Migrations | `V59`-`V65` (`V59__regulatory_pack_schema.sql` … `V65__organisation_regulatory_binding.sql`) |
+| Migrations | `V59`-`V65` (`V59__regulatory_pack_schema.sql` … `V65__organisation_regulatory_binding.sql`); amended: `V66`-`V68` (kevogaba/finaxis-platform#697) |
+| Amendment | 2026-12-20, branch `claude/e0-followups-group-b`, on `claude/e0-followups-group-a` (kevogaba/finaxis-platform#696) on `main` at `e43197c`. `./gradlew qualityGate --no-build-cache` passed locally on the squashed tree (BUILD SUCCESSFUL in 27m 34s; the next change to this report is wording only, so the doc-reading tests were re-run). A first run was killed with the Gradle daemon under memory pressure, and the second one found a pinned `V65` in `ApplicationRoleMigrationTests`, now `V68` |
 | `./gradlew qualityGate` | **Not run by this gate** (no Gradle allowed). CI Quality Gate passed on #679-#690; #691 in progress; #692 failed on a Maven 429 (environmental) |
 | Database | **Not run by this gate**. The schema tests named below run on PostgreSQL in CI |
 | Owner sign-off | **Pending** (condition 2) |
@@ -79,6 +135,7 @@ inherited unexpectedly) is caught by the schema tests in CI, not by this report.
 | Version 1 `APPROVED` from 2026-01-01 | `V64`; `RegulatoryPackSeedMigrationIntegrationTests` | Seeded and tested |
 | Every value cited | `regulatory_parameter` CHECKs (`V59`); `RegulatoryPackSeedDocumentationTests` | Enforced |
 | 36 parameters, 60 change rows | `V64` (11, 11, 4, 10) | Seeded |
+| Version 2 adds `weekend_days` (Q16) | `V66`; `RegulatoryPackSeedV2DefinitionTests`, `RegulatoryPackSeedV2MigrationIntegrationTests`, `RegulatoryPackSeedPolicyIntegrationTests` | Seeded from 2027-01-01 and tested; a policy choice, not a legal source |
 | Owner's per-value sign-off | PR #688 | **Pending** |
 | Identity pair `market_currency`, `market_timezone` | Classed `PENDING_O1` in `RegulatoryPackSeedV1`, citing ISO 4217 and IANA | **Departs from Q15**, amendment pending |
 
@@ -99,10 +156,10 @@ packs; ADR 0060 and the ERD are the authority.
 | Start-up binding check | `finaxis.deployment.binding-check`, default **`WARN`** | Built, warns only |
 | Production names its markets | `application-production.yaml`: `${FINAXIS_DEPLOYMENT_MARKETS}`, no default; `DeploymentMarketsPropertiesTests` | Built |
 
-**Status: MET WITH CONDITION** (condition 3). **Limit:** "exactly one" holds for tenants approved
-after `V65`. Existing tenants, `FINAXIS-LOCAL` included, have none until an operator binds them,
-and the default only warns. `scripts/local-smoke.sh` leaves a `PENDING` binding request on
-`FINAXIS-LOCAL`.
+**Status: MET WITH CONDITION** (condition 3, narrowed by `V67`). **Limit:** "exactly one" holds
+for tenants approved after `V65` and for `FINAXIS-LOCAL`, which `V67` binds to `KE-SASRA-NWDT`
+(ADR 0060 Q17; the smoke script now asserts the 200 profile and leaves no request). Any other
+existing tenant has none until an operator binds it, and the default only warns.
 
 ### 4. `RegulatoryPolicy` is the only path to a market rule
 
@@ -112,14 +169,16 @@ and the default only warns. `scripts/local-smoke.sh` leaves a `PENDING` binding 
 | Only `PolicySnapshots` builds a `PolicySnapshot` | rule 2 | Enforced |
 | No country or pack code literal in `src/main` outside `regulatory` | `MarketCodeLiteralRuleTests` (source-text scan, not ArchUnit) | Enforced, with blind spots |
 | Content verified before use | first-load digest check; daily `regulatory-content-check` | Built (#510) |
-| A consumer reads the policy | — | **None yet** |
-| Calendar market and weekend | `JooqCalendarProfileSource` reads `organisation.country_code`; `BusinessCalendarDefaults.WEEKEND_DAYS` (Saturday, Sunday) in `lifecycle/domain/BusinessCalendarModel.kt` | **Stand-in** |
+| A consumer reads the policy | `RegulatoryCalendarProfileSource` (`lifecycle`) reads the bound pack's weekend and market through `RegulatoryPolicy` and `TenantRegulatoryBindings.marketOf`; `RegulatoryCalendarProfileSourceTests`, `...IntegrationTests` | **The calendar**; no product module yet |
+| Calendar market and weekend | A bound tenant: the pack's market and `weekend_days`. No binding or no business date: `organisation.country_code` (`JooqCalendarTenantFacts`) and `BusinessCalendarDefaults.WEEKEND_DAYS`. A pack version without the key: the stand-in weekend and the pack's market | **Pack for a bound tenant**; stand-in otherwise |
 
-**Status: MET WITH CONDITION** (condition 4). **Limit:** the rules prove what a module may
+**Status: MET** (condition 4 met for the calendar). **Limit:** the rules prove what a module may
 *depend on*, not what it *does*. The literal scan misses lowercase codes, enums, string templates,
 escapes, YAML and some declaration shapes (its KDoc lists them), and nothing forbids branching on
 `organisation.country_code` read from the database. The only market rule in code today is the
-calendar's weekend, and no pack yet carries `weekend_days` (a GAP in every pack).
+calendar's weekend, which a pack carries from 2027-01-01 (version 2); before that day, and for an
+unbound tenant, the stand-in's Saturday and Sunday applies. #696 added a rule that only the
+caller builds a regulatory actor.
 
 ### 5. Every in-scope configuration write records old and new values
 
@@ -140,9 +199,10 @@ its write; the table is append-only
 `config_change.view` (`ConfigurationChangeApiIntegrationTests`,
 `ConfigurationChangeStoreAccessRuleTests`).
 
-**Status: MET**, with one recorded gap. **Limit:** `OrganisationProvisioningService.saveSettings`
-writes a new tenant's initial and default settings without a row (ERD, #504). Coverage is by call
-site, so a new configuration writer that forgets the recorder is not caught by any rule. Whether a
+**Status: MET.** The gap recorded earlier is closed by #696: a new tenant's initial settings
+are recorded at draft creation and its platform defaults at approval
+(`OrganisationProvisioningInitialSettingsTests`, `TenantProvisioningConfigurationChangeIntegrationTests`).
+**Limit:** coverage is by call site, so a new configuration writer that forgets the recorder is not caught by any rule. Whether a
 tenant can read the rows written under the `PLATFORM` organisation (packs, holidays) is #507's
 owner question O5 and was not verified here. `configuration_change` has no retention.
 
@@ -192,29 +252,43 @@ decision F).
 
 ### 9. `./gradlew qualityGate` passes on `main`
 
-**Status: OWNER ACTION** (condition 1). Nothing is merged. The gate passed in CI on each of
-#679-#690; #691 was in progress and #692 failed on an environmental 429 at the time of reading. #691
-and #692 were pushed without a completed local `./gradlew qualityGate` (the machine restarted during
-the runs), which CLAUDE.md requires before a push; CI is their only gate evidence. **Limit:** green
-on each branch says nothing about `main` after the merges.
+**Status: OWNER ACTION** (condition 1). Original reading: nothing was merged. The gate passed in
+CI on each of #679-#690; #691 was in progress and #692 failed on an environmental 429 at the time
+of reading. #691 and #692 were pushed without a completed local `./gradlew qualityGate` (the
+machine restarted during the runs), which CLAUDE.md requires before a push; CI is their only gate
+evidence. **Limit:** green on each branch says nothing about `main` after the merges.
+
+**Amended 2026-12-20.** The stack is merged. The full `./gradlew qualityGate --no-build-cache`
+then passed locally on the tree of #696 (`main` plus Group A, 28 min) and of Group B (`main` plus Groups A and B, 27 min 34 s), and CI
+was green on #696's head, so the merged code has now been through the whole gate, which the
+original reading could not say. **Limit:** CI runs no `qualityGate` on a push to `main`, and its
+Gradle dependency-submission job failed there; a run on `main` after the last merge remains the
+owner's to read.
 
 ## Known limits
 
-1. No product module consumes `RegulatoryPolicy`; criterion 4 is proven structurally only.
-2. The calendar's market and weekend are a stand-in held outside the policy.
-3. Existing tenants are unbound, and the default binding check only warns.
+Amended 2026-12-20: each limit says what the follow-up pull requests changed.
+
+1. No product module consumes `RegulatoryPolicy`; criterion 4 is proven structurally only, and
+   the calendar is the one consumer (amended: it reads the pack since `V66`).
+2. *(Replaced.)* The calendar reads the bound pack's market and weekend (Q16). It keeps the
+   country-and-Saturday-Sunday stand-in for a tenant with no binding or no business date and for a
+   pack version without `weekend_days`, which is every version until 2027-01-01.
+3. Existing tenants other than `FINAXIS-LOCAL` are unbound, and the default binding check only
+   warns (amended: `V67` binds `FINAXIS-LOCAL`).
 4. `KE-SASRA-DT` holds no prudential figure; LN 95 was not read.
 5. The configuration change log has no retention.
 6. The tenant-segregation report is an expiring CI artifact, not a filed record.
-7. The pack-version lifecycle columns stay writable by the application role (the ERD's "The
-   residual"): an approved version can be cancelled and its predecessor reopened without the
-   digest check seeing it.
-8. Test packs, holidays and bound fixture tenants accumulate in the shared test database, and a
-   bound fixture tenant can move a seeded pack's current date (Q2 reads bound tenants).
-9. Documentation is not a Gradle input of `test`, though at least eight test classes read it (for
-   example `RegulatoryPackSeedDocumentationTests`, `PermissionViewGapReportTests`,
-   `BootstrapFalseFailedReportTests`, `FxRevaluationSchemaIntegrationTests`); a doc-only change can
-   leave a cached green result.
+7. *(Replaced.)* The pack-version lifecycle residual is prevented, not detected (`V68`, Q18). What
+   remains: the application role can insert a version whole, the owner and a superuser are not
+   bound, and the two lifecycle functions' validations are the only guard against a compromised
+   application role that calls them.
+8. *(Narrowed.)* Test packs, holidays and bound fixture tenants still accumulate in a context's
+   shared test database by design (reserved markets and years, assertions narrowed to their own
+   ids), and tenants bound to a seeded pack move its current date with no reader today. The one
+   interaction that could fail a test, the `V66` refusal test, no longer depends on the clock or on
+   other classes' rows, and ten `uuidV7` head truncations now take the random tail.
+9. *(Closed.)* Documentation is a Gradle input of `test` (#696).
 10. A bound tenant's business-date advance takes no pack lock, and a pack-version approval reads
     the bound tenants' dates without one. An advance committing between that read and the
     approval's commit can reach the version's `effective_from` while its predecessor is still in
@@ -222,6 +296,10 @@ on each branch says nothing about `main` after the merges.
     change; the ERD records it (#512 "Lock order").
 11. The one-off pack-content digest comparison the ERD assigns to #515 was not run (no database);
     the first-load check and the daily `regulatory-content-check` stand in.
+12. `V66` seeds `weekend_days` only while no pack holds another version and no bound tenant has
+    reached 2027-01-01; otherwise it warns and skips (the weekend is proposed through the routes).
+13. `V67` binds the bootstrap tenant in a production database as well, and a bound tenant's
+    business date counts towards its pack's current date.
 
 ## Deferred
 
@@ -251,10 +329,13 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
    each pack and have `lifecycle`'s calendar read the market and weekend from `RegulatoryPolicy`
    instead of `organisation.country_code` and `BusinessCalendarDefaults.WEEKEND_DAYS`. *Labels:*
    `regulatory`, `lifecycle`. *Blocks:* E1.
+   Addressed by kevogaba/finaxis-platform#697 (`V66`; the calendar reads the pack; ADR 0060 Q16).
 4. **Bind existing tenants and make the binding check `FAIL` where products run.** Bind
    `FINAXIS-LOCAL` and any live tenant, fix `scripts/local-smoke.sh` so it approves (or withdraws)
    the request it makes, and set `finaxis.deployment.binding-check=FAIL` for product deployments.
    *Labels:* `regulatory`, `operations`. *Blocks:* E1.
+   Partly addressed by kevogaba/finaxis-platform#697: `V67` binds `FINAXIS-LOCAL` and the smoke script is fixed (ADR 0060
+   Q17); other tenants and `binding-check=FAIL` remain an operator step.
 5. **Decide the owner questions of E0.** #511 O1, O2, O5 and the per-value list; #507 O1-O8; #508
    O1-O8 (ERD open items 7-14); #512 O1-O9 (the ERD skips O8: renumber or note it); #513 O1-O14;
    #514 O1-O13; ADR open items A and B; the Q13 and Q15 amendments. *Labels:* `owner-decision`.
@@ -278,6 +359,7 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
 11. **Close the pack-lifecycle residual.** Narrow the application role's `UPDATE` on
     `regulatory_pack_version`'s lifecycle columns, or detect the reopen (ERD "The residual").
     *Labels:* `security`, `regulatory`. *Blocks:* E1.
+   Addressed by kevogaba/finaxis-platform#697 (`V68`, ADR 0060 Q18): prevented, with the residual in limit 7.
 12. **Make `docs/` an input of the `test` task.** Add `inputs.files(fileTree("docs"))` so the
     tests that read documentation (at least eight classes, among them
     `RegulatoryPackSeedDocumentationTests`, `RegulatoryParameterCatalogConsistencyTests`,
@@ -301,6 +383,9 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
 16. **Test-database hygiene.** Test packs and holidays accumulate in the shared database, bound
     fixture tenants move a seeded pack's current date, and some older tests truncate `uuidV7`
     values. *Labels:* `test`. *Blocks:* none.
+   Partly addressed by kevogaba/finaxis-platform#697: the clock-dependent `V66` test and the `uuidV7` truncations are fixed;
+   the by-design accumulation is deferred (owner-connection cleanup is large and easy to get
+   half-clean).
 17. **Platform administrator bootstrap (#514 O13).** *Labels:* `owner-decision`, `operations`.
     *Blocks:* the first production deployment.
 18. **Run the pack-content digest comparison on `main`.** After the merge, run the one-off
@@ -317,6 +402,7 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
 - [ ] Every completion criterion of #501 ticked with evidence: 1, 5, 6 and 8 MET; 3, 4 and 7 MET
       WITH CONDITION (conditions 3, 4, 1 and 5); 2 and 9 OWNER ACTION.
 - [x] Known limits and follow-ups recorded; no issue filed.
-- [ ] `./gradlew qualityGate` passes on `main` (condition 1; not run by this gate).
-- [ ] The owner's sign-offs (condition 2).
-- [ ] GO recorded (after conditions 1 and 2).
+- [ ] `./gradlew qualityGate` passes on `main` (condition 1; run locally on the follow-up trees,
+      not on `main` itself).
+- [ ] The owner's sign-offs (condition 2; the only open blocker after the amendment).
+- [ ] GO recorded (after condition 2 and a read of the gate on `main`).

@@ -9,6 +9,7 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.lifecycle.BusinessCalendar
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
+import com.finaxis.platform.lifecycle.TenantMarket
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.schema.BusinessCalendarRowsSupport
 import org.jooq.DSLContext
@@ -295,17 +296,21 @@ class BusinessCalendarIntegrationTests(
         )
     }
 
-    /** A fresh ACTIVE tenant of [market]: a Kenyan one from the fixture, others moved by owner. */
+    // KE and TZ tenants are bound to their seeded packs, so the calendar's market (read from the
+    // binding) and the country agree (#512's market guard). Any other market has no pack: its
+    // tenant is provisioned as Kenyan and its country is moved by the owner.
     private fun tenant(market: String): UUID {
-        val organisation =
-            tenants.createActiveOrganisation("cal-$market", tenants.createPlatformOperator())
-        if (market != "KE") {
-            database.ownerDsl
-                .update(ORGANISATION)
-                .set(ORGANISATION.COUNTRY_CODE, market)
-                .where(ORGANISATION.ID.eq(organisation))
-                .execute()
+        val admin = tenants.createPlatformOperator()
+        if (market == "KE" || market == "TZ") {
+            val pack = if (market == "TZ") TenantMarket.TANZANIA else TenantMarket.KENYA
+            return tenants.createActiveOrganisation("cal-$market", admin, pack)
         }
+        val organisation = tenants.createActiveOrganisation("cal-$market", admin)
+        database.ownerDsl
+            .update(ORGANISATION)
+            .set(ORGANISATION.COUNTRY_CODE, market)
+            .where(ORGANISATION.ID.eq(organisation))
+            .execute()
         return organisation
     }
 

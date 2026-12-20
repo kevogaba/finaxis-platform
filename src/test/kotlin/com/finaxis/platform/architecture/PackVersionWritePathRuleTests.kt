@@ -23,10 +23,10 @@ import kotlin.test.assertTrue
 /**
  * Who may write a pack version's lifecycle or its parameters, and who may name the tables they
  * live in (#509, decision L). Only the pack-version services and transitions call the writers
- * (`updateLifecycle`, `insert`, `insertAll`), on the port or on either adapter, and only the
- * persistence adapters of the regulatory module name the generated `regulatory_pack_version` and
- * `regulatory_parameter` tables, so a write cannot go around the lock order and the transition log
- * the services keep. The read paths and the stores themselves are not restricted; the generated
+ * (`updateLifecycle`, `approve`, `insert`, `insertAll`), on the port or on either adapter, and only
+ * the persistence adapters of the regulatory module name the generated `regulatory_pack_version`
+ * and `regulatory_parameter` tables, so a write cannot go around the lock order and the transition
+ * log the services keep. The read paths and the stores themselves are not restricted; the generated
  * `jooq` package is excluded, since its own classes refer to the tables. The version store's reads
  * sit on `RegulatoryPackVersionInForceReads`, which the store extends (#510), so that interface is
  * listed with the store: a write moved onto it would still be seen.
@@ -145,7 +145,10 @@ class PackVersionWritePathRuleTests {
     private fun isWriter(call: JavaMethodCall): Boolean {
         val owner = call.target.owner.name
         val name = call.target.name
-        return (owner in VERSION_STORES && (name == UPDATE_LIFECYCLE || name == INSERT)) ||
+        return (
+            owner in VERSION_STORES &&
+                (name == UPDATE_LIFECYCLE || name == INSERT || name == APPROVE)
+        ) ||
             (owner in PARAMETER_STORES && name == INSERT_ALL)
     }
 
@@ -163,6 +166,7 @@ class PackVersionWritePathRuleTests {
         const val TABLES_HOLDER = "com.finaxis.platform.jooq.tables.references.TablesKt"
         const val UPDATE_LIFECYCLE = "updateLifecycle"
         const val INSERT = "insert"
+        const val APPROVE = "approve"
         const val INSERT_ALL = "insertAll"
         val VERSION_STORES: Set<String> =
             setOf(

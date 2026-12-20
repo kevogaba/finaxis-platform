@@ -245,7 +245,7 @@ class PlatformRegulatoryPackApiIntegrationTests
         }
 
         @Test
-        fun `a seeded Tanzanian pack lists two languages in its version 1`() {
+        fun `a seeded Tanzanian pack lists two languages in its version 2, version 1 superseded`() {
             val operator = support.seedPlatformPerson("pack-seeded-tz")
             val token = support.platformToken(operator, VIEW)
 
@@ -254,9 +254,12 @@ class PlatformRegulatoryPackApiIntegrationTests
             val packId = tier3a.text("id")
             val versions = fetch(token, "$PACKS/$packId/versions")
             val version1 = versions.items().single { it.path("version_number").asInt() == 1 }
-            assertEquals("APPROVED", version1.text("status"))
+            assertEquals("SUPERSEDED", version1.text("status"))
+            val version2 = versions.items().single { it.path("version_number").asInt() == 2 }
+            assertEquals("APPROVED", version2.text("status"))
 
-            val detail = fetch(token, "$PACKS/$packId/versions/${version1.text("id")}")
+            // Version 2 (V66) is the one in force from 2027-01-01; it keeps version 1's languages.
+            val detail = fetch(token, "$PACKS/$packId/versions/${version2.text("id")}")
             val languages =
                 detail
                     .path("parameters")

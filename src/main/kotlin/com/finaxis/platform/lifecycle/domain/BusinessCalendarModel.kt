@@ -38,9 +38,14 @@ object BusinessCalendarAuditActions {
     const val HOLIDAY_RESOURCE = "MARKET_PUBLIC_HOLIDAY"
 }
 
-/** The stand-in weekend until the pack's `weekend_days` is read (decision D). */
+/**
+ * The stand-in weekend (decision D, ADR 0060 Q16). `RegulatoryCalendarProfileSource` uses it for a
+ * tenant with no regulatory binding on its business date, and for a bound tenant whose version in
+ * force omits `weekend_days` (every version 1, before 2027-01-01). Any other tenant reads its
+ * weekend from the pack.
+ */
 object BusinessCalendarDefaults {
-    /** Saturday and Sunday, the weekend until #510 and #512 give the tenant's pack. */
+    /** Saturday and Sunday: the stand-in weekend, and the value the seeded version 2 carries. */
     val WEEKEND_DAYS: Set<DayOfWeek> = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 }
 

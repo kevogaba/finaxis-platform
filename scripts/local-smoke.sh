@@ -103,9 +103,11 @@ curl -fsS \
   -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN"
 echo
 
-echo "== Reading the tenant regulatory profile (409 binding_missing until an operator binds it) =="
-# The bootstrap tenant is unbound (ADR 0060 Q6), so 409 regulatory.binding_missing is the expected
-# answer on a fresh database. A bound tenant answers 200; any other answer fails the run.
+echo "== Reading the tenant regulatory profile (200: V67 binds the bootstrap tenant) =="
+# The bootstrap tenant is bound to KE-SASRA-NWDT by V67 from its business date, so the profile must
+# answer 200 with that pack. Its in-force version is 1 until 31-12-2026 and 2 from 01-01-2027 (V66,
+# ADR 0060 Q16), so either is accepted: the run is not tied to the calendar date. Any other answer,
+# 409 included, fails the run.
 PROFILE_RESPONSE="$(
   curl -sS -w '\n%{http_code}' \
     "$APP_URL/api/v1/tenant/regulatory-profile" \
@@ -114,30 +116,23 @@ PROFILE_RESPONSE="$(
 )"
 PROFILE_STATUS="$(tail -n 1 <<<"$PROFILE_RESPONSE")"
 PROFILE_BODY="$(sed '$d' <<<"$PROFILE_RESPONSE")"
-case "$PROFILE_STATUS" in
-  200)
-    python3 -c \
-      'import json,sys
+if [[ "$PROFILE_STATUS" != "200" ]]; then
+  echo "FAIL: regulatory profile answered $PROFILE_STATUS, expected 200: $PROFILE_BODY" >&2
+  exit 1
+fi
+if ! python3 -c \
+  'import json,sys
 d=json.load(sys.stdin)
+assert d["pack"]["code"] == "KE-SASRA-NWDT", d["pack"]
+assert d["version"]["version_number"] in (1, 2), d["version"]
+print("pack:", d["pack"]["code"], "version:", d["version"]["version_number"])
 print("default_language:", d["default_language"])
 print("supported_languages:", ", ".join(d["supported_languages"]))' \
-      <<<"$PROFILE_BODY"
-    echo "OK: the tenant regulatory profile is in force"
-    ;;
-  409)
-    if ! python3 -c \
-      'import json,sys; assert json.load(sys.stdin)["code"] == "regulatory.binding_missing"' \
-      <<<"$PROFILE_BODY"; then
-      echo "FAIL: profile answered 409 but not regulatory.binding_missing: $PROFILE_BODY" >&2
-      exit 1
-    fi
-    echo "OK: the bootstrap tenant is not bound yet (regulatory.binding_missing)"
-    ;;
-  *)
-    echo "FAIL: regulatory profile answered $PROFILE_STATUS, expected 200 or 409: $PROFILE_BODY" >&2
-    exit 1
-    ;;
-esac
+  <<<"$PROFILE_BODY"; then
+  echo "FAIL: the profile is not KE-SASRA-NWDT version 1 or 2: $PROFILE_BODY" >&2
+  exit 1
+fi
+echo "OK: the tenant regulatory profile is in force"
 echo
 
 echo "== Searching the tenant directory (a type the caller may not view has no key) =="
@@ -600,73 +595,28 @@ if ! python3 -c \
 fi
 echo "OK: version 1 diffs against no baseline"
 
-echo "== Requesting a binding of the bootstrap tenant to KE-SASRA-NWDT (201, or 409 on a rerun) =="
-BINDING_RESPONSE="$(
-  curl -sS -w '\n%{http_code}' \
-    -X POST "$APP_URL/api/v1/platform/tenants/$ORGANISATION_ID/regulatory-bindings" \
-    -H "Authorization: Bearer $ACCESS_TOKEN" \
-    -H "X-Active-Organisation-Context: $PLATFORM_CONTEXT_TOKEN" \
-    -H 'Content-Type: application/json' \
-    -H "Idempotency-Key: $(new_uuid)" \
-    -d '{"regulatory_pack_code":"KE-SASRA-NWDT"}'
-)"
-BINDING_STATUS="$(tail -n 1 <<<"$BINDING_RESPONSE")"
-BINDING_BODY="$(sed '$d' <<<"$BINDING_RESPONSE")"
-case "$BINDING_STATUS" in
-  201) echo "OK: binding requested" ;;
-  409)
-    if ! python3 -c \
-      'import json,sys; assert json.load(sys.stdin)["code"] == "regulatory.binding_pending_exists"' \
-      <<<"$BINDING_BODY"; then
-      echo "FAIL: binding request answered 409 but not binding_pending_exists: $BINDING_BODY" >&2
-      exit 1
-    fi
-    echo "OK: a binding is already pending from an earlier run"
-    ;;
-  *)
-    echo "FAIL: binding request answered $BINDING_STATUS, expected 201 or 409: $BINDING_BODY" >&2
-    exit 1
-    ;;
-esac
-
-PENDING="$(
+echo "== Listing the bootstrap tenant's ACTIVE bindings (one, to KE-SASRA-NWDT, ADR 0060 Q17) =="
+# V67 binds the tenant by migration, so no request is made here: a request would leave a pending
+# change on every run (readiness known limit 3). The refusals of a self-approval are covered by the
+# TenantBindingChangeService integration tests.
+BINDINGS="$(
   curl -fsS \
-    "$APP_URL/api/v1/platform/tenants/$ORGANISATION_ID/regulatory-bindings?status=PENDING_APPROVAL&page=0&size=5" \
+    "$APP_URL/api/v1/platform/tenants/$ORGANISATION_ID/regulatory-bindings?status=ACTIVE&page=0&size=5" \
     -H "Authorization: Bearer $ACCESS_TOKEN" \
     -H "X-Active-Organisation-Context: $PLATFORM_CONTEXT_TOKEN"
 )"
-BINDING_ID="$(python3 -c \
+if ! python3 -c \
   'import json,sys
 d=json.load(sys.stdin)
-assert d["items"], d
-print(d["items"][0]["id"])' <<<"$PENDING")" || {
-  echo "FAIL: no pending binding to decide: $PENDING" >&2
-  exit 1
-}
-
-echo "== Verifying the requester cannot approve their own binding (403 binding_checker_is_requester) =="
-APPROVE_RESPONSE="$(
-  curl -sS -w '\n%{http_code}' \
-    -X POST "$APP_URL/api/v1/platform/tenants/$ORGANISATION_ID/regulatory-bindings/$BINDING_ID/approve" \
-    -H "Authorization: Bearer $ACCESS_TOKEN" \
-    -H "X-Active-Organisation-Context: $PLATFORM_CONTEXT_TOKEN" \
-    -H "Idempotency-Key: $(new_uuid)"
-)"
-APPROVE_STATUS="$(tail -n 1 <<<"$APPROVE_RESPONSE")"
-APPROVE_BODY="$(sed '$d' <<<"$APPROVE_RESPONSE")"
-if [[ "$APPROVE_STATUS" != "403" ]] || ! python3 -c \
-  'import json,sys; assert json.load(sys.stdin)["code"] == "regulatory.binding_checker_is_requester"' \
-  <<<"$APPROVE_BODY"; then
-  echo "FAIL: expected 403 binding_checker_is_requester, got $APPROVE_STATUS: $APPROVE_BODY" >&2
+active=[i for i in d["items"] if i["status"] == "ACTIVE"]
+assert len(active) == 1, d
+assert active[0]["regulatory_pack_code"] == "KE-SASRA-NWDT", active[0]
+print("ACTIVE binding:", active[0]["regulatory_pack_code"], "from", active[0]["effective_from"])' \
+  <<<"$BINDINGS"; then
+  echo "FAIL: the bootstrap tenant does not have one ACTIVE KE-SASRA-NWDT binding: $BINDINGS" >&2
   exit 1
 fi
-echo "OK: the requester's approval is refused (a distinct checker is covered by the NOTE above)"
-
-echo "== Listing the bootstrap tenant's bindings (a page, newest request first) =="
-curl -fsS \
-  "$APP_URL/api/v1/platform/tenants/$ORGANISATION_ID/regulatory-bindings?page=0&size=5" \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "X-Active-Organisation-Context: $PLATFORM_CONTEXT_TOKEN"
+echo "OK: the bootstrap tenant is bound to KE-SASRA-NWDT"
 echo
 
 echo "== Polling bootstrap status on the tenant detail endpoint =="

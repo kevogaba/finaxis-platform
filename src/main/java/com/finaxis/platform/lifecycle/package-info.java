@@ -26,6 +26,7 @@
       "common::web-idempotency",
       "notifications::email",
       "regulatory",
+      "regulatory::policy",
       "jooq"
     })
 package com.finaxis.platform.lifecycle;

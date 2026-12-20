@@ -169,14 +169,17 @@ class PackVersionDecisionService(
         val superseded = predecessor?.let { mapOf(SUPERSEDED_VERSION to it.id) }.orEmpty()
         if (predecessor != null) {
             requireAfterPredecessor(predecessor, current.effectiveFrom)
-            supersede(actor, predecessor, current)
         }
-        val change =
-            RegulatoryPackVersionLifecycleChange.from(current, actor).copy(
-                status = APPROVED,
-                approvedBy = actor,
-                approvedAt = controls.now(),
-            )
+        val approvedAt = controls.now()
+        // One call writes the predecessor's supersession and the approval (V68, ADR 0060 Q18): a
+        // role cannot supersede alone.
+        val approved =
+            transitions.translating {
+                versions.approve(current, predecessor, actor, approvedAt)
+            } ?: throw RegulatoryPackVersionErrors.stale
+        if (predecessor != null) {
+            recordSupersession(actor, predecessor, current)
+        }
         val act =
             PackVersionAct(
                 logMetadata =
@@ -189,7 +192,7 @@ class PackVersionDecisionService(
                         "parameterRevision" to current.parameterRevision,
                     ) + superseded,
             )
-        val moved = transitions.move(actor, current, APPROVE, change, act)
+        val moved = transitions.record(actor, approved, APPROVE, PENDING_APPROVAL, act)
         changes.versionColumns(
             actor,
             current.id,
@@ -240,29 +243,31 @@ class PackVersionDecisionService(
     }
 
     /**
-     * Closes [predecessor] the day before [successor] starts (decision J): `SUPERSEDED`, its
-     * `effective_to` set, one transition-log row, one audit row and its change rows, all in the
-     * approval's transaction. The only way SUPERSEDE runs. A predecessor that already ends the day
-     * before writes no `effective_to` change row, since nothing changed (ERD "As built (#509)",
-     * "Change rows (decision O)").
+     * Records the supersession of [predecessor] the day before [successor] starts (decision J):
+     * its transition-log row, its audit row and its change rows, in the approval's transaction. The
+     * write itself was made by `approve_pack_version` (V68), which closed the row to the same date.
+     * A predecessor that already ends the day before writes no `effective_to` change row, since
+     * nothing changed (ERD "As built (#509)", "Change rows (decision O)").
      */
-    private fun supersede(
+    private fun recordSupersession(
         actorId: UUID,
         predecessor: RegulatoryPackVersion,
         successor: RegulatoryPackVersion,
     ) {
         val closedOn = successor.effectiveFrom.minusDays(1)
-        val change =
-            RegulatoryPackVersionLifecycleChange.from(predecessor, actorId).copy(
-                status = SUPERSEDED,
-                effectiveTo = closedOn,
-            )
+        val written =
+            checkNotNull(versions.findById(predecessor.id)) {
+                "The superseded regulatory pack version is missing after its approval."
+            }
+        check(written.status == SUPERSEDED && written.effectiveTo == closedOn) {
+            "The approval did not supersede the predecessor the day before its successor."
+        }
         val metadata = mapOf(SUPERSEDED_BY to successor.id)
-        transitions.move(
+        transitions.record(
             actorId,
-            predecessor,
+            written,
             SUPERSEDE,
-            change,
+            APPROVED,
             PackVersionAct(logMetadata = metadata, auditMetadata = metadata),
         )
         val columns = mutableListOf(statusColumn(APPROVED, SUPERSEDED))

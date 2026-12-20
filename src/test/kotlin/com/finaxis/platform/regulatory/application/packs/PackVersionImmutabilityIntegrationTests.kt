@@ -136,32 +136,52 @@ class PackVersionImmutabilityIntegrationTests(
     }
 
     /**
-     * Detected by `PackVersionContentCheckIntegrationTests` (#510): a re-pointed revision with a
-     * rewritten digest is `APPROVAL_DIGEST`. This test pins the grant that allows the write.
+     * V68 (ADR 0060 Q18, readiness follow-up 11): the application role may no longer re-point an
+     * approved version. Its grant on `parameter_revision` and `content_digest` is revoked, so both
+     * direct writes are refused with SQLSTATE `42501`, and a re-point through the functions is
+     * refused too (`prepare_pack_version` never reaches `APPROVED`).
      */
     @Test
-    fun `an approved revision can still be re-pointed, which #510's digest detection must catch`() {
+    fun `the application role cannot re-point an approved version's revision or digest`() {
         val first = approvedPlanted(freshPack(), JAN)
 
-        // The residual, pinned. Rolled back, so the approved content is what it was afterwards.
-        transactions.execute { status ->
-            val repointed =
-                appDsl.execute(
-                    "UPDATE public.regulatory_pack_version " +
-                        "SET parameter_revision = 2, content_digest = ? WHERE id = ?",
-                    OTHER_DIGEST,
-                    first,
-                )
-            assertEquals(
-                1,
-                repointed,
-                "the grant leaves parameter_revision and content_digest open",
-            )
-            val copied = appDsl.execute(COPY_REVISION_SQL, first)
-            assertTrue(copied > 0, "a new revision of an approved version can be inserted")
-            status.setRollbackOnly()
-        }
+        assertEquals(
+            INSUFFICIENT_PRIVILEGE,
+            refusedBy(
+                "UPDATE public.regulatory_pack_version SET parameter_revision = 2 WHERE id = ?",
+                arrayOf<Any>(first),
+            ),
+        )
+        assertEquals(
+            INSUFFICIENT_PRIVILEGE,
+            refusedBy(
+                "UPDATE public.regulatory_pack_version SET content_digest = ? WHERE id = ?",
+                arrayOf<Any>(OTHER_DIGEST, first),
+            ),
+        )
         assertEquals(PLANTED_DIGEST, digestOf(first))
+    }
+
+    /**
+     * Detected by `PackVersionContentCheckIntegrationTests` (#510): a re-pointed revision with a
+     * rewritten digest is `APPROVAL_DIGEST`. The owner is not bound by the application's grants
+     * (V68), so it can still re-point; this plants that on a fresh pack, committed through the
+     * owner connection as a plant is (the owner's writes are outside the test's transaction), and
+     * asserts only what the owner wrote. The detection itself is in the content-check tests.
+     */
+    @Test
+    fun `the owner can still re-point an approved revision, which #510 detects`() {
+        val first = approvedPlanted(freshPack(), JAN)
+
+        val repointed =
+            dsl.execute(
+                "UPDATE public.regulatory_pack_version " +
+                    "SET parameter_revision = 2, content_digest = ? WHERE id = ?",
+                OTHER_DIGEST,
+                first,
+            )
+        assertEquals(1, repointed, "the owner is not bound by the application grants")
+        assertEquals(OTHER_DIGEST, digestOf(first))
     }
 
     @Test
@@ -333,12 +353,6 @@ class PackVersionImmutabilityIntegrationTests(
         const val PLANTED_DIGEST =
             "1111111111111111111111111111111111111111111111111111111111111111"
         const val OTHER_DIGEST = "2222222222222222222222222222222222222222222222222222222222222222"
-        const val COPY_REVISION_SQL =
-            "INSERT INTO public.regulatory_parameter (pack_version_id, parameter_revision, " +
-                "parameter_key, value_type, value, source_citation, created_at, created_by) " +
-                "SELECT pack_version_id, 2, parameter_key, value_type, value, source_citation, " +
-                "now(), created_by FROM public.regulatory_parameter " +
-                "WHERE pack_version_id = ? AND parameter_revision = 1"
         val JAN: LocalDate = LocalDate.of(2047, 1, 1)
         val JUNE: LocalDate = LocalDate.of(2047, 6, 1)
         val counter = AtomicInteger()

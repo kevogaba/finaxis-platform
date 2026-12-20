@@ -6,6 +6,8 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.regulatory.application.packs.NewRegulatoryPackVersion
 import com.finaxis.platform.regulatory.application.packs.PackVersionConstraint
 import com.finaxis.platform.regulatory.application.packs.PackVersionConstraintViolation
+import com.finaxis.platform.regulatory.application.packs.PackVersionFunctionRefusal
+import com.finaxis.platform.regulatory.application.packs.PackVersionFunctionRefused
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionLifecycleChange
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionStore
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersion
@@ -24,6 +26,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -83,7 +86,6 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
                     locked,
                     RegulatoryPackVersionLifecycleChange.from(locked, MAKER).copy(
                         status = RegulatoryPackVersionStatus.PENDING_APPROVAL,
-                        parameterRevision = 2,
                         contentDigest = DIGEST,
                         submittedBy = MAKER,
                         submittedAt = submittedAt,
@@ -93,7 +95,7 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
 
         assertNotNull(submitted)
         assertEquals(RegulatoryPackVersionStatus.PENDING_APPROVAL, submitted.status)
-        assertEquals(2, submitted.parameterRevision)
+        assertEquals(1, submitted.parameterRevision)
         assertEquals(DIGEST, submitted.contentDigest)
         assertEquals(submittedAt.toInstant(), submitted.submittedAt?.toInstant())
         assertEquals(1L, submitted.rowVersion)
@@ -168,7 +170,7 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
 
         inTransaction {
             val locked = assertNotNull(store.lockForUpdate(draft.id))
-            store.updateLifecycle(locked, approval(locked))
+            store.approve(submitted(locked), null, CHECKER, APPROVED_AT)
         }
 
         assertNull(store.findOpenVersion(packId))
@@ -230,32 +232,66 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
     }
 
     @Test
-    fun `an approval over an approved window throws DATES_OVERLAP`() {
+    fun `an approval that names no predecessor over an approved version is refused`() {
         val packId = fixture.insertPack(marketCode = XA).id
-        fixture.insertVersion(
-            packId,
-            VersionRow(versionNumber = 1, effectiveFrom = XA_FROM).asStatus(
-                RegulatoryPackVersionStatus.APPROVED,
-            ),
-        )
+        val approved =
+            fixture.insertVersion(
+                packId,
+                VersionRow(versionNumber = 1, effectiveFrom = XA_FROM).asStatus(
+                    RegulatoryPackVersionStatus.APPROVED,
+                ),
+            )
         val draft =
             inTransaction {
                 store.insert(newVersionFor(packId, versionNumber = 2, from = XA_FROM.plusMonths(6)))
             }
 
-        val violation =
-            assertFailsWith<PackVersionConstraintViolation> {
+        // The function refuses (SQLSTATE 42501) before any write: an approval must name the open
+        // approved version as its predecessor. The store names the refusal (review F2).
+        val refused =
+            assertFailsWith<PackVersionFunctionRefused> {
                 inTransaction {
-                    val locked = assertNotNull(store.lockForUpdate(draft.id))
-                    store.updateLifecycle(locked, approval(locked))
+                    val pending = submitted(assertNotNull(store.lockForUpdate(draft.id)))
+                    store.approve(pending, null, CHECKER, APPROVED_AT)
                 }
             }
-
-        assertEquals(PackVersionConstraint.DATES_OVERLAP, violation.constraint)
+        assertEquals(PackVersionFunctionRefusal.PREDECESSOR_CHANGED, refused.refusal)
+        assertEquals(approved, store.findLatestApproved(packId)?.id)
+        // The refused transaction (its submission too) rolled back: the draft is still a draft.
+        assertEquals(RegulatoryPackVersionStatus.DRAFT, store.findById(draft.id)?.status)
     }
 
     @Test
-    fun `an approved version may only be superseded and keeps its content`() {
+    fun `an approval supersedes its predecessor the day before it starts, in one call`() {
+        val packId = fixture.insertPack(marketCode = XA).id
+        val approved =
+            fixture.insertVersion(
+                packId,
+                VersionRow(versionNumber = 1, effectiveFrom = XA_FROM).asStatus(
+                    RegulatoryPackVersionStatus.APPROVED,
+                ),
+            )
+        val predecessor = assertNotNull(inTransaction { store.lockLatestApproved(packId) })
+        val draft =
+            inTransaction {
+                store.insert(newVersionFor(packId, versionNumber = 2, from = XA_FROM.plusMonths(6)))
+            }
+
+        val approvedRow =
+            inTransaction {
+                val pending = submitted(assertNotNull(store.lockForUpdate(draft.id)))
+                store.approve(pending, predecessor, CHECKER, APPROVED_AT)
+            }
+
+        assertEquals(RegulatoryPackVersionStatus.APPROVED, approvedRow?.status)
+        assertEquals(CHECKER, approvedRow?.approvedBy)
+        val closed = store.findById(approved)
+        assertEquals(RegulatoryPackVersionStatus.SUPERSEDED, closed?.status)
+        assertEquals(XA_FROM.plusMonths(6).minusDays(1), closed?.effectiveTo)
+    }
+
+    @Test
+    fun `an approved version is changed by no preparation act, and keeps its content`() {
         val packId = fixture.insertPack(marketCode = XA).id
         val approved =
             fixture.insertVersion(
@@ -276,9 +312,7 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
                 )
             }
         }
-        assertEquals(current, store.findById(approved))
-
-        val superseded =
+        assertFailsWith<IllegalStateException> {
             inTransaction {
                 store.updateLifecycle(
                     current,
@@ -288,9 +322,8 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
                     ),
                 )
             }
-
-        assertEquals(RegulatoryPackVersionStatus.SUPERSEDED, superseded?.status)
-        assertEquals(XA_FROM.plusMonths(6), superseded?.effectiveTo)
+        }
+        assertEquals(current, store.findById(approved))
     }
 
     @Test
@@ -354,17 +387,96 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
         }
     }
 
-    /** The approval of [draft]: the checker approves a version submitted by the maker. */
-    private fun approval(draft: RegulatoryPackVersion): RegulatoryPackVersionLifecycleChange {
-        val now = OffsetDateTime.parse("2026-12-17T10:00:00Z")
-        return RegulatoryPackVersionLifecycleChange.from(draft, CHECKER).copy(
-            status = RegulatoryPackVersionStatus.APPROVED,
-            contentDigest = DIGEST,
-            submittedBy = MAKER,
-            submittedAt = now,
-            approvedBy = CHECKER,
-            approvedAt = now,
+    /** The maker submits [draft] (a `DRAFT` at its current row version) for a checker. */
+    private fun submitted(draft: RegulatoryPackVersion): RegulatoryPackVersion =
+        checkNotNull(
+            store.updateLifecycle(
+                draft,
+                RegulatoryPackVersionLifecycleChange.from(draft, MAKER).copy(
+                    status = RegulatoryPackVersionStatus.PENDING_APPROVAL,
+                    contentDigest = DIGEST,
+                    submittedBy = MAKER,
+                    submittedAt = SUBMITTED_AT,
+                ),
+            ),
         )
+
+    @Test
+    fun `a date the database has reached is refused as a named refusal, not a database error`() {
+        // The Kotlin service checks the date first, so a store call with a date the database's
+        // clock has reached is the race the function answers (review F2): a named refusal, not a
+        // 500. The version is untouched.
+        val packId = fixture.insertPack().id
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val pending =
+            fixture.insertVersion(
+                packId,
+                VersionRow(versionNumber = 1, effectiveFrom = today).asStatus(
+                    RegulatoryPackVersionStatus.PENDING_APPROVAL,
+                ),
+            )
+
+        val refused =
+            assertFailsWith<PackVersionFunctionRefused> {
+                inTransaction {
+                    val locked = assertNotNull(store.lockForUpdate(pending))
+                    store.approve(locked, null, CHECKER, APPROVED_AT)
+                }
+            }
+
+        assertEquals(PackVersionFunctionRefusal.EFFECTIVE_FROM_NOT_FUTURE, refused.refusal)
+        assertEquals(RegulatoryPackVersionStatus.PENDING_APPROVAL, store.findById(pending)?.status)
+    }
+
+    @Test
+    fun `a predecessor that does not start before the version is named as such`() {
+        val packId = fixture.insertPack().id
+        val approved =
+            fixture.insertVersion(
+                packId,
+                VersionRow(versionNumber = 1, effectiveFrom = XA_FROM).asStatus(
+                    RegulatoryPackVersionStatus.APPROVED,
+                ),
+            )
+        val pending =
+            fixture.insertVersion(
+                packId,
+                VersionRow(versionNumber = 2, effectiveFrom = XA_FROM).asStatus(
+                    RegulatoryPackVersionStatus.PENDING_APPROVAL,
+                ),
+            )
+        val predecessor = assertNotNull(store.findById(approved))
+
+        val refused =
+            assertFailsWith<PackVersionFunctionRefused> {
+                inTransaction {
+                    store.approve(
+                        assertNotNull(store.lockForUpdate(pending)),
+                        predecessor,
+                        CHECKER,
+                        APPROVED_AT,
+                    )
+                }
+            }
+
+        assertEquals(PackVersionFunctionRefusal.PREDECESSOR_STARTS_NOT_BEFORE, refused.refusal)
+        assertEquals(RegulatoryPackVersionStatus.APPROVED, store.findById(approved)?.status)
+    }
+
+    @Test
+    fun `a preparation act that changes the window's end or the approval is refused in Kotlin`() {
+        val packId = fixture.insertPack().id
+        val draft = inTransaction { store.insert(newVersion(packId)) }
+        val current = assertNotNull(store.findById(draft.id))
+        val change =
+            RegulatoryPackVersionLifecycleChange.from(current, CHECKER).copy(
+                approvedBy = CHECKER,
+            )
+
+        assertFailsWith<IllegalStateException> {
+            inTransaction { store.updateLifecycle(current, change) }
+        }
+        assertEquals(RegulatoryPackVersionStatus.DRAFT, store.findById(draft.id)?.status)
     }
 
     private fun newVersionFor(
@@ -387,5 +499,8 @@ class JooqRegulatoryPackVersionStoreIntegrationTests(
 
         /** The first day of the 2041 window the tests of market [XA] govern. */
         val XA_FROM: LocalDate = LocalDate.of(2041, 1, 1)
+
+        val SUBMITTED_AT: OffsetDateTime = OffsetDateTime.parse("2026-12-17T10:00:00Z")
+        val APPROVED_AT: OffsetDateTime = OffsetDateTime.parse("2026-12-18T10:00:00Z")
     }
 }

@@ -210,7 +210,7 @@ class PlatformOrganisationStaysActiveMigrationTests(
             ) VALUES (?, ?, 'Platform Guard Test', 'KE', 'KES', 'UTC', ?, NOW(), NOW())
             """.trimIndent(),
             id,
-            "PG-" + id.toString().take(TENANT_CODE_SUFFIX),
+            "PG-" + id.toString().takeLast(TENANT_CODE_SUFFIX),
             status,
         )
         tenants += id

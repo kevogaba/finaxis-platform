@@ -28,6 +28,12 @@ credentials are Flyway's alone (`docs/operations/coolify-deployment.md`, "Databa
 Where the text below says "no revoke has landed yet" or "the application connects as the owner",
 read it as the state before `V42`.
 
+**Pointer, not an amendment: [ADR 0060](0060-regulatory-packs-and-market-policy.md) Q18 (`V68`).**
+A `SECURITY DEFINER` function is not a trigger and this record's standard does not govern it. The
+objection this record gave to a definer function ended with `V42` (the application is no longer the
+owner) and codegen is avoided by a schema outside `inputSchema`. Q18 uses that reasoning for the
+regulatory pack-version lifecycle functions.
+
 **Condition four is amended by [ADR 0047](0047-commit-time-journal-balance-trigger.md)
 (issue #361).** A trigger fires at the offending statement *unless the property is not true at any
 single statement*. In that case it may be a deferred constraint trigger that fires once per

@@ -93,17 +93,34 @@ interface RegulatoryPackVersionStore : RegulatoryPackVersionInForceReads {
     fun lockForUpdate(versionId: UUID): RegulatoryPackVersion?
 
     /**
-     * Writes [change] to [current], conditional on its id and [RegulatoryPackVersion.rowVersion];
-     * stamps `updated_at` and `row_version + 1`. Null when the condition no longer held.
+     * Writes a preparation act's [change] to [current] (amend, submit, withdraw, return, reject),
+     * conditional on its id and [RegulatoryPackVersion.rowVersion]; stamps `updated_at` and
+     * `row_version + 1`. Null when the condition no longer held.
      *
-     * Needs a transaction. A version in a terminal state, or an `APPROVED` one changed other than
-     * by its supersession, is refused with [IllegalStateException] before any write (ADR 0060 D3:
-     * an approved version is immutable through the application). A constraint the write breaks is
-     * thrown as [PackVersionConstraintViolation].
+     * Through `regulatory_lifecycle.prepare_pack_version` (V68, ADR 0060 Q18): the application role
+     * holds no UPDATE on the lifecycle columns, so the function refuses every other transition.
+     * Needs a transaction. A change to `APPROVED` or `SUPERSEDED` is refused with
+     * [IllegalStateException] before any write: those are [approve]'s. A constraint the write
+     * breaks is thrown as [PackVersionConstraintViolation].
      */
     fun updateLifecycle(
         current: RegulatoryPackVersion,
         change: RegulatoryPackVersionLifecycleChange,
+    ): RegulatoryPackVersion?
+
+    /**
+     * Approves [current] and, when [predecessor] is given, supersedes it the day before [current]
+     * starts, in one call (`regulatory_lifecycle.approve_pack_version`, V68): the predecessor is
+     * closed first, so the approved windows never overlap. Null when either row changed since it
+     * was read. The approval stamps `approved_by` and `approved_at` from the arguments.
+     *
+     * Needs a transaction. [current] must be `PENDING_APPROVAL`, checked before any write.
+     */
+    fun approve(
+        current: RegulatoryPackVersion,
+        predecessor: RegulatoryPackVersion?,
+        approvedBy: UUID,
+        approvedAt: OffsetDateTime,
     ): RegulatoryPackVersion?
 
     /**
@@ -127,12 +144,6 @@ interface RegulatoryPackVersionStore : RegulatoryPackVersionInForceReads {
      * each other's predecessor in a state the other could change.
      */
     fun lockLatestApproved(packId: UUID): RegulatoryPackVersion?
-
-    /**
-     * The `APPROVED` version of [packId] with the latest `effective_from`, read without a lock, or
-     * null when the pack has none. For an early refusal only; it takes no lock.
-     */
-    fun findLatestApproved(packId: UUID): RegulatoryPackVersion?
 }
 
 /**
@@ -162,4 +173,10 @@ interface RegulatoryPackVersionInForceReads {
         afterId: UUID?,
         limit: Int,
     ): List<RegulatoryPackVersion>
+
+    /**
+     * The `APPROVED` version of [packId] with the latest `effective_from`, read without a lock, or
+     * null when the pack has none. For an early refusal only; it takes no lock.
+     */
+    fun findLatestApproved(packId: UUID): RegulatoryPackVersion?
 }

@@ -146,14 +146,19 @@ class PackVersionTransitions(
 
     /**
      * Runs [write], translating a [PackVersionConstraintViolation] to the 409 the service names
-     * for that constraint (decision K). The transaction is aborted by the violation, so the caller
-     * writes nothing after it.
+     * for that constraint (decision K), and a [PackVersionFunctionRefused] (a lifecycle function's
+     * SQLSTATE 42501, review F2) to the domain refusal it stands for. The transaction is aborted by
+     * either, so the caller writes nothing after it.
      */
     fun <T> translating(write: () -> T): T =
         try {
             write()
         } catch (violation: PackVersionConstraintViolation) {
             throw conflictFor(violation.constraint).also { it.addSuppressed(violation) }
+        } catch (refused: PackVersionFunctionRefused) {
+            throw RegulatoryPackVersionErrors
+                .forFunctionRefusal(refused.refusal)
+                .also { it.addSuppressed(refused) }
         }
 
     private fun conflictFor(constraint: PackVersionConstraint): ConflictException =

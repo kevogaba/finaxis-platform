@@ -18,7 +18,9 @@ preserving security boundaries and testability.
 Modules (`com.finaxis.platform`): `iam` (identity, authorization, active-organisation context,
 roles, permissions, and user REST adapters), `lifecycle` (organisation/branch/user/membership
 FSMs, tenant setup, business date, audit views, the business calendar (market holidays, tenant and
-branch closures and the `BusinessCalendar` port, #507), and REST adapters), `accounting`
+branch closures and the `BusinessCalendar` port, #507, whose profile is read from the tenant's
+bound pack through `regulatory::policy`, which `lifecycle` may depend on, and REST adapters),
+`accounting`
 (general-ledger boundary, posting contracts, the fiscal-calendar and chart-of-accounts schema
 with their lifecycles, the journal schema, the synchronous posting engine, versioned posting rules,
 reversal, control-account reconciliation, manual journals, the daily-balance projection, the trial
@@ -87,9 +89,12 @@ port that `iam` implements. A platform maker proposes and a second platform pers
 gave them the REST routes listed under "Partly built" below. `V59`'s grant leaves an approved
 version's lifecycle columns writable by the application role and lets it insert parameter rows at a
 new revision: values and citations are unchangeable, and the pointer to a revision is detected on
-first load and daily (#510). The lifecycle columns are not: the application role can cancel an
-approved version and reopen its superseded predecessor, which then verifies
-(`docs/database/regulatory-erd.md`, "The residual", names it). **A new regulatory parameter key is a
+first load and daily (#510). From `V68` the lifecycle columns are not writable by it: the
+application role writes them only through the `SECURITY DEFINER` functions of schema
+`regulatory_lifecycle`, so it can no longer cancel an approved version or reopen its superseded
+predecessor (ADR 0060 Q18). Those functions also refuse a predecessor that leaves a gap, a pack that
+is not `ACTIVE`, and a version that starts on or before a bound tenant's business date. A stolen
+role can still propose and approve a future-dated version. **A new regulatory parameter key is a
 catalogue entry with its samples (`CatalogueSamples`) and a row in the ERD's "Parameter catalogue
 v1" table, in the same change; a new value type also needs a migration widening
 `chk_regulatory_parameter_value_type`.** #510 built the read path, with no migration:
@@ -99,9 +104,9 @@ every start; only verified content is cached). The first load of a version recom
 checks it against the version and its single `APPROVE` row. The daily `regulatory-content-check` job
 repeats the check for every approved and superseded version. A finding is a meter and an `ERROR` log
 line, never an audit row (`docs/operations/regulatory-content-check.md`;
-`docs/database/regulatory-erd.md`, "As built (#510)"). The binding port's only implementation
-has no binding in force on a date, so `forTenant` refuses `regulatory.binding_missing` for it (the
-binding is #512's, below). A consumer depends on `regulatory::policy` (the base package holds the
+`docs/database/regulatory-erd.md`, "As built (#510)"). `forTenant` refuses
+`regulatory.binding_missing` for a tenant with no binding in force on the date (the binding is
+#512's, below). A consumer depends on `regulatory::policy` (the base package holds the
 permission port, `RegulatoryPermissionGuard`, and the binding port, `TenantRegulatoryBindings`),
 and no string literal under `src/main` outside `regulatory` is a country or pack code
 (`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). #511 seeded the four packs'
@@ -1132,15 +1137,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   requiring the view, `…009` and `…010`) go to `PLATFORM_SUPER_ADMIN` (all four) and to every seeded
   `TENANT_ADMIN` and the bootstrap `local-admin` (the three tenant codes) only; no non-admin bundle
   holds one. The catalogue was then 107 codes, 106 `ACTIVE`, and the E0 block `…001`-`…010`. The
-  port's market is `organisation.country_code` and its weekend is Saturday and Sunday, a stand-in
-  until #510 and #512 give the tenant's pack (`JooqCalendarProfileSource` is the one place that
-  changes); the business date is not moved by it. One transaction under `lock_timeout` 5 s; not
-  idempotent except its permission section (`ON CONFLICT DO NOTHING`). The `BusinessCalendar` port
-  has no web caller, and `lifecycle` already depends on `accounting`, so `accounting` can never use
-  it. Calendar dates are bounded to years 1 to 9999 (a query 400 `invalid_parameter`, a body 422
-  `lifecycle.business_calendar_date_out_of_range`). The first outside consumer must expose
-  `BusinessCalendarErrors.NO_BUSINESS_DAY` through the API package or a named interface, and a route
-  that passes client dates to the port must bound the year first.
+  port's market and weekend are the tenant's bound pack's: `RegulatoryCalendarProfileSource` reads
+  the tenant's facts (`JooqCalendarTenantFacts`) and, once a binding is in force on the business
+  date, the market from the binding and `weekend_days` from `RegulatoryPolicy`. Saturday and Sunday
+  with the organisation's country are the stand-in only for an undated or unbound tenant, and for a
+  version that omits `weekend_days` (every version 1, before 2027-01-01); any other policy refusal
+  fails the calendar closed. The business date is not moved by it. One transaction under
+  `lock_timeout` 5 s; not idempotent except its permission section (`ON CONFLICT DO NOTHING`). The
+  `BusinessCalendar` port has no web caller, and `lifecycle` already depends on `accounting`, so
+  `accounting` can never use it. Calendar dates are bounded to years 1 to 9999 (a query 400
+  `invalid_parameter`, a body 422 `lifecycle.business_calendar_date_out_of_range`). The first
+  outside consumer must expose `BusinessCalendarErrors.NO_BUSINESS_DAY` through the API package or a
+  named interface, and a route that passes client dates to the port must bound the year first.
 - `V63__authority_limits.sql` — **one table and three permissions, no trigger** (#508, ADR 0060
   D10, W5, Q11, Q12): `authority_limit`, the largest amount a `ROLE` or a `USER` may approve
   (`JOURNAL_APPROVE`) or reverse (`JOURNAL_REVERSE`) in the tenant's functional currency,
@@ -1201,12 +1209,45 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   seeded `TENANT_ADMIN` and the bootstrap `local-admin` (V23's rule; the binding codes stay with the
   platform super administrator, ADR 0060 Q12). The catalogue is 113 codes, 112 `ACTIVE`; the E0
   block `…001`-`…016` is fully allocated. **It binds no tenant (ADR 0060 Q6):** the bootstrap
-  tenant `FINAXIS-LOCAL` stays unbound until an operator binds it. A test fixture that approves a
+  tenant `FINAXIS-LOCAL` is bound by `V67`, not here (ADR 0060 Q17). A test fixture that approves a
   tenant names a pack (`TestRegulatoryPacks.KENYA`, the seeded `KE-SASRA-NWDT`), because approval
   activates a binding. `V64`'s refusal to run once a binding row exists is tested against the shared
   test table, so its binding tests are rewritten, and fixture tenants bound to a seeded pack move
   that pack's current date in a shared test context (`PackVersionCurrentDate`).
-
+- `V66__regulatory_seed_weekend_days_v2.sql` — **data only: no table, grant, permission or trigger**
+  (readiness follow-up 3, ADR 0060 Q16). It seeds version 2 of the four packs, APPROVED from
+  `2027-01-01` with no end, `parameter_revision` 1 and the `content_digest` of
+  `RegulatoryPackSeedV2`, with version 1's parameters unchanged plus `weekend_days` `["SATURDAY",
+  "SUNDAY"]` cited `ADR 0060 Q16`, and supersedes version 1 on `2026-12-31`. The log and change rows
+  are #509's shape, under the sentinels `…0511-000000000001` and `…0511-000000000002`, and the file
+  writes no `audit_event` row. **Fail-safe, all or nothing:** a damaged seed (a pack missing,
+  version 1 not as `V64` left it, a weekend already on version 1) raises, but a pack that holds a
+  version other than version 1, or a tenant bound to a seeded pack whose business date has reached
+  `2027-01-01`, makes the whole migration **skip** with a `WARNING` and writes nothing (the
+  transaction-local `finaxis.v66_skip`); the calendar then keeps its Saturday-Sunday stand-in until
+  `weekend_days` is proposed through the platform routes
+  (`docs/operations/regulatory-weekend-seed.md`). Pre- and post-conditions are asserted in-file, and
+  every block after the skip returns at once.
+- `V67__bind_bootstrap_tenant_to_nwdt.sql` — **data only: no table, grant, permission or trigger**
+  (readiness follow-up 4, ADR 0060 Q17). It binds the bootstrap tenant `FINAXIS-LOCAL` (organisation
+  `22222222-2222-2222-2222-222222222222`, seeded by `V3`) to `KE-SASRA-NWDT` from its business date,
+  `2026-07-04`, as one `ACTIVE` binding with the change rows the binding service writes for an
+  initial binding, requested and approved by the `…0511` sentinels. It is the one binding Q6 allows
+  the data to make, and it runs in any database where `V3` created the tenant. Idempotent: a second
+  run finds the tenant bound and writes nothing. A `PENDING_APPROVAL` initial request left by an
+  earlier smoke run is rejected first.
+- `V68__regulatory_pack_version_lifecycle_functions.sql` — **one schema, two `SECURITY DEFINER`
+  functions and grants, no table, no data, no trigger** (readiness follow-up 11, ADR 0060 Q18).
+  Schema `regulatory_lifecycle` (not `public`, so jOOQ generates nothing for it) holds
+  `prepare_pack_version` (the preparation acts: amend, submit, withdraw, return, reject) and
+  `approve_pack_version` (approval and the supersession of the open predecessor, in one call). Both
+  pin `search_path = pg_catalog, public, pg_temp` and write the row only; the services keep the
+  transition log, the audit row and the change rows. The application role loses `UPDATE` on the nine
+  lifecycle columns of `regulatory_pack_version` and keeps column `UPDATE` only on `updated_at`,
+  `updated_by` and `row_version` (the row locks), plus `SELECT, INSERT` (the insert is unchanged;
+  task 11.6 is not built). ADR 0024 governs triggers and does not forbid a definer function. **A new
+  rule: a lifecycle write goes only through `regulatory_lifecycle.*`**; a test that re-points a
+  version does it as the owner through `PolicyTamper` and restores the row in `@AfterEach`.
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1281,6 +1322,9 @@ on a line, two settlement flags).
 `V63` is the authority limits (one table, three permissions).
 `V64` is the four regulatory packs' version 1 (data only; sign-off pending, see the entry above).
 `V65` is the tenant regulatory binding (one table, three permissions).
+`V66` is the weekend-days version 2 of the four packs (data only, fail-safe skip, no table).
+`V67` is the bootstrap tenant's binding to `KE-SASRA-NWDT` (data only, idempotent).
+`V68` is the lifecycle write path of pack versions (a schema, two definer functions, grants).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
