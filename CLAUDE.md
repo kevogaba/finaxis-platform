@@ -124,7 +124,10 @@ the tenant-segregation suite (`segregation.TenantSegregationSuiteTests`, its rep
 `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
 `docs/database/regulatory-erd.md` ("As built (#511)", "As built (#512)", "As built (#513)" and
 "As built (#514)"). Treat the module as partly built, not as a finished policy: no product module
-posts until E0 is complete (#515, the readiness gate, still planned).
+posts until E0's gate is passed. The gate (#515) is recorded in
+`docs/architecture/regulatory-readiness-report.md`: NOT YET GO, pending the owner's sign-offs and
+`./gradlew qualityGate` on `main`; read its conditions and known limits before a product module
+reads `RegulatoryPolicy`.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →

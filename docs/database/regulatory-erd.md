@@ -9,7 +9,9 @@ record why, then write the forward-only migration.
 **#503's four tables are built** (`V59`) and the `regulatory` module exists; #504's
 `configuration_change` is built (`V60`) with its recorder; #506's parameter catalogue is built as
 code (no migration, no table); #505's `tenant_data_key` (`V61`) and #507's two tables are built
-(`V62`); every other table below is designed, not built. #511's seed (`V64`, data only) is built
+(`V62`), as are #508's `authority_limit` (`V63`) and #512's binding (`V65`): every E0 table below
+is built (amended 2026-12-20 by #515, which first read "every other table below is designed, not
+built"). #511's seed (`V64`, data only) is built
 and awaits the owner's sign-off. ADR 0060 is
 `Accepted with the recommended options`: the owner decided every owner question by its recommended
 option, and this document is drawn to those
@@ -28,14 +30,15 @@ exclusion constraints (`V6`, `V8`) and narrowed privileges (`V42`) these tables 
 
 On `main` at `d5335c7` the migrations reach `V58` and the ADRs reach 0059. **Every E0 migration
 takes the next free version at implementation time**: check `src/main/resources/db/migration`.
-This document fixes no number for an issue not yet built (#503 is `V59`, built). At most one
+This document fixes no number for an issue not yet built (#503 is `V59`, built; since #515 every
+E0 migration, `V59`-`V65`, is built). At most one
 migration per sub-issue (epic rule).
 
 | Sub-issue | Migration | Tables and reference data |
 | --- | --- | --- |
 | #502 (E0.1) | none | This document and ADR 0060 |
-| #503 (E0.2) | `V59` | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
-| #504 (E0.10) | one, next free | `configuration_change`; `config_change.view` |
+| #503 (E0.2) | `V59` (built) | `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter`, `regulatory_pack_version_transition_log`; the `regulatory_pack.*` permissions |
+| #504 (E0.10) | `V60` (built) | `configuration_change`; `config_change.view` |
 | #505 (E0.12) | `V61` (built) | `tenant_data_key`; `tenant_data_key.view` (`…005`), `tenant_data_key.rotate` (`…006`) |
 | #507 (E0.9) | `V62` (built) | `market_public_holiday`, `business_calendar_closure`; `market_holiday.manage`, `business_calendar.view`, `business_calendar.propose`, `business_calendar.approve` (`…007`-`…010`) |
 | #508 (E0.11) | `V63` (built) | `authority_limit`; `authority_limit.view` (`…011`), `authority_limit.propose` and `authority_limit.approve` (`…012`, `…013`) |
@@ -223,7 +226,8 @@ role only as **detection, on every use and daily** (Q1):
   every `APPROVED` and `SUPERSEDED` version, so a change made while a snapshot is cached, which the
   load check cannot see until the next start, is reported by the next daily run, at most a day
   later. It is not a step of `accounting-proof-sweep` (Q1: the content is not accounting's).
-- #515 runs the same comparison once at the readiness gate; it is not the control.
+- #515 runs the same comparison once at the readiness gate; it is not the control. (#515,
+  2026-12-20: not run. The gate ran no database; it rests on the load check and the daily job.)
 
 The residual, named (decision O3 of #510, pinned by `PackVersionContentCheckIntegrationTests`), in
 two parts. The first is detected; the second is not detected by the digest check at all.
@@ -2268,7 +2272,8 @@ what is recommended; "pending owner" means no code or decision exists yet.
 ## Permissions: the `42000000-…` block
 
 E0 takes the block `42000000-0000-0000-0000-0000000000NN`, after foundation (`40000000-…`) and
-accounting (`41000000-…`). **The ids below are a plan, not an allocation**: each migration asserts
+accounting (`41000000-…`). **The ids below were a plan, not an allocation** (all sixteen are now
+allocated by `V59`-`V65` exactly as listed, #515, 2026-12-20): each migration asserts
 in-file that the ids it takes are free and takes the next free ones if an earlier sub-issue took
 fewer (the `V56` precondition). Every row writes `kind`, `grant_scope` and, for a `MUTATION`, its
 `permission_view_requirement` rows in the same migration (`V22`), or
@@ -2279,14 +2284,14 @@ fewer (the `V56` precondition). Every row writes `kind`, `grant_scope` and, for 
 seeded bundle gets any E0 code**; a tenant composes its own roles. `ACCOUNTING_APPROVER` does not
 hold the authority-limit view (Q12).
 
-| Id (planned) | Code | Kind | Scope | Risk | Requires view(s) | Module code | Sub-issue |
+| Id (allocated) | Code | Kind | Scope | Risk | Requires view(s) | Module code | Sub-issue |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `…001` | `regulatory_pack.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #503 |
-| `…002` | `regulatory_pack.propose` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 |
-| `…003` | `regulatory_pack.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 |
-| `…004` | `config_change.view` | `VIEW` | `TENANT` | `MEDIUM` | | `audit` | #504 |
-| `…005` | `tenant_data_key.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #505 (Q9) |
-| `…006` | `tenant_data_key.rotate` | `MUTATION` | `PLATFORM` | `CRITICAL` | `tenant_data_key.view` | `regulatory` | #505 (Q9) |
+| `…001` | `regulatory_pack.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #503 (built, `V59`) |
+| `…002` | `regulatory_pack.propose` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 (built, `V59`) |
+| `…003` | `regulatory_pack.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #503 (built, `V59`) |
+| `…004` | `config_change.view` | `VIEW` | `TENANT` | `MEDIUM` | | `audit` | #504 (built, `V60`) |
+| `…005` | `tenant_data_key.view` | `VIEW` | `PLATFORM` | `LOW` | | `regulatory` | #505 (Q9, built, `V61`) |
+| `…006` | `tenant_data_key.rotate` | `MUTATION` | `PLATFORM` | `CRITICAL` | `tenant_data_key.view` | `regulatory` | #505 (Q9, built, `V61`) |
 | `…007` | `market_holiday.manage` | `MUTATION` | `PLATFORM` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
 | `…008` | `business_calendar.view` | `VIEW` | `TENANT` | `LOW` | | `lifecycle` | #507 (built, `V62`) |
 | `…009` | `business_calendar.propose` | `MUTATION` | `TENANT` | `MEDIUM` | `business_calendar.view` | `lifecycle` | #507 (built, `V62`) |
@@ -2294,16 +2299,17 @@ hold the authority-limit view (Q12).
 | `…011` | `authority_limit.view` | `VIEW` | `TENANT` | `LOW` | | `iam` | #508 (built, `V63`) |
 | `…012` | `authority_limit.propose` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 (built, `V63`) |
 | `…013` | `authority_limit.approve` | `MUTATION` | `TENANT` | `HIGH` | `authority_limit.view` | `iam` | #508 (built, `V63`) |
-| `…014` | `regulatory_policy.view` | `VIEW` | `TENANT` | `LOW` | | `regulatory` | #512 |
-| `…015` | `regulatory_binding.request` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (Q5) |
-| `…016` | `regulatory_binding.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 |
+| `…014` | `regulatory_policy.view` | `VIEW` | `TENANT` | `LOW` | | `regulatory` | #512 (built, `V65`) |
+| `…015` | `regulatory_binding.request` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (Q5, built, `V65`) |
+| `…016` | `regulatory_binding.approve` | `MUTATION` | `PLATFORM` | `HIGH` | `regulatory_pack.view` | `regulatory` | #512 (built, `V65`) |
 
 Notes on the plan:
 
 - `market_holiday.manage` is a `PLATFORM` mutation whose view is a `TENANT` code: the `V22` rule
   requires a mutation's view to be a `VIEW`, not one of the same scope, but a platform holder must
   then hold `business_calendar.view` in the platform organisation. If #507 finds this awkward, it
-  adds a `PLATFORM` view `market_holiday.view` instead and says so.
+  adds a `PLATFORM` view `market_holiday.view` instead and says so. (#507 kept
+  `business_calendar.view`; `V62` asserts it.)
 - A `HIGH` or `CRITICAL` code needs an audit call site (`HighRiskOperationAuditCoverageTests`, the
   reason `V54` chose `MEDIUM` for `fx_revaluation.run`). Every `HIGH` code above has one in its
   sub-issue: the pack and binding lifecycles, the limit decisions and the key rotation each write an
