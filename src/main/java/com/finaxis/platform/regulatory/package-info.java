@@ -11,5 +11,5 @@
  */
 @org.springframework.modulith.ApplicationModule(
     displayName = "Regulatory",
-    allowedDependencies = {"common::transitions", "jooq"})
+    allowedDependencies = {"common::transitions", "jooq", "common::application"})
 package com.finaxis.platform.regulatory;

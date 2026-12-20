@@ -1,0 +1,203 @@
+package com.finaxis.platform.regulatory.application.catalog
+
+import com.finaxis.platform.regulatory.domain.RegulatoryLicenceClasses
+
+/**
+ * One key's samples for the catalogue tests (#506): a citation its form accepts and JSON values
+ * the key accepts and refuses. Every key of the catalogue has one.
+ */
+data class KeySample(
+    val key: String,
+    val citation: String,
+    val accepted: List<String>,
+    val refused: List<String>,
+)
+
+/** The shared samples of the catalogue tests; [validVersion] is reused by the set-level tests. */
+object CatalogueSamples {
+    private const val INSTRUMENT_TZ = "GN 675 of 2019, reg 46(1)"
+    private const val INSTRUMENT_NWDT = "LN 82 of 2020, reg 14(3)"
+    private const val DECISION = "ADR 0060 W7"
+    private const val OWNER_DECISION = "owner decision 17-12-2026"
+    private const val MORE_THAN_TEN_LANGUAGES =
+        """["en","sw","fr","de","es","it","pt","nl","ar","zh","ja"]"""
+    private const val TEN_LANGUAGES = """["en","sw","fr","de","es","it","pt","nl","ar","zh"]"""
+    private const val SIX_DAYS =
+        """["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"]"""
+    private const val SEVEN_DAYS =
+        """["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"]"""
+
+    /** A ratio key's samples: the percentage range, its boundaries and the usual refusals. */
+    private fun percent(
+        key: String,
+        citation: String = INSTRUMENT_TZ,
+        sample: String = "15",
+    ) = KeySample(
+        key = key,
+        citation = citation,
+        accepted = listOf("\"$sample\"", "\"0\"", "\"100\"", "\"8.0001\""),
+        refused = listOf(sample, "\"100.0001\"", "\"-0.0001\"", "\"8.00001\"", "\"abc\""),
+    )
+
+    /** One sample per catalogue key, in the order of the ERD's table. */
+    val samples: List<KeySample> =
+        listOf(
+            KeySample(
+                RegulatoryParameterCatalog.SUPPORTED_LANGUAGES,
+                DECISION,
+                accepted = listOf("""["en","sw"]""", """["en"]""", TEN_LANGUAGES),
+                refused =
+                    listOf(
+                        "[]",
+                        "\"en\"",
+                        """["en","EN"]""",
+                        """["en","en"]""",
+                        MORE_THAN_TEN_LANGUAGES,
+                    ),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.DEFAULT_LANGUAGE,
+                DECISION,
+                accepted = listOf("\"en\"", "\"sw\""),
+                refused = listOf("\"EN\"", "\"eng\"", "[\"en\"]", "\"xx\""),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.MARKET_CURRENCY,
+                "ISO 4217",
+                accepted = listOf("\"TZS\"", "\"KES\""),
+                refused = listOf("\"tzs\"", "\"XXX\"", "\"TZ\"", "840"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.MARKET_TIMEZONE,
+                "IANA time zone database",
+                accepted = listOf("\"Africa/Dar_es_Salaam\"", "\"Africa/Nairobi\""),
+                refused = listOf("\"+03:00\"", "\"Mars/Base\"", "\"africa/nairobi\""),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT,
+                OWNER_DECISION,
+                accepted = listOf("\"NATIONAL_ID\"", "\"PASSPORT\""),
+                refused = listOf("\"DRIVING_LICENCE\"", "[\"PASSPORT\"]", "\"\""),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.FINANCIAL_YEAR_START,
+                "GN 675 of 2019, reg 51(3)",
+                accepted = listOf("\"01-01\"", "\"28-02\"", "\"31-12\""),
+                refused = listOf("\"29-02\"", "\"31-04\"", "\"01-13\"", "\"1-1\"", "\"00-01\""),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT,
+                "GN 675 of 2019, reg 18(1)",
+                accepted = listOf("""{"amount":"10000000","currency":"TZS"}"""),
+                refused =
+                    listOf(
+                        "\"10000000\"",
+                        """{"amount":"-1","currency":"TZS"}""",
+                        """{"amount":"0","currency":"TZS"}""",
+                        """{"amount":"10000000.123","currency":"TZS"}""",
+                        """{"amount":"10000000","currency":"XXX"}""",
+                        """{"amount":10000000,"currency":"TZS"}""",
+                    ),
+            ),
+            percent(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_TOTAL_ASSETS_PCT, sample = "8"),
+            percent(
+                RegulatoryParameterCatalog.MIN_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT,
+                sample = "6",
+            ),
+            percent(
+                RegulatoryParameterCatalog.MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT,
+                sample = "6",
+            ),
+            percent(
+                RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_DEPOSITS_PCT,
+                citation = INSTRUMENT_NWDT,
+                sample = "5",
+            ),
+            percent(
+                RegulatoryParameterCatalog.MIN_RETAINED_AND_RESERVES_SHARE_OF_CORE_CAPITAL_PCT,
+                citation = INSTRUMENT_NWDT,
+                sample = "50",
+            ),
+            percent(RegulatoryParameterCatalog.MIN_LIQUIDITY_RATIO_PCT, sample = "15"),
+            percent(
+                RegulatoryParameterCatalog.MAX_EXTERNAL_BORROWING_TO_TOTAL_ASSETS_PCT,
+                sample = "25",
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.AUTHORITY_LIMITS_REQUIRED,
+                OWNER_DECISION,
+                accepted = listOf("true", "false"),
+                refused = listOf("\"true\"", "1", "null"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION,
+                OWNER_DECISION,
+                accepted = listOf("\"FOLLOWING\"", "\"UNADJUSTED\""),
+                refused = listOf("\"NEXT_DAY\"", "[\"FOLLOWING\"]", "\"following\""),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.WEEKEND_DAYS,
+                DECISION,
+                accepted =
+                    listOf(
+                        """["SATURDAY","SUNDAY"]""",
+                        "[]",
+                        """["SUNDAY","SATURDAY"]""",
+                        SIX_DAYS,
+                    ),
+                refused =
+                    listOf(
+                        "\"SATURDAY\"",
+                        """["FUNDAY"]""",
+                        """["SATURDAY","SATURDAY"]""",
+                        SEVEN_DAYS,
+                    ),
+            ),
+        )
+
+    /**
+     * A version carrying every key [licenceClass] requires, each with a valid value of its market
+     * (the Tanzanian classes in TZS and Africa/Dar_es_Salaam, the Kenyan ones in KES and
+     * Africa/Nairobi).
+     */
+    fun validVersion(licenceClass: String): List<ProposedParameter> {
+        val tanzanian =
+            licenceClass == RegulatoryLicenceClasses.TIER3A ||
+                licenceClass == RegulatoryLicenceClasses.TIER3B
+        return RegulatoryParameterCatalog.definitions
+            .filter { licenceClass in it.requiredFor }
+            .map { definition ->
+                ProposedParameter(
+                    parameterKey = definition.key,
+                    valueType = null,
+                    valueJson = valueOf(definition.key, tanzanian),
+                    sourceCitation = samples.single { it.key == definition.key }.citation,
+                )
+            }
+    }
+
+    private fun valueOf(
+        key: String,
+        tanzanian: Boolean,
+    ): String {
+        val currency = if (tanzanian) "TZS" else "KES"
+        val zone = if (tanzanian) "Africa/Dar_es_Salaam" else "Africa/Nairobi"
+        return when (key) {
+            RegulatoryParameterCatalog.MARKET_CURRENCY -> {
+                "\"$currency\""
+            }
+
+            RegulatoryParameterCatalog.MARKET_TIMEZONE -> {
+                "\"$zone\""
+            }
+
+            RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT -> {
+                """{"amount":"10000000","currency":"$currency"}"""
+            }
+
+            else -> {
+                samples.single { it.key == key }.accepted.first()
+            }
+        }
+    }
+}
