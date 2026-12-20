@@ -31,8 +31,17 @@ W3 with no migration: `RegulatoryPolicy` and `PolicySnapshot` (`regulatory::poli
 verified content per version id, the content check on first load and the daily
 `regulatory-content-check` job. The binding port's placeholder reports no binding until #512
 deletes it, so `forTenant` refuses `regulatory.binding_missing` until then. Decisions are untouched;
-the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). Every other
-decision in this record is still planned.
+the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). #511 built
+`V64` (data only, no table): the four packs' version 1, with the verified figures and W7's languages
+seeded, and `market_currency` and `market_timezone` seeded `PENDING_O1` because the decision on
+them (ERD "Open items", item 1) is open. **That seeding departs from Q15 and is not yet a decision
+recorded in this ADR.** Q15's option A says #511 "does not merge until every seeded value is
+`VERIFIED` against a primary text and signed off by the owner". ISO 4217 and the IANA Time Zone
+Database are not a regulator's primary text, so those two identity values are the one departure.
+The W7 languages rest on W7, not on Q15. The merge waits for the owner's per-value sign-off
+(`docs/database/regulatory-erd.md`, "As built (#511)"). The epic rule is that a design change
+amends ADR 0060 first, so once the owner decides, this record needs a dated Q15 amendment; until
+then Q15 stands unamended. Every other decision in this record is still planned.
 
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
