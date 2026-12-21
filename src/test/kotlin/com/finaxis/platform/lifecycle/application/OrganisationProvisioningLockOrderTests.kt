@@ -69,6 +69,7 @@ class OrganisationProvisioningLockOrderTests {
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             bindings = bindings,
+            configurationChanges = CapturedConfigurationChanges(),
         )
 
     init {

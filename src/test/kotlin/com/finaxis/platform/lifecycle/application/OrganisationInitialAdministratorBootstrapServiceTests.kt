@@ -69,6 +69,7 @@ class OrganisationInitialAdministratorBootstrapServiceTests {
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             bindings = mock(TenantRegulatoryBindings::class.java),
+            configurationChanges = CapturedConfigurationChanges(),
         )
 
     @Test

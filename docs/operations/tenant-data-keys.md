@@ -13,6 +13,11 @@ by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is enc
 - Today the only encrypted data is **sensitive tenant settings**
   (`organisation_setting` rows whose catalogue key is sensitive). No catalogue key is sensitive
   yet, so this path is dormant; it is proven by the store's tests.
+- Only the data-key module and the two lifecycle stores that keep sensitive settings
+  (`JooqOrganisationSettingsStore`, `OrganisationSettingCiphertextSource`) may use the
+  `TenantDataCipher` or its `encryptText`/`decryptText` extensions.
+  `TenantDataCipherCallerRuleTests` enforces that list at build time; a new caller is added to it
+  with its reason, never by widening the package.
 - E2 (member personal data) adopts the same cipher later. Any new store that keeps envelopes
   registers a `TenantCiphertextSource`, or a destroy cannot see its ciphertext.
 - The key-encryption key is **per deployment**: each country's deployment holds its own KEK and
@@ -130,6 +135,30 @@ Concurrency:
   behind a long writer of a setting row. A deadlock between a rotation and a settings write is
   resolved by PostgreSQL aborting one side. The re-key job then fails and JobRunr retries it (its
   default of 10 retries). The maintenance safety net covers a lost run.
+
+## Sensitive setting reads
+
+`GET /api/v1/tenant/settings` and `GET /api/v1/tenant/settings/{key}` decrypt a sensitive stored
+value only to mask it, and never return it. When the envelope cannot be used they answer
+`409 data_keys.unavailable` (the contract is in the
+[foundation API](../api/foundation-api.md#tenant-settings)). The list is all or nothing: one
+unreadable row fails the whole page. The response never contains the value, the envelope or the
+key.
+
+Each failure is logged at `ERROR` with the request URI and the exception class, which says what to
+investigate:
+
+| Exception class (in the log line) | Cause | Action |
+| --- | --- | --- |
+| `TenantDataDecryptionException` | A tampered envelope: it does not authenticate under the key it names | Restore the row from a backup or the source, if it was altered; never edit the envelope |
+| `MalformedTenantCiphertextException` | A sensitive row that is not an envelope | Find how the row was written (a direct SQL write, or a value stored before its key was sensitive) and repair it from its source |
+| `TenantDataKeyDestroyedException` | The envelope names a destroyed key version | The data cannot be recovered: destruction is irreversible (see below). Record the loss as an accounting or compliance decision |
+| `KeyEncryptionKeyUnavailableException`, `DataKeyUnwrapException` | The key-encryption key is not configured or does not unwrap the key | A configuration fault: restore the key configuration (see Configuration) and retry the read |
+| `TenantDataKeyMissingException` | The tenant's key, or the version an envelope names, is not found, or the version read is no longer active (a rotation committed between the read and the decrypt) | A racing rotation clears on a new request. If it persists, check the tenant's key rows: a missing key or version is a data fault to investigate, never one to recreate by hand |
+
+A read is not transient: unlike a settings write racing a rotation, retrying a read does not turn
+the answer into a success. Do not change the data to make the read pass, and do not retry a
+destroyed or tampered row. The `ERROR` line carries no value, tenant or key bytes.
 
 ## Maintenance job
 

@@ -157,11 +157,7 @@ object SegregationRegistry {
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
         )
 
-    /**
-     * Required non-uuid query parameters, by wire name, to a sample value. `filters` is the
-     * `@ModelAttribute` binder of the exchange-rate list, which springdoc publishes as a required
-     * parameter; the value is bound to none of the filters, so the empty sample is the request.
-     */
+    /** Required non-uuid query parameters, by wire name, to a sample value. */
     val QUERY_SAMPLES: Map<String, String> =
         mapOf(
             "as_of" to "{{TODAY}}",
@@ -169,7 +165,6 @@ object SegregationRegistry {
             "to" to "{{TODAY}}",
             "occurred_from" to "{{TODAY_INSTANT}}",
             "q" to "{{B_MARKER}}",
-            "filters" to "",
         )
 
     /**
@@ -184,11 +179,7 @@ object SegregationRegistry {
      * may publish. Any other structured parameter fails the rule test: a new one must be listed
      * here with a reason, or be made a scalar.
      */
-    val STRUCTURED_QUERY_PARAMETERS: Map<String, String> =
-        mapOf(
-            "filters" to
-                "the exchange-rate list's @ModelAttribute binder; its fields are not identifiers",
-        )
+    val STRUCTURED_QUERY_PARAMETERS: Map<String, String> = emptyMap()
 
     /** Request schema name to its JSON sample (see [SegregationBodySamples]). */
     val BODY_SAMPLES: Map<String, String> = SegregationBodySamples.BODY_SAMPLES

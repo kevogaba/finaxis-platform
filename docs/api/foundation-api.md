@@ -3298,6 +3298,26 @@ for a caller without that permission, and reports an unset one as `null`.
 `settings.view` answers 403 (it was 400 before ADR 0030 step 7), the same refusal as a known key,
 so it reveals nothing; with the permission it is `422 invalid_operation`.
 
+**Sensitive values and unreadable envelopes.** A sensitive stored value
+is kept as an envelope under the tenant's data key and is decrypted only to be masked. On both
+`GET /` and `GET /{key}` it is served as the mask `***REDACTED***` with `sensitive` set to `true`,
+and the response never carries the value, the envelope or its key material. When the envelope
+cannot be read, both routes answer `409 data_keys.unavailable` (the code of the tenant data key
+routes' error table): a tampered envelope (it does not authenticate),
+a stored sensitive row that is not an envelope (malformed), an envelope under a destroyed key
+version, or a key-encryption key that is not configured. The list is all or nothing: one
+unreadable row fails the whole `GET /` page, and no partial page is returned. The body names no
+key, tenant, reference or value; the failure is logged at `ERROR` by exception class. The code is
+not a retryable answer for a read: it persists until an operator restores the key configuration
+or repairs the row (see
+[tenant data keys](../operations/tenant-data-keys.md#sensitive-setting-reads)).
+No catalogue key is sensitive today: a sensitive row exists only for a value stored under a key
+that the catalogue marked sensitive when it was written, and the stored flag keeps it masked. The
+platform route (`/api/v1/platform/tenants/{tenant_id}/settings`) is outside this contract; it
+serves platform-only keys, none of them sensitive. It is not silent about a tampered row, though:
+its list decodes every current row of the tenant (`currentSettingsList`), so it answers the same
+`409 data_keys.unavailable` for an unreadable tenant-sensitive row.
+
 `base_currency` is a **read-only mirror** of the organisation's `base_currency_code`, the column the
 ledger reads. Reads report that column; `PUT /{key}` and `DELETE /{key}` for it answer
 `422 invalid_operation` with the detail `base_currency is derived from the organisation's base

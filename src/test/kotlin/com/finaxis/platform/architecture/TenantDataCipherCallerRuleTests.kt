@@ -1,0 +1,126 @@
+package com.finaxis.platform.architecture
+
+import com.finaxis.platform.architecture.fixtures.tenantcipher.adapter.outbound.UnlistedCipherCallerFixture
+import com.finaxis.platform.common.datakeys.TenantDataCipher
+import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
+import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
+import com.tngtech.archunit.base.DescribedPredicate
+import com.tngtech.archunit.core.domain.JavaAccess
+import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.importer.ClassFileImporter
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+import org.junit.jupiter.api.Test
+import kotlin.test.assertContains
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/**
+ * Only the data-key module and the two lifecycle stores that keep sensitive settings may use the
+ * tenant cipher (#505, ADR 0060 D11; follow-up 8 of the regulatory readiness report). Those stores
+ * are the only code that seals or opens a tenant value, so a third caller would be one more place
+ * that handles plaintext under a tenant's key, with no review of its context or its logging.
+ *
+ * The allow-list is the real callers, named by class, not a package: the store that encrypts and
+ * decrypts the settings rows, and the source that re-seals their envelopes on a key rotation. The
+ * rule covers the interface and the text extensions, which carry the same cipher.
+ */
+class TenantDataCipherCallerRuleTests {
+    private val production: JavaClasses = ProductionClasses.all
+
+    @Test
+    fun `only the data-key module and the sensitive-setting stores use the tenant cipher`() {
+        noClasses()
+            .that(notAllowedCaller())
+            .should()
+            .dependOnClassesThat()
+            .haveFullyQualifiedName(TenantDataCipher::class.java.name)
+            .because(
+                "the tenant cipher seals and opens tenant values; only the data-key module and " +
+                    "the sensitive-setting stores may hold it (see TenantDataCipher's KDoc)",
+            ).check(production)
+
+        noClasses()
+            .that(notAllowedCaller())
+            .should()
+            .accessTargetWhere(textCipherCall("a text call of the tenant cipher"))
+            .because("the text extensions are the cipher, so they follow the same allow-list")
+            .check(production)
+    }
+
+    @Test
+    fun `the allow-listed stores really take the cipher, so the rule is not vacuous`() {
+        ALLOWED_CALLERS.forEach { name ->
+            val takesCipher =
+                production.get(name).constructors.any { constructor ->
+                    constructor.rawParameterTypes.any {
+                        it.isEquivalentTo(TenantDataCipher::class.java)
+                    }
+                }
+            assertTrue(takesCipher, "$name must take the tenant cipher")
+        }
+    }
+
+    @Test
+    fun `a store outside the allow-list that uses the cipher is caught`() {
+        val failure =
+            assertFailsWith<AssertionError>("the unlisted cipher caller must be refused") {
+                noClasses()
+                    .that(notAllowedCaller())
+                    .should()
+                    .dependOnClassesThat()
+                    .haveFullyQualifiedName(TenantDataCipher::class.java.name)
+                    .check(
+                        ClassFileImporter()
+                            .importPackagesOf(UnlistedCipherCallerFixture::class.java),
+                    )
+            }
+        assertContains(failure.message.orEmpty(), "UnlistedCipherCallerFixture")
+    }
+
+    @Test
+    fun `a text call of the cipher from outside the allow-list is caught`() {
+        val failure =
+            assertFailsWith<AssertionError>("the unlisted text call must be refused") {
+                noClasses()
+                    .that(notAllowedCaller())
+                    .should()
+                    .accessTargetWhere(textCipherCall("a text call of the cipher"))
+                    .check(
+                        ClassFileImporter()
+                            .importPackagesOf(UnlistedCipherCallerFixture::class.java),
+                    )
+            }
+        assertContains(failure.message.orEmpty(), "UnlistedCipherCallerFixture")
+    }
+
+    /** A call of the cipher's text extensions, which are file-level functions of its module. */
+    private fun textCipherCall(description: String): DescribedPredicate<JavaAccess<*>> =
+        object : DescribedPredicate<JavaAccess<*>>(description) {
+            override fun test(input: JavaAccess<*>): Boolean =
+                input.targetOwner.name == TENANT_DATA_KEYS_FILE &&
+                    input.target.name in TEXT_EXTENSIONS
+        }
+
+    /**
+     * Everything that is not the data-key module or one of the two allow-listed stores, their
+     * nested and lambda classes included (`Name$...`).
+     */
+    private fun notAllowedCaller(): DescribedPredicate<JavaClass> =
+        object : DescribedPredicate<JavaClass>("are not allowed to use the tenant cipher") {
+            override fun test(input: JavaClass): Boolean =
+                !input.packageName.startsWith(DATA_KEYS_PACKAGE) &&
+                    ALLOWED_CALLERS.none { input.name == it || input.name.startsWith("$it\$") }
+        }
+
+    private companion object {
+        const val DATA_KEYS_PACKAGE = "com.finaxis.platform.common.datakeys"
+        const val TENANT_DATA_KEYS_FILE = "com.finaxis.platform.common.datakeys.TenantDataKeysKt"
+        val TEXT_EXTENSIONS = setOf("encryptText", "decryptText")
+        val ALLOWED_CALLERS =
+            setOf(
+                JooqOrganisationSettingsStore::class.java.name,
+                OrganisationSettingCiphertextSource::class.java.name,
+            )
+    }
+}

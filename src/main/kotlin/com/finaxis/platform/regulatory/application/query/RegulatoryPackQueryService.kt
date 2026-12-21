@@ -60,12 +60,12 @@ class RegulatoryPackQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun listPacks(
-        actorId: UUID,
+        actor: RegulatoryActor,
         filter: PackFilter,
         page: Int,
         size: Int,
     ): RegulatoryPage<RegulatoryPack> {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         requireValidPage(page, size)
         return packs.listPacks(filter, RegulatoryPageRequest(page, size))
     }
@@ -74,10 +74,10 @@ class RegulatoryPackQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun pack(
-        actorId: UUID,
+        actor: RegulatoryActor,
         packId: UUID,
     ): RegulatoryPack {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         return packOf(packId)
     }
 
@@ -85,13 +85,13 @@ class RegulatoryPackQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun versions(
-        actorId: UUID,
+        actor: RegulatoryActor,
         packId: UUID,
         status: RegulatoryPackVersionStatus?,
         page: Int,
         size: Int,
     ): RegulatoryPage<RegulatoryPackVersion> {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         requireValidPage(page, size)
         packOf(packId)
         return packs.listVersions(packId, status, RegulatoryPageRequest(page, size))
@@ -101,11 +101,11 @@ class RegulatoryPackQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun version(
-        actorId: UUID,
+        actor: RegulatoryActor,
         packId: UUID,
         versionId: UUID,
     ): PackVersionDetail {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         val pack = packOf(packId)
         val version = versionOf(packId, versionId)
         return PackVersionDetail(
@@ -123,12 +123,12 @@ class RegulatoryPackQueryService(
     @GatedRead
     @Transactional(readOnly = true)
     fun diff(
-        actorId: UUID,
+        actor: RegulatoryActor,
         packId: UUID,
         versionId: UUID,
         againstId: UUID?,
     ): PackVersionDiff {
-        permissions.requirePlatformPermission(actorId, RegulatoryPermissions.PACK_VIEW)
+        permissions.requirePlatformPermission(actor.actorId, RegulatoryPermissions.PACK_VIEW)
         packOf(packId)
         val version = versionOf(packId, versionId)
         val baseline =

@@ -21,6 +21,7 @@ import com.finaxis.platform.jooq.tables.references.TENANT_DATA_KEY
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.application.AmendOrganisationDraftCommand
 import com.finaxis.platform.lifecycle.application.ApproveOrganisationProvisioningCommand
+import com.finaxis.platform.lifecycle.application.CapturedConfigurationChanges
 import com.finaxis.platform.lifecycle.application.CreateOrganisationDraftCommand
 import com.finaxis.platform.lifecycle.application.FoundationLifecycleService
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
@@ -445,6 +446,7 @@ class TenantApprovalBindingIntegrationTests(
         clock,
         tenantDataKeys = tenantDataKeys,
         bindings = tenantBindings,
+        configurationChanges = CapturedConfigurationChanges(),
     )
 
     private fun platformOperator(label: String): UUID =

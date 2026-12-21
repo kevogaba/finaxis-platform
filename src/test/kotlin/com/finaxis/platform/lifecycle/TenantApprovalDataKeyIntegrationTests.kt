@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.datakeys.DataKeyWrapException
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
@@ -62,6 +63,7 @@ class TenantApprovalDataKeyIntegrationTests(
     private val permissionGuard: PermissionGuard,
     private val clock: Clock,
     private val tenantBindings: TenantRegulatoryBindings,
+    private val configurationChanges: ConfigurationChangeRecorder,
     transactionManager: PlatformTransactionManager,
 ) {
     private val transaction = TransactionTemplate(transactionManager)
@@ -122,6 +124,7 @@ class TenantApprovalDataKeyIntegrationTests(
                 clock,
                 tenantDataKeys = TenantDataKeyProvisioning { _, _ -> throw DataKeyWrapException() },
                 bindings = tenantBindings,
+                configurationChanges = configurationChanges,
             )
 
         assertFailsWith<DataKeyWrapException> {

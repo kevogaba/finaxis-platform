@@ -204,7 +204,7 @@ on each branch says nothing about `main` after the merges.
 2. The calendar's market and weekend are a stand-in held outside the policy.
 3. Existing tenants are unbound, and the default binding check only warns.
 4. `KE-SASRA-DT` holds no prudential figure; LN 95 was not read.
-5. The configuration change log misses a tenant's initial settings and has no retention.
+5. The configuration change log has no retention.
 6. The tenant-segregation report is an expiring CI artifact, not a filed record.
 7. The pack-version lifecycle columns stay writable by the application role (the ERD's "The
    residual"): an approved version can be cancelled and its predecessor reopened without the
@@ -226,8 +226,7 @@ on each branch says nothing about `main` after the merges.
 ## Deferred
 
 The owner questions of the sub-issues (below), maker-checker for key rotation, a retention policy
-for `configuration_change`, an ArchUnit rule limiting `TenantDataCipher` callers, the platform
-administrator bootstrap (#514 O13).
+for `configuration_change`, the platform administrator bootstrap (#514 O13).
 
 ## Waived
 
@@ -243,8 +242,11 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
    nothing (E0 hygiene).
 2. **Record a configuration change for a new tenant's initial settings.**
    `OrganisationProvisioningService.saveSettings` writes the initial and default settings without
-   a `configuration_change` row, so the log of a tenant starts after its first edit. Record them at
-   approval through `ConfigurationChangeRecorder`. *Labels:* `regulatory`, `audit`. *Blocks:* E1.
+   a `configuration_change` row, so the log of a tenant started after its first edit. The initial
+   settings are now recorded when the tenant is created (draft) and the platform default settings
+   at approval, each in the same transaction as its write, through `ConfigurationChangeRecorder`.
+   *Labels:* `regulatory`, `audit`. *Blocks:* E1.
+   Addressed by kevogaba/finaxis-platform#696.
 3. **Replace the calendar's weekend and market stand-in with the pack.** Seed `weekend_days` in
    each pack and have `lifecycle`'s calendar read the market and weekend from `RegulatoryPolicy`
    instead of `organisation.country_code` and `BusinessCalendarDefaults.WEEKEND_DAYS`. *Labels:*
@@ -266,8 +268,11 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
 8. **Limit `TenantDataCipher` callers with an ArchUnit rule**, and bound
    `organisationsWithRetiredKeys`, which can starve past 500 tenants. *Labels:* `security`,
    `architecture`. *Blocks:* none.
+   Addressed by kevogaba/finaxis-platform#696: the ArchUnit rule is added; the retired-keys bound
+   was already in place (`BoundedRotation.windowOffset`).
 9. **Sensitive-setting reads that answer 409.** A sensitive settings `GET` may answer 409 when the
    tenant's key is unavailable; decide and document the contract. *Labels:* `api`. *Blocks:* none.
+   Addressed by kevogaba/finaxis-platform#696.
 10. **Retention for `configuration_change`.** Append-only with no purge; decide a period and a
     deletion path like ADR 0042's. *Labels:* `audit`, `owner-decision`. *Blocks:* none.
 11. **Close the pack-lifecycle residual.** Narrow the application role's `UPDATE` on
@@ -278,17 +283,21 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
     `RegulatoryPackSeedDocumentationTests`, `RegulatoryParameterCatalogConsistencyTests`,
     `PermissionViewGapReportTests`, `BianModuleMappingTests` and
     `ApiVersioningArchitectureTest`) re-run on a doc change. *Labels:* `build`. *Blocks:* none.
+   Addressed by kevogaba/finaxis-platform#696.
 13. **`FINAXIS_RATE_LIMIT_ENABLED=false` stops the application from starting.**
     `RateLimitConfiguration` is conditional on `finaxis.rate-limit.enabled`, but
     `SecurityConfiguration` injects `RateLimitFilter` unconditionally, while
     `docs/architecture/rate-limiting.md` and `docs/architecture/audit-logging.md` describe the
     switch as working. Make the injection optional or remove the switch. *Labels:* `bug`.
     *Blocks:* none (pre-existing).
+   Addressed by kevogaba/finaxis-platform#696.
 14. **`ExchangeRateController`'s list filters lack `@ParameterObject`.** The `@ModelAttribute`
     filters are published as one object parameter in OpenAPI. *Labels:* `bug`, `api`. *Blocks:*
     none (pre-existing).
+   Addressed by kevogaba/finaxis-platform#696.
 15. **Tighten `ReadGateRules`' regulatory caller rule.** #513's regulatory `actorId` rule is weaker
     than the foundation caller rule; align it. *Labels:* `architecture`. *Blocks:* none.
+   Addressed by kevogaba/finaxis-platform#696.
 16. **Test-database hygiene.** Test packs and holidays accumulate in the shared database, bound
     fixture tenants move a seeded pack's current date, and some older tests truncate `uuidV7`
     values. *Labels:* `test`. *Blocks:* none.

@@ -73,6 +73,7 @@ class OrganisationProvisioningPlatformGuardTests {
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             bindings = bindings,
+            configurationChanges = CapturedConfigurationChanges(),
         )
     private val platformId = PlatformOrganisation.ID
 

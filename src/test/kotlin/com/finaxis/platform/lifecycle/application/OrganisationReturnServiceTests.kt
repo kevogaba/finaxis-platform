@@ -67,6 +67,7 @@ class OrganisationReturnServiceTests {
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             bindings = mock(TenantRegulatoryBindings::class.java),
+            configurationChanges = CapturedConfigurationChanges(),
         )
 
     @Test

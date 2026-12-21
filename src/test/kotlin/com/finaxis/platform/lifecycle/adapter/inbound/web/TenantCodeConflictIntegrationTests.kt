@@ -21,6 +21,7 @@ import com.finaxis.platform.lifecycle.adapter.inbound.web.dto.AmendTenantDraftRe
 import com.finaxis.platform.lifecycle.adapter.inbound.web.dto.CreateTenantDraftRequest
 import com.finaxis.platform.lifecycle.adapter.inbound.web.dto.InitialAdminDto
 import com.finaxis.platform.lifecycle.application.AmendOrganisationDraftCommand
+import com.finaxis.platform.lifecycle.application.CapturedConfigurationChanges
 import com.finaxis.platform.lifecycle.application.CreateOrganisationDraftCommand
 import com.finaxis.platform.lifecycle.application.FoundationLifecycleService
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
@@ -186,6 +187,7 @@ class TenantCodeConflictIntegrationTests
                 clock,
                 tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
                 bindings = mock(TenantRegulatoryBindings::class.java),
+                configurationChanges = CapturedConfigurationChanges(),
             )
 
         private fun <T> inTransaction(block: () -> T): T =

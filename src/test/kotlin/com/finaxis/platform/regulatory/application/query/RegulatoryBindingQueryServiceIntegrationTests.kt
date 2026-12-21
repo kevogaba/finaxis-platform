@@ -55,8 +55,9 @@ class RegulatoryBindingQueryServiceIntegrationTests(
         val bindingA = bindings.insertBinding(tenantA, packA, ACTIVE, JAN_2059)
         val bindingB = bindings.insertBinding(tenantB, packB, ACTIVE, JAN_2059)
 
-        val listed = withRequestContext { queries.list(admin, tenantA, null, 0, 25) }
-        val own = withRequestContext { queries.get(admin, tenantA, bindingA) }
+        val listed =
+            withRequestContext { queries.list(RegulatoryActor(admin), tenantA, null, 0, 25) }
+        val own = withRequestContext { queries.get(RegulatoryActor(admin), tenantA, bindingA) }
 
         assertEquals(listOf(bindingA), listed.items.map { it.id })
         assertTrue(listed.items.all { it.organisationId == tenantA })
@@ -64,7 +65,7 @@ class RegulatoryBindingQueryServiceIntegrationTests(
         assertEquals(RegulatoryBindingStatus.ACTIVE, own.status)
         assertEquals(
             BINDING_NOT_FOUND,
-            refusalCode { queries.get(admin, tenantA, bindingB) },
+            refusalCode { queries.get(RegulatoryActor(admin), tenantA, bindingB) },
         )
     }
 
@@ -73,8 +74,18 @@ class RegulatoryBindingQueryServiceIntegrationTests(
         val admin = tenants.createPlatformOperator("binding-unknown-admin")
         val unknown = uuidV7()
 
-        assertEquals(TENANT_NOT_FOUND, refusalCode { queries.list(admin, unknown, null, 0, 25) })
-        assertEquals(TENANT_NOT_FOUND, refusalCode { queries.get(admin, unknown, uuidV7()) })
+        assertEquals(
+            TENANT_NOT_FOUND,
+            refusalCode {
+                queries.list(RegulatoryActor(admin), unknown, null, 0, 25)
+            },
+        )
+        assertEquals(
+            TENANT_NOT_FOUND,
+            refusalCode {
+                queries.get(RegulatoryActor(admin), unknown, uuidV7())
+            },
+        )
     }
 
     @Test
@@ -83,7 +94,7 @@ class RegulatoryBindingQueryServiceIntegrationTests(
 
         val listed =
             withRequestContext {
-                queries.list(admin, PlatformOrganisation.ID, null, 0, 25)
+                queries.list(RegulatoryActor(admin), PlatformOrganisation.ID, null, 0, 25)
             }
 
         assertTrue(listed.items.isEmpty())
@@ -94,9 +105,22 @@ class RegulatoryBindingQueryServiceIntegrationTests(
         val outsider = users.bareUser("binding-outsider")
         val tenant = bindings.insertOrganisation(market = MARKET)
 
-        assertEquals(VIEW, permissionRefusal { queries.list(outsider, tenant, null, 0, 25) })
-        assertEquals(VIEW, permissionRefusal { queries.list(outsider, uuidV7(), null, 0, 25) })
-        assertEquals(VIEW, permissionRefusal { queries.get(outsider, uuidV7(), uuidV7()) })
+        assertEquals(
+            VIEW,
+            permissionRefusal {
+                queries.list(RegulatoryActor(outsider), tenant, null, 0, 25)
+            },
+        )
+        assertEquals(
+            VIEW,
+            permissionRefusal {
+                queries.list(RegulatoryActor(outsider), uuidV7(), null, 0, 25)
+            },
+        )
+        assertEquals(
+            VIEW,
+            permissionRefusal { queries.get(RegulatoryActor(outsider), uuidV7(), uuidV7()) },
+        )
     }
 
     /** The permission code a refused act names; the act must be refused, not answered. */

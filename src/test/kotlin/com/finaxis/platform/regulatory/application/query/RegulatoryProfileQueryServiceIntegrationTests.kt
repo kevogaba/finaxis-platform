@@ -52,7 +52,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
         val organisation =
             tenants.createActiveOrganisation("profile-tz", admin, TenantMarket.TANZANIA)
 
-        val profile = withRequestContext { queries.profile(admin, organisation) }
+        val profile = withRequestContext { queries.profile(RegulatoryActor(admin), organisation) }
 
         assertEquals(organisation, profile.organisationId)
         assertEquals(TestRegulatoryPacks.TANZANIA, profile.pack.packCode)
@@ -68,7 +68,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
         val admin = tenants.createPlatformOperator("profile-ke-admin")
         val organisation = tenants.createActiveOrganisation("profile-ke", admin)
 
-        val profile = withRequestContext { queries.profile(admin, organisation) }
+        val profile = withRequestContext { queries.profile(RegulatoryActor(admin), organisation) }
 
         assertEquals(TestRegulatoryPacks.KENYA, profile.pack.packCode)
         assertEquals("KE", profile.pack.marketCode)
@@ -85,7 +85,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
 
         assertEquals(
             RegulatoryPolicyErrors.BINDING_MISSING,
-            refusalCode { queries.profile(admin, organisation) },
+            refusalCode { queries.profile(RegulatoryActor(admin), organisation) },
         )
     }
 
@@ -100,7 +100,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
 
         assertEquals(
             RegulatoryPolicyErrors.PACK_VERSION_MISSING,
-            refusalCode { queries.profile(admin, organisation) },
+            refusalCode { queries.profile(RegulatoryActor(admin), organisation) },
         )
     }
 
@@ -110,7 +110,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
 
         assertEquals(
             RegulatoryPolicyErrors.BINDING_MISSING,
-            refusalCode { queries.profile(operator, PlatformOrganisation.ID) },
+            refusalCode { queries.profile(RegulatoryActor(operator), PlatformOrganisation.ID) },
         )
     }
 
@@ -121,7 +121,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
         val refusal =
             withRequestContext {
                 assertFailsWith<MissingPermissionException>(block = {
-                    queries.profile(nobody, PlatformOrganisation.ID)
+                    queries.profile(RegulatoryActor(nobody), PlatformOrganisation.ID)
                 })
             }
 
@@ -136,7 +136,7 @@ class RegulatoryProfileQueryServiceIntegrationTests(
         val refusal =
             withRequestContext {
                 assertFailsWith<MissingPermissionException>(block = {
-                    queries.profile(member, organisation)
+                    queries.profile(RegulatoryActor(member), organisation)
                 })
             }
 

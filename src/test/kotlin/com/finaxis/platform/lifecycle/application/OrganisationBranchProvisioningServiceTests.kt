@@ -86,6 +86,7 @@ class OrganisationBranchProvisioningServiceTests {
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             bindings = mock(TenantRegulatoryBindings::class.java),
+            configurationChanges = CapturedConfigurationChanges(),
         )
     private val branches =
         BranchProvisioningService(
@@ -1318,6 +1319,7 @@ class OrganisationInitialSettingsProvisioningTests {
             clock,
             tenantDataKeys = TenantDataKeyProvisioning { _, _ -> true },
             bindings = mock(TenantRegulatoryBindings::class.java),
+            configurationChanges = CapturedConfigurationChanges(),
         )
 
     @Test
