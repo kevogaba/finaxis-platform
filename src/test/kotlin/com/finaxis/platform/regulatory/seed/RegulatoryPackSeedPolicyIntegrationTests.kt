@@ -26,16 +26,17 @@ import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionTransition
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture
 import org.jooq.DSLContext
+import org.junit.jupiter.api.AfterEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.MonthDay
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.Currency
 import java.util.UUID
 import kotlin.test.Test
@@ -67,7 +68,7 @@ import kotlin.test.assertTrue
 class RegulatoryPackSeedPolicyIntegrationTests(
     private val policy: RegulatoryPolicy,
     private val packs: RegulatoryPackStore,
-    private val appDsl: DSLContext,
+    appDsl: DSLContext,
     private val transactions: TransactionTemplate,
     database: IsolatedPostgresDatabase,
 ) {
@@ -85,23 +86,91 @@ class RegulatoryPackSeedPolicyIntegrationTests(
     private lateinit var stored: RegulatoryPackVersionStore
 
     private val mapper = ObjectMapper()
-    private val schema = RegulatorySchemaFixture(appDsl, database.ownerDsl)
+    private val dsl: DSLContext = database.ownerDsl
+
+    private val tamper = PolicyTamper(appDsl, dsl)
+
+    @AfterEach
+    fun restoreTampered() = tamper.restore()
+
+    private val schema = RegulatorySchemaFixture(appDsl, dsl)
+
+    /**
+     * Fixed dates, not today: version 1 governs 2026-01-01 to 2026-12-31 and version 2 from
+     * 2027-01-01 (`V66`, readiness follow-up 3); a clock-based expectation would move on that day.
+     */
+    @Test
+    fun `forPack resolves version 1 to 2026-12-31 and version 2 from 2027-01-01`() {
+        RegulatoryPackSeedV1.packs.forEach { seed ->
+            val version = seededVersionAt(seed, RegulatoryPackSeedV1.EFFECTIVE_FROM)
+            listOf(RegulatoryPackSeedV1.EFFECTIVE_FROM, RegulatoryPackSeedV2.V1_EFFECTIVE_TO)
+                .forEach { date ->
+                    val snapshot = policy.forPack(seed.packCode, date)
+
+                    assertEquals(version.id, snapshot.packVersionId, "${seed.packCode} on $date")
+                    assertEquals(1, snapshot.versionNumber, "${seed.packCode} on $date")
+                    assertEquals(
+                        RegulatoryPackSeedV1.EFFECTIVE_FROM,
+                        snapshot.effectiveFrom,
+                        "${seed.packCode} on $date",
+                    )
+                }
+
+            val successor = seededVersionAt(seed, RegulatoryPackSeedV2.EFFECTIVE_FROM)
+            val snapshot = policy.forPack(seed.packCode, RegulatoryPackSeedV2.EFFECTIVE_FROM)
+            assertEquals(successor.id, snapshot.packVersionId, "${seed.packCode} from 2027-01-01")
+            assertEquals(RegulatoryPackSeedV2.VERSION_NUMBER, snapshot.versionNumber, seed.packCode)
+            assertEquals(
+                RegulatoryPackSeedV2.EFFECTIVE_FROM,
+                snapshot.effectiveFrom,
+                "${seed.packCode} from 2027-01-01",
+            )
+        }
+    }
 
     @Test
-    fun `forPack resolves each seeded pack on its effective date and today`() {
-        val today = LocalDate.now(ZoneOffset.UTC)
+    fun `weekendDays refuses on version 1 and is SATURDAY, SUNDAY on version 2`() {
         RegulatoryPackSeedV1.packs.forEach { seed ->
-            val version = seededVersion(seed)
-            listOf(RegulatoryPackSeedV1.EFFECTIVE_FROM, today).forEach { date ->
-                val snapshot = policy.forPack(seed.packCode, date)
+            val onVersion1 = policy.forPack(seed.packCode, RegulatoryPackSeedV1.EFFECTIVE_FROM)
+            val refusal =
+                assertFailsWith<ApplicationException> { onVersion1.weekendDays() }
+            assertEquals(RegulatoryPolicyErrors.PARAMETER_MISSING, refusal.code, seed.packCode)
 
-                assertEquals(version.id, snapshot.packVersionId, "${seed.packCode} on $date")
-                assertEquals(1, snapshot.versionNumber, "${seed.packCode} on $date")
-                assertEquals(
-                    RegulatoryPackSeedV1.EFFECTIVE_FROM,
-                    snapshot.effectiveFrom,
-                    "${seed.packCode} on $date",
-                )
+            val onVersion2 = policy.forPack(seed.packCode, RegulatoryPackSeedV2.EFFECTIVE_FROM)
+            assertEquals(
+                setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
+                onVersion2.weekendDays(),
+                "${seed.packCode} version 2",
+            )
+        }
+    }
+
+    @Test
+    fun `each version 2 returns its seeded values, the weekend included`() {
+        RegulatoryPackSeedV2.packs.forEach { seed ->
+            val snapshot = policy.forPack(seed.packCode, RegulatoryPackSeedV2.EFFECTIVE_FROM)
+            assertEquals(RegulatoryPackSeedV2.VERSION_NUMBER, snapshot.versionNumber, seed.packCode)
+            accessors.forEach { (key, read) ->
+                val where = "${seed.packCode} v2 $key"
+                val parameter = seed.parameters.singleOrNull { it.key == key }
+                when {
+                    key == RegulatoryPackSeedV2.WEEKEND_KEY -> {
+                        assertEquals(
+                            setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
+                            read(snapshot),
+                            where,
+                        )
+                    }
+
+                    parameter != null -> {
+                        assertSameValue(where, expectedValue(parameter), read(snapshot))
+                    }
+
+                    else -> {
+                        val refusal = assertFailsWith<ApplicationException> { read(snapshot) }
+                        assertEquals(RegulatoryPolicyErrors.PARAMETER_MISSING, refusal.code, where)
+                    }
+                }
             }
         }
     }
@@ -162,12 +231,12 @@ class RegulatoryPackSeedPolicyIntegrationTests(
     }
 
     @Test
-    fun `the daily sweep reports none of the four seeded versions`() {
+    fun `the daily sweep reports none of the eight seeded versions`() {
         val result = sweep.run()
 
-        // The count is a floor, not a total: the four seeded ids must have been walked, so a
+        // The count is a floor, not a total: the eight seeded ids must have been walked, so a
         // sweep that walked nothing cannot pass by reporting nothing.
-        assertTrue(result.checked >= RegulatoryPackSeedV1.packs.size, "the sweep walked the seeds")
+        assertTrue(result.checked >= seededIds().size, "the sweep walked the seeds")
         assertEquals(emptyList(), seededIds().filter { it in result.mismatched })
     }
 
@@ -178,8 +247,8 @@ class RegulatoryPackSeedPolicyIntegrationTests(
 
             val verdict =
                 verdictAfter(version.id) {
-                    PolicyTamper.copyRevisionChangingCitation(appDsl, version.id)
-                    PolicyTamper.repoint(appDsl, version.id, 2, revisedDigest(seed))
+                    tamper.copyRevisionChangingCitation(version.id)
+                    tamper.repoint(version.id, 2, revisedDigest(seed))
                 }
 
             assertEquals(
@@ -197,7 +266,7 @@ class RegulatoryPackSeedPolicyIntegrationTests(
 
             val verdict =
                 verdictAfter(version.id) {
-                    PolicyTamper.repoint(appDsl, version.id, 1, "0".repeat(DIGEST_LENGTH))
+                    tamper.repoint(version.id, 1, "0".repeat(DIGEST_LENGTH))
                 }
 
             assertEquals(
@@ -233,14 +302,15 @@ class RegulatoryPackSeedPolicyIntegrationTests(
      */
     @Test
     fun `the daily sweep reports every tampered seeded version by id`() {
-        val versionIds = seededIds()
+        // Only version 1 of each pack is tampered here; version 2 is clean and must not be named.
+        val versionIds = seededVersionIds()
 
         val result =
             transactions.execute { status ->
                 RegulatoryPackSeedV1.packs.forEach { seed ->
                     val version = seededVersion(seed)
-                    PolicyTamper.copyRevisionChangingCitation(appDsl, version.id)
-                    PolicyTamper.repoint(appDsl, version.id, 2, revisedDigest(seed))
+                    tamper.copyRevisionChangingCitation(version.id)
+                    tamper.repoint(version.id, 2, revisedDigest(seed))
                 }
                 sweep.run().also { status.setRollbackOnly() }
             }
@@ -270,14 +340,31 @@ class RegulatoryPackSeedPolicyIntegrationTests(
     private fun seededPack(seed: SeedPack): RegulatoryPack =
         checkNotNull(packs.findByCode(seed.packCode)) { "${seed.packCode} is seeded" }
 
-    /** The version of [seed] in force on its effective date, the one V64 approved. */
-    private fun seededVersion(seed: SeedPack): RegulatoryPackVersion =
-        checkNotNull(
-            versions.findInForce(seededPack(seed).id, RegulatoryPackSeedV1.EFFECTIVE_FROM),
-        ) { "${seed.packCode} has a version in force on its effective date" }
+    /** The version of [seed] in force on [date]: version 1 (V64) or version 2 (V66). */
+    private fun seededVersionAt(
+        seed: SeedPack,
+        date: LocalDate,
+    ): RegulatoryPackVersion =
+        checkNotNull(versions.findInForce(seededPack(seed).id, date)) {
+            "${seed.packCode} has a version in force on $date"
+        }
 
-    /** The ids of the four seeded versions, the only ids the sweep assertions name. */
-    private fun seededIds(): List<UUID> = RegulatoryPackSeedV1.packs.map { seededVersion(it).id }
+    /** Version 1 of [seed], the one V64 approved and V66 superseded. */
+    private fun seededVersion(seed: SeedPack): RegulatoryPackVersion =
+        seededVersionAt(seed, RegulatoryPackSeedV1.EFFECTIVE_FROM)
+
+    /** The ids of the four version 1s, in force on the seeded start date. */
+    private fun seededVersionIds(): List<UUID> =
+        RegulatoryPackSeedV1.packs.map { seededVersion(it).id }
+
+    /** The ids of the eight seeded versions, the only ids the sweep assertions name. */
+    private fun seededIds(): List<UUID> =
+        RegulatoryPackSeedV1.packs.flatMap { seed ->
+            listOf(
+                seededVersion(seed).id,
+                seededVersionAt(seed, RegulatoryPackSeedV2.EFFECTIVE_FROM).id,
+            )
+        }
 
     /**
      * The digest of revision 2 of [seed] with its citation for `market_currency` changed, the

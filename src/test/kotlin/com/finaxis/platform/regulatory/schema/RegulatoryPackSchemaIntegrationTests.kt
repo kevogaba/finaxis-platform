@@ -39,7 +39,8 @@ class RegulatoryPackSchemaIntegrationTests(
     private val dsl: DSLContext,
     database: IsolatedPostgresDatabase,
 ) {
-    private val fixture = RegulatorySchemaFixture(dsl, database.ownerDsl)
+    private val ownerDsl: DSLContext = database.ownerDsl
+    private val fixture = RegulatorySchemaFixture(dsl, ownerDsl)
     private val suffix = uuidV7().toString().takeLast(6).uppercase()
 
     /** Writes a pack as the owner, exactly as [draft] states it. */
@@ -176,7 +177,7 @@ class RegulatoryPackSchemaIntegrationTests(
             )
         // Once the DRAFT is withdrawn, a pending version is not in force, so it may overlap an
         // approved one.
-        dsl.execute(
+        ownerDsl.execute(
             "UPDATE public.regulatory_pack_version SET status = 'CANCELLED', " +
                 "status_reason = 'Withdrawn', updated_at = now() WHERE id = ?",
             draft,
@@ -202,7 +203,7 @@ class RegulatoryPackSchemaIntegrationTests(
                 ).asStatus(RegulatoryPackVersionStatus.PENDING_APPROVAL),
             )
         }
-        dsl.execute(
+        ownerDsl.execute(
             "UPDATE public.regulatory_pack_version SET status = 'CANCELLED', " +
                 "status_reason = 'Withdrawn', updated_at = now() WHERE id = ?",
             draft,
@@ -334,7 +335,7 @@ class RegulatoryPackSchemaIntegrationTests(
     }
 
     @Test
-    fun `the application role updates a version's lifecycle columns only`() {
+    fun `the application role updates a version's update stamps only (V68)`() {
         val id = fixture.insertVersion(fixture.insertPack().id)
         listOf(
             "pack_id = pack_id",
@@ -342,6 +343,12 @@ class RegulatoryPackSchemaIntegrationTests(
             "proposed_by = '$CHECKER'",
             "effective_from = DATE '2028-01-01'",
             "change_summary = 'Rewritten'",
+            "status = 'CANCELLED', status_reason = 'x'",
+            "status = 'PENDING_APPROVAL', submitted_by = '$MAKER', submitted_at = now()",
+            "parameter_revision = 2",
+            "content_digest = '$DIGEST'",
+            "effective_to = DATE '2028-01-01'",
+            "approved_by = '$CHECKER', approved_at = now()",
         ).forEach {
             assertPrivilegeRefused("updating $it") {
                 dsl.execute("UPDATE public.regulatory_pack_version SET $it WHERE id = ?", id)
@@ -353,12 +360,9 @@ class RegulatoryPackSchemaIntegrationTests(
         assertEquals(
             1,
             dsl.execute(
-                "UPDATE public.regulatory_pack_version SET status = 'PENDING_APPROVAL', " +
-                    "submitted_by = ?, submitted_at = now(), content_digest = ?, " +
-                    "parameter_revision = 2, updated_at = now(), row_version = row_version + 1 " +
-                    "WHERE id = ?",
+                "UPDATE public.regulatory_pack_version SET updated_at = now(), " +
+                    "updated_by = ?, row_version = row_version + 1 WHERE id = ?",
                 MAKER,
-                DIGEST,
                 id,
             ),
         )

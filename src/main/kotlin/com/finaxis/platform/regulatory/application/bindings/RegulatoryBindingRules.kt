@@ -73,6 +73,18 @@ class RegulatoryBindingRules(
     }
 
     /**
+     * The market of the pack the tenant [organisationId] is bound to on [date] (an `ACTIVE` or
+     * `ENDED` binding in its window), or null when none is. Unlocked.
+     */
+    fun marketInForceOn(
+        organisationId: UUID,
+        date: LocalDate,
+    ): String? {
+        val packId = lookup.boundPackId(organisationId, date) ?: return null
+        return packs.findById(packId)?.marketCode
+    }
+
+    /**
      * Locks the pack [packId] `FOR SHARE` and refuses it unless it is `ACTIVE` and of the market of
      * [countryCode]. The status and market are read from the locked row.
      */

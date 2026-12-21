@@ -1667,11 +1667,16 @@ Error codes on these routes (the detail never echoes a date, a name or a reason)
 | `422` | `lifecycle.market_holiday_date_not_future` | A holiday's date is not after the market's reached date |
 
 **Business date rules.** The business-day answers are for application code (the port
-`BusinessCalendar`, which has no web route). A weekend is Saturday and Sunday in every market until
-the regulatory pack supplies the tenant's rule. `nextBusinessDay` and `previousBusinessDay` are
-strictly after and before the date, and a caller who wants "on or after" asks `isBusinessDay`
-first. A search reads at most 370 days either way, so a run of non-business days longer than that
-is the `409` `lifecycle.business_calendar_no_business_day` above.
+`BusinessCalendar`, which has no web route). A tenant's weekend is the `weekend_days` of the
+regulatory pack bound to it on its business date, and its market is that pack's market. A tenant
+with no binding keeps Saturday and Sunday in its country, as does a bound tenant whose version in
+force omits `weekend_days`. Every version 1 omits it, so until 2027-01-01 a bound tenant gets
+Saturday and Sunday; from 2027-01-01 version 2 of each seeded pack holds Saturday and Sunday as its
+`weekend_days` (ADR 0060 Q16). The weekend is resolved on the tenant's business date, so a change
+that starts later applies when the business date reaches it. `nextBusinessDay` and
+`previousBusinessDay` are strictly after and before the date, and a caller who wants "on or after"
+asks `isBusinessDay` first. A search reads at most 370 days either way, so a run of non-business
+days longer than that is the `409` `lifecycle.business_calendar_no_business_day` above.
 
 ### Authority Limits (#508)
 
@@ -1775,7 +1780,7 @@ by `platform-read`, the mutations by `platform-command`: no new rate-limit polic
 | `POST .../versions/{version_id}/withdraw` | `regulatory_pack.propose`, the author only | `{reason}` | `200`, `CANCELLED` |
 | `POST .../versions/{version_id}/return` | `regulatory_pack.approve` | `{reason}` | `200`, back to `DRAFT` |
 | `POST .../versions/{version_id}/reject` | `regulatory_pack.approve` | `{reason}` | `200`, `REJECTED` |
-| `POST .../versions/{version_id}/approve` | `regulatory_pack.approve` | none | `200`, `APPROVED` |
+| `POST .../versions/{version_id}/approve` | `regulatory_pack.approve` | none | `200`, `APPROVED`; the open approved version of the pack is `SUPERSEDED` in the same write (ADR 0060 Q18) |
 
 The `...` rows sit under `/api/v1/platform/regulatory-packs/{pack_id}/versions`. Every version route
 is nested under its pack: a version id that belongs to another pack is `404`
@@ -2033,10 +2038,10 @@ more than one entry, and it never hard-codes a language by market.
 **Unbound tenant.** A tenant with no binding in force on its business date is refused `409`
 `regulatory.binding_missing`, not answered with nulls: the market and the default language come from
 the pack, and there is no default market (ADR 0060 W3, Q6). The bootstrap tenant `FINAXIS-LOCAL` is
-unbound until an operator binds it through the platform binding routes (see
+bound to `KE-SASRA-NWDT` by migration `V67` (ADR 0060 Q17), so its profile answers `200`; every
+other tenant is bound through the platform binding routes (see
 [Tenant Regulatory Bindings](#tenant-regulatory-bindings-platform-513)). A bound pack with no
-version
-in force is `409` `regulatory.pack_version_missing`.
+version in force is `409` `regulatory.pack_version_missing`.
 
 **Other refusals.** A platform-context token is `403` `tenant_context_required`. A token without
 `regulatory_policy.view` is `403` with the named detail `Missing permission:

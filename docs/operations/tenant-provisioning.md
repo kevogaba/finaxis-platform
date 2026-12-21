@@ -129,8 +129,9 @@ changes, suspension, reactivation or deprovisioning.
   order: the checker returns it for changes (`POST .../return`); a maker amends it with
   `regulatory_pack_code` (the amender becomes the requester); the maker resubmits; a checker other
   than the maker, the submitter and the amenders approves it.
-- **Active and suspended tenants.** These are not bound by any migration (ADR 0060 Q6). An operator
-  binds each one by an initial binding request, approved by a second person
+- **Active and suspended tenants.** No migration binds these, except the bootstrap tenant (below;
+  ADR 0060 Q6, Q17). An operator binds each other one by an initial binding request, approved by a
+  second person
   (`regulatory_binding.request` and `regulatory_binding.approve`, `PLATFORM_SUPER_ADMIN`):
   1. `POST /api/v1/platform/tenants/{tenant_id}/regulatory-bindings` with
      `{"regulatory_pack_code": "<pack code>"}` and no `effective_from`. The binding starts on the
@@ -139,10 +140,16 @@ changes, suspension, reactivation or deprovisioning.
      platform person other than the requester (`403` `regulatory.binding_checker_is_requester`
      otherwise). Or `POST .../reject` with a reason, which leaves the tenant's binding as it was.
 
-  The binding list and detail are `GET` on the same paths, under `regulatory_pack.view`. The
-  bootstrap tenant `FINAXIS-LOCAL` is one of these tenants: until it is bound, its regulatory
-  profile
-  answers `409` `regulatory.binding_missing`.
+  The binding list and detail are `GET` on the same paths, under `regulatory_pack.view`.
+
+  **The bootstrap tenant is bound by migration (ADR 0060 Q17).** `V67` binds `FINAXIS-LOCAL` to
+  `KE-SASRA-NWDT` from its business date (2026-07-04 in a database created from `V3`), as an
+  initial binding by the two migration sentinels, with the change rows of an initial binding and no
+  audit row. Its regulatory profile therefore answers `200`, not `409`
+  `regulatory.binding_missing`. A database where the tenant is already bound is left alone. A
+  `PENDING_APPROVAL` initial request on the tenant (an earlier smoke run's) is rejected, with a
+  reason, as the migration replaces it. A later change to the bootstrap tenant's pack is a dated
+  change request, as for any bound tenant.
 - **A change request gone stale.** When the tenant's business date reaches a pending change's start,
   the change can no longer be approved (`regulatory.binding_effective_from_not_future`). Reject it
   with `POST .../regulatory-bindings/{binding_id}/reject` (`regulatory_binding.approve`, with a

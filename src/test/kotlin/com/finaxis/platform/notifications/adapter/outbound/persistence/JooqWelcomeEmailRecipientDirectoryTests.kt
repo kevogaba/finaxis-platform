@@ -47,7 +47,7 @@ class JooqWelcomeEmailRecipientDirectoryTests(
             dsl
                 .insertInto(ORGANISATION)
                 .set(ORGANISATION.ID, id)
-                .set(ORGANISATION.TENANT_CODE, "tc-${id.toString().take(8)}")
+                .set(ORGANISATION.TENANT_CODE, "tc-${id.toString().takeLast(8)}")
                 .set(ORGANISATION.DISPLAY_NAME, displayName)
                 .set(ORGANISATION.COUNTRY_CODE, "KE")
                 .set(ORGANISATION.BASE_CURRENCY_CODE, "KES")

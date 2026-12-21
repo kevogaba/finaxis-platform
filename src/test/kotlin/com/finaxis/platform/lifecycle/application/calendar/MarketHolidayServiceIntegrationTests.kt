@@ -17,6 +17,7 @@ import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.PlatformCaller
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.TenantCaller
+import com.finaxis.platform.lifecycle.TenantMarket
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.domain.BusinessCalendarPermissions
 import com.finaxis.platform.lifecycle.domain.MarketHolidayStatus
@@ -454,9 +455,15 @@ class MarketHolidayServiceIntegrationTests(
             service.create(CreateMarketHolidayCommand(caller, market, date, name, citation))
         }
 
-    /** A tenant whose market is [market]: provisioned as Kenyan, then moved by the owner. */
+    // A tenant whose market is [market]. KE and TZ are bound to their seeded packs, so the
+    // calendar's market (read from the binding) and the country agree. Any other market has no
+    // pack, so its tenant is provisioned as Kenyan and its country is moved by the owner.
     private fun tenantIn(market: String): UUID {
         val admin = fixture.createPlatformOperator("calendar-tenant-admin")
+        if (market == "KE" || market == "TZ") {
+            val pack = if (market == "TZ") TenantMarket.TANZANIA else TenantMarket.KENYA
+            return withRequestContext { fixture.createActiveOrganisation("calendar", admin, pack) }
+        }
         val organisation =
             withRequestContext { fixture.createActiveOrganisation("calendar", admin) }
         database.ownerDsl

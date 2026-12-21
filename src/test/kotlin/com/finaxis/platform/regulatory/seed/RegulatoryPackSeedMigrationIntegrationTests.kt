@@ -29,11 +29,15 @@ import kotlin.test.assertTrue
  * What `V64` wrote, read back as the owner and compared with [RegulatoryPackSeedV1] in both
  * directions (#511, Task 3). The test reads only the four seeded pack codes and changes nothing:
  * the one act that writes, a second run of `V64`, runs in a transaction that is rolled back.
+ * Since `V66` (readiness follow-up 3) each pack also holds version 2; version 1 is superseded by
+ * it, which the tests here read as the state after both migrations. Version 2 is read by
+ * `RegulatoryPackSeedV2MigrationIntegrationTests`.
  *
- * Proven here: the packs, each version's columns (`row_version` is `0`, as the migration leaves
- * it, not `2` as a service-written version has), the stored parameters (`parameter_revision` 1,
- * canonical value, type and citation), the digests, the three transition-log rows (`PROPOSE`,
- * `SUBMIT`, `APPROVE`, with #509's metadata; the rows are read ordered by `created_at, id`), the
+ * Proven here: the packs, each version 1's columns (`row_version` is `1`, stamped once by `V66`'s
+ * supersession, not `2` as a service-written version has), the stored parameters
+ * (`parameter_revision` 1, canonical value, type and citation), the digests, the three
+ * transition-log rows (`PROPOSE`, `SUBMIT`, `APPROVE`, with #509's metadata; the rows are read
+ * ordered by `created_at, id`), the
  * actors (the two sentinels, never a user and never `SystemActor`), the `ADD` change rows (six
  * version columns and one row per parameter, the `effective_from` literal `01-01-2026`), that no
  * `audit_event` row names a seeded id, and that a re-run is refused before it writes.
@@ -82,20 +86,25 @@ class RegulatoryPackSeedMigrationIntegrationTests(
     }
 
     @Test
-    fun `each pack has exactly one version, approved, revision 1, from 2026-01-01, open-ended`() {
+    fun `each pack's version 1 is approved from 2026-01-01 and superseded by V66 on 31-12-2026`() {
         RegulatoryPackSeedV1.packs.forEach { seed ->
+            assertEquals(2, versionsOf(seed).size, "${seed.packCode}: version 1 and version 2")
             val version = versionOf(seed)
             assertEquals(1, version["version_number"], seed.packCode)
-            assertEquals("APPROVED", version["status"], seed.packCode)
+            assertEquals("SUPERSEDED", version["status"], seed.packCode)
             assertEquals(1, version["parameter_revision"], seed.packCode)
             assertEquals(
                 RegulatoryPackSeedV1.EFFECTIVE_FROM.toString(),
                 version["effective_from"],
                 seed.packCode,
             )
-            assertNull(version["effective_to"], "${seed.packCode} is open-ended")
+            assertEquals(
+                RegulatoryPackSeedV2.V1_EFFECTIVE_TO.toString(),
+                version["effective_to"],
+                "${seed.packCode} closes the day before version 2",
+            )
             assertEquals(seed.changeSummary, version["change_summary"], seed.packCode)
-            assertEquals(0L, version["row_version"], "${seed.packCode}: as the migration leaves it")
+            assertEquals(1L, version["row_version"], "${seed.packCode}: V66 stamps it once")
             assertEquals(author, version["proposed_by"], seed.packCode)
             assertEquals(author, version["submitted_by"], seed.packCode)
             assertEquals(approver, version["approved_by"], seed.packCode)
@@ -107,7 +116,7 @@ class RegulatoryPackSeedMigrationIntegrationTests(
     }
 
     @Test
-    fun `each stored digest equals the definition's`() {
+    fun `each pack's version 1 digest is the definition's, unchanged by V66`() {
         RegulatoryPackSeedV1.packs.forEach { seed ->
             assertEquals(seed.expectedDigest, versionOf(seed)["content_digest"], seed.packCode)
         }
@@ -142,14 +151,15 @@ class RegulatoryPackSeedMigrationIntegrationTests(
     }
 
     @Test
-    fun `each version's log is PROPOSE, SUBMIT, APPROVE with the metadata of #509`() {
+    fun `version 1's log is PROPOSE, SUBMIT, APPROVE, then SUPERSEDE from V66, per #509`() {
         RegulatoryPackSeedV1.packs.forEach { seed ->
             val log = transitionLog(versionOf(seed)["id"] as String)
             assertEquals(
-                listOf("PROPOSE", "SUBMIT", "APPROVE"),
+                listOf("PROPOSE", "SUBMIT", "APPROVE", "SUPERSEDE"),
                 log.map { it["transition_name"] },
-                "${seed.packCode}: three rows, in order",
+                "${seed.packCode}: four rows, in order",
             )
+            val successor = checkNotNull(versionOf(seed, number = 2)["id"]) as String
             val digest = seed.expectedDigest
             val expectedRows =
                 listOf(
@@ -174,6 +184,13 @@ class RegulatoryPackSeedMigrationIntegrationTests(
                         "APPROVED",
                         approver,
                         mapOf("contentDigest" to digest, "parameterRevision" to 1),
+                    ),
+                    ExpectedLog(
+                        "SUPERSEDE",
+                        "APPROVED",
+                        "SUPERSEDED",
+                        approver,
+                        mapOf("supersededBy" to successor),
                     ),
                 )
             log.zip(expectedRows).forEach { (actual, expected) ->
@@ -226,8 +243,27 @@ class RegulatoryPackSeedMigrationIntegrationTests(
         RegulatoryPackSeedV1.packs.forEach { seed ->
             val versionId = versionOf(seed)["id"] as String
             val packId = packRows(seed.packCode).single()["id"] as String
-            val rows = changeRows(versionId)
-            assertEquals(6 + seed.parameters.size, rows.size, "${seed.packCode}: change rows")
+            val all = changeRows(versionId)
+            val supersession = all.filter { it["change_kind"] == "MODIFY" }
+            val rows = all.filter { it["change_kind"] == "ADD" }
+            assertEquals(6 + seed.parameters.size, rows.size, "${seed.packCode}: ADD change rows")
+            assertEquals(
+                listOf("effective_to", "status"),
+                supersession.map { it["column_affected"] }.sortedBy { it as String },
+                "${seed.packCode}: V66's two supersession rows",
+            )
+            supersession.forEach { row ->
+                val where = "${seed.packCode} ${row["column_affected"]} (supersession)"
+                assertEquals("regulatory_pack_version", row["table_affected"], where)
+                assertEquals(approver, row["approved_by"], where)
+                assertEquals("MIGRATION", row["actor_type"], where)
+            }
+            val statusRow = supersession.single { it["column_affected"] == "status" }
+            assertEquals("\"APPROVED\"", statusRow["old_value"], "${seed.packCode} status old")
+            assertEquals("\"SUPERSEDED\"", statusRow["new_value"], "${seed.packCode} status new")
+            val endRow = supersession.single { it["column_affected"] == "effective_to" }
+            assertEquals("null", endRow["old_value"], "${seed.packCode} end was JSON null")
+            assertEquals("\"31-12-2026\"", endRow["new_value"], "${seed.packCode} end new")
             rows.forEach { row ->
                 val where = "${seed.packCode} ${row["column_affected"]}"
                 assertEquals(PLATFORM, row["organisation_id"], where)
@@ -379,29 +415,32 @@ class RegulatoryPackSeedMigrationIntegrationTests(
             packCode,
         )
 
-    /** The one version of [seed]'s pack, with its actors and digest as text. */
-    private fun versionOf(seed: SeedPack): Map<String, Any?> {
-        val rows =
-            owner.queryForList(
-                """
-                SELECT v.id::text AS id, v.version_number, v.status,
-                       v.effective_from::text AS effective_from,
-                       v.effective_to::text AS effective_to, v.change_summary,
-                       v.parameter_revision, v.content_digest::text AS content_digest,
-                       v.row_version,
-                       v.proposed_by::text AS proposed_by, v.submitted_by::text AS submitted_by,
-                       v.submitted_at, v.approved_by::text AS approved_by,
-                       v.approved_at, v.created_by::text AS created_by,
-                       v.updated_by::text AS updated_by
-                FROM public.regulatory_pack_version v
-                JOIN public.regulatory_pack p ON p.id = v.pack_id
-                WHERE p.pack_code = ?
-                """.trimIndent(),
-                seed.packCode,
-            )
-        assertEquals(1, rows.size, "${seed.packCode} has exactly one version")
-        return rows.single()
-    }
+    /** The version [number] of [seed]'s pack (1 by default), with its actors and digest as text. */
+    private fun versionOf(
+        seed: SeedPack,
+        number: Int = 1,
+    ): Map<String, Any?> = versionsOf(seed).single { it["version_number"] == number }
+
+    /** Every version of [seed]'s pack, ordered by version number, as text. */
+    private fun versionsOf(seed: SeedPack): List<Map<String, Any?>> =
+        owner.queryForList(
+            """
+            SELECT v.id::text AS id, v.version_number, v.status,
+                   v.effective_from::text AS effective_from,
+                   v.effective_to::text AS effective_to, v.change_summary,
+                   v.parameter_revision, v.content_digest::text AS content_digest,
+                   v.row_version,
+                   v.proposed_by::text AS proposed_by, v.submitted_by::text AS submitted_by,
+                   v.submitted_at, v.approved_by::text AS approved_by,
+                   v.approved_at, v.created_by::text AS created_by,
+                   v.updated_by::text AS updated_by
+            FROM public.regulatory_pack_version v
+            JOIN public.regulatory_pack p ON p.id = v.pack_id
+            WHERE p.pack_code = ?
+            ORDER BY v.version_number
+            """.trimIndent(),
+            seed.packCode,
+        )
 
     private fun storedParameters(versionId: String): List<Map<String, Any?>> =
         owner.queryForList(

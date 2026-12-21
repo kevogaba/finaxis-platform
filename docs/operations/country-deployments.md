@@ -201,8 +201,9 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
    "Database roles" there), the Keycloak issuer, the ledger-cursor and active-organisation secrets,
    and the two check modes.
 3. **First start.** The bootstrap tenant `FINAXIS-LOCAL` (`V3`) is a live `KE` tenant in every
-   database, and it is unbound (decision G). In a deployment that does **not** serve `KE`, it
-   refuses the first start under the default `FAIL`. So, for a non-`KE` deployment, set
+   database. `V67` binds it to `KE-SASRA-NWDT` (ADR 0060 Q17), so the binding check passes for it
+   and the only open question is its market (decision G). In a deployment that does **not** serve
+   `KE`, it refuses the first start under the default `FAIL`. So, for a non-`KE` deployment, set
    `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` for the first start only. The line is logged at `ERROR`
    and the application starts. **Keep the instance off public ingress until step 4 is done**: until
    then `local.admin` is a full tenant administrator (`V23`) with a known bootstrap identity.

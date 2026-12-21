@@ -72,7 +72,13 @@ class TenantRegulatoryProfileApiIntegrationTests
             assertEquals(businessDateOf(organisation), profile.text("business_date"))
             assertEquals("TZ", profile.text("market_code"))
             assertEquals("TZ-TCDC-TIER3A", profile.path("pack").text("code"))
-            assertEquals(1, profile.path("version").path("version_number").asInt())
+            // The number of the version in force on the tenant's business date, read independently:
+            // version 1 until 2026-12-31 and version 2 from 2027-01-01 (V66), so the test does not
+            // depend on today's date.
+            assertEquals(
+                versionNumberInForce("TZ-TCDC-TIER3A", organisation),
+                profile.path("version").path("version_number").asInt(),
+            )
             assertEquals(listOf("en", "sw"), strings(profile.path("supported_languages")))
             assertEquals("en", profile.text("default_language"))
             val languages = parameter(profile, "supported_languages")
@@ -175,6 +181,27 @@ class TenantRegulatoryProfileApiIntegrationTests
             assertEquals(expected, result.response.status, body)
             return apiJsonCodec.mapper.readTree(body)
         }
+
+        /**
+         * The number of the [packCode] version in force on [organisationId]'s business date: the
+         * oracle the profile is checked against, read straight from the version rows.
+         */
+        private fun versionNumberInForce(
+            packCode: String,
+            organisationId: UUID,
+        ): Int =
+            ownerDsl
+                .fetchOne(
+                    "SELECT v.version_number FROM public.regulatory_pack_version v " +
+                        "JOIN public.regulatory_pack p ON p.id = v.pack_id " +
+                        "JOIN public.business_date b ON b.organisation_id = ? " +
+                        "WHERE p.pack_code = ? AND v.status IN ('APPROVED', 'SUPERSEDED') " +
+                        "AND v.effective_from <= b.current_business_date " +
+                        "AND (v.effective_to IS NULL OR v.effective_to >= b.current_business_date)",
+                    organisationId,
+                    packCode,
+                )!!
+                .get("version_number", Int::class.java)
 
         /** The business date of [organisationId], as the profile shows it (`dd-MM-yyyy`). */
         private fun businessDateOf(organisationId: UUID): String {

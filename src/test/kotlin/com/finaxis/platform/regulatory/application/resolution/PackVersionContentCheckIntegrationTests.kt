@@ -18,6 +18,7 @@ import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture.ParameterDraft
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture.VersionRow
 import org.jooq.DSLContext
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -43,7 +44,7 @@ class PackVersionContentCheckIntegrationTests(
     private val check: PackVersionContentCheck,
     private val packs: RegulatoryPackStore,
     private val versions: RegulatoryPackVersionStore,
-    private val appDsl: DSLContext,
+    appDsl: DSLContext,
     private val transactions: TransactionTemplate,
     database: IsolatedPostgresDatabase,
 ) {
@@ -58,6 +59,12 @@ class PackVersionContentCheckIntegrationTests(
     private lateinit var organisations: OrganisationProvisioningService
 
     private val dsl: DSLContext = database.ownerDsl
+
+    private val tamper = PolicyTamper(appDsl, dsl)
+
+    @AfterEach
+    fun restoreTampered() = tamper.restore()
+
     private val schema = RegulatorySchemaFixture(appDsl, dsl)
     private val support by lazy {
         val tenants = TenantAdminOrganisationFixture(organisations, dsl)
@@ -145,8 +152,7 @@ class PackVersionContentCheckIntegrationTests(
 
         val verdict =
             verdictAfter(version.id) {
-                PolicyTamper.repointWithChangedCitation(
-                    appDsl,
+                tamper.repointWithChangedCitation(
                     version.id,
                     pack.packCode,
                     JAN,
@@ -163,9 +169,8 @@ class PackVersionContentCheckIntegrationTests(
 
         val verdict =
             verdictAfter(version.id) {
-                PolicyTamper.copyRevisionUnchanged(appDsl, version.id)
-                PolicyTamper.repoint(
-                    appDsl,
+                tamper.copyRevisionUnchanged(version.id)
+                tamper.repoint(
                     version.id,
                     revision = 2,
                     digest = checkNotNull(version.contentDigest),

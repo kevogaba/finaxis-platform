@@ -188,6 +188,13 @@ class TenantDraftBindingService(
         changes.transitioned(rejecterId, pending, after, rejecterId)
     }
 
+    /** The market of the pack bound on [date], read through [RegulatoryBindingRules]. Unlocked. */
+    @Transactional(readOnly = true)
+    override fun marketOf(
+        organisationId: UUID,
+        date: LocalDate,
+    ): String? = rules.marketInForceOn(organisationId, date)
+
     /**
      * The pack the tenant shows: the pack in force on [date] when a binding is, else, for a tenant
      * still in [TenantStatus.PENDING_PACK_STATUSES] (`DRAFT`, `PENDING_APPROVAL` or

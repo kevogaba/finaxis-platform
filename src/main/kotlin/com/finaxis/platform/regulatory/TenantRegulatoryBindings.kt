@@ -78,6 +78,17 @@ interface TenantRegulatoryBindings {
     )
 
     /**
+     * The market of the pack bound to [organisationId] on [date] (an `ACTIVE` or `ENDED` binding in
+     * its window), or null when none is. The calendar reads it as a holiday key (ADR 0060 D6, Q16):
+     * the policy snapshot carries no market, so this is the one place a consumer learns it. A read
+     * that takes no lock.
+     */
+    fun marketOf(
+        organisationId: UUID,
+        date: LocalDate,
+    ): String?
+
+    /**
      * The code of the pack the tenant shows: the pack in force on [date] when one is, else, only
      * while the tenant is still in `DRAFT`, `PENDING_APPROVAL` or `PROVISIONING`, its pending
      * binding's pack, else null. A tenant in any other status (`ACTIVE`, `SUSPENDED`, `REJECTED`)

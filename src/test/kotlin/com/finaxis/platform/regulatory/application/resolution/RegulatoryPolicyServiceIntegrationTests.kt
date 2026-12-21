@@ -21,6 +21,7 @@ import com.finaxis.platform.regulatory.domain.RegulatoryPackStatus
 import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture
 import io.micrometer.core.instrument.MeterRegistry
 import org.jooq.DSLContext
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -81,6 +82,12 @@ class RegulatoryPolicyServiceIntegrationTests(
     private lateinit var meters: MeterRegistry
 
     private val dsl: DSLContext = database.ownerDsl
+
+    private val tamper = PolicyTamper(appDsl, dsl)
+
+    @AfterEach
+    fun restoreTampered() = tamper.restore()
+
     private val schema = RegulatorySchemaFixture(appDsl, dsl)
     private val support by lazy {
         val tenants = TenantAdminOrganisationFixture(organisations, dsl)
@@ -176,8 +183,7 @@ class RegulatoryPolicyServiceIntegrationTests(
         val restartCache = PolicySnapshotCache()
 
         transactions.execute { status ->
-            PolicyTamper.repointWithChangedCitation(
-                appDsl,
+            tamper.repointWithChangedCitation(
                 version.id,
                 pack.packCode,
                 JAN,

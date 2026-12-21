@@ -19,6 +19,7 @@ import com.finaxis.platform.regulatory.schema.RegulatorySchemaFixture
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.jooq.DSLContext
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -99,6 +100,12 @@ class PackVersionContentSweepIntegrationTests(
     private lateinit var meters: MeterRegistry
 
     private val dsl: DSLContext = database.ownerDsl
+
+    private val tamper = PolicyTamper(appDsl, dsl)
+
+    @AfterEach
+    fun restoreTampered() = tamper.restore()
+
     private val schema by lazy { RegulatorySchemaFixture(appDsl, dsl) }
     private val support by lazy {
         val tenants = TenantAdminOrganisationFixture(organisations, dsl)
@@ -113,8 +120,7 @@ class PackVersionContentSweepIntegrationTests(
 
         val result =
             rolledBack {
-                PolicyTamper.repointWithChangedCitation(
-                    appDsl,
+                tamper.repointWithChangedCitation(
                     tampered.id,
                     tamperedPack.packCode,
                     JAN,
@@ -142,8 +148,7 @@ class PackVersionContentSweepIntegrationTests(
         assertNotNull(cachedOther)
 
         rolledBack {
-            PolicyTamper.repointWithChangedCitation(
-                appDsl,
+            tamper.repointWithChangedCitation(
                 tampered.id,
                 tamperedPack.packCode,
                 JAN,
@@ -184,8 +189,7 @@ class PackVersionContentSweepIntegrationTests(
 
         val result =
             rolledBack {
-                PolicyTamper.repointWithChangedCitation(
-                    appDsl,
+                tamper.repointWithChangedCitation(
                     tampered.id,
                     tamperedPack.packCode,
                     JAN,
@@ -242,8 +246,7 @@ class PackVersionContentSweepIntegrationTests(
 
         val result =
             rolledBack {
-                PolicyTamper.repointWithChangedCitation(
-                    appDsl,
+                tamper.repointWithChangedCitation(
                     tampered.id,
                     tamperedPack.packCode,
                     JAN,
@@ -303,6 +306,9 @@ class PackVersionContentSweepIntegrationTests(
             afterId: UUID?,
             limit: Int,
         ): List<RegulatoryPackVersion> = error("A disabled sweep reads no version.")
+
+        override fun findLatestApproved(packId: UUID): RegulatoryPackVersion =
+            error("A disabled sweep reads no version.")
     }
 
     /**

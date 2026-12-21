@@ -4,8 +4,6 @@ import com.finaxis.platform.SharedTestContainers
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
-import com.finaxis.platform.jooq.tables.references.ORGANISATION_REGULATORY_BINDING
-import com.finaxis.platform.jooq.tables.references.REGULATORY_PACK
 import com.finaxis.platform.regulatory.adapter.outbound.persistence.JooqDeploymentTenantStore
 import com.finaxis.platform.regulatory.application.deployment.DeploymentTenantReport
 import com.finaxis.platform.regulatory.bindings.RegulatoryBindingTestSupport
@@ -23,7 +21,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import java.time.LocalDate
-import java.util.UUID
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -34,8 +31,9 @@ import kotlin.test.assertTrue
  * Each case starts an [ApplicationContextRunner] that holds only the check, its report, the store,
  * the properties and a [DSLContext] over the scratch database, so the database's own state decides
  * the outcome. The scratch database holds `PLATFORM` and the bootstrap tenant `FINAXIS-LOCAL`
- * (`KE`, `ACTIVE`, unbound), plus what a case plants: `QN` and `QM` tenants, never a `KE` one. Each
- * case removes what it planted in `finally`.
+ * (`KE`, `ACTIVE`, bound by `V67` to `KE-SASRA-NWDT`), plus what a case plants: `QN` and `QM`
+ * tenants, and a `KE` tenant only where a case needs an unbound one. Each case removes what it
+ * planted in `finally`.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DeploymentTenantStartupCheckIntegrationTests {
@@ -103,63 +101,37 @@ class DeploymentTenantStartupCheckIntegrationTests {
     }
 
     @Test
-    fun `the unbound bootstrap tenant warns by default and FAIL refuses while it is unbound`() {
-        assertNull(startWith(markets = "KE"))
+    fun `the bound bootstrap tenant starts under binding-check FAIL`() {
+        assertNull(startWith("KE", "finaxis.deployment.binding-check=FAIL"))
+    }
 
-        val message = messageOf(startWith("KE", "finaxis.deployment.binding-check=FAIL"))
+    @Test
+    fun `an unbound live tenant warns by default and FAIL refuses while it is unbound`() {
+        val tenant = support.insertOrganisation(market = "KE", status = "ACTIVE")
+        support.insertBusinessDate(tenant, BUSINESS_DATE_OF_CASE)
+        try {
+            assertNull(startWith("KE"))
 
-        assertTrue("binding-check" in message, message)
-        assertTrue("1 active or suspended tenant(s)" in message, message)
+            val message = messageOf(startWith("KE", "finaxis.deployment.binding-check=FAIL"))
+
+            assertTrue("binding-check" in message, message)
+            assertTrue("1 active or suspended tenant(s)" in message, message)
+        } finally {
+            scratch.ownerDsl
+                .deleteFrom(BUSINESS_DATE)
+                .where(BUSINESS_DATE.ORGANISATION_ID.eq(tenant))
+                .execute()
+            scratch.ownerDsl
+                .deleteFrom(ORGANISATION)
+                .where(ORGANISATION.ID.eq(tenant))
+                .execute()
+        }
     }
 
     @Test
     fun `binding-check FAIL starts once every live tenant is bound`() {
-        val packId = packIdOf("KE-SASRA-NWDT")
-        val businessDateWasPlanted = plantBusinessDateIfMissing()
-        val binding =
-            support.insertBinding(
-                BOOTSTRAP_TENANT,
-                packId,
-                status = "ACTIVE",
-                effectiveFrom = BUSINESS_DATE_OF_CASE,
-            )
-        try {
-            assertNull(startWith("KE", "finaxis.deployment.binding-check=FAIL"))
-        } finally {
-            scratch.ownerDsl
-                .deleteFrom(ORGANISATION_REGULATORY_BINDING)
-                .where(ORGANISATION_REGULATORY_BINDING.ID.eq(binding))
-                .execute()
-            if (businessDateWasPlanted) {
-                scratch.ownerDsl
-                    .deleteFrom(BUSINESS_DATE)
-                    .where(BUSINESS_DATE.ORGANISATION_ID.eq(BOOTSTRAP_TENANT))
-                    .execute()
-            }
-        }
+        assertNull(startWith("KE", "finaxis.deployment.binding-check=FAIL"))
     }
-
-    /** Plants the bootstrap tenant's business date if it has none; true when it did. */
-    private fun plantBusinessDateIfMissing(): Boolean {
-        val present =
-            scratch.ownerDsl.fetchExists(
-                BUSINESS_DATE,
-                BUSINESS_DATE.ORGANISATION_ID.eq(BOOTSTRAP_TENANT),
-            )
-        if (!present) {
-            support.insertBusinessDate(BOOTSTRAP_TENANT, BUSINESS_DATE_OF_CASE)
-        }
-        return !present
-    }
-
-    private fun packIdOf(code: String): UUID =
-        checkNotNull(
-            scratch.ownerDsl
-                .select(REGULATORY_PACK.ID)
-                .from(REGULATORY_PACK)
-                .where(REGULATORY_PACK.PACK_CODE.eq(code))
-                .fetchOne(REGULATORY_PACK.ID),
-        ) { "the seeded pack $code is missing" }
 
     /** Starts the check's context with `finaxis.deployment.markets=[markets]` plus [extra]. */
     private fun startWith(
@@ -184,10 +156,7 @@ class DeploymentTenantStartupCheckIntegrationTests {
         generateSequence(failure) { it.cause }.joinToString(" | ") { it.message.orEmpty() }
 
     private companion object {
-        /** The bootstrap tenant `V3` seeds in every database. */
-        val BOOTSTRAP_TENANT: UUID = UUID.fromString("22222222-2222-2222-2222-222222222222")
-
-        /** The business date a case plants; the binding it plants starts on the same day. */
+        /** The business date an unbound case plants for its tenant. */
         val BUSINESS_DATE_OF_CASE: LocalDate = LocalDate.of(2026, 6, 1)
     }
 }

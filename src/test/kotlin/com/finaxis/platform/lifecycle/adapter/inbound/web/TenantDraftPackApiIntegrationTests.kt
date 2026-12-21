@@ -174,7 +174,7 @@ class TenantDraftPackApiIntegrationTests
 
             // The amend also changes the tenant code: the refusal must come before that write, or
             // its independent audit row would wait on the amend's own lock and hang.
-            val renamed = "renamed-${uuidV7().toString().take(TENANT_CODE_SUFFIX)}"
+            val renamed = "renamed-${uuidV7().toString().takeLast(TENANT_CODE_SUFFIX)}"
             assertTimeoutPreemptively(
                 Duration.ofSeconds(FAIL_AFTER_SECONDS),
                 Executable {
@@ -240,7 +240,7 @@ class TenantDraftPackApiIntegrationTests
             countryCode: String,
             packCode: String?,
         ): String {
-            val code = "pack-${uuidV7().toString().take(TENANT_CODE_SUFFIX)}"
+            val code = "pack-${uuidV7().toString().takeLast(TENANT_CODE_SUFFIX)}"
             val pack = packCode?.let { "\"regulatory_pack_code\": \"$it\"," }.orEmpty()
             return """
                 {

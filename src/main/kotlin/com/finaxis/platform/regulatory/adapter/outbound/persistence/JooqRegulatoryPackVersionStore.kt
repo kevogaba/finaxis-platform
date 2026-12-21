@@ -4,6 +4,8 @@ import com.finaxis.platform.jooq.tables.references.REGULATORY_PACK_VERSION
 import com.finaxis.platform.regulatory.application.packs.NewRegulatoryPackVersion
 import com.finaxis.platform.regulatory.application.packs.PackVersionConstraint
 import com.finaxis.platform.regulatory.application.packs.PackVersionConstraintViolation
+import com.finaxis.platform.regulatory.application.packs.PackVersionFunctionRefusal
+import com.finaxis.platform.regulatory.application.packs.PackVersionFunctionRefused
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionLifecycleChange
 import com.finaxis.platform.regulatory.application.packs.RegulatoryPackVersionStore
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersion
@@ -21,13 +23,14 @@ import java.time.OffsetDateTime
 import java.util.UUID
 
 /**
- * The `regulatory_pack_version` adapter behind [RegulatoryPackVersionStore] (#503, `V59`).
+ * The `regulatory_pack_version` adapter behind [RegulatoryPackVersionStore] (#503, `V59`; V68).
  *
- * The application role inserts versions and updates only the lifecycle columns the ERD grants
- * (`status`, `status_reason`, `effective_to`, `parameter_revision`, `content_digest`, the submitter
- * and approver columns, and the update stamps). `pack_id`, `version_number`, `proposed_by`,
- * `effective_from` and `change_summary` are never written after insert. [updateLifecycle] is
- * conditional on the row version, so a state read before a concurrent write changes nothing.
+ * The application role inserts versions and, since V68 (ADR 0060 Q18), writes a lifecycle column
+ * only through the `SECURITY DEFINER` functions of schema `regulatory_lifecycle`: [updateLifecycle]
+ * calls `prepare_pack_version` and [approve] calls `approve_pack_version`. Its direct UPDATE is the
+ * update stamps alone, which the row locks need. `pack_id`, `version_number`, `proposed_by`,
+ * `effective_from` and `change_summary` are never written after insert. Both writes are conditional
+ * on the row version, so a state read before a concurrent write changes nothing.
  *
  * The constraints a write can break under a concurrent request are translated, by name, into
  * [PackVersionConstraintViolation] (#509 decision K); the store's guards on an approved or
@@ -83,28 +86,57 @@ class JooqRegulatoryPackVersionStore(
         change: RegulatoryPackVersionLifecycleChange,
     ): RegulatoryPackVersion? {
         requireActiveTransaction("Writing a regulatory pack version's lifecycle")
-        requireMutable(current, change)
+        requirePreparation(current, change)
         return translatingConstraints {
-            dsl
-                .update(REGULATORY_PACK_VERSION)
-                .set(REGULATORY_PACK_VERSION.STATUS, change.status.name)
-                .set(REGULATORY_PACK_VERSION.STATUS_REASON, change.statusReason)
-                .set(REGULATORY_PACK_VERSION.EFFECTIVE_TO, change.effectiveTo)
-                .set(REGULATORY_PACK_VERSION.PARAMETER_REVISION, change.parameterRevision)
-                .set(REGULATORY_PACK_VERSION.CONTENT_DIGEST, change.contentDigest)
-                .set(REGULATORY_PACK_VERSION.SUBMITTED_BY, change.submittedBy)
-                .set(REGULATORY_PACK_VERSION.SUBMITTED_AT, change.submittedAt)
-                .set(REGULATORY_PACK_VERSION.APPROVED_BY, change.approvedBy)
-                .set(REGULATORY_PACK_VERSION.APPROVED_AT, change.approvedAt)
-                .set(REGULATORY_PACK_VERSION.UPDATED_AT, OffsetDateTime.now(clock))
-                .set(REGULATORY_PACK_VERSION.UPDATED_BY, change.updatedBy)
-                .set(REGULATORY_PACK_VERSION.ROW_VERSION, current.rowVersion + 1)
-                .where(REGULATORY_PACK_VERSION.ID.eq(current.id))
-                .and(REGULATORY_PACK_VERSION.ROW_VERSION.eq(current.rowVersion))
-                .and(REGULATORY_PACK_VERSION.STATUS.eq(current.status.name))
-                .returning()
-                .fetchOne()
-                ?.let(::toVersion)
+            refusedByFunction {
+                dsl
+                    .resultQuery(
+                        PREPARE_SQL,
+                        current.id,
+                        current.rowVersion,
+                        current.status.name,
+                        change.status.name,
+                        change.statusReason,
+                        change.parameterRevision,
+                        change.contentDigest,
+                        change.submittedBy,
+                        change.submittedAt,
+                        OffsetDateTime.now(clock),
+                        change.updatedBy,
+                    ).fetchOne()
+                    ?.into(REGULATORY_PACK_VERSION)
+                    ?.let(::toVersion)
+            }
+        }
+    }
+
+    override fun approve(
+        current: RegulatoryPackVersion,
+        predecessor: RegulatoryPackVersion?,
+        approvedBy: UUID,
+        approvedAt: OffsetDateTime,
+    ): RegulatoryPackVersion? {
+        requireActiveTransaction("Approving a regulatory pack version")
+        check(current.status == RegulatoryPackVersionStatus.PENDING_APPROVAL) {
+            "Only a pending regulatory pack version is approved."
+        }
+        return translatingConstraints {
+            refusedByFunction {
+                dsl
+                    .resultQuery(
+                        APPROVE_SQL,
+                        current.id,
+                        current.rowVersion,
+                        predecessor?.id,
+                        predecessor?.rowVersion,
+                        approvedBy,
+                        approvedAt,
+                        OffsetDateTime.now(clock),
+                        approvedBy,
+                    ).fetchOne()
+                    ?.into(REGULATORY_PACK_VERSION)
+                    ?.let(::toVersion)
+            }
         }
     }
 
@@ -193,43 +225,64 @@ class JooqRegulatoryPackVersionStore(
     }
 
     /**
-     * Refuses a change the lifecycle never makes (decision L): a terminal version is not written at
-     * all, and an approved one changes only to `SUPERSEDED` with its `effective_to`, every other
-     * column as it was.
+     * Refuses a change that is not a preparation act (V68, ADR 0060 Q18): an approval or a
+     * supersession is [approve]'s, and a version that is already approved, superseded, rejected or
+     * withdrawn is not written by this path at all. The function refuses the same transitions; this
+     * check keeps the error an [IllegalStateException] before any write (ADR 0060 D3).
      */
-    private fun requireMutable(
+    private fun requirePreparation(
         current: RegulatoryPackVersion,
         change: RegulatoryPackVersionLifecycleChange,
     ) {
-        when (current.status) {
-            // In preparation: the lifecycle may change any column it names.
-            RegulatoryPackVersionStatus.DRAFT, RegulatoryPackVersionStatus.PENDING_APPROVAL -> {
-                return
-            }
-
-            RegulatoryPackVersionStatus.APPROVED -> {
-                val supersession =
-                    RegulatoryPackVersionLifecycleChange
-                        .from(current, change.updatedBy)
-                        .copy(
-                            status = RegulatoryPackVersionStatus.SUPERSEDED,
-                            effectiveTo = change.effectiveTo,
-                        )
-                val supersedes =
-                    change.status == RegulatoryPackVersionStatus.SUPERSEDED &&
-                        change == supersession
-                check(supersedes) {
-                    "An approved regulatory pack version changes only by its supersession."
-                }
-            }
-
-            RegulatoryPackVersionStatus.SUPERSEDED,
-            RegulatoryPackVersionStatus.REJECTED,
-            RegulatoryPackVersionStatus.CANCELLED,
-            -> {
-                error("A ${current.status} regulatory pack version is not written.")
-            }
+        check(
+            current.status == RegulatoryPackVersionStatus.DRAFT ||
+                current.status == RegulatoryPackVersionStatus.PENDING_APPROVAL,
+        ) {
+            "A regulatory pack version in ${current.status} is not written by a preparation act."
         }
+        check(
+            change.status != RegulatoryPackVersionStatus.APPROVED &&
+                change.status != RegulatoryPackVersionStatus.SUPERSEDED,
+        ) {
+            "A regulatory pack version becomes approved or superseded only by its approval."
+        }
+        // The function does not take the window's end or the approval's columns (V68 revoked the
+        // application's UPDATE on them): a future act that sets one must fail loudly here.
+        check(
+            change.effectiveTo == current.effectiveTo &&
+                change.approvedBy == current.approvedBy &&
+                change.approvedAt == current.approvedAt,
+        ) {
+            "A preparation act does not change the window's end or the approval."
+        }
+    }
+
+    /**
+     * Turns a lifecycle function's SQLSTATE `42501` refusal (V68) into a
+     * [PackVersionFunctionRefused] naming what it meant (review F2). Only the function call is
+     * wrapped; any other failure, and a 42501 from elsewhere, is rethrown unchanged.
+     */
+    private fun <T> refusedByFunction(call: () -> T): T =
+        try {
+            call()
+        } catch (failure: DataAccessException) {
+            val refusal = functionRefusalOf(failure) ?: throw failure
+            throw PackVersionFunctionRefused(refusal, failure)
+        }
+
+    /** The refusal a SQLSTATE `42501` names by the function's message; null for any other state. */
+    private fun functionRefusalOf(failure: Throwable): PackVersionFunctionRefusal? {
+        val refusals =
+            generateSequence(failure) { it.cause }
+                .filterIsInstance<SQLException>()
+                .filter { it.sqlState == INSUFFICIENT_PRIVILEGE }
+                .mapNotNull { it.message }
+                .toList()
+        if (refusals.isEmpty()) return null
+        return FUNCTION_REFUSALS.entries
+            .firstOrNull { (text, _) -> refusals.any { it.contains(text) } }
+            ?.value
+            ?: PackVersionFunctionRefusal.REFUSED
     }
 
     /**
@@ -278,6 +331,38 @@ class JooqRegulatoryPackVersionStore(
                 RegulatoryPackVersionStatus.APPROVED.name,
                 RegulatoryPackVersionStatus.SUPERSEDED.name,
             ).map { inline(it) }
+
+        /**
+         * The preparation acts' write (`regulatory_lifecycle.prepare_pack_version`, V68). The
+         * casts type the nullable binds, so the function resolves a null the driver sends.
+         */
+        const val PREPARE_SQL =
+            "SELECT * FROM regulatory_lifecycle.prepare_pack_version(" +
+                "CAST(? AS uuid), CAST(? AS bigint), CAST(? AS text), CAST(? AS text), " +
+                "CAST(? AS text), CAST(? AS integer), CAST(? AS text), CAST(? AS uuid), " +
+                "CAST(? AS timestamptz), CAST(? AS timestamptz), CAST(? AS uuid))"
+
+        /** The approval's write (`regulatory_lifecycle.approve_pack_version`, V68). */
+        const val APPROVE_SQL =
+            "SELECT * FROM regulatory_lifecycle.approve_pack_version(" +
+                "CAST(? AS uuid), CAST(? AS bigint), CAST(? AS uuid), CAST(? AS bigint), " +
+                "CAST(? AS uuid), CAST(? AS timestamptz), CAST(? AS timestamptz), CAST(? AS uuid))"
+
+        /** SQLSTATE `insufficient_privilege`: what a lifecycle function raises when it refuses. */
+        const val INSUFFICIENT_PRIVILEGE = "42501"
+
+        /** The function's refusal text, mapped to what it means (V68's messages). */
+        val FUNCTION_REFUSALS =
+            linkedMapOf(
+                "starts after the current date" to
+                    PackVersionFunctionRefusal.EFFECTIVE_FROM_NOT_FUTURE,
+                "does not start before the version" to
+                    PackVersionFunctionRefusal.PREDECESSOR_STARTS_NOT_BEFORE,
+                "is not the open approved version" to
+                    PackVersionFunctionRefusal.PREDECESSOR_CHANGED,
+                "named but the pack has none open" to
+                    PackVersionFunctionRefusal.PREDECESSOR_CHANGED,
+            )
 
         /** The constraint each translated violation is named by in the driver's message. */
         val CONSTRAINT_NAMES =

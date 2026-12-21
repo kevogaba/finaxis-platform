@@ -62,6 +62,15 @@ The readiness gate (#515) is recorded in
 [the regulatory readiness report](../architecture/regulatory-readiness-report.md) (2026-12-20),
 and no product module posts yet.
 
+**Amended (2026-12-20, readiness follow-ups 3, 4 and 11).** Three owner decisions amend this record
+and are built: **Q16**, the weekend of the four seeded packs (`V66`, version 2 of each pack, and the
+calendar reads the weekend and the market from the tenant's bound pack); **Q17**, the bootstrap
+tenant `FINAXIS-LOCAL` bound to `KE-SASRA-NWDT` by migration (`V67`; amends Q6 for that tenant
+only); and **Q18**, the pack-version lifecycle written only through two `SECURITY DEFINER` functions
+(`V68`; amends Q1's detection decision for the lifecycle columns). Each is recorded under "Owner
+questions and their decisions", and the schema is in [the regulatory
+schema](../database/regulatory-erd.md), "As built (readiness follow-ups 3, 4 and 11)".
+
 The column-level design is [the regulatory schema](../database/regulatory-erd.md), which this record
 and the epic's sub-issues treat as the design authority for every E0 migration.
 
@@ -604,6 +613,141 @@ no legal figure (see "What could not be verified").
     - **Alternatives not chosen.** B: seed the `TZ` and `NWDT` packs first and the `DT` pack in a
       follow-up issue. C: seed `UNVERIFIED` figures with the owner's sign-off recorded in
       `change_summary`.
+16. **The weekend of the seeded packs (readiness follow-up 3, 2026-12-20).** Owner decision.
+    - **Decision: Saturday and Sunday in all four packs, as version 2 of each.** The value is a
+      policy choice and not a legal source, and it is cited `ADR 0060 Q16`. `V66` seeds version 2
+      (`APPROVED`, `parameter_revision` 1, `effective_from` 2027-01-01, open-ended) of
+      `TZ-TCDC-TIER3A`, `TZ-TCDC-TIER3B`, `KE-SASRA-DT` and `KE-SASRA-NWDT`. Version 2 holds version
+      1's parameters unchanged and one more, `weekend_days` `["SATURDAY","SUNDAY"]`. Version 1 is
+      `SUPERSEDED` with `effective_to` 2026-12-31. Approved content is immutable (Q1), so a pack
+      without a weekend takes a new version and no version is edited. The migration sentinels of
+      `V64` write the rows, with the transition log and the change rows of #509 and #504, and no
+      `audit_event` row (D9).
+    - **Departure from W1 and Q2, recorded.** Q2 requires a successor to start after the later of
+      the UTC date and the bound tenants' business dates. A forward-only migration fixes its
+      `effective_from` inside the digest, so the date cannot always be in the future: `V64` seeded
+      2026-01-01 in the same way. `V66` keeps Q2's purpose, not its UTC part. It does not write
+      when a tenant bound to a pack has a business date on or after 2027-01-01, because version 2
+      would rewrite that tenant's past. This is a **skip, not a refusal** (review F1): a deploy
+      after that date must not fail Flyway at startup, and business dates track the real date. The
+      skip is all-or-nothing across the four packs and says so in a `WARNING` that names each pack
+      and its reason. A pack holding a version other than version 1 (someone proposed one) is skipped
+      on the same terms. The check is made once, when the migration runs; a database where it skipped
+      keeps version 1 and seeds the weekend through the platform routes instead, as the runbook
+      (`docs/operations/regulatory-weekend-seed.md`) describes. A damaged seed still fails. From
+      `V68` on, the approval function repeats the Q2 check at every approval (Q18).
+    - **The calendar reads the pack.** `RegulatoryCalendarProfileSource` (in `lifecycle`) takes the
+      weekend from `RegulatoryPolicy.forTenant(...).weekendDays()`, on the tenant's business date.
+      It takes the market from the tenant's binding (`TenantRegulatoryBindings.marketOf`), because
+      `PolicySnapshot` carries no market (D6, which stands). The market is a holiday key only. It
+      equals `organisation.country_code` by #512's market guard. The table of cases:
+      - no business date, or no binding on it: the organisation's country and Saturday-Sunday
+        (`BusinessCalendarDefaults.WEEKEND_DAYS`); the policy is not read;
+      - a binding whose version in force holds `weekend_days`: the bound pack's market and that
+        weekend;
+      - a binding whose version in force omits `weekend_days` (every version 1, before 2027-01-01):
+        the bound pack's market and Saturday-Sunday. Only `regulatory.parameter_missing` is
+        absorbed this way;
+      - any other policy refusal (`regulatory.binding_missing` on a race, `pack_version_missing`,
+        `content_mismatch`) and any fault propagates. The calendar fails closed.
+    - **Limits, recorded.** (a) The version is resolved on the tenant's current business date,
+      because the binding is keyed by it, so a weekend change that starts after that date reaches
+      the calendar only when the business date does. (b) A version that omits `weekend_days` gives a
+      bound tenant Saturday-Sunday without an error. A later version that leaves the key out for a
+      market whose weekend is not Saturday-Sunday would be served that default. A rule that every
+      version from v2 on carries `weekend_days` is a possible follow-up, not built. (c) The
+      catalogue still accepts an empty `weekend_days` list. ERD open item 5 is replaced by these
+      limits.
+    - **Alternatives not chosen.** B: add a market accessor to `PolicySnapshot`, which amends D6.
+      C: keep the stand-in until the owner decides a weekend for each market, with no version.
+17. **The bootstrap tenant is bound by migration (readiness follow-up 4, 2026-12-20). Amends Q6
+    for `FINAXIS-LOCAL` only.** Owner decision.
+    - **Decision: `V67` binds `FINAXIS-LOCAL` to `KE-SASRA-NWDT`.** The tenant (`V3`, `KE`) gets one
+      `ACTIVE` initial binding, `effective_from` its current business date (2026-07-04 in a database
+      created from `V3`) and no end. The requester and the approver are the migration sentinels
+      `00000000-0000-0000-0511-000000000001` and `…0002`, the pair `V64` and `V66` use. Neither is a
+      person, the nil id, `SystemActor.ID` or a user account. The second actor is the documented
+      sentinel, not a maker-checker bypass: the owner decided the binding. The change rows are three
+      `ADD`s (`pack_id`, `status`, `effective_from` as `dd-MM-yyyy`), under the tenant's
+      organisation, with `actor_type` `MIGRATION`. No `audit_event` row is written.
+    - **Narrow and idempotent.** A tenant with any `ACTIVE` or `ENDED` binding is left alone, and so
+      is a tenant that is not `ACTIVE` or `SUSPENDED`, or has no business date. Those are notices,
+      not failures. A `PENDING_APPROVAL` initial request left by an earlier smoke run is `REJECTED`
+      first, with a reason and a `MODIFY` change row, because an initial request with no start
+      date cannot be approved once the tenant is bound.
+    - **Why.** The local profile endpoint (`GET /api/v1/tenant/regulatory-profile`) answers `200`
+      for the bootstrap tenant, which the smoke script asserts. Under Q6 the tenant would answer
+      `409` `regulatory.binding_missing` in every database until an operator bound it. The start-up
+      check's binding half stays `WARN` by default (Q13, amendment C): a `FAIL` default would still
+      refuse a fresh database, because the other tenants are unbound.
+    - **What `V67` does not do.** It binds no other tenant. Every other existing tenant is still
+      bound by an operator through the platform route (Q6). The migration matches the tenant by its
+      fixed id and code, so it binds the bootstrap tenant wherever `V3` created it, production
+      included, when that tenant is `ACTIVE` or `SUSPENDED` and `KE`. It cannot read
+      `finaxis.deployment.markets`. In a deployment that does not serve `KE`, the market check
+      already refuses that tenant (Q13 and decision G of #514), so the tenant must be dealt with
+      first (`docs/operations/country-deployments.md`, step 4). The bootstrap identities,
+      `local.admin`, `local.checker` and the bootstrap tenant itself, remain an open
+      platform-administrator item (the readiness report's item 17, #514 O13). `V67` does not close
+      it.
+18. **Pack-version lifecycle columns are written only by definer functions (readiness follow-up 11,
+    2026-12-20). Amends Q1's detection decision for the lifecycle columns.** Owner decision.
+    - **Decision: `V68` narrows the application role and adds two `SECURITY DEFINER` functions.**
+      The role loses `UPDATE` on `status`, `status_reason`, `effective_to`, `parameter_revision`,
+      `content_digest`, `submitted_by`, `submitted_at`, `approved_by` and `approved_at`. It keeps
+      `UPDATE` on `updated_at`, `updated_by` and `row_version`, which the services' `FOR UPDATE`
+      locks need (a locking read needs `UPDATE` on one column). The functions live in the schema
+      `regulatory_lifecycle`, owned by the migrating role and not `public`, so jOOQ does not
+      generate them and the pool does not search them. Each is `LANGUAGE plpgsql SECURITY DEFINER`
+      with `SET search_path = pg_catalog, public, pg_temp`. `EXECUTE` is revoked from `PUBLIC` and
+      granted to the application role alone. A refusal is SQLSTATE `42501` with a message naming no
+      value. A stale call returns no row, which the service reports as
+      `regulatory.pack_version_stale`.
+      - `prepare_pack_version` writes the preparation acts only: `DRAFT` to `DRAFT` (an amend,
+        whose revision only moves up), `DRAFT` to `PENDING_APPROVAL`, `DRAFT` to `CANCELLED`,
+        `PENDING_APPROVAL` to `DRAFT` (a return, which clears the submission) and `PENDING_APPROVAL`
+        to `REJECTED`. It never reaches `APPROVED` or `SUPERSEDED`, and it never touches
+        `effective_to`, `approved_by` or `approved_at`.
+      - `approve_pack_version` approves a `PENDING_APPROVAL` version and, when the pack has an open
+        approved version, supersedes it, in one call. The predecessor is closed the day before the
+        new version starts. The call refuses a predecessor other than the open approved version, and
+        a version that starts on or before the later of the UTC date and the greatest business date
+        of a tenant bound to the pack (the Q2 check, which the Kotlin service also makes first).
+        Both rows are written in the function, the predecessor first, so the exclusion constraint on
+        approved windows sees it closed.
+      - The services still write the transition log, the audit row and the change rows through the
+        transition executor, in the same transaction (D9). The functions write the version row only.
+    - **Why a definer function, and what ADR 0024 says.** ADR 0024 governs *triggers*: its five
+      conditions decide when a trigger is admitted. It does not forbid a `SECURITY DEFINER`
+      function, and its rejection of one for the journal insert path rested on two facts, both now
+      changed. First, the application connected as the table owner, so a definer function gave it no
+      right it did not have; `V42` ended that. Second, jOOQ generates routines from `public`; these
+      functions sit in a schema outside `inputSchema`. A refuse-only `BEFORE UPDATE` trigger was the
+      other option. It is cheaper, but it cannot make approval and supersession atomic: a role could
+      supersede a predecessor alone and then fail the successor's approval, which leaves a gap. That
+      fails closed, but it is a gap. The functions are not a guard. They are the write path, so the
+      five conditions do not apply: they write by design, where condition three says a trigger
+      refuses and never writes, and their business rules are not a safety net, where condition two
+      says the same of a trigger. The cost is one locked row and a few indexed reads, and the limits
+      are written here (condition five). ADR 0024's status block points to this record.
+    - **Residual, stated plainly.** (1) `INSERT` on `regulatory_pack_version` is still granted in
+      full: task 11.6 (narrowing it to a draft's columns) was not done. The role can insert a
+      version whole with any status. Such a version is detected by the digest check and by the
+      single `APPROVE` row (ERD, "The residual"), not prevented. (2) A stolen application role can
+      still call the functions. It can propose a `DRAFT`, submit it with a digest it computed, and
+      approve it with two invented actor ids, which forges a future-dated successor. The database
+      cannot tell a platform person from the role. The functions' checks are the only guard. (3) The
+      Q2 check reads `business_date`, which the role can update; the UTC date is the floor. (4) The
+      role can bump `row_version` and the stamps, which makes a legitimate concurrent act answer
+      stale. That is a denial of service, not tampering. (5) The owner and a superuser bypass all of
+      this, as with `V46`. (6) The functions are owned by the migrating role. A migration run by
+      another owner would need the owner check its preconditions make. What the role can no longer
+      do is reopen a `SUPERSEDED` predecessor, cancel an `APPROVED` version, re-point an approved
+      revision or digest, or set `approved_by`, `approved_at` or `effective_to` directly. Those were
+      the reopen and the re-point of the residual in Q1, and they are closed.
+    - **Alternatives not chosen.** A `LIFECYCLE` detection reason in the digest check (the ERD's
+      follow-up): it detects the reopen only after the fact, and the owner chose prevention. A
+      refuse-only trigger, above.
 
 ### Open items for the owner
 
@@ -724,12 +868,14 @@ full gate is [the regulatory readiness report](../architecture/regulatory-readin
    citing ISO 4217 and the IANA Time Zone Database. Q15 is not yet amended; the owner decides.
 3. **Q13 amendment (open).** The 2026-12-19 amendment (open items A and B built with option a)
    still awaits the owner's confirmation.
-4. **Not built though the decisions anticipate it.** No product module reads `RegulatoryPolicy`
-   yet; `lifecycle`'s business calendar still takes its market from `organisation.country_code`
-   and its weekend from `BusinessCalendarDefaults.WEEKEND_DAYS` (Saturday and Sunday), a stand-in
-   until a pack carries `weekend_days`. The rule "a product module never branches on a country"
-   is enforced by `RegulatoryPolicyBoundaryRuleTests` (ArchUnit) and the source scan
-   `MarketCodeLiteralRuleTests`, not by an ArchUnit rule on `country_code` reads.
+4. **Not built though the decisions anticipate it.** No product module reads `RegulatoryPolicy` yet.
+   `lifecycle`'s business calendar no longer stands in for the weekend of a bound tenant: it reads
+   the weekend from the bound pack's `weekend_days` and the market from the tenant's binding (Q16,
+   `V66`, readiness follow-up 3). Saturday and Sunday (`BusinessCalendarDefaults.WEEKEND_DAYS`)
+   remain the stand-in for an unbound or undated tenant and for a version that omits the key. The
+   rule "a product module never branches on a country" is enforced by
+   `RegulatoryPolicyBoundaryRuleTests` (ArchUnit) and the source scan `MarketCodeLiteralRuleTests`,
+   not by an ArchUnit rule on `country_code` reads.
 5. **D9's coverage gap.** `OrganisationProvisioningService.saveSettings` writes a new tenant's
    initial settings without a `configuration_change` row (the ERD records it under #504).
    Closed: the draft writes one row per initial setting, and approval one for the platform's

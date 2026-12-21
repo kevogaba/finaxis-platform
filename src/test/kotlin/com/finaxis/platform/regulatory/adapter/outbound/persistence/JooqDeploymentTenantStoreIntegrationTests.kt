@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
  * The read queries of the deployment start-up checks (#514) against a Flyway-migrated scratch
  * database, as the application login role. The store needs only a `DSLContext`, so the class
  * owns its database: the tenants it plants (in the reserved market `QM`) are seen by no other
- * test, and the bootstrap tenant `FINAXIS-LOCAL` (`KE`, unbound) is the only other row.
+ * test, and the bootstrap tenant `FINAXIS-LOCAL` (`KE`, bound by `V67`) is the only other row.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class JooqDeploymentTenantStoreIntegrationTests {

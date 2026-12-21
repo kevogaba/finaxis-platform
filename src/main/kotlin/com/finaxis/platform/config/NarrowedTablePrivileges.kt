@@ -129,23 +129,13 @@ object NarrowedTablePrivileges {
                     setOf("SELECT"),
                     setOf("status", "updated_at", "updated_by", "row_version"),
                 ),
+            // V68 (ADR 0060 Q18, follow-up 11): the lifecycle columns are no longer the application
+            // role's to write. Approval, supersession and every other lifecycle act go through the
+            // SECURITY DEFINER functions in regulatory_lifecycle; the role keeps the stamps its
+            // FOR UPDATE row locks need.
             "regulatory_pack_version" to
                 appendOnly.copy(
-                    updatableColumns =
-                        setOf(
-                            "status",
-                            "status_reason",
-                            "effective_to",
-                            "parameter_revision",
-                            "content_digest",
-                            "submitted_by",
-                            "submitted_at",
-                            "approved_by",
-                            "approved_at",
-                            "updated_at",
-                            "updated_by",
-                            "row_version",
-                        ),
+                    updatableColumns = setOf("updated_at", "updated_by", "row_version"),
                 ),
             "regulatory_parameter" to appendOnly,
             "regulatory_pack_version_transition_log" to appendOnly,

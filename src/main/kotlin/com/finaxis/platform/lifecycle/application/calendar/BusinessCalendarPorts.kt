@@ -205,12 +205,25 @@ data class CalendarProfile(
 )
 
 /**
- * Where a tenant's calendar profile comes from. The first adapter reads the organisation's country
- * and the stand-in weekend; #510 and #512 add the pack's market and weekend days behind the same
- * port.
+ * The facts of a tenant a calendar profile is built from: its country and its current business
+ * date, which is null until the tenant has one (decision D; ADR 0060 Q16).
+ */
+data class CalendarTenantFacts(
+    val countryCode: String,
+    val businessDate: LocalDate?,
+)
+
+/**
+ * Where a tenant's calendar profile comes from (decision D, ADR 0060 Q16). The adapter
+ * `RegulatoryCalendarProfileSource` reads the market from the tenant's regulatory binding and the
+ * weekend from the pack's `weekend_days`; a tenant with no binding, or a version without the key,
+ * keeps the stand-in ([BusinessCalendarDefaults.WEEKEND_DAYS] and the organisation's country).
  */
 interface CalendarProfileSource {
-    /** The profile of [organisationId] for [branchId]; `ResourceNotFoundException` when unknown. */
+    /**
+     * The profile of [organisationId] for [branchId]; `ResourceNotFoundException` when unknown. A
+     * refusal of the regulatory policy other than a missing `weekend_days` propagates.
+     */
     fun profileOf(
         organisationId: UUID,
         branchId: UUID?,
