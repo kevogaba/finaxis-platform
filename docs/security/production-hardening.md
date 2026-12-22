@@ -180,10 +180,12 @@ tenant-scope permission, `role.assign_permission`, `business_date.reopen` and th
 break-glass codes included. They were already powerful (the first administrator and the second
 actor that can approve the first's invitations); they now hold everything in the tenant.
 
-**A production deployment must rotate or deactivate both identities, or deactivate the
-`FINAXIS-LOCAL` memberships, before the deployment is exposed.** `V3`'s header already says to
-rotate `local.admin`; the widening makes leaving them in place more costly. A deployment that never
-needs the demo tenant should suspend or deprovision it.
+**Before a production deployment is exposed, neither identity may hold an `ACTIVE` membership
+in any organisation.** Deprovision `FINAXIS-LOCAL`, which revokes every membership of the tenant, or
+revoke or suspend each membership, and disable both Keycloak accounts. Rotating the credentials,
+deactivating the user or suspending the tenant does **not** satisfy the start-up check below,
+because the memberships stay `ACTIVE`. An environment that keeps the identities with rotated
+credentials needs the owner's signed waiver and `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`.
 
 The accounting readiness gate (#54) asks for evidence of this, either a recorded query result
 showing no `ACTIVE` membership for either identity in each real environment or a signed waiver.
@@ -191,6 +193,20 @@ showing no `ACTIVE` membership for either identity in each real environment or a
 [`accounting-readiness-report.md`](../architecture/accounting-readiness-report.md#waived-bootstrap-identities)
 carries it as a condition of the GO rather than closing it: do not expose a real environment while
 either identity holds an `ACTIVE` membership.
+
+**The start-up check (#477).** The `production` profile refuses to start while either identity holds
+an `ACTIVE` membership in any organisation, `PLATFORM` included
+(`finaxis.security.bootstrap-identity-check`, `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK`: `FAIL` in
+production, `OFF` elsewhere; `WARN` logs the finding at `ERROR` and starts). It matches the two seeded
+user ids, never a username or an email. Only `ACTIVE` counts: a `SUSPENDED`, `REVOKED` or
+`PENDING_APPROVAL` membership does not, and neither does the status of the organisation or the user.
+The check reads the database only and cannot see Keycloak, so disabling the Keycloak accounts is an
+operator step that the query does not prove; the runbook's evidence covers it. Every new production
+database refuses its first start, because `V3` and `V4` seed the memberships before the check runs:
+the first start is at `WARN` (`docs/operations/country-deployments.md`, section 7, step 3).
+The query that lists the memberships is in `docs/operations/country-deployments.md`, section 6.
+Deprovisioning needs a platform administrator, which a new database does not have yet (open item
+O13 there).
 
 ## Database roles
 

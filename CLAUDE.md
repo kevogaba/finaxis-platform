@@ -1675,6 +1675,10 @@ Do not invent accounting tables or columns outside those documents.
   because Spring AOT freezes a property-conditioned bean at image build — see
   `docs/security/production-hardening.md`. CSRF stays disabled because auth is bearer-JWT only. See
   also `docs/security/active-organisation-context.md`.
+- **A production start is refused while a seeded bootstrap identity holds an `ACTIVE` membership**
+  (`finaxis.security.bootstrap-identity-check`, `FAIL` under `production`, #477; the runbook is
+  `docs/security/production-hardening.md`, "Bootstrap identities"). Every new production database
+  needs `WARN` for its first start.
 - Sentry is off for local development by default; enable it via environment config elsewhere.
 
 ## Testing

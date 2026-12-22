@@ -61,6 +61,10 @@ finaxis:
     ledger-cursor:
       secret: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET}
   security:
+    # #477: a production start is refused while a seeded bootstrap identity holds an ACTIVE
+    # membership. WARN starts and logs it; OFF skips the check. A new environment needs WARN
+    # for its first start only (docs/operations/country-deployments.md, section 7).
+    bootstrap-identity-check: ${FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK:FAIL}
     # No default: every tenant's data key is wrapped by this KEK, so production refuses to start
     # without one (#505). Generate with `openssl rand -base64 32`.
     data-keys:

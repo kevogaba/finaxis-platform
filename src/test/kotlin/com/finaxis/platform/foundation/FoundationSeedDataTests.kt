@@ -3,14 +3,18 @@ package com.finaxis.platform.foundation
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.iam.adapter.inbound.startup.BootstrapIdentityStartupCheck
+import com.finaxis.platform.iam.config.BootstrapIdentityCheckProperties
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.TestConstructor
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @Import(PostgresTestConfiguration::class)
@@ -18,7 +22,23 @@ import kotlin.test.assertTrue
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class FoundationSeedDataTests(
     private val jdbcTemplate: JdbcTemplate,
+    private val applicationContext: ApplicationContext,
 ) {
+    /**
+     * The bootstrap identity check (#477) is registered in the full application and is `OFF`
+     * outside production, so this context starts without reading its memberships.
+     */
+    @Test
+    fun `the bootstrap identity check is registered and OFF outside production`() {
+        assertNotNull(applicationContext.getBean(BootstrapIdentityStartupCheck::class.java))
+        assertEquals(
+            BootstrapIdentityCheckProperties.Mode.OFF,
+            applicationContext
+                .getBean(BootstrapIdentityCheckProperties::class.java)
+                .bootstrapIdentityCheck,
+        )
+    }
+
     /**
      * The data check that stands in for an ISO 4217 `CHECK` constraint, which SQL cannot express.
      *
