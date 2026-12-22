@@ -45,8 +45,14 @@ class GlAccountCurrencyPolicy(
     /**
      * The monetary flag a new account takes when the caller names none (`V54`, ADR 0055 decision
      * 2): `true` for an `ASSET` or a `LIABILITY`, as the migration's backfill, `false` otherwise.
+     * The `INTER_BRANCH` account is never monetary (`V70`, ADR 0061 A1), so it defaults to `false`
+     * whatever its class; an explicit `true` on it is refused by the shape rule.
      */
-    fun monetaryDefault(accountClass: AccountClass): Boolean = accountClass in MONETARY_CLASSES
+    fun monetaryDefault(
+        accountClass: AccountClass,
+        designation: GlAccountDesignation? = null,
+    ): Boolean =
+        designation != GlAccountDesignation.INTER_BRANCH && accountClass in MONETARY_CLASSES
 
     /**
      * Refuses [candidate] when its `FX_ROUNDING` or `FX_REVALUATION` shape is one
@@ -164,6 +170,10 @@ class GlAccountCurrencyPolicy(
                     !canCarryRetainedEarnings(candidate, functionalCurrency)
                 }
 
+                GlAccountDesignation.INTER_BRANCH -> {
+                    !canCarryInterBranch(candidate, functionalCurrency)
+                }
+
                 null -> {
                     false
                 }
@@ -204,6 +214,12 @@ class GlAccountCurrencyPolicy(
                     "functional currency ($functionalCurrency) that is not a contra or " +
                     "control account."
             }
+
+            GlAccountDesignation.INTER_BRANCH -> {
+                "The inter-branch account must be a postable, unwatched asset or liability " +
+                    "account in the functional currency ($functionalCurrency) that is not a " +
+                    "contra, control, manual-posting or monetary account."
+            }
         }
 
     private fun requireProfitAndLossFunctional(
@@ -242,6 +258,23 @@ class GlAccountCurrencyPolicy(
             candidate.usage == AccountUsage.POSTABLE &&
             !candidate.isContraAccount &&
             !candidate.isControlAccount &&
+            candidate.currencyCode == functionalCurrency
+
+    /**
+     * The shape `chk_gl_account_designation_inter_branch` holds, and functional. The monetary flag
+     * and the watch are in the CHECK, so an explicit `true` on the account is refused here too.
+     */
+    private fun canCarryInterBranch(
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        candidate.accountClass in MONETARY_CLASSES &&
+            candidate.usage == AccountUsage.POSTABLE &&
+            !candidate.isContraAccount &&
+            !candidate.isControlAccount &&
+            !candidate.manualPostingAllowed &&
+            !candidate.isMonetary &&
+            candidate.balanceWatch == null &&
             candidate.currencyCode == functionalCurrency
 
     /** The shape `chk_gl_account_designation_fx_revaluation` holds, and functional. */

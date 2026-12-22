@@ -449,6 +449,8 @@ class PostingRuleVersionController(
                 "version's legs before approving them. The version's status and window come " +
                 "back beside the legs; read them. `REPORT_PROBLEM` (the default) returns the " +
                 "first eligibility defect on `problem`; `STRICT` refuses it as a posting would. " +
+                "A fact's branch_id puts its legs in that branch; the INTER_BRANCH balancing " +
+                "lines a posting across branches adds are not shown, the engine writes them. " +
                 "Nothing is written, and no lock is taken: an account reported postable can be " +
                 "deactivated a moment later. It is a POST for its body only.",
         parameters = [

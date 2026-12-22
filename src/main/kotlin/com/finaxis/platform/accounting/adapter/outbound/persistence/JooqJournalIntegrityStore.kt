@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.outbound.persistence
 
+import com.finaxis.platform.accounting.application.reconciliation.InterBranchFinding
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityFinding
 import com.finaxis.platform.accounting.application.reconciliation.JournalIntegrityStore
 import com.finaxis.platform.accounting.application.reconciliation.NumberingCounterState
@@ -192,6 +193,10 @@ class JooqJournalIntegrityStore(
      * `posting-rule-version-window.sql`'s predicate, reached through the journal header: a range
      * of `idx_journal_entry_posting_date` over the window, the posting by its key and the version
      * by its key. A reversal and a manual journal cite no version and join to nothing.
+     *
+     * A posting across branches has one journal per branch (#519), and each shares the request, so
+     * only the request's first journal (its lowest entry number) is listed: one posting is one
+     * finding, however many branches it wrote.
      */
     override fun postingRuleWindowViolations(
         organisationId: UUID,
@@ -200,6 +205,7 @@ class JooqJournalIntegrityStore(
         limit: Int,
     ): List<PostingRuleWindowFinding> {
         val entry = JOURNAL_ENTRY.`as`("je")
+        val earlier = JOURNAL_ENTRY.`as`("earlier")
         val request = POSTING_REQUEST.`as`("pr")
         val version = POSTING_RULE_VERSION.`as`("v")
         return dsl
@@ -227,6 +233,15 @@ class JooqJournalIntegrityStore(
                             request.POSTING_DATE.gt(version.EFFECTIVE_TO),
                         ),
                     ).or(version.STATUS.notIn(APPROVED_VERSION_STATUSES)),
+            ).and(
+                DSL.notExists(
+                    dsl
+                        .selectOne()
+                        .from(earlier)
+                        .where(earlier.ORGANISATION_ID.eq(entry.ORGANISATION_ID))
+                        .and(earlier.POSTING_REQUEST_ID.eq(entry.POSTING_REQUEST_ID))
+                        .and(earlier.ENTRY_NUMBER.lt(entry.ENTRY_NUMBER)),
+                ),
             ).orderBy(request.POSTING_DATE, request.ID)
             .limit(limit)
             .fetch { record ->
@@ -332,6 +347,56 @@ class JooqJournalIntegrityStore(
                 entry.REVERSES_JOURNAL_ENTRY_ID,
             ).asTable("net")
     }
+
+    /**
+     * The request part of `inter-branch-net-zero.sql` (#519, R5): each posting request of the
+     * window whose journals' net on the `INTER_BRANCH` account is not zero, with the lowest entry
+     * number it wrote (its primary journal). The window is on `posting_date`, and every journal of
+     * a request shares its date, so the range holds whole requests; the lines are read through
+     * `uq_journal_line_entry_number`. The tenant-wide total is not read here: the close guard
+     * reads it from a checkpoint, so the sweep never scans every inter-branch line.
+     */
+    override fun interBranchViolations(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        limit: Int,
+    ): List<InterBranchFinding> {
+        val entry = JOURNAL_ENTRY.`as`("je")
+        val line = JOURNAL_LINE.`as`("jl")
+        val account = GL_ACCOUNT.`as`("ga")
+        val net = DSL.sum(signedDebit(line))
+        val primary = DSL.min(entry.ENTRY_NUMBER)
+        return dsl
+            .select(entry.POSTING_REQUEST_ID, primary, net)
+            .from(line)
+            .join(entry)
+            .on(entry.ORGANISATION_ID.eq(line.ORGANISATION_ID))
+            .and(entry.ID.eq(line.JOURNAL_ENTRY_ID))
+            .join(account)
+            .on(account.ORGANISATION_ID.eq(line.ORGANISATION_ID))
+            .and(account.ID.eq(line.GL_ACCOUNT_ID))
+            .where(line.ORGANISATION_ID.eq(organisationId))
+            .and(account.DESIGNATION.eq(INTER_BRANCH))
+            .and(entry.POSTING_DATE.between(from, to))
+            .groupBy(entry.POSTING_REQUEST_ID)
+            .having(net.ne(BigDecimal.ZERO))
+            .orderBy(primary, entry.POSTING_REQUEST_ID)
+            .limit(limit)
+            .fetch { record ->
+                InterBranchFinding(
+                    postingRequestId = requireNotNull(record.value1()),
+                    primaryEntryNumber = requireNotNull(record.value2()),
+                    net = requireNotNull(record.value3()),
+                )
+            }
+    }
+
+    /** A line's functional amount as debit minus credit, as `inter-branch-net-zero.sql` sums. */
+    private fun signedDebit(line: JournalLine): Field<BigDecimal?> =
+        DSL
+            .`when`(line.DIRECTION.eq(DEBIT), line.FUNCTIONAL_AMOUNT)
+            .otherwise(line.FUNCTIONAL_AMOUNT.neg())
 
     /** What a journal holds on the `FX_REALISED` account, credit minus debit. */
     private fun actualRealisedNet(
@@ -533,6 +598,7 @@ class JooqJournalIntegrityStore(
         const val JOURNAL_COUNTER = "JOURNAL"
         const val POSTED = "POSTED"
         const val FX_REALISED = "FX_REALISED"
+        const val INTER_BRANCH = "INTER_BRANCH"
         const val REVERSAL = "REVERSAL"
         const val CLOSING = "CLOSING"
     }

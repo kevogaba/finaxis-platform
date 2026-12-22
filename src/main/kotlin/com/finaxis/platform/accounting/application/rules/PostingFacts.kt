@@ -33,6 +33,7 @@ internal fun factsByCode(facts: List<FinancialFact>): Map<String, FactAmount> {
         )
     }
     return facts.associate {
-        it.code to FactAmount(it.amount, it.positionReference, it.functionalPerUnitRate)
+        it.code to
+            FactAmount(it.amount, it.positionReference, it.functionalPerUnitRate, it.branchId)
     }
 }

@@ -95,6 +95,7 @@ class ScheduledProofRuleTests {
         assertEquals(
             setOf(
                 "headerVersusLines",
+                "interBranchViolations",
                 "numberingCounter",
                 "numberingGaps",
                 "postingRuleWindowViolations",

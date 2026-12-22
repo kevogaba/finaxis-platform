@@ -203,6 +203,9 @@ object PostingRulePolicy {
                         functionalPerUnitRate = allocation.rate,
                         functionalAmount = allocation.functionalAmount,
                         settlesAtCarrying = leg.settlesAtCarrying,
+                        // The fact's branch, so a fact of another branch writes its legs there
+                        // (V70). The rounding leg is derived below and keeps the origin's null.
+                        branchId = facts.getValue(checkNotNull(leg.amountSource)).branchId,
                     )
             }
         val roundingLeg =

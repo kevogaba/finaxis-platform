@@ -717,6 +717,14 @@ private class RecordingJournalReadStore : JournalReadStore {
         return store.findJournalEntryForRequest(organisationId, postingRequestId)
     }
 
+    override fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView> {
+        reads += StoreRead("findJournalEntriesForRequest", organisationId)
+        return store.findJournalEntriesForRequest(organisationId, postingRequestId)
+    }
+
     override fun findReversalOf(
         organisationId: UUID,
         journalEntryId: UUID,

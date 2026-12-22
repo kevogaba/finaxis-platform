@@ -348,9 +348,9 @@ private fun requireSubledgerPosition(
  * Equal, positive **functional** totals (ADR 0050 decision 5), and storable ones: the header's
  * totals are `NUMERIC(23, 6)` like each line, so a balanced journal of storable lines can still
  * sum past what the header holds (PST-22, #398). Refused here by name, before any journal row
- * is written, rather than failing the header insert; checked on one side only, because the two
- * have just been proved equal. Transaction amounts in different currencies are never required
- * to balance.
+ * is written, rather than failing the header insert. Balance is proved over all of [legs]; the
+ * bound is judged per leg branch, since each branch is a journal of its own (#519). Transaction
+ * amounts in different currencies are never required to balance.
  *
  * Also run over the final list when the settlement pass appended or restated a line (ADR 0058), so
  * the header and the verification read see exactly what is written: a journal whose legs were in
@@ -360,19 +360,30 @@ internal fun requireBalanced(
     legs: List<PostingLeg>,
     functionalCurrency: String,
 ): SettledLegs {
-    fun total(side: PostingSide): BigDecimal =
-        legs
+    fun total(
+        of: List<PostingLeg>,
+        side: PostingSide,
+    ): BigDecimal =
+        of
             .filter { it.side == side }
             .sumOf { requireNotNull(it.functionalAmount) { "a settled leg is converted" } }
-    val debit = total(PostingSide.DEBIT)
-    val credit = total(PostingSide.CREDIT)
+    val debit = total(legs, PostingSide.DEBIT)
+    val credit = total(legs, PostingSide.CREDIT)
     if (debit.compareTo(credit) != 0 || debit.signum() <= 0) {
         throw InvalidOperationException(
             code = PostingErrorCodes.UNBALANCED_POSTING,
             safeDetail = "Debit and credit totals must be equal and positive.",
         )
     }
-    if (debit.precision() - debit.scale() > MoneyPolicy.MAX_INTEGER_DIGITS) {
+    // The bound is a header column's, so it holds per journal, one per branch (ADR 0061 D3), not
+    // over the request. A branch's journal totals the larger of its sides: the inter-branch line
+    // only raises the smaller one to it.
+    val largest =
+        legs
+            .groupBy { it.branchId }
+            .values
+            .maxOf { total(it, PostingSide.DEBIT).max(total(it, PostingSide.CREDIT)) }
+    if (largest.precision() - largest.scale() > MoneyPolicy.MAX_INTEGER_DIGITS) {
         throw InvalidOperationException(
             code = PostingErrorCodes.JOURNAL_TOTAL_TOO_LARGE,
             safeDetail =

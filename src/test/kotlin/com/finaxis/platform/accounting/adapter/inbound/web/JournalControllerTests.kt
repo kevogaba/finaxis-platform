@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingLineageService
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.application.posting.PostingService
+import com.finaxis.platform.accounting.application.posting.ReceiptJournal
 import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.JournalEntryType
@@ -236,7 +237,7 @@ class JournalControllerTests
         @Test
         fun `a reversal is the caller's, with only a reason and an optional date from the body`() {
             val original = uuidV7()
-            val reversal = posted()
+            val reversal = posted(reverses = original)
             doReturn(receipt(reversal.header.id, replayed = false))
                 .whenever(posting)
                 .reverseInTransaction(any())
@@ -267,6 +268,28 @@ class JournalControllerTests
             assertEquals(original, command.firstValue.originalJournalEntryId)
             assertEquals("Mis-keyed", command.firstValue.reason)
             assertEquals(LocalDate.of(2027, 1, 20), command.firstValue.dates.postingDate)
+        }
+
+        @Test
+        fun `a reversal read without its link is a defect, never the named journal as primary`() {
+            val named = uuidV7()
+            val reversal = posted()
+            doReturn(receipt(reversal.header.id, replayed = false))
+                .whenever(posting)
+                .reverseInTransaction(any())
+            doReturn(reversal).whenever(queries).get(organisationId, reversal.header.id, actorId)
+
+            // The primary is the link the reversal carries; a missing one is a defect that fails
+            // the request, never a 201 that names the journal the caller asked to reverse.
+            mockMvc
+                .post("${ApiPaths.ACCOUNTING_JOURNALS}/$named/reversal") {
+                    header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"reason":"Mis-keyed"}"""
+                    with(authentication(token("journal.reverse")))
+                }.andExpect {
+                    status { is5xxServerError() }
+                }
         }
 
         @Test
@@ -342,9 +365,18 @@ class JournalControllerTests
         private fun receipt(
             journalId: java.util.UUID,
             replayed: Boolean,
-        ) = PostingReceipt(uuidV7(), journalId, "JE-8", DATE, Instant.EPOCH, 2, replayed)
+        ) = PostingReceipt(
+            uuidV7(),
+            journalId,
+            "JE-8",
+            DATE,
+            Instant.EPOCH,
+            2,
+            replayed,
+            listOf(ReceiptJournal(journalId, 8L, null)),
+        )
 
-        private fun view() =
+        private fun view(reverses: java.util.UUID? = null) =
             JournalEntryView(
                 id = uuidV7(),
                 organisationId = organisationId,
@@ -353,7 +385,7 @@ class JournalControllerTests
                 fiscalPeriodId = uuidV7(),
                 entryNumber = 7,
                 entryType = JournalEntryType.MANUAL,
-                reversesJournalEntryId = null,
+                reversesJournalEntryId = reverses,
                 postingDate = DATE,
                 businessDate = DATE,
                 currencyCode = "KES",
@@ -365,9 +397,9 @@ class JournalControllerTests
                 postedBy = actorId,
             )
 
-        private fun posted() =
+        private fun posted(reverses: java.util.UUID? = null) =
             PostedJournal(
-                header = view(),
+                header = view(reverses),
                 lines =
                     listOf(
                         line(1, PostingSide.DEBIT),

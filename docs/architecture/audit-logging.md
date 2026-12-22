@@ -227,7 +227,7 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `journal.approve` | `MANUAL_JOURNAL` | `reasonLength`, `externalReferenceLength`, `journalEntryId`, `entryNumber` |
 | `journal.reject` | `MANUAL_JOURNAL` | `reasonLength` |
 | `journal.cancel_stranded` (`HIGH`; #390: an administrator cancelled a `DRAFT` whose maker can no longer act; the maker's own cancel writes only its transition-log row) | `MANUAL_JOURNAL` | `reasonLength` |
-| `journal.reverse` | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
+| `journal.reverse` | `JOURNAL_ENTRY` (the primary) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate`, `journalsPosted` (#519, a group of more than one journal only) |
 | `journal.reverse_replayed` (`HIGH`; #405: a reversal asked for by an actor other than the one who made it, answered with that reversal's receipt; the reverser's own retry writes nothing) | `JOURNAL_ENTRY` (the original) | `reasonLength`, `reversalJournalEntryId`, `reversalEntryNumber`, `postingDate` |
 | `journal.post_prior_period` | `FISCAL_PERIOD` | `postingDate`, `businessDate`, `sourceModule`, `sourceReference` |
 | `fiscal_period.open`, `.reopen`, `.lock` | `FISCAL_PERIOD` | `from`, `to`, `reasonLength` |

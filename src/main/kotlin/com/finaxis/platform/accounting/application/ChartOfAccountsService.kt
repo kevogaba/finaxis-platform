@@ -115,7 +115,8 @@ class ChartOfAccountsService(
                 controlSubledgerKind = command.controlSubledgerKind,
                 designation = command.designation,
                 isMonetary =
-                    command.isMonetary ?: currencies.monetaryDefault(command.accountClass),
+                    command.isMonetary
+                        ?: currencies.monetaryDefault(command.accountClass, command.designation),
                 balanceWatch = command.balanceWatch,
             )
         requireManualPostingMatchesUsage(candidate)

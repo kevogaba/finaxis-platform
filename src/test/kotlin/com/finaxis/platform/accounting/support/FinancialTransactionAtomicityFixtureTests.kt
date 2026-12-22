@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.support
 
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.application.posting.ReceiptJournal
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.Test
@@ -184,6 +185,7 @@ class FinancialTransactionAtomicityFixtureTests {
             postedAt = Instant.parse("2026-08-31T09:00:00Z"),
             lineCount = 2,
             replayed = replayed,
+            journals = listOf(ReceiptJournal(RECEIPT_ID, 1L, null)),
         )
 
     private fun fixtureOf(vararg probes: AtomicityProbe) =

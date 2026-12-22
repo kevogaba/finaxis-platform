@@ -91,6 +91,42 @@ object PostingErrorCodes {
     const val RETAINED_EARNINGS_ACCOUNT_IN_USE = "accounting.retained_earnings_account_in_use"
 
     /**
+     * The tenant's `INTER_BRANCH` account cannot be deactivated (ADR 0061 A1): a posting that spans
+     * branches books its balancing line there.
+     */
+    const val INTER_BRANCH_ACCOUNT_IN_USE = "accounting.inter_branch_account_in_use"
+
+    /**
+     * A line on the tenant's `INTER_BRANCH` account in a journal that is not a reversal (ADR 0061
+     * A1): only the engine's balancing line, which a posting that spans branches writes, and the
+     * reversal that mirrors it may name the account.
+     */
+    const val INTER_BRANCH_ACCOUNT_RESTRICTED = "accounting.inter_branch_account_restricted"
+
+    /**
+     * A posting across branches has no leg in the request's own branch (or the request has none to
+     * name), so it would have no primary journal (#519, ADR 0061 R2).
+     */
+    const val INTER_BRANCH_ORIGIN_REQUIRED = "accounting.inter_branch_origin_required"
+
+    /** Only a standard posting or a reversal may span branches (#519, ADR 0061 B2). */
+    const val INTER_BRANCH_ENTRY_TYPE_NOT_SUPPORTED =
+        "accounting.inter_branch_entry_type_not_supported"
+
+    /**
+     * A posting across branches needs the tenant's `INTER_BRANCH` account to book each branch's
+     * difference to, and the tenant has none (#519, ADR 0061 A1).
+     */
+    const val INTER_BRANCH_ACCOUNT_MISSING = "accounting.inter_branch_account_missing"
+
+    /**
+     * The tenant's `INTER_BRANCH` account does not net to zero at the period's end, so a posting
+     * across branches has left a branch's share unbalanced by another (#519, R5). Refused by the
+     * close guard; the detail names no amount.
+     */
+    const val INTER_BRANCH_NOT_ZERO = "accounting.inter_branch_not_zero"
+
+    /**
      * The final period of a fiscal year cannot be closed because the tenant has no `ACTIVE`
      * retained-earnings account to book the year's earnings to (ADR 0059 decision 5).
      */

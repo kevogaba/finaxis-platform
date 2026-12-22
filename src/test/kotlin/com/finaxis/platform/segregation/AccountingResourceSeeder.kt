@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
 import com.finaxis.platform.accounting.application.manual.CreateManualJournalCommand
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetDecisionCommand
 import com.finaxis.platform.accounting.application.mapping.CreateAccountMappingSetCommand
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
@@ -21,6 +22,8 @@ import com.finaxis.platform.accounting.application.rates.ProposedExchangeRate
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleCommand
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleVersionCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
+import com.finaxis.platform.accounting.application.rules.PostingRuleVersionTransitionCommand
+import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdService
 import com.finaxis.platform.accounting.application.watch.ProposeBalanceWatchThresholdCommand
 import com.finaxis.platform.accounting.domain.AccountClass
@@ -91,10 +94,14 @@ class AccountingResourceSeeder(
         val values: Map<String, String>,
     )
 
-    /** Plants every accounting kind of [organisation], whose administrator is [admin]. */
+    /**
+     * Plants every accounting kind of [organisation], whose administrator is [admin] and whose
+     * approver, holding only the approval codes, is [checker].
+     */
     fun seed(
         organisation: UUID,
         admin: UUID,
+        checker: UUID,
         branch: UUID,
         marker: String,
     ): Seeded {
@@ -109,7 +116,7 @@ class AccountingResourceSeeder(
                 "LIABILITY",
                 ControlSubledgerKind.SAVINGS_DEPOSITS,
             )
-        val books = Books(organisation, admin, branch, cash, expense)
+        val books = Books(organisation, admin, checker, branch, cash, expense)
         val journal = postJournal(books, marker)
         val draft = draftManualJournal(books, marker)
         // A DRAFT account the administrator created: its amendment reaches the parent check
@@ -148,7 +155,7 @@ class AccountingResourceSeeder(
                 ResourceKind.RECONCILIATION_RUN to run,
                 ResourceKind.FX_REVALUATION_RUN to revaluation,
                 ResourceKind.ACCOUNT_MAPPING_SET to mappingSet,
-            )
+            ) + plantApprovals(books, marker, businessDate).ids()
         val values =
             mapOf(
                 "entry_number" to entryNumberOf(journal),
@@ -178,6 +185,7 @@ class AccountingResourceSeeder(
     private data class Books(
         val organisation: UUID,
         val admin: UUID,
+        val checker: UUID,
         val branch: UUID,
         val cash: UUID,
         val expense: UUID,
@@ -485,6 +493,102 @@ class AccountingResourceSeeder(
                     ),
                 ).id
         }
+
+    /** The approved mapping set and the rule version the approval routes are probed through. */
+    private data class Approvals(
+        val mappingSet: UUID,
+        val submittable: UUID,
+    ) {
+        /** The approval kinds the seeder reports, for the preview, dry-run and submit routes. */
+        fun ids(): Map<ResourceKind, UUID> =
+            mapOf(
+                ResourceKind.APPROVED_ACCOUNT_MAPPING_SET to mappingSet,
+                ResourceKind.SUBMITTABLE_POSTING_RULE_VERSION to submittable,
+            )
+    }
+
+    /**
+     * Plants the approved mapping set and a rule for `SEGREGATION_PROBE` whose version is approved,
+     * for the preview, dry-run and submit routes (#519), and a rule for `SEGREGATION_SUBMIT` whose
+     * version stays DRAFT for the submit route. Its own rule, so no other route's version moves.
+     */
+    private fun plantApprovals(
+        books: Books,
+        marker: String,
+        businessDate: LocalDate,
+    ): Approvals {
+        val mappingSet = approvedMappingSet(books, marker)
+        val probeRule = createRule(books, marker, "SEGREGATION-PROBE", "SEGREGATION_PROBE")
+        val probeVersion = createRuleVersion(books, probeRule, businessDate)
+        approveRuleVersion(books, probeVersion, mappingSet)
+        val submitRule = createRule(books, marker, "SEGREGATION-SUBMIT", "SEGREGATION_SUBMIT")
+        val submittable = createRuleVersion(books, submitRule, businessDate)
+        return Approvals(mappingSet, submittable)
+    }
+
+    /**
+     * An APPROVED mapping set: proposed by the administrator and approved by the checker, as the
+     * maker-checker rule requires (the checker is never the submitter).
+     */
+    private fun approvedMappingSet(
+        books: Books,
+        marker: String,
+    ): UUID {
+        val id =
+            inAccountingContext(books.organisation, books.branch, books.admin) {
+                services.mappingSets
+                    .create(
+                        CreateAccountMappingSetCommand(
+                            organisationId = books.organisation,
+                            actorId = books.admin,
+                            code = "SEGOK-${marker.filter { it.isLetterOrDigit() }.uppercase()}",
+                            name = "$marker approved mapping set",
+                            description = null,
+                            mappings = listOf(AccountMapping(AccountRole.CASH, books.cash)),
+                        ),
+                    ).id
+            }
+        inAccountingContext(books.organisation, books.branch, books.admin) {
+            services.mappingSets.submit(
+                AccountMappingSetDecisionCommand(books.organisation, books.admin, id),
+            )
+        }
+        inAccountingContext(books.organisation, books.branch, books.checker) {
+            services.mappingSets.approve(
+                AccountMappingSetDecisionCommand(books.organisation, books.checker, id),
+            )
+        }
+        return id
+    }
+
+    /**
+     * Submits [version] through [mappingSet] as the administrator, then approves it as the checker.
+     */
+    private fun approveRuleVersion(
+        books: Books,
+        version: UUID,
+        mappingSet: UUID,
+    ) {
+        inAccountingContext(books.organisation, books.branch, books.admin) {
+            services.postingRules.submit(
+                SubmitPostingRuleVersionCommand(
+                    organisationId = books.organisation,
+                    actorId = books.admin,
+                    versionId = version,
+                    previewFacts =
+                        listOf(
+                            FinancialFact("PRINCIPAL", MonetaryAmount(AMOUNT, CURRENCY)),
+                        ),
+                    mappingSetId = mappingSet,
+                ),
+            )
+        }
+        inAccountingContext(books.organisation, books.branch, books.checker) {
+            services.postingRules.approve(
+                PostingRuleVersionTransitionCommand(books.organisation, books.checker, version),
+            )
+        }
+    }
 
     /**
      * A `DRAFT` account-role mapping set mapping the `CASH` role to the cash account (#518). A

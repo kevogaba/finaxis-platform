@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
  * `PostingLineageServiceTests` proves the service asks for a page's journals and lines once each;
  * nothing there can prove that the SQL those two calls become answers the same question the
  * per-item reads answered. Three things only PostgreSQL can say: that the entry map is keyed by
- * the *request*, which `uq_journal_entry_posting_request` is what makes unambiguous; that a
+ * the *request* and holds its primary, the lowest entry number; that a
  * `GROUP BY` over returned rows omits a journal with no lines rather than mapping it to an empty
  * list; and that both reads are filtered on `organisation_id` in their own right, so an id
  * belonging to another tenant answers nothing rather than leaking a row.

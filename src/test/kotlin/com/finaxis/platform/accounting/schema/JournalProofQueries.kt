@@ -46,6 +46,23 @@ class JournalProofQueries(
                 .addValue("to_date", to),
         )
 
+    /**
+     * The `INTER_BRANCH` account's nets in `[from, to]`: a `TENANT` row when the whole account
+     * does not net to zero, and a `REQUEST` row per posting request whose branches do not (#519).
+     */
+    fun interBranch(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<Map<String, Any?>> =
+        run(
+            "inter-branch-net-zero.sql",
+            MapSqlParameterSource()
+                .addValue("organisation_id", organisationId)
+                .addValue("from_date", from)
+                .addValue("to_date", to),
+        )
+
     /** A row per branch scope and account whose income or expense survives a closed year. */
     fun yearEndZeroProfitAndLoss(
         organisationId: UUID,

@@ -208,6 +208,8 @@ for `journal_verification`, the fiscal period id for `period_close_trial_balance
   posting-rule window proofs, #450; tenants and counts, never a tenant label),
   `realised_fx_organisations`, `realised_fx_violations` (#489), `year_close_years`,
   `year_close_organisations`, `year_close_violations` (#370),
+  `inter_branch_organisations`, `inter_branch_violations` (#519: the request proof of
+  `sql/inter-branch-net-zero.sql`, by tenant and count, never a tenant label),
   `projection_organisations`, `projection_lagging_organisations`, `projection_max_lag_days`,
   `projection_freshness_failed` (the daily-balance projection's freshness, #451).
   `projection_max_lag_days` is a number of days, not a count of findings, and the one kind that is.

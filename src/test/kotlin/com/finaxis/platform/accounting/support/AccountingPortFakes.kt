@@ -231,6 +231,15 @@ internal class FakeJournalReadStore : JournalReadStore {
             it.organisationId == organisationId && it.postingRequestId == postingRequestId
         }
 
+    override fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView> =
+        journals
+            .filter {
+                it.organisationId == organisationId && it.postingRequestId == postingRequestId
+            }.sortedBy { it.entryNumber }
+
     override fun findReversalOf(
         organisationId: UUID,
         journalEntryId: UUID,

@@ -265,6 +265,17 @@ class ControlAccountProofSweep(
             log.info(format, *arguments)
         }
         reportBalanceWatch(run)
+        reportInterBranch(run)
+    }
+
+    /** One line for the inter-branch net-zero step (#519): counts only, never an amount. */
+    private fun reportInterBranch(run: ProofSweepRun) {
+        val format = "Accounting proof sweep: inter-branch: {} organisation(s), {} request(s)"
+        if (run.interBranchOrganisations > 0) {
+            log.warn(format, run.interBranchOrganisations, run.interBranchViolations)
+        } else {
+            log.info(format, 0, 0)
+        }
     }
 
     private fun reportBalanceWatch(run: ProofSweepRun) {
@@ -347,6 +358,8 @@ class ControlAccountProofSweep(
             yearCloseYears = journals.yearCloseYears,
             yearCloseOrganisations = journals.yearCloseOrganisations,
             yearCloseViolations = journals.yearCloseViolations,
+            interBranchOrganisations = journals.interBranchOrganisations,
+            interBranchViolations = journals.interBranchViolations,
             projectionOrganisations = freshness.value.organisations,
             projectionLaggingOrganisations = freshness.value.lagging,
             projectionMaxLagDays = freshness.value.maxLagDays,

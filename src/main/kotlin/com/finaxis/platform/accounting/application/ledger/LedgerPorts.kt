@@ -290,6 +290,15 @@ interface JournalStore {
         organisationId: UUID,
         postingRequestId: UUID,
     ): JournalEntryView?
+
+    /**
+     * Every journal a request produced, in entry-number order, so the first is the primary (#519,
+     * ADR 0061 D3). Empty while the request has none; a single-branch posting has one.
+     */
+    fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView>
 }
 
 /**
@@ -327,6 +336,15 @@ interface JournalReadStore {
         organisationId: UUID,
         postingRequestId: UUID,
     ): JournalEntryView?
+
+    /**
+     * Every journal a request produced, in entry-number order: the first is the primary, the one
+     * the request's source reference names (#519, ADR 0061 D3).
+     */
+    fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView>
 
     /** Finds the reversal of [journalEntryId], or null when it has not been reversed. */
     fun findReversalOf(
@@ -382,8 +400,9 @@ interface JournalReadStore {
      * The journals [postingRequestIds] produced, keyed by the request that produced each.
      *
      * The batched [findJournalEntryForRequest], for a reader hydrating a whole page of requests at
-     * once. `uq_journal_entry_posting_request` makes the answer at most one journal per request, so
-     * the key is total and nothing is silently dropped; a request with no journal is simply absent.
+     * once. A request that wrote one journal per branch (V70) is keyed by its primary, the lowest
+     * entry number, which is the origin's, so the key is total and nothing is silently dropped; a
+     * request with no journal is simply absent.
      * Bounded by the caller's page size, which is where the ceiling of `INV-15` is checked.
      */
     fun findJournalEntriesForRequests(

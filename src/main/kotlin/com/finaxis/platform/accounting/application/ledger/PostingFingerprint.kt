@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.ledger
 
+import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import java.math.BigDecimal
@@ -70,10 +71,17 @@ object PostingFingerprint {
 
     /**
      * The marker of a named account mapping set (#518, ADR 0061 D2). Written only when a posting
-     * names one, so every digest of a request without one is the digest it always was; 3 is
-     * reserved for the next change to this encoding (#519).
+     * names one, so every digest of a request without one is the digest it always was. [BRANCH]
+     * is 3, the next marker (#519).
      */
     private const val MAPPING_SET: Byte = 4
+
+    /**
+     * The marker of a fact's branch (#519, ADR 0061 D3). Written only for a fact that names one,
+     * so a single-branch request keeps the digest it always had; the origin's own branch is hashed
+     * as null (R1), so an explicit origin and an omitted one are one request.
+     */
+    private const val BRANCH: Byte = 3
 
     /** Computes the lower-case hex SHA-256 that `chk_posting_request_fingerprint` expects. */
     fun of(
@@ -98,6 +106,16 @@ object PostingFingerprint {
         digest.updateField(dates.postingDate?.toString())
         digest.updateField(currencyCode)
         digest.updateField(request.productClass)
+        digest.updateFacts(request.financialFacts)
+        request.mappingSetId?.let { digest.updateMarked(MAPPING_SET, it.toString()) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Feeds the financial facts, settled, sorted and each with its optional parts, into the digest.
+     * Sorted so the order a caller assembles them in does not change the digest.
+     */
+    private fun MessageDigest.updateFacts(facts: List<FinancialFact>) {
         // Settled to storage scale first, so a caller-supplied `500.0` and `500.00` hash
         // identically instead of conflicting on a difference that carries no financial meaning.
         // Sorted, like the legs an earlier revision hashed: a retry that happens to assemble its
@@ -105,13 +123,14 @@ object PostingFingerprint {
         // asserts the same code twice is a defect the resolver refuses later, and refusing it
         // consistently on every attempt requires the fingerprint to see both occurrences, not
         // collapse them first.
-        request.financialFacts
+        facts
             .map { fact ->
                 HashedFact(
                     code = fact.code,
                     settled = MoneyPolicy.requireSettled(fact.amount),
                     positionReference = fact.positionReference,
                     rate = fact.functionalPerUnitRate?.let(LegConversionPolicy::requireRate),
+                    branchId = fact.branchId,
                 )
             }.sortedWith(
                 compareBy(
@@ -129,50 +148,46 @@ object PostingFingerprint {
                     // orders would then hash differently, which is what sorting is here to
                     // prevent. The prefix is injective: null is "0" and nothing else can be.
                     { fact -> fact.positionReference?.let { "1$it" } ?: "0" },
-                    // Last, and prefixed for the same reason: facts without a rate all tie here
-                    // and keep the order they sorted to before rates existed.
+                    // Prefixed for the same reason: facts without a rate all tie here and keep the
+                    // order they sorted to before rates existed.
                     { fact -> fact.rate?.let { "1${it.toPlainString()}" } ?: "0" },
+                    // Last, and prefixed for the same reason: facts without a branch all tie here
+                    // and keep the order they sorted to before branches existed (#519).
+                    { fact -> fact.branchId?.let { "1$it" } ?: "0" },
                 ),
             ).forEach { fact ->
-                digest.updateField(fact.code)
-                digest.updateField(fact.settled.amount.toPlainString())
-                digest.updateField(fact.settled.currency)
-                digest.updateField(fact.positionReference)
-                fact.rate?.let { digest.updateRate(it) }
+                updateField(fact.code)
+                updateField(fact.settled.amount.toPlainString())
+                updateField(fact.settled.currency)
+                updateField(fact.positionReference)
+                fact.rate?.let { updateMarked(RATE, it.toPlainString()) }
+                fact.branchId?.let { updateMarked(BRANCH, it.toString()) }
             }
-        request.mappingSetId?.let { digest.updateMappingSet(it) }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /**
-     * Feeds a declared rate into the digest behind the [RATE] marker, length-prefixed as any other
-     * field. Called only for a fact that declares a rate, so a rate-less fact's encoding is the
-     * one it always had.
+     * Feeds an optional part of a fact (a declared rate, a named mapping set, a branch) into the
+     * digest behind its [marker] byte, length-prefixed as any other field. Called only when the
+     * part is present, so a request without it keeps the encoding it always had, and the marker
+     * keeps the encoding injective: no other field starts with a byte above [PRESENT].
      */
-    private fun MessageDigest.updateRate(rate: BigDecimal) {
-        update(RATE)
-        val bytes = rate.toPlainString().toByteArray(Charsets.UTF_8)
+    private fun MessageDigest.updateMarked(
+        marker: Byte,
+        value: String,
+    ) {
+        update(marker)
+        val bytes = value.toByteArray(Charsets.UTF_8)
         update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
         update(bytes)
     }
 
-    /**
-     * Feeds a named mapping set into the digest behind the [MAPPING_SET] marker, length-prefixed as
-     * any other field. A retry that names another set, or none, is a different request.
-     */
-    private fun MessageDigest.updateMappingSet(mappingSetId: UUID) {
-        update(MAPPING_SET)
-        val bytes = mappingSetId.toString().toByteArray(Charsets.UTF_8)
-        update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
-        update(bytes)
-    }
-
-    /** One fact as it is hashed: settled, its rate validated and scaled. */
+    /** One fact as it is hashed: settled, its rate validated and scaled, its branch as given. */
     private data class HashedFact(
         val code: String,
         val settled: MonetaryAmount,
         val positionReference: String?,
         val rate: BigDecimal?,
+        val branchId: UUID?,
     )
 
     /**

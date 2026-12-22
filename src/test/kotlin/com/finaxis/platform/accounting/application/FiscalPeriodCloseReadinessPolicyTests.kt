@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.PeriodCloseReadinessSnapshot
 import com.finaxis.platform.accounting.PostingPeriodAvailability
 import com.finaxis.platform.accounting.RetainedEarningsReadiness
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.AccountCurrencyMovement
 import com.finaxis.platform.accounting.application.reporting.AccountMovement
 import com.finaxis.platform.accounting.application.reporting.JournalDetail
@@ -301,6 +302,22 @@ class FiscalPeriodCloseReadinessPolicyTests {
     }
 
     @Test
+    fun `an inter-branch imbalance refuses the close before the year rules are asked`() {
+        businessDates.date = LocalDate.of(2027, 3, 1)
+        years.position = finalPeriod()
+        years.retainedEarnings = false
+        interBranch =
+            InterBranchCloseCheck {
+                throw ConflictException(
+                    code = PostingErrorCodes.INTER_BRANCH_NOT_ZERO,
+                    safeDetail = "The inter-branch account does not net to zero.",
+                )
+            }
+
+        assertEquals("accounting.inter_branch_not_zero", refusal())
+    }
+
+    @Test
     fun `a year with no active retained earnings account cannot be closed`() {
         businessDates.date = LocalDate.of(2027, 3, 1)
         years.position = finalPeriod()
@@ -319,6 +336,8 @@ class FiscalPeriodCloseReadinessPolicyTests {
 
     private var fxRevaluation = FxRevaluationCloseCheck { 0 }
 
+    private var interBranch = InterBranchCloseCheck {}
+
     private fun policy(properties: AccountingProperties = AccountingProperties()) =
         FiscalPeriodCloseReadinessPolicy(
             businessDates,
@@ -327,6 +346,7 @@ class FiscalPeriodCloseReadinessPolicyTests {
             ledger,
             properties,
             fxRevaluation,
+            interBranch,
             years,
             AccountingTelemetry(meters, ObservationRegistry.NOOP),
         )

@@ -57,7 +57,8 @@ object SettlementCarrying {
 
     /**
      * Restates [settled]'s flagged legs, reading each position through [carrying] on [postingDate]
-     * for [branchId], and appends the derived realised lines on [realised]. Returns [settled]
+     * for the leg's branch, and appends the derived realised lines on [realised]. A leg with no
+     * branch of its own is in [branchId], the origin (#519, ADR 0061 B2 step 6). Returns [settled]
      * unchanged when nothing is flagged.
      */
     @Suppress("LongParameterList")
@@ -83,10 +84,12 @@ object SettlementCarrying {
                         "A settlement line needs the organisation's FX-realised account to book " +
                             "its gain or loss to.",
                 )
-        if (flagged.map { it.accountId }.distinct().size != flagged.size) {
+        // One settlement line per account and branch: the same account may settle in two branches.
+        if (flagged.map { it.accountId to it.branchId }.distinct().size != flagged.size) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.SETTLEMENT_LINES_NOT_COMBINED,
-                safeDetail = "A journal carries one settlement line per account; sum them.",
+                safeDetail =
+                    "A journal carries one settlement line per account and branch; sum them.",
             )
         }
         val derived = mutableListOf<PostingLeg>()
@@ -101,7 +104,7 @@ object SettlementCarrying {
                         carrying.positionAsOf(
                             organisationId,
                             leg.accountId,
-                            branchId,
+                            leg.branchId ?: branchId,
                             account.currencyCode,
                             functionalCurrency,
                             postingDate,
@@ -206,6 +209,8 @@ object SettlementCarrying {
             amount = MonetaryAmount(difference.abs(), functionalCurrency),
             functionalPerUnitRate = BigDecimal.ONE.setScale(LegConversionPolicy.RATE_SCALE),
             functionalAmount = difference.abs(),
+            // The realised line belongs to the branch whose position it settles (ADR 0061 B2).
+            branchId = leg.branchId,
         )
     }
 

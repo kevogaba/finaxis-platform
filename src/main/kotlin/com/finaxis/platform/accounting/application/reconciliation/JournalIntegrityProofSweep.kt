@@ -33,6 +33,10 @@ import java.util.UUID
  * @property yearCloseOrganisations tenants whose newest closed year still holds a profit-and-loss
  * balance.
  * @property yearCloseViolations the balances behind [yearCloseOrganisations], capped per tenant.
+ * @property interBranchOrganisations tenants with a posting across branches whose `INTER_BRANCH`
+ * lines do not net to zero (#519, R5).
+ * @property interBranchViolations the postings behind [interBranchOrganisations], capped per
+ * tenant.
  */
 data class JournalSweepTally(
     val organisations: Int,
@@ -51,6 +55,8 @@ data class JournalSweepTally(
     val yearCloseYears: Int = 0,
     val yearCloseOrganisations: Int = 0,
     val yearCloseViolations: Int = 0,
+    val interBranchOrganisations: Int = 0,
+    val interBranchViolations: Int = 0,
 ) {
     /** Constants. */
     companion object {
@@ -98,6 +104,8 @@ class JournalIntegrityProofSweep(
             yearCloseYears = proofs.count { it.yearCloseProven },
             yearCloseOrganisations = proofs.count { it.yearCloseViolations > 0 },
             yearCloseViolations = proofs.sumOf { it.yearCloseViolations },
+            interBranchOrganisations = proofs.count { it.interBranchViolations > 0 },
+            interBranchViolations = proofs.sumOf { it.interBranchViolations },
         )
     }
 

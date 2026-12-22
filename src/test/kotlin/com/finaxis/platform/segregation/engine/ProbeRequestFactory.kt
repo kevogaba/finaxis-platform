@@ -151,7 +151,7 @@ class ProbeRequestFactory(
             body =
                 shape.template?.let {
                     withRowVersion(
-                        fillBody(it, owner, overrides),
+                        fillBody(resolve(it), owner, overrides),
                         shape,
                         owner,
                     )
@@ -333,11 +333,20 @@ class ProbeRequestFactory(
         private val BODY_PLACEHOLDER = Regex("\"\\{\\{([A-Z_]+)}}\"")
         private val MAPPER: JsonMapper = ApiJsonCodec().mapper
 
-        /** The kinds of the body placeholders of [template], in order (decision M). */
+        /** The date and marker placeholders [resolve] fills before a body's kinds are read. */
+        private val RESOLVED_PLACEHOLDERS =
+            setOf("TODAY", "TODAY_ISO", "TODAY_INSTANT", "B_MARKER")
+
+        /**
+         * The kinds of the body placeholders of [template], in order (decision M). A date or
+         * marker placeholder is not a kind: it is resolved before the body is filled (#519).
+         */
         fun placeholdersOf(template: String): List<ResourceKind> =
             BODY_PLACEHOLDER
                 .findAll(template)
-                .map { ResourceKind.valueOf(it.groupValues[1]) }
+                .map { it.groupValues[1] }
+                .filterNot { it in RESOLVED_PLACEHOLDERS }
+                .map { ResourceKind.valueOf(it) }
                 .toList()
     }
 }

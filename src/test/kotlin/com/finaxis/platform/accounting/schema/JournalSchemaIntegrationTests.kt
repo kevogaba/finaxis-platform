@@ -148,12 +148,67 @@ class JournalSchemaIntegrationTests(
         assertViolates("uq_journal_entry_number") {
             fixture.insertJournalEntry(tenant, entryNumber = 1)
         }
-        assertViolates("uq_journal_entry_posting_request") {
+        assertViolates("uq_journal_entry_posting_request_branch") {
             fixture.insertJournalEntry(tenant, postingRequestId = requestId, entryNumber = 2)
         }
         // The same number in another tenant is fine: numbering is per tenant, not global.
         val other = fixture.createTenant("journal-uniqueness-other")
         fixture.insertBalancedJournal(other, entryNumber = 1)
+    }
+
+    @Test
+    fun `two journals of one request commit in different branches and not in one branch`() {
+        val tenant = fixture.createTenant("journal-per-branch")
+        val branchB = fixture.insertBranch(tenant.organisationId, "B")
+        val branchC = fixture.insertBranch(tenant.organisationId, "C")
+        val requestId = fixture.insertPostingRequest(tenant.organisationId)
+        fixture.inTransaction { journal ->
+            journal.balancedJournalIn(tenant, requestId, 1, tenant.branchId)
+            journal.balancedJournalIn(tenant, requestId, 2, branchB)
+            journal.balancedJournalIn(tenant, requestId, 3, branchC)
+        }
+
+        assertViolates("uq_journal_entry_posting_request_branch") {
+            fixture.insertJournalEntry(
+                tenant,
+                postingRequestId = requestId,
+                entryNumber = 4,
+                branchId = branchB,
+            )
+        }
+        // The head office is one branch like any other: its own journal, once.
+        val headOffice = fixture.insertPostingRequest(tenant.organisationId)
+        fixture.inTransaction { journal -> journal.balancedJournalIn(tenant, headOffice, 5, null) }
+        assertViolates("uq_journal_entry_posting_request_branch") {
+            fixture.inTransaction { journal ->
+                journal.balancedJournalIn(tenant, headOffice, 6, null)
+            }
+        }
+    }
+
+    /** A header with its two balanced lines, in the caller's transaction, in [branchId]. */
+    private fun JournalSchemaFixture.balancedJournalIn(
+        tenant: JournalSchemaFixture.Tenant,
+        requestId: UUID,
+        entryNumber: Long,
+        branchId: UUID?,
+    ) {
+        val journalId =
+            insertJournalEntry(
+                tenant,
+                postingRequestId = requestId,
+                entryNumber = entryNumber,
+                branchId = branchId,
+            )
+        insertJournalLine(tenant, journalId, lineNumber = 1, branchId = branchId)
+        insertJournalLine(
+            tenant,
+            journalId,
+            lineNumber = 2,
+            glAccountId = tenant.creditAccountId,
+            direction = "CREDIT",
+            branchId = branchId,
+        )
     }
 
     @Test

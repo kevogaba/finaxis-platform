@@ -198,6 +198,39 @@ class JournalIntegrityProofSweepTests {
     }
 
     @Test
+    fun `inter-branch imbalances are counted beside the journal proof and capped per tenant`() {
+        val tenant = UUID(0, 17)
+        businessDate(tenant, BUSINESS_DATE)
+        store.interBranch[tenant] = List(150) { interBranchFinding(it + 1L) }
+
+        val proof = proofWith().prove(tenant)
+
+        assertEquals(JournalIntegrityScheduledProof.MAX_FINDINGS, proof.interBranchViolations)
+        assertEquals(JournalProofOutcome.SOUND, proof.outcome, "not a header finding")
+    }
+
+    @Test
+    fun `the sweep counts tenants with an inter-branch imbalance and the imbalances behind them`() {
+        store.tenants = List(3) { UUID(1, it.toLong()) }
+        val proof = mock<JournalIntegrityScheduledProof>()
+        whenever(proof.prove(store.tenants[0])).thenReturn(
+            JournalProof(JournalProofOutcome.SOUND, interBranchViolations = 2),
+        )
+        whenever(proof.prove(store.tenants[1])).thenReturn(
+            JournalProof(JournalProofOutcome.SOUND),
+        )
+        whenever(proof.prove(store.tenants[2])).thenReturn(
+            JournalProof(JournalProofOutcome.SOUND, interBranchViolations = 1),
+        )
+
+        val tally = sweepWith(proof).run()
+
+        assertEquals(2, tally.interBranchOrganisations)
+        assertEquals(3, tally.interBranchViolations)
+        assertEquals(3, tally.sound, "none of these is a header finding")
+    }
+
+    @Test
     fun `a clean closed year is proven, and a tenant with no closed year is not`() {
         val clean = UUID(0, 14)
         val none = UUID(0, 15)
@@ -395,6 +428,13 @@ class JournalIntegrityProofSweepTests {
             actualNet = BigDecimal.ONE,
         )
 
+    private fun interBranchFinding(entryNumber: Long) =
+        InterBranchFinding(
+            postingRequestId = UUID(5, entryNumber),
+            primaryEntryNumber = entryNumber,
+            net = BigDecimal.ONE,
+        )
+
     private fun yearResidue(findings: Int) =
         YearCloseResidue(
             fiscalYearId = UUID(4, 1),
@@ -432,6 +472,7 @@ class JournalIntegrityProofSweepTests {
         val realised = mutableMapOf<UUID, List<RealisedFxFinding>>()
         val realisedWindowsProven = mutableListOf<Window>()
         val yearClose = mutableMapOf<UUID, YearCloseResidue>()
+        val interBranch = mutableMapOf<UUID, List<InterBranchFinding>>()
 
         override fun countOrganisations(): Int = total ?: tenants.size
 
@@ -485,6 +526,13 @@ class JournalIntegrityProofSweepTests {
             realisedWindowsProven += Window(organisationId, from, to)
             return realised[organisationId].orEmpty().take(limit)
         }
+
+        override fun interBranchViolations(
+            organisationId: UUID,
+            from: LocalDate,
+            to: LocalDate,
+            limit: Int,
+        ): List<InterBranchFinding> = interBranch[organisationId].orEmpty().take(limit)
 
         override fun yearCloseResidue(
             organisationId: UUID,

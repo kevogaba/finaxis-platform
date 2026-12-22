@@ -385,8 +385,9 @@ Each entry gives the options considered, the choice, and the cost if the choice 
   constraint `USING INDEX`. `JournalSchemaIntegrationTests` asserts the old name and changes with
   it.
 - **API:** `PostingReceipt.journalEntryId` stays and means the **primary** journal. A new `journals`
-  list holds `PostedJournal(journalEntryId, entryNumber, branchId)`, primary first. An ordinary
-  posting has one element. The web response gains `journals`.
+  list holds `ReceiptJournal(journalEntryId, entryNumber, branchId)`, primary first (named
+  `ReceiptJournal` in code: `PostedJournal` is the ledger's read model). An ordinary posting has one
+  element. The web reversal response gains `journals` (`PostedJournalResponse`).
 - **Primary:** written first, so it has the lowest `entry_number` in the group.
   `findJournalEntryForRequest` returns it; `findJournalEntriesForRequest` returns all. Replay,
   lineage and correction use the primary. A correction is admitted only when every journal of
@@ -601,14 +602,26 @@ has no branch. So nothing says which branch a leg belongs to.
 ### B2. Inter-branch algorithm and what stays unchanged (#519)
 
 Before the claim, in `PostingEngine.post`, only structural checks: read the branches from the
-facts. If there is more than one, refuse any entry type but `STANDARD` and `OPENING`; for
-`STANDARD`, refuse a posting with no originating branch (`accounting.inter_branch_origin_required`).
+facts. If there is more than one, refuse any entry type but `STANDARD` and `REVERSAL` (a group
+reversal, #519); `OPENING` joins the admitted types when #520 builds it. For `STANDARD`, refuse a
+posting with no originating branch (`accounting.inter_branch_origin_required`).
 
 Then, inside `PostingEngine.postNew`, which runs for a new claim only, and before any lock or
 write: for `STANDARD`, require `journal.post_inter_branch` at the originating branch. This is the
 first `journal.*` check on product postings. It is not made before the claim, because a faithful
 retry of a committed posting must replay after the permission is revoked (ADR 0023: the claim comes
 first). A replay writes nothing.
+
+A group reversal follows the same rule. `JournalReversalService.reverse` finds a replay of a
+reversal before its new-group check, so a faithful retry of a committed group reversal still
+replays after `journal.post_inter_branch` is revoked, and a new group reversal is refused 403. A
+group reversal needs no `INTER_BRANCH` account, because it adds no balancing line (review of #519,
+verdicts a and c).
+
+A posting across branches must carry a leg of its own in the origin. A rounding leg (V55, ADR 0057)
+sits in the origin but does not satisfy that rule: a posting whose facts are all in a counterpart
+branch, with only a rounding residue in the origin, is refused `accounting.inter_branch_origin_required`,
+the same refusal an origin with no leg gets (review of #519, M9).
 
 1. Resolve the legs. Each gets a `branchId`.
 2. If there is more than one branch, an `ACTIVE` `INTER_BRANCH` account must exist, or 409
@@ -652,15 +665,51 @@ first). A replay writes nothing.
   `journal.post_inter_branch` is also required for a group. The authority limit is checked against
   the largest single journal total in the group. A group with any already-reversed journal is
   refused whole.
-- **Net-zero check:** `docs/operations/sql/inter-branch-net-zero.sql` lists each tenant whose
-  account does not net to zero, and each request. A proof-sweep step reports it through
-  `AccountingTelemetry`. Every period close, after the FX guard, refuses with 409
-  `accounting.inter_branch_not_zero` when the tenant-wide balance of the account at the period's
-  last day is not zero. The guard passes when no such account exists.
+- **Net-zero check (narrowed by R5):** `docs/operations/sql/inter-branch-net-zero.sql` returns the
+  tenant's net on the account, and each request in a posting-date range whose net is not zero. The
+  proof sweep reads the requests posted in its window and reports them through
+  `AccountingTelemetry`; it never reads the tenant total. Every period close, after the FX guard,
+  proves the whole balance: it refuses with 409 `accounting.inter_branch_not_zero` when the
+  account's tenant-wide balance at the period's last day is not zero. The guard passes when no such
+  account exists.
 - **Options considered:** judge the FX-rounding bound per journal (rejected, see the table);
   judge it once on the whole request before the split (chosen).
 - **Cost if wrong: high.** It touches the posting core. It is built with the
   `FinancialTransactionAtomicityFixture` probes for a two-branch posting and its reversal.
+
+**Rulings of the #519 build (dated 2026-12-22).** Each is recorded in the ERD's "E1" section too.
+
+- **R1. Null is the origin.** `PostingLeg.branchId` and `FinancialFact.branchId` null mean the
+  request's own branch, which is the context's branch and null for head office. An explicit origin
+  is normalised to null before hashing and in the resolved legs, so both spellings give one digest
+  and one journal. Cost if wrong: low.
+- **R2. The origin must have a leg.** A standard posting across branches whose legs all name other
+  branches would have no primary journal. It is refused 422
+  `accounting.inter_branch_origin_required` after resolution, inside the posting's own transaction,
+  so nothing is left behind. Added to B1's limits.
+- **R3. The branches written are those of the resolved legs.** The branches checked before the
+  claim are those of the facts, plus the origin. A resolved leg that names a branch outside that
+  checked set is a `check()` failure: a rule's legs take their branch from its facts only, so this
+  is a programming error, not a 4xx.
+- **R4. `PostingReceipt.lineCount` is the total over all the request's journals.** A single-branch
+  posting has one journal, so its count does not move.
+- **R5. The sweep proves requests in its window; the close guard proves the whole balance.** See
+  the net-zero check above. Narrows B2. Cost: low.
+- **R6. Lineage shows the journal asked for.** `findBySource` and the source-entity page show the
+  primary (the lowest entry number of the request). `findByJournal` shows the journal named. No
+  sibling list is added to the lineage API.
+- **R7. A version preview names no origin.** It does not apply the origin refusals (head office,
+  or no leg in the origin), which only a dry run and a posting can judge: facts naming every
+  branch may name the origin among them. It still reports a missing `INTER_BRANCH` account.
+- **R8. A rule may settle one account from several facts.** Submission and approval refuse two
+  flagged legs on one account only when they draw on one fact, since a fact has one branch. Legs
+  of different facts may be of different branches. The engine still refuses, at posting, two
+  settlement lines for one account and branch (`accounting.settlement_lines_not_combined`).
+- **R-REVIEW (review of #702, overrides the earlier text where they differ).** The
+  `journal.post_inter_branch` check runs only for a new claim, at the start of `postNew`, before any
+  lock or write. `admit` before the claim keeps the structural checks only. So a faithful retry of
+  a committed posting replays after the permission is revoked, and a new source reference is
+  refused 403. This is the text of B2 above.
 
 ### B3. Set coverage is checked by the product, not by the set (#518)
 

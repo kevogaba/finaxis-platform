@@ -67,6 +67,13 @@ object AccountingPermissions {
     /** Post into a period earlier than the business date. Break-glass. */
     const val JOURNAL_POST_PRIOR_PERIOD = "journal.post_prior_period"
 
+    /**
+     * Post one posting request as a linked journal in each branch it names. Checked in the
+     * request's own branch only: a counterpart branch needs no permission of its own (V70, ADR 0061
+     * B2). Administrators only.
+     */
+    const val JOURNAL_POST_INTER_BRANCH = "journal.post_inter_branch"
+
     /** View posting rules and their versions. */
     const val POSTING_RULE_VIEW = "posting_rule.view"
 
@@ -192,6 +199,7 @@ object AccountingPermissions {
             JOURNAL_APPROVE,
             JOURNAL_REVERSE,
             JOURNAL_POST_PRIOR_PERIOD,
+            JOURNAL_POST_INTER_BRANCH,
         )
 
     /** Posting-rule codes. */

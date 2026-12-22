@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.application.rates.ExchangeRateService
 import com.finaxis.platform.accounting.application.rates.ExchangeRateToleranceService
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdService
+import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
@@ -115,10 +116,22 @@ class SegregationSeeder(
                 fixture.createActiveOrganisation(marker, admin, TenantMarket.KENYA)
             }
         val seeded = lifecycle.seed(organisation, admin, marker)
+        // A second person to approve what the administrator proposes (ADR 0061 D2, maker-checker).
+        // Only the two approval codes: the checker cannot do anything else the administrator can.
+        val checker = insertAdministrator("$marker-checker")
+        withRequestContext {
+            fixture.grantTenantPermissionsWithViews(
+                organisation,
+                checker,
+                AccountingPermissions.ACCOUNT_MAPPING_APPROVE,
+                AccountingPermissions.POSTING_RULE_APPROVE,
+            )
+        }
         val planted =
             accounting.seed(
                 organisation,
                 admin,
+                checker,
                 checkNotNull(seeded.ids[ResourceKind.BRANCH]),
                 marker,
             )

@@ -116,6 +116,63 @@ class AuditIndexMigrationTests(
     }
 
     @Test
+    fun `a valid per-branch journal key of the same name is kept as it is`() {
+        withDatabaseAt("69") { scratch, scratchFlyway ->
+            scratch.execute(createJournalKeyIndexSql())
+            val before = indexOid(scratch, JOURNAL_KEY_INDEX)
+
+            scratchFlyway.migrate()
+
+            assertEquals(before, indexOid(scratch, JOURNAL_KEY_INDEX))
+            assertTrue(isValid(scratch, JOURNAL_KEY_INDEX), JOURNAL_KEY_INDEX)
+            assertTrue(succeeded(scratch, "70"), "V70 must have succeeded")
+            // The swap took place: the per-branch key is the table's constraint, and the old one
+            // is gone.
+            assertEquals(
+                1,
+                scratch.queryForObject(
+                    "SELECT count(*) FROM pg_constraint WHERE conname = ? AND contype = 'u'",
+                    Int::class.java,
+                    JOURNAL_KEY_INDEX,
+                ),
+            )
+            assertEquals(
+                0,
+                scratch.queryForObject(
+                    "SELECT count(*) FROM pg_constraint WHERE conname = " +
+                        "'uq_journal_entry_posting_request'",
+                    Int::class.java,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `an INVALID per-branch journal key stops the migration and names the operator step`() {
+        withDatabaseAt("69") { scratch, scratchFlyway ->
+            scratch.execute(createJournalKeyIndexSql())
+            scratch.update(
+                "UPDATE pg_index SET indisvalid = false WHERE indexrelid = ?::regclass",
+                JOURNAL_KEY_INDEX,
+            )
+
+            val failure = assertFailsWith<FlywayException> { scratchFlyway.migrate() }
+
+            val message = generateSequence<Throwable>(failure) { it.cause }.joinToString { "$it" }
+            assertTrue(message.contains("$JOURNAL_KEY_INDEX exists but is INVALID"), message)
+            assertTrue(!isValid(scratch, JOURNAL_KEY_INDEX), "the guard must not repair silently")
+            assertEquals(
+                1,
+                scratch.queryForObject(
+                    "SELECT count(*) FROM flyway_schema_history WHERE version = '70' " +
+                        "AND NOT success",
+                    Int::class.java,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `audit_event carries a nullable uuid subject_user_id with no default and no foreign key`() {
         assertEquals(
             listOf(mapOf("data_type" to "uuid", "is_nullable" to "YES", "column_default" to null)),
@@ -345,6 +402,11 @@ class AuditIndexMigrationTests(
         "CREATE INDEX $name ON audit_event (organisation_id, branch_id, event_time DESC) " +
             "WHERE branch_id IS NOT NULL"
 
+    /** The key V70 builds, over a scratch V69 journal table, unique as the migration's is. */
+    private fun createJournalKeyIndexSql() =
+        "CREATE UNIQUE INDEX $JOURNAL_KEY_INDEX ON journal_entry " +
+            "(organisation_id, posting_request_id, branch_key)"
+
     private fun createSubjectUserIndexSql() =
         "CREATE INDEX $SUBJECT_USER_INDEX ON audit_event " +
             "(organisation_id, subject_user_id, event_time DESC) WHERE subject_user_id IS NOT NULL"
@@ -377,6 +439,7 @@ class AuditIndexMigrationTests(
     private companion object {
         const val BRANCH_INDEX = "idx_audit_event_organisation_branch_time"
         const val SUBJECT_USER_INDEX = "idx_audit_event_organisation_subject_user_time"
+        const val JOURNAL_KEY_INDEX = "uq_journal_entry_posting_request_branch"
         const val PLATFORM_ORGANISATION_ID = "00000000-0000-0000-0000-000000000000"
         val LOCK_WAIT_CEILING: Duration = Duration.ofSeconds(12)
         val INDEXES =

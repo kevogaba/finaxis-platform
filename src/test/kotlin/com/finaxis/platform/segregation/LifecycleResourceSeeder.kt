@@ -200,7 +200,9 @@ class LifecycleResourceSeeder(
             .select(AUDIT_EVENT.ID)
             .from(AUDIT_EVENT)
             .where(AUDIT_EVENT.ORGANISATION_ID.eq(organisation))
-            .orderBy(AUDIT_EVENT.ID)
+            // The newest row (uuidv7 ids sort by time): the audit list shows its newest page
+            // first, and the approvals the accounting seeder makes later would push the oldest off.
+            .orderBy(AUDIT_EVENT.ID.desc())
             .limit(1)
             .fetchOne(AUDIT_EVENT.ID)
             ?: error("the organisation $organisation has no audit event")

@@ -89,6 +89,28 @@ class ControlAccountProofSweepTests {
     }
 
     @Test
+    fun `an inter-branch imbalance is reported and needs attention`() {
+        whenever(journals.run()).thenReturn(
+            JournalSweepTally(
+                1,
+                1,
+                0,
+                0,
+                0,
+                0,
+                interBranchOrganisations = 1,
+                interBranchViolations = 2,
+            ),
+        )
+
+        val run = sweepWith().run()
+
+        assertEquals(1, run.interBranchOrganisations)
+        assertEquals(2, run.interBranchViolations)
+        assertTrue(run.needsAttention, "a request whose branches do not net to zero")
+    }
+
+    @Test
     fun `projection freshness is reported and a lagging tenant needs attention`() {
         whenever(freshness.measure()).thenReturn(ProjectionFreshness(40, 3, 9))
 

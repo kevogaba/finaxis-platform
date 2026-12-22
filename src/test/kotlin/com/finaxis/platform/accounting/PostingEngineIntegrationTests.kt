@@ -9,6 +9,7 @@ import com.finaxis.platform.accounting.application.PostingPeriodResolver
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
 import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
+import com.finaxis.platform.accounting.application.ledger.InterBranchGate
 import com.finaxis.platform.accounting.application.ledger.JournalNumberAllocator
 import com.finaxis.platform.accounting.application.ledger.JournalReadStore
 import com.finaxis.platform.accounting.application.ledger.JournalStore
@@ -106,6 +107,7 @@ class PostingEngineIntegrationTests(
     private val clock: Clock,
     private val snapshots: SnapshotIsolationGuard,
     private val rateChecks: DeclaredRateChecks,
+    private val interBranch: InterBranchGate,
     private val postingTransactions: PostingTransactionBoundary,
     private val chartOfAccounts: ChartOfAccountsService,
     private val dsl: DSLContext,
@@ -609,6 +611,7 @@ class PostingEngineIntegrationTests(
             clock,
             snapshots,
             rateChecks,
+            interBranch,
         )
 
     /**

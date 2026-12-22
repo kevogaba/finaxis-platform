@@ -1263,6 +1263,20 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   accounting block is `…01`-`…40`. One transaction, `lock_timeout` 5 s; asserts its pre- and
   post-conditions in-file; not idempotent.
 
+- `V70__accounting_inter_branch_journals.sql` — **one designation, one permission, one key
+  swapped, no table, no trigger** (#519, ADR 0061 D3, A1, B1, B2; non-transactional,
+  `V70__….sql.conf` with `executeInTransaction=false`, because the key is built `CONCURRENTLY` on
+  the hot `journal_entry`): `chk_gl_account_designation` admits `INTER_BRANCH` with its shape CHECK
+  (a postable, unwatched, non-monetary, non-manual ASSET or LIABILITY, not control or contra), and
+  `uq_journal_entry_posting_request` (`V7`) is replaced by `uq_journal_entry_posting_request_branch`
+  over `(organisation_id, posting_request_id, branch_key)`, so one posting request writes one
+  journal per branch. The permission `journal.post_inter_branch` (`MUTATION`,
+  `MEDIUM`, `…041`, requires
+  `journal.view`) goes to the administrators only (V23's rule). The invalid-index guard and the
+  operator step are as in `V25`. No application-role grant changes. The catalogue is 117 codes,
+  116 `ACTIVE`, 87 mutations and 94 `TENANT`-scope codes (`PermissionCatalogueMetadataTests`); the
+  accounting block is `…01`-`…41`.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1341,6 +1355,7 @@ on a line, two settlement flags).
 `V67` is the bootstrap tenant's binding to `KE-SASRA-NWDT` (data only, idempotent).
 `V68` is the lifecycle write path of pack versions (a schema, two definer functions, grants).
 `V69` is the account-role mapping sets (three tables, a column pair, two CHECKs, three permissions).
+`V70` is the inter-branch journals (a designation, a per-branch journal key, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

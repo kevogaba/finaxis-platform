@@ -58,7 +58,7 @@ class SettlementRulePolicyTests {
     }
 
     @Test
-    fun `two settlement legs on one account are refused at submission`() {
+    fun `two settlement legs of one fact on one account are refused at submission`() {
         val refused =
             assertFailsWith<InvalidOperationException> {
                 ExchangeRulePolicy.requireSettlementShape(
@@ -73,6 +73,20 @@ class SettlementRulePolicyTests {
                 )
             }
         assertEquals(ExchangeRulePolicy.ROUNDING_ACCOUNT_INVALID, refused.code)
+    }
+
+    @Test
+    fun `two facts may each settle one account, for their branches may differ`() {
+        ExchangeRulePolicy.requireSettlementShape(
+            listOf(
+                leg(1, PostingSide.CREDIT, usd, true),
+                leg(2, PostingSide.CREDIT, usd, true).copy(amountSource = "OTHER"),
+                leg(3, PostingSide.DEBIT, kes),
+            ),
+            "KES",
+            hasRealisedAccount = true,
+            accountOf = ::accountOf,
+        )
     }
 
     @Test

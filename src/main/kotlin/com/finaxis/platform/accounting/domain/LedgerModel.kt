@@ -88,6 +88,18 @@ data class PostingLeg(
     val functionalAmount: BigDecimal? = null,
     val settlesAtCarrying: Boolean = false,
     val marketFunctionalAmount: BigDecimal? = null,
+    /**
+     * The branch the leg posts to (`V70`, ADR 0061 D3): null is the request's own branch, and so
+     * is the rounding leg, which the origin always carries. Set only on a leg that a fact of
+     * another branch derives, so the engine splits the request into one journal per branch on it.
+     */
+    val branchId: UUID? = null,
+    /**
+     * True only on the rounding leg of an exchange rule (`V55`, ADR 0057). It sits in the origin
+     * but carries no fact of the origin, so it never satisfies ADR 0061 R2's rule that a posting
+     * across branches has a leg of its own in the origin (ADR 0061 M9).
+     */
+    val isRounding: Boolean = false,
 ) {
     init {
         require(subledgerModule == null || subledgerReference != null) {
@@ -115,4 +127,9 @@ data class FactAmount(
     val amount: MonetaryAmount,
     val positionReference: String? = null,
     val functionalPerUnitRate: BigDecimal? = null,
+    /**
+     * The branch the fact belongs to (`V70`, ADR 0061 D3): null is the posting's own branch. Every
+     * leg the fact derives carries it, so a fact of another branch writes its legs there.
+     */
+    val branchId: UUID? = null,
 )

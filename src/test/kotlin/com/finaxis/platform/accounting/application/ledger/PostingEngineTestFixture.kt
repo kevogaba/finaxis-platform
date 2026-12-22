@@ -87,6 +87,7 @@ open class PostingEngineTestFixture {
             clock,
             PermissiveSnapshots(),
             DeclaredRateChecks(rateReader, FakeBusinessDateLookup(), telemetry),
+            InterBranchGate(PermissiveGuard(), accounts),
             telemetry,
         )
 
