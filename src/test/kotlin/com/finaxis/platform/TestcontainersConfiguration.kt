@@ -34,7 +34,7 @@ class TestcontainersConfiguration {
     fun rabbitVirtualHost(): IsolatedRabbitVirtualHost = SharedTestContainers.newVirtualHost()
 
     @Bean
-    fun amqpEnabled(): DynamicPropertyRegistrar = SharedTestContainers.amqpEnabled()
+    fun brokerProperties(): DynamicPropertyRegistrar = SharedTestContainers.brokerProperties()
 
     @Bean
     @ServiceConnection(name = "redis")

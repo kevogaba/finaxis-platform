@@ -25,9 +25,8 @@ import kotlin.test.assertTrue
 @Import(TestcontainersConfiguration::class, FailingOutboxHandlerConfiguration::class)
 @SpringBootTest(
     properties = [
-        // Matches the suite-wide test interval in src/test/resources/application.yaml; restated
-        // here only because this class overrides the retry block below and the two should be read
-        // together.
+        // The interval every broker context polls at; restated because this class overrides the
+        // retry block below and the two should be read together.
         "namastack.outbox.polling.fixed.interval=200ms",
         "namastack.outbox.retry.max-retries=5",
         "namastack.outbox.retry.exponential.initial-delay=1s",

@@ -189,11 +189,18 @@ object SharedTestContainers {
     }
 
     /**
-     * Runs the AMQP 1.0 admin and listener containers, which the test `application.yaml` switches
-     * off for the contexts that run no broker.
+     * What a context that runs a broker switches back on: the AMQP 1.0 admin and listener
+     * containers, and an outbox poller that publishes promptly. The test `application.yaml`
+     * switches both off for the contexts that run none.
+     *
+     * Production polls every 2s; a dozen integration classes share a context and a database here,
+     * so a faster poll drains their queued records without weakening an assertion.
      */
-    fun amqpEnabled(): DynamicPropertyRegistrar =
-        DynamicPropertyRegistrar { registry -> registry.add("finaxis.amqp.enabled") { true } }
+    fun brokerProperties(): DynamicPropertyRegistrar =
+        DynamicPropertyRegistrar { registry ->
+            registry.add("finaxis.amqp.enabled") { true }
+            registry.add("namastack.outbox.polling.fixed.interval") { "200ms" }
+        }
 
     private fun PostgreSQLContainer.admin(block: (Connection) -> Unit) =
         DriverManager.getConnection(jdbcUrl, username, password).use(block)
