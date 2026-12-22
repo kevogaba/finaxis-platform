@@ -49,6 +49,7 @@ class AccountingAuditScanCoverageTests {
             setOf(
                 "daily_balance.",
                 "accounting_report.",
+                "account_mapping.",
                 "balance_watch_threshold.",
                 "exchange_rate.",
                 "exchange_rate_tolerance.",
@@ -64,7 +65,7 @@ class AccountingAuditScanCoverageTests {
             "the derived families are the ones the scan read before #386, plus #394's " +
                 "fiscal_year., the trial-balance export's accounting_report. (ADR 0051) and " +
                 "#444's exchange_rate. and exchange_rate_tolerance. and #445's fx_revaluation. " +
-                "and #449's balance_watch_threshold.",
+                "and #449's balance_watch_threshold. and #518's account_mapping. (ADR 0061).",
         )
     }
 

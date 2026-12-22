@@ -16,6 +16,7 @@ import com.finaxis.platform.accounting.application.reporting.LedgerReportingServ
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.MonetaryAmount
@@ -493,8 +494,7 @@ class MultiCurrencyPostingIntegrationTests(
     ) = PostingRuleLeg(
         number,
         side,
-        AccountResolution.FIXED_ACCOUNT,
-        account,
+        LegAccount.Fixed(account),
         "PRINCIPAL",
         BigDecimal(percentage),
         residual,

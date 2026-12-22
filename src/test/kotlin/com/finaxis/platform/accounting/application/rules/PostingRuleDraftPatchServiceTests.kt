@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.Patch
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
@@ -55,8 +56,7 @@ class PostingRuleDraftPatchServiceTests {
             PostingRuleLeg(
                 1,
                 PostingSide.DEBIT,
-                AccountResolution.FIXED_ACCOUNT,
-                uuidV7(),
+                LegAccount.Fixed(uuidV7()),
                 "PRINCIPAL",
                 BigDecimal(100),
                 false,

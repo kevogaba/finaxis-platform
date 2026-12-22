@@ -132,6 +132,24 @@ object AccountingPermissions {
     /** Approve or reject a balance-watch threshold another person proposed. Administrator-only. */
     const val BALANCE_WATCH_THRESHOLD_APPROVE = "balance_watch_threshold.approve"
 
+    /**
+     * View the account-role mapping sets a posting rule resolves its roles through (`V69`,
+     * #518, ADR 0061). The two mutations below require it and [GL_ACCOUNT_VIEW].
+     */
+    const val ACCOUNT_MAPPING_VIEW = "account_mapping.view"
+
+    /**
+     * Create, edit, submit, withdraw and cancel an account mapping set one proposes (#518). Held
+     * by the operator role and the administrators.
+     */
+    const val ACCOUNT_MAPPING_PROPOSE = "account_mapping.propose"
+
+    /**
+     * Approve, return or retire an account mapping set another person proposed (#518). Held by
+     * the approver role and the administrators; a person never approves their own set.
+     */
+    const val ACCOUNT_MAPPING_APPROVE = "account_mapping.approve"
+
     /** View period-end foreign-currency revaluation runs (`V54`, #445). */
     const val FX_REVALUATION_VIEW = "fx_revaluation.view"
 
@@ -216,6 +234,10 @@ object AccountingPermissions {
     val BALANCE_WATCH_THRESHOLD: Set<String> =
         setOf(BALANCE_WATCH_THRESHOLD_PROPOSE, BALANCE_WATCH_THRESHOLD_APPROVE)
 
+    /** The account-role mapping set codes (#518). */
+    val ACCOUNT_MAPPING: Set<String> =
+        setOf(ACCOUNT_MAPPING_VIEW, ACCOUNT_MAPPING_PROPOSE, ACCOUNT_MAPPING_APPROVE)
+
     /**
      * The tolerance codes, which no non-admin default bundle may hold (#444). Not break-glass:
      * they are ordinary two-person codes, only held by the administrators.
@@ -246,5 +268,6 @@ object AccountingPermissions {
     /** Every accounting permission code. */
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
-            DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION + BALANCE_WATCH_THRESHOLD
+            DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION + BALANCE_WATCH_THRESHOLD +
+            ACCOUNT_MAPPING
 }

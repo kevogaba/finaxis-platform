@@ -17,6 +17,33 @@ class PostingRulePolicyTests {
     private val fee = uuidV7()
 
     @Test
+    fun `a role leg allocates only once resolved, and then exactly as its fixed account would`() {
+        val role =
+            PostingRuleLeg(
+                legNumber = 1,
+                side = PostingSide.DEBIT,
+                account = LegAccount.Role(AccountRole.CASH),
+                amountSource = "PRINCIPAL",
+                amountPercentage = BigDecimal(100),
+                isResidual = false,
+                narrative = null,
+            )
+        val rule = listOf(role, leg(2, PostingSide.CREDIT, liability))
+        val facts = mapOf("PRINCIPAL" to kes("1000.00"))
+
+        assertFailsWith<IllegalStateException> { allocate(rule, facts) }
+
+        val resolved = AccountMappingPolicy.resolve(rule, mapOf(AccountRole.CASH to cash))
+        assertEquals(
+            allocate(
+                listOf(leg(1, PostingSide.DEBIT, cash), leg(2, PostingSide.CREDIT, liability)),
+                facts,
+            ),
+            allocate(resolved, facts),
+        )
+    }
+
+    @Test
     fun `a whole fact on each side allocates the fact exactly`() {
         val legs =
             allocate(
@@ -570,8 +597,7 @@ class PostingRulePolicyTests {
     ) = PostingRuleLeg(
         legNumber = number,
         side = side,
-        accountResolution = AccountResolution.FIXED_ACCOUNT,
-        accountId = account,
+        account = LegAccount.Fixed(account),
         amountSource = source,
         amountPercentage = BigDecimal(percentage),
         isResidual = residual,

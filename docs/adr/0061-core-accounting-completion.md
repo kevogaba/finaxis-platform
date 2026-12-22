@@ -473,6 +473,41 @@ that admits only `FIXED_ACCOUNT`. Today `ExchangeRulePolicy.requireExchangeShape
   `accounting.mapping_set_required` as a problem.
 - **Cost if wrong: low.** Posting still refuses a bad combination.
 
+**Rulings of the #518 build (dated 2026-12-22).** Each is recorded in the ERD's "E1" section too.
+
+- **R1.** The role catalogue is enforced by the type. `LegAccount.Role` and the mapping rows hold
+  `AccountRole`, a closed enum; an unknown role is a 400 at the API and cannot be stored by the
+  application. Rule approval has no separate "role in the catalogue" check, because that check could
+  never fail.
+- **R2.** **Changes the set check above.** A set is checked against the approved rule versions that
+  still govern today or later (`PostingRuleVersion.governsAnyDateFrom(businessDate)`), not every
+  version ever approved: a long-retired version would otherwise block every new set for ever. A
+  backdated posting is still checked at posting.
+- **R3.** A named set must be `APPROVED` even when the resolved rule has no role leg: one rule, and
+  no silent acceptance of a dead set. A reversal and accounting's own postings name no set.
+- **R4.** Rule submission takes an optional `mapping_set_id`. Without it, a version with role legs
+  is previewed for arithmetic only (stand-in accounts, conversion, balance); the account checks are
+  skipped and happen at set approval, rule approval and posting. With an `APPROVED` set the full
+  preview runs. A dry run or a preview with role legs and no set reports
+  `accounting.mapping_set_required` with an empty `legs` list, and throws it in `STRICT` mode (422).
+- **R5.** No extra lock serialises set approval with rule approval. Every accounting mutation is
+  `SERIALIZABLE`, so one of two concurrent acts aborts with 40001 and the boundary retries it. Set
+  approval locks the mapped accounts with `GlAccountStore.lockForPosting` in ascending id, which
+  orders it with account deactivation.
+- **R6.** `AccountMappingSets.requireCovers` asks the real rule selection (this refines B3). For
+  each event code it takes the rules governing the date, collects the distinct selector currencies
+  plus one "any other" currency (`XXX`), runs `PostingRulePolicy.select` for each, and requires the
+  role legs of every selected version. No rule is `accounting.posting_rule_not_found`; an ambiguous
+  one is `accounting.posting_rule_ambiguous`.
+- **R7.** Existence before the claim, status after it. The engine checks that a named set exists
+  beside `requireValidCorrectionTarget`, because the claim's foreign key would otherwise fail with a
+  raw error. `APPROVED` is checked in rule resolution, which a replay never reaches, so a retry
+  after retirement still replays.
+- **R8.** Retiring needs a reason, `account_mapping.approve`, and a person other than the approver,
+  as a posting-rule version does. Cancelling a draft: its author under `account_mapping.propose`,
+  anyone else under `account_mapping.approve`; a reason is always required, as `requireMayCancel`
+  asks.
+
 ### A7. Closing the reserve bypass (#524)
 
 Today `V58` keeps `manual_posting_allowed` available on `RETAINED_EARNINGS`. Its comment says

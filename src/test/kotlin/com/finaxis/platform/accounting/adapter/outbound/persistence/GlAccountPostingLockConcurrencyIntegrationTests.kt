@@ -27,6 +27,7 @@ import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.JournalEntryType
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
@@ -570,8 +571,7 @@ class GlAccountPostingLockConcurrencyIntegrationTests(
     ) = PostingRuleLeg(
         number,
         side,
-        AccountResolution.FIXED_ACCOUNT,
-        accountId,
+        LegAccount.Fixed(accountId),
         "PRINCIPAL",
         ONE_HUNDRED,
         false,

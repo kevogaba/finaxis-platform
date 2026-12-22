@@ -80,6 +80,11 @@ sealed interface PostingIntent {
         val eventCode: String,
         val facts: List<FinancialFact>,
         val productClass: String? = null,
+        /**
+         * The account mapping set the posting resolves its rule's roles through (#518, ADR 0061
+         * D2). Null for a rule with fixed legs only; a rule with role legs needs one.
+         */
+        val mappingSetId: UUID? = null,
     ) : PostingIntent
 }
 

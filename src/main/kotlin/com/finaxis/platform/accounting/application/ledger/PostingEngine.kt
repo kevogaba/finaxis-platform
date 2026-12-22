@@ -67,6 +67,8 @@ data class LedgerPostingRequest(
     val reversesRevaluation: Boolean = false,
     val financialFacts: List<FinancialFact> = emptyList(),
     val productClass: String? = null,
+    /** The account mapping set a role leg resolves through (#518); null when none is named. */
+    val mappingSetId: UUID? = null,
 )
 
 /**
@@ -199,6 +201,7 @@ class PostingEngine(
                     // refused by it.
                     PostingRequestBounds.requireRequest(request)
                     requireValidCorrectionTarget(context.organisationId, request)
+                    requireNamedMappingSetExists(context.organisationId, request.mappingSetId)
                     val dates = periods.resolveDates(context.organisationId, request.dates)
                     val functionalCurrency = requireFunctionalCurrency(context.organisationId)
                     val fingerprint =
@@ -708,6 +711,23 @@ class PostingEngine(
         }
     }
 
+    /**
+     * A named mapping set must exist in the tenant (#518, ADR 0061 R7). Checked before the claim,
+     * where a set is never deleted, so the claim's foreign key cannot fail with a raw error.
+     * Whether it is still `APPROVED` is decided in resolution, which a replay never reaches.
+     */
+    private fun requireNamedMappingSetExists(
+        organisationId: UUID,
+        mappingSetId: UUID?,
+    ) {
+        if (mappingSetId != null && !journalReads.mappingSetExists(organisationId, mappingSetId)) {
+            throw ResourceNotFoundException(
+                code = PostingErrorCodes.MAPPING_SET_NOT_FOUND,
+                safeDetail = "The account mapping set does not exist.",
+            )
+        }
+    }
+
     /** The target exists in this tenant and its journal has been reversed. */
     private fun requireCorrectionTargetReversed(
         organisationId: UUID,
@@ -798,6 +818,7 @@ class PostingEngine(
         actorId = context.actorId,
         correlationId = context.correlationId,
         requestId = metadata.currentRequestId(),
+        mappingSetId = request.mappingSetId,
     )
 
     /**

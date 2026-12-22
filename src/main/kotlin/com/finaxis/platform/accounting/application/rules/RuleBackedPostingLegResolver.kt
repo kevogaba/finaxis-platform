@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
+import com.finaxis.platform.accounting.application.mapping.AccountMappingResolver
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
 import com.finaxis.platform.accounting.domain.AccountingContext
@@ -14,6 +15,7 @@ import com.finaxis.platform.accounting.domain.RuleSelection
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import java.time.LocalDate
+import java.util.UUID
 
 /**
  * The deterministic resolver issue #45 delivers behind the engine's [PostingLegResolver] port.
@@ -40,27 +42,43 @@ import java.time.LocalDate
 class RuleBackedPostingLegResolver(
     private val rules: PostingRuleStore,
     private val tenants: AccountingTenantLookup,
+    private val mappings: AccountMappingResolver,
 ) : PostingLegResolver {
     override fun resolve(
         context: AccountingContext,
         intent: PostingIntent.Facts,
         postingDate: LocalDate,
     ): ResolvedLegs {
-        val functionalCurrency =
-            tenants.functionalCurrencyOf(context.organisationId)
-                ?: throw ConflictException(
-                    code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
-                    safeDetail = "The organisation has no functional currency.",
-                )
+        val functionalCurrency = functionalCurrencyOf(context)
         val currency = PostingLegsPolicy.factsCurrency(intent.facts, functionalCurrency)
         val rule = selectRule(context, intent, currency, postingDate)
         val version = governingVersion(context, rule, postingDate)
         val legs = rules.findLegs(context.organisationId, version.id)
+        val mapped = mappings.resolve(context.organisationId, intent.mappingSetId, legs)
         return ResolvedLegs(
-            legs = PostingRulePolicy.allocate(legs, factsByCode(intent.facts), functionalCurrency),
+            legs =
+                PostingRulePolicy.allocate(mapped, factsByCode(intent.facts), functionalCurrency),
             postingRuleVersionId = version.id,
         )
     }
+
+    override fun governingVersionId(
+        context: AccountingContext,
+        intent: PostingIntent.Facts,
+        postingDate: LocalDate,
+    ): UUID {
+        val currency =
+            PostingLegsPolicy.factsCurrency(intent.facts, functionalCurrencyOf(context))
+        val rule = selectRule(context, intent, currency, postingDate)
+        return governingVersion(context, rule, postingDate).id
+    }
+
+    private fun functionalCurrencyOf(context: AccountingContext): String =
+        tenants.functionalCurrencyOf(context.organisationId)
+            ?: throw ConflictException(
+                code = PostingErrorCodes.FUNCTIONAL_CURRENCY_UNAVAILABLE,
+                safeDetail = "The organisation has no functional currency.",
+            )
 
     private fun selectRule(
         context: AccountingContext,

@@ -733,6 +733,11 @@ private class RecordingJournalReadStore : JournalReadStore {
         return store.findPostingRequest(organisationId, postingRequestId)
     }
 
+    override fun mappingSetExists(
+        organisationId: UUID,
+        mappingSetId: UUID,
+    ): Boolean = false
+
     override fun findReplacementOf(
         organisationId: UUID,
         postingRequestId: UUID,

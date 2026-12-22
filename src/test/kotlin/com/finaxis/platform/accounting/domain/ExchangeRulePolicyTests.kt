@@ -23,8 +23,7 @@ class ExchangeRulePolicyTests {
         ) = PostingRuleLeg(
             legNumber = 1,
             side = side,
-            accountResolution = AccountResolution.FIXED_ACCOUNT,
-            accountId = cash,
+            account = LegAccount.Fixed(cash),
             amountSource = source,
             amountPercentage = BigDecimal("100"),
             isResidual = false,
@@ -229,8 +228,7 @@ class ExchangeRulePolicyTests {
         PostingRuleLeg(
             legNumber = number,
             side = null,
-            accountResolution = AccountResolution.FIXED_ACCOUNT,
-            accountId = rounds,
+            account = LegAccount.Fixed(rounds),
             amountSource = null,
             amountPercentage = BigDecimal(100),
             isResidual = false,
@@ -249,8 +247,7 @@ class ExchangeRulePolicyTests {
     ) = PostingRuleLeg(
         legNumber = number,
         side = side,
-        accountResolution = AccountResolution.FIXED_ACCOUNT,
-        accountId = account,
+        account = LegAccount.Fixed(account),
         amountSource = source,
         amountPercentage = BigDecimal(percentage),
         isResidual = residual,

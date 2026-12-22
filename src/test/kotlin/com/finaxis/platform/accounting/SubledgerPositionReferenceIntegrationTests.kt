@@ -15,6 +15,7 @@ import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRulePolicy
@@ -336,8 +337,7 @@ class SubledgerPositionReferenceIntegrationTests(
     ) = PostingRuleLeg(
         number,
         side,
-        AccountResolution.FIXED_ACCOUNT,
-        account,
+        LegAccount.Fixed(account),
         "PRINCIPAL",
         BigDecimal(percentage),
         residual,

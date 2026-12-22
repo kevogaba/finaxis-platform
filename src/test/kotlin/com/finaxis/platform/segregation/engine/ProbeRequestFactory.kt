@@ -233,7 +233,7 @@ class ProbeRequestFactory(
         }
         if (!options.optionalFilters) {
             SegregationRegistry.CONTROL_QUERIES[route.key].orEmpty().forEach { (name, sample) ->
-                values[name] = resolve(sample)
+                values[name] = resolve(ownerIds(sample, owner))
             }
         }
         return values
@@ -308,6 +308,13 @@ class ProbeRequestFactory(
         }
     }
 
+    /** [sample] with each `{{OWNER_ID:KIND}}` replaced by the owner's own id of that kind. */
+    private fun ownerIds(
+        sample: String,
+        owner: SegregationTenant,
+    ): String =
+        OWNER_ID.replace(sample) { owner.id(ResourceKind.valueOf(it.groupValues[1])).toString() }
+
     /** Resolves the date and marker placeholders of a query sample. */
     private fun resolve(sample: String): String =
         sample
@@ -319,6 +326,7 @@ class ProbeRequestFactory(
     /** The placeholders of a body template, and the kinds of the slots they stand for. */
     companion object {
         private val DMY = DateTimeFormatter.ofPattern("dd-MM-yyyy")
+        private val OWNER_ID = Regex("\\{\\{OWNER_ID:([A-Z_]+)}}")
 
         /** The zone the tenants' business dates are read in (Africa/Nairobi, the seeded market). */
         private val BUSINESS_ZONE: ZoneId = ZoneId.of("Africa/Nairobi")

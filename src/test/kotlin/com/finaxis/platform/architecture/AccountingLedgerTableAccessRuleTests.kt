@@ -289,6 +289,10 @@ class AccountingLedgerTableAccessRuleTests {
                 // Issue #445's revaluation run and its lines, the evidence of a period-end run.
                 "FxRevaluationRun",
                 "FxRevaluationLine",
+                // Issue #518's account-mapping sets, their mapping rows and their log.
+                "GlAccountMappingSet",
+                "GlAccountMapping",
+                "GlAccountMappingSetTransitionLog",
             )
     }
 }

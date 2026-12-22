@@ -4,6 +4,8 @@ import com.finaxis.platform.accounting.application.rules.NewPostingRule
 import com.finaxis.platform.accounting.application.rules.NewPostingRuleVersion
 import com.finaxis.platform.accounting.application.rules.PostingRuleStore
 import com.finaxis.platform.accounting.domain.AccountResolution
+import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
@@ -252,6 +254,23 @@ class JooqPostingRuleStore(
             .execute() == 1
     }
 
+    override fun findApprovedVersionsWithRoleLegs(organisationId: UUID): List<PostingRuleVersion> =
+        dsl
+            .selectFrom(POSTING_RULE_VERSION)
+            .where(POSTING_RULE_VERSION.ORGANISATION_ID.eq(organisationId))
+            .and(POSTING_RULE_VERSION.STATUS.`in`(APPROVED_STATUSES))
+            .and(
+                DSL.exists(
+                    dsl
+                        .selectOne()
+                        .from(POSTING_RULE_LEG)
+                        .where(POSTING_RULE_LEG.ORGANISATION_ID.eq(organisationId))
+                        .and(POSTING_RULE_LEG.POSTING_RULE_VERSION_ID.eq(POSTING_RULE_VERSION.ID))
+                        .and(POSTING_RULE_LEG.ACCOUNT_RESOLUTION.eq(AccountResolution.ROLE.name)),
+                ),
+            ).orderBy(POSTING_RULE_VERSION.ID)
+            .fetch(::toVersion)
+
     override fun findLegs(
         organisationId: UUID,
         versionId: UUID,
@@ -288,6 +307,7 @@ class JooqPostingRuleStore(
                 POSTING_RULE_LEG.DIRECTION,
                 POSTING_RULE_LEG.ACCOUNT_RESOLUTION,
                 POSTING_RULE_LEG.GL_ACCOUNT_ID,
+                POSTING_RULE_LEG.ACCOUNT_ROLE,
                 POSTING_RULE_LEG.AMOUNT_SOURCE,
                 POSTING_RULE_LEG.AMOUNT_PERCENTAGE,
                 POSTING_RULE_LEG.IS_RESIDUAL,
@@ -307,7 +327,8 @@ class JooqPostingRuleStore(
                     leg.legNumber,
                     leg.side?.name,
                     leg.accountResolution.name,
-                    leg.accountId,
+                    leg.fixedAccountId,
+                    leg.role?.name,
                     leg.amountSource,
                     leg.amountPercentage,
                     leg.isResidual,
@@ -357,8 +378,7 @@ class JooqPostingRuleStore(
         PostingRuleLeg(
             legNumber = record.legNumber.requireValue(),
             side = record.direction?.let(PostingSide::valueOf),
-            accountResolution = AccountResolution.valueOf(record.accountResolution.requireValue()),
-            accountId = record.glAccountId.requireValue(),
+            account = toLegAccount(record),
             amountSource = record.amountSource,
             amountPercentage = record.amountPercentage.requireValue(),
             isResidual = record.isResidual.requireValue(),
@@ -366,6 +386,18 @@ class JooqPostingRuleStore(
             narrative = record.narrative,
             settlesAtCarrying = record.settlesAtCarrying.requireValue(),
         )
+
+    /** The account a stored leg names: its fixed account, or its role (`V69`, ADR 0061 D2). */
+    private fun toLegAccount(record: PostingRuleLegRecord): LegAccount =
+        when (AccountResolution.valueOf(record.accountResolution.requireValue())) {
+            AccountResolution.FIXED_ACCOUNT -> {
+                LegAccount.Fixed(record.glAccountId.requireValue())
+            }
+
+            AccountResolution.ROLE -> {
+                LegAccount.Role(AccountRole.valueOf(record.accountRole.requireValue()))
+            }
+        }
 
     private fun requireActiveTransaction(operation: String) {
         check(TransactionSynchronizationManager.isActualTransactionActive()) {

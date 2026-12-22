@@ -118,6 +118,30 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V69 (#518): a mapping set's lifecycle columns only, so who created it and what it is
+            // for is never rewritten; its log is insert-only; a set's mapping rows are replaced
+            // while it is a draft, so the role may delete them but never update one.
+            "gl_account_mapping_set" to
+                Narrowed(
+                    setOf("SELECT", "INSERT"),
+                    setOf(
+                        "name",
+                        "description",
+                        "status",
+                        "status_reason",
+                        "submitted_by",
+                        "submitted_at",
+                        "decided_by",
+                        "decided_at",
+                        "retired_by",
+                        "retired_at",
+                        "updated_at",
+                        "updated_by",
+                        "row_version",
+                    ),
+                ),
+            "gl_account_mapping_set_transition_log" to appendOnly,
+            "gl_account_mapping" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             // V54 (#445): the evidence of a revaluation run, never rewritten.
             "fx_revaluation_run" to appendOnly,
             "fx_revaluation_line" to appendOnly,

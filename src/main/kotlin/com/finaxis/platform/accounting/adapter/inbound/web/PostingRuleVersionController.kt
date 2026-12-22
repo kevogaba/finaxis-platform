@@ -241,6 +241,7 @@ class PostingRuleVersionController(
                 actorId = context.actorId,
                 versionId = id,
                 previewFacts = request?.previewFacts.toFacts(),
+                mappingSetId = request?.mappingSetId,
             ),
         )
         return versionResponse(queries, context.organisationId, id, context.actorId)
@@ -485,6 +486,7 @@ class PostingRuleVersionController(
                     versionId = id,
                     facts = request.facts.toFacts(),
                     mode = request.mode ?: PostingRuleDryRunMode.REPORT_PROBLEM,
+                    mappingSetId = request.mappingSetId,
                 ),
             ).toResponse()
     }

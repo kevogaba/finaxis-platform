@@ -156,6 +156,9 @@ object ApiPaths {
 
         /** Balance-watch threshold (propose, decide, list and detail) namespace. */
         const val ACCOUNTING_BALANCE_WATCH_THRESHOLDS = "$ACCOUNTING/balance-watch-thresholds"
+
+        /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
+        const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$ACCOUNTING/account-mapping-sets"
     }
 
     /** Authentication and active-context API namespace. */
@@ -297,4 +300,7 @@ object ApiPaths {
     /** Balance-watch threshold (propose, decide, list and detail) namespace. */
     const val ACCOUNTING_BALANCE_WATCH_THRESHOLDS =
         "$API_V1${Routes.ACCOUNTING_BALANCE_WATCH_THRESHOLDS}"
+
+    /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
+    const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$API_V1${Routes.ACCOUNTING_ACCOUNT_MAPPING_SETS}"
 }

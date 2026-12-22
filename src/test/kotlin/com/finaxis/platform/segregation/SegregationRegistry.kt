@@ -44,6 +44,9 @@ enum class ResourceKind {
     EXCHANGE_RATE_TOLERANCE,
     BALANCE_WATCH_THRESHOLD,
     FX_REVALUATION_RUN,
+
+    /** A DRAFT account-role mapping set the administrator proposed (#518, ADR 0061 D2). */
+    ACCOUNT_MAPPING_SET,
 }
 
 /** What a path variable names: a tenant resource, or a value that is not an identifier. */
@@ -81,6 +84,7 @@ object SegregationRegistry {
             "exchange-rates/{id}" to resource(ResourceKind.EXCHANGE_RATE),
             "exchange-rate-tolerances/{id}" to resource(ResourceKind.EXCHANGE_RATE_TOLERANCE),
             "balance-watch-thresholds/{id}" to resource(ResourceKind.BALANCE_WATCH_THRESHOLD),
+            "account-mapping-sets/{id}" to resource(ResourceKind.ACCOUNT_MAPPING_SET),
             "fiscal-years/{id}" to resource(ResourceKind.FISCAL_YEAR),
             "fiscal-periods/{id}" to resource(ResourceKind.FISCAL_PERIOD),
             "fiscal-period-close-requests/{id}" to resource(ResourceKind.CLOSE_REQUEST),
@@ -197,6 +201,7 @@ object SegregationRegistry {
         mapOf(
             "AmendManualJournalRequest" to "manual_journal_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
+            "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
         )
 
     /**
@@ -217,15 +222,15 @@ object SegregationRegistry {
     val PLATFORM_ROUTES_REFUSED_BY_VALIDATION: Map<String, String> = emptyMap()
 
     /**
-     * Route key to the reason a probe pair is not exercised (decision L). Empty: every probe pair
+     * Route key to the reason a probe pair is not exercised (decision L). Every other probe pair
      * is exercised (review item 1). The map stays, with its stale check (`ProbeEngine`), so a route
      * that a later change leaves unexercisable is listed with its reason and not silently passed.
      */
     val NOT_EXERCISED: Map<String, String> = emptyMap()
 
     /**
-     * The routes whose branch refusal is a reference lookup only once an own-id control proves it
-     * (review item 1b): the body's `ResourceKind` slot is refused with a generic
+     * The routes whose branch or account refusal is a reference lookup only once an own-id control
+     * proves it (review item 1b): the body's `ResourceKind` slot is refused with a generic
      * `invalid_operation` that carries no detail, so the same body with A's own id must answer
      * `2xx` first (`TenantRouteProbe.ownIdLookupProven`). A route whose control does not answer
      * `2xx` stays not exercised, and the report says so.
@@ -236,6 +241,10 @@ object SegregationRegistry {
             // A branch-scoped assignment is refused with a generic conflict unless the user holds
             // an active assignment to the branch (`RoleManagementService.validateScope`).
             "POST /api/{version}/tenant/role-assignments" to ResourceKind.BRANCH,
+            // A mapping's account is refused with a generic code unless it is the caller's own, so
+            // the own-id control proves the account lookup of create and amend (`mappings[]`).
+            "POST /api/{version}/accounting/account-mapping-sets" to ResourceKind.GL_ACCOUNT,
+            "PATCH /api/{version}/accounting/account-mapping-sets/{id}" to ResourceKind.GL_ACCOUNT,
         )
 
     /**
@@ -293,6 +302,8 @@ object SegregationRegistry {
                 "written by an operator rebuild of the projection, which the seeder never runs",
             "manual_journal_revision" to
                 "written by a manual journal amendment; the seeder amends none",
+            "gl_account_mapping_set_transition_log" to
+                "written when a mapping set leaves DRAFT; the seeder plants only a draft set",
             "api_idempotency_record" to
                 "written by the idempotency filter on each mutation; the seeder writes through " +
                 "the services, not the HTTP filter",
@@ -320,6 +331,8 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/gl-accounts" to ResourceKind.GL_ACCOUNT,
             "GET /api/{version}/accounting/balance-watch-thresholds" to
                 ResourceKind.BALANCE_WATCH_THRESHOLD,
+            "GET /api/{version}/accounting/account-mapping-sets" to
+                ResourceKind.ACCOUNT_MAPPING_SET,
             "GET /api/{version}/accounting/exchange-rate-tolerances" to
                 ResourceKind.EXCHANGE_RATE_TOLERANCE,
             "GET /api/{version}/accounting/exchange-rates" to ResourceKind.EXCHANGE_RATE,
@@ -357,6 +370,11 @@ object SegregationRegistry {
     val CONTROL_QUERIES: Map<String, Map<String, String>> =
         mapOf(
             "GET /api/{version}/tenant/search" to mapOf("q" to "{{B_MARKER}}"),
+            // The change log is newest first, 25 to a page, and the accounting probes write
+            // their own rows before this control runs, so the seeded authority limit's change
+            // can fall off page one. The control names that limit, as the search names B's marker.
+            "GET /api/{version}/tenant/configuration-changes" to
+                mapOf("entity_id" to "{{OWNER_ID:AUTHORITY_LIMIT}}"),
         )
 
     /**

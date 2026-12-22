@@ -69,6 +69,7 @@ class DefaultPostingService(
                 correctsPostingRequestId = command.correctsPostingRequestId,
                 financialFacts = facts.facts,
                 productClass = facts.productClass,
+                mappingSetId = facts.mappingSetId,
             ),
         ) { dates -> resolver.resolve(command.context, facts, dates.postingDate) }
     }

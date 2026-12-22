@@ -274,7 +274,6 @@ class AccountingPermissionEnforcementCoverageTests {
          * route that serves one must check it, and remove its entry here in the same change
          * (`docs/security/accounting-authorization.md`).
          */
-        val KNOWINGLY_UNENFORCED: Map<String, String> =
-            emptyMap()
+        val KNOWINGLY_UNENFORCED: Map<String, String> = emptyMap()
     }
 }

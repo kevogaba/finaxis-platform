@@ -48,7 +48,8 @@ object ExchangeRulePolicy {
         accountOf: (UUID) -> GlAccount?,
     ) {
         legs.factLegs().groupBy { checkNotNull(it.amountSource) }.forEach { (fact, factLegs) ->
-            val currencies = factLegs.mapNotNull { accountOf(it.accountId)?.currencyCode }.toSet()
+            val currencies =
+                factLegs.mapNotNull { accountOf(it.resolvedAccountId())?.currencyCode }.toSet()
             if (currencies.size > 1) {
                 throw InvalidOperationException(
                     code = FACT_CURRENCY_CONFLICT,
@@ -61,7 +62,8 @@ object ExchangeRulePolicy {
         val misdirected =
             legs.any {
                 it.isRounding &&
-                    accountOf(it.accountId)?.designation != GlAccountDesignation.FX_ROUNDING
+                    accountOf(it.resolvedAccountId())?.designation !=
+                    GlAccountDesignation.FX_ROUNDING
             }
         if (misdirected) {
             throw InvalidOperationException(
@@ -92,9 +94,9 @@ object ExchangeRulePolicy {
         // so a rule that flags an account twice could never post.
         val misdirected =
             flagged.any {
-                val account = accountOf(it.accountId)
+                val account = accountOf(it.resolvedAccountId())
                 account == null || !account.isMonetary || account.currencyCode == functionalCurrency
-            } || flagged.map { it.accountId }.distinct().size != flagged.size
+            } || flagged.map { it.resolvedAccountId() }.distinct().size != flagged.size
         if (misdirected) {
             throw InvalidOperationException(
                 code = ROUNDING_ACCOUNT_INVALID,
@@ -139,7 +141,7 @@ object ExchangeRulePolicy {
             return null
         }
         return PostingLeg(
-            accountId = leg.accountId,
+            accountId = leg.resolvedAccountId(),
             side = if (gap.signum() > 0) PostingSide.CREDIT else PostingSide.DEBIT,
             amount = MonetaryAmount(gap.abs(), functionalCurrency),
             narrative = leg.narrative,

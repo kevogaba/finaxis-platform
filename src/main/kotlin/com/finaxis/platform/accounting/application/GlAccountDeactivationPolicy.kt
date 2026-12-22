@@ -101,6 +101,7 @@ class GlAccountDeactivationPolicy(
         val accountId = account.id
         requireNotDesignated(account)
         requireNotReferencedByApprovedRule(organisationId, accountId)
+        requireNotReferencedByApprovedMappingSet(organisationId, accountId)
         requireNoLiveChildren(organisationId, accountId)
         requireNoOpenDrafts(organisationId, accountId)
         requireNoOpenPosition(organisationId, accountId)
@@ -242,6 +243,26 @@ class GlAccountDeactivationPolicy(
                 safeDetail =
                     "The account is used by an in-force posting rule and cannot be deactivated " +
                         "until that rule is retired or amended.",
+            )
+        }
+    }
+
+    /**
+     * An account an `APPROVED` mapping set maps a role to stays in the chart while that set is in
+     * force (#518, ADR 0061 A6): a posting that names the set would otherwise fail at the engine's
+     * eligibility check, far from the change that caused it. Refused the same way the rule check
+     * refuses, with a code of its own so an operator knows which to fix.
+     */
+    private fun requireNotReferencedByApprovedMappingSet(
+        organisationId: UUID,
+        accountId: UUID,
+    ) {
+        if (accounts.isMappedByApprovedSet(organisationId, accountId)) {
+            throw ConflictException(
+                code = PostingErrorCodes.GL_ACCOUNT_REFERENCED_BY_MAPPING_SET,
+                safeDetail =
+                    "The account is mapped by an approved account mapping set and cannot be " +
+                        "deactivated until that set is retired.",
             )
         }
     }

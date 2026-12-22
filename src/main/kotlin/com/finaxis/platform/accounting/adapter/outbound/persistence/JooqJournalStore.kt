@@ -21,6 +21,7 @@ import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.jooq.keys.UQ_POSTING_REQUEST_SOURCE
 import com.finaxis.platform.jooq.tables.records.JournalEntryRecord
 import com.finaxis.platform.jooq.tables.records.PostingRequestRecord
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
@@ -76,37 +77,9 @@ class JooqJournalStore(
     override fun claimPostingRequest(request: NewPostingRequest): PostingRequestClaim {
         requireActiveTransaction("Claiming a posting request")
         val now = OffsetDateTime.now(clock)
-        val inserted =
-            dsl
-                .insertInto(POSTING_REQUEST)
-                .set(POSTING_REQUEST.ORGANISATION_ID, request.organisationId)
-                .set(POSTING_REQUEST.BRANCH_ID, request.branchId)
-                .set(POSTING_REQUEST.SOURCE_MODULE, request.sourceModule)
-                .set(POSTING_REQUEST.SOURCE_ENTITY_TYPE, request.sourceEntityType)
-                .set(POSTING_REQUEST.SOURCE_ENTITY_ID, request.sourceEntityId)
-                .set(POSTING_REQUEST.SOURCE_REFERENCE, request.sourceReference)
-                .set(POSTING_REQUEST.EVENT_CODE, request.eventCode)
-                .set(POSTING_REQUEST.REQUEST_FINGERPRINT, request.fingerprint)
-                .set(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID, request.correctsPostingRequestId)
-                .set(POSTING_REQUEST.BUSINESS_DATE, request.dates.businessDate)
-                .set(POSTING_REQUEST.TRANSACTION_DATE, request.dates.transactionDate)
-                .set(POSTING_REQUEST.VALUE_DATE, request.dates.valueDate)
-                .set(POSTING_REQUEST.POSTING_DATE, request.dates.postingDate)
-                .set(POSTING_REQUEST.CURRENCY_CODE, request.currencyCode)
-                .set(POSTING_REQUEST.NARRATIVE, request.narrative)
-                .set(POSTING_REQUEST.STATUS, PostingRequestStatus.PENDING.name)
-                .set(POSTING_REQUEST.CORRELATION_ID, request.correlationId)
-                .set(POSTING_REQUEST.REQUEST_ID, request.requestId)
-                .set(POSTING_REQUEST.CREATED_AT, now)
-                .set(POSTING_REQUEST.CREATED_BY, request.actorId)
-                .set(POSTING_REQUEST.UPDATED_AT, now)
-                .set(POSTING_REQUEST.UPDATED_BY, request.actorId)
-                .onConflictOnConstraint(UQ_POSTING_REQUEST_SOURCE)
-                .doNothing()
-                .returning(POSTING_REQUEST.ID)
-                .fetchOne()
-        if (inserted != null) {
-            return PostingRequestClaim.Claimed(inserted.id.requireValue())
+        val claimed = insertClaim(request, now)
+        if (claimed != null) {
+            return PostingRequestClaim.Claimed(claimed)
         }
         val existing =
             dsl
@@ -132,6 +105,42 @@ class JooqJournalStore(
             ),
         )
     }
+
+    /** Inserts the pending claim, returning its id, or null when the source reference is taken. */
+    private fun insertClaim(
+        request: NewPostingRequest,
+        now: OffsetDateTime,
+    ): UUID? =
+        dsl
+            .insertInto(POSTING_REQUEST)
+            .set(POSTING_REQUEST.ORGANISATION_ID, request.organisationId)
+            .set(POSTING_REQUEST.BRANCH_ID, request.branchId)
+            .set(POSTING_REQUEST.SOURCE_MODULE, request.sourceModule)
+            .set(POSTING_REQUEST.SOURCE_ENTITY_TYPE, request.sourceEntityType)
+            .set(POSTING_REQUEST.SOURCE_ENTITY_ID, request.sourceEntityId)
+            .set(POSTING_REQUEST.SOURCE_REFERENCE, request.sourceReference)
+            .set(POSTING_REQUEST.EVENT_CODE, request.eventCode)
+            .set(POSTING_REQUEST.REQUEST_FINGERPRINT, request.fingerprint)
+            .set(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID, request.correctsPostingRequestId)
+            .set(POSTING_REQUEST.GL_ACCOUNT_MAPPING_SET_ID, request.mappingSetId)
+            .set(POSTING_REQUEST.BUSINESS_DATE, request.dates.businessDate)
+            .set(POSTING_REQUEST.TRANSACTION_DATE, request.dates.transactionDate)
+            .set(POSTING_REQUEST.VALUE_DATE, request.dates.valueDate)
+            .set(POSTING_REQUEST.POSTING_DATE, request.dates.postingDate)
+            .set(POSTING_REQUEST.CURRENCY_CODE, request.currencyCode)
+            .set(POSTING_REQUEST.NARRATIVE, request.narrative)
+            .set(POSTING_REQUEST.STATUS, PostingRequestStatus.PENDING.name)
+            .set(POSTING_REQUEST.CORRELATION_ID, request.correlationId)
+            .set(POSTING_REQUEST.REQUEST_ID, request.requestId)
+            .set(POSTING_REQUEST.CREATED_AT, now)
+            .set(POSTING_REQUEST.CREATED_BY, request.actorId)
+            .set(POSTING_REQUEST.UPDATED_AT, now)
+            .set(POSTING_REQUEST.UPDATED_BY, request.actorId)
+            .onConflictOnConstraint(UQ_POSTING_REQUEST_SOURCE)
+            .doNothing()
+            .returning(POSTING_REQUEST.ID)
+            .fetchOne()
+            ?.id
 
     override fun insertJournalEntry(entry: NewJournalEntry): UUID {
         requireActiveTransaction("Writing a journal entry")
@@ -462,6 +471,17 @@ class JooqJournalStore(
             .and(POSTING_REQUEST.CORRECTS_POSTING_REQUEST_ID.eq(postingRequestId))
             .fetchOne()
             ?.let(::toRequestView)
+
+    override fun mappingSetExists(
+        organisationId: UUID,
+        mappingSetId: UUID,
+    ): Boolean =
+        dsl.fetchExists(
+            GL_ACCOUNT_MAPPING_SET,
+            GL_ACCOUNT_MAPPING_SET.ORGANISATION_ID
+                .eq(organisationId)
+                .and(GL_ACCOUNT_MAPPING_SET.ID.eq(mappingSetId)),
+        )
 
     override fun findPostingRequestBySource(
         organisationId: UUID,

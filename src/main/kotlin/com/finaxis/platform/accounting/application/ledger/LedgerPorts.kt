@@ -34,6 +34,8 @@ data class NewPostingRequest(
     val actorId: UUID,
     val correlationId: String?,
     val requestId: String?,
+    /** The mapping set the request names, or null (`posting_request.gl_account_mapping_set_id`). */
+    val mappingSetId: UUID? = null,
 )
 
 /** A previously claimed request, read under `FOR UPDATE`. */
@@ -302,6 +304,15 @@ interface JournalStore {
  */
 @Suppress("TooManyFunctions")
 interface JournalReadStore {
+    /**
+     * Whether the tenant holds an account mapping set with this id, in any state (#518, R7). Sets
+     * are never deleted, so the answer is stable across a posting's transaction.
+     */
+    fun mappingSetExists(
+        organisationId: UUID,
+        mappingSetId: UUID,
+    ): Boolean
+
     /** Finds a journal by id within a tenant, or null. */
     fun findJournalEntry(
         organisationId: UUID,

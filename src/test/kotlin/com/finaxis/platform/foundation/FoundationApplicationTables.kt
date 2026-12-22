@@ -11,7 +11,7 @@ package com.finaxis.platform.foundation
  * request; `V54` the two FX-revaluation evidence tables; `V59` the four regulatory pack
  * tables; `V60` the configuration change log; `V61` the tenant data keys; `V62` the business
  * calendar's two tables; `V63` the authority limits; `V65` the tenant's regulatory
- * binding.
+ * binding; `V69` the account-mapping set, its log and its mapping rows.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -44,6 +44,9 @@ val APPLICATION_TABLES =
         "gl_account",
         "gl_account_daily_balance",
         "gl_account_daily_balance_rebuild",
+        "gl_account_mapping",
+        "gl_account_mapping_set",
+        "gl_account_mapping_set_transition_log",
         "gl_account_transition_log",
         "identity_dispatch_log",
         "journal_entry",

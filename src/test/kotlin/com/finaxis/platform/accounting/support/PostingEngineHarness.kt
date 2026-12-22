@@ -388,6 +388,11 @@ internal class FakeGlAccountStore(
         accountId: UUID,
     ) = false
 
+    override fun isMappedByApprovedSet(
+        organisationId: UUID,
+        accountId: UUID,
+    ) = false
+
     override fun hasChildren(
         organisationId: UUID,
         accountId: UUID,

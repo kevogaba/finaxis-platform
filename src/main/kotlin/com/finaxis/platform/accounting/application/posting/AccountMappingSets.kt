@@ -1,0 +1,27 @@
+package com.finaxis.platform.accounting.application.posting
+
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * The account mapping sets a product module may name in its postings (#518, ADR 0061 R6).
+ *
+ * A product that posts through a set asks this before it posts, so a set that cannot cover the
+ * events it will post is refused at the product's own act rather than at its first posting. It
+ * answers from the same rule selection a posting makes ([PostingRulePolicy.select]), so the
+ * answer cannot disagree with the posting.
+ */
+interface AccountMappingSets {
+    /**
+     * Refuses unless the `APPROVED` set [mappingSetId] maps every role that the rule selected for
+     * each of [eventCodes] on [date] names. Every missing role of every event is named in one
+     * refusal; no rule at all for an event is refused as `accounting.posting_rule_not_found`.
+     */
+    fun requireCovers(
+        organisationId: UUID,
+        mappingSetId: UUID,
+        eventCodes: Set<String>,
+        productClass: String?,
+        date: LocalDate,
+    )
+}

@@ -13,6 +13,7 @@ import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingSide
@@ -329,8 +330,7 @@ class PostingRuleExchangeIntegrationTests(
     ) = PostingRuleLeg(
         number,
         side,
-        AccountResolution.FIXED_ACCOUNT,
-        account,
+        LegAccount.Fixed(account),
         source,
         BigDecimal(percentage),
         residual,
@@ -343,8 +343,7 @@ class PostingRuleExchangeIntegrationTests(
     ) = PostingRuleLeg(
         number,
         null,
-        AccountResolution.FIXED_ACCOUNT,
-        account,
+        LegAccount.Fixed(account),
         null,
         BigDecimal("100"),
         isResidual = false,

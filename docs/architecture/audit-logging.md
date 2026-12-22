@@ -247,6 +247,13 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `balance_watch_threshold.approve` (`MEDIUM`; #449: supersedes the one in force) | `BALANCE_WATCH_THRESHOLD` | `status`, `requestedBy` |
 | `balance_watch_threshold.reject` (`MEDIUM`; #449) | `BALANCE_WATCH_THRESHOLD` | `status`, `requestedBy`, `reasonLength` |
 | `balance_watch_threshold.withdraw` (`MEDIUM`; #449) | `BALANCE_WATCH_THRESHOLD` | `status` |
+| `account_mapping.create` (`MEDIUM`; #518) | `ACCOUNT_MAPPING_SET` | `lineCount` |
+| `account_mapping.amend` (`MEDIUM`; #518: the author's draft amendment) | `ACCOUNT_MAPPING_SET` | `lineCount` |
+| `account_mapping.submit` (`MEDIUM`; #518) | `ACCOUNT_MAPPING_SET` | `status`, `lineCount` |
+| `account_mapping.approve` (`HIGH`; #518: a second person approved the set) | `ACCOUNT_MAPPING_SET` | `status`, `lineCount`, `requestedBy` |
+| `account_mapping.return` (`MEDIUM`; #518) | `ACCOUNT_MAPPING_SET` | `status`, `reasonLength` |
+| `account_mapping.cancel` (`MEDIUM`; #518) | `ACCOUNT_MAPPING_SET` | `status`, `reasonLength` |
+| `account_mapping.retire` (`HIGH`; #518: never by the approver) | `ACCOUNT_MAPPING_SET` | `status`, `reasonLength` |
 | `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
 | `fx_revaluation.run` (`MEDIUM`; #445, ADR 0055: one row per run, written in the run's transaction, so a rolled-back run leaves none. The balances, the closing rate and every adjustment stay on `fx_revaluation_line`) | `FX_REVALUATION_RUN` | `fiscalPeriodId`, `endDate` (the revaluation date), `linesConsidered`, `linesAdjusted`, `journalsPosted` |
 | `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |

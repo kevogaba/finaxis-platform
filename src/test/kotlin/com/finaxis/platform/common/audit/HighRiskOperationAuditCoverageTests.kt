@@ -348,6 +348,7 @@ class HighRiskOperationAuditCoverageTests(
                 // catalogue, so it stays mapped to the action the approval it used to gate emits.
                 "branch.activate" to "branch.activate",
                 "accounting_draft.cancel" to "gl_account.cancel_stranded",
+                "account_mapping.approve" to "account_mapping.approve",
                 "exchange_rate.approve" to "exchange_rate.approve",
                 "exchange_rate_tolerance.approve" to "exchange_rate_tolerance.approve",
                 "exchange_rate_tolerance.propose" to "exchange_rate_tolerance.propose",

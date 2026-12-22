@@ -10,6 +10,7 @@ import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
 import com.finaxis.platform.accounting.application.manual.CreateManualJournalCommand
 import com.finaxis.platform.accounting.application.manual.ManualJournalDraftContent
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
+import com.finaxis.platform.accounting.application.mapping.CreateAccountMappingSetCommand
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.application.rates.ExchangeRateService
@@ -24,7 +25,9 @@ import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdSe
 import com.finaxis.platform.accounting.application.watch.ProposeBalanceWatchThresholdCommand
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
+import com.finaxis.platform.accounting.domain.AccountMapping
 import com.finaxis.platform.accounting.domain.AccountResolution
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
@@ -32,6 +35,7 @@ import com.finaxis.platform.accounting.domain.BalanceWatchKind
 import com.finaxis.platform.accounting.domain.ExchangeRateType
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.JournalEntryType
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
@@ -51,6 +55,7 @@ import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.FX_REVALUATION_RUN
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
@@ -120,6 +125,7 @@ class AccountingResourceSeeder(
         val rate = proposeRate(books, businessDate)
         val tolerance = proposeTolerance(books)
         val threshold = proposeThreshold(books)
+        val mappingSet = draftMappingSet(books, marker)
         val run = plantReconciliationRun(organisation, admin, control, businessDate)
         val revaluation = plantRevaluationRun(organisation, admin, period.periodId, period.endDate)
         val ids =
@@ -141,6 +147,7 @@ class AccountingResourceSeeder(
                 ResourceKind.BALANCE_WATCH_THRESHOLD to threshold,
                 ResourceKind.RECONCILIATION_RUN to run,
                 ResourceKind.FX_REVALUATION_RUN to revaluation,
+                ResourceKind.ACCOUNT_MAPPING_SET to mappingSet,
             )
         val values =
             mapOf(
@@ -152,9 +159,20 @@ class AccountingResourceSeeder(
                 // The seeded row versions the amend samples send (`ROW_VERSION_VALUES`).
                 "manual_journal_row_version" to rowVersionOf(draft).toString(),
                 "posting_rule_version_row_version" to rowVersionOf(version).toString(),
+                "account_mapping_set_row_version" to mappingSetRowVersionOf(mappingSet).toString(),
             )
         return Seeded(ids = ids, values = values)
     }
+
+    /** The row version of the mapping set the seeder planted, as the amend sample sends it. */
+    private fun mappingSetRowVersionOf(id: UUID): Long =
+        checkNotNull(
+            dsl
+                .select(GL_ACCOUNT_MAPPING_SET.ROW_VERSION)
+                .from(GL_ACCOUNT_MAPPING_SET)
+                .where(GL_ACCOUNT_MAPPING_SET.ID.eq(id))
+                .fetchOne(GL_ACCOUNT_MAPPING_SET.ROW_VERSION),
+        )
 
     /** The ids the journal, draft and rule legs share: tenant, administrator and accounts. */
     private data class Books(
@@ -373,8 +391,7 @@ class AccountingResourceSeeder(
                 PostingRuleLeg(
                     1,
                     PostingSide.DEBIT,
-                    AccountResolution.FIXED_ACCOUNT,
-                    books.cash,
+                    LegAccount.Fixed(books.cash),
                     "PRINCIPAL",
                     BigDecimal("100"),
                     false,
@@ -383,8 +400,7 @@ class AccountingResourceSeeder(
                 PostingRuleLeg(
                     2,
                     PostingSide.CREDIT,
-                    AccountResolution.FIXED_ACCOUNT,
-                    books.expense,
+                    LegAccount.Fixed(books.expense),
                     "PRINCIPAL",
                     BigDecimal("100"),
                     false,
@@ -466,6 +482,29 @@ class AccountingResourceSeeder(
                         books.admin,
                         BalanceWatchKind.SUSPENSE,
                         THRESHOLD,
+                    ),
+                ).id
+        }
+
+    /**
+     * A `DRAFT` account-role mapping set mapping the `CASH` role to the cash account (#518). A
+     * draft is the state an amendment reaches, and it is created through the application's own
+     * service.
+     */
+    private fun draftMappingSet(
+        books: Books,
+        marker: String,
+    ): UUID =
+        inAccountingContext(books.organisation, books.branch, books.admin) {
+            services.mappingSets
+                .create(
+                    CreateAccountMappingSetCommand(
+                        organisationId = books.organisation,
+                        actorId = books.admin,
+                        code = "SEG-${marker.filter { it.isLetterOrDigit() }.uppercase()}",
+                        name = "$marker mapping set",
+                        description = null,
+                        mappings = listOf(AccountMapping(AccountRole.CASH, books.cash)),
                     ),
                 ).id
         }

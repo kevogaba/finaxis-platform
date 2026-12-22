@@ -531,6 +531,11 @@ adding the strategy is a forward-only widening of the `CHECK` and a relaxing of 
 migration that ships the first product binding. YAGNI wins over completeness here because the
 alternative is a version that can be approved and never posts.
 
+**Widened by #518 (V69, ADR 0061 D2).** `chk_posting_rule_leg_resolution` now admits `ROLE` beside
+`FIXED_ACCOUNT`. A role leg names an `account_role` and no `gl_account_id`; the account comes from
+the approved mapping set the posting names. The schema admits exactly those two strategies. The
+product-parameter strategy stays deferred, for the reason above.
+
 ### A version is immutable once approved, except for the two columns that close it
 
 `posting_rule_version` keeps the standard mutable audit set, and that is deliberate: `status`,
@@ -2074,8 +2079,9 @@ version still runs.
 | `posting_rule_version_id` | `UUID` | no | Owning version |
 | `leg_number` | `INTEGER` | no | Stable ordinal within the version, `1`-based; becomes the journal line order |
 | `direction` | `TEXT` | yes | `DEBIT` or `CREDIT`; null exactly on a rounding leg (`V55`) |
-| `account_resolution` | `TEXT` | no | `FIXED_ACCOUNT`, the only admitted strategy |
-| `gl_account_id` | `UUID` | no | The account the leg lands in; `ACTIVE` and `POSTABLE` at activation and at posting, enforced by the application |
+| `account_resolution` | `TEXT` | no | `FIXED_ACCOUNT` or `ROLE` (`V69`, ADR 0061 D2) |
+| `gl_account_id` | `UUID` | yes | The account the leg lands in; `ACTIVE` and `POSTABLE` at activation and at posting, enforced by the application. Null on a `ROLE` leg (`V69`) |
+| `account_role` | `TEXT` | yes | `V69`, ADR 0061 D2: the role a `ROLE` leg names; the approved mapping set of the posting resolves it. Null on a `FIXED_ACCOUNT` leg |
 | `amount_source` | `TEXT` | yes | The `FinancialFact` code the leg takes its amount from; null exactly on a rounding leg (`V55`) |
 | `amount_percentage` | `NUMERIC(9, 6)` | no | Share of the fact, `(0, 100]`; defaults to `100` |
 | `is_residual` | `BOOLEAN` | no | Receives the fact total minus the other legs of the fact (`INV-2`) |
@@ -2090,7 +2096,8 @@ version still runs.
 | `fk_posting_rule_leg_account` | `FOREIGN KEY (organisation_id, gl_account_id)` | A leg cannot target another tenant's account |
 | `chk_posting_rule_leg_number` | `CHECK (leg_number > 0)` | Ordinals are 1-based |
 | `chk_posting_rule_leg_direction` | `CHECK (direction IN ('DEBIT', 'CREDIT'))` | Direction carries the sign |
-| `chk_posting_rule_leg_resolution` | `CHECK (account_resolution IN ('FIXED_ACCOUNT'))` | The one admitted strategy |
+| `chk_posting_rule_leg_resolution` | `CHECK` (`V69`): a `FIXED_ACCOUNT` leg names an account and no role; a `ROLE` leg names a role and no account and is not rounding | The two admitted strategies |
+| `chk_posting_rule_leg_role` | `CHECK (account_role IS NULL OR account_role ~ '^[A-Z][A-Z0-9_]{1,63}$')` | `V69`: the role pattern |
 | `chk_posting_rule_leg_amount_source` | `CHECK (amount_source ~ '^[A-Z][A-Z0-9_]{0,63}$')` | A fact code |
 | `chk_posting_rule_leg_percentage` | `CHECK (amount_percentage > 0 AND amount_percentage <= 100)` | A share, never zero, never more than the whole |
 | `chk_posting_rule_leg_narrative` | `CHECK (narrative IS NULL OR char_length(narrative) <= 200)` | Bounded free text |
@@ -3090,7 +3097,8 @@ Deferred from #40, with the issue and migration that created each:
 - **`account_mapping`** — Apache Fineract ships both `acc_accounting_rule` and `acc_product_mapping`
   and a reviewer cannot tell which governs a given posting. Finaxis has one resolution path:
   `posting_rule` → effective `posting_rule_version` → `posting_rule_leg` → `gl_account_id`, under
-  `account_resolution = 'FIXED_ACCOUNT'`, the only strategy the schema admits. The deferred
+  `account_resolution` `FIXED_ACCOUNT` or `ROLE` (`V69`), the only two strategies the schema
+  admits. The deferred
   product-parameter strategy, which would add one indirection at the leg, is recorded in
   [*`account_resolution` admits `FIXED_ACCOUNT` only*](#account_resolution-admits-fixed_account-only).
 - **`control_account`** — a control account *is* a GL account with no independent lifecycle.
@@ -3661,12 +3669,13 @@ indexes allow one `PENDING` and one `APPROVED` row per kind and tenant. The appl
 `SELECT, INSERT` and a column-level `UPDATE` on the decision columns (`NarrowedTablePrivileges`).
 There is no retire act: approving a successor supersedes the one in force.
 
-## E1 (ADR 0061): planned, not yet migrated
+## E1 (ADR 0061): partly migrated (`V69`, #518)
 
-[ADR 0061](../adr/0061-core-accounting-completion.md) is **Proposed**. Nothing below exists in the
-schema. It is the shape the E1 migrations transcribe, one migration per sub-issue, and each
-migration is numbered at merge: the next free number on `main` is `V69`. The sections name the
-sub-issue that owns each table, not a migration number.
+[ADR 0061](../adr/0061-core-accounting-completion.md) is **Proposed**. Only the entries marked
+"built in V69" exist in the schema. It is the shape the E1 migrations transcribe, one migration per sub-issue, and each
+migration is numbered at merge. `V69` is #518's and is built (the entries below marked
+"built in V69"); the next free number is `V70`. The sections name the sub-issue that owns each
+table, not a migration number.
 
 Where the epic's ERD diagram differs from the table definitions here, these definitions govern.
 This section also widens the settled question "`account_resolution` admits `FIXED_ACCOUNT` only"
@@ -3691,7 +3700,7 @@ Global tables (`reporting_line`, `chart_template`, `chart_template_account`) hav
 
 No `posting_group` table or `posting_group_id` column exists in E1 (ADR 0061 D3, A1).
 
-### Account-role catalogue v1 (#518)
+### Account-role catalogue v1 (#518, built in V69)
 
 `accounting/domain/AccountRole.kt` is a closed enum with its allowed account classes. The database
 holds only a pattern CHECK, `^[A-Z][A-Z0-9_]{1,63}$`, so a product epic adds a role without a
@@ -3796,7 +3805,7 @@ before it uses its number.
   `gl_account.update`. Statements use `accounting_report.view`. Platform reads of lines and
   templates use `regulatory_pack.view`.
 
-### `gl_account_mapping_set` (#518, new)
+### `gl_account_mapping_set` (#518, new, built in V69)
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -3819,7 +3828,16 @@ before it uses its number.
 - **Transition log:** `gl_account_mapping_set_transition_log`, in `V8`'s log shape,
   `SELECT, INSERT`.
 
-### `gl_account_mapping` (#518, new)
+**As built (V69).** The code pattern is `^[A-Z0-9][A-Z0-9_.-]{0,63}$`, so it is at most 64
+characters. The name is 1 to 200 characters and not only spaces; the description is at most 1000.
+The CHECKs are `chk_gl_account_mapping_set_{code,name,description,status,submission,decision,
+second_actor,retirement,reason,version}`, and the code is unique among the live (not `CANCELLED`)
+sets of a tenant (`uq_gl_account_mapping_set_code`). The column grant is `UPDATE (name,
+description, status, status_reason, submitted_by, submitted_at, decided_by, decided_at,
+retired_by, retired_at, updated_at, updated_by, row_version)`; `code` and `created_by` cannot be
+rewritten.
+
+### `gl_account_mapping` (#518, new, built in V69)
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -3836,7 +3854,29 @@ before it uses its number.
   lines. The database does not stop a delete under an approved set. Only the service does, under
   the set's row lock.
 
-### `posting_rule_leg` (#518, changed)
+**As built (V69).** `uq_gl_account_mapping_set_role` is the one-account-per-role key,
+`fk_gl_account_mapping_set` and `fk_gl_account_mapping_account` are tenant-composite, and
+`chk_gl_account_mapping_role` is the pattern above. The indexes are `idx_gl_account_mapping_set`
+and `idx_gl_account_mapping_account`.
+
+**Rulings of the #518 build (ADR 0061, dated 2026-12-22).** Each is recorded in ADR 0061 too.
+
+- **R1.** The role catalogue is the closed enum `AccountRole`; an unknown role is a 400 and
+  cannot be stored.
+- **R2.** A set is checked against the approved rule versions that still govern today or later,
+  not every version ever approved.
+- **R3.** A named set must be `APPROVED` even when the resolved rule has no role leg.
+- **R4.** A rule with role legs, dry-run or previewed with no set, reports
+  `accounting.mapping_set_required`.
+- **R5.** No extra lock serialises set approval with rule approval; `SERIALIZABLE` and
+  `GlAccountStore.lockForPosting` order it with account deactivation.
+- **R6.** `AccountMappingSets.requireCovers` runs the real rule selection for each event code.
+- **R7.** A named set must exist before the claim (and in a dry run); `APPROVED` is checked in
+  rule resolution, which a replay never reaches.
+- **R8.** Retiring needs a reason, `account_mapping.approve` and a person other than the
+  approver; cancelling needs a reason, and the author or an approver may cancel.
+
+### `posting_rule_leg` (#518, changed, built in V69)
 
 - `account_role TEXT NULL` is added. `gl_account_id` loses its `NOT NULL`.
 - `chk_posting_rule_leg_resolution` is replaced:
@@ -3851,11 +3891,21 @@ before it uses its number.
 - A role CHECK on `account_role` is added, as the catalogue's pattern. Its name is set by #518.
 - No new grant.
 
-### `posting_request` (#518, changed)
+**As built (V69).** The CHECK is `chk_posting_rule_leg_resolution` as above, with
+`chk_posting_rule_leg_role` for the pattern. `gl_account_id` is nullable, and the `FIXED_ACCOUNT`
+branch requires it.
+
+**Deploy (ADR 0061):** an instance older than the release that ships `V69` cannot read a `ROLE`
+leg. Approve no role rule until the rollout is complete.
+
+### `posting_request` (#518, changed, built in V69)
 
 - `gl_account_mapping_set_id UUID NULL` is added, with a tenant-composite foreign key. The key is
   added `NOT VALID`, then validated.
 - It is written in the claim `INSERT`, and has no new `UPDATE` grant.
+
+**As built (V69).** The foreign key is `fk_posting_request_mapping_set`, added `NOT VALID` and then
+validated. The partial index is `idx_posting_request_mapping_set`, on the rows that name a set.
 
 ### `journal_entry` (#519, changed)
 
