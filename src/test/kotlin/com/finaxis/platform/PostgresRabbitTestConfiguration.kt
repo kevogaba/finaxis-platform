@@ -37,7 +37,7 @@ class PostgresRabbitTestConfiguration {
     fun rabbitVirtualHost(): IsolatedRabbitVirtualHost = SharedTestContainers.newVirtualHost()
 
     @Bean
-    fun amqpEnabled(): DynamicPropertyRegistrar = SharedTestContainers.amqpEnabled()
+    fun brokerProperties(): DynamicPropertyRegistrar = SharedTestContainers.brokerProperties()
 
     @Bean
     fun jwtDecoder(): JwtDecoder = JwtDecoder { error("Test context does not decode JWTs") }

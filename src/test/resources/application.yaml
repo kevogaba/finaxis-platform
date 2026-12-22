@@ -13,6 +13,13 @@ finaxis:
     # profile (`local`) reads it too.
     enabled: false
 
+# The outbox publisher gets the same switch, for the same reason: without a broker every publish
+# dials `localhost` and logs a connection failure that reads like the cause of whatever test failed
+# near it. Records are still written; the poller looks again only after an hour, longer than any
+# context lives. The two broker configurations poll quickly again. Set through the placeholder the
+# main `application.yaml` reads, so a test on another profile (`local`) is covered too.
+FINAXIS_OUTBOX_POLL_INTERVAL: 1h
+
 ---
 
 spring:
@@ -30,15 +37,3 @@ finaxis:
   deployment:
     # The reserved test markets (XO-XV; XW is deliberately absent, for the refusal tests).
     markets: KE,TZ,XO,XP,XQ,XR,XS,XT,XU,XV
-
-namastack:
-  outbox:
-    polling:
-      fixed:
-        # Production polls every 2s, which is the right cadence for a running service but a poor
-        # one for tests: a dozen integration classes share a single cached Spring context and one
-        # database, so their outbox records queue up behind each other and every `await` has to
-        # absorb the backlog at production pace. Polling faster here drains that queue promptly and
-        # removes the timing cliff without weakening a single assertion — the tests still require a
-        # real publish to RabbitMQ and a COMPLETED record.
-        interval: 200ms
