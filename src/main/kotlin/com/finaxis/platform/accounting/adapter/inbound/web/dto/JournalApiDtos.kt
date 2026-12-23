@@ -108,12 +108,27 @@ data class JournalResponse(
     val lines: List<JournalLineResponse>,
 )
 
-/** The reversal an act wrote, and whether it was a retry of one already written. */
+/**
+ * The reversal an act wrote, and whether it was a retry of one already written. [reversal] is the
+ * primary's reversal and [reversedJournalEntryId] the primary journal, whichever journal of a
+ * posting across branches the caller named (#519). [journals] lists every journal the reversal
+ * wrote, primary first: a caller restricted to one branch sees the ids of the others here only,
+ * and reaching this response needs tenant-wide `journal.reverse`.
+ */
 data class JournalReversalResponse(
     val reversal: JournalResponse,
     val reversedJournalEntryId: UUID,
     @field:Schema(description = "True when the reversal already existed and nothing was written.")
     val replayed: Boolean,
+    val journals: List<PostedJournalResponse>,
+)
+
+/** One journal a posting or a group reversal wrote: its id, number and branch (null: origin). */
+data class PostedJournalResponse(
+    val journalEntryId: UUID,
+    @field:Schema(type = "string", example = "1042", description = "The entry number, as text.")
+    val entryNumber: String,
+    val branchId: UUID?,
 )
 
 /**

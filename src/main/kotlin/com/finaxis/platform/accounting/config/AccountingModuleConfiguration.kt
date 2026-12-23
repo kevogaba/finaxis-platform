@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.config
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
+import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.adapter.outbound.context.RequestContextAccountingLookup
@@ -13,6 +14,7 @@ import com.finaxis.platform.accounting.application.PostingPeriodResolver
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
 import com.finaxis.platform.accounting.application.ledger.DefaultPostingService
+import com.finaxis.platform.accounting.application.ledger.InterBranchGate
 import com.finaxis.platform.accounting.application.ledger.JournalNumberAllocator
 import com.finaxis.platform.accounting.application.ledger.JournalReadStore
 import com.finaxis.platform.accounting.application.ledger.JournalReversalService
@@ -106,6 +108,13 @@ class AccountingModuleConfiguration {
     fun fiscalPeriodStateChangeGuard(periods: FiscalPeriodStateStore) =
         FiscalPeriodStateChangeGuard(periods)
 
+    /** The inter-branch decisions of a posting across branches (#519, ADR 0061 B2). */
+    @Bean
+    fun interBranchGate(
+        permissions: AccountingPermissionGuard,
+        accounts: GlAccountStore,
+    ) = InterBranchGate(permissions, accounts)
+
     /**
      * The one place a journal is created. Declared here rather than annotated `@Service` because
      * unit tests construct it directly with fakes, and because the engine and its stores became
@@ -126,6 +135,7 @@ class AccountingModuleConfiguration {
         clock: Clock,
         snapshots: SnapshotIsolationGuard,
         rateChecks: DeclaredRateChecks,
+        interBranch: InterBranchGate,
         telemetry: AccountingTelemetry,
         carrying: SettlementCarryingReader,
     ) = PostingEngine(
@@ -141,6 +151,7 @@ class AccountingModuleConfiguration {
         clock,
         snapshots,
         rateChecks,
+        interBranch,
         telemetry,
         carrying,
     )

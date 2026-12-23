@@ -16,6 +16,7 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalTransitio
 import com.finaxis.platform.accounting.application.manual.PatchManualJournalCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.application.posting.ReceiptJournal
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
@@ -521,6 +522,7 @@ class ManualJournalControllerTests
                     postedAt = Instant.parse("2027-01-15T10:00:00Z"),
                     lineCount = 2,
                     replayed = false,
+                    journals = listOf(ReceiptJournal(posted.journalEntryId, 42L, null)),
                 )
             doReturn(ManualJournalApproval(posted, receipt))
                 .whenever(journals)

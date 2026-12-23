@@ -247,6 +247,56 @@ class GlAccountCurrencyPolicyTests {
             designation = GlAccountDesignation.FX_REVALUATION,
         )
 
+    @Test
+    fun `the inter-branch account is a plain, unwatched, non-monetary asset or liability`() {
+        val interBranch = account().copy(designation = GlAccountDesignation.INTER_BRANCH)
+        policy.requireAdmissible(interBranch, null)
+        policy.requireAdmissible(interBranch.copy(accountClass = AccountClass.LIABILITY), null)
+        // Monetary by class for every other account, and never for this one (V70, ADR 0061 A1).
+        assertEquals(true, policy.monetaryDefault(AccountClass.ASSET))
+        assertEquals(
+            false,
+            policy.monetaryDefault(AccountClass.ASSET, GlAccountDesignation.INTER_BRANCH),
+        )
+        assertEquals(
+            true,
+            policy.monetaryDefault(AccountClass.ASSET, GlAccountDesignation.FX_ROUNDING),
+        )
+
+        listOf(
+            interBranch.copy(accountClass = AccountClass.EQUITY),
+            interBranch.copy(accountClass = AccountClass.INCOME),
+            interBranch.copy(usage = AccountUsage.HEADER),
+            interBranch.copy(isContraAccount = true),
+            account(control = true).copy(
+                designation = GlAccountDesignation.INTER_BRANCH,
+            ),
+            interBranch.copy(manualPostingAllowed = true),
+            interBranch.copy(isMonetary = true),
+            interBranch.copy(balanceWatch = CLEARING),
+            interBranch.copy(currencyCode = "USD"),
+        ).forEach { candidate ->
+            val failure =
+                assertFailsWith<InvalidOperationException>("$candidate") {
+                    policy.requireAdmissible(candidate, null)
+                }
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID, failure.code)
+        }
+    }
+
+    @Test
+    fun `a second inter-branch account is refused, and the holder may be re-validated`() {
+        val interBranch = account().copy(designation = GlAccountDesignation.INTER_BRANCH)
+        holder = interBranch.copy(id = OTHER, code = AccountCode("1900"))
+
+        val failure =
+            assertFailsWith<ConflictException> { policy.requireAdmissible(interBranch, null) }
+
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_TAKEN, failure.code)
+        policy.requireAdmissible(interBranch, currentAccountId = OTHER)
+        assertEquals(List(2) { GlAccountDesignation.INTER_BRANCH }, asked)
+    }
+
     private fun account(
         control: Boolean = false,
         currency: String = "KES",

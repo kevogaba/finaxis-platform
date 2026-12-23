@@ -83,6 +83,12 @@ import java.util.UUID
  * against both the poster and the preparer, which closes the one-actor path PST-15 found, and the
  * pair needs a catalogue code and a pending state that are #43's to design.
  *
+ * **A posting across branches reverses as one group (#519, ADR 0061 B2).** The named journal's
+ * request is read and its primary (the journal the request's source reference names) is locked:
+ * every journal of the request is reversed in its own branch, or none is. A new group reversal
+ * needs `journal.post_inter_branch` in the primary's branch, checked for a new reversal only; a
+ * reversal already made is answered by its replay whatever the actor holds now.
+ *
  * **A reversal cannot be reversed.** Undoing a reversal is a fresh posting that names the
  * original's request in `corrects_posting_request_id`, which keeps *"has this journal been
  * reversed"* a one-index answer and the correction lineage on the mutable request.
@@ -137,28 +143,25 @@ class JournalReversalService(
         controls.requireAccountableActor(attempt)
         requireReason(command, attempt)
 
-        locks.lockForReversal(organisationId, command.originalJournalEntryId)
+        // The group is read before the lock: a journal is immutable and a request's journals are
+        // written together, so the group named here cannot change under the lock (#519, Task 5).
+        val named = requireJournal(organisationId, command.originalJournalEntryId)
+        val group = journals.findJournalEntriesForRequest(organisationId, named.postingRequestId)
+        // Every reversal of a group is serialised and reached through its primary: the journal the
+        // request's source reference names, which is first in entry-number order.
+        val primary = group.first()
+        locks.lockForReversal(organisationId, primary.id)
         val original =
             refusedBeforeEngine {
-                val journal = requireReversible(organisationId, command)
+                val journal = requireReversible(organisationId, primary.id)
                 requireDifferentActorFromTheMakers(journal, attempt)
                 requireNotDatedBeforeOriginal(journal, command.dates.postingDate)
                 journal
             }
         // The branch is judged before the limit, so a wrong-branch session gets the plain mismatch.
         val reversalContext = reversalContextFor(command.context, ambient, original)
-        requireWithinReversalLimit(attempt, original)
-        val request =
-            LedgerPostingRequest(
-                context = reversalContext,
-                source = reversalSource(original.id),
-                eventCode = REVERSAL_EVENT,
-                entryType = JournalEntryType.REVERSAL,
-                dates = command.dates,
-                narrative = command.reason,
-                reversesJournalEntryId = original.id,
-                reversesRevaluation = original.entryType == JournalEntryType.REVALUATION,
-            )
+        requireWithinReversalLimit(attempt, original, group)
+        val request = reversalRequest(reversalContext, command, original, group)
         val existing = journals.findReversalOf(organisationId, original.id)
         if (existing != null) {
             return replayReversal(request).also { receipt ->
@@ -167,20 +170,102 @@ class JournalReversalService(
                 }
             }
         }
+        // The primary is not reversed, so any reversal among the group is a counterpart's: a group
+        // is reversed whole or not at all, and a partial one is never written.
+        requireNewGroupReversal(command.context.actorId, organisationId, original, group)
 
-        val lines = journals.findJournalLines(organisationId, original.id)
+        val legs = mirroredLegsOf(organisationId, original, group)
         val receipt =
             engine.post(request) { dates ->
                 // The resolved date, for the one case the check above cannot see: an omitted date
                 // defaults to the business date, which never precedes a journal already posted -
                 // so this cannot fire, and says so rather than trusting it.
                 requireNotDatedBeforeOriginal(original, dates.postingDate)
-                ResolvedLegs(lines.map(::mirror), postingRuleVersionId = null)
+                ResolvedLegs(legs, postingRuleVersionId = null)
             }
 
         recordAudit(command, reversalContext, original.id, receipt)
         return receipt
     }
+
+    /**
+     * The mirrored lines of every journal in [group], the primary's first: each keeps the branch
+     * of its journal, and the primary's are on the origin (null), so the engine splits them back
+     * into the same journals with no balancing line of their own.
+     */
+    private fun mirroredLegsOf(
+        organisationId: UUID,
+        primary: JournalEntryView,
+        group: List<JournalEntryView>,
+    ): List<PostingLeg> {
+        val lines = journals.findJournalLinesForEntries(organisationId, group.map { it.id })
+        return group.flatMap { journal ->
+            val branch = if (journal.id == primary.id) null else journal.branchId
+            lines[journal.id].orEmpty().map { mirror(it, branch) }
+        }
+    }
+
+    /**
+     * The named journal, found in this tenant. Read before the lock to learn its group; the
+     * refusal is the same as under the lock, because a journal that is not in the tenant is the
+     * same answer whenever it is asked.
+     */
+    private fun requireJournal(
+        organisationId: UUID,
+        journalEntryId: UUID,
+    ): JournalEntryView =
+        journals.findJournalEntry(organisationId, journalEntryId)
+            ?: throw ResourceNotFoundException(
+                code = PostingErrorCodes.JOURNAL_NOT_FOUND,
+                safeDetail = "The journal entry does not exist.",
+            )
+
+    /**
+     * The checks only a new group reversal needs, after the replay branch (ADR 0061 B2).
+     *
+     * A reversal that finds any journal of the group already reversed is refused, not partial.
+     * Then, for a group of more than one journal, `journal.post_inter_branch` in the primary's
+     * branch: the authority to post into each branch the group reverses. Checked for a new
+     * reversal only, like a posting, so a faithful retry of a committed one is answered by its
+     * replay whatever the actor holds now. A single journal needs no more than `journal.reverse`.
+     */
+    private fun requireNewGroupReversal(
+        actorId: UUID,
+        organisationId: UUID,
+        original: JournalEntryView,
+        group: List<JournalEntryView>,
+    ) {
+        if (journals.findReversalIds(organisationId, group.map { it.id }).isNotEmpty()) {
+            throw alreadyReversed()
+        }
+        if (group.size <= 1) {
+            return
+        }
+        permissions.requireBranchPermission(
+            actorId = actorId,
+            organisationId = organisationId,
+            branchId = checkNotNull(original.branchId) { "a group across branches has a branch" },
+            permissionCode = AccountingPermissions.JOURNAL_POST_INTER_BRANCH,
+        )
+    }
+
+    /** The reversal's request: its identity is the primary's; each counterpart names its own. */
+    private fun reversalRequest(
+        context: AccountingContext,
+        command: ReversePostingCommand,
+        original: JournalEntryView,
+        group: List<JournalEntryView>,
+    ) = LedgerPostingRequest(
+        context = context,
+        source = reversalSource(original.id),
+        eventCode = REVERSAL_EVENT,
+        entryType = JournalEntryType.REVERSAL,
+        dates = command.dates,
+        narrative = command.reason,
+        reversesJournalEntryId = original.id,
+        reversesRevaluation = original.entryType == JournalEntryType.REVALUATION,
+        counterpartReversals = counterpartReversalsOf(group),
+    )
 
     /**
      * Runs the checks that refuse a reversal before [PostingEngine.post] is called, and counts a
@@ -306,14 +391,9 @@ class JournalReversalService(
      */
     private fun requireReversible(
         organisationId: UUID,
-        command: ReversePostingCommand,
+        primaryJournalEntryId: UUID,
     ): JournalEntryView {
-        val original =
-            journals.findJournalEntry(organisationId, command.originalJournalEntryId)
-                ?: throw ResourceNotFoundException(
-                    code = PostingErrorCodes.JOURNAL_NOT_FOUND,
-                    safeDetail = "The journal entry does not exist.",
-                )
+        val original = requireJournal(organisationId, primaryJournalEntryId)
         requireNotAReversal(original)
         if (original.entryType == JournalEntryType.CLOSING) {
             throw InvalidOperationException(
@@ -345,19 +425,23 @@ class JournalReversalService(
         )
 
     /**
-     * The reverser's authority limit (ADR 0060 W5, #508): the original's functional debit total,
-     * judged at its branch under the advisory lock, before the replay branch.
+     * The reverser's authority limit (ADR 0060 W5, #508): the functional debit total of the
+     * group's largest journal, judged at the primary's branch under the advisory lock, before the
+     * replay branch. For a single journal that is the journal itself, as it always was; a group
+     * is one act, so its largest journal is the one a limit must cover.
      */
     private fun requireWithinReversalLimit(
         attempt: ControlAttempt,
-        journal: JournalEntryView,
+        primary: JournalEntryView,
+        group: List<JournalEntryView>,
     ) {
+        val largest = group.maxBy { it.totalDebitFunctional }
         authority.requireWithinLimit(
-            attempt.copy(branchId = journal.branchId),
+            attempt.copy(branchId = primary.branchId),
             AuthorityOperationClass.JOURNAL_REVERSE,
-            journal.branchId,
-            journal.totalDebitFunctional,
-            journal.functionalCurrencyCode,
+            primary.branchId,
+            largest.totalDebitFunctional,
+            largest.functionalCurrencyCode,
         )
     }
 
@@ -421,22 +505,28 @@ class JournalReversalService(
      * The amount, the rate and the functional amount are all copied (ADR 0050 decision 9), so the
      * reversal negates the original exactly in both currencies, at the rate the original was posted
      * at rather than today's, and the engine settles it without recomputing the conversion.
+     *
+     * [branchId] is the journal's branch for a counterpart journal of a group, and null for the
+     * primary's lines: null is the origin (R1), so the primary's legs keep the origin's branch.
      */
-    private fun mirror(line: JournalLineView) =
-        PostingLeg(
-            accountId = line.accountId,
-            side =
-                when (line.side) {
-                    PostingSide.DEBIT -> PostingSide.CREDIT
-                    PostingSide.CREDIT -> PostingSide.DEBIT
-                },
-            amount = MonetaryAmount(line.amount, line.currencyCode),
-            narrative = line.narrative,
-            subledgerReference = line.subledgerReference,
-            subledgerModule = line.sourceModule.takeIf { line.subledgerReference != null },
-            functionalPerUnitRate = line.exchangeRate,
-            functionalAmount = line.functionalAmount,
-        )
+    private fun mirror(
+        line: JournalLineView,
+        branchId: UUID?,
+    ) = PostingLeg(
+        accountId = line.accountId,
+        side =
+            when (line.side) {
+                PostingSide.DEBIT -> PostingSide.CREDIT
+                PostingSide.CREDIT -> PostingSide.DEBIT
+            },
+        amount = MonetaryAmount(line.amount, line.currencyCode),
+        narrative = line.narrative,
+        subledgerReference = line.subledgerReference,
+        subledgerModule = line.sourceModule.takeIf { line.subledgerReference != null },
+        functionalPerUnitRate = line.exchangeRate,
+        functionalAmount = line.functionalAmount,
+        branchId = branchId,
+    )
 
     /**
      * Records the reversal in the same transaction as the journal, so the audit and the ledger
@@ -471,7 +561,8 @@ class JournalReversalService(
                                 receipt.journalReference,
                             AccountingAuditCommands.POSTING_DATE to
                                 command.dates.postingDate?.toString(),
-                        ),
+                        ) +
+                        journalsPostedFact(receipt),
             ),
         )
     }
@@ -538,6 +629,28 @@ class JournalReversalService(
             )
     }
 }
+
+/**
+ * The branch of each journal of a group other than the primary, mapped to that journal: the
+ * engine's `counterpartReversals`, which names the journal each branch's journal reverses (R4 of
+ * #519). A group is one journal per branch, so the keys are distinct; the primary comes first.
+ */
+private fun counterpartReversalsOf(group: List<JournalEntryView>): Map<UUID, UUID> =
+    group.drop(1).associate { journal ->
+        checkNotNull(journal.branchId) { "a counterpart journal of a group has a branch" } to
+            journal.id
+    }
+
+/**
+ * The count of journals a group reversal wrote, when it wrote more than one (#519, Task 5). A
+ * single-journal reversal's audit row is unchanged, so nothing about it moves.
+ */
+private fun journalsPostedFact(receipt: PostingReceipt): Map<String, Any?> =
+    if (receipt.journals.size > 1) {
+        mapOf(AccountingAuditCommands.JOURNALS_POSTED to receipt.journals.size)
+    } else {
+        emptyMap()
+    }
 
 /**
  * Serialises reversals of one journal.

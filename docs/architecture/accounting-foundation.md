@@ -646,6 +646,15 @@ Step by step, with the decision each step embodies:
 7. **Accounting locks every distinct account the legs reference**, in ascending id order, before
    validating that each is `ACTIVE` and `POSTABLE` — the posting-time lock issue #90 adds (ADR
    0023), which closes the race between this check and a concurrent deactivation or chart edit.
+   > **Dated note, 2026-12-22 (ADR 0061, A1 and B2).** A posting across branches takes its locks
+   > in this order: the organisation's functional-currency lock (shared); each branch the request
+   > names, the origin and every counterpart, `FOR SHARE`, in ascending id; the fiscal period; then
+   > the accounts the legs reference and the tenant's `INTER_BRANCH` account, in ascending id. The
+   > structural checks run before the claim and before any lock. The permission
+   > `journal.post_inter_branch` is checked after the claim and before any lock, for a new claim
+   > only: a replay writes nothing and checks no permission. Each branch's journal is then numbered
+   > and written in turn, the origin's first (the primary). A single-branch posting takes the same locks
+   > it always did, with one branch in the set.
 8. **Accounting allocates the `entry_number`** from the tenant's `JOURNAL` reference sequence and
    writes `journal_entry` with its balanced totals and `line_count`, then the `journal_line` rows
    (`INV-4`).

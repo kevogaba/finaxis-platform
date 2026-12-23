@@ -261,7 +261,10 @@ legs are resolved, so it is not part of the request fingerprint (decision 5). Th
 the fact's market rate; the engine restates it. The rule service refuses a flagged leg whose
 account is not a foreign monetary account (`accounting.posting_rule_legs_invalid`, at submission
 and approval, as ADR 0057 refuses a rounding leg without the `FX_ROUNDING` account), and requires
-the tenant to hold a live `FX_REALISED` account (decision 7). The preview shows the leg at market
+the tenant to hold a live `FX_REALISED` account (decision 7). It also refuses two flagged legs
+on one account that draw on one fact (the same code); legs of different facts may sit in different
+branches (ADR 0061 R8), and the engine refuses two lines for one account and branch at posting.
+The preview shows the leg at market
 and says it is restated at posting; it cannot show `C`, which depends on the ledger at posting
 time. The request DTO's leg gains `"settles_at_carrying": true`.
 

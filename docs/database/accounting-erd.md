@@ -1316,7 +1316,7 @@ key](#the-line-count-key-v50).
 | `uq_journal_entry_organisation_id` | `UNIQUE (organisation_id, id)` | Composite foreign-key target for the reversal link and #48's manual journal. It stopped being `journal_line`'s target in `V40` |
 | `uq_journal_entry_line_agreement` | `UNIQUE (organisation_id, id, fiscal_period_id, posting_date, functional_currency_code, branch_key)` | `V40`, rebuilt by `V48` without `currency_code`: the foreign-key target that makes a line agree with its header on period, posting date, functional currency and branch. Unique only because `(organisation_id, id)` already is; it exists to be referenced |
 | `uq_journal_entry_number` | `UNIQUE (organisation_id, entry_number)` | Gapless numbering is also unique numbering; Q5 drill-down by entry number |
-| `uq_journal_entry_posting_request` | `UNIQUE (organisation_id, posting_request_id)` | A request produces at most one journal |
+| `uq_journal_entry_posting_request_branch` | `UNIQUE (organisation_id, posting_request_id, branch_key)` | V70 (#519): a request produces at most one journal per branch. It replaces V7's `uq_journal_entry_posting_request`, which V70 drops |
 | `fk_journal_entry_posting_request` | `FOREIGN KEY (organisation_id, posting_request_id)` | Lineage stays inside the tenant |
 | `fk_journal_entry_fiscal_period` | `FOREIGN KEY (organisation_id, fiscal_period_id)` | A journal cannot bind to another tenant's period |
 | `fk_journal_entry_branch` | `FOREIGN KEY (organisation_id, branch_id)` | A journal cannot be booked to another tenant's branch |
@@ -3669,13 +3669,13 @@ indexes allow one `PENDING` and one `APPROVED` row per kind and tenant. The appl
 `SELECT, INSERT` and a column-level `UPDATE` on the decision columns (`NarrowedTablePrivileges`).
 There is no retire act: approving a successor supersedes the one in force.
 
-## E1 (ADR 0061): partly migrated (`V69`, #518)
+## E1 (ADR 0061): partly migrated (`V70`, #519)
 
 [ADR 0061](../adr/0061-core-accounting-completion.md) is **Proposed**. Only the entries marked
-"built in V69" exist in the schema. It is the shape the E1 migrations transcribe, one migration per sub-issue, and each
-migration is numbered at merge. `V69` is #518's and is built (the entries below marked
-"built in V69"); the next free number is `V70`. The sections name the sub-issue that owns each
-table, not a migration number.
+"built in V69" or "built in V70" exist in the schema. It is the shape the E1 migrations transcribe,
+one migration per sub-issue, and each migration is numbered at merge. `V69` is #518's and `V70` is
+#519's; both are built (the entries below marked "built in V69" or "As built (V70)"); the next
+free number is `V71`. The sections name the sub-issue that owns each table, not a migration number.
 
 Where the epic's ERD diagram differs from the table definitions here, these definitions govern.
 This section also widens the settled question "`account_resolution` admits `FIXED_ACCOUNT` only"
@@ -3755,7 +3755,7 @@ The designations of E1 and the entry types each one admits:
 
 | Designation | Issue | Shape CHECK | Service rules | Admits only |
 | --- | --- | --- | --- | --- |
-| `INTER_BRANCH` | #519 | class ASSET or LIABILITY, POSTABLE, not contra, not control, not `manual_posting_allowed`, not `is_monetary`, no `balance_watch` | functional currency; never deactivated (409 `accounting.inter_branch_account_in_use`) | the engine's derived line on `STANDARD` and `OPENING`, and `REVERSAL` |
+| `INTER_BRANCH` | #519 | class ASSET or LIABILITY, POSTABLE, not contra, not control, not `manual_posting_allowed`, not `is_monetary`, no `balance_watch` | functional currency; never deactivated (409 `accounting.inter_branch_account_in_use`) | the engine's derived line on `STANDARD` (`OPENING` joins it with #520), and `REVERSAL` |
 | `STATUTORY_RESERVE` | #524 | class EQUITY, POSTABLE, not contra, not control, not `manual_posting_allowed` | functional currency; never deactivated (409 `accounting.statutory_reserve_account_in_use`) | `APPROPRIATION`, `OPENING`, `REVERSAL` |
 | `RETAINED_EARNINGS` (existing, V58) | #524 restricts it | unchanged | unchanged | `CLOSING`, `APPROPRIATION`, `OPENING`, `REVERSAL` |
 | `FX_REVALUATION` (existing, V54) | #520 adds `OPENING` | unchanged | unchanged | `REVALUATION`, `CLOSING`, `OPENING`, `REVERSAL` |
@@ -3915,6 +3915,20 @@ validated. The partial index is `idx_posting_request_mapping_set`, on the rows t
   invalid-index guard (the `V25` convention), then swapped in one statement.
 - No new column. `branch_key` (`V40`) is already stored and not null.
 - #519 does not change `chk_journal_entry_type`.
+- A posting across branches needs a leg of its own in the origin, and a rounding leg does not count
+  toward it: a posting whose facts are all in a counterpart branch is refused
+  `accounting.inter_branch_origin_required` (review of #519, M9; ADR 0061 B2).
+- A version preview names no origin and applies no origin refusal (ADR 0061 R7). A rule may flag
+  one account once per fact, so two branches can settle it (R8); the posting refuses two
+  settlement lines for one account and branch.
+
+**As built (V70).** The key is `uq_journal_entry_posting_request_branch`, a unique constraint over
+`(organisation_id, posting_request_id, branch_key)`, made `USING INDEX` on the concurrent build of
+the same name. The old `uq_journal_entry_posting_request` is dropped in the same statement. One
+request writes at most one journal per branch; the head office is one branch (the all-zero
+`branch_key`). `V40`'s agreement key and `V46`'s commit check are unchanged. A `V70` run that fails
+part-way is re-run: each step is re-runnable, and an `INVALID` index of the name is refused, with
+the operator step named in the error.
 
 ### `gl_account` designation (#519 and #524, changed)
 
@@ -3923,6 +3937,12 @@ validated. The partial index is `idx_posting_request_mapping_set`, on the rows t
   `FX_REALISED`, `RETAINED_EARNINGS`). Each rebuild lists every value on `main` at that time.
 - Each new value has a shape CHECK, as in the designation table above. The names are set by the
   migration that adds them, in the pattern of `V54`.
+
+**As built (V70).** `INTER_BRANCH` joins the CHECK with `chk_gl_account_designation_inter_branch`
+(the shape in the table above, plus `NOT is_monetary` and `balance_watch IS NULL`). The chart
+defaults `is_monetary` to `false` for it, and an explicit `true` is refused by the shape rule
+(422 `accounting.gl_account_designation_invalid`). Deploy: create the tenant's `INTER_BRANCH`
+account only after every instance runs this release; an older instance cannot read the designation.
 
 ### `opening_balance_batch` (#520, new)
 

@@ -47,6 +47,18 @@ enum class ResourceKind {
 
     /** A DRAFT account-role mapping set the administrator proposed (#518, ADR 0061 D2). */
     ACCOUNT_MAPPING_SET,
+
+    /**
+     * An APPROVED account-role mapping set, which the preview, submit and dry-run routes need to
+     * reach their branch check (#519): the DRAFT one stops them at `mapping_set_not_approved`.
+     */
+    APPROVED_ACCOUNT_MAPPING_SET,
+
+    /**
+     * A DRAFT rule version of its own, that the submit route takes: a submission moves a version
+     * out of DRAFT, so the submit probes must not share a version the other routes read.
+     */
+    SUBMITTABLE_POSTING_RULE_VERSION,
 }
 
 /** What a path variable names: a tenant resource, or a value that is not an identifier. */
@@ -125,6 +137,9 @@ object SegregationRegistry {
             // progress (`posting_rule_version_in_progress`) before it reads anything else.
             "POST /api/{version}/accounting/posting-rules/{id}/versions|{id}" to
                 resource(ResourceKind.POSTING_RULE_WITHOUT_VERSION),
+            // A submission moves its version out of DRAFT, so the submit route takes its own.
+            "POST /api/{version}/accounting/posting-rule-versions/{id}/submit|{id}" to
+                resource(ResourceKind.SUBMITTABLE_POSTING_RULE_VERSION),
         )
 
     /**
@@ -282,8 +297,6 @@ object SegregationRegistry {
                 "written by the GL account lifecycle; the seeder creates accounts directly",
             "manual_journal_transition_log" to
                 "written by the manual journal lifecycle; the seeder posts no manual journal",
-            "posting_rule_version_transition_log" to
-                "written by the posting rule lifecycle; the seeder creates rules directly",
             "role_transition_log" to
                 "written by the role lifecycle; the seeder creates roles directly",
             "user_account_transition_log" to
@@ -302,8 +315,6 @@ object SegregationRegistry {
                 "written by an operator rebuild of the projection, which the seeder never runs",
             "manual_journal_revision" to
                 "written by a manual journal amendment; the seeder amends none",
-            "gl_account_mapping_set_transition_log" to
-                "written when a mapping set leaves DRAFT; the seeder plants only a draft set",
             "api_idempotency_record" to
                 "written by the idempotency filter on each mutation; the seeder writes through " +
                 "the services, not the HTTP filter",

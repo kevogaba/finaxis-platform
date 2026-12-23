@@ -253,6 +253,14 @@ data class FinancialFactRequest(
                 "10 fractional digits. Required outside the functional currency.",
     )
     val functionalPerUnitRate: String? = null,
+    @field:Schema(
+        nullable = true,
+        description =
+            "The branch the fact belongs to (V70): absent or the request's own branch is the " +
+                "origin. A fact of another branch makes its legs post there, in a journal of " +
+                "their own, linked through the tenant's INTER_BRANCH account.",
+    )
+    val branchId: UUID? = null,
 )
 
 /**
@@ -393,6 +401,14 @@ data class PostingLegResponse(
         description = "The amount in the tenant's functional currency; null when none is declared.",
     )
     val functionalAmount: String?,
+    @field:Schema(
+        nullable = true,
+        description =
+            "The branch the leg posts to; null is the request's own branch. A preview or a dry " +
+                "run does not show the INTER_BRANCH balancing lines a posting across branches " +
+                "adds: the engine writes those, and they are not part of a rule's legs.",
+    )
+    val branchId: UUID? = null,
 )
 
 /** The first defect a lenient dry run or preview found, in the terms a posting would refuse it. */
@@ -497,6 +513,7 @@ fun PostingLeg.toResponse(): PostingLegResponse =
         subledgerReference = subledgerReference,
         functionalPerUnitRate = functionalPerUnitRate?.toPlainString(),
         functionalAmount = functionalAmount?.toPlainString(),
+        branchId = branchId,
     )
 
 private fun PostingRuleDryRunProblem.toResponse() = PostingRuleProblemResponse(code, detail)

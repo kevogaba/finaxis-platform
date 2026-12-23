@@ -6,6 +6,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.accounting.ProofSweepRun
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.application.posting.ReceiptJournal
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.ConflictException
@@ -405,6 +406,31 @@ class AccountingTelemetryTests {
     }
 
     @Test
+    fun `the inter-branch findings are published under their own kind tags`() {
+        val timed = AccountingTelemetry(registry, observations, MovableClock(T1))
+
+        timed.sweepRun(distinctRun())
+
+        assertEquals(
+            36.0,
+            registry
+                .get(FINDINGS)
+                .tags("kind", "inter_branch_organisations")
+                .gauge()
+                .value(),
+        )
+        assertEquals(
+            37.0,
+            registry
+                .get(FINDINGS)
+                .tags("kind", "inter_branch_violations")
+                .gauge()
+                .value(),
+        )
+        Reference.reachabilityFence(timed)
+    }
+
+    @Test
     fun `a second sweepRun updates the same gauge, not a new one`() {
         val clock = MovableClock(T1)
         val timed = AccountingTelemetry(registry, observations, clock)
@@ -524,14 +550,16 @@ class AccountingTelemetryTests {
             yearCloseYears = 33,
             yearCloseOrganisations = 34,
             yearCloseViolations = 35,
-            projectionOrganisations = 36,
-            projectionLaggingOrganisations = 37,
-            projectionMaxLagDays = 38,
-            projectionFreshnessFailed = 39,
-            balanceWatchAccounts = 40,
-            suspenseOverThreshold = 41,
-            clearingOverThreshold = 42,
-            balanceWatchFailed = 43,
+            interBranchOrganisations = 36,
+            interBranchViolations = 37,
+            projectionOrganisations = 38,
+            projectionLaggingOrganisations = 39,
+            projectionMaxLagDays = 40,
+            projectionFreshnessFailed = 41,
+            balanceWatchAccounts = 42,
+            suspenseOverThreshold = 43,
+            clearingOverThreshold = 44,
+            balanceWatchFailed = 45,
         )
 
     private fun findingGauges(): Map<String, Double> =
@@ -576,6 +604,7 @@ class AccountingTelemetryTests {
             postedAt = Instant.parse("2026-12-01T00:00:00Z"),
             lineCount = 2,
             replayed = replayed,
+            journals = listOf(ReceiptJournal(UUID.randomUUID(), 1L, null)),
         )
 
     private fun attempts(
@@ -666,7 +695,7 @@ class AccountingTelemetryTests {
 
         /** The gauge value each kind must hold after [distinctRun], keyed by its tag. */
         private val EXPECTED_FINDINGS: Map<String, Double> =
-            (1..43).associate { SweepFindingKind.entries[it - 1].tag() to it.toDouble() }
+            (1..45).associate { SweepFindingKind.entries[it - 1].tag() to it.toDouble() }
 
         private fun String.toSnakeCase(): String =
             replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").lowercase()

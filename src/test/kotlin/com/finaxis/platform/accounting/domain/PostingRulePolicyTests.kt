@@ -136,6 +136,28 @@ class PostingRulePolicyTests {
     }
 
     @Test
+    fun `a fact's branch reaches every leg derived from that fact, and only those`() {
+        val other = uuidV7()
+        val legs =
+            allocate(
+                listOf(
+                    leg(1, PostingSide.DEBIT, cash),
+                    leg(2, PostingSide.CREDIT, fee, source = "FEE"),
+                    leg(3, PostingSide.CREDIT, liability, percentage = "40"),
+                    leg(4, PostingSide.CREDIT, liability, residual = true),
+                ),
+                mapOf(
+                    "PRINCIPAL" to kes("100.00", branchId = other),
+                    "FEE" to kes("100.00"),
+                ),
+            )
+
+        // Every leg of PRINCIPAL, debit and credit alike, is in the fact's branch; FEE names none,
+        // so its leg stays the origin's (null).
+        assertEquals(listOf(other, null, other, other), legs.map { it.branchId })
+    }
+
+    @Test
     fun `a position reference the journal line could not store is refused before anything posts`() {
         val legs = listOf(leg(1, PostingSide.DEBIT, cash), leg(2, PostingSide.CREDIT, liability))
 
@@ -621,7 +643,12 @@ class PostingRulePolicyTests {
     private fun kes(
         amount: String,
         positionReference: String? = null,
-    ) = FactAmount(MonetaryAmount(BigDecimal(amount), "KES"), positionReference)
+        branchId: UUID? = null,
+    ) = FactAmount(
+        MonetaryAmount(BigDecimal(amount), "KES"),
+        positionReference,
+        branchId = branchId,
+    )
 
     private fun usd(
         amount: String,

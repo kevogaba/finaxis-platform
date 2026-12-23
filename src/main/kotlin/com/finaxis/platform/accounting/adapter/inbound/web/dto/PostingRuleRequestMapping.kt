@@ -121,5 +121,6 @@ fun List<FinancialFactRequest>?.toFacts(): List<FinancialFact> =
                 ),
             positionReference = fact.positionReference,
             functionalPerUnitRate = fact.functionalPerUnitRate?.let(::BigDecimal),
+            branchId = fact.branchId,
         )
     }

@@ -70,10 +70,16 @@ internal class FakeTenantLookup : AccountingTenantLookup {
         branchId: UUID,
     ): Boolean = error("the posting path must read branch postability under a lock")
 
+    /** Every branch the posting path took the locking read of, in the order it took them. */
+    val postabilityReads = mutableListOf<UUID>()
+
     override fun isBranchPostableForPosting(
         organisationId: UUID,
         branchId: UUID,
-    ) = branchPostable
+    ): Boolean {
+        postabilityReads += branchId
+        return branchPostable
+    }
 
     override fun branchBelongsTo(
         organisationId: UUID,
@@ -388,6 +394,15 @@ internal class FakeJournalStore :
             .indexOfFirst { it.postingRequestId == postingRequestId }
             .takeIf { it >= 0 }
             ?.let(::view)
+
+    override fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView> =
+        entries.indices
+            .filter { entries[it].postingRequestId == postingRequestId }
+            .sortedBy { entries[it].entryNumber }
+            .map(::view)
 
     override fun findJournalEntry(
         organisationId: UUID,

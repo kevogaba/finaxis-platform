@@ -90,18 +90,23 @@ object ExchangeRulePolicy {
         if (flagged.isEmpty()) {
             return
         }
-        // The engine restates one line per account and refuses two (settlement_lines_not_combined),
-        // so a rule that flags an account twice could never post.
+        // The engine restates one line per account and branch and refuses two
+        // (settlement_lines_not_combined). A leg's branch is its fact's, so two flagged legs of one
+        // fact on one account could never post; legs of different facts may be of different
+        // branches, which only the posting knows.
         val misdirected =
             flagged.any {
                 val account = accountOf(it.resolvedAccountId())
                 account == null || !account.isMonetary || account.currencyCode == functionalCurrency
-            } || flagged.map { it.resolvedAccountId() }.distinct().size != flagged.size
+            } ||
+                flagged.map { it.resolvedAccountId() to it.amountSource }.distinct().size !=
+                flagged.size
         if (misdirected) {
             throw InvalidOperationException(
                 code = ROUNDING_ACCOUNT_INVALID,
                 safeDetail =
-                    "A settlement leg names a foreign monetary account and is the only one on it.",
+                    "A settlement leg names a foreign monetary account and is the only one on " +
+                        "it for its fact.",
             )
         }
         if (!hasRealisedAccount) {
@@ -145,6 +150,7 @@ object ExchangeRulePolicy {
             side = if (gap.signum() > 0) PostingSide.CREDIT else PostingSide.DEBIT,
             amount = MonetaryAmount(gap.abs(), functionalCurrency),
             narrative = leg.narrative,
+            isRounding = true,
         )
     }
 }

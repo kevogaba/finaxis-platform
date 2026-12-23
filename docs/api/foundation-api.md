@@ -3400,9 +3400,13 @@ digits, `.`, `-`, `_`, at most 32), `name` (at most 200), `account_class`, `usag
 capital letters; omitted is the organisation's functional currency, an explicit one must be an
 ISO 4217 settlement currency), `is_monetary` (an asset or a liability only; omitted takes the
 class default, `true` for an asset or a liability, and the period-end revaluation revalues only
-the accounts that carry it) and `designation` (`FX_ROUNDING` or `FX_REVALUATION`; at most one live
-account holds each, and an `FX_REVALUATION` account is a functional income or expense account
-that takes no manual journal and no posting rule). A PATCH carries any of `code`, `name`,
+the accounts that carry it) and `designation` (`FX_ROUNDING`, `FX_REVALUATION`, `FX_REALISED`,
+`RETAINED_EARNINGS` or `INTER_BRANCH`; at most one live account holds each, and an
+`FX_REVALUATION` account is a functional income or expense account that takes no manual journal
+and no posting rule). An `INTER_BRANCH` account (`V70`, ADR 0061 A1) is an asset or liability
+account, postable, not manual, not monetary and not watched, in the functional currency. It carries
+the balancing line of a posting across branches and is never deactivated (409
+`accounting.inter_branch_account_in_use`). A PATCH carries any of `code`, `name`,
 `description`, `usage`, `parent_account_id`,
 `manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code`,
 `is_monetary` and `designation`: an absent field is unchanged and an explicit `null` clears
@@ -3586,6 +3590,13 @@ list; 422 in `STRICT` mode). With one, it must be `APPROVED`.
 The two read-only POSTs (`dry-run`, `preview`) carry facts a GET cannot, and are gated by the
 view code alone.
 
+A fact may carry `branch_id` (`V70`, ADR 0061 D3): absent or the request's own branch is the
+origin, and a fact of another branch puts its legs in that branch. A leg in a response carries
+`branch_id` too (null is the origin). A posting whose legs span branches writes one journal per
+branch through the tenant's `INTER_BRANCH` account. A dry run or a preview does not show those
+balancing lines. A branch that is not the tenant's is 422 `accounting.branch_not_in_organisation` on a dry run or a
+preview. A posting refuses the same branch with 409 `accounting.branch_not_postable`, after its lock.
+
 Both lists are **keyset** pages, like the chart of accounts: `{items, next_cursor, page_size}`.
 The cursor of the rule list is the last rule `code` and the versions' is the lowest
 `version_number`; `next_cursor` is null on a short page, and a malformed `cursor`, an `event_code`
@@ -3595,7 +3606,10 @@ that is not an event code or a `size` outside `1..100` is `400 invalid_parameter
 numbered by position. A leg also carries `settles_at_carrying` (ADR 0058, `V57`, default `false`;
 on a request it asks the engine to restate that foreign leg at its account's carrying value and
 book the realised gain or loss, refused on a rounding leg and, at submission and approval, when the
-tenant has no `FX_REALISED` account: `422 accounting.fx_realised_account_missing`). A leg in a
+tenant has no `FX_REALISED` account: `422 accounting.fx_realised_account_missing`). Two such
+legs may name one account only when they draw on different facts (`422
+accounting.posting_rule_legs_invalid` otherwise), so that two branches can settle it; a posting
+that puts both facts in one branch is `422 accounting.settlement_lines_not_combined`. A leg in a
 response also carries `is_rounding` (ADR 0057, `V55`): on the
 rounding leg `side` and `amount_source` are `null`. A request declares that leg with `"rounding":
 true` and an `account_id` only, which must be the tenant's `FX_ROUNDING` account; `side`,
@@ -3803,6 +3817,15 @@ not the journal's), `accounting.reversal_date_before_original` (422),
 retry of the same key replays the stored answer (`Idempotency-Replayed: true`), the same reversal
 under a new key answers the original with `replayed: true`, and a transaction that loses every
 serialization retry is 409 `accounting.posting_retries_exhausted`.
+
+**Group reversal (`V70`, ADR 0061 B2).** A posting across branches is one group of journals, one
+per branch. Naming any of them reverses the whole group in one transaction, and the answer is the
+same whichever is named. The response's `reversed_journal_entry_id` is the primary's id, and its
+`journals` lists every journal the reversal wrote, primary first: `journal_entry_id`,
+`entry_number` (as text) and `branch_id` (null is the origin). The sibling ids appear only in this
+response. A group needs `journal.post_inter_branch` in the primary's branch (a named 403 when it is
+missing), and a group with an already reversed journal is 409 `accounting.journal_already_reversed`.
+A single-journal reversal answers with one element in `journals`.
 
 #### Reconciliation
 

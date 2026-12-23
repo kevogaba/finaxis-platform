@@ -68,6 +68,7 @@ class FiscalPeriodCloseReadinessPolicy(
     private val ledger: LedgerReportingQueries,
     private val properties: AccountingProperties,
     private val fxRevaluation: FxRevaluationCloseCheck,
+    private val interBranch: InterBranchCloseCheck,
     private val years: FiscalYearStructureStore,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
 ) {
@@ -104,6 +105,9 @@ class FiscalPeriodCloseReadinessPolicy(
         // read under it, never before the lock: a check that read first would be the race ADR 0022
         // exists to prevent.
         val accountsRevalued = fxRevaluation.requireCurrent(period)
+        // A posting across branches leaves its INTER_BRANCH account at zero or it is unbalanced
+        // (#519, R5); asked under the same lock, before any year rule, as the revaluation is.
+        interBranch.requireNetZero(period)
         // The year rules come after the revaluation guard and before any closing journal is built
         // (ADR 0059 decision 5): the journals touch only income, expense and equity accounts, so
         // they cannot make a passing revaluation guard stale.

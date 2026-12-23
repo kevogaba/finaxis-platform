@@ -47,6 +47,7 @@ object GlAccountPostingPolicy {
         account: GlAccount,
         entryType: JournalEntryType,
     ) {
+        requireInterBranchAdmits(account, entryType)
         if (account.designation == GlAccountDesignation.FX_REVALUATION &&
             entryType !in REVALUATION_ACCOUNT_ENTRY_TYPES
         ) {
@@ -69,6 +70,28 @@ object GlAccountPostingPolicy {
                 safeDetail =
                     "Account ${account.code} is the FX-realised account: only the engine's " +
                         "derived settlement line, its reversal or a year-end close may post to it.",
+            )
+        }
+    }
+
+    /**
+     * Rejects a line on the tenant's `INTER_BRANCH` account in a journal that is not a reversal
+     * (`V70`, ADR 0061 A1). The engine's balancing line is appended after this check, as the
+     * realised line is, so a caller or a rule that names the account is refused for every entry
+     * type but the reversal that mirrors a balancing line.
+     */
+    private fun requireInterBranchAdmits(
+        account: GlAccount,
+        entryType: JournalEntryType,
+    ) {
+        if (account.designation == GlAccountDesignation.INTER_BRANCH &&
+            entryType != JournalEntryType.REVERSAL
+        ) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.INTER_BRANCH_ACCOUNT_RESTRICTED,
+                safeDetail =
+                    "Account ${account.code} is the inter-branch account: only the engine's " +
+                        "balancing line, or the reversal of one, may post to it.",
             )
         }
     }

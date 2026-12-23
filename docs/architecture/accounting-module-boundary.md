@@ -42,9 +42,10 @@ types the posting API happens to speak in.
 | `accounting::domain` | `accounting.domain` | a module that lists it |
 | `accounting` | `accounting` (the root) | `iam` and `lifecycle`, which list it |
 
-- **posting** (11 types): `PostingService`, the `PostingTransactions` bean a product module runs its
-  own unit of work through, `PostingUnitOfWork`, the two commands, `FinancialFact`,
-  `PostingIntent`, `PostingReceipt` and `PostingErrorCodes`, and `ExchangeRateReference` with its
+- **posting** (13 types): `PostingService`, the `PostingTransactions` bean a product module runs
+  its own unit of work through, `PostingUnitOfWork`, the two commands, `FinancialFact`,
+  `PostingIntent`, `PostingReceipt` with its `ReceiptJournal` (one per branch written, #519),
+  `PostingErrorCodes`, `AccountMappingSets` (#518), and `ExchangeRateReference` with its
   `ReferenceExchangeRate` (#444, ADR 0054 decision 5): the read port a product declares a
   foreign-currency leg's rate from, answering the engine's own lookup of the approved reference.
 - **domain** (63 top-level types): the value objects the posting API speaks in (`MonetaryAmount`,
@@ -304,6 +305,12 @@ accounting web adapter today, so no edit was needed here.
 > linked journals in one transaction, one journal per branch, balanced through `INTER_BRANCH`.
 > A fact names its branch, and `PostingReceipt` lists every journal of the request. The section
 > below describes the single-branch path, which is unchanged.
+>
+> A product names a fact's branch with `FinancialFact.branchId` (null is the posting's own branch).
+> It never writes another branch's journal itself: the engine splits the request. A counterpart
+> branch that is not the tenant's, or is not postable, refuses the posting (409
+> `accounting.branch_not_postable`). A counterpart needs no permission of its own: the origin's
+> `journal.post_inter_branch` governs the posting.
 
 ## The posting engine
 
@@ -343,11 +350,12 @@ exist, which is after the claim for **every** posting, explicit legs included: t
 produced inside the claim, and a replay must not be re-validated against the rules in force now
 (ADR 0023). Both run before any journal row; the claim is itself a write, so a refusal rolls it
 back with the caller's transaction like every post-claim refusal. `MoneyPolicy.requireStorable`
-bounds each leg to the 17 integer digits of `NUMERIC(23, 6)`, and a balanced set whose total would
-not fit the header's column is refused with 422 `accounting.journal_total_too_large` instead of
-failing on insert. The idempotency key gets no shape rule beyond the column's: the contract has
-always admitted any 1-200 character non-blank key. The `accounting` source module stays reserved
-to the module's own reversals (`accounting.source_module_reserved`).
+bounds each leg to the 17 integer digits of `NUMERIC(23, 6)`, and a balanced set with a journal
+whose total would not fit the header's column is refused with 422
+`accounting.journal_total_too_large` instead of failing on insert. The bound is per journal, one per
+branch (ADR 0061 D3), not over the request. The idempotency key gets no shape rule beyond the
+column's: the contract has always admitted any 1-200 character non-blank key. The `accounting`
+source module stays reserved to the module's own reversals (`accounting.source_module_reserved`).
 
 **A product module enters through `PostingTransactions`, not through a transaction of its
 own.** It lives in `accounting.application.posting` - the module's only non-domain

@@ -75,6 +75,7 @@ the check, not the call site of each code.
 | `journal.approve` | Approve and post journal | `accounting` | CRITICAL | `41000000-0000-0000-0000-000000000014` |
 | `journal.reverse` | Reverse journal | `accounting` | CRITICAL | `41000000-0000-0000-0000-000000000015` |
 | `journal.post_prior_period` | Post into a prior period | `accounting` | CRITICAL | `41000000-0000-0000-0000-000000000016` |
+| `journal.post_inter_branch` | Post across branches; reverse such a group (`V70`, ADR 0061 B2) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000041` |
 | `posting_rule.view` | View posting rules | `accounting` | LOW | `41000000-0000-0000-0000-000000000017` |
 | `posting_rule.create` | Create posting rule | `accounting` | HIGH | `41000000-0000-0000-0000-000000000018` |
 | `posting_rule.update` | Create posting-rule version | `accounting` | HIGH | `41000000-0000-0000-0000-000000000019` |

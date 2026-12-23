@@ -83,6 +83,13 @@ Three more proofs run in the same per-tenant transaction (#450), whatever the he
 
 Then, once per run and across every tenant rather than per tenant (#451):
 
+9c. **The inter-branch net** (#519, ADR 0061 R5).
+   [`sql/inter-branch-net-zero.sql`](sql/inter-branch-net-zero.sql), its `REQUEST` form, over the
+   postings whose journal was posted in the last `window-days`. Each posting request whose journals
+   net to something other than zero on the tenant's `INTER_BRANCH` account is a finding. The sweep
+   never reads the tenant total: the period close proves that (it is the close guard, not a step
+   here). A tenant with such a request is counted in `interBranchOrganisations` and its requests (at
+   most 100) in `interBranchViolations`.
 10. **Projection freshness.** One aggregate over every tenant that has a business date: how many
     have a journal recorded on a business date they have already left, after the projection
     watermark (so the daily-balance build missed or did not finish that day), how many of those
@@ -140,6 +147,7 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `journalOrganisationsSound`, `journalOrganisationsNotEligible` | informational |
 | `numberingCounterUnsound`, `numberingGapOrganisations`, `numberingGaps` | > 0: **critical** (alert A3). A tenant's journal counter disagrees with its numbers, or its newest numbers are not consecutive; nothing in the posting path or the application role's privileges does either |
 | `realisedFxOrganisations`, `realisedFxViolations` | > 0 (alert W14). A journal's realised-FX line is not what its restated lines declare; the engine derives the line, so a writer bypassed it |
+| `interBranchOrganisations`, `interBranchViolations` | > 0 (#519): a posting across branches does not net to zero on `INTER_BRANCH`; reverse the group, never edit a journal |
 | `yearCloseOrganisations`, `yearCloseViolations` | > 0: a closed year still holds an income or expense balance (alert W14): a stale close or a backdated journal; reopen and re-close the final period, never edit a journal |
 | `yearCloseYears` | informational: how many tenants had a closed year to prove |
 | `projectionLaggingOrganisations`, `projectionMaxLagDays` | > 0 for two sweeps (alert W12): a settled day was not projected; `projectionMaxLagDays` is days, not a count |

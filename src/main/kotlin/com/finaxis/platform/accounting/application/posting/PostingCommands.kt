@@ -119,4 +119,10 @@ data class FinancialFact(
     val amount: MonetaryAmount,
     val positionReference: String? = null,
     val functionalPerUnitRate: BigDecimal? = null,
+    /**
+     * The branch the fact belongs to, for a posting that spans branches (`V70`, ADR 0061 D3): null
+     * is the posting's own branch, the request's `context.branchId`, which is also what an explicit
+     * origin is normalised to before the fact is hashed.
+     */
+    val branchId: UUID? = null,
 )

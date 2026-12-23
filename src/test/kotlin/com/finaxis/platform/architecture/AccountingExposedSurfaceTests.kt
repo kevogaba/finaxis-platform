@@ -94,6 +94,7 @@ class AccountingExposedSurfaceTests {
                 "PostingService",
                 "PostingTransactions",
                 "PostingUnitOfWork",
+                "ReceiptJournal",
                 "ReferenceExchangeRate",
                 "ReversePostingCommand",
             )

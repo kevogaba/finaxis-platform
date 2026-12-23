@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 116 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 117 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty seven views, three context and eighty six mutations`() {
+    fun `the catalogue holds twenty seven views, three context and eighty seven mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty three codes are platform scope and ninety three are tenant scope`() {
+    fun `twenty three codes are platform scope and ninety four are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -282,12 +282,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 116
+        const val CATALOGUE_SIZE = 117
         const val VIEW_COUNT = 27
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 86
+        const val MUTATION_COUNT = 87
         const val PLATFORM_SCOPE_COUNT = 23
-        const val TENANT_SCOPE_COUNT = 93
+        const val TENANT_SCOPE_COUNT = 94
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -351,6 +351,7 @@ class PermissionCatalogueMetadataTests(
                 "journal.approve" to setOf("journal.view"),
                 "journal.reverse" to setOf("journal.view"),
                 "journal.post_prior_period" to setOf("journal.view"),
+                "journal.post_inter_branch" to setOf("journal.view"),
                 "posting_rule.create" to setOf("posting_rule.view"),
                 "posting_rule.update" to setOf("posting_rule.view"),
                 "posting_rule.submit" to setOf("posting_rule.view"),

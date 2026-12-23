@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.application.port.outbound.PostingMetadata
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.application.posting.ReceiptJournal
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingDates
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
@@ -69,6 +70,12 @@ data class LedgerPostingRequest(
     val productClass: String? = null,
     /** The account mapping set a role leg resolves through (#518); null when none is named. */
     val mappingSetId: UUID? = null,
+    /**
+     * For a group reversal (#519, Task 5): the branch of each journal the group reverses other than
+     * the primary, mapped to that journal. Not hashed: the primary's source reference determines
+     * it.
+     */
+    val counterpartReversals: Map<UUID, UUID> = emptyMap(),
 )
 
 /**
@@ -160,6 +167,7 @@ class PostingEngine(
     private val clock: Clock,
     private val snapshots: SnapshotIsolationGuard,
     private val rateChecks: DeclaredRateChecks,
+    private val interBranch: InterBranchGate,
     private val telemetry: AccountingTelemetry = AccountingTelemetry.disabled(),
     private val carrying: SettlementCarryingReader = NoSettlementCarrying,
 ) {
@@ -172,11 +180,14 @@ class PostingEngine(
      * the telemetry only wraps existing statements and never changes their order (ADR 0052).
      */
     fun post(
-        request: LedgerPostingRequest,
+        submitted: LedgerPostingRequest,
         legs: LegProvider,
     ): PostingReceipt =
-        telemetry.posting(kindOf(request.entryType)) {
+        telemetry.posting(kindOf(submitted.entryType)) {
             requireActiveTransaction()
+            // An explicit origin is the origin (R1): normalised before anything is hashed or
+            // claimed.
+            val request = InterBranchSplit.normalise(submitted)
             // Second statement, and before the claim, for three reasons. The claim's
             // `ON CONFLICT DO NOTHING` is itself a statement whose semantics change with the
             // isolation level, so guarding after it would guard a decision already taken under
@@ -200,6 +211,10 @@ class PostingEngine(
                     // Pure, and a request that broke a bound never posted, so no replay can be
                     // refused by it.
                     PostingRequestBounds.requireRequest(request)
+                    // The structural half of the inter-branch rules, before the claim (ADR 0061
+                    // B2).
+                    val counterparts = InterBranchSplit.counterparts(request)
+                    interBranch.admit(request, context, counterparts)
                     requireValidCorrectionTarget(context.organisationId, request)
                     requireNamedMappingSetExists(context.organisationId, request.mappingSetId)
                     val dates = periods.resolveDates(context.organisationId, request.dates)
@@ -210,7 +225,7 @@ class PostingEngine(
                             context.branchId,
                             functionalCurrency,
                         )
-                    ValidatedPosting(context, dates, functionalCurrency, fingerprint)
+                    ValidatedPosting(context, dates, functionalCurrency, fingerprint, counterparts)
                 }
 
             val claim =
@@ -255,6 +270,9 @@ class PostingEngine(
         val context = validated.context
         val dates = validated.dates
         val functionalCurrency = validated.functionalCurrency
+        // The authority to post into another branch, checked for a new claim only (R-REVIEW): a
+        // replay has returned above, so a revoked permission refuses a new source reference alone.
+        interBranch.requirePermission(context, request.entryType, validated.counterparts)
         // First lock of the chain, and shared, so postings do not wait on each other. It is a
         // genuinely new posting that can be a tenant's first, and therefore the one a concurrent
         // base_currency change must not interleave with; a replay takes no lock here at all. The
@@ -262,7 +280,7 @@ class PostingEngine(
         // [requireFunctionalCurrencyUnchanged] for which half of the race each one closes.
         currency.lockForPosting(context.organisationId)
         requireFunctionalCurrencyUnchanged(context.organisationId, functionalCurrency)
-        requireTenantPostable(context, request.entryType)
+        requireTenantPostable(context, request.entryType, validated.counterparts)
         val period =
             periods.lockAndValidate(
                 context.organisationId,
@@ -275,17 +293,29 @@ class PostingEngine(
                 priorPeriodAuthorisedByCaller = request.entryType.postsOnItsOwnAuthority(),
             )
         val resolved = telemetry.stage(PostingStage.RESOLVE_RULES) { legs.legsFor(period.dates) }
+        // Leg branches are normalised like the facts (R1), then held to the branches the request
+        // checked before the claim (R2, R3).
+        val resolvedLegs = InterBranchSplit.normaliseLegs(resolved.legs, context.branchId)
+        requireLegBranches(request, validated.counterparts, resolvedLegs)
         // The FX_REALISED account joins the locked set only when a leg is flagged as a settlement
         // (ADR 0058 decision 4): resolved by an unlocked designation read here and re-validated
         // under the lock below, in the same ascending-id order as every other account.
-        val realisedId = realisedAccountId(request, context.organisationId, resolved.legs)
+        val realisedId = realisedAccountId(request, context.organisationId, resolvedLegs)
+        // The INTER_BRANCH account joins the same set when the legs span branches (ADR 0061 A1).
+        val interBranchId =
+            interBranch.accountId(
+                context.organisationId,
+                request.entryType,
+                resolvedLegs.mapTo(linkedSetOf()) { it.branchId },
+            )
         val lockedAccounts =
             telemetry.stage(PostingStage.LOCK_ACCOUNTS) {
                 lockAccounts(
                     context.organisationId,
-                    resolved.legs.map { it.accountId } + listOfNotNull(realisedId),
+                    resolvedLegs.map { it.accountId } + listOfNotNull(realisedId, interBranchId),
                 )
             }
+        interBranchId?.let { requireInterBranchAccount(lockedAccounts.getValue(it)) }
         // [lockAccounts] has already refused every account it could not read, so this map is total
         // over the legs and [PostingLegsPolicy]'s missing-account branch cannot fire here. That
         // branch exists for the dry run, which looks accounts up without locking them.
@@ -294,9 +324,20 @@ class PostingEngine(
         // REVERSAL, only ManualJournalService a MANUAL journal, whose lines' conversions are the
         // maker's declarations and are recomputed; the public port always posts STANDARD, whose
         // legs the posting rule converted from the facts' rates (ADR 0050 decision 4).
-        val settled =
+        val branchJournals =
             telemetry.stage(PostingStage.SETTLE) {
-                settle(request, validated, resolved.legs, period.dates, lockedAccounts, realisedId)
+                val settled =
+                    settle(
+                        request,
+                        validated,
+                        resolvedLegs,
+                        period.dates,
+                        lockedAccounts,
+                        realisedId,
+                    )
+                // One balanced journal per branch (ADR 0061 D3). The rounding bound was judged over
+                // the whole request above, so no branch is judged alone.
+                InterBranchSplit.split(settled, context.branchId, functionalCurrency, interBranchId)
             }
 
         return writeJournal(
@@ -304,7 +345,7 @@ class PostingEngine(
                 request = request,
                 context = context,
                 period = period,
-                settled = settled,
+                branchJournals = branchJournals,
                 functionalCurrency = functionalCurrency,
                 postingRuleVersionId = resolved.postingRuleVersionId,
             ),
@@ -313,7 +354,42 @@ class PostingEngine(
     }
 
     /**
-     * Writes header and lines for a claimed request, verifies them, and marks the request posted.
+     * R2 and R3 (#519): the resolved legs name only branches the request checked before the claim,
+     * and a standard posting across branches has a leg in its own branch, without which it would
+     * have no primary journal. A leg outside the checked set is a defect in the resolution, so it
+     * is a `check`, not a refusal.
+     */
+    private fun requireLegBranches(
+        request: LedgerPostingRequest,
+        counterparts: Set<UUID>,
+        legs: List<PostingLeg>,
+    ) {
+        val named = legs.mapNotNullTo(linkedSetOf()) { it.branchId }
+        check(counterparts.containsAll(named)) {
+            "a resolved leg names a branch the posting did not check before its claim"
+        }
+        // A rounding leg is in the origin but is not a leg of the origin's own facts (M9): a
+        // request whose every fact is in another branch is refused, as an origin with no leg.
+        interBranch.requireOriginLeg(request.entryType, legs)
+    }
+
+    /**
+     * The locked `INTER_BRANCH` account, still the one that holds the designation and still able to
+     * receive a line: what the unlocked read found may have been deactivated or redesignated since.
+     */
+    private fun requireInterBranchAccount(account: GlAccount) {
+        GlAccountPostingPolicy.requirePostable(account)
+        if (account.designation != GlAccountDesignation.INTER_BRANCH) {
+            throw ConflictException(
+                code = PostingErrorCodes.INTER_BRANCH_ACCOUNT_MISSING,
+                safeDetail = "The organisation's inter-branch account changed; retry the posting.",
+            )
+        }
+    }
+
+    /**
+     * Writes one header, its lines and their verification for every journal of a claimed request,
+     * then marks the request posted. The first journal is the primary (#519, ADR 0061 D3).
      *
      * `posted_at` is truncated to microseconds before it is written or returned: that is the
      * precision `TIMESTAMPTZ` holds, so the receipt of the original posting and the receipt a
@@ -325,21 +401,31 @@ class PostingEngine(
     ): PostingReceipt {
         val context = prepared.context
         val period = prepared.period
-        val settled = prepared.settled
         val postedAt = clock.instant().truncatedTo(ChronoUnit.MICROS)
-        val entryNumber =
-            telemetry.stage(PostingStage.NUMBER_ALLOCATION) {
-                allocateNumber(context.organisationId)
-            }
-        val journalEntryId =
-            telemetry.stage(PostingStage.WRITE_VERIFY) {
-                val id =
-                    journals.insertJournalEntry(
-                        newJournalEntry(prepared, postingRequestId, entryNumber, postedAt),
-                    )
-                journals.insertJournalLines(newJournalLines(prepared, id))
-                verifyHeaderAgainstLines(context.organisationId, id, prepared)
-                id
+        val written =
+            prepared.branchJournals.mapIndexed { index, journal ->
+                val entryNumber =
+                    telemetry.stage(PostingStage.NUMBER_ALLOCATION) {
+                        allocateNumber(context.organisationId)
+                    }
+                val journalEntryId =
+                    telemetry.stage(PostingStage.WRITE_VERIFY) {
+                        val id =
+                            journals.insertJournalEntry(
+                                newJournalEntry(
+                                    prepared,
+                                    journal,
+                                    reversesFor(prepared, index),
+                                    postingRequestId,
+                                    entryNumber,
+                                    postedAt,
+                                ),
+                            )
+                        journals.insertJournalLines(newJournalLines(prepared, journal, id))
+                        verifyHeaderAgainstLines(context.organisationId, id, prepared, journal)
+                        id
+                    }
+                ReceiptJournal(journalEntryId, entryNumber, journal.branchId)
             }
         journals.markPosted(
             context.organisationId,
@@ -349,38 +435,62 @@ class PostingEngine(
             context.actorId,
         )
 
+        val primary = written.first()
         return PostingReceipt(
             postingRequestId = postingRequestId,
-            journalEntryId = journalEntryId,
-            journalReference = entryNumber.toString(),
+            journalEntryId = primary.journalEntryId,
+            journalReference = primary.entryNumber.toString(),
             businessDate = period.dates.businessDate,
             postedAt = postedAt,
-            lineCount = settled.legs.size,
+            lineCount = prepared.branchJournals.sumOf { it.settled.legs.size },
             replayed = false,
+            journals = written,
         )
+    }
+
+    /**
+     * The journal a header reverses (R4 of #519's group reversal): the request's own for the
+     * primary, and for any other journal the one the request names for its branch. A standard
+     * posting names none.
+     */
+    private fun reversesFor(
+        prepared: Prepared,
+        index: Int,
+    ): UUID? {
+        if (index == 0) {
+            return prepared.request.reversesJournalEntryId
+        }
+        val branchId = prepared.branchJournals[index].branchId
+        val reversed = prepared.request.counterpartReversals[branchId]
+        check(reversed != null || prepared.request.entryType != JournalEntryType.REVERSAL) {
+            "a reversal of a posting across branches names the journal of every branch it reverses"
+        }
+        return reversed
     }
 
     private fun newJournalEntry(
         prepared: Prepared,
+        journal: BranchJournal,
+        reversesJournalEntryId: UUID?,
         postingRequestId: UUID,
         entryNumber: Long,
         postedAt: Instant,
     ) = NewJournalEntry(
         organisationId = prepared.context.organisationId,
-        branchId = prepared.context.branchId,
+        branchId = journal.branchId,
         postingRequestId = postingRequestId,
         fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,
         entryNumber = entryNumber,
         entryType = prepared.request.entryType,
-        reversesJournalEntryId = prepared.request.reversesJournalEntryId,
+        reversesJournalEntryId = reversesJournalEntryId,
         dates = prepared.period.dates,
         // The currency every line shares, or the functional one when they are mixed (ADR 0050
         // decision 7).
-        currencyCode = prepared.settled.currencyCode,
+        currencyCode = journal.settled.currencyCode,
         functionalCurrencyCode = prepared.functionalCurrency,
-        totalDebitFunctional = prepared.settled.totalDebit,
-        totalCreditFunctional = prepared.settled.totalCredit,
-        lineCount = prepared.settled.legs.size,
+        totalDebitFunctional = journal.settled.totalDebit,
+        totalCreditFunctional = journal.settled.totalCredit,
+        lineCount = journal.settled.legs.size,
         narrative = prepared.request.narrative,
         postedAt = postedAt,
         actorId = prepared.context.actorId,
@@ -388,15 +498,16 @@ class PostingEngine(
 
     private fun newJournalLines(
         prepared: Prepared,
+        journal: BranchJournal,
         journalEntryId: UUID,
-    ) = prepared.settled.legs.mapIndexed { index, leg ->
+    ) = journal.settled.legs.mapIndexed { index, leg ->
         NewJournalLine(
             organisationId = prepared.context.organisationId,
             journalEntryId = journalEntryId,
             lineNumber = index + 1,
-            entryLineCount = prepared.settled.legs.size,
+            entryLineCount = journal.settled.legs.size,
             leg = leg,
-            branchId = prepared.context.branchId,
+            branchId = journal.branchId,
             fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,
             postingDate = prepared.period.dates.postingDate,
             functionalCurrencyCode = prepared.functionalCurrency,
@@ -458,9 +569,15 @@ class PostingEngine(
         }
     }
 
+    /**
+     * Every branch the posting writes, the origin and its counterparts, in ascending id order
+     * (ADR 0061 B2, step 3): each is locked `FOR SHARE` by the locking read and must be postable.
+     * Only the origin keeps the revaluation and closing waiver; a counterpart has none.
+     */
     private fun requireTenantPostable(
         context: AccountingContext,
         entryType: JournalEntryType,
+        counterparts: Set<UUID>,
     ) {
         if (!tenants.isOrganisationPostable(context.organisationId)) {
             throw ConflictException(
@@ -468,22 +585,23 @@ class PostingEngine(
                 safeDetail = "The organisation is not in a state that permits financial activity.",
             )
         }
-        val branchId = context.branchId
+        val origin = context.branchId
         // The locking read, never `isBranchPostable`: at SERIALIZABLE a plain read cannot see a
         // suspension committed after this posting's snapshot (ADR 0026, the fifth gate, #357).
         // A REVALUATION restates a position the branch already holds, so a suspended or closed
         // branch still takes it (ADR 0055 amendment): the call still takes the branch's shared
         // lock, so a transition cannot interleave, but its answer does not refuse. Ordinary
         // postings stay ACTIVE-only.
-        val postable =
-            branchId == null ||
+        for (branchId in UuidLockOrder.sorted(listOfNotNull(origin) + counterparts)) {
+            val postable =
                 tenants.isBranchPostableForPosting(context.organisationId, branchId) ||
-                entryType.postsOnItsOwnAuthority()
-        if (!postable) {
-            throw ConflictException(
-                code = PostingErrorCodes.BRANCH_NOT_POSTABLE,
-                safeDetail = "The branch is not in a state that permits financial activity.",
-            )
+                    (branchId == origin && entryType.postsOnItsOwnAuthority())
+            if (!postable) {
+                throw ConflictException(
+                    code = PostingErrorCodes.BRANCH_NOT_POSTABLE,
+                    safeDetail = "The branch is not in a state that permits financial activity.",
+                )
+            }
         }
     }
 
@@ -728,7 +846,10 @@ class PostingEngine(
         }
     }
 
-    /** The target exists in this tenant and its journal has been reversed. */
+    /**
+     * The target exists in this tenant and every journal it wrote has been reversed (#519: a
+     * posting across branches is one group, and a reversal covers all of it).
+     */
     private fun requireCorrectionTargetReversed(
         organisationId: UUID,
         targetId: UUID,
@@ -738,9 +859,9 @@ class PostingEngine(
                 code = PostingErrorCodes.CORRECTION_TARGET_NOT_FOUND,
                 safeDetail = "The posting request named as corrected does not exist.",
             )
-        val targetJournal = journalReads.findJournalEntryForRequest(organisationId, targetId)
-        if (targetJournal == null ||
-            journalReads.findReversalOf(organisationId, targetJournal.id) == null
+        val targetJournals = journalReads.findJournalEntriesForRequest(organisationId, targetId)
+        if (targetJournals.isEmpty() ||
+            targetJournals.any { journalReads.findReversalOf(organisationId, it.id) == null }
         ) {
             throw ConflictException(
                 code = PostingErrorCodes.CORRECTION_TARGET_NOT_REVERSED,
@@ -851,18 +972,21 @@ class PostingEngine(
             "posting_request ${existing.id} is committed as ${existing.status}, which the engine " +
                 "never produces: the status flips to POSTED in the same transaction as the journal."
         }
-        val journal =
-            checkNotNull(journals.findJournalEntryForRequest(context.organisationId, existing.id)) {
-                "posting_request ${existing.id} is POSTED but has no journal_entry"
-            }
+        val group =
+            journals.findJournalEntriesForRequest(context.organisationId, existing.id)
+        check(group.isNotEmpty()) {
+            "posting_request ${existing.id} is POSTED but has no journal_entry"
+        }
+        val primary = group.first()
         return PostingReceipt(
             postingRequestId = existing.id,
-            journalEntryId = journal.id,
-            journalReference = journal.entryNumber.toString(),
-            businessDate = journal.businessDate,
-            postedAt = journal.postedAt,
-            lineCount = journal.lineCount,
+            journalEntryId = primary.id,
+            journalReference = primary.entryNumber.toString(),
+            businessDate = primary.businessDate,
+            postedAt = primary.postedAt,
+            lineCount = group.sumOf { it.lineCount },
             replayed = true,
+            journals = group.map { ReceiptJournal(it.id, it.entryNumber, it.branchId) },
         )
     }
 
@@ -893,10 +1017,12 @@ class PostingEngine(
         organisationId: UUID,
         journalEntryId: UUID,
         prepared: Prepared,
+        journal: BranchJournal,
     ) {
-        val settled = prepared.settled
+        val settled = journal.settled
         val lineCount = settled.legs.size
-        val stored = journals.sumLines(organisationId, journalEntryId, headerDimensions(prepared))
+        val stored =
+            journals.sumLines(organisationId, journalEntryId, headerDimensions(prepared, journal))
         val totalsAgree =
             stored.debitFunctional.compareTo(settled.totalDebit) == 0 &&
                 stored.creditFunctional.compareTo(settled.totalCredit) == 0 &&
@@ -930,14 +1056,16 @@ class PostingEngine(
     }
 
     /** The dimensions the header was built from, which every line must have copied. */
-    private fun headerDimensions(prepared: Prepared) =
-        JournalLineDimensions(
-            branchId = prepared.context.branchId,
-            fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,
-            postingDate = prepared.period.dates.postingDate,
-            currencyCode = prepared.settled.currencyCode,
-            functionalCurrencyCode = prepared.functionalCurrency,
-        )
+    private fun headerDimensions(
+        prepared: Prepared,
+        journal: BranchJournal,
+    ) = JournalLineDimensions(
+        branchId = journal.branchId,
+        fiscalPeriodId = prepared.period.period.key.fiscalPeriodId,
+        postingDate = prepared.period.dates.postingDate,
+        currencyCode = journal.settled.currencyCode,
+        functionalCurrencyCode = prepared.functionalCurrency,
+    )
 
     private fun requireActiveTransaction() {
         check(TransactionSynchronizationManager.isActualTransactionActive()) {
@@ -946,12 +1074,16 @@ class PostingEngine(
         }
     }
 
-    /** What the validating stage establishes before the claim, handed on as one value. */
+    /**
+     * What the validating stage establishes before the claim, handed on as one value. [counterparts]
+     * are the branches other than the origin that the request names, checked before the claim (R3).
+     */
     private data class ValidatedPosting(
         val context: AccountingContext,
         val dates: AccountingDates,
         val functionalCurrency: String,
         val fingerprint: String,
+        val counterparts: Set<UUID>,
     )
 
     /** Everything validated after the claim, handed to the write step as one value. */
@@ -959,7 +1091,7 @@ class PostingEngine(
         val request: LedgerPostingRequest,
         val context: AccountingContext,
         val period: ResolvedPostingPeriod,
-        val settled: SettledLegs,
+        val branchJournals: List<BranchJournal>,
         val functionalCurrency: String,
         val postingRuleVersionId: UUID?,
     )

@@ -420,6 +420,78 @@ class PostingFingerprintTests {
         assertNotEquals(rated, fingerprint(facts = listOf(usd("100.00"))))
     }
 
+    /**
+     * A fact of another branch is hashed with that branch (#519, ADR 0061 D3). An explicit origin
+     * is the origin's own, so it is normalised to null first (R1) and hashes as the omitted branch.
+     */
+    @Test
+    fun `a fact of another branch differs, and an explicit origin is the omitted branch`() {
+        val other = UUID.fromString("00000000-0000-0000-0000-0000000000f1")
+        val plain = requestWith(listOf(fact("PRINCIPAL", "500.00")))
+
+        assertNotEquals(
+            PostingFingerprint.of(plain, branchId, "KES"),
+            PostingFingerprint.of(
+                requestWith(listOf(fact("PRINCIPAL", "500.00", branch = other))),
+                branchId,
+                "KES",
+            ),
+        )
+        assertEquals(
+            PostingFingerprint.of(plain, branchId, "KES"),
+            PostingFingerprint.of(
+                InterBranchSplit.normalise(
+                    requestWith(listOf(fact("PRINCIPAL", "500.00", branch = branchId))),
+                ),
+                branchId,
+                "KES",
+            ),
+        )
+    }
+
+    /** Facts that differ only in their branch sort the same whichever way they are assembled. */
+    @Test
+    fun `facts differing only in branch sort deterministically`() {
+        val other = UUID.fromString("00000000-0000-0000-0000-0000000000f1")
+        val origin = fact("PRINCIPAL", "500.00")
+        val elsewhere = fact("PRINCIPAL", "500.00", branch = other)
+
+        assertEquals(
+            PostingFingerprint.of(requestWith(listOf(origin, elsewhere)), branchId, "KES"),
+            PostingFingerprint.of(requestWith(listOf(elsewhere, origin)), branchId, "KES"),
+        )
+    }
+
+    /** The digest of a fact in another branch, pinned: the marker, its length and the branch. */
+    @Test
+    fun `a fact naming another branch keeps the digest pinned for it`() {
+        val other = UUID.fromString("00000000-0000-0000-0000-0000000000f1")
+        val request =
+            LedgerPostingRequest(
+                context = context,
+                source = fixedSource,
+                eventCode = "SAVINGS_DEPOSIT",
+                entryType = JournalEntryType.STANDARD,
+                dates = dates,
+                financialFacts = listOf(fact("PRINCIPAL", "500.00", branch = other)),
+            )
+
+        assertEquals(
+            GOLDEN_BRANCH_DIGEST,
+            PostingFingerprint.of(request, branchId, "KES"),
+        )
+    }
+
+    private fun requestWith(facts: List<FinancialFact>) =
+        LedgerPostingRequest(
+            context = context,
+            source = source,
+            eventCode = "SAVINGS_DEPOSIT",
+            entryType = JournalEntryType.STANDARD,
+            dates = dates,
+            financialFacts = facts,
+        )
+
     @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
     private fun fingerprint(
         source: AccountingSourceReference = this.source,
@@ -455,7 +527,13 @@ class PostingFingerprintTests {
         amount: String,
         currency: String = "KES",
         positionReference: String? = null,
-    ) = FinancialFact(code, MonetaryAmount(BigDecimal(amount), currency), positionReference)
+        branch: UUID? = null,
+    ) = FinancialFact(
+        code,
+        MonetaryAmount(BigDecimal(amount), currency),
+        positionReference,
+        branchId = branch,
+    )
 
     private fun usd(
         amount: String,
@@ -474,6 +552,10 @@ private const val GOLDEN_MAPPING_SET_DIGEST =
 /** The digest of the fixed-source request that names no mapping set (see the test above). */
 private const val GOLDEN_NO_MAPPING_SET_DIGEST =
     "184497ac41874962002cc18d7e32eb404890489231e298bac81b8e5ca84549e0"
+
+/** The digest of the fixed-source request whose fact names another branch (#519). */
+private const val GOLDEN_BRANCH_DIGEST =
+    "828072e226580b7b06c891ef5aba6f5abdd4b63f088de48650693023114cd17d"
 
 /** The digest [PostingFingerprintTests] pins for a rate-less request (ADR 0050 decision 11). */
 private const val GOLDEN_RATE_LESS_DIGEST =

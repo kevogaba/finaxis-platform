@@ -5,7 +5,9 @@ import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.common.application.InvalidOperationException
 import org.junit.jupiter.api.Test
 import java.util.UUID
@@ -101,6 +103,25 @@ class GlAccountPostingPolicyTests {
             }
 
         assertEquals(PostingErrorCodes.ACCOUNT_NOT_POSTABLE, failure.code)
+    }
+
+    @Test
+    fun `the inter-branch account admits a reversal and no other entry type`() {
+        val interBranch =
+            account().copy(designation = GlAccountDesignation.INTER_BRANCH)
+
+        GlAccountPostingPolicy.requireAdmitsEntryType(interBranch, JournalEntryType.REVERSAL)
+        for (entryType in JournalEntryType.entries.filter { it != JournalEntryType.REVERSAL }) {
+            val failure =
+                assertFailsWith<InvalidOperationException>("$entryType") {
+                    GlAccountPostingPolicy.requireAdmitsEntryType(interBranch, entryType)
+                }
+            assertEquals(PostingErrorCodes.INTER_BRANCH_ACCOUNT_RESTRICTED, failure.code)
+        }
+        // An ordinary account admits every entry type, as before.
+        JournalEntryType.entries.forEach {
+            GlAccountPostingPolicy.requireAdmitsEntryType(account(), it)
+        }
     }
 
     private fun account() =

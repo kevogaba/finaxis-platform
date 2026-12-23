@@ -245,6 +245,10 @@ class SegregationSeederIntegrationTests(
                     Locator("fx_revaluation_run", "id", "organisation_id"),
                 ResourceKind.ACCOUNT_MAPPING_SET to
                     Locator("gl_account_mapping_set", "id", "organisation_id"),
+                ResourceKind.APPROVED_ACCOUNT_MAPPING_SET to
+                    Locator("gl_account_mapping_set", "id", "organisation_id"),
+                ResourceKind.SUBMITTABLE_POSTING_RULE_VERSION to
+                    Locator("posting_rule_version", "id", "organisation_id"),
             )
     }
 }

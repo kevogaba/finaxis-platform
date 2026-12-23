@@ -17,6 +17,7 @@ import com.finaxis.platform.accounting.application.observability.RunTrigger
 import com.finaxis.platform.accounting.application.observability.TransactionOutcome
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
+import com.finaxis.platform.accounting.application.posting.ReceiptJournal
 import com.finaxis.platform.accounting.config.AccountingObservabilityGuard
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.ignoringFailure
@@ -258,6 +259,7 @@ class AccountingTelemetryRuleTests {
             postedAt = Instant.parse("2026-12-01T00:00:00Z"),
             lineCount = 2,
             replayed = replayed,
+            journals = listOf(ReceiptJournal(UUID.randomUUID(), 1L, null)),
         )
 
     private fun File.invariantPath(): String = path.replace('\\', '/')

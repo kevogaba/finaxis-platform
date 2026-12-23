@@ -27,6 +27,7 @@ import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.PostingPeriodResolver
 import com.finaxis.platform.accounting.application.ledger.DivergentLineCounts
+import com.finaxis.platform.accounting.application.ledger.InterBranchGate
 import com.finaxis.platform.accounting.application.ledger.JournalEntryView
 import com.finaxis.platform.accounting.application.ledger.JournalLineDimensions
 import com.finaxis.platform.accounting.application.ledger.JournalNumberAllocator
@@ -143,6 +144,7 @@ internal class PostingEngineHarness(
             clock,
             PermissiveSnapshots(),
             rateChecks,
+            InterBranchGate(PermissiveAccountingGuard(), accounts),
         )
 }
 
@@ -513,6 +515,11 @@ internal class RecordingJournalStore : JournalStore {
         organisationId: UUID,
         postingRequestId: UUID,
     ): JournalEntryView? = null
+
+    override fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView> = emptyList()
 }
 
 /** The gapless counter; [next] set to null is a tenant with no `JOURNAL` sequence at all. */

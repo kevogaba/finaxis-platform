@@ -25,4 +25,20 @@ data class PostingReceipt(
     val postedAt: Instant,
     val lineCount: Int,
     val replayed: Boolean,
+    /**
+     * Every journal the request wrote, primary first (#519, ADR 0061 D3). A single-branch posting
+     * has exactly one. [journalEntryId], [journalReference] and [businessDate] describe the
+     * primary.
+     */
+    val journals: List<ReceiptJournal>,
+)
+
+/**
+ * One journal a posting wrote: its id, its entry number and the branch it belongs to, null for the
+ * origin's head office. Identifiers only, as [PostingReceipt] itself.
+ */
+data class ReceiptJournal(
+    val journalEntryId: UUID,
+    val entryNumber: Long,
+    val branchId: UUID?,
 )

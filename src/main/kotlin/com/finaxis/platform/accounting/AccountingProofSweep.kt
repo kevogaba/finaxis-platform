@@ -88,6 +88,10 @@ fun interface AccountingProofSweep {
  * expense balance.
  * @property yearCloseViolations the branch-scope and account balances behind
  * [yearCloseOrganisations], capped at a hundred per tenant.
+ * @property interBranchOrganisations tenants with a posting across branches whose `INTER_BRANCH`
+ * lines do not net to zero (#519, R5).
+ * @property interBranchViolations the postings behind [interBranchOrganisations], capped at a
+ * hundred per tenant.
  * @property projectionOrganisations how many tenants with a business date the projection-freshness
  * step measured (#451); every tenant, not a rotation window.
  * @property projectionLaggingOrganisations tenants with a settled journal the daily-balance build
@@ -132,6 +136,8 @@ data class ProofSweepRun(
     val yearCloseYears: Int = 0,
     val yearCloseOrganisations: Int = 0,
     val yearCloseViolations: Int = 0,
+    val interBranchOrganisations: Int = 0,
+    val interBranchViolations: Int = 0,
     val projectionOrganisations: Int = 0,
     val projectionLaggingOrganisations: Int = 0,
     val projectionMaxLagDays: Int = 0,
@@ -146,7 +152,7 @@ data class ProofSweepRun(
      * foreign-currency account's), a journal that disagrees with its lines, a numbering counter or
      * gap, a posting outside its rule version's window, a realised-FX line that disagrees with its
      * journal, a closed year that still holds a profit-and-loss balance, a tenant whose projection
-     * is behind, or a failed proof.
+     * is behind, a posting across branches that does not net to zero, or a failed proof.
      */
     val needsAttention: Boolean
         get() =
@@ -154,7 +160,7 @@ data class ProofSweepRun(
                 journalProofsFailed + foreignProjectionUnsound + foreignProofsFailed +
                 numberingCounterUnsound + numberingGapOrganisations +
                 postingRuleWindowOrganisations + realisedFxOrganisations +
-                yearCloseOrganisations + projectionLaggingOrganisations +
+                yearCloseOrganisations + interBranchOrganisations + projectionLaggingOrganisations +
                 projectionFreshnessFailed + suspenseOverThreshold + clearingOverThreshold +
                 balanceWatchFailed > 0
 

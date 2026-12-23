@@ -10,6 +10,8 @@ import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.ledger.DeclaredRateCheck
 import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
+import com.finaxis.platform.accounting.application.ledger.InterBranchGate
+import com.finaxis.platform.accounting.application.ledger.InterBranchSplit
 import com.finaxis.platform.accounting.application.ledger.LegConversion
 import com.finaxis.platform.accounting.application.ledger.LegConversionPolicy
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
@@ -117,6 +119,7 @@ class PostingRuleService(
     private val changes: PostingRuleChangeRecorder,
     private val compatibility: AccountMappingCompatibility,
     private val mappings: AccountMappingResolver,
+    private val interBranch: InterBranchGate,
 ) {
     /** Creates a rule with no versions yet. */
     @Transactional
@@ -272,6 +275,7 @@ class PostingRuleService(
             PostingRuleVersionTransition.SUBMIT,
             AccountingPermissions.POSTING_RULE_SUBMIT,
         ) { version ->
+            requireFactBranchesInOrganisation(command.organisationId, command.previewFacts)
             governance.requireMaker(version, command.actorId)
             val legs = rules.findLegs(command.organisationId, version.id)
             PostingRulePolicy.requireWellFormed(legs)
@@ -491,7 +495,9 @@ class PostingRuleService(
             AccountingPermissions.POSTING_RULE_VIEW,
         )
         val organisationId = command.context.organisationId
+        requireFactBranchesInOrganisation(organisationId, command.intent.facts)
         mappings.requireExists(organisationId, command.intent.mappingSetId)
+        val origin = command.context.branchId
         val resolved =
             try {
                 resolver.resolve(command.context, command.intent, command.postingDate)
@@ -514,21 +520,25 @@ class PostingRuleService(
                     problem = PostingRuleDryRunProblem(ex.code, ex.safeDetail),
                 )
             }
+        // An explicit origin is the origin (R1), so a leg naming it reports null, as a posting's
+        // journal of that branch does (ADR 0061 D3).
+        val legs = InterBranchSplit.normaliseLegs(resolved.legs, origin)
         return PostingRuleDryRunResult(
             postingRuleVersionId = requireNotNull(resolved.postingRuleVersionId),
             // The legs the resolver produced, NOT the settled copies. Settlement rescales to
             // MoneyPolicy.STORAGE_SCALE, so returning them would turn "1000.00" into
             // "1000.000000" for every caller, for no gain: the settled legs differ from these
             // only in scale, and the scale a journal stores is the store's business.
-            legs = resolved.legs,
+            legs = legs,
             problem =
-                settlementProblem(
-                    organisationId,
-                    functionalCurrency(organisationId),
-                    resolved.legs,
-                    command.mode,
-                    command.postingDate,
-                ),
+                branchShapeProblem(organisationId, origin, originKnown = true, legs, command.mode)
+                    ?: settlementProblem(
+                        organisationId,
+                        functionalCurrency(organisationId),
+                        legs,
+                        command.mode,
+                        command.postingDate,
+                    ),
         )
     }
 
@@ -563,6 +573,45 @@ class PostingRuleService(
 
     /** A distinct, stable id per role, never a real account: a stand-in for arithmetic only. */
     private fun standInAccountOf(role: AccountRole): UUID = UUID(0L, role.ordinal + 1L)
+
+    /**
+     * The refusals a posting across branches gets from its shape, before any money is judged, in
+     * the posting path's order (ADR 0061 B2, R2): a head-office origin, no leg of its own in the
+     * origin, and no active `INTER_BRANCH` account to balance the journals with. [originKnown] is
+     * false for a version preview, which names no origin, so only the account check runs there:
+     * facts naming every branch may name the origin among them. Strict mode throws what a posting
+     * would throw; the lenient mode returns the first.
+     */
+    private fun branchShapeProblem(
+        organisationId: UUID,
+        origin: UUID?,
+        originKnown: Boolean,
+        legs: List<PostingLeg>,
+        mode: PostingRuleDryRunMode,
+    ): PostingRuleDryRunProblem? {
+        if (legs.none { it.branchId != null }) {
+            return null
+        }
+        return try {
+            if (originKnown) {
+                if (origin == null) {
+                    interBranch.refuseHeadOfficeOrigin()
+                }
+                interBranch.requireOriginLeg(JournalEntryType.STANDARD, legs)
+            }
+            interBranch.accountId(
+                organisationId,
+                JournalEntryType.STANDARD,
+                legs.mapTo(linkedSetOf()) { it.branchId },
+            )
+            null
+        } catch (ex: ApplicationException) {
+            if (mode == PostingRuleDryRunMode.STRICT) {
+                throw ex
+            }
+            PostingRuleDryRunProblem(ex.code, ex.safeDetail)
+        }
+    }
 
     /**
      * Runs the engine's eligibility pass over [legs], returning the first defect when the caller
@@ -697,6 +746,7 @@ class PostingRuleService(
             command.organisationId,
             AccountingPermissions.POSTING_RULE_VIEW,
         )
+        requireFactBranchesInOrganisation(command.organisationId, command.facts)
         snapshots.requireStableSnapshot(
             RequiredSnapshotIsolation.REPEATABLE_READ,
             "Previewing a posting-rule version",
@@ -746,10 +796,26 @@ class PostingRuleService(
             selectorMatchesFactsCurrency = selectorMatches,
             legs = legs,
             // No posting date to name: the tenant's current business date dates the rate check.
-            problem =
-                settlementProblem(command.organisationId, currency, legs, command.mode, null),
+            problem = previewProblem(command, currency, legs),
         )
     }
+
+    /**
+     * The first refusal of a version preview's legs. A preview names no origin, so the
+     * head-office refusal is the dry run's alone; the shape checks that need none run here.
+     */
+    private fun previewProblem(
+        command: PreviewPostingRuleVersionCommand,
+        currency: String,
+        legs: List<PostingLeg>,
+    ): PostingRuleDryRunProblem? =
+        branchShapeProblem(
+            command.organisationId,
+            origin = null,
+            originKnown = false,
+            legs,
+            command.mode,
+        ) ?: settlementProblem(command.organisationId, currency, legs, command.mode, null)
 
     /** Reads one version, permission-gated and tenant-scoped. */
     @Transactional(readOnly = true)
@@ -868,6 +934,29 @@ class PostingRuleService(
             approvedBy = command.actorId.takeIf { approvesOrSupersedes },
         )
         return after
+    }
+
+    /**
+     * Refuses a fact that names a branch the tenant does not have (#519): another tenant's branch
+     * and an id that exists nowhere are the same refusal, so a caller learns nothing from it. Every
+     * route that reads facts calls this first (dry run, version preview and submission). The
+     * posting path refuses the same branches too, but after its lock, so with `409`
+     * `branch_not_postable` rather than `422` `branch_not_in_organisation`; the two codes differ by
+     * path and neither reveals another tenant's branch. This helper is the one check the reading
+     * routes share.
+     */
+    private fun requireFactBranchesInOrganisation(
+        organisationId: UUID,
+        facts: List<FinancialFact>,
+    ) {
+        facts.mapNotNull { it.branchId }.distinct().forEach { branchId ->
+            if (!tenants.branchBelongsTo(organisationId, branchId)) {
+                throw InvalidOperationException(
+                    code = PostingErrorCodes.BRANCH_NOT_IN_ORGANISATION,
+                    safeDetail = "The branch does not belong to this organisation.",
+                )
+            }
+        }
     }
 
     /** Locks the owning rule, then re-reads the version so the decision uses the locked state. */

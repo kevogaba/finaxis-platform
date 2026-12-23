@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.JournalLineageRes
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.JournalResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.JournalReversalResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.JournalSummaryResponse
+import com.finaxis.platform.accounting.adapter.inbound.web.dto.PostedJournalResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ReverseJournalRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toSummaryResponse
@@ -330,14 +331,29 @@ class JournalController(
                     dates = PostingDateRequest(postingDate = request?.postingDate),
                 ),
             )
+        val reversal =
+            queries
+                .get(context.organisationId, receipt.journalEntryId, context.actorId)
+                .toResponse()
         val body =
             JournalReversalResponse(
-                reversal =
-                    queries
-                        .get(context.organisationId, receipt.journalEntryId, context.actorId)
-                        .toResponse(),
-                reversedJournalEntryId = id,
+                reversal = reversal,
+                // The primary journal the reversal covers, whichever journal of the posting the
+                // caller named (#519). A reversal always carries the link, so a missing one is a
+                // defect that must fail here, not name the wrong journal as the primary.
+                reversedJournalEntryId =
+                    checkNotNull(reversal.reversesJournalEntryId) {
+                        "a reversal names the journal it reverses"
+                    },
                 replayed = receipt.replayed,
+                journals =
+                    receipt.journals.map {
+                        PostedJournalResponse(
+                            journalEntryId = it.journalEntryId,
+                            entryNumber = it.entryNumber.toString(),
+                            branchId = it.branchId,
+                        )
+                    },
             )
         return if (receipt.replayed) {
             ResponseEntity.ok(body)

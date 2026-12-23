@@ -83,7 +83,9 @@ count identity `count(*) = max(entry_number)` over the whole sequence. See
 [accounting-observability.md](accounting-observability.md) for the alerts (A3, W11). The realised
 foreign-exchange proof (`sql/journal-realised-fx.sql`, #489) and the year-close zero-balance proof
 (`sql/fiscal-year-close-zero-pnl.sql`, #370) are scheduled too, in the same transaction: the first
-over the sweep's window, the second for each tenant's newest closed year only (alert W14).
+over the sweep's window, the second for each tenant's newest closed year only (alert W14). The
+inter-branch request proof (`sql/inter-branch-net-zero.sql`, #519) is scheduled over the same
+window, in the same transaction; its tenant total is read by the period close, not by the sweep.
 
 ## Reading a row
 
@@ -149,6 +151,31 @@ reversal, not the exact opposite of the journal it reverses. Columns: `journal_e
 `entry_number`, `entry_type`, `posting_date`, `expected_net` and `actual_net` (credit minus debit).
 Same parameters and window as the header proof. The scheduled sweep does not run it yet
 (ADR 0058 owner question 7, option A).
+
+### Inter-branch net
+
+`inter-branch-net-zero.sql` (#519, ADR 0061 A1 and R5): the net, debits minus credits, on the
+tenant's `INTER_BRANCH` account, which a posting across branches balances through. Two scopes,
+told apart by the `scope` column:
+
+- `TENANT`: one row when the whole account does not net to zero. It is unbounded by date, so run
+  it when the total is needed. The `posting_request_id` and `primary_entry_number` columns are null.
+- `REQUEST`: one row per posting request posted from `:from_date` to `:to_date` (inclusive) whose
+  journals' net is not zero, with the entry number of its primary journal (the lowest the request
+  wrote). All of a request's journals share one posting date, so a date range holds whole requests.
+
+Parameters: `:organisation_id`, `:from_date` and `:to_date`. A sound ledger returns no rows. The
+scheduled sweep runs the `REQUEST` form over its window (`interBranchViolations`, at most 100 per
+tenant). The period close reads the tenant total at the period's last day instead, and refuses
+with 409 `accounting.inter_branch_not_zero`, naming no amount. A finding is a writer that bypassed
+the engine, or a constraint that was off. Repair is an accounting decision: reverse the group
+(which reverses every journal the request wrote) and post afresh; never edit a journal (ADR 0020).
+
+**Known limit (review of #519, verdict e).** The close guard and the `TENANT` form see only the net,
+so two imbalances of opposite sign, in different requests, net to zero and pass the close. Only the
+`REQUEST` form sees them, one request at a time, and only for requests inside the window it runs
+over. A period close therefore does not by itself prove the inter-branch books sound; the sweep must
+cover the period's requests.
 
 ### Year-end close
 

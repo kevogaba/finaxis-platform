@@ -317,15 +317,16 @@ object SegregationBodySamples {
                 """
                 {
                   "event_code": "SEGREGATION_PROBE",
-                  "posting_date": "01-01-2000",
+                  "posting_date": "{{TODAY}}",
                   "facts": [
                     {
                       "code": "PRINCIPAL",
                       "amount": "1.00",
-                      "currency_code": "KES"
+                      "currency_code": "KES",
+                      "branch_id": "{{BRANCH}}"
                     }
                   ],
-                  "mapping_set_id": "{{ACCOUNT_MAPPING_SET}}"
+                  "mapping_set_id": "{{APPROVED_ACCOUNT_MAPPING_SET}}"
                 }
                 """.trimIndent(),
             "PreviewPostingRuleVersionRequest" to
@@ -335,11 +336,12 @@ object SegregationBodySamples {
                     {
                       "code": "PRINCIPAL",
                       "amount": "1.00",
-                      "currency_code": "KES"
+                      "currency_code": "KES",
+                      "branch_id": "{{BRANCH}}"
                     }
                   ],
                   "mode": "STRICT",
-                  "mapping_set_id": "{{ACCOUNT_MAPPING_SET}}"
+                  "mapping_set_id": "{{APPROVED_ACCOUNT_MAPPING_SET}}"
                 }
                 """.trimIndent(),
             "RetirePostingRuleVersionRequest" to
@@ -356,10 +358,11 @@ object SegregationBodySamples {
                     {
                       "code": "PRINCIPAL",
                       "amount": "1.00",
-                      "currency_code": "KES"
+                      "currency_code": "KES",
+                      "branch_id": "{{BRANCH}}"
                     }
                   ],
-                  "mapping_set_id": "{{ACCOUNT_MAPPING_SET}}"
+                  "mapping_set_id": "{{APPROVED_ACCOUNT_MAPPING_SET}}"
                 }
                 """.trimIndent(),
             "CreatePostingRuleVersionRequest" to

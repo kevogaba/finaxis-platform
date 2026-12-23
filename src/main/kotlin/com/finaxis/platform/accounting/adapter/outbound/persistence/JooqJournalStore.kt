@@ -341,6 +341,10 @@ class JooqJournalStore(
             .fetchOne()
             ?.let(::toView)
 
+    /**
+     * The primary of a request's journals, which is the lowest entry number: a posting across
+     * branches writes several, and `fetchOne` would refuse two rows (#519, ADR 0061 D3).
+     */
     override fun findJournalEntryForRequest(
         organisationId: UUID,
         postingRequestId: UUID,
@@ -349,8 +353,26 @@ class JooqJournalStore(
             .selectFrom(JOURNAL_ENTRY)
             .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_ENTRY.POSTING_REQUEST_ID.eq(postingRequestId))
+            .orderBy(JOURNAL_ENTRY.ENTRY_NUMBER)
+            .limit(1)
             .fetchOne()
             ?.let(::toView)
+
+    /**
+     * Every journal a request wrote, lowest entry number first. Served by
+     * `uq_journal_entry_posting_request_branch`, whose leading columns are the predicate.
+     */
+    override fun findJournalEntriesForRequest(
+        organisationId: UUID,
+        postingRequestId: UUID,
+    ): List<JournalEntryView> =
+        dsl
+            .selectFrom(JOURNAL_ENTRY)
+            .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+            .and(JOURNAL_ENTRY.POSTING_REQUEST_ID.eq(postingRequestId))
+            .orderBy(JOURNAL_ENTRY.ENTRY_NUMBER)
+            .fetch()
+            .map(::toView)
 
     override fun findVisibleJournal(
         organisationId: UUID,
@@ -527,7 +549,10 @@ class JooqJournalStore(
     ): List<JournalLineView> =
         findJournalLinesForEntries(organisationId, listOf(journalEntryId))[journalEntryId].orEmpty()
 
-    /** Served by `uq_journal_entry_posting_request`, which is what makes the key unambiguous. */
+    /**
+     * One entry per request: its primary, the lowest entry number (V70 allows one journal per
+     * branch, so a request may have more than one).
+     */
     override fun findJournalEntriesForRequests(
         organisationId: UUID,
         postingRequestIds: Collection<UUID>,
@@ -535,10 +560,13 @@ class JooqJournalStore(
         if (postingRequestIds.isEmpty()) {
             return emptyMap()
         }
+        // Lowest entry number last, so `associateBy` keeps the primary of a request that wrote
+        // several journals (#519).
         return dsl
             .selectFrom(JOURNAL_ENTRY)
             .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
             .and(JOURNAL_ENTRY.POSTING_REQUEST_ID.`in`(postingRequestIds))
+            .orderBy(JOURNAL_ENTRY.ENTRY_NUMBER.desc())
             .fetch()
             .associateBy({ it.postingRequestId.requireValue() }, ::toView)
     }

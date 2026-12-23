@@ -123,6 +123,15 @@ enum class GlAccountDesignation {
      * dividends and appropriations are ordinary manual journals out of it.
      */
     RETAINED_EARNINGS,
+
+    /**
+     * The tenant's clearing account for a posting that spans branches (`V70`, ADR 0061 A1): an
+     * `ASSET` or `LIABILITY`, `POSTABLE`, non-contra, non-control, not manually postable, not
+     * monetary and not watched, in the tenant's functional currency. Its balance nets to zero
+     * across the tenant (ADR 0061 B2), so it is no monetary position. Only the engine's balancing
+     * line and a reversal may post to it (`GlAccountPostingPolicy`).
+     */
+    INTER_BRANCH,
 }
 
 /**

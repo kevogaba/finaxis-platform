@@ -65,7 +65,11 @@ data class CreateGlAccountRequest(
                 "functional currency.",
     )
     val currencyCode: String? = null,
-    @field:Schema(description = "Optional designation; at most one live account holds each.")
+    @field:Schema(
+        description =
+            "Optional designation (FX_ROUNDING, FX_REVALUATION, FX_REALISED, " +
+                "RETAINED_EARNINGS, INTER_BRANCH); at most one live account holds each.",
+    )
     val designation: GlAccountDesignation? = null,
     @field:Schema(
         description =

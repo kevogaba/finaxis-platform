@@ -331,6 +331,12 @@ enum class SweepFindingKind(
     /** Branch-scope and account balances a closed fiscal year still holds (#370). */
     YEAR_CLOSE_VIOLATIONS(ProofSweepRun::yearCloseViolations),
 
+    /** Tenants whose `INTER_BRANCH` account does not net to zero over a request (#519). */
+    INTER_BRANCH_ORGANISATIONS(ProofSweepRun::interBranchOrganisations),
+
+    /** Postings across branches whose `INTER_BRANCH` lines do not net to zero (#519). */
+    INTER_BRANCH_VIOLATIONS(ProofSweepRun::interBranchViolations),
+
     /** Tenants the projection-freshness step measured: every tenant with a business date (#451). */
     PROJECTION_ORGANISATIONS(ProofSweepRun::projectionOrganisations),
 

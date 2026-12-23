@@ -114,6 +114,21 @@ data class RealisedFxFinding(
 )
 
 /**
+ * A posting across branches whose `INTER_BRANCH` lines do not net to zero: one row of
+ * `docs/operations/sql/inter-branch-net-zero.sql` (#519, R5), in the request's own scope.
+ *
+ * @property postingRequestId the request.
+ * @property primaryEntryNumber the number of its primary journal, the lowest it wrote.
+ * @property net debits less credits on the `INTER_BRANCH` account, in the functional currency.
+ * Never logged.
+ */
+data class InterBranchFinding(
+    val postingRequestId: UUID,
+    val primaryEntryNumber: Long,
+    val net: BigDecimal,
+)
+
+/**
  * One income or expense balance a closed fiscal year still holds: one row of
  * `docs/operations/sql/fiscal-year-close-zero-pnl.sql` (#370, ADR 0059).
  *
@@ -153,6 +168,7 @@ data class YearCloseResidue(
  * the platform's own job, and the proof each tenant leads to is tenant-scoped. Permission-free, so
  * `ScheduledProofRuleTests` lets only the sweep's own classes use it.
  */
+@Suppress("TooManyFunctions") // One method per read of the proof, as the other stores.
 interface JournalIntegrityStore {
     /** How many tenants have a fiscal calendar, and so may hold journals. */
     fun countOrganisations(): Int
@@ -240,6 +256,19 @@ interface JournalIntegrityStore {
         organisationId: UUID,
         limit: Int,
     ): YearCloseResidue?
+
+    /**
+     * The postings across branches posted from [from] to [to] (inclusive) whose `INTER_BRANCH`
+     * lines do not net to zero, at most [limit], in entry-number order: the request part of
+     * `inter-branch-net-zero.sql` (#519, R5). A range of `idx_journal_entry_posting_date`; the
+     * tenant-wide total is the close guard's, not this read's.
+     */
+    fun interBranchViolations(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        limit: Int,
+    ): List<InterBranchFinding>
 }
 
 /** How the sweep disposed of one tenant's journals. */
@@ -283,6 +312,7 @@ data class JournalProof(
     val realisedFxViolations: Int = 0,
     val yearCloseProven: Boolean = false,
     val yearCloseViolations: Int = 0,
+    val interBranchViolations: Int = 0,
 )
 
 /**
@@ -356,6 +386,9 @@ class JournalIntegrityScheduledProof(
         warnRealisedFx(organisationId, from, businessDate, realised)
         val yearClose = store.yearCloseResidue(organisationId, MAX_FINDINGS)
         warnYearClose(organisationId, yearClose)
+        val interBranch =
+            store.interBranchViolations(organisationId, from, businessDate, MAX_FINDINGS)
+        warnInterBranch(organisationId, from, businessDate, interBranch)
         return JournalProof(
             outcome =
                 if (findings.isEmpty()) JournalProofOutcome.SOUND else JournalProofOutcome.UNSOUND,
@@ -366,7 +399,30 @@ class JournalIntegrityScheduledProof(
             realisedFxViolations = realised.size,
             yearCloseProven = yearClose != null,
             yearCloseViolations = yearClose?.findings?.size ?: 0,
+            interBranchViolations = interBranch.size,
         )
+    }
+
+    /** Names the first entry numbers of the requests whose branches do not net; never an amount. */
+    private fun warnInterBranch(
+        organisationId: UUID,
+        from: LocalDate,
+        to: LocalDate,
+        findings: List<InterBranchFinding>,
+    ) {
+        if (findings.isNotEmpty()) {
+            log.warn(
+                "Postings across branches of organisation {} posted {}..{} do not net to zero " +
+                    "on the INTER_BRANCH account: {}{} request(s), first primary entry " +
+                    "number(s) {}. Do not edit them; see journal-integrity-proofs.md.",
+                organisationId,
+                from,
+                to,
+                if (findings.size == MAX_FINDINGS) "at least " else "",
+                findings.size,
+                findings.take(LOGGED_ENTRY_NUMBERS).map { it.primaryEntryNumber },
+            )
+        }
     }
 
     private fun warnRealisedFx(
