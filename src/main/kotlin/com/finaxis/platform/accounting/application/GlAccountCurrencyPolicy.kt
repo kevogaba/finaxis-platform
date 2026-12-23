@@ -170,6 +170,10 @@ class GlAccountCurrencyPolicy(
                     !canCarryRetainedEarnings(candidate, functionalCurrency)
                 }
 
+                GlAccountDesignation.STATUTORY_RESERVE -> {
+                    !canCarryStatutoryReserve(candidate, functionalCurrency)
+                }
+
                 GlAccountDesignation.INTER_BRANCH -> {
                     !canCarryInterBranch(candidate, functionalCurrency)
                 }
@@ -213,6 +217,12 @@ class GlAccountCurrencyPolicy(
                 "The retained-earnings account must be a postable equity account in the " +
                     "functional currency ($functionalCurrency) that is not a contra or " +
                     "control account."
+            }
+
+            GlAccountDesignation.STATUTORY_RESERVE -> {
+                "The statutory-reserve account must be a postable equity account in the " +
+                    "functional currency ($functionalCurrency) that is not a contra or " +
+                    "control account and does not allow manual posting."
             }
 
             GlAccountDesignation.INTER_BRANCH -> {
@@ -259,6 +269,13 @@ class GlAccountCurrencyPolicy(
             !candidate.isContraAccount &&
             !candidate.isControlAccount &&
             candidate.currencyCode == functionalCurrency
+
+    /** The shape `chk_gl_account_designation_statutory_reserve` holds, and functional. */
+    private fun canCarryStatutoryReserve(
+        candidate: GlAccount,
+        functionalCurrency: String,
+    ): Boolean =
+        canCarryRetainedEarnings(candidate, functionalCurrency) && !candidate.manualPostingAllowed
 
     /**
      * The shape `chk_gl_account_designation_inter_branch` holds, and functional. The monetary flag

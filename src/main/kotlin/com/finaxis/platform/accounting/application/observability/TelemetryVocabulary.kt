@@ -31,6 +31,7 @@ enum class PostingEntryKind {
 
     /** An approved opening-balance batch's journal (`V71`, #520, ADR 0061 D5). */
     OPENING,
+    APPROPRIATION,
 }
 
 /** How one posting call ended, as the `outcome` tag of the posting meters. */
@@ -108,6 +109,7 @@ enum class RejectionReason {
                 PostingErrorCodes.JOURNAL_SELF_REVERSAL to REVERSAL_REFUSED,
                 PostingErrorCodes.REVERSAL_DATE_BEFORE_ORIGINAL to REVERSAL_REFUSED,
                 PostingErrorCodes.OPENING_JOURNAL_NOT_REVERSIBLE to REVERSAL_REFUSED,
+                PostingErrorCodes.APPROPRIATION_JOURNAL_NOT_REVERSIBLE to REVERSAL_REFUSED,
             )
 
         /** The reason for [code], the stable error code of an accounting refusal. */

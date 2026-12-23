@@ -40,6 +40,13 @@ enum class JournalEntryType {
      * reverses the whole batch.
      */
     OPENING,
+
+    /**
+     * The appropriation of a closed year's surplus (`V74`, #524, ADR 0061 D11): one head-office
+     * journal out of retained earnings. Only accounting posts it; `journal.reverse` refuses it,
+     * and the appropriation's own reversal corrects it.
+     */
+    APPROPRIATION,
 }
 
 /**

@@ -144,6 +144,39 @@ object NarrowedTablePrivileges {
                 ),
             "opening_balance_line" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "opening_balance_batch_transition_log" to appendOnly,
+            // V74 (#524): an appropriation's lifecycle and amendable columns only, so its tenant,
+            // currency and maker are never rewritten; a draft's lines are replaced, so the role may
+            // delete them but never update one; the log is insert-only.
+            "surplus_appropriation" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "year_end_date",
+                            "fiscal_year_id",
+                            "agm_date",
+                            "posting_date",
+                            "surplus_source",
+                            "net_surplus",
+                            "minimum_percent",
+                            "pack_version_id",
+                            "narrative",
+                            "status",
+                            "status_reason",
+                            "submitted_by",
+                            "submitted_at",
+                            "decided_by",
+                            "decided_at",
+                            "posting_request_id",
+                            "reversed_by",
+                            "reversed_at",
+                            "reversal_posting_request_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "surplus_appropriation_line" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
+            "surplus_appropriation_transition_log" to appendOnly,
             // V69 (#518): a mapping set's lifecycle columns only, so who created it and what it is
             // for is never rewritten; its log is insert-only; a set's mapping rows are replaced
             // while it is a draft, so the role may delete them but never update one.

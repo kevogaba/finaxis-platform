@@ -105,6 +105,9 @@ the check, not the call site of each code.
 | `opening_balance.prepare` | Create, amend, replace the lines of, import, submit or withdraw one's own opening batch (`V71`, #520) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000043` |
 | `opening_balance.approve` | Approve or reject a batch another person prepared; the approval posts the `OPENING` journals (`V71`, #520) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000042` |
 | `opening_balance.reverse` | Reverse a posted opening batch before trading; break-glass, held by the administrators only (`V71`, #520) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000044` |
+| `appropriation.view` | Read the surplus appropriations (`V74`, #524) | `accounting` | LOW | `41000000-0000-0000-0000-000000000048` |
+| `appropriation.prepare` | Prepare, replace, submit or withdraw one's own appropriation (`V74`, #524) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000049` |
+| `appropriation.approve` | Approve or reject another person's appropriation; the approval posts it (`V74`, #524) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000050` |
 
 ### The Identifier Block Rule
 
@@ -451,6 +454,22 @@ default bundle holds any of them.
   journals approved or reversed one at a time, and a batch is approved whole.
 - **Every refusal is recorded `DENIED`** through `AccountingControls`, with its code and never its
   cells, reason or amounts.
+
+### Surplus appropriation (#524)
+
+A tenant appropriates a closed year's surplus from one approved request (ADR 0061 D11). The
+maker holds `appropriation.prepare` and the checker `appropriation.approve`; the reverser needs
+`journal.reverse` and `appropriation.view`. The seeded `ACCOUNTING_OPERATOR` holds the view and prepare, the seeded
+`ACCOUNTING_APPROVER` the view and approve, and the administrators all three.
+
+- **Maker, checker and reverser are different people.** The approver is neither the creator nor
+  the submitter (`accounting.appropriation_self_approval`, 403); a reversal is by none of the
+  creator, submitter or approver (`accounting.appropriation_self_reversal`, 403).
+- **Amount limits apply** (unlike an opening): approval checks the `JOURNAL_APPROVE` limit and
+  reversal the `JOURNAL_REVERSE` limit, on the journal's total.
+- **The statutory minimum is the pack's** and cannot be overridden by any permission. Every
+  refusal by maker-checker, permission or limit is recorded `DENIED`, with its code and never an
+  amount or reason.
 
 ## Default Role Bundles
 

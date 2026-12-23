@@ -711,12 +711,17 @@ engine decides from the type which checks a posting waives and which it still ru
 | `REVALUATION` | Period-end FX revaluation (`fx_revaluation.run`, ADR 0055) | Yes | Yes | No | `REVERSAL` of the revaluation |
 | `CLOSING` | The year-end close (ADR 0059), only from `YearEndCloseService` | Yes | Yes | No | Refused: `accounting.closing_journal_not_reversible` |
 | `OPENING` | Approval of an opening batch (`OpeningBatchPostingService`, ADR 0061 D5) | Yes | No | No | Refused on its own: `accounting.opening_journal_not_reversible`; undone with its batch, by `REVERSAL` |
+| `APPROPRIATION` | Approval of a surplus appropriation (`AppropriationPostingService`, #524) | No | No | No | Refused on its own: `accounting.appropriation_journal_not_reversible`; undone through its appropriation, by `REVERSAL` |
 
 **Posts on its own authority** means the entry type's own permission is the authority: no backdate
 break-glass and no session-branch match. `OPENING` keeps the branch-postability check, because a
 batch's branches must be open to receive lines (ADR 0061 A8). A reversal of an `OPENING` batch takes
 the same waiver as the batch's own posting, and only the batch reversal may use it. No other caller
 can post an `OPENING` or a `CLOSING` journal.
+
+**Retained earnings and the statutory reserve** (#524) take no manual journal or posting rule.
+Retained earnings is moved only by the year-end close, an appropriation, an opening and a
+reversal; the statutory reserve only by an appropriation, an opening and a reversal.
 
 ### Reversal
 

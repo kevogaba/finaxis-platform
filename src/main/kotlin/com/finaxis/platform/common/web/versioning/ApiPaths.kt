@@ -160,6 +160,9 @@ object ApiPaths {
         /** Opening-balance batches (prepare, submit, approve, reject, reverse and reads) (#520). */
         const val ACCOUNTING_OPENING_BALANCES = "$ACCOUNTING/opening-balances"
 
+        /** Surplus appropriations (prepare, submit, approve, reject, reverse and reads) (#524). */
+        const val ACCOUNTING_SURPLUS_APPROPRIATIONS = "$ACCOUNTING/surplus-appropriations"
+
         /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
         const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$ACCOUNTING/account-mapping-sets"
 
@@ -324,6 +327,13 @@ object ApiPaths {
      * [Routes.ACCOUNTING_OPENING_BALANCES].
      */
     const val ACCOUNTING_OPENING_BALANCES = "$API_V1${Routes.ACCOUNTING_OPENING_BALANCES}"
+
+    /**
+     * Surplus appropriations (#524): the absolute twin of
+     * [Routes.ACCOUNTING_SURPLUS_APPROPRIATIONS].
+     */
+    const val ACCOUNTING_SURPLUS_APPROPRIATIONS =
+        "$API_V1${Routes.ACCOUNTING_SURPLUS_APPROPRIATIONS}"
 
     /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
     const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$API_V1${Routes.ACCOUNTING_ACCOUNT_MAPPING_SETS}"

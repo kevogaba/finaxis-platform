@@ -105,6 +105,50 @@ class AccountingQueryPlanTests(
     }
 
     @Test
+    fun `a closed year's surplus is read by the retained-earnings account and date`() {
+        val account =
+            "UPDATE public.gl_account SET account_class = ?, designation = ?, " +
+                "is_monetary = ? WHERE id = ?"
+        val before =
+            dsl
+                .select(GL_ACCOUNT.ACCOUNT_CLASS, GL_ACCOUNT.IS_MONETARY)
+                .from(GL_ACCOUNT)
+                .where(GL_ACCOUNT.ID.eq(accountId))
+                .fetchSingle()
+        database.ownerDsl.execute(account, "EQUITY", "RETAINED_EARNINGS", false, accountId)
+        try {
+            // JooqClosedYearSurplus: the CLOSING journals' lines on retained earnings at year end.
+            val plan =
+                explain(
+                    """
+                    SELECT sum(CASE WHEN journal_line.direction = 'CREDIT'
+                                    THEN journal_line.functional_amount
+                                    ELSE -journal_line.functional_amount END)
+                    FROM journal_line
+                    JOIN journal_entry
+                      ON journal_entry.organisation_id = journal_line.organisation_id
+                     AND journal_entry.id = journal_line.journal_entry_id
+                    JOIN gl_account
+                      ON gl_account.organisation_id = journal_line.organisation_id
+                     AND gl_account.id = journal_line.gl_account_id
+                    WHERE journal_line.organisation_id = ?
+                      AND journal_line.posting_date = ?
+                      AND gl_account.designation = 'RETAINED_EARNINGS'
+                      AND journal_entry.entry_type = 'CLOSING'
+                    """.trimIndent(),
+                    organisationId,
+                    LedgerVolumeFixture.START.plusMonths(6),
+                )
+
+            assertNoSeqScan(plan)
+            assertUsesIndex(plan, "idx_journal_line_account_date")
+            assertBlocksUnder(plan, CLOSED_YEAR_SURPLUS_BUDGET)
+        } finally {
+            database.ownerDsl.execute(account, before.value1(), null, before.value2(), accountId)
+        }
+    }
+
+    @Test
     fun `the manual-journal list's posting-date range is served by its partial index`() {
         // Twenty thousand drafts over 730 days, one in ten undated, a quarter pending: a two-day
         // range is about 0.15% of the tenant's rows, so it is selective, as a list filter is.
@@ -714,43 +758,6 @@ class AccountingQueryPlanTests(
         return mapper.readTree(json)[0]["Plan"]
     }
 
-    private fun nodes(plan: JsonNode): Sequence<JsonNode> =
-        sequenceOf(plan) + plan["Plans"]?.asSequence().orEmpty().flatMap(::nodes)
-
-    private fun assertNoSeqScan(plan: JsonNode) {
-        val seqScans =
-            nodes(plan)
-                .filter { it["Node Type"].asString() == "Seq Scan" }
-                .map { it["Relation Name"].asString() }
-                .filter {
-                    it == "journal_line" ||
-                        it == "journal_entry" ||
-                        it == "gl_account_daily_balance"
-                }.toList()
-        assertTrue(seqScans.isEmpty(), "sequential scan on $seqScans in\n${plan.toPrettyString()}")
-    }
-
-    private fun assertUsesIndex(
-        plan: JsonNode,
-        indexName: String,
-    ) {
-        val used = nodes(plan).mapNotNull { it["Index Name"]?.asString() }.toSet()
-        assertTrue(
-            indexName in used,
-            "expected $indexName, plan used $used:\n${plan.toPrettyString()}",
-        )
-    }
-
-    private fun assertNoNode(
-        plan: JsonNode,
-        nodeType: String,
-    ) {
-        assertTrue(
-            nodes(plan).none { it["Node Type"].asString() == nodeType },
-            "a $nodeType node defeats the index:\n${plan.toPrettyString()}",
-        )
-    }
-
     private fun assertBlocksUnder(
         plan: JsonNode,
         budget: Int,
@@ -764,6 +771,7 @@ class AccountingQueryPlanTests(
 
     private companion object {
         /** Budgets, as `docs/architecture/accounting-foundation.md` states them. */
+        const val CLOSED_YEAR_SURPLUS_BUDGET = 200
         const val Q1_BUDGET = 200
         const val REBUILD_BUDGET = 300
         const val FOREIGN_REBUILD_BUDGET = 300
@@ -1194,4 +1202,41 @@ class LedgerVolumeFixture(
             ORDER BY r.n, leg
             """.trimIndent()
     }
+}
+
+private fun nodes(plan: JsonNode): Sequence<JsonNode> =
+    sequenceOf(plan) + plan["Plans"]?.asSequence().orEmpty().flatMap(::nodes)
+
+private fun assertNoSeqScan(plan: JsonNode) {
+    val seqScans =
+        nodes(plan)
+            .filter { it["Node Type"].asString() == "Seq Scan" }
+            .map { it["Relation Name"].asString() }
+            .filter {
+                it == "journal_line" ||
+                    it == "journal_entry" ||
+                    it == "gl_account_daily_balance"
+            }.toList()
+    assertTrue(seqScans.isEmpty(), "sequential scan on $seqScans in\n${plan.toPrettyString()}")
+}
+
+private fun assertUsesIndex(
+    plan: JsonNode,
+    indexName: String,
+) {
+    val used = nodes(plan).mapNotNull { it["Index Name"]?.asString() }.toSet()
+    assertTrue(
+        indexName in used,
+        "expected $indexName, plan used $used:\n${plan.toPrettyString()}",
+    )
+}
+
+private fun assertNoNode(
+    plan: JsonNode,
+    nodeType: String,
+) {
+    assertTrue(
+        nodes(plan).none { it["Node Type"].asString() == nodeType },
+        "a $nodeType node defeats the index:\n${plan.toPrettyString()}",
+    )
 }

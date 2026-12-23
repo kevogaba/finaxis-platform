@@ -117,10 +117,18 @@ enum class GlAccountDesignation {
     FX_REALISED,
 
     /**
+     * The one equity account the statutory share of a surplus is transferred to (`V74`, #524,
+     * ADR 0061 D11): an `EQUITY`, `POSTABLE`, non-contra, non-control account in the functional
+     * currency that does **not** allow manual posting. Only an appropriation, an opening and a
+     * reversal post to it (`GlAccountPostingPolicy`).
+     */
+    STATUTORY_RESERVE,
+
+    /**
      * The one equity account a year-end close moves the year's earnings into (`V58`, ADR 0059
      * decision 3): an `EQUITY`, `POSTABLE`, non-contra, non-control account in the tenant's
-     * functional currency. Unlike the FX designations it keeps `manual_posting_allowed`, since
-     * dividends and appropriations are ordinary manual journals out of it.
+     * functional currency. Only a close, an appropriation, an opening and a reversal post to it
+     * (#524, ADR 0061 A7); `manual_posting_allowed` is not constrained by the schema.
      */
     RETAINED_EARNINGS,
 

@@ -191,6 +191,7 @@ class DeclaredRatePolicyTests {
     @Test
     fun `an opening journal is exempt from the declared-rate check, as a close is (ADR 0061 D5)`() {
         assertFalse(DeclaredRatePolicy.checksDeclaredRates(JournalEntryType.OPENING))
+        assertFalse(DeclaredRatePolicy.checksDeclaredRates(JournalEntryType.APPROPRIATION))
     }
 
     @Test

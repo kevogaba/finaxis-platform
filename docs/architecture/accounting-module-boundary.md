@@ -224,6 +224,13 @@ no control account can open, which is ADR 0061 B5's rule. A product epic impleme
 own module and lists `accounting` in its `allowedDependencies`; accounting never reads the product's
 persistence.
 
+### Surplus appropriation (#524)
+
+`application/appropriation` owns the appropriation and is the only caller of the engine with
+`APPROPRIATION` (`AppropriationPostingRuleTests`). It reads the statutory minimum through its
+`ReserveMinimumPolicy` port, implemented over `regulatory::policy`; every refusal of the policy
+propagates, so no code invents a percentage.
+
 ## Business date access
 
 Accounting needs the tenant business date, and before this module there was **no cross-module way

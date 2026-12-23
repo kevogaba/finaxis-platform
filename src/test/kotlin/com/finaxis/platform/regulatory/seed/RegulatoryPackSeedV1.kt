@@ -256,6 +256,11 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "No scheme has reporting lines yet",
             ),
+            OmittedKey(
+                key = "reserve_transfer_min_of_surplus",
+                erdStatus = ErdStatus.UNVERIFIED,
+                reason = "The instrument's text is not verified",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

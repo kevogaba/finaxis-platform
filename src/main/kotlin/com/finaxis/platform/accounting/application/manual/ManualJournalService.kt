@@ -803,6 +803,9 @@ class ManualJournalService(
                         safeDetail = "A line names a general-ledger account that does not exist.",
                     )
                 GlAccountPostingPolicy.requireManualPostingAllowed(account)
+                // Retained earnings and the statutory reserve take no manual journal even when
+                // the account allows manual posting (#524, ADR 0061 A7).
+                GlAccountPostingPolicy.requireAdmitsEntryType(account, JournalEntryType.MANUAL)
                 account
             }
         val functionalCurrency = functionalCurrency(organisationId)

@@ -22,9 +22,9 @@ import java.util.UUID
  * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
  *
  * Accessors are functions, not properties, because they throw. The class's detekt budget
- * (`allowedFunctionsPerClass: 20`, which counts private functions too) holds 19 today, the 18
- * accessors and the private `required`, so one more function fits; past that the snapshot is to be
- * split into grouped views, so a later epic's key arrives with its accessor on the right view.
+ * (`allowedFunctionsPerClass: 20`, which counts private functions too) is full: 19 accessors and
+ * the private `required`. The next key must first split the snapshot into grouped views, so its
+ * accessor arrives on the right view.
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
@@ -108,6 +108,10 @@ class PolicySnapshot internal constructor(
     /** The names of the classification schemes every postable account must carry (ADR 0061 A5). */
     fun requiredClassificationSchemes(): Set<String> =
         required(RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES)
+
+    /** The minimum share of a year's surplus transferred to the statutory reserve (ADR 0061). */
+    fun reserveTransferMinOfSurplus(): BigDecimal =
+        required(RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS)
 
     /**
      * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of

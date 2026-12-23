@@ -112,7 +112,8 @@ class GlAccountDeactivationPolicy(
      * The `FX_ROUNDING` account stays in the chart while the tenant has one (ADR 0050 decision 6),
      * and so do the `FX_REVALUATION` account (ADR 0055 decision 4), which a run books to, and the
      * `FX_REALISED` account (ADR 0058 decision 7), which a settlement books to, and the
-     * `INTER_BRANCH` account (ADR 0061 A1), which a posting across branches books to: withdrawing
+     * `INTER_BRANCH` account (ADR 0061 A1), which a posting across branches books to, and the
+     * statutory reserve (ADR 0061 D11), which an appropriation books to: withdrawing
      * any would leave a cross-currency manual journal, a revaluation or a cross-branch posting
      * nowhere to post. A replacement is a new account, designated as a draft once this one is
      * cancelled or released.
@@ -134,6 +135,10 @@ class GlAccountDeactivationPolicy(
 
                 GlAccountDesignation.RETAINED_EARNINGS -> {
                     PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_IN_USE to "retained-earnings"
+                }
+
+                GlAccountDesignation.STATUTORY_RESERVE -> {
+                    PostingErrorCodes.STATUTORY_RESERVE_ACCOUNT_IN_USE to "statutory-reserve"
                 }
 
                 GlAccountDesignation.INTER_BRANCH -> {

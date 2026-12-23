@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.application.FiscalPeriodPredecessorStore
 import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.FiscalYearPosition
 import com.finaxis.platform.accounting.application.FiscalYearStructureStore
+import com.finaxis.platform.accounting.domain.AppropriationStatus
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodSnapshot
 import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
@@ -14,6 +15,7 @@ import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
 import org.jooq.DSLContext
 import org.jooq.Record5
 import org.springframework.stereotype.Component
@@ -161,6 +163,14 @@ class JooqFiscalPeriodStateStore(
                 .eq(organisationId)
                 .and(ACCOUNTING_FISCAL_PERIOD.FISCAL_YEAR_ID.eq(yearId))
         return FiscalYearPosition(
+            appropriated =
+                dsl.fetchExists(
+                    SURPLUS_APPROPRIATION,
+                    SURPLUS_APPROPRIATION.ORGANISATION_ID
+                        .eq(organisationId)
+                        .and(SURPLUS_APPROPRIATION.YEAR_END_DATE.eq(yearEnd))
+                        .and(SURPLUS_APPROPRIATION.STATUS.eq(AppropriationStatus.POSTED.name)),
+                ),
             fiscalYearId = yearId,
             yearStart = requireNotNull(year.get(ACCOUNTING_FISCAL_YEAR.START_DATE)),
             yearEnd = yearEnd,

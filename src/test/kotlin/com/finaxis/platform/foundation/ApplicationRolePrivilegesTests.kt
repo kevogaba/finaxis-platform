@@ -142,6 +142,7 @@ class ApplicationRolePrivilegesTests(
                 "balance_watch_threshold",
                 "gl_account_mapping_set",
                 "opening_balance_batch",
+                "surplus_appropriation",
                 "gl_account_classification",
                 "chart_template_adoption",
                 "regulatory_pack",

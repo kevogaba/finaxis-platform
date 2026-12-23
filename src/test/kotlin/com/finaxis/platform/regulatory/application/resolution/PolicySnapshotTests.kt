@@ -97,6 +97,31 @@ class PolicySnapshotTests {
     }
 
     @Test
+    fun `the reserve minimum is the percentage the version holds`() {
+        val key = RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS
+
+        assertEquals(
+            BigDecimal("20.5"),
+            snapshot(withValue(key, "\"20.5\"")).reserveTransferMinOfSurplus(),
+        )
+    }
+
+    @Test
+    fun `a version without the key refuses the reserve minimum`() {
+        val without =
+            PolicyParameterSets.validated("TIER3A").filterNot {
+                it.parameterKey == RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS
+            }
+
+        val refusal =
+            assertFailsWith<ConflictException> {
+                snapshot(without).reserveTransferMinOfSurplus()
+            }
+
+        assertEquals("regulatory.parameter_missing", refusal.code)
+    }
+
+    @Test
     fun `every accessor returns the typed value of a TIER3A version`() {
         val snapshot = tanzanian()
 

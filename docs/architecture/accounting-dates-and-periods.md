@@ -481,4 +481,6 @@ A fiscal year's closure is still derived from its periods. Closing the **final**
 ending on the year's last day) is the year-end close: it also posts the `CLOSING` journals that
 clear income and expense into retained earnings, in the close's own transaction and under the
 period's lock, and it never accepts `close_before_period_end`. Reopening is ordered, final period
-first. See [ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md).
+first, and the final period of a year with a posted surplus appropriation cannot be reopened (409
+`accounting.fiscal_year_appropriated`, #524): reverse the appropriation first. See
+[ADR 0059](../adr/0059-year-end-close-and-retained-earnings.md).
