@@ -1,0 +1,629 @@
+# Member Schema
+
+This document is the database-design authority for epic #530 (E2 Membership and KYC).
+[ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) records the decisions (D1-D15),
+workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
+and this document follows it. Nothing is built.
+
+Each sub-issue transcribes its tables. If implementation proves a change is required, change this
+document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
+Conventions come from [the foundation schema](foundation-schema.md), the approval-lifecycle tables
+of [the regulatory schema](regulatory-erd.md) and CLAUDE.md "Database and identifiers".
+The items under [Open points](#open-points) are not settled.
+
+## Conventions
+
+| Shorthand | Meaning |
+| --- | --- |
+| **STD** | `id UUID PK DEFAULT uuidv7()`; `guid UUID NOT NULL DEFAULT uuidv7()` unique; `created_at TIMESTAMPTZ NOT NULL`; `created_by UUID` null; `updated_at TIMESTAMPTZ NOT NULL`; `updated_by UUID` null; `row_version BIGINT NOT NULL DEFAULT 0 CHECK (>= 0)` |
+| **APP** | `guid`, `id`, `created_at`, `created_by` only (append-only; no `updated_*`, no `row_version`) |
+| **TENANT** | `organisation_id UUID NOT NULL` FK `organisation (id)`, and `UNIQUE (organisation_id, id)` |
+| **FK(x)** | Composite `(organisation_id, x_id)` to the target's `(organisation_id, id)` |
+| `*_enc` | `TEXT` envelope of `TenantDataCipher` (`fdk1.<version>.<payload>`), never plaintext; no separate key-version column (P8) |
+| Privileges | For the application role, after `REVOKE ALL`. No table grants `DELETE`, `TRUNCATE`, `REFERENCES` or `TRIGGER` |
+
+Rules for every table:
+
+- Every table below differs from `V42`'s default grant, so each is listed in
+  `NarrowedTablePrivileges` and `ApplicationRolePrivilegesTests`.
+- Actor columns (`*_by`) have no foreign key: the record outlives the actor (`V47`).
+- No trigger (ADR 0024). Status sets are `CHECK`s; transitions are the FSM's.
+- No personal data in logs, audit rows, metrics, job arguments, transition-log metadata or
+  exception messages. Jobs take ids. `configuration_change` masks every personal column (P11).
+- The cipher context binds table, column and row id (P8), so a row holding an envelope takes its
+  id before the insert (`uuidV7()`); `member_person`'s row id is `member_id`.
+- A store holding envelopes registers a `TenantCiphertextSource` (#505), so a data-key destroy
+  cannot strand data. Sources: `tenant_blind_index_key`, `member_person`, `member_identifier`,
+  `member_related_party`, `member_employment`, `member_revision`, `stored_object`.
+
+## Entity relationships
+
+Dotted lines are logical references with no foreign key.
+
+```mermaid
+erDiagram
+    organisation ||--o{ member : "registers"
+    branch ||--o{ member : "home of"
+    member ||--o| member_person : "is a person"
+    member ||--o{ member_address : "lives at"
+    member ||--o{ member_transition_log : "logs"
+    member ||--o{ member_identifier : "identified by"
+    organisation ||--o| tenant_blind_index_key : "indexes with"
+    member_identifier ||--o{ identity_verification : "verified by"
+    member ||--o{ member_related_party : "next of kin, nominees"
+    employer ||--o{ member_employment : "employs"
+    member ||--o{ member_employment : "employed by"
+    member ||--o{ member_signatory : "signed for by"
+    member ||--o{ member_signatory : "signs for"
+    member ||--o{ member_document : "holds"
+    stored_object ||--o| member_document : "stores"
+    member ||--o{ member_revision : "pending changes"
+    member ||--o{ kyc_review : "reviewed"
+    member ||--o{ member_consent : "consents"
+    member ||--o{ data_subject_request : "requests"
+    member ||--o{ member_exit : "exits"
+    member_document |o--o{ member_exit : "death record"
+    member ||--o{ member_acknowledgement : "acknowledges"
+    member_document |o--o{ member_acknowledgement : "signed form"
+    stored_object ||--o| member_import_batch : "holds file of"
+    organisation ||--o{ member_import_batch : "imports"
+    organisation ||--o{ bylaw_policy_version : "sets"
+    bylaw_policy_version ||--o{ bylaw_parameter : "holds"
+    organisation |o--o{ notification_template : "overrides"
+    notification_template ||--o{ notification_dispatch : "renders"
+    member ||..o{ notification_dispatch : "receives"
+    member_related_party ||..o{ notification_dispatch : "receives"
+```
+
+## `member` module: the register (#532)
+
+### `member`
+
+Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_number` | `TEXT` | yes | 1-40 characters; set at admission or import (D2, D3) |
+| `member_type` | `TEXT` | no | `INDIVIDUAL`, `JOINT`, `GROUP`, `CORPORATE` |
+| `status` | `TEXT` | no | The eleven states of W1, all declared by #532 (including `APPROVED` to `WITHDRAWN`) |
+| `home_branch_id` | `UUID` | no | FK(branch) on `home_branch_id` |
+| `display_name` | `TEXT` | no | 1-200; plaintext, searched |
+| `preferred_language` | `TEXT` | no | Language code from the pack's list; default `en` |
+| `mandate_rule` | `TEXT` | yes | #541: `ANY_ONE`, `ANY_TWO`, `ALL` |
+| `submitted_by` | `UUID` | yes | Latest submitter, for the checker rule |
+| `submitted_at` | `TIMESTAMPTZ` | yes | |
+| `status_reason` | `TEXT` | yes | 1-500; return, reject, suspend. Never copied to audit |
+| `admitted_on` | `DATE` | yes | Business date |
+| `exited_on` | `DATE` | yes | Business date |
+| `erased_at` | `TIMESTAMPTZ` | yes | Added by #542; set when pseudonymised ([Erasure](#erasure)) |
+
+| Constraint or index | Definition |
+| --- | --- |
+| `uq_member_number` | `UNIQUE (organisation_id, member_number)` |
+| `chk_member_number_admitted` | Number set exactly when `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING`, `EXITED` |
+| `chk_member_admitted_on` | `admitted_on` set for the same states |
+| `chk_member_exited_on` | `exited_on` set exactly when `EXITED`, and `>= admitted_on` |
+| `chk_member_mandate` | (#541) `mandate_rule` null when `member_type = 'INDIVIDUAL'` |
+| `chk_member_submitted_pair` | `submitted_by` and `submitted_at` both or neither |
+| `idx_member_branch_status` | `(organisation_id, home_branch_id, status)` |
+| `idx_member_name` | `(organisation_id, lower(display_name), id)` |
+
+Privileges: `SELECT, INSERT, UPDATE`. A later `user_account` link (D1) is not designed here.
+
+The same migration backfills a `SACCO_MEMBER` row in `reference_sequence` for every tenant, and new
+tenants get it with their default counters. The number format is three tenant settings (P7), not
+columns here.
+
+### `member_person`
+
+Owner `member`. #532. One row per individual. Key `(member_id)`, so no `id` column; it has `guid`,
+the audit columns and `row_version`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | PK; FK(member) |
+| `organisation_id` | `UUID` | no | Tenant |
+| `first_name`, `last_name` | `TEXT` | no | 1-100 |
+| `middle_name`, `place_of_birth`, `occupation` | `TEXT` | yes | 1-100 |
+| `date_of_birth_enc` | `TEXT` | yes | Required at submission by the service |
+| `gender`, `marital_status` | `TEXT` | yes | Code sets fixed by #532 |
+| `nationality` | `CHAR(2)` | yes | ISO 3166-1 alpha-2 |
+
+Privileges: `SELECT, INSERT, UPDATE`.
+
+### `member_address`
+
+Owner `member`. #532. STD, TENANT. The epic does not draw its columns; these are proposals.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `address_type` | `TEXT` | no | `PHYSICAL`, `POSTAL` |
+| `line_1` | `TEXT` | no | 1-200 |
+| `line_2`, `locality`, `region`, `postal_code` | `TEXT` | yes | Bounded |
+| `country_code` | `CHAR(2)` | no | |
+| `ended_at` | `TIMESTAMPTZ` | yes | A replaced address is ended, not deleted |
+
+`uq_member_address_current`: partial unique `(organisation_id, member_id, address_type)` where
+`ended_at IS NULL`. Privileges: `SELECT, INSERT, UPDATE`.
+
+### `member_transition_log`
+
+Owner `member`. #532. The shape of the repository's other transition logs (STD, including
+`updated_*` and `row_version`, which the shared persistence writes), TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `branch_id` | `UUID` | yes | Home branch at the time |
+| `entity_id` | `UUID` | no | FK(member) on `entity_id` |
+| `transition_name`, `status_from`, `status_to` | `TEXT` | no | |
+| `metadata_jsonb` | `JSONB` | no | Default `{}`; ids and codes only, no reason text |
+
+Index `(organisation_id, entity_id, created_at DESC)`. Privileges: `SELECT, INSERT`.
+
+## Identifiers and verification
+
+### `tenant_blind_index_key`
+
+Owner `common::data-keys` (P1). Created by #537. STD, TENANT. The name is new here.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `index_key_enc` | `TEXT` | no | Random HMAC key sealed by the tenant's data key |
+
+`UNIQUE (organisation_id)`: one key per tenant, created on first use and never replaced. A data-key
+rotation re-seals the same key, so no blind index changes. It is read only through
+`mac(org, context, value)`; the context separates purposes.
+
+Privileges: `SELECT, INSERT`, `UPDATE (index_key_enc, updated_at, updated_by, row_version)`.
+
+### `member_identifier`
+
+Owner `member`. #537. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `identifier_type` | `TEXT` | no | `NATIONAL_ID`, `PASSPORT`, `TAX_ID`, `REGISTRATION_NUMBER`, `PHONE`, `EMAIL` |
+| `value_enc` | `TEXT` | no | Normalised value |
+| `blind_index` | `BYTEA` | no | 32 bytes, HMAC with the tenant's index key; the type is part of the input |
+| `is_live` | `BOOLEAN` | no | Default false; true from `SUBMITTED`, cleared on return, rejection, withdrawal and exit (P4) |
+| `superseded_at` | `TIMESTAMPTZ` | yes | A changed or removed value; added here to tell it from a draft one |
+| `verification_status` | `TEXT` | no | `UNVERIFIED`, `VERIFIED`, `FAILED` |
+| `expires_on` | `DATE` | yes | Identity documents |
+
+| Constraint or index | Definition |
+| --- | --- |
+| `uq_member_identifier_live` | Unique `(organisation_id, identifier_type, blind_index) WHERE is_live AND identifier_type <> 'EMAIL'` |
+| `chk_member_identifier_superseded` | Not both `is_live` and `superseded_at` set |
+| `idx_member_identifier_index` | `(organisation_id, identifier_type, blind_index)` for search |
+| `idx_member_identifier_member` | `(organisation_id, member_id)` |
+
+Phone is unique among live identifiers; email is not (P4). A joint member holds no phone or tax
+number of its own (service rule). A changed value is a new row; the old row is superseded.
+`value_enc` is rewritten only by re-key and erasure.
+
+Privileges: `SELECT, INSERT`, `UPDATE (value_enc, blind_index, is_live, superseded_at,
+verification_status, expires_on, updated_at, updated_by, row_version)`; `blind_index` for erasure.
+
+### `identity_verification`
+
+Owner `member`. #538. APP, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_identifier_id` | `UUID` | no | FK(member_identifier), so #538 follows #537 |
+| `source` | `TEXT` | no | `MANUAL`, `NIDA`, `IPRS` |
+| `outcome` | `TEXT` | no | `VERIFIED`, `NOT_VERIFIED` |
+| `document_seen` | `TEXT` | yes | Document type code; required for `MANUAL` |
+| `external_reference` | `TEXT` | yes | Opaque provider id, bounded; never a raw response or the identifier |
+| `fallback_reason` | `TEXT` | yes | Code, when `MANUAL` replaced the pack's source |
+| `verified_by` | `UUID` | no | Officer |
+| `verified_at` | `TIMESTAMPTZ` | no | |
+
+Index `(organisation_id, member_identifier_id, verified_at DESC)`. Privileges: `SELECT, INSERT`.
+
+## Parties and employment
+
+### `member_related_party`
+
+Owner `member`. #539. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `relation_kind` | `TEXT` | no | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
+| `full_name` | `TEXT` | no | 1-200 |
+| `relationship` | `TEXT` | no | 1-60 |
+| `contact_enc` | `TEXT` | yes | |
+| `allocation_percent` | `NUMERIC(5, 2)` | yes | `> 0` and `<= 100`; set exactly for `NOMINEE` |
+| `ended_at` | `TIMESTAMPTZ` | yes | Removed |
+
+Index `(organisation_id, member_id) WHERE ended_at IS NULL`. The 100% total spans rows and is
+checked in the service, under the member row lock. Privileges: `SELECT, INSERT, UPDATE`.
+
+### `employer`
+
+Owner `member`. #540. STD, TENANT. The approval columns other than `proposed_*` are new here.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `code` | `TEXT` | no | 1-40, unique per tenant |
+| `name` | `TEXT` | no | 1-200 |
+| `check_off_code` | `TEXT` | yes | 1-40 |
+| `status` | `TEXT` | no | `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `INACTIVE` |
+| `proposed_name` | `TEXT` | yes | Set while a change to an approved employer is pending (P15) |
+| `proposed_check_off_code` | `TEXT` | yes | The pending code; read only with `proposed_name` set (null = none) |
+| `proposed_by` | `UUID` | no | Maker of the creation or of the latest change |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Both or neither; null while the creation or a change is pending |
+| `decision_reason` | `TEXT` | yes | Required on `REJECTED` |
+
+`name` and `check_off_code` change only on approval, which clears the proposed pair; so does a
+rejected change.
+`uq_employer_code (organisation_id, code)`; `decided_by <> proposed_by`;
+`idx_employer_check_off (organisation_id, check_off_code)`. Privileges: `SELECT, INSERT, UPDATE`.
+
+### `member_employment`
+
+Owner `member`. #540. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `employer_id` | `UUID` | no | FK(employer) |
+| `payroll_number_enc` | `TEXT` | yes | |
+| `payroll_blind_index` | `BYTEA` | yes | 32 bytes; set exactly when `payroll_number_enc` is, except after erasure |
+| `from_date` | `DATE` | no | |
+| `to_date` | `DATE` | yes | `>= from_date` |
+
+`ex_member_employment_no_overlap`: GiST exclusion on `(organisation_id, member_id, employer_id,
+daterange(from_date, to_date, '[]'))`, `extensions.gist_uuid_ops` (`V6`).
+`uq_member_employment_payroll`: partial unique `(organisation_id, employer_id,
+payroll_blind_index)` where `to_date IS NULL` (P15), which is why #540 follows #537.
+Index `(organisation_id, employer_id)`. Privileges: `SELECT, INSERT, UPDATE`.
+
+### `member_signatory`
+
+Owner `member`. #541. STD, TENANT. The migration also adds `member.mandate_rule`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | The non-individual member; FK(member) |
+| `signatory_member_id` | `UUID` | no | FK(member) on `signatory_member_id` |
+| `role` | `TEXT` | no | 1-60 |
+| `ended_at` | `TIMESTAMPTZ` | yes | Removed |
+
+`CHECK (member_id <> signatory_member_id)`; partial unique
+`(organisation_id, member_id, signatory_member_id) WHERE ended_at IS NULL`; index
+`(organisation_id, signatory_member_id)`. "Signatory has exited" is derived from the signatory's
+status, not stored. Privileges: `SELECT, INSERT, UPDATE`.
+
+## By-laws (#534)
+
+The tables and `SocietyPolicy` live in `member`, in their own package behind a named interface
+(P13). A version is proposed whole, then approved, rejected or withdrawn, and superseded by the
+next, in the shape of `V53` and `V63`: no draft, submit or parameter revision.
+
+### `bylaw_policy_version`
+
+Owner `member`. #534. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `version_number` | `INTEGER` | no | `> 0` |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED` |
+| `effective_from` | `DATE` | no | Business date |
+| `effective_to` | `DATE` | yes | Inclusive; set on supersession |
+| `proposed_by` | `UUID` | no | |
+| `proposed_at` | `TIMESTAMPTZ` | no | |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null exactly when `PENDING` |
+| `decision_reason` | `TEXT` | yes | Set exactly when `REJECTED`, 1-500 |
+
+| Constraint or index | Definition |
+| --- | --- |
+| `uq_bylaw_policy_version_number` | `UNIQUE (organisation_id, version_number)` |
+| `uq_bylaw_policy_version_pending` | One `PENDING` per tenant |
+| `ex_bylaw_policy_version_no_overlap` | Inclusive daterange per tenant where `APPROVED` or `SUPERSEDED` |
+| `chk_bylaw_policy_version_second_actor` | `decided_by <> proposed_by` when `APPROVED`, `REJECTED` or `SUPERSEDED` |
+| `chk_bylaw_policy_version_withdrawn` | `WITHDRAWN` only by the proposer |
+
+Privileges: `SELECT, INSERT`, `UPDATE (status, effective_to, decided_by, decided_at,
+decision_reason, updated_at, updated_by, row_version)`.
+
+### `bylaw_parameter`
+
+Owner `member`. #534. APP, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `policy_version_id` | `UUID` | no | FK(bylaw_policy_version) |
+| `parameter_key` | `TEXT` | no | `entrance_fee`, `exit_notice_days`, `dormancy_months`, `allowed_member_types`; closed catalogue in code |
+| `value` | `JSONB` | no | Typed by the catalogue |
+
+`UNIQUE (organisation_id, policy_version_id, parameter_key)`. Privileges: `SELECT, INSERT`.
+
+## Documents and notifications (`common`, `notifications`)
+
+### `stored_object`
+
+Owner `common` (document store). #535. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `storage_key` | `TEXT` | no | Opaque, random; no name or identifier in it |
+| `content_type` | `TEXT` | no | From the bounded list |
+| `size_bytes` | `BIGINT` | no | Plaintext size, `> 0` and at most 5 MiB (5,242,880) |
+| `sha256` | `BYTEA` | no | 32 bytes, of the **ciphertext** |
+| `object_key_enc` | `TEXT` | no | Random per-object key sealed by the tenant data key |
+| `encryption_format` | `TEXT` | no | AES-256-GCM in one operation, with its version |
+| `status` | `TEXT` | no | `PENDING`, `STORED`, `PURGED` |
+
+The row commits as `PENDING` before the single PutObject and is marked `STORED` after it; a job
+purges stale `PENDING` rows (P2). A rotation re-seals `object_key_enc` only.
+
+`UNIQUE (storage_key)`; `UNIQUE (organisation_id, id)` from TENANT.
+Privileges: `SELECT, INSERT`, `UPDATE (object_key_enc, status, updated_at, updated_by,
+row_version)`.
+
+### `notification_template`
+
+Owner `notifications`. #536. STD. `organisation_id` is **nullable** (null = platform default), so
+this table has no TENANT composite key.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `organisation_id` | `UUID` | yes | FK `organisation (id)` |
+| `organisation_key` | `UUID` | no | Generated: `COALESCE(organisation_id, <all-zero UUID>)` |
+| `event_code` | `TEXT` | no | ADR 0062 catalogue |
+| `channel` | `TEXT` | no | `SMS`, `EMAIL` |
+| `language` | `TEXT` | no | |
+| `subject` | `TEXT` | yes | Email only |
+| `body` | `TEXT` | no | Placeholders only, no personal data |
+
+`UNIQUE (organisation_key, event_code, channel, language)`. Platform defaults (English and
+Kiswahili) are seeded by the migration. A tenant never writes a platform row (service rule).
+Privileges: `SELECT, INSERT, UPDATE`.
+
+### `notification_dispatch`
+
+Owner `notifications`. #536. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `recipient_kind` | `TEXT` | no | `MEMBER`, `RELATED_PARTY` |
+| `recipient_id` | `UUID` | no | **No FK** (P6) |
+| `subject_id` | `UUID` | yes | What the message is about, where needed; no FK |
+| `template_id` | `UUID` | no | FK `notification_template (id)`; single column, platform rows |
+| `event_code`, `channel`, `language` | `TEXT` | no | |
+| `dedupe_key` | `TEXT` | no | Deterministic from the source event; ids and codes only |
+| `status` | `TEXT` | no | `PENDING`, `SENT`, `FAILED` |
+| `attempts` | `INTEGER` | no | `>= 0` |
+| `provider_reference` | `TEXT` | yes | |
+| `failure_code` | `TEXT` | yes | Closed set; never an exception message |
+
+No body, address, phone number or acknowledgement code. `UNIQUE (organisation_id, dedupe_key)`;
+index `(organisation_id, recipient_kind, recipient_id, created_at DESC)`.
+Privileges: `SELECT, INSERT`, `UPDATE (status, attempts, provider_reference, failure_code,
+updated_at, updated_by, row_version)`.
+
+## Application, change and life after admission
+
+### `member_document`
+
+Owner `member`. #543. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `document_type` | `TEXT` | no | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
+| `stored_object_id` | `UUID` | no | FK(stored_object); unique |
+| `payment_reference` | `TEXT` | yes | Proof of payment only; new here, for #544's receipt |
+| `expires_on` | `DATE` | yes | |
+| `status` | `TEXT` | no | `CURRENT`, `SUPERSEDED`, `REMOVED` |
+
+Index `(organisation_id, member_id, document_type) WHERE status = 'CURRENT'`.
+Privileges: `SELECT, INSERT`, `UPDATE (status, expires_on, payment_reference, updated_at,
+updated_by, row_version)`.
+
+### `member_revision`
+
+Owner `member`. #545. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `section` | `TEXT` | no | `IDENTITY`, `IDENTIFIERS`, `ADDRESSES`, `RELATED_PARTIES`, `EMPLOYMENT`, `SIGNATORIES`, `LANGUAGE`, `HOME_BRANCH` |
+| `payload_enc` | `TEXT` | no | Old and new values, one envelope (at most 64 KiB plaintext) |
+| `base_row_version` | `BIGINT` | no | Member version the proposal was made against |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` |
+| `proposed_by` | `UUID` | no | |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Both or neither; set when not pending |
+| `decision_reason` | `TEXT` | yes | Required on `REJECTED` |
+
+The payload is the erasable record of old and new values (D9, P11); the change log holds them
+masked. `uq_member_revision_pending`: one `PENDING` per `(organisation_id, member_id)`. An approver
+or rejecter differs from `proposed_by`; a withdrawal is the proposer's.
+Privileges: `SELECT, INSERT`, `UPDATE (status, decided_by, decided_at, decision_reason,
+payload_enc, updated_at, updated_by, row_version)`; `payload_enc` for re-key and erasure.
+
+### `kyc_review`
+
+Owner `member`. #546. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `due_on` | `DATE` | no | |
+| `status` | `TEXT` | no | `DUE`, `PENDING_APPROVAL`, `COMPLETED`, `CANCELLED` |
+| `completed_on` | `DATE` | yes | Set exactly when `COMPLETED` |
+| `outcome` | `TEXT` | yes | `CONFIRMED`, `UPDATED` |
+| `submitted_by` | `UUID` | yes | Maker |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Checker, differs from maker |
+
+One open (`DUE`, `PENDING_APPROVAL`) review per member; index `(organisation_id, due_on)` where
+open. A rejected submission returns to `DUE`. Privileges: `SELECT, INSERT`, `UPDATE` on `status,
+completed_on, outcome, submitted_by, decided_by, decided_at, updated_at, updated_by, row_version`.
+
+### `member_consent`
+
+Owner `member`. #542. APP, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `purpose` | `TEXT` | no | `PROCESSING`, `MARKETING`, `CREDIT_BUREAU` |
+| `channel` | `TEXT` | yes | `SMS`, `EMAIL`; null = not channel-specific |
+| `granted` | `BOOLEAN` | no | A withdrawal is a new row with false |
+| `recorded_at` | `TIMESTAMPTZ` | no | The latest row per purpose and channel is in force |
+
+Index `(organisation_id, member_id, purpose, channel, recorded_at DESC)`.
+Privileges: `SELECT, INSERT`.
+
+### `data_subject_request`
+
+Owner `member`. #542. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `kind` | `TEXT` | no | `ACCESS`, `RECTIFICATION`, `ERASURE`, `OBJECTION` |
+| `received_on`, `due_on` | `DATE` | no | `due_on >= received_on` |
+| `status` | `TEXT` | no | `OPEN`, `IN_PROGRESS`, `COMPLETED`, `REFUSED` |
+| `outcome_code` | `TEXT` | yes | Closed set |
+| `refusal_reason` | `TEXT` | yes | Required on `REFUSED` |
+| `completed_by`, `completed_at` | `UUID`, `TIMESTAMPTZ` | yes | Set when completed or refused |
+
+Index `(organisation_id, due_on) WHERE status IN ('OPEN', 'IN_PROGRESS')`. An access export is
+streamed, not stored. Privileges: `SELECT, INSERT`, `UPDATE (status, due_on, outcome_code,
+refusal_reason, completed_by, completed_at, updated_at, updated_by, row_version)`.
+
+### `member_exit`
+
+Owner `member`. #547. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `exit_kind` | `TEXT` | no | `VOLUNTARY`, `DECEASED`, `EXPELLED` |
+| `notice_given_on`, `effective_on` | `DATE` | no | `effective_on >= notice_given_on` |
+| `previous_status` | `TEXT` | no | `ACTIVE`, `DORMANT` or `SUSPENDED`; a withdrawn exit returns to it |
+| `death_record_document_id` | `UUID` | yes | FK(member_document); required for `DECEASED` |
+| `resolution_reference` | `TEXT` | yes | Required for `EXPELLED` |
+| `status` | `TEXT` | no | `REQUESTED`, `WITHDRAWN`, `COMPLETED` |
+| `clearance` | `JSONB` | no | Product codes and reason codes only |
+| `requested_by` | `UUID` | no | |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Set when not requested; completer differs from requester |
+
+One `REQUESTED` exit per member.
+Privileges: `SELECT, INSERT`, `UPDATE (status, clearance, resolution_reference, decided_by,
+decided_at, updated_at, updated_by, row_version)`; `resolution_reference` for erasure.
+
+### `member_acknowledgement`
+
+Owner `member`. #548. STD, TENANT.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `member_id` | `UUID` | no | FK(member) |
+| `purpose` | `TEXT` | no | `GUARANTEE` |
+| `subject_ref` | `TEXT` | no | Opaque id from the product; no amount (D12) |
+| `status` | `TEXT` | no | `PENDING`, `CONFIRMED`, `DECLINED`, `EXPIRED` |
+| `expires_at` | `TIMESTAMPTZ` | no | |
+| `method` | `TEXT` | yes | `SMS_CODE`, `SIGNED_FORM`; set when confirmed |
+| `code_hmac` | `BYTEA` | yes | MAC of the SMS code (`mac` port, own context), never the code |
+| `failed_attempts` | `INTEGER` | no | Bounded |
+| `signed_form_document_id` | `UUID` | yes | FK(member_document); required for `SIGNED_FORM` |
+| `decided_at` | `TIMESTAMPTZ` | yes | |
+| `recorded_by` | `UUID` | yes | Staff, for a signed form |
+
+One `PENDING` per `(organisation_id, member_id, purpose, subject_ref)`. The code is minted inside
+the send job, which gets it from `member` in memory only; a retry mints a new one (P6).
+Privileges: `SELECT, INSERT`, `UPDATE (status, method, code_hmac, failed_attempts,
+signed_form_document_id, decided_at, recorded_by, updated_at, updated_by, row_version)`.
+
+### `member_import_batch`
+
+Owner `member`. #549. STD, TENANT. Its columns are proposals.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `stored_object_id` | `UUID` | no | FK(stored_object); the uploaded file |
+| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `APPLIED`, `FAILED` |
+| `row_count`, `error_count` | `INTEGER` | no | `>= 0`, from the dry run |
+| `report` | `JSONB` | no | Row numbers and closed error codes only, no values |
+| `proposed_by` | `UUID` | no | |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null while `PENDING`; approver differs from proposer |
+
+Privileges: `SELECT, INSERT`, `UPDATE (status, decided_by, decided_at, updated_at, updated_by,
+row_version)`.
+
+## Erasure
+
+Built in #542; each later table adds its own eraser (P15). `member.erased_at` marks the member.
+
+| Data | On erasure |
+| --- | --- |
+| `NOT NULL` names and other required text (`display_name`, `first_name`, `last_name`, `full_name`, `relationship`, `line_1`) | Overwritten with a constant |
+| Optional personal columns | Nulled; free text (reasons, references) blanked, or a constant where a `CHECK` requires text |
+| `member_identifier.value_enc`, `blind_index` | A sealed empty string; random bytes |
+| `payroll_number_enc`, `payroll_blind_index`, other optional envelopes | Nulled |
+| `member_revision.payload_enc` | A sealed empty string |
+| Documents | Deleted from the store; `stored_object.status = 'PURGED'` |
+
+A never-admitted applicant has no ledger history, so no financial retention wait; the periods are
+owner decision O8.
+
+## Constraints and uniqueness
+
+| Rule | Enforced by |
+| --- | --- |
+| Member number unique per tenant | `uq_member_number` |
+| Number exactly when admitted; rejected takes none | `chk_member_number_admitted` |
+| Identifier unique per type among live ones, email excepted | `uq_member_identifier_live` |
+| Payroll number unique per employer among open employments | `uq_member_employment_payroll` |
+| One blind-index key per tenant | `tenant_blind_index_key` unique |
+| Current address per type | `uq_member_address_current` |
+| Employment periods do not overlap | `ex_member_employment_no_overlap` |
+| Approved by-law versions do not overlap; one pending | Exclusion and partial unique index |
+| One pending revision, open KYC review, requested exit, pending acknowledgement | Partial unique indexes |
+| Signatory pair once while current; never itself | Partial unique and `CHECK` |
+| Checker is not maker | `CHECK` on by-laws, employer, revision, KYC review, exit, import batch; service for `member` |
+| Nominees total 100% | Service, under the member lock (spans rows) |
+| Enough signatories for the mandate | Service |
+
+## Sub-issues and migrations
+
+At most one migration each. Numbers are taken at merge and are not fixed here.
+
+| Sub-issue | Migration contents | Needs tables from |
+| --- | --- | --- |
+| #531 | None (ADR 0062 and this document) | |
+| #532 | `member`, `member_person`, `member_address`, `member_transition_log`; `SACCO_MEMBER` backfill; `member.*` permissions | `V1` |
+| #533 | None (API rename only, P9) | |
+| #534 | `bylaw_policy_version`, `bylaw_parameter`; `bylaw.*` | After #532 |
+| #535 | `stored_object` | `V1` |
+| #536 | `notification_template` (with defaults), `notification_dispatch` with its recipient columns; template permissions | `V1` |
+| #537 | `tenant_blind_index_key`, `member_identifier` | #532 |
+| #538 | `identity_verification`; `member_identity.verify` | #537 |
+| #539 | `member_related_party` | #532 |
+| #540 | `employer`, `member_employment`; `employer.*` | #532, #537 |
+| #541 | `member_signatory`, `member.mandate_rule` | #532 |
+| #542 | `member_consent`, `data_subject_request`, `member.erased_at`; their permissions | #532 |
+| #543 | `member_document` | #532, #535 |
+| #544 | None | |
+| #545 | `member_revision`; `member_change.approve` | #532 |
+| #546 | `kyc_review` | #532 |
+| #547 | `member_exit`; status and exit permissions | #532, #543 (via #546) |
+| #548 | `member_acknowledgement` | #532, #543 (via #546) |
+| #549 | `member_import_batch`; `member.import`, `member.import_approve` | #532, #535, #537 |
+| #550 | None | |
+
+## Open points
+
+Owner decisions O1-O8 in [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) are
+decided. The retention periods (O8) are still to be confirmed against law. Also open:
+
+1. **Proposed columns.** `member_address`, `member_import_batch`, the code sets (gender, marital
+   status, consent purposes, KYC, request and exit statuses), `superseded_at`, `payment_reference`,
+   the `tenant_blind_index_key` name and the `employer` approval columns have no source; the
+   sub-issue that builds each confirms them.

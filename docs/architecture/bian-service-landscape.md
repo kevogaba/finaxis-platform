@@ -120,6 +120,11 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 member, savings/deposits, shares, loans, teller/cash, payments,
 billing/fees, reconciliation and financial statements as the product phases land.
 
+`member` (epic #530, E2) is designed and not built: the SACCO member register, KYC and lifecycle,
+mapped to Party Reference Data Directory and Party Lifecycle Management (both adapted). It becomes
+a current module with its descriptor in #532; see
+[ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md).
+
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
 #506-#513; see [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) and
@@ -146,7 +151,7 @@ flowchart TB
     end
 
     subgraph planned["Planned product modules - not yet built"]
-      member["member<br/>BIAN: Customer Relationship Management"]
+      member["member<br/>BIAN: Party Reference Data Directory,<br/>Party Lifecycle Management"]
       savings["savings<br/>BIAN: Savings Account, Current Account"]
       shares["shares<br/>BIAN: none - SACCO share capital"]
       loans["loans<br/>BIAN: Consumer Loan"]
@@ -540,7 +545,7 @@ An event is a class named for what happened (`MembershipActivated`) and its hand
 | reversal | (none explicit) | Finaxis-only | No update or delete of posted history |
 | fiscal period | (none explicit) | Finaxis-only | Open and closed period gating for posting |
 | share account | (none) | Finaxis-only | SACCO share capital; see FX-DEV-006 |
-| member | Customer / Party | adapted | A SACCO member is customer *and* owner |
+| member | Party (Reference Data Directory) | adapted | A SACCO member is customer *and* owner |
 | outbox event | BIAN event channel | shape rejected | Finaxis uses a class per event, handled in the process |
 
 ## Enforcement
