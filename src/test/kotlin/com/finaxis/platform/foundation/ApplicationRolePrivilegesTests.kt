@@ -156,6 +156,8 @@ class ApplicationRolePrivilegesTests(
                 "notification_template",
                 "notification_dispatch",
                 "stored_object",
+                "tenant_blind_index_key",
+                "member_identifier",
             ),
             withColumnAcl,
         )

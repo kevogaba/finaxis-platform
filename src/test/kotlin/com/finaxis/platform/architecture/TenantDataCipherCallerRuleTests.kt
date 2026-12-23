@@ -8,6 +8,7 @@ import com.finaxis.platform.common.documents.adapter.outbound.persistence.Stored
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore
+import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiphertextSource
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
@@ -22,9 +23,10 @@ import kotlin.test.assertTrue
 
 /**
  * Only the data-key module and the stores that keep sensitive values (the two lifecycle stores of
- * sensitive settings, the two member stores of a date of birth and the document store's classes for
- * its object keys) may use the tenant cipher (#505, ADR 0060 D11; follow-up 8 of the regulatory
- * readiness report). Those classes are the only code that seals or opens a tenant value, so one
+ * sensitive settings, the member stores of a date of birth and of identifier values, and the
+ * document store's classes for its object keys) may use the tenant cipher (#505, ADR 0060 D11;
+ * follow-up 8 of the regulatory readiness report). Those classes are the only code that seals or
+ * opens a tenant value, so one
  * more caller would be one more place that handles plaintext under a tenant's key, with no review
  * of its context or its logging.
  *
@@ -130,6 +132,8 @@ class TenantDataCipherCallerRuleTests {
                 OrganisationSettingCiphertextSource::class.java.name,
                 JooqMemberStore::class.java.name,
                 MemberPersonCiphertextSource::class.java.name,
+                // Re-seals identifier values on a rotation (#537); no store writes them yet.
+                MemberIdentifierCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

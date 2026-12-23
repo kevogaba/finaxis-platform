@@ -391,6 +391,28 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V81 (#537): an index key is only re-sealed; an identifier's value and member are
+            // never rewritten beyond re-key and erasure, and neither is deleted.
+            "tenant_blind_index_key" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf("index_key_enc", "updated_at", "updated_by", "row_version"),
+                ),
+            "member_identifier" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "value_enc",
+                            "blind_index",
+                            "is_live",
+                            "superseded_at",
+                            "verification_status",
+                            "expires_on",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

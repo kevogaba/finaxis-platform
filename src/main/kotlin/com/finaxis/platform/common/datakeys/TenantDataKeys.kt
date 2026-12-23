@@ -189,8 +189,10 @@ interface TenantDataKeyStore {
  *
  * **Who may call it.** Only this package, the two stores that keep sensitive tenant settings
  * (`JooqOrganisationSettingsStore` seals and opens each row's value,
- * `OrganisationSettingCiphertextSource` re-seals envelopes on a key rotation) and the two that keep
- * a member's date of birth (`JooqMemberStore` and `MemberPersonCiphertextSource`). That list is the
+ * `OrganisationSettingCiphertextSource` re-seals envelopes on a key rotation), the two that keep
+ * a member's date of birth (`JooqMemberStore` and `MemberPersonCiphertextSource`), the source of
+ * identifier values (`MemberIdentifierCiphertextSource`) and the document store's classes. That
+ * list is the
  * real call graph, not a wildcard, and `TenantDataCipherCallerRuleTests` refuses any other class
  * that names this interface or calls the [encryptText] and [decryptText] extensions. A new
  * envelope store is added to that test's allow-list in the same change, with the reason, and

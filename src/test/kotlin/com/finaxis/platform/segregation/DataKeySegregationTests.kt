@@ -328,6 +328,15 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.common.documents.adapter.outbound.persistence" +
                     ".StoredObjectCiphertextSource",
+                // The blind index: seals and opens each tenant's index key; no route reaches it
+                // yet, and TenantBlindIndexIntegrationTests refuses another tenant's scope (#537).
+                "com.finaxis.platform.common.datakeys.TenantBlindIndexService",
+                // The ciphertext source of the key rotation for those keys.
+                "com.finaxis.platform.common.datakeys.adapter.outbound.persistence" +
+                    ".TenantBlindIndexKeyCiphertextSource",
+                // The ciphertext source of the key rotation for identifier values (#537).
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".MemberIdentifierCiphertextSource",
             )
     }
 }
