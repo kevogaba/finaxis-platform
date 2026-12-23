@@ -146,6 +146,28 @@ class OpenApiWireNamingContractTests
         }
 
         @Test
+        fun `membership schemas and search mark only member_number deprecated`() {
+            listOf("MembershipSummaryResponse", "MembershipDetailResponse").forEach { name ->
+                val properties = schemas.path(name).path("properties")
+
+                assertThat(properties.path("member_number").path("deprecated").asBoolean())
+                    .describedAs("%s.member_number deprecated", name)
+                    .isTrue()
+                assertThat(properties.has("staff_number"))
+                    .describedAs("%s.staff_number", name)
+                    .isTrue()
+                assertThat(properties.path("staff_number").path("deprecated").asBoolean())
+                    .describedAs("%s.staff_number deprecated", name)
+                    .isFalse()
+            }
+            val search = "/api/v1/tenant/memberships"
+            assertThat(queryParameter(search, "member_number").path("deprecated").asBoolean())
+                .isTrue()
+            assertThat(queryParameter(search, "staff_number").path("deprecated").asBoolean())
+                .isFalse()
+        }
+
+        @Test
         fun `audit schemas publish subject_user_id as an undeprecated uuid`() {
             listOf("AuditEventSummaryResponse", "AuditEventDetailResponse").forEach { name ->
                 val property = schemas.path(name).path("properties").path("subject_user_id")

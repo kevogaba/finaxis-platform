@@ -11,6 +11,14 @@ import java.time.Instant
 import java.util.Optional
 import java.util.UUID
 
+private const val STAFF_NUMBER_DESCRIPTION =
+    "The staff number in this organisation (#287): taken from the tenant's staff counter when " +
+        "the membership first becomes active and kept through suspension, revocation and " +
+        "re-invite. `null` until first activated."
+
+private const val MEMBER_NUMBER_DEPRECATION =
+    "Deprecated: the same value as `staff_number` (#533). It is returned for one release."
+
 /** Optional decision remark for activating (approving) a pending membership. */
 data class ActivateMembershipRequest(
     @field:Size(max = DecisionRemark.MAX_LENGTH)
@@ -74,13 +82,16 @@ data class MembershipDetailResponse(
     @field:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(
         nullable = true,
-        description =
-            "The member's number in this organisation (#287): taken from the tenant's member " +
-                "counter when the membership first becomes active and kept through " +
-                "suspension, revocation and re-invite. `null` until first activated.",
+        deprecated = true,
+        description = MEMBER_NUMBER_DEPRECATION,
         example = "42",
     )
     val memberNumber: Long? = null,
+    // Defaults to the old name, so a response stored for idempotent replay before #533,
+    // which holds only `member_number`, replays with both.
+    @field:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true, description = STAFF_NUMBER_DESCRIPTION, example = "42")
+    val staffNumber: Long? = memberNumber,
 )
 
 /** Where a member's identity provisioning stands; a view, not a lifecycle state. */
@@ -133,13 +144,14 @@ data class MembershipSummaryResponse(
     @field:JsonInclude(JsonInclude.Include.ALWAYS)
     @field:Schema(
         nullable = true,
-        description =
-            "The member's number in this organisation (#287): taken from the tenant's member " +
-                "counter when the membership first becomes active and kept through " +
-                "suspension, revocation and re-invite. `null` until first activated.",
+        deprecated = true,
+        description = MEMBER_NUMBER_DEPRECATION,
         example = "42",
     )
     val memberNumber: Long? = null,
+    @field:JsonInclude(JsonInclude.Include.ALWAYS)
+    @field:Schema(nullable = true, description = STAFF_NUMBER_DESCRIPTION, example = "42")
+    val staffNumber: Long? = memberNumber,
 )
 
 /**

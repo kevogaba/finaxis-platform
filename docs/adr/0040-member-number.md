@@ -83,3 +83,23 @@ Facts that shape the answer:
   number makes the same trade (`JooqJournalNumberAllocator`).
 - Not done: a `member_number` filter on the tenant user list and global search, and stamping
   `suspended_at` and `revoked_at`, which are likewise never written today.
+
+## Amendment: the API name is `staff_number` (#533)
+
+This number identifies a staff user's membership. "Member number" now means the SACCO member (epic
+#530), so the API renames this one.
+
+- The membership detail and list items return `staff_number`. For one release they also return
+  `member_number` with the same value (both `null` until first activated), marked deprecated in
+  OpenAPI.
+- `GET /api/v1/tenant/memberships` accepts `staff_number`. It still accepts the deprecated
+  `member_number` for that release, and refuses two different values with `400 invalid_parameter`.
+- API rename only, with no migration: the `member_number` column, its constraints, the `MEMBER`
+  counter and how numbers are taken are unchanged, so no number changes and the decisions above
+  hold.
+- The release after removes `member_number` from the responses and the filter. Idempotent replay
+  reads a stored response back into the response type. From this release it skips properties it does
+  not know, so the removal can replay a body that still holds `member_number`. The previous release
+  does not: while instances of both run during this release's rolling deploy, a retry that reaches an
+  old instance for a response a new one stored (with `staff_number`) fails. It succeeds on a new
+  instance.

@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
+import tools.jackson.databind.DeserializationFeature
+import tools.jackson.databind.JavaType
 import java.lang.reflect.ParameterizedType
 import java.util.UUID
 
@@ -158,7 +160,7 @@ class IdempotencyMutationAspect(
                     val bodyType = genericType?.actualTypeArguments?.singleOrNull()
                     val body =
                         bodyType?.let(apiJsonCodec.mapper.typeFactory::constructType)?.let { type ->
-                            apiJsonCodec.mapper.readValue<Any>(it, type)
+                            readStored(it, type)
                         } ?: it
                     builder.contentType(MediaType.APPLICATION_JSON).body(body)
                 } ?: builder.build<Any>()
@@ -171,10 +173,23 @@ class IdempotencyMutationAspect(
             else -> {
                 val returnType =
                     apiJsonCodec.mapper.typeFactory.constructType(method.genericReturnType)
-                apiJsonCodec.mapper.readValue<Any>(response.body, returnType)
+                readStored(response.body, returnType)
             }
         }
     }
+
+    /**
+     * A stored body may have been written by another release, so a property this one does not
+     * know is skipped. Request bodies stay strict.
+     */
+    private fun readStored(
+        body: String,
+        type: JavaType,
+    ): Any =
+        apiJsonCodec.mapper
+            .readerFor(type)
+            .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .readValue<Any>(body)
 
     private fun restoreSensitiveResponse(
         response: IdempotencyResponse,

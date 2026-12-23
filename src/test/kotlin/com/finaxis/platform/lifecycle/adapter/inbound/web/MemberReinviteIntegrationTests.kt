@@ -264,7 +264,10 @@ class MemberReinviteIntegrationTests
             val member = activeMember()
             val number = membershipColumn(member.membershipId, "member_number") as Long
             assertNotNull(membershipColumn(member.membershipId, "joined_at"))
-            invitation(member).andExpect { jsonPath("$.member_number") { value(number) } }
+            invitation(member).andExpect {
+                jsonPath("$.staff_number") { value(number) }
+                jsonPath("$.member_number") { value(number) }
+            }
             mockMvc
                 .get(ApiPaths.MEMBERSHIPS) {
                     param("member_number", number.toString())
@@ -273,8 +276,22 @@ class MemberReinviteIntegrationTests
                     status { isOk() }
                     jsonPath("$.items.length()") { value(1) }
                     jsonPath("$.items[0].id") { value(member.membershipId.toString()) }
+                    jsonPath("$.items[0].staff_number") { value(number) }
                     jsonPath("$.items[0].member_number") { value(number) }
                 }
+            searchByNumber("staff_number" to number).andExpect {
+                status { isOk() }
+                jsonPath("$.items.length()") { value(1) }
+                jsonPath("$.items[0].id") { value(member.membershipId.toString()) }
+            }
+            searchByNumber("staff_number" to number, "member_number" to number)
+                .andExpect { jsonPath("$.items.length()") { value(1) } }
+            searchByNumber("staff_number" to number, "member_number" to number + 1)
+                .andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.code") { value("invalid_parameter") }
+                }
+            searchByNumber("staff_number" to 0L).andExpect { status { isBadRequest() } }
 
             revoke(member).andExpect { status { isOk() } }
             reinvite(member).andExpect { status { isCreated() } }
@@ -285,6 +302,25 @@ class MemberReinviteIntegrationTests
             approve(member, checker()).andExpect { status { is2xxSuccessful() } }
             assertEquals(number, membershipColumn(member.membershipId, "member_number"))
             assertNotNull(membershipColumn(member.membershipId, "joined_at"))
+        }
+
+        @Test
+        fun `a member never activated has a null staff_number and member_number`() {
+            val member = pendingMember()
+
+            val detail = invitation(member).andReturn().response.contentAsString
+            assertNull(JsonPath.read<Any?>(detail, "$.staff_number"))
+            assertNull(JsonPath.read<Any?>(detail, "$.member_number"))
+            val page =
+                mockMvc
+                    .get(ApiPaths.MEMBERSHIPS) {
+                        param("user_id", member.userId.toString())
+                        with(authentication(token(admin, setOf("membership.view"))))
+                    }.andExpect { status { isOk() } }
+                    .andReturn()
+                    .response.contentAsString
+            assertNull(JsonPath.read<Any?>(page, "$.items[0].staff_number"))
+            assertNull(JsonPath.read<Any?>(page, "$.items[0].member_number"))
         }
 
         @Test
@@ -747,6 +783,12 @@ class MemberReinviteIntegrationTests
                 .get("${ApiPaths.MEMBERSHIPS}/${member.membershipId}") {
                     with(authentication(token(admin, setOf("membership.view"))))
                 }.andExpect { status { isOk() } }
+
+        private fun searchByNumber(vararg numbers: Pair<String, Long>): ResultActionsDsl =
+            mockMvc.get(ApiPaths.MEMBERSHIPS) {
+                numbers.forEach { (name, value) -> param(name, value.toString()) }
+                with(authentication(token(admin, setOf("membership.view"))))
+            }
 
         private fun invitationStatus(member: Member): String =
             JsonPath.read(
