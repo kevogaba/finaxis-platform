@@ -49,16 +49,15 @@ services:
       - './docker/keycloak/import:/opt/keycloak/data/import:ro'
     labels:
       org.springframework.boot.ignore: true
-  # rabbitmq and redis are deliberately NOT labelled `org.springframework.boot.ignore`. Spring
-  # Boot's Docker Compose support detects them and derives the local AMQP and Redis connection
-  # details from the running containers, which keeps local development in step with whatever this
-  # file declares.
+  # redis is deliberately NOT labelled `org.springframework.boot.ignore`. Spring Boot's Docker
+  # Compose support detects it and derives the local connection details from the running container,
+  # which keeps local development in step with whatever this file declares.
   #
-  # Consequence, worth knowing before you debug it: while these containers are running, the
-  # compose-derived details take precedence over `spring.rabbitmq.*` and `spring.data.redis.*`, so
-  # those FINAXIS_* environment variables are effectively no-ops LOCALLY. They are authoritative in
-  # staging and production, where `spring-boot-docker-compose` is a `developmentOnly` dependency
-  # and is not on the classpath at all.
+  # Consequence, worth knowing before you debug it: while the container is running, the
+  # compose-derived details take precedence over `spring.data.redis.*`, so those FINAXIS_*
+  # environment variables are effectively no-ops LOCALLY. They are authoritative in staging and
+  # production, where `spring-boot-docker-compose` is a `developmentOnly` dependency and is not on
+  # the classpath at all.
   #
   # postgres IS ignored (issue #359, V42). Derived details would connect the application as
   # POSTGRES_USER, the superuser that creates and owns the schema, and PostgreSQL never applies a
@@ -89,14 +88,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-  rabbitmq:
-    image: 'rabbitmq:4.3.2-management'
-    environment:
-      RABBITMQ_DEFAULT_PASS: finaxis
-      RABBITMQ_DEFAULT_USER: finaxis
-    ports:
-      - '5673:5672'
-      - '15672:15672'
   redis:
     image: 'redis:8.8.0'
     ports:
@@ -137,14 +128,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      # Everything the application resolves at startup: Redis for sessions, RabbitMQ for the
-      # outbox publisher, Keycloak for OIDC issuer discovery, and an SMTP endpoint because
+      # Everything the application resolves at startup: Redis for sessions, Keycloak for OIDC issuer discovery, and an SMTP endpoint because
       # `spring-boot-starter-mail` contributes a health indicator that dials the mail host.
       keycloak:
         condition: service_healthy
       mailpit:
-        condition: service_started
-      rabbitmq:
         condition: service_started
       redis:
         condition: service_started

@@ -8,7 +8,6 @@ import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleTransition
@@ -52,7 +51,6 @@ class BranchReturnServiceTests {
             store,
             mock(BranchAssignmentStore::class.java),
             audit,
-            mock(TransitionEventPublisher::class.java),
             guard,
             allControlsOn(),
         )

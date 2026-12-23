@@ -1,7 +1,7 @@
 # Financial transaction atomicity
 
 > A financial operation commits every durable effect it produces, or none of them. Core ledger
-> consistency never depends on RabbitMQ, JobRunr, or eventual reconstruction. See
+> consistency never depends on the outbox, JobRunr, or eventual reconstruction. See
 > [ADR 0018](../adr/0018-financial-transaction-atomicity-invariant.md).
 
 This is the implementer's guide to the accounting atomicity gate (GitHub issue #29): what is
@@ -16,7 +16,7 @@ For one balance-affecting operation, all of the following commit together or not
 - the general-ledger effect (posting request, journal entry, journal lines);
 - the transition log;
 - the audit row;
-- the externalized-event registration in the outbox.
+- the outbox record, when the change publishes an event.
 
 There is exactly one documented exception: `AuditService.recordIndependently`, which uses
 `REQUIRES_NEW` so a rejection or failure audit survives the rollback of the transaction that
@@ -244,4 +244,4 @@ The accounting suites extend the same gate to the ledger's own write paths:
 - [ADR 0018: Financial transaction atomicity invariant](../adr/0018-financial-transaction-atomicity-invariant.md)
 - [ADR 0008: Namastack-only transactional outbox](../adr/0008-transactional-outbox-over-direct-amqp.md)
 - [ADR 0007: Append-only audit log](../adr/0007-append-only-audit-log-and-redaction-policy.md)
-- [Transactional outbox and AMQP](transactional-outbox-amqp.md)
+- [Transactional outbox](transactional-outbox.md)

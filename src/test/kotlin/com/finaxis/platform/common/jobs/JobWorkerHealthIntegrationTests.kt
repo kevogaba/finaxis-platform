@@ -1,6 +1,6 @@
 package com.finaxis.platform.common.jobs
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import io.micrometer.core.instrument.MeterRegistry
 import org.awaitility.Awaitility.await
 import org.jobrunr.server.BackgroundJobServer
@@ -15,7 +15,7 @@ import java.time.Duration
 import kotlin.test.assertEquals
 
 /** What an orchestrator sees of an instance whose job worker stops: not ready, still alive. */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest(
     properties = [
         "jobrunr.background-job-server.enabled=true",

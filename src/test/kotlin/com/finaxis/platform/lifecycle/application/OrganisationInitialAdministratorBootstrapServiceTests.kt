@@ -9,7 +9,6 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionExecutor

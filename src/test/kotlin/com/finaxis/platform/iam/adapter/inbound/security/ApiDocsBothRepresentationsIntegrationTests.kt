@@ -1,6 +1,6 @@
 package com.finaxis.platform.iam.adapter.inbound.security
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
  * With the documentation switched on, the OpenAPI document is served in both representations,
  * JSON at `/v3/api-docs` and YAML at `/v3/api-docs.yaml`, and the same switch governs both.
  */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest(
     properties = [
         "finaxis.security.api-docs.enabled=true",

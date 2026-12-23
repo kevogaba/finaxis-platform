@@ -81,8 +81,8 @@ spring:
       # LOCAL DEVELOPMENT ONLY. `spring-boot-docker-compose` is a developmentOnly dependency, so
       # this block does nothing in staging or production.
       #
-      # While compose.yaml's rabbitmq/redis containers are running, Spring Boot derives connection
-      # details from them and those DERIVED VALUES WIN over the rabbitmq and redis properties
+      # While compose.yaml's redis container is running, Spring Boot derives connection
+      # details from it and those DERIVED VALUES WIN over the redis properties
       # below. Those FINAXIS_* variables are therefore effectively no-ops locally, and fully
       # authoritative everywhere else. postgres is the exception: compose.yaml labels it
       # `org.springframework.boot.ignore`, because the derived details would connect as the
@@ -158,28 +158,6 @@ spring:
         serialize-externalization: false
     runtime:
       verification-enabled: true
-  amqp:
-    rabbitmq:
-      # RabbitMQ's native AMQP 1.0, which the @RabbitListener consumers and the topology
-      # declarations use (AmqpListenerConfiguration). Same broker, port and credentials as the
-      # AMQP 0.9.1 client below, which the Namastack outbox publishes through until Namastack
-      # supports AMQP 1.0 (ADR 0045): RabbitMQ serves both protocols on one port. The
-      # application refuses to start while this broker is unreachable.
-      host: ${FINAXIS_RABBITMQ_HOST:localhost}
-      port: ${FINAXIS_RABBITMQ_PORT:5673}
-      username: ${FINAXIS_RABBITMQ_USERNAME:finaxis}
-      password: ${FINAXIS_RABBITMQ_PASSWORD:finaxis}
-  rabbitmq:
-    host: ${FINAXIS_RABBITMQ_HOST:localhost}
-    port: ${FINAXIS_RABBITMQ_PORT:5673}
-    username: ${FINAXIS_RABBITMQ_USERNAME:finaxis}
-    password: ${FINAXIS_RABBITMQ_PASSWORD:finaxis}
-    # Namastack 2.0's RabbitMQ publisher refuses to start without correlated publisher confirms;
-    # namastack.outbox.rabbit.fail-on-unroutable needs the returns and the mandatory flag below.
-    publisher-confirm-type: correlated
-    publisher-returns: true
-    template:
-      mandatory: true
   mail:
     host: ${FINAXIS_SMTP_HOST:localhost}
     port: ${FINAXIS_SMTP_PORT:1025}
@@ -204,7 +182,6 @@ spring:
 
 namastack:
   outbox:
-    enabled: ${FINAXIS_OUTBOX_ENABLED:true}
     polling:
       trigger: fixed
       fixed:
@@ -221,17 +198,11 @@ namastack:
     processing:
       stop-on-first-failure: true
       delete-completed-records: false
-    rabbit:
-      # Every message carries Namastack's `Idempotency-Key` header: the outbox record id, the
-      # same on each retry of the record, for consumers to deduplicate against.
-      idempotency-header-enabled: true
-      fail-on-unroutable: true
-      publisher-confirm-timeout: ${FINAXIS_OUTBOX_RABBIT_CONFIRM_TIMEOUT:10s}
     observability:
       metrics:
         # Namastack 2.0's default, stated so the choice stays visible: `outbox.records` gauges the
-        # NEW and FAILED records only. A COMPLETED gauge would count a table that keeps every
-        # completed record (delete-completed-records: false) on every refresh.
+        # NEW and FAILED records only. A COMPLETED gauge would count every record kept
+        # (seven days of them, finaxis.outbox.completed-retention) on every refresh.
         record-statuses:
           - new
           - failed
@@ -471,6 +442,10 @@ sentry:
   use-git-commit-id-as-release: ${FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE:true}
 
 finaxis:
+  outbox:
+    # How long a dispatched record is kept, and when older ones are deleted (OutboxRetentionJob).
+    completed-retention: ${FINAXIS_OUTBOX_COMPLETED_RETENTION:7d}
+    retention-schedule: ${FINAXIS_OUTBOX_RETENTION_SCHEDULE:0 17 3 * * *}
   jobs:
     retry:
       # How JobRetryFilter repeats a failed job: three times longer each time, up to the longest

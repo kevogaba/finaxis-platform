@@ -1,8 +1,8 @@
 package com.finaxis.platform.common.web.api
 
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.versioning.ApiVersioningConfiguration
+import com.finaxis.platform.lifecycle.domain.MembershipActivated
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -53,12 +53,12 @@ class WebJsonContractTests
                 }
 
             val apiJson = apiJsonCodec.mapper.writeValueAsString(contractPayload())
-            val internalJson = internalObjectMapper.writeValueAsString(externalizedEvent())
+            val internalJson = internalObjectMapper.writeValueAsString(membershipActivated())
 
             assertEquals(true, apiJson.contains("\"tenant_code\""))
-            assertEquals(true, internalJson.contains("\"aggregateType\""))
+            assertEquals(true, internalJson.contains("\"membershipId\""))
             assertEquals(true, internalJson.contains("\"occurredAt\""))
-            assertEquals(false, internalJson.contains("\"aggregate_type\""))
+            assertEquals(false, internalJson.contains("\"membership_id\""))
             assertEquals(false, internalJson.contains("\"occurred_at\""))
         }
 
@@ -173,15 +173,11 @@ class WebJsonContractTests
                 )
         }
 
-        private fun externalizedEvent(): ExternalizedTransitionEvent =
-            ExternalizedTransitionEvent(
-                target = "finaxis.lifecycle.membership.activated",
-                aggregateType = "MEMBERSHIP",
-                aggregateId = "membership-1",
-                transition = "ACTIVATE",
-                fromState = "PENDING_APPROVAL",
-                toState = "ACTIVE",
-                actor = TransitionActor("USER", "user-1", "Example User"),
+        private fun membershipActivated() =
+            MembershipActivated(
+                organisationId = uuidV7(),
+                membershipId = uuidV7(),
+                userId = uuidV7(),
                 occurredAt = OffsetDateTime.parse("2026-07-18T23:59:58+03:00").toInstant(),
             )
 

@@ -5,7 +5,6 @@ import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BRANCH_TRANSITION_LOG
@@ -14,15 +13,12 @@ import com.finaxis.platform.lifecycle.application.CreateOrganisationDraftCommand
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.SubmitOrganisationForApprovalCommand
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
-import io.namastack.outbox.OutboxRecordRepository
-import org.awaitility.Awaitility.await
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -34,11 +30,10 @@ import kotlin.test.assertTrue
 class HeadOfficeBootstrapIntegrationTests(
     private val organisationProvisioningService: OrganisationProvisioningService,
     private val dsl: DSLContext,
-    private val outboxRecords: OutboxRecordRepository,
     private val objectMapper: ObjectMapper,
 ) {
     @Test
-    fun `head office bootstrap writes system audit transition and activation outbox trail`() {
+    fun `head office bootstrap writes system audit and transition trail`() {
         val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
         val maker = fixture.createPlatformOperator("head-office-maker")
         val checker = fixture.createPlatformOperator("head-office-checker")
@@ -72,7 +67,6 @@ class HeadOfficeBootstrapIntegrationTests(
 
         assertHeadOfficeAudit(organisationId, branchId)
         assertHeadOfficeTransitionTrail(organisationId, branchId)
-        assertHeadOfficeActivationWasExternalized(branchId)
     }
 
     private fun headOfficeId(organisationId: UUID): UUID =
@@ -164,23 +158,6 @@ class HeadOfficeBootstrapIntegrationTests(
         )
     }
 
-    private fun assertHeadOfficeActivationWasExternalized(branchId: UUID) {
-        await()
-            .atMost(60, TimeUnit.SECONDS)
-            .pollInterval(500, TimeUnit.MILLISECONDS)
-            .untilAsserted {
-                assertTrue(
-                    outboxRecords
-                        .findCompletedRecords()
-                        .mapNotNull { it.payload as? ExternalizedTransitionEvent }
-                        .any {
-                            it.target == BRANCH_ACTIVATED_TARGET &&
-                                it.aggregateId == branchId.toString()
-                        },
-                )
-            }
-    }
-
     private companion object {
         const val HEAD_OFFICE_CODE = "HEAD_OFFICE"
         const val BRANCH_DRAFT_ACTION = "branch.create_draft"
@@ -189,7 +166,6 @@ class HeadOfficeBootstrapIntegrationTests(
         const val SUBMIT = "SUBMIT"
         const val ACTIVATE = "ACTIVATE"
         const val SYSTEM = "SYSTEM"
-        const val BRANCH_ACTIVATED_TARGET = "finaxis.lifecycle.branch.activated"
         const val ORGANISATION_PROVISIONING_SOURCE = "organisation_provisioning"
     }
 }

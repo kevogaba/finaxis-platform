@@ -59,7 +59,7 @@ class FinancialTransactionAtomicityIntegrationTests(
     private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
     @Test
-    fun `an application exception rolls back the write the audit row and the outbox record`() {
+    fun `an application exception rolls back the write and the audit row`() {
         val organisationId = fixture.createActiveOrganisation("atomicity-a", ACTOR_ID)
         seedSetting(organisationId, "Africa/Nairobi")
 
@@ -236,7 +236,8 @@ class FinancialTransactionAtomicityIntegrationTests(
                 mapOf(
                     historyProbe.name to 1L,
                     auditProbe.name to 1L,
-                    outboxProbe.name to 1L,
+                    // Nothing consumes an event of the advance, so it publishes none.
+                    outboxProbe.name to 0L,
                     advancedProbe.name to 1L,
                 ),
         ) {

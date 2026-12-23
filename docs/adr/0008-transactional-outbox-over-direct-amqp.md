@@ -36,7 +36,7 @@ the worker can be turned off entirely), polling interval/batch size, retry polic
 backoff, 5 max retries, jitter), and processing behavior (`stop-on-first-failure` to preserve
 per-record-key ordering, `delete-completed-records: false` to retain completed records for
 inspection). Every value is documented in
-[transactional-outbox-amqp.md](../architecture/transactional-outbox-amqp.md) alongside what was
+[transactional-outbox.md](../architecture/transactional-outbox.md) alongside what was
 actually found in the library, including the real `outbox_record` status model (`NEW` /
 `COMPLETED` / `FAILED` — no separate dead-letter state) and the real concurrency mechanism
 (partition ownership via `outbox_partition`/`outbox_instance`, not per-row locking).
@@ -53,7 +53,7 @@ against under the library's inherent at-least-once delivery.
 The Part 2 event-name catalogue (`TenantActivated`, `BranchClosed`, etc.) is documented as a
 mapping against existing `target` strings rather than used to rename them, and most catalogue
 names without a current externalized event are left unwired — see
-[transactional-outbox-amqp.md](../architecture/transactional-outbox-amqp.md) for exactly which
+[transactional-outbox.md](../architecture/transactional-outbox.md) for exactly which
 ones and why.
 
 ## Consequences

@@ -1,5 +1,7 @@
 package com.finaxis.platform.lifecycle.application
 
+import com.finaxis.platform.common.transitions.TransitionEventPublisher
+import com.finaxis.platform.lifecycle.domain.InvitationEmailRequested
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
@@ -11,13 +13,17 @@ import org.springframework.transaction.annotation.Transactional
 @Component
 class KeycloakProvisioningCompletion(
     private val dispatchOutcomeAuditor: DispatchOutcomeAuditor,
-    private val invitationEmails: KeycloakInvitationEmailRequests,
+    private val eventPublisher: TransitionEventPublisher,
 ) {
-    /** Records the success of [jobRequest], which gave the user the Keycloak [subject]. */
+    /**
+     * Records the success of [jobRequest], which gave the user the Keycloak [subject], and asks for
+     * the invitation email when [sendInvitation].
+     */
     @Transactional
     fun complete(
         jobRequest: KeycloakUserProvisioningJobRequest,
         subject: String,
+        sendInvitation: Boolean,
     ) {
         dispatchOutcomeAuditor.recordSuccess(
             dispatchKey = jobRequest.dispatchKey,
@@ -30,13 +36,14 @@ class KeycloakProvisioningCompletion(
             subjectUserId = jobRequest.userId,
             metadata = mapOf("dispatchKey" to jobRequest.dispatchKey),
         )
-        if (jobRequest.sendKeycloakInvite) {
-            invitationEmails.request(
-                organisationId = jobRequest.organisationId,
-                userId = jobRequest.userId,
-                actorId = jobRequest.actorId,
-                dispatchKey = jobRequest.dispatchKey,
-                attempt = FIRST_EMAIL,
+        if (sendInvitation) {
+            eventPublisher.publish(
+                InvitationEmailRequested(
+                    organisationId = jobRequest.organisationId,
+                    userId = jobRequest.userId,
+                    dispatchKey = jobRequest.dispatchKey,
+                    attempt = FIRST_EMAIL,
+                ),
             )
         }
     }

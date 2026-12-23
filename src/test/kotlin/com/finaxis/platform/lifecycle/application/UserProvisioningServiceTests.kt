@@ -17,7 +17,7 @@ import com.finaxis.platform.common.jobs.FailedJobRequeuer
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
+import com.finaxis.platform.common.transitions.OutboxEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionExecutor
@@ -28,9 +28,12 @@ import com.finaxis.platform.lifecycle.application.port.outbound.ExistingMembersh
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityDispatchType
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.ApplicationInviteRequested
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
+import com.finaxis.platform.lifecycle.domain.KeycloakProvisioningRequested
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
 import com.finaxis.platform.lifecycle.domain.LifecyclePrerequisites
+import com.finaxis.platform.lifecycle.domain.MembershipActivated
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
@@ -79,12 +82,11 @@ class UserProvisioningServiceTests {
             fake,
             fake,
             AuditService(audits, clock),
-            events,
             permissionGuard,
             allControlsOn(),
         )
     private val deactivationAssignmentRevoker =
-        UserDeactivationAssignmentRevoker(fake, fake, AuditService(audits, clock), events, clock)
+        UserDeactivationAssignmentRevoker(fake, fake, AuditService(audits, clock))
     private val requeuer = FailedJobRequeuerFake()
     private val switches = MakerCheckerSwitches()
     private val service =
@@ -95,7 +97,6 @@ class UserProvisioningServiceTests {
             deactivationAssignmentRevoker,
             AuditService(audits, clock),
             events,
-            clock,
             permissionGuard,
             requeuer,
             switches.policy,
@@ -425,12 +426,9 @@ class UserProvisioningServiceTests {
             deterministicJobId("${first.userId}:${context.org}:APPLICATION_INVITE"),
             deterministicJobId(inviteKey),
         )
-        val published =
-            events.events.filterIsInstance<ExternalizedTransitionEvent>().last {
-                it.target == "finaxis.lifecycle.user.application-invite-requested"
-            }
-        assertEquals(inviteKey, published.metadata["dispatchKey"])
-        assertEquals("1", published.metadata["generation"].toString())
+        val published = events.events.filterIsInstance<ApplicationInviteRequested>().last()
+        assertEquals(inviteKey, published.dispatchKey)
+        assertEquals(1, published.generation)
     }
 
     @Test
@@ -454,12 +452,9 @@ class UserProvisioningServiceTests {
         assertEquals("FAILED", fake.dispatchStatuses[firstKey])
         assertEquals("PENDING", fake.dispatchStatuses["$firstKey:G1"])
         assertTrue(requeuer.requested.isEmpty())
-        val published =
-            events.events.filterIsInstance<ExternalizedTransitionEvent>().filter {
-                it.target == "finaxis.lifecycle.user.keycloak-provisioning-requested"
-            }
-        assertEquals("$firstKey:G1", published.last().metadata["dispatchKey"])
-        assertEquals("1", published.last().metadata["generation"].toString())
+        val published = events.events.filterIsInstance<KeycloakProvisioningRequested>().last()
+        assertEquals("$firstKey:G1", published.dispatchKey)
+        assertEquals(1, published.generation)
     }
 
     @Test
@@ -497,8 +492,13 @@ class UserProvisioningServiceTests {
             fake.dispatches.map { it.key }.toSet(),
         )
         assertTrue(
-            events.events.filterIsInstance<ExternalizedTransitionEvent>().all {
-                (it.metadata["generation"] ?: 0).toString() == "0"
+            events.events.filterIsInstance<KeycloakProvisioningRequested>().all {
+                it.generation == 0
+            },
+        )
+        assertTrue(
+            events.events.filterIsInstance<ApplicationInviteRequested>().all {
+                it.generation == 0
             },
         )
     }
@@ -656,9 +656,7 @@ class UserProvisioningServiceTests {
         assertEquals(UserLifecycleState.PROVISIONING_IDP, approval.userStatus)
         assertEquals(MembershipLifecycleState.PENDING_APPROVAL, approval.membershipStatus)
         assertTrue(
-            events.externalTargets().contains(
-                "finaxis.lifecycle.user.keycloak-provisioning-requested",
-            ),
+            events.events.any { it is KeycloakProvisioningRequested },
         )
         assertTrue(
             fake.dispatches.contains(
@@ -679,7 +677,7 @@ class UserProvisioningServiceTests {
         val key = keycloakDispatchKey(context, invitation.userId)
         fake.dispatchStatuses[key] = "FAILED"
         requeuer.outcome = JobRequeueOutcome.REQUEUED
-        val publishedBefore = events.externalTargets().size
+        val publishedBefore = events.outboxEvents().size
 
         val second = approve(context, invitation)
 
@@ -688,7 +686,7 @@ class UserProvisioningServiceTests {
         assertEquals(MembershipLifecycleState.PENDING_APPROVAL, second.membershipStatus)
         assertEquals(listOf(deterministicJobId(key)), requeuer.requested)
         assertEquals("PENDING", fake.dispatchStatuses[key])
-        assertEquals(publishedBefore, events.externalTargets().size)
+        assertEquals(publishedBefore, events.outboxEvents().size)
     }
 
     @Test
@@ -698,14 +696,14 @@ class UserProvisioningServiceTests {
         approve(context, invitation)
         val key = keycloakDispatchKey(context, invitation.userId)
         requeuer.outcome = JobRequeueOutcome.NOT_FAILED
-        val publishedBefore = events.externalTargets().size
+        val publishedBefore = events.outboxEvents().size
 
         val second = approve(context, invitation)
 
         assertTrue(second.keycloakProvisioningRequested)
         assertEquals(listOf(deterministicJobId(key)), requeuer.requested)
         assertEquals("PENDING", fake.dispatchStatuses[key])
-        assertEquals(publishedBefore, events.externalTargets().size)
+        assertEquals(publishedBefore, events.outboxEvents().size)
         assertEquals(
             UserLifecycleState.PROVISIONING_IDP,
             fake.users.getValue(invitation.userId).state,
@@ -720,15 +718,14 @@ class UserProvisioningServiceTests {
         val key = keycloakDispatchKey(context, invitation.userId)
         fake.dispatchStatuses[key] = "FAILED"
         requeuer.outcome = JobRequeueOutcome.NOT_FOUND
-        val publishedBefore = events.externalTargets().size
+        val publishedBefore = events.outboxEvents().size
 
         val second = approve(context, invitation)
 
         assertTrue(second.keycloakProvisioningRequested)
-        assertEquals(publishedBefore + 1, events.externalTargets().size)
-        val republished = events.events.last() as ExternalizedTransitionEvent
-        assertEquals("finaxis.lifecycle.user.keycloak-provisioning-requested", republished.target)
-        assertEquals(key, republished.metadata["dispatchKey"])
+        assertEquals(publishedBefore + 1, events.outboxEvents().size)
+        val republished = assertIs<KeycloakProvisioningRequested>(events.events.last())
+        assertEquals(key, republished.dispatchKey)
         assertEquals("PENDING", fake.dispatchStatuses[key])
     }
 
@@ -868,9 +865,7 @@ class UserProvisioningServiceTests {
 
         assertTrue(approval.applicationInviteRequested)
         assertTrue(
-            events.externalTargets().contains(
-                "finaxis.lifecycle.user.application-invite-requested",
-            ),
+            events.events.any { it is ApplicationInviteRequested },
         )
         assertTrue(
             fake.dispatches.contains(
@@ -933,7 +928,7 @@ class UserProvisioningServiceTests {
         assertEquals(MembershipLifecycleState.ACTIVE, approval.membershipStatus)
         assertEquals(MembershipLifecycleTransition.ACTIVATE.name, logs.logs.last().transition)
         assertTrue(
-            events.externalTargets().contains("finaxis.lifecycle.membership.activated"),
+            events.events.any { it is MembershipActivated },
             "the platform path must raise the same activation event as the tenant path",
         )
         val audit = audits.events.single { it.action == "user.approve" }
@@ -1372,7 +1367,7 @@ class UserProvisioningServiceTests {
     }
 
     @Test
-    fun `completed deactivation revokes active assignments with audit and externalized events`() {
+    fun `completed deactivation revokes active assignments with audit`() {
         val org = uuidV7()
         val actor = uuidV7()
         val userId = fake.addUser("member@example.test", "member", UserLifecycleState.ACTIVE)
@@ -1394,11 +1389,6 @@ class UserProvisioningServiceTests {
         assertEquals(
             2,
             audits.events.count { it.action == "user.deactivation_assignment_revoked" },
-        )
-        assertTrue(
-            events.externalTargets().count {
-                it == "finaxis.lifecycle.user.deactivation-assignment-revoked"
-            } == 2,
         )
     }
 
@@ -1967,7 +1957,7 @@ class UserProvisioningServiceTests {
         assertEquals(1, fake.branchAssignments.size)
         assertTrue(logs.logs.isEmpty())
         assertTrue(audits.events.isEmpty())
-        assertTrue(events.externalTargets().isEmpty())
+        assertTrue(events.outboxEvents().isEmpty())
     }
 
     @Test
@@ -2026,13 +2016,7 @@ class UserProvisioningServiceTests {
             fake.memberships.getValue(context.org to invitation.membershipId).state,
         )
         assertTrue(fake.dispatches.isEmpty())
-        assertTrue(
-            events.externalTargets().none {
-                it.contains("keycloak-provisioning") ||
-                    it.contains("application-invite") ||
-                    it.contains("membership.activated")
-            },
-        )
+        assertTrue(events.outboxEvents().isEmpty())
         assertTrue(logs.logs.isEmpty())
         assertTrue(audits.events.none { it.action == "user.approve" })
     }
@@ -2589,8 +2573,7 @@ private class UserProvisioningEventCapture : TransitionEventPublisher {
         events += event
     }
 
-    fun externalTargets(): List<String> =
-        events.mapNotNull { (it as? ExternalizedTransitionEvent)?.target }
+    fun outboxEvents(): List<OutboxEvent> = events.filterIsInstance<OutboxEvent>()
 }
 
 private class UserProvisioningAuditCapture : AuditEventRepository {

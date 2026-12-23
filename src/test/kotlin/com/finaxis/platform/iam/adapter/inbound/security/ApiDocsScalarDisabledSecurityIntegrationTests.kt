@@ -1,6 +1,6 @@
 package com.finaxis.platform.iam.adapter.inbound.security
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -13,7 +13,7 @@ import org.springframework.test.web.servlet.get
  * The document and the UI are separate switches: with only the document on, `/v3/api-docs` is
  * served (a client generator or a linter needs nothing more) and `/scalar` is refused.
  */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest(
     properties = [
         "finaxis.security.api-docs.enabled=true",

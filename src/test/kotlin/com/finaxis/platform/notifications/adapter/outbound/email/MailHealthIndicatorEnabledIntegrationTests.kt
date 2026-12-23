@@ -1,6 +1,6 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.get
  * report `DOWN`. Without this, an `UP` result in the disabled test would be unfalsifiable evidence
  * that `management.health.mail.enabled=false` actually took effect.
  */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest(
     properties = [
         "finaxis.email.enabled=false",

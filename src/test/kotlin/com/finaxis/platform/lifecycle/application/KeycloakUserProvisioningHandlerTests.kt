@@ -12,7 +12,6 @@ import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.FailedJobRequeuer
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
 import com.finaxis.platform.common.jobs.ThreadLocalJobAttempts
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionExecutor
@@ -27,6 +26,7 @@ import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserRef
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
+import com.finaxis.platform.lifecycle.domain.InvitationEmailRequested
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
 import com.finaxis.platform.lifecycle.domain.LifecyclePrerequisites
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
@@ -75,7 +75,6 @@ class KeycloakUserProvisioningHandlerTests {
             deactivationAssignmentRevoker,
             auditService,
             events,
-            clock,
             mock(com.finaxis.platform.lifecycle.PermissionGuard::class.java),
             failedJobRequeuer,
             allControlsOn(),
@@ -182,13 +181,12 @@ class KeycloakUserProvisioningHandlerTests {
             userProvisioningService,
             events,
             failureRecorder,
-            clock,
             failedJobRequeuer,
         )
     private val completion =
         KeycloakProvisioningCompletion(
             dispatchOutcomeAuditor,
-            KeycloakInvitationEmailRequests(events, clock),
+            events,
         )
     private val activation = ProvisionedMembershipActivation(store, lifecycle)
     private val handler =
@@ -218,10 +216,17 @@ class KeycloakUserProvisioningHandlerTests {
 
         assertEquals(1, gateway.findOrCreateCalls)
         assertEquals(0, gateway.requiredActionsCalls, "the email is a job of its own")
-        val email = events.externalized("INVITATION_RESEND_REQUESTED").single()
-        assertEquals("finaxis.lifecycle.user.invitation-resend-requested", email.target)
-        assertEquals("0", email.metadata["attempt"])
-        assertEquals(context.dispatchKey, email.metadata["dispatchKey"])
+        assertEquals(
+            listOf(
+                InvitationEmailRequested(
+                    context.organisationId,
+                    context.userId,
+                    context.dispatchKey,
+                    attempt = 0,
+                ),
+            ),
+            events.published.filterIsInstance<InvitationEmailRequested>(),
+        )
         assertEquals(context.subject, store.linkedSubjects[context.userId])
         assertEquals(UserLifecycleState.INVITED, store.users.getValue(context.userId).state)
         assertEquals(
@@ -745,18 +750,17 @@ class KeycloakUserProvisioningHandlerTests {
         username: String,
         sendKeycloakInvite: Boolean = false,
         generation: Int = 0,
-    ): KeycloakUserProvisioningJobRequest =
-        KeycloakUserProvisioningJobRequest(
+    ): KeycloakUserProvisioningJobRequest {
+        // The job reads the person when it runs; the request names them by id only.
+        store.invitee = Invitee(email, username, sendKeycloakInvite)
+        return KeycloakUserProvisioningJobRequest(
             organisationId = context.organisationId,
             membershipId = context.membershipId,
             userId = context.userId,
-            email = email,
-            username = username,
-            displayName = "Member One",
-            sendKeycloakInvite = sendKeycloakInvite,
             dispatchKey = context.dispatchKey,
             generation = generation,
         )
+    }
 
     private fun bootstrapRecord(
         context: ProvisioningWorkerContext,
@@ -813,6 +817,9 @@ private class ProvisioningWorkerStoreFake :
     FoundationLifecycleWriter,
     LifecyclePrerequisites,
     UserProvisioningStore {
+    /** The person the membership is for, as the job reads them. */
+    var invitee = Invitee("member@example.test", "member", sendKeycloakInvite = true)
+
     override fun findBranchIdsWithin(
         organisationId: UUID,
         branchIds: Set<UUID>,
@@ -954,11 +961,11 @@ private class ProvisioningWorkerStoreFake :
             userId = userId,
             status = membership.state,
             type = requireNotNull(membershipTypes[key]),
-            email = "member@example.test",
-            username = "member",
-            displayName = "Member",
+            email = invitee.email,
+            username = invitee.username,
+            displayName = "Member One",
             userStatus = requireNotNull(userStatus(userId)),
-            sendKeycloakInvite = true,
+            sendKeycloakInvite = invitee.sendKeycloakInvite,
             sendApplicationInvite = true,
             generation = generations[key] ?: 0,
         )
@@ -1108,16 +1115,11 @@ private class ProvisioningWorkerStoreFake :
 }
 
 private class WorkerTransitionEventCapture : TransitionEventPublisher {
-    private val published = mutableListOf<TransitionEvent>()
+    val published = mutableListOf<TransitionEvent>()
 
     override fun publish(event: TransitionEvent) {
         published += event
     }
-
-    fun externalized(transition: String): List<ExternalizedTransitionEvent> =
-        published
-            .filterIsInstance<ExternalizedTransitionEvent>()
-            .filter { it.transition == transition }
 }
 
 private class WorkerAuditCapture : AuditEventRepository {
@@ -1146,4 +1148,10 @@ private data class DispatchState(
     val attempts: Int = 0,
     val lastError: String? = null,
     val externalRef: String? = null,
+)
+
+private data class Invitee(
+    val email: String,
+    val username: String,
+    val sendKeycloakInvite: Boolean,
 )

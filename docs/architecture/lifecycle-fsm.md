@@ -3,9 +3,8 @@
 The foundation uses `common.transitions.TransitionGraph` and `TransitionExecutor`; it does not add
 a second FSM engine. State changes must go through lifecycle application services, persist a
 per-aggregate transition log, record an audit event, and publish events through transition
-`eventFactories`. `InternalTransitionEvent` remains in-process; selected
-`ExternalizedTransitionEvent` instances are externalized through Modulith and Namastack to
-RabbitMQ.
+`eventFactories` where something consumes them. A `TransitionEvent` stays in the process; an
+`OutboxEvent` goes through the [transactional outbox](transactional-outbox.md).
 
 ```mermaid
 stateDiagram-v2
@@ -140,9 +139,8 @@ both paths and a platform-approved membership raises the same activation event. 
 Each transition is an explicit command. Guard failures expose a safe business message and retain
 diagnostic logging. A successful lifecycle transaction updates only through its lifecycle service,
 writes the per-aggregate transition log and `audit_event`, then publishes the events created by
-its `eventFactories`. The membership activation factory produces an
-`ExternalizedTransitionEvent`; the notifications module consumes it after Namastack externalizes
-it to RabbitMQ.
+its `eventFactories`. Most transitions publish none. A membership
+activation publishes `MembershipActivated`, whose outbox handler queues the welcome email.
 
 ## Return or withdraw a pending branch (ADR 0029, #180)
 
@@ -164,11 +162,7 @@ platform-organisation and branch 404, platform window (checker only), organisati
 FSM state. See [foundation API](../api/foundation-api.md#return-or-withdraw-a-pending-branch) and
 [authorization model](../security/authorization-model.md#branch-return-and-withdrawal).
 
-The transition uses `internalEventFactories()` and publishes no externalized event, as
-`SUSPEND_PENDING_APPROVAL` does. Consumers of `branch.approval-requested` therefore see a repeat on
-each resubmission with no exit event in between; externalizing a `*.returned-for-changes` event is
-a follow-up of its own if a consumer needs it
-([transactional outbox](transactional-outbox-amqp.md)).
+The transition publishes no event.
 
 ## Discard a draft branch (ADR 0036, #222)
 
@@ -178,9 +172,7 @@ not `CLOSE` with another source: a transition has one source state, and its own 
 that the branch **never opened** (`opened_on` stays null, `closed_on` is the business date, stamped
 by `saveBranch` like any close). It carries the same `branchClosureGuard` as `CLOSE` and
 `CLOSE_SUSPENDED`, so a draft with an `ACTIVE` child is refused (`409`, "...before discarding this
-branch"). It uses `internalEventFactories()`: **no `finaxis.lifecycle.branch.closed` event**, since
-a branch that never opened has nothing to announce, which is what `CLOSE` and `CLOSE_SUSPENDED`
-do announce.
+branch"). It publishes no event.
 
 `BranchProvisioningService.discard` checks `branch.create` against the target branch (before any
 existence signal), the branch (404), locks the organisation and requires it `ACTIVE` or
@@ -188,8 +180,7 @@ existence signal), the branch (404), locks the organisation and requires it `ACT
 approval activates it), then lets the FSM refuse any state but `DRAFT`. **The code stays taken**
 (`uq_branch_organisation_code` ignores status), as for every closed branch. It is the direct route
 to the `CLOSED` state a draft already reaches by way of `SUSPEND_DRAFT` (the tenant
-deprovisioning cascade) then `CLOSE_SUSPENDED` (the close route); those edges are unchanged, and
-that path still announces `finaxis.lifecycle.branch.closed`, which `DISCARD` does not. See
+deprovisioning cascade) then `CLOSE_SUSPENDED` (the close route); those edges are unchanged. See
 [foundation API](../api/foundation-api.md#discard-a-draft-branch),
 [authorization model](../security/authorization-model.md#branch-discard) and
 [ADR 0036](../adr/0036-discard-a-draft-branch.md).
@@ -203,9 +194,7 @@ audit row. `REJECT` is unchanged and stays terminal, and its tenant code stays r
 decided that no edge leaves `REJECTED` (`RETURN_FOR_CHANGES` is the recoverable path and `REJECT`
 the deliberate "start over"), so a rejected tenant's name is reused only under a new code
 ([ADR 0037](../adr/0037-member-reinvite-and-dispatch-generation.md)). The edge has no guard of its
-own and uses `internalEventFactories()`, so it publishes no externalized event: consumers of
-`organisation.approval-requested` see a repeat on each resubmission with no exit event in between
-([transactional outbox](transactional-outbox-amqp.md)).
+own and publishes no event.
 
 `OrganisationProvisioningService.returnForChanges` is **checker only**, behind `tenant.reject`: the
 actor may be neither the requester nor the submitter (`requested_by` and `submitted_by` on the

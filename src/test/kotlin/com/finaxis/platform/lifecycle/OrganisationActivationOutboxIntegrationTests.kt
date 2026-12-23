@@ -3,10 +3,10 @@ package com.finaxis.platform.lifecycle
 import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.lifecycle.application.ApproveOrganisationProvisioningCommand
 import com.finaxis.platform.lifecycle.application.CreateOrganisationDraftCommand
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.lifecycle.domain.OrganisationActivated
 import io.namastack.outbox.OutboxRecordRepository
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
@@ -25,7 +25,7 @@ class OrganisationActivationOutboxIntegrationTests(
     private val outboxRecords: OutboxRecordRepository,
 ) {
     @Test
-    fun `organisation activation is durably externalized through Namastack outbox`() {
+    fun `organisation activation is durably recorded in and dispatched from the outbox`() {
         val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
         val maker = fixture.createPlatformOperator("outbox-maker")
         val checker = fixture.createPlatformOperator("outbox-checker")
@@ -63,18 +63,10 @@ class OrganisationActivationOutboxIntegrationTests(
             .pollInterval(500, TimeUnit.MILLISECONDS)
             .untilAsserted {
                 assertTrue(
-                    outboxRecords
-                        .findCompletedRecords()
-                        .mapNotNull { it.payload as? ExternalizedTransitionEvent }
-                        .any {
-                            it.target == ORGANISATION_ACTIVATED_TARGET &&
-                                it.aggregateId == organisationId.toString()
-                        },
+                    outboxRecords.findCompletedRecords().any {
+                        it.payload == OrganisationActivated(organisationId)
+                    },
                 )
             }
-    }
-
-    private companion object {
-        const val ORGANISATION_ACTIVATED_TARGET = "finaxis.lifecycle.organisation.activated"
     }
 }

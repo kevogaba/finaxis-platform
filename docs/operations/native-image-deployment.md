@@ -236,7 +236,7 @@ and getting ArchUnit itself to work under a closed world, to regain:
 `build.gradle.kts` therefore drops `spring-modulith-runtime`, `spring-modulith-actuator` and
 `spring-modulith-observability-core` from the native build alone. It costs nothing else.
 This application declares no `ApplicationModuleInitializer` beans, which is the other thing
-the runtime support drives, and Modulith's event externalization and the Namastack outbox -
+the runtime support drives, and the event bridge to the Namastack outbox -
 the parts production actually runs on - stay in the image. Module structure is still
 verified where it matters: the `ApplicationModules.of(...)` verification in the test suite is
 a first-class quality gate, and it runs on the JVM.
@@ -391,19 +391,19 @@ change with its surface.
 
 ### Everything the Namastack outbox reaches reflectively
 
-`NamastackOutboxHints` covers three reaches, and every one of them fails the same quiet way:
+`NamastackOutboxHints` and `LifecycleOutboxHints` cover three reaches, and every one of them fails the same quiet way:
 the application starts, `/actuator/health` reports `UP`, and the outbox stops draining while
 nothing else looks wrong.
 
-- **The payload.** An externalized event is written to `outbox_record` as JSON on commit and
-  read back by the polling publisher, through Namastack's own Jackson mapper rather than any
+- **The payload.** An outbox event is written to `outbox_record` as JSON on commit and
+  read back when it is dispatched, through Namastack's own Jackson mapper rather than any
   Spring binding AOT would notice. This one is worse than an exception: without the metadata
-  serialization *silently produces `{}`*, so the record is written empty and only the
-  publisher fails later, on a payload that can no longer be recovered. A native image built
+  serialization *silently produces `{}`*, so the record is written empty and only its
+  dispatch fails later, on a payload that can no longer be recovered. A native image built
   before this hint existed wrote exactly that, with nothing in the log to say so.
-- **The handler.** `OutboxHandlerInvoker` dispatches to `RabbitOutboxHandler.handle`
-  reflectively, and without it the publishing thread dies with
-  `MissingReflectionRegistrationError`.
+- **The handlers.** `OutboxHandlerInvoker` calls each `@OutboxHandler` method reflectively, and
+  without it the dispatching thread dies with `MissingReflectionRegistrationError`.
+  `LifecycleOutboxHints` registers the events and their handlers.
 - **The background tasks.** Both outbox lifecycle beans hand their work to a `TaskScheduler`
   on start-up and Spring runs each tick through a reflective `ScheduledMethodRunnable`. AOT
   registers the scheduled work it can find by walking bean definitions, which needs the
@@ -445,7 +445,7 @@ docker compose --profile image up platform
 ```
 
 Its `depends_on` covers everything the application resolves during startup - Postgres,
-Redis, RabbitMQ, Keycloak for OIDC issuer discovery, and Mailpit, because
+Redis, Keycloak for OIDC issuer discovery, and Mailpit, because
 `spring-boot-starter-mail` contributes a health indicator that dials the mail host - so that
 one command brings up the whole stack. The service publishes the same `8081` port `bootRun`
 uses, so `./scripts/local-smoke.sh` works against either.
@@ -468,8 +468,8 @@ a healthy start returns `{"status":"UP"}` - details stay hidden because
 
 Startup is the signal that matters most for a native image. Reflection, resource and proxy
 gaps do not fail the build; they fail the first time the missing member is touched, so a
-container that reaches `UP` has already exercised Flyway, the jOOQ DSL, the Redis and
-RabbitMQ connections and the JobRunr background server.
+container that reaches `UP` has already exercised Flyway, the jOOQ DSL, the Redis
+connection and the JobRunr background server.
 
 **`UP` is not a substitute for a request.** Health proves those components *connected*; it
 does not serialize a session or a cached permission set, and `RedisSerializationHints` exists

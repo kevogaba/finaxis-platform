@@ -1,6 +1,6 @@
 package com.finaxis.platform.iam.adapter.inbound.security
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -17,7 +17,7 @@ import kotlin.test.assertEquals
  * the Scalar UI away from every caller, even with public access on, and the strict CSP the
  * deployment configured stays in force because no Scalar page is served for the relaxed one.
  */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest(
     properties = [
         "finaxis.security.api-docs.enabled=false",

@@ -20,13 +20,13 @@ import kotlin.test.assertTrue
 
 /**
  * Integration canaries for the Namastack starter-owned outbox schema and retry contract used by
- * foundation event externalization.
+ * the outbox.
  */
 @Import(TestcontainersConfiguration::class, FailingOutboxHandlerConfiguration::class)
 @SpringBootTest(
     properties = [
-        // The interval every broker context polls at; restated because this class overrides the
-        // retry block below and the two should be read together.
+        // The interval TestcontainersConfiguration polls at; restated because this class
+        // overrides the retry block below and the two should be read together.
         "namastack.outbox.polling.fixed.interval=200ms",
         "namastack.outbox.retry.max-retries=5",
         "namastack.outbox.retry.exponential.initial-delay=1s",
@@ -56,7 +56,7 @@ class OutboxSchemaAndRetryIntegrationTests(
     }
 
     @Test
-    fun `publisher failure leaves the record retryable`() {
+    fun `handler failure leaves the record retryable`() {
         val recordKey = scheduleFailingEvent()
 
         await()
@@ -71,7 +71,7 @@ class OutboxSchemaAndRetryIntegrationTests(
     }
 
     @Test
-    fun `publisher failure marks the record failed after max retries`() {
+    fun `handler failure marks the record failed after max retries`() {
         val recordKey = scheduleFailingEvent()
 
         await()
@@ -170,7 +170,7 @@ class OutboxSchemaAndRetryIntegrationTests(
 
         // Namastack 2.0's four, as its schema script creates them in a new database. A database
         // first created by 1.x also keeps the five 1.x indexes, which 2.0 neither reads nor drops
-        // (docs/architecture/transactional-outbox-amqp.md).
+        // (docs/architecture/transactional-outbox.md).
         val expectedIndexes =
             mapOf(
                 "idx_outbox_record_status_created_id" to

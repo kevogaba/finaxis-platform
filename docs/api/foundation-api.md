@@ -982,9 +982,7 @@ a flag in the request:
   (see [Update branch](#update-branch)) amends it, for a caller holding `branch.update`, and
   `POST .../submit` resubmits it. `submit` is unchanged, so the submitter of the new request is
   whoever resubmits.
-- **Events.** None. The transition publishes an internal event only; consumers of
-  `finaxis.lifecycle.branch.approval-requested` see a repeat per resubmission with no event for the
-  return in between (see [transactional outbox](../architecture/transactional-outbox-amqp.md)).
+- **Events.** None.
 - **Response and idempotency.** The caller needs `branch.view` at the target branch in addition to
   `branch.approve` or `branch.create` (the named 403 above); a role holding only the mutation code
   is refused before anything changes. The route
@@ -1029,8 +1027,7 @@ Validation runs when the body is bound, before any permission or existence check
 - **Audit and log.** One FSM row, action `branch.discard`, with the reason and the actor, and one
   `branch_transition_log` row named `DISCARD` (`DRAFT` to `CLOSED`), which tells a branch that never
   opened from one that was closed. No service row repeats it (ADR 0031).
-- **Events.** None. The transition publishes an internal event only; unlike `close` it emits no
-  `finaxis.lifecycle.branch.closed`, because a branch that never opened has nothing to announce.
+- **Events.** None, as for every branch transition.
 - **Response and idempotency.** The route accepts an optional `Idempotency-Key`; a replay returns
   the stored response and discards the branch once. A fresh key against the now-closed branch is
   `409`. A discarded branch can still be archived like any closed one.
@@ -1339,10 +1336,7 @@ is no `422`. Validation runs when the body is bound, before any permission or ex
   against whatever the other committed (ADR 0029, "Locking rule").
 - **System actor.** The system actor is refused with `422 invalid_operation`; this is effectively
   unreachable, because the permission check runs first and a sentinel actor holds no platform grant.
-- **Events.** None. The transition publishes an internal event only; consumers of
-  `finaxis.lifecycle.organisation.approval-requested` see a repeat per resubmission with no event
-  for the return in between (see
-  [transactional outbox](../architecture/transactional-outbox-amqp.md)).
+- **Events.** None.
 - **Audit.** The FSM writes `organisation.return_for_changes` with the reason.
 - **Response and idempotency.** The caller needs `tenant.view` in the platform organisation in
   addition to `tenant.reject` (the named 403 above); a role holding only `tenant.reject` is refused
@@ -4457,16 +4451,15 @@ Successful initial-administrator bootstrap durably creates or resolves:
 - the `TENANT_ADMIN` role assignment.
 
 The mechanics follow the reference FSM and event pipeline:
-`eventFactory -> ExternalizedTransitionEvent -> outbox -> RabbitMQ -> JobRunr`. See
-[ADR 0004](../adr/0004-membership-activation-notification-pipeline.md) for the event and worker
-pattern.
+`eventFactory -> outbox -> JobRunr`. See the
+[transactional outbox](../architecture/transactional-outbox.md).
 
 ## Safe Error Disclosure
 
 Public error details must be safe, stable, and non-sensitive. They may identify validation
 fields, public problem codes, invalid state transitions, missing active context, and retry
 guidance. They must not disclose bearer tokens, signed context tokens, session cookies, raw
-authorization headers, password-like values, Keycloak admin details, or internal SQL/broker
+authorization headers, password-like values, Keycloak admin details, or internal SQL
 errors.
 
 Tenant and branch isolation takes precedence over diagnostic precision. Cross-tenant and

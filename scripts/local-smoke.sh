@@ -22,7 +22,7 @@ new_uuid() {
   python3 -c 'import uuid; print(uuid.uuid4())'
 }
 
-docker compose up -d postgres redis rabbitmq keycloak
+docker compose up -d postgres redis keycloak
 
 echo "Waiting for Keycloak realm..."
 for _ in {1..90}; do

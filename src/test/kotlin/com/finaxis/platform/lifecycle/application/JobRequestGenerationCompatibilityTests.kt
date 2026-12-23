@@ -21,7 +21,6 @@ class JobRequestGenerationCompatibilityTests {
                 organisationId = uuidV7(),
                 membershipId = uuidV7(),
                 userId = uuidV7(),
-                email = "member@example.test",
                 dispatchKey = "user:org:APPLICATION_INVITE",
                 generation = 4,
             )
@@ -45,14 +44,8 @@ class JobRequestGenerationCompatibilityTests {
                 organisationId = uuidV7(),
                 membershipId = uuidV7(),
                 userId = uuidV7(),
-                email = "member@example.test",
-                username = "member",
-                displayName = "Member",
-                sendKeycloakInvite = true,
                 dispatchKey = "org:user:KEYCLOAK_PROVISIONING",
                 actorId = uuidV7(),
-                bootstrapRequestId = "BOOTSTRAP-1",
-                bootstrapAttempt = 2,
                 generation = 3,
             )
         val json = mapper.serialize(request)

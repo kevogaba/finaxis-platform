@@ -1,15 +1,11 @@
 package com.finaxis.platform.common.transitions
 
-import io.namastack.outbox.rabbit.RabbitOutboxRouting
-import io.namastack.outbox.rabbit.rabbitOutboxRouting
-import io.namastack.outbox.routing.selector.OutboxPayloadSelector
 import org.springframework.beans.factory.config.BeanDefinition
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Role
 import org.springframework.modulith.events.EventExternalizationConfiguration
-import org.springframework.modulith.events.RoutingTarget
 import java.time.Clock
 
 /**
@@ -49,30 +45,14 @@ class TransitionModuleConfiguration {
         )
 
     /**
-     * Externalizes only events deliberately annotated or typed as external integration events.
+     * Writes an [OutboxEvent] to the outbox and nothing else. Spring Modulith selects events by its
+     * `@Externalized` annotation and has no property to select by type; the marker keeps the
+     * domain's events free of the framework.
      */
     @Bean
     fun eventExternalizationConfiguration(): EventExternalizationConfiguration =
         EventExternalizationConfiguration
             .externalizing()
-            .select { event ->
-                EventExternalizationConfiguration.annotatedAsExternalized().test(event)
-            }.route(ExternalizedTransitionEvent::class.java) { event ->
-                RoutingTarget.forTarget(event.target).withoutKey()
-            }.build()
-
-    /**
-     * Routes typed externalized transition events to their declared RabbitMQ exchange. The
-     * exchange is the event's own `target`, which no property can express. The deduplication
-     * header is Namastack's (`namastack.outbox.rabbit.idempotency-header-enabled`): every message
-     * carries `Idempotency-Key`, the outbox record id, the same on every retry of the record.
-     */
-    @Bean
-    fun rabbitOutboxRouting(): RabbitOutboxRouting =
-        rabbitOutboxRouting {
-            route(OutboxPayloadSelector.type(ExternalizedTransitionEvent::class.java)) {
-                target { payload, _ -> (payload as ExternalizedTransitionEvent).target }
-                key { _, _ -> "" }
-            }
-        }
+            .select { event -> event is OutboxEvent }
+            .build()
 }

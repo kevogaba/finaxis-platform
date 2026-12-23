@@ -1,5 +1,5 @@
 /**
- * Notification delivery module consuming selected lifecycle transition integrations.
+ * Notification delivery module: sends the emails other modules ask for, as background jobs.
  *
  * <p>BIAN: Contact Handler (adapted) — outbound transactional email only, not multi-channel
  * customer contact. See docs/architecture/bian-service-landscape.md.
@@ -11,7 +11,6 @@
       "common::integration",
       "common::jobs",
       "common::persistence",
-      "common::transitions",
       "jooq"
     })
 package com.finaxis.platform.notifications;

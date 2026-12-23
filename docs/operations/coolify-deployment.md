@@ -1,7 +1,7 @@
 # Coolify Deployment
 
-> Deploying the Spring Boot 4.2 / Namastack 2.0 / AMQP 1.0 consumer release for the first time:
-> read [deployment-notes-spring-boot-4-2.md](deployment-notes-spring-boot-4-2.md) first.
+> Upgrading from a release that used RabbitMQ: drain it first, see
+> [background-jobs.md](background-jobs.md#upgrading-to-the-release-without-rabbitmq).
 
 CI builds the JVM image (see [native-image-deployment.md](native-image-deployment.md) for how the
 JVM and native variants differ) and pushes it to GHCR on every push to `main`
@@ -45,7 +45,7 @@ deployment, not a Coolify-native build from source.
 
 ## Required environment variables
 
-Existing infrastructure — Redis, Postgres, RabbitMQ, and Keycloak already run outside this
+Existing infrastructure — Redis, Postgres, and Keycloak already run outside this
 deployment and are not provisioned by it:
 
 | Variable | Notes |
@@ -55,7 +55,6 @@ deployment and are not provisioned by it:
 | `FINAXIS_FLYWAY_USERNAME` / `_PASSWORD` | No default — startup fails fast without either. The schema **owner** Flyway migrates as [^db-roles] |
 | `FINAXIS_DATABASE_APP_ROLE` | Optional: the group role V42 grants (default `finaxis_app`) [^db-roles] |
 | `FINAXIS_REDIS_HOST` / `_PORT` | Optional: `FINAXIS_REDIS_TIMEOUT` (default `60s`, cache and session) and `FINAXIS_RATE_LIMIT_REDIS_TIMEOUT` (default `5s`, the rate limiter, which fails open after it) |
-| `FINAXIS_RABBITMQ_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | RabbitMQ 4.0+; startup fails fast while it is unreachable [^amqp] |
 | `FINAXIS_DEPLOYMENT_MARKETS` | **Required, no default** — startup fails fast without it. The comma-separated ISO 3166-1 alpha-2 countries this deployment serves, for example `TZ`; each is two upper-case letters, none listed twice (ADR 0060 D8). A tenant draft whose country is outside them is refused (`regulatory.market_not_deployed`). **Set it before upgrading to the release that has `V65`**: that release refuses to start without it, so a missed variable stops the upgrade rather than a tenant. Exactly one market per production deployment; see [country-deployments.md](country-deployments.md). |
 | `FINAXIS_DEPLOYMENT_MARKET_CHECK` | Optional: `FAIL` (default), `WARN` or `OFF` (#514, ADR 0060 D8, Q13). `FAIL` refuses the start while a live tenant (`PROVISIONING`, `ACTIVE`, `SUSPENDED`, `DEPROVISIONING`) has a country outside `FINAXIS_DEPLOYMENT_MARKETS`; `WARN` logs it at `ERROR` and starts; `OFF` does not check. Never `OFF` in production. [country-deployments.md](country-deployments.md), "Start-up checks" |
 | `FINAXIS_DEPLOYMENT_BINDING_CHECK` | Optional: `WARN` (default), `FAIL` or `OFF` (#514, ADR 0060 Q13). An `ACTIVE` or `SUSPENDED` tenant with no regulatory binding in force on its business date is logged at `WARN`; `FAIL` refuses the start until every one is bound. [country-deployments.md](country-deployments.md), "Start-up checks" |
@@ -91,12 +90,6 @@ deployment and are not provisioned by it:
 [^issuer]: Reachable both by the app container and by whatever URL clients use to obtain tokens.
   Keycloak stamps each token with the issuer URL the caller used; an internal-only hostname here
   401s every request — the same trap `compose.yaml` documents for local host networking.
-[^amqp]: The consumers and the topology use RabbitMQ's native AMQP 1.0 (the Namastack outbox
-  publishes over AMQP 0.9.1 until Namastack supports AMQP 1.0), on the same port and credentials.
-  The AMQP 1.0 client makes one attempt at its first connection, so a broker that cannot be
-  reached keeps the application from starting and Coolify restarts it; the outbox keeps every
-  event in PostgreSQL meanwhile. See
-  [ADR 0045](../adr/0045-consume-integration-events-over-amqp-1-0.md).
 
 ## Database roles
 

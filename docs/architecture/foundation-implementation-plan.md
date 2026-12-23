@@ -1,5 +1,8 @@
 # Foundation Implementation Plan
 
+> A record of the original plan. RabbitMQ, which it mentions, was removed by
+> [ADR 0063](../adr/0063-in-process-outbox-dispatch-and-failure-model.md).
+
 **Status:** implemented and verified on 2026-07-13; amended 2026-08-02 for the greenfield
 migration reset. This document retains the original audit decision and records the completed
 foundation outcome. It is a historical record of *why* the foundation was built this way, not a
@@ -30,7 +33,7 @@ Local reset for the Compose-managed development stack:
 
 ```bash
 docker compose down -v
-docker compose up -d postgres redis rabbitmq keycloak
+docker compose up -d postgres redis keycloak
 ./gradlew bootRun
 ./scripts/local-smoke.sh
 ```

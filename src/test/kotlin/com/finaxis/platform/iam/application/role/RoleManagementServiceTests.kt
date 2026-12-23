@@ -9,9 +9,6 @@ import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionEvent
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.common.transitions.TransitionLog
 import com.finaxis.platform.common.transitions.TransitionLogRepository
@@ -42,7 +39,6 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -1163,9 +1159,7 @@ class RoleManagementServiceTests {
             RoleScopeType.BRANCH to fixture.branchId,
             fixture.persistence.assignedScopes.single(),
         )
-        val event = assertIs<ExternalizedTransitionEvent>(fixture.events.events.single())
         val audit = fixture.audits.events.single()
-        assertEquals(fixture.branchId.toString(), event.metadata["branchId"])
         assertEquals("BRANCH", audit.metadata["scopeType"])
         verify(fixture.permissionGuard).requireBranchPermission(
             fixture.actorId,
@@ -1229,7 +1223,7 @@ class RoleManagementServiceTests {
         assertEquals(0, fixture.persistence.revokeCalls)
     }
 
-    /** Treats an existing active assignment as an idempotent no-op with no second event. */
+    /** Treats an existing active assignment as an idempotent no-op with no second record. */
     @Test
     fun `duplicate active role assignment is idempotent`() {
         fixture.persistence.roles[fixture.roleId] = fixture.tenantRole()
@@ -1239,13 +1233,12 @@ class RoleManagementServiceTests {
         val result = fixture.service.assignRoleToUser(fixture.assignRole())
 
         assertEquals(fixture.assignmentId, result.assignmentId)
-        assertTrue(fixture.events.events.isEmpty())
         assertTrue(fixture.audits.events.isEmpty())
     }
 
-    /** Audits and externalizes role assignments and revocations through the durable targets. */
+    /** Audits role assignments and revocations. */
     @Test
-    fun `assign and revoke emit expected durable events and audit records`() {
+    fun `assign and revoke write the expected audit records`() {
         fixture.persistence.roles[fixture.roleId] = fixture.tenantRole()
         fixture.persistence.memberships[fixture.userId] = fixture.activeMembership()
 
@@ -1253,16 +1246,6 @@ class RoleManagementServiceTests {
         fixture.persistence.activeAssignments += fixture.assignmentId
         fixture.service.revokeRoleFromUser(fixture.revokeRole())
 
-        val assigned = assertIs<ExternalizedTransitionEvent>(fixture.events.events.first())
-        val revoked = assertIs<ExternalizedTransitionEvent>(fixture.events.events.last())
-        assertEquals("finaxis.iam.user.role-assigned", assigned.target)
-        assertEquals("finaxis.iam.user.role-revoked", revoked.target)
-        assertEquals("USER_ROLE_ASSIGNMENT", assigned.aggregateType)
-        assertEquals("${fixture.userId}:${fixture.roleId}:TENANT", assigned.aggregateId)
-        assertEquals("INACTIVE", assigned.fromState)
-        assertEquals("ACTIVE", assigned.toState)
-        assertEquals("ACTIVE", revoked.fromState)
-        assertEquals("REVOKED", revoked.toState)
         assertEquals(
             listOf("user.assign_role", "user.revoke_role"),
             fixture.audits.events.map(AuditEvent::action),
@@ -1278,7 +1261,6 @@ class RoleManagementServiceTests {
     fun `revoking nonexistent assignment is a no op`() {
         fixture.service.revokeRoleFromUser(fixture.revokeRole())
 
-        assertTrue(fixture.events.events.isEmpty())
         assertTrue(fixture.audits.events.isEmpty())
         assertEquals(0, fixture.persistence.revokeCalls)
     }
@@ -1411,7 +1393,6 @@ class RoleManagementServiceTests {
         val clock: Clock = Clock.fixed(Instant.parse("2026-07-14T10:00:00Z"), ZoneOffset.UTC)
         val persistence = AdministrationFake()
         val assignmentId: UUID = persistence.assignmentId
-        val events = EventCapture()
         val audits = AuditCapture()
         val logs = LogCapture()
         val cacheManager = ConcurrentMapCacheManager(EffectivePermissionResolver.CACHE_NAME)
@@ -1424,11 +1405,10 @@ class RoleManagementServiceTests {
             RoleManagementService(
                 persistence,
                 AuditService(audits, clock),
-                events,
                 invalidator,
                 permissionGuard,
                 RoleCompositionGuard(persistence),
-                TransitionExecutor(clock, logs, events),
+                TransitionExecutor(clock, logs) { error("A role change publishes nothing.") },
             )
 
         fun createRole(
@@ -1536,15 +1516,6 @@ class RoleManagementServiceTests {
     private companion object {
         const val SELF_ASSIGN = "user.assign_self"
         const val REVOKE_ROLE = "user.revoke_role"
-    }
-
-    /** Captures published transition events. */
-    private class EventCapture : TransitionEventPublisher {
-        val events = mutableListOf<TransitionEvent>()
-
-        override fun publish(event: TransitionEvent) {
-            events += event
-        }
     }
 
     /** Captures transition-log rows without a database. */

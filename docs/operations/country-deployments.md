@@ -33,12 +33,11 @@ Each country deployment holds, in that country:
 - the application (one image, configured by its environment variables);
 - its PostgreSQL database and that database's backups and WAL archive;
 - its Redis (HTTP sessions and the effective-permission cache);
-- its RabbitMQ (integration events);
 - its Keycloak realm (or realms, owner to confirm: see O9 in section 10);
 - its secret store, which holds the key-encryption key of section 5.
 
 Nothing is shared between countries except the image. **Never point two deployments at one
-database**, and never point one deployment at another country's Redis or RabbitMQ.
+database**, and never point one deployment at another country's Redis.
 
 `FINAXIS_DEPLOYMENT_MARKETS` names **exactly one market in production** (`KE` or `TZ`). The
 production profile has no default for it, so an instance without the variable does not start
@@ -55,8 +54,7 @@ What holds personal or tenant data, and where it must live:
 | PostgreSQL | Tenants, members, accounting ledger, audit events, encrypted tenant data | Yes |
 | Database backups and WAL archive | A copy of all of the above | Yes |
 | Redis | HTTP sessions (active-organisation context) and the permission cache | Yes |
-| RabbitMQ | Integration events, which carry tenant and member identifiers | Yes |
-| JobRunr tables (in `platform_runtime`) | Job inputs, which include email addresses (`jobrunr_jobs`) | Yes |
+| JobRunr and outbox tables (in `platform_runtime`) | Job inputs and outbox records: tenant and member identifiers | Yes |
 | Application logs | Request logs and start-up lines | **Owner to confirm** the content and location |
 | Sentry and OTLP telemetry (traces, logs, metrics) | Request metadata; the Sentry principal when enabled | **Owner to confirm** in-country hosting, or confirm no personal data is sent |
 | Mail provider (SMTP) | Welcome and invitation emails | **Owner to confirm** |
@@ -226,7 +224,7 @@ ORDER BY o.id;
 
 Ordered steps. Provisioning the in-country infrastructure (section 2) is out of scope here.
 
-1. **Provision** the in-country infrastructure: database, Redis, RabbitMQ, Keycloak, secret store,
+1. **Provision** the in-country infrastructure: database, Redis, Keycloak, secret store,
    backups, and the telemetry destinations of section 3.
 2. **Set the variables** of `docs/operations/coolify-deployment.md` ("Required environment
    variables"): `FINAXIS_DEPLOYMENT_MARKETS` (one country, for example `TZ`), the KEK pair of

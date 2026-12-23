@@ -1129,7 +1129,7 @@ and needs only migration-number touch-ups.
       `config`. Either delete that section or record that the simpler structure superseded it.
 - [ ] `README.md` — tech-stack table says Kotlin `2.4.0`; `gradle/libs.versions.toml:2` says
       `2.4.10`. The documentation index at lines 138-159 omits 14 real docs: ADRs 0005-0009,
-      `docs/architecture/transactional-outbox-amqp.md`, all four `docs/operations/*.md`, and
+      `docs/architecture/transactional-outbox.md`, all four `docs/operations/*.md`, and
       `docs/security/audit-logging.md`, `authorization-model.md`, `login-prechecks.md`,
       `user-provisioning-keycloak.md`.
 - [ ] `docs/development/static-analysis.md` — line 10 says Kotlin `2.4.0`; actual is `2.4.10`.
@@ -1143,7 +1143,7 @@ and needs only migration-number touch-ups.
       grants, including the five code-provisioned tenant roles (`TENANT_ADMIN`, `TENANT_AUDITOR`,
       `IAM_ADMIN`, `BRANCH_MANAGER`, `BRANCH_OPERATOR`) that live in
       `JooqOrganisationBranchProvisioningStore.kt` and appear in no migration.
-- [ ] `docs/architecture/transactional-outbox-amqp.md` — add that the outbox and
+- [ ] `docs/architecture/transactional-outbox.md` — add that the outbox and
       `event_publication` tables are starter-managed and deliberately outside Flyway.
 - [ ] `docs/security/user-provisioning-keycloak.md`, `docs/security/audit-logging.md`,
       `docs/operations/branch-provisioning.md` — verified accurate; migration-reference

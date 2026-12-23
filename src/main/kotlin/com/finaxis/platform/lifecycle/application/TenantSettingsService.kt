@@ -12,9 +12,6 @@ import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.Redacted
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.datakeys.TenantDataScope
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.boundedPageOffset
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lifecycle.PermissionGuard
@@ -23,7 +20,6 @@ import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import com.finaxis.platform.lifecycle.domain.TenantSettingDefinition
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 import java.util.UUID
 
 /**
@@ -40,8 +36,6 @@ class TenantSettingsService(
     private val organisations: OrganisationBootstrapStore,
     private val permissionGuard: PermissionGuard,
     private val auditService: AuditService,
-    private val eventPublisher: TransitionEventPublisher,
-    private val clock: Clock,
     private val configurationChanges: ConfigurationChangeRecorder,
 ) {
     /** Creates or updates one tenant setting for an active organisation. */
@@ -86,7 +80,6 @@ class TenantSettingsService(
                 sensitive,
                 SettingChange(before?.value, canonical, command.reason),
             )
-            publish(command.organisationId, command.actorId, command.key, "TenantSettingsUpdated")
             view(command.key, definition, stored = null, rawValue = canonical)
         }
 
@@ -131,12 +124,6 @@ class TenantSettingsService(
                     command.key,
                     sensitive,
                     SettingChange(before?.value, null, command.reason),
-                )
-                publish(
-                    command.organisationId,
-                    command.actorId,
-                    command.key,
-                    "TenantSettingDeactivated",
                 )
             }
         }
@@ -457,32 +444,6 @@ class TenantSettingsService(
         )
     }
 
-    private fun publish(
-        organisationId: UUID,
-        actorId: UUID,
-        key: String,
-        eventType: String,
-    ) {
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = SETTINGS_UPDATED_TARGET,
-                aggregateType = ORGANISATION_SETTING,
-                aggregateId = organisationId.toString(),
-                transition = "UPDATE",
-                fromState = "PREVIOUS",
-                toState = "CURRENT",
-                actor = TransitionActor("USER", actorId.toString()),
-                occurredAt = clock.instant(),
-                metadata =
-                    mapOf(
-                        "organisationId" to organisationId.toString(),
-                        "eventType" to eventType,
-                        "key" to key,
-                    ),
-            ),
-        )
-    }
-
     private companion object {
         const val NOT_PLATFORM_SETTING_DETAIL =
             "Only platform-only settings can be managed on the platform route."
@@ -491,7 +452,6 @@ class TenantSettingsService(
                 "and cannot be changed here."
 
         const val SETTINGS_AUDIT_ACTION = "settings.update"
-        const val SETTINGS_UPDATED_TARGET = "finaxis.lifecycle.organisation.settings-updated"
         const val ORGANISATION_SETTING = "ORGANISATION_SETTING"
         const val SETTING_MUTATE_PERMISSION = "settings.update"
         const val SETTING_READ_PERMISSION = "settings.view"

@@ -1,5 +1,8 @@
 # Deployment Notes: Spring Boot 4.2, Namastack 2.0 and AMQP 1.0 Consumers
 
+> These notes describe that release only. RabbitMQ has since been removed: see
+> [background-jobs.md](background-jobs.md#upgrading-to-the-release-without-rabbitmq).
+
 For the deployment team. These notes cover three pull requests merged in order:
 
 | PR | Change |

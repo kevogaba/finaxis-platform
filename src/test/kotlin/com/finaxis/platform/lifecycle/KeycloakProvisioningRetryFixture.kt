@@ -27,8 +27,8 @@ import java.util.UUID
 /**
  * Builds the state a real-JobRunr test needs: an ACTIVE organisation with an ACTIVE branch, a user
  * invited with Keycloak provisioning, and the approval that queues that provisioning job. The
- * approval goes through the real outbox, RabbitMQ listener and JobRunr enqueue, so the job id the
- * tests read is the one the listener really used.
+ * approval goes through the real outbox, its handler and JobRunr, so the job id the tests read is
+ * the one the handler really used.
  */
 class KeycloakProvisioningRetryFixture(
     organisationProvisioningService: OrganisationProvisioningService,

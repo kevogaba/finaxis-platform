@@ -6,45 +6,22 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.io.FileSystemResource
 import org.springframework.modulith.events.EventExternalizationConfiguration
-import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TransitionModuleConfigurationTests {
     @Test
-    fun `externalization configuration routes only externalized transition events`() {
+    fun `only an outbox event is written to the outbox`() {
         ApplicationContextRunner()
             .withUserConfiguration(TransitionModuleConfiguration::class.java)
             .run { context ->
                 val config = context.getBean(EventExternalizationConfiguration::class.java)
-                val event = externalizedEvent()
 
-                assertTrue(config.supports(event))
-                assertFalse(config.supports(internalEvent()))
-                assertEquals("tradestack.sample.changed", config.determineTarget(event).target)
+                assertTrue(config.supports(object : OutboxEvent {}))
+                assertFalse(config.supports(object : TransitionEvent {}))
                 assertFalse(config.serializeExternalization())
             }
-    }
-
-    @Test
-    fun `application yaml configures the RabbitMQ publisher Namastack 2_0 requires`() {
-        val environment = applicationYaml()
-
-        assertEquals(
-            "correlated",
-            environment.getProperty("spring.rabbitmq.publisher-confirm-type"),
-        )
-        assertEquals("true", environment.getProperty("spring.rabbitmq.publisher-returns"))
-        assertEquals("true", environment.getProperty("spring.rabbitmq.template.mandatory"))
-        assertEquals(
-            "true",
-            environment.getProperty("namastack.outbox.rabbit.fail-on-unroutable"),
-        )
-        assertEquals(
-            "true",
-            environment.getProperty("namastack.outbox.rabbit.idempotency-header-enabled"),
-        )
     }
 
     @Test
@@ -61,7 +38,6 @@ class TransitionModuleConfigurationTests {
                 "spring.modulith.events.externalization.serialize-externalization",
             ),
         )
-        assertEquals("true", environment.getProperty("namastack.outbox.enabled"))
         assertEquals("fixed", environment.getProperty("namastack.outbox.polling.trigger"))
         assertEquals("2s", environment.getProperty("namastack.outbox.polling.fixed.interval"))
         assertEquals("10", environment.getProperty("namastack.outbox.polling.batch-size"))
@@ -107,27 +83,4 @@ class TransitionModuleConfigurationTests {
                     .first(),
             )
         }
-
-    private fun externalizedEvent(): ExternalizedTransitionEvent =
-        ExternalizedTransitionEvent(
-            target = "tradestack.sample.changed",
-            aggregateType = "SAMPLE",
-            aggregateId = "sample-1",
-            transition = "APPROVE",
-            fromState = "CONFIRMED",
-            toState = "APPROVED",
-            actor = TransitionActor("operator", "user-1"),
-            occurredAt = Instant.parse("2026-07-06T08:00:00Z"),
-        )
-
-    private fun internalEvent(): InternalTransitionEvent =
-        InternalTransitionEvent(
-            aggregateType = "SAMPLE",
-            aggregateId = "sample-1",
-            transition = "APPROVE",
-            fromState = "CONFIRMED",
-            toState = "APPROVED",
-            actor = TransitionActor("operator", "user-1"),
-            occurredAt = Instant.parse("2026-07-06T08:00:00Z"),
-        )
 }

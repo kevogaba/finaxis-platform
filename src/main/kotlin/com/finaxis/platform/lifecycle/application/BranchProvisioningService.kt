@@ -11,10 +11,7 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
@@ -23,7 +20,6 @@ import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TimeZoneRule
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Instant
 import java.util.UUID
 
 /**
@@ -39,7 +35,6 @@ class BranchProvisioningService(
     private val lifecycleStore: BranchLifecycleStore,
     private val assignmentStore: BranchAssignmentStore,
     private val auditService: AuditService,
-    private val eventPublisher: TransitionEventPublisher,
     private val permissionGuard: PermissionGuard,
     private val makerChecker: MakerCheckerPolicy,
 ) {
@@ -415,8 +410,7 @@ class BranchProvisioningService(
      * overtaken by a concurrent suspension, and it must be ACTIVE or PROVISIONING. The head office
      * is refused, then the FSM refuses any source state but DRAFT and runs the closure guard (no
      * active assignments or children). The branch keeps its code: the FSM row, which carries the
-     * reason, is the only audit row, and no externalized event is published, because a branch that
-     * never opened has nothing to announce.
+     * reason, is the only audit row.
      */
     @Transactional
     fun discard(command: DiscardBranchCommand) {
@@ -501,7 +495,6 @@ class BranchProvisioningService(
                 // The user assigned is the subject, not the administrator who assigned them (#186).
                 BranchAuditDetails(subjectUserId = command.userId),
             )
-            publishAssignment(command)
         }
         return written.id
     }
@@ -529,19 +522,6 @@ class BranchProvisioningService(
             "branch.revoke_user",
             command.revokedBy.toString(),
             BranchAuditDetails(subjectUserId = command.userId),
-        )
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = BRANCH_ASSIGNMENT_REVOKED_TARGET,
-                aggregateType = "USER_BRANCH_ASSIGNMENT",
-                aggregateId = "${command.userId}:${command.branchId}:${command.assignmentType}",
-                transition = "REVOKE",
-                fromState = "ACTIVE",
-                toState = "REVOKED",
-                actor = TransitionActor("USER", command.revokedBy.toString()),
-                occurredAt = Instant.now(),
-                metadata = mapOf("organisationId" to command.organisationId.toString()),
-            ),
         )
     }
 
@@ -737,22 +717,6 @@ class BranchProvisioningService(
         resourceNotFoundUnless(lifecycleStore.branchState(organisationId, branchId) != null)
     }
 
-    private fun publishAssignment(command: AssignUserToBranchCommand) {
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = BRANCH_ASSIGNED_TARGET,
-                aggregateType = "USER_BRANCH_ASSIGNMENT",
-                aggregateId = "${command.userId}:${command.branchId}:${command.assignmentType}",
-                transition = "ASSIGN",
-                fromState = "INACTIVE",
-                toState = "ACTIVE",
-                actor = TransitionActor("USER", command.assignedBy.toString()),
-                occurredAt = Instant.now(),
-                metadata = mapOf("organisationId" to command.organisationId.toString()),
-            ),
-        )
-    }
-
     /**
      * Writes a tenant-scoped branch event, stamped with [branchId], the branch it is about. A
      * user assignment names the user it is about in [subjectUserId]; a branch event names none.
@@ -794,8 +758,6 @@ class BranchProvisioningService(
             setOf(OrganisationLifecycleState.ACTIVE, OrganisationLifecycleState.PROVISIONING)
         const val REVOKE_BRANCH = "user.revoke_branch"
         const val CHECKER_SCOPE = "checkerScope"
-        const val BRANCH_ASSIGNED_TARGET = "finaxis.lifecycle.branch.user-assigned"
-        const val BRANCH_ASSIGNMENT_REVOKED_TARGET = "finaxis.lifecycle.branch.user-revoked"
 
         /**
          * The action of the FSM's activation row, composed as the FSM composes it (aggregate type

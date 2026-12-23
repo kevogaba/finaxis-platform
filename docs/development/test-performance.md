@@ -41,7 +41,7 @@ The baseline run (406 classes, 3,586 tests) took 20.5 min of test phase:
 Together: **20.48 min to 10.18 min of test phase (-50%)**, every test still passing.
 Steps R4 and R5 shorten CI only.
 
-### 1. One PostgreSQL, RabbitMQ and LGTM server per test JVM
+### 1. One PostgreSQL and LGTM server per test JVM
 
 The suite builds about forty distinct Spring contexts, and each declared its containers as
 `@Bean`s, so each context started - and on eviction from the context cache stopped - its own
@@ -49,11 +49,10 @@ PostgreSQL, Redis and, where imported, RabbitMQ and the Grafana LGTM stack: 111 
 per run, with up to 21 PostgreSQL servers alive at once on a 4-CPU runner.
 
 `SharedTestContainers` starts one of each per test JVM, on first use, and gives every context
-what a fresh container gave it:
+what a fresh container gave it (it also shared RabbitMQ until ADR 0063 removed it):
 
 - **an empty database of its own** (`CREATE DATABASE` on the shared server), migrated by the
   context's own Flyway exactly as before, and dropped when the context closes;
-- **a RabbitMQ virtual host of its own**, so queues, exchanges and messages never cross contexts;
 - the shared LGTM stack, which holds nothing any test asserts on.
 
 Redis stays a container per context: it starts in 0.3 s, and the rate limiter takes its database
@@ -226,7 +225,7 @@ was simulated by confining the Gradle daemon, the test JVMs and every Docker con
 
 Two forks needed about 8.1 GB: each test JVM about 2.7 GB (a 2 GB heap plus metaspace), and each
 fork's own PostgreSQL (279 backends between them, one per pooled connection of every cached
-context), RabbitMQ and LGTM about 1 GB more. So the default number of forks is sized to the
+context), RabbitMQ (since removed) and LGTM about 1 GB more. So the default number of forks is sized to the
 machine: half the cores, at most one per 4 GB after 2 GB for Gradle and the OS, at most four, at
 least one. That is two on the 4-vCPU, 16 GB CI runner, as before, and one on a 2-vCPU runner.
 Compilation and static analysis before `:test` took 4.0 min there from clean against 3.0 min on
@@ -271,8 +270,8 @@ report it writes is described in `docs/operations/country-deployments.md`, secti
 
 ## Keeping it fast
 
-- Never declare a PostgreSQL, RabbitMQ or LGTM container as a `@Bean`: import
-  `PostgresTestConfiguration`, `PostgresRabbitTestConfiguration` or `TestcontainersConfiguration`.
+- Never declare a PostgreSQL or LGTM container as a `@Bean`: import `PostgresTestConfiguration`,
+  or `TestcontainersConfiguration` for a test that needs the outbox dispatched.
   A new backing service follows `SharedTestContainers`' pattern: one server per JVM, one isolated
   namespace per context.
 - An ArchUnit rule over production code uses `ProductionClasses.all`, not its own importer.

@@ -406,7 +406,7 @@ since #208) in 3b are unchanged.
 #### Events: the new transitions are internal
 
 Both `RETURN_FOR_CHANGES` transitions use `internalEventFactories()`. The policy is the one in
-[transactional-outbox-amqp.md](../architecture/transactional-outbox-amqp.md): externalize an
+[transactional-outbox.md](../architecture/transactional-outbox.md): externalize an
 event when a real consumer needs it ("add one when a real consumer needs it", as for
 `KeycloakUserProvisioned`), and `SUSPEND_PENDING_APPROVAL`, the other way out of a pending branch,
 is internal for the same reason. ADR 0004 defines the pattern for events that are externalized;

@@ -11,7 +11,7 @@ shapes, and per-route permissions.
 
 Read this with [organisation provisioning](tenant-provisioning.md),
 [branch provisioning](branch-provisioning.md), and
-[transactional outbox](../architecture/transactional-outbox-amqp.md).
+[transactional outbox](../architecture/transactional-outbox.md).
 
 ## Singleton row
 
@@ -285,33 +285,13 @@ Every mutation appends a row to `business_date_history`. The table is append-onl
 `ListBusinessDateHistory` returns a paginated, newest-first page from this table. Do not add an
 unbounded history read.
 
-## Audit and outbox
+## Audit
 
-Every mutation records one audit event and publishes one `ExternalizedTransitionEvent` through
-the existing Modulith and Namastack outbox path.
-
-| Operation | Audit action | Target | eventType |
-|---|---|---|---|
-| initialize | `business_date.initialize` | see below | `BusinessDateInitialized` |
-| advance | `business_date.advance` | see below | `BusinessDateAdvanced` |
-| start COB | `cob.start` | see below | `CobStarted` |
-| complete COB | `cob.complete` | see below | `CobCompleted` |
-| reopen | `business_date.reopen` | see below | `BusinessDateReopened` |
-
-Event targets:
-
-- `BusinessDateInitialized`: `finaxis.lifecycle.organisation.business-date-initialized`
-- `BusinessDateAdvanced`: `finaxis.lifecycle.organisation.business-date-advanced`
-- `CobStarted`: `finaxis.lifecycle.organisation.cob-started`
-- `CobCompleted`: `finaxis.lifecycle.organisation.cob-completed`
-- `BusinessDateReopened`: `finaxis.lifecycle.organisation.business-date-reopened`
+Every mutation records one audit event: `business_date.initialize`, `business_date.advance`,
+`cob.start`, `cob.complete` or `business_date.reopen`. None publishes an event.
 
 History `event_type` values are `INITIALIZED`, `ADVANCED`, `COB_STARTED`, `COB_COMPLETED`, and
 `REOPENED`.
-
-For `AdvanceBusinessDate`, the externalized event state is the date change itself:
-`fromState=<previous business date>` and `toState=<new business date>`. Other operations use
-status-oriented event state.
 
 ## Query surface
 
@@ -346,8 +326,6 @@ tenant-filtered.
 
 This feature does not implement financial EOD, day-close, accounting posting, or downstream
 ledger behavior.
-
-There is no RabbitMQ consumer for these events yet. Outbox emission is sufficient at this stage.
 
 COB status remains a plain `business_date.status` column. It is not promoted into the reusable FSM
 transition engine.

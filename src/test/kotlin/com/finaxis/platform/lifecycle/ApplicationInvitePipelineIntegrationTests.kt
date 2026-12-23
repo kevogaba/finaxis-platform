@@ -3,8 +3,6 @@ package com.finaxis.platform.lifecycle
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.jooq.tables.references.ROLE
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.application.ActivateBranchCommand
@@ -24,6 +22,8 @@ import com.finaxis.platform.lifecycle.application.SubmitBranchForApprovalCommand
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningDispatchStore
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.ApplicationInviteRequested
+import io.namastack.outbox.Outbox
 import jakarta.mail.Folder
 import jakarta.mail.Session
 import org.awaitility.Awaitility.await
@@ -32,9 +32,6 @@ import org.jobrunr.storage.JobNotFoundException
 import org.jobrunr.storage.StorageProvider
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
-import org.springframework.amqp.core.Message
-import org.springframework.amqp.core.MessageProperties
-import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
@@ -45,8 +42,7 @@ import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestConstructor
-import tools.jackson.databind.json.JsonMapper
-import java.time.Instant
+import org.springframework.transaction.support.TransactionTemplate
 import java.util.Properties
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -58,7 +54,7 @@ import kotlin.test.assertTrue
 
 /**
  * Exercises the full organisation-invite pipeline (`UserProvisioningService.approveUser` →
- * `ExternalizedTransitionEvent` → Namastack outbox → RabbitMQ → [IdentityProvisioningListener] →
+ * [ApplicationInviteRequested] → Namastack outbox → `LifecycleOutboxHandlers` →
  * `ApplicationInviteJobRequestHandler` → the real [com.finaxis.platform.notifications
  * .adapter.outbound.email.SpringMailEmailGateway]) against a hermetic GreenMail SMTP/IMAP server,
  * including redelivery and job-retry idempotency.
@@ -90,8 +86,8 @@ class ApplicationInvitePipelineIntegrationTests(
     private val storageProvider: StorageProvider,
     private val dsl: DSLContext,
     private val flakyDispatchStore: FlakyDispatchStore,
-    private val rabbitTemplate: RabbitTemplate,
-    private val jsonMapper: JsonMapper,
+    private val outbox: Outbox,
+    private val transactions: TransactionTemplate,
 ) {
     private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
 
@@ -129,9 +125,9 @@ class ApplicationInvitePipelineIntegrationTests(
         // JobRunr's own enqueue-by-deterministic-id is the idempotency seam here: re-scheduling
         // an ApplicationInviteJobRequest under a job id that already exists is a silent no-op
         // (StorageProvider.save throws ConcurrentJobModificationException, which the scheduler
-        // swallows) - the job never runs a second time. Redeliver an identical event payload to
-        // the queue IdentityProvisioningListener already consumed once, and confirm the inbox
-        // count stays at exactly one rather than becoming two.
+        // swallows) - the job never runs a second time. Record the same event again, as if the
+        // process had died between the handler and the record's completion, and confirm the
+        // inbox count stays at exactly one rather than becoming two.
         redeliverApplicationInvite(invite)
 
         await()
@@ -287,7 +283,6 @@ class ApplicationInvitePipelineIntegrationTests(
             organisationId = organisationId,
             membershipId = invitation.membershipId,
             userId = invitation.userId,
-            email = email,
             dispatchKey = dispatchKey,
             jobId = UUID.nameUUIDFromBytes(dispatchKey.toByteArray()),
             command = command,
@@ -356,41 +351,20 @@ class ApplicationInvitePipelineIntegrationTests(
                 .fetchOne(ROLE.ID),
         ) { "TENANT_ADMIN role was not provisioned for the organisation." }
 
-    /**
-     * Publishes a second, content-identical `APPLICATION_INVITE_TARGET` event straight to
-     * [USER_PROVISIONING_QUEUE], mirroring a genuine RabbitMQ redelivery of the message
-     * [IdentityProvisioningListener] already consumed once for this invite.
-     */
+    /** Dispatches the invite's event a second time, through the outbox. */
     private fun redeliverApplicationInvite(invite: TriggeredInvite) {
-        val event =
-            ExternalizedTransitionEvent(
-                target = APPLICATION_INVITE_TARGET,
-                aggregateType = "USER_ACCOUNT",
-                aggregateId = invite.userId.toString(),
-                transition = "APPLICATION_INVITE_REQUESTED",
-                fromState = "PENDING_APPROVAL",
-                toState = "PENDING_APPROVAL",
-                actor = TransitionActor("USER", SystemActor.ID.toString()),
-                occurredAt = Instant.now(),
-                metadata =
-                    mapOf(
-                        "organisationId" to invite.organisationId.toString(),
-                        "membershipId" to invite.membershipId.toString(),
-                        "userId" to invite.userId.toString(),
-                        "email" to invite.email,
-                        "dispatchKey" to invite.dispatchKey,
-                    ),
+        transactions.executeWithoutResult {
+            outbox.schedule(
+                ApplicationInviteRequested(
+                    organisationId = invite.organisationId,
+                    membershipId = invite.membershipId,
+                    userId = invite.userId,
+                    dispatchKey = invite.dispatchKey,
+                    generation = 0,
+                ),
+                invite.dispatchKey,
             )
-        // `send`, not `convertAndSend`: the template's JSON converter (installed by Namastack's
-        // outbox) would send the bytes as a JSON string, which the listener rejects unread. The
-        // event is written by Spring Boot's Jackson 3 mapper, as the outbox writes it.
-        rabbitTemplate.send(
-            USER_PROVISIONING_QUEUE,
-            Message(
-                jsonMapper.writeValueAsBytes(event),
-                MessageProperties().apply { contentType = MessageProperties.CONTENT_TYPE_JSON },
-            ),
-        )
+        }
     }
 
     private fun fetchInboxMessageCount(recipientEmail: String): Int {
@@ -433,7 +407,6 @@ class ApplicationInvitePipelineIntegrationTests(
         val organisationId: UUID,
         val membershipId: UUID,
         val userId: UUID,
-        val email: String,
         val dispatchKey: String,
         val jobId: UUID,
         val command: InviteUserCommand,
@@ -495,8 +468,6 @@ class ApplicationInvitePipelineIntegrationTests(
         val CHECKER_ID: UUID = uuidV7()
         const val GREENMAIL_IMAP_PORT = 3143
         const val GREENMAIL_SMTP_PORT = 3025
-        const val USER_PROVISIONING_QUEUE = "finaxis.lifecycle.user-provisioning-events"
-        const val APPLICATION_INVITE_TARGET = "finaxis.lifecycle.user.application-invite-requested"
 
         @DynamicPropertySource
         @JvmStatic

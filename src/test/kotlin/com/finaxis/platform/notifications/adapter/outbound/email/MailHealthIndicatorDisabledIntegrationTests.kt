@@ -1,6 +1,6 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.get
  * `management.health.mail.enabled=false` (the unconditional `application.yaml` default) must keep
  * `/actuator/health` reporting `UP` even with email disabled and no SMTP host reachable.
  */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest(
     properties = [
         "finaxis.email.enabled=false",

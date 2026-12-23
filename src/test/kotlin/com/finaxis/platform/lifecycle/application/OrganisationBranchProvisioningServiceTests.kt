@@ -16,7 +16,6 @@ import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionExecutor
@@ -27,8 +26,8 @@ import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
+import com.finaxis.platform.lifecycle.domain.OrganisationActivated
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
-import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.TenantSettingValueType
 import com.finaxis.platform.lifecycle.domain.TimeZoneRule
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
@@ -94,7 +93,6 @@ class OrganisationBranchProvisioningServiceTests {
             store,
             store,
             AuditService(audits, clock),
-            events,
             permissionGuard,
             allControlsOn(),
         )
@@ -246,14 +244,7 @@ class OrganisationBranchProvisioningServiceTests {
             OrganisationLifecycleState.PENDING_APPROVAL,
             lifecyclePersistence.organisations.getValue(organisationId).state,
         )
-        assertEquals(
-            "finaxis.lifecycle.organisation.approval-requested",
-            (events.events.single() as ExternalizedTransitionEvent).target,
-        )
-        assertEquals(
-            OrganisationLifecycleTransition.SUBMIT.name,
-            (events.events.single() as ExternalizedTransitionEvent).transition,
-        )
+        assertTrue(events.events.isEmpty(), "nothing consumes a submission")
     }
 
     @Test
@@ -282,16 +273,7 @@ class OrganisationBranchProvisioningServiceTests {
                     it.metadata["bootstrap"] == "true"
             },
         )
-        assertTrue(
-            events.events.any {
-                (it as? ExternalizedTransitionEvent)?.target ==
-                    "finaxis.lifecycle.organisation.activated"
-            },
-        )
-        assertEquals(
-            OrganisationLifecycleTransition.ACTIVATE.name,
-            (events.events.last() as ExternalizedTransitionEvent).transition,
-        )
+        assertEquals<List<Any>>(listOf(OrganisationActivated(organisationId)), events.events)
     }
 
     @Test
@@ -370,7 +352,7 @@ class OrganisationBranchProvisioningServiceTests {
             lifecyclePersistence.organisations.getValue(organisationId).state,
         )
         assertEquals("Registration validation failed", transitionLogs.logs.last().reason)
-        assertExternalizedTarget("finaxis.lifecycle.organisation.rejected")
+        assertTrue(events.events.isEmpty())
     }
 
     @Test
@@ -390,7 +372,7 @@ class OrganisationBranchProvisioningServiceTests {
             lifecyclePersistence.organisations.getValue(organisationId).state,
         )
         assertEquals("Regulatory review", transitionLogs.logs.last().reason)
-        assertExternalizedTarget("finaxis.lifecycle.organisation.suspended")
+        assertTrue(events.events.isEmpty())
 
         events.events.clear()
         organisations.reactivate(
@@ -401,7 +383,7 @@ class OrganisationBranchProvisioningServiceTests {
             OrganisationLifecycleState.ACTIVE,
             lifecyclePersistence.organisations.getValue(organisationId).state,
         )
-        assertExternalizedTarget("finaxis.lifecycle.organisation.reactivated")
+        assertTrue(events.events.isEmpty())
     }
 
     @Test
@@ -762,7 +744,6 @@ class OrganisationBranchProvisioningServiceTests {
         branches.assignUser(command)
 
         assertEquals(1, store.assignmentCount(organisationId, userId))
-        assertEquals(1, events.events.size)
         assertEquals(1, audits.events.count { it.action == "branch.assign_user" })
         // The user assigned is the subject; the administrator who assigned them is the actor.
         val assigned = audits.events.single { it.action == "branch.assign_user" }
@@ -770,12 +751,6 @@ class OrganisationBranchProvisioningServiceTests {
         assertEquals(command.assignedBy.toString(), assigned.actorId)
         // Granting access takes the policy's MEDIUM, not a blanket INFO (#184).
         assertEquals(AuditSeverity.MEDIUM, assigned.severity)
-        assertTrue(
-            events.events.all {
-                (it as? ExternalizedTransitionEvent)?.target ==
-                    "finaxis.lifecycle.branch.user-assigned"
-            },
-        )
     }
 
     @Test
@@ -809,7 +784,6 @@ class OrganisationBranchProvisioningServiceTests {
         branches.revokeUserAssignment(revocation)
         branches.revokeUserAssignment(revocation)
 
-        assertEquals(1, events.events.size)
         assertEquals(1, audits.events.count { it.action == "branch.revoke_user" })
         assertEquals(
             userId.toString(),
@@ -929,7 +903,7 @@ class OrganisationBranchProvisioningServiceTests {
     }
 
     @Test
-    fun `branch lifecycle emits externalized events for each operational transition`() {
+    fun `branch lifecycle publishes no event for its operational transitions`() {
         val organisationId = uuidV7()
         val branchId = uuidV7()
         lifecyclePersistence.organisations[organisationId] =
@@ -947,7 +921,7 @@ class OrganisationBranchProvisioningServiceTests {
                 requestId = uuidV7(),
             ),
         )
-        assertExternalizedTarget("finaxis.lifecycle.branch.approval-requested")
+        assertTrue(events.events.isEmpty())
         assertTrue(audits.events.none { it.action == "branch.submit_as_platform_checker" })
 
         events.events.clear()
@@ -959,13 +933,13 @@ class OrganisationBranchProvisioningServiceTests {
                 requestId = uuidV7(),
             ),
         )
-        assertExternalizedTarget("finaxis.lifecycle.branch.activated")
+        assertTrue(events.events.isEmpty())
 
         events.events.clear()
         branches.suspend(
             SuspendBranchCommand(organisationId, branchId, req("Maintenance"), uuidV7()),
         )
-        assertExternalizedTarget("finaxis.lifecycle.branch.suspended")
+        assertTrue(events.events.isEmpty())
 
         events.events.clear()
         branches.reactivate(
@@ -976,13 +950,13 @@ class OrganisationBranchProvisioningServiceTests {
                 uuidV7(),
             ),
         )
-        assertExternalizedTarget("finaxis.lifecycle.branch.reactivated")
+        assertTrue(events.events.isEmpty())
 
         events.events.clear()
         branches.close(
             CloseBranchCommand(organisationId, branchId, req("Branch consolidation"), uuidV7()),
         )
-        assertExternalizedTarget("finaxis.lifecycle.branch.closed")
+        assertTrue(events.events.isEmpty())
         assertEquals("Branch consolidation", transitionLogs.logs.last().reason)
     }
 
@@ -1259,11 +1233,6 @@ class OrganisationBranchProvisioningServiceTests {
                     sendApplicationInvite = false,
                 ),
         )
-
-    private fun assertExternalizedTarget(expectedTarget: String) {
-        val event = assertIs<ExternalizedTransitionEvent>(events.events.single())
-        assertEquals(expectedTarget, event.target)
-    }
 
     private fun activeDraft(): UUID {
         val organisationId = uuidV7()
@@ -2061,7 +2030,6 @@ class BranchTargetResolutionTests {
             store,
             store,
             AuditService(audits, clock),
-            events,
             permissionGuard,
             allControlsOn(),
         )
@@ -2252,7 +2220,6 @@ class PlatformCheckerBranchTests {
             store,
             store,
             AuditService(audits, clock),
-            events,
             permissionGuard,
             allControlsOn(),
         )
@@ -2315,11 +2282,6 @@ class PlatformCheckerBranchTests {
         assertEquals(organisationId.toString(), audit.tenantId)
         assertEquals(branchId.toString(), audit.resourceId)
         assertEquals("PLATFORM", audit.metadata["checkerScope"])
-        assertTrue(
-            events.events.any {
-                (it as? ExternalizedTransitionEvent)?.target == "finaxis.lifecycle.branch.activated"
-            },
-        )
     }
 
     @Test

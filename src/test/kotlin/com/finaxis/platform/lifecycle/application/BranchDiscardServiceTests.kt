@@ -5,7 +5,6 @@ import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleTransition
@@ -43,7 +42,6 @@ class BranchDiscardServiceTests {
             store,
             mock(BranchAssignmentStore::class.java),
             audit,
-            mock(TransitionEventPublisher::class.java),
             guard,
             allControlsOn(),
         )

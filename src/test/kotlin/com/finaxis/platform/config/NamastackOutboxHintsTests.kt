@@ -1,7 +1,5 @@
 package com.finaxis.platform.config
 
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
 import org.springframework.aot.hint.MemberCategory
 import org.springframework.aot.hint.RuntimeHints
 import org.springframework.aot.hint.TypeReference
@@ -16,21 +14,6 @@ class NamastackOutboxHintsTests {
         RuntimeHints().also {
             NamastackOutboxHints().registerHints(it, classLoader)
         }
-
-    @Test
-    fun `registers the outbox payload types for construction`() {
-        // Without these, serialization silently writes `{}` into outbox_record rather than failing.
-        listOf(ExternalizedTransitionEvent::class.java, TransitionActor::class.java).forEach {
-            assertTrue(
-                RuntimeHintsPredicates
-                    .reflection()
-                    .onType(TypeReference.of(it))
-                    .withMemberCategory(MemberCategory.INVOKE_DECLARED_CONSTRUCTORS)
-                    .test(hints),
-                "expected ${it.name} to be registered with its constructors",
-            )
-        }
-    }
 
     @Test
     fun `registers every reflectively invoked outbox type`() {

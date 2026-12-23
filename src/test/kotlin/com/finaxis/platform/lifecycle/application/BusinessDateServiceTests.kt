@@ -13,10 +13,6 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.persistence.TransactionLockBound
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
-import com.finaxis.platform.common.transitions.TransitionEvent
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.InvalidPageRequestException
 import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
@@ -33,7 +29,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Deliberately not [BusinessDateProperties.DEFAULT_BUSINESS_DATE_LOCK_TIMEOUT]. */
@@ -46,7 +41,6 @@ class BusinessDateServiceTests {
     private val businessDateStore = FakeBusinessDateStore()
     private val historyStore = FakeBusinessDateHistoryStore()
     private val guard = FakePermissionGuardForBusinessDate()
-    private val events = CapturingTransitionPublisherForBusinessDate()
     private val auditEvents = RecordingAuditRepositoryForBusinessDate()
     private val clock = Clock.fixed(Instant.parse("2026-07-17T10:15:30Z"), ZoneOffset.UTC)
     private val lockBound = RecordingLockBound()
@@ -60,7 +54,6 @@ class BusinessDateServiceTests {
             historyStore,
             guard,
             AuditService(auditEvents, clock),
-            events,
             dailyBalanceBuilds,
             closeReadiness,
             settings,
@@ -157,7 +150,7 @@ class BusinessDateServiceTests {
     }
 
     @Test
-    fun `advance persists the new date and publishes the externalized event`() {
+    fun `advance persists the new date and queues the balances of the day left`() {
         val organisationId = activeOrganisation()
         val actorId = uuidV7()
         businessDateStore.snapshots[organisationId] =
@@ -171,9 +164,6 @@ class BusinessDateServiceTests {
         assertEquals(LocalDate.parse("2026-07-15"), result.previousBusinessDate)
         assertEquals(LocalDate.parse("2026-07-16"), result.newBusinessDate)
         assertEquals(LocalDate.parse("2026-07-16"), businessDateStore.advancedTo[organisationId])
-        val event = assertIs<ExternalizedTransitionEvent>(events.published.single())
-        assertEquals("finaxis.lifecycle.organisation.business-date-advanced", event.target)
-        assertEquals("BusinessDateAdvanced", event.metadata["eventType"])
         // The date LEFT, not the one arrived at. Once the tenant's date has moved past a day, no
         // journal can be recorded against it again, which is what makes the set the projection
         // build enumerates closed rather than still filling.
@@ -195,7 +185,6 @@ class BusinessDateServiceTests {
 
         assertEquals(ScheduledAdvanceOutcome.ADVANCED, outcome)
         assertEquals(LocalDate.parse("2026-07-16"), businessDateStore.advancedTo[organisationId])
-        assertEquals(TransitionActor("SYSTEM", SystemActor.ID.toString()), publishedEvent().actor)
         val audit = auditEvents.saved.single()
         assertEquals("SYSTEM", audit.actorType)
         assertEquals("Scheduled advance", audit.reason)
@@ -230,7 +219,6 @@ class BusinessDateServiceTests {
         assertEquals(ScheduledAdvanceOutcome.MOVED, service.advanceAsSystem(raced, from, "r"))
 
         assertEquals(emptyMap(), businessDateStore.advancedTo)
-        assertEquals(emptyList(), events.published)
         assertEquals(emptyList(), dailyBalanceBuilds.scheduled)
     }
 
@@ -250,7 +238,6 @@ class BusinessDateServiceTests {
             settings.lockedReads,
         )
         assertEquals(emptyMap(), businessDateStore.advancedTo)
-        assertEquals(emptyList(), events.published)
         assertEquals(emptyList(), auditEvents.saved)
     }
 
@@ -317,7 +304,6 @@ class BusinessDateServiceTests {
             assertEquals(null, businessDateStore.advancedTo[organisationId])
         }
 
-        assertEquals(emptyList(), events.published)
         assertEquals(emptyList(), dailyBalanceBuilds.scheduled)
         assertEquals(
             List(3) { from.plusDays(1) },
@@ -379,8 +365,6 @@ class BusinessDateServiceTests {
 
         assertEquals("CLOSING", businessDateStore.current(organisationId)?.status)
         assertEquals(LocalDate.parse("2026-07-15"), businessDateStore.cobDates[organisationId])
-        val event = assertIs<ExternalizedTransitionEvent>(events.published.single())
-        assertEquals("CobStarted", event.metadata["eventType"])
     }
 
     @Test
@@ -403,7 +387,6 @@ class BusinessDateServiceTests {
         service.completeCob(CompleteCobCommand(organisationId, uuidV7()))
 
         assertEquals("CLOSED", businessDateStore.current(organisationId)?.status)
-        assertEquals("CobCompleted", publishedEvent().metadata["eventType"])
     }
 
     @Test
@@ -439,7 +422,6 @@ class BusinessDateServiceTests {
         service.reopen(ReopenBusinessDateCommand(organisationId, uuidV7()))
 
         assertEquals("OPEN", businessDateStore.current(organisationId)?.status)
-        assertEquals("BusinessDateReopened", publishedEvent().metadata["eventType"])
     }
 
     @Test
@@ -797,9 +779,6 @@ class BusinessDateServiceTests {
         uuidV7().also {
             lifecycleStore.states[it] = OrganisationLifecycleState.ACTIVE
         }
-
-    private fun publishedEvent(): ExternalizedTransitionEvent =
-        assertIs<ExternalizedTransitionEvent>(events.published.single())
 }
 
 private class FakeOrganisationLifecycleStoreForBusinessDate :
@@ -1046,14 +1025,6 @@ private class FakePermissionGuardForBusinessDate : PermissionGuard {
         organisationId: UUID,
         permissionCode: String,
     ): BranchVisibility = branchVisibility(actorId, organisationId, permissionCode)
-}
-
-private class CapturingTransitionPublisherForBusinessDate : TransitionEventPublisher {
-    val published = mutableListOf<TransitionEvent>()
-
-    override fun publish(event: TransitionEvent) {
-        published.add(event)
-    }
 }
 
 private class RecordingAuditRepositoryForBusinessDate : AuditEventRepository {

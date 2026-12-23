@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
 
 /**
  * Full-stack proof of discarding a draft branch (issue #222, ADR 0036): `DRAFT` to `CLOSED` through
- * a transition of its own, the one FSM audit row, no externalized closed event, the code that
+ * a transition of its own, the one FSM audit row, no event, the code that
  * stays taken, the guards (head office, children, organisation state, source state) and the
  * check order (named 403 before any lookup).
  */
@@ -93,23 +93,12 @@ class BranchDiscardIntegrationTests
         }
 
         @Test
-        fun `a discard announces nothing while closing an active branch still does`() {
+        fun `a discard announces nothing`() {
             val discarded = createBranch()
-            val closed = createBranch()
-            submit(closed)
-            activate(closed)
 
             discard(discarded, makerToken()).andExpect { status { isOk() } }
-            post(
-                "${ApiPaths.BRANCHES}/$closed/close",
-                tenantToken(checker, "branch.close"),
-                """{"reason":"Consolidated"}""",
-            ).andExpect { status { isOk() } }
 
-            // The control: a close does reach the outbox, so the zero below is not vacuous.
-            assertTrue(outboxRecords(CLOSED_TARGET, closed) > 0, "closing announces")
-            assertEquals(0, outboxRecords(CLOSED_TARGET, discarded))
-            assertEquals(0, outboxRecords("DISCARD", discarded))
+            assertEquals(0, outboxRecords(discarded))
         }
 
         @Test
@@ -542,14 +531,10 @@ class BranchDiscardIntegrationTests
                     branchId,
                 ).map { it.get(0, String::class.java) }
 
-        private fun outboxRecords(
-            marker: String,
-            aggregateId: UUID,
-        ): Int =
+        private fun outboxRecords(aggregateId: UUID): Int =
             dsl
                 .fetchOne(
-                    "SELECT COUNT(*) FROM outbox_record WHERE payload LIKE ? AND payload LIKE ?",
-                    "%$marker%",
+                    "SELECT COUNT(*) FROM outbox_record WHERE payload LIKE ?",
                     "%$aggregateId%",
                 )!!
                 .get(0, Int::class.java)
@@ -595,7 +580,6 @@ class BranchDiscardIntegrationTests
         }
 
         private companion object {
-            const val CLOSED_TARGET = "finaxis.lifecycle.branch.closed"
             const val REASON = "Opened against the wrong organisation."
             const val REASON_BODY = """{"reason":"$REASON"}"""
         }

@@ -12,14 +12,14 @@ import com.finaxis.platform.common.jobs.FailedJobRequeuer
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityDispatchType
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.ApplicationInviteRequested
+import com.finaxis.platform.lifecycle.domain.KeycloakProvisioningRequested
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
@@ -27,7 +27,6 @@ import com.finaxis.platform.lifecycle.domain.UserLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleTransition
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 import java.util.UUID
 
 /**
@@ -44,7 +43,6 @@ class UserProvisioningService(
     private val deactivationAssignmentRevoker: UserDeactivationAssignmentRevoker,
     private val auditService: AuditService,
     private val eventPublisher: TransitionEventPublisher,
-    private val clock: Clock,
     private val permissionGuard: PermissionGuard,
     private val failedJobRequeuer: FailedJobRequeuer,
     makerChecker: MakerCheckerPolicy,
@@ -605,20 +603,15 @@ class UserProvisioningService(
             dispatchKey,
             command.approvedBy,
         )
-        publishApprovalRequest(
-            target = KEYCLOAK_USER_PROVISIONING_REQUESTED_TARGET,
-            transition = "KEYCLOAK_PROVISIONING_REQUESTED",
-            command = command,
-            snapshot = snapshot,
-            metadata =
-                mapOf(
-                    EMAIL to snapshot.email,
-                    USERNAME to snapshot.username,
-                    DISPLAY_NAME to snapshot.displayName,
-                    "sendKeycloakInvite" to snapshot.sendKeycloakInvite,
-                    DISPATCH_KEY to dispatchKey,
-                    GENERATION to snapshot.generation,
-                ),
+        eventPublisher.publish(
+            KeycloakProvisioningRequested(
+                organisationId = command.organisationId,
+                membershipId = snapshot.id,
+                userId = snapshot.userId,
+                actorId = command.approvedBy,
+                dispatchKey = dispatchKey,
+                generation = snapshot.generation,
+            ),
         )
     }
 
@@ -639,48 +632,13 @@ class UserProvisioningService(
             dispatchKey,
             command.approvedBy,
         )
-        publishApprovalRequest(
-            target = APPLICATION_INVITE_REQUESTED_TARGET,
-            transition = "APPLICATION_INVITE_REQUESTED",
-            command = command,
-            snapshot = snapshot,
-            metadata =
-                mapOf(
-                    EMAIL to snapshot.email,
-                    DISPATCH_KEY to dispatchKey,
-                    GENERATION to snapshot.generation,
-                ),
-        )
-    }
-
-    private fun publishApprovalRequest(
-        target: String,
-        transition: String,
-        command: ApproveUserCommand,
-        snapshot: MembershipProvisioningSnapshot,
-        metadata: Map<String, Any?>,
-    ) {
-        val correlation = mutableMapOf<String, Any>()
-        command.bootstrapRequestId?.let { correlation["bootstrapRequestId"] = it }
-        command.bootstrapAttempt?.let { correlation["bootstrapAttempt"] = it }
-
         eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = target,
-                aggregateType = USER_ACCOUNT,
-                aggregateId = snapshot.userId.toString(),
-                transition = transition,
-                fromState = snapshot.userStatus.name,
-                // Internal invariant: the user was just read through this same transaction.
-                toState = requireNotNull(store.userStatus(snapshot.userId)).name,
-                actor = TransitionActor(USER, command.approvedBy.toString()),
-                occurredAt = clock.instant(),
-                metadata =
-                    mapOf(
-                        ORGANISATION_ID to command.organisationId.toString(),
-                        MEMBERSHIP_ID to snapshot.id.toString(),
-                        USER_ID to snapshot.userId.toString(),
-                    ) + metadata + correlation,
+            ApplicationInviteRequested(
+                organisationId = command.organisationId,
+                membershipId = snapshot.id,
+                userId = snapshot.userId,
+                dispatchKey = dispatchKey,
+                generation = snapshot.generation,
             ),
         )
     }
@@ -720,21 +678,11 @@ class UserProvisioningService(
         const val IDENTITY_PROVISIONING_REFUSED =
             "The user account is not in a state that allows identity provisioning."
         const val DISPATCH_SUCCEEDED = "SUCCEEDED"
-        const val KEYCLOAK_USER_PROVISIONING_REQUESTED_TARGET =
-            "finaxis.lifecycle.user.keycloak-provisioning-requested"
-        const val APPLICATION_INVITE_REQUESTED_TARGET =
-            "finaxis.lifecycle.user.application-invite-requested"
         const val USER = "USER"
         const val USER_ACCOUNT = "USER_ACCOUNT"
         const val MEMBERSHIP = "MEMBERSHIP"
-        const val ORGANISATION_ID = "organisationId"
         const val MEMBERSHIP_ID = "membershipId"
         const val USER_ID = "userId"
-        const val EMAIL = "email"
-        const val USERNAME = "username"
-        const val DISPLAY_NAME = "displayName"
-        const val DISPATCH_KEY = "dispatchKey"
-        const val GENERATION = "generation"
     }
 }
 
