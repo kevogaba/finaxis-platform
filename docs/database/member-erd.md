@@ -4,7 +4,8 @@ This document is the database-design authority for epic #530 (E2 Membership and 
 [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) records the decisions (D1-D15),
 workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
-member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; the rest is not built.
+member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
+notification tables and templates (`V80`), not the send path; the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -417,8 +418,8 @@ updated_at, updated_by, row_version)`.
 
 ### `notification_template`
 
-Owner `notifications`. #536. STD. `organisation_id` is **nullable** (null = platform default), so
-this table has no TENANT composite key.
+Owner `notifications`. #536 (`V80`). STD. `organisation_id` is **nullable** (null = platform
+default), so this table has no TENANT composite key.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -427,34 +428,46 @@ this table has no TENANT composite key.
 | `event_code` | `TEXT` | no | ADR 0062 catalogue |
 | `channel` | `TEXT` | no | `SMS`, `EMAIL` |
 | `language` | `TEXT` | no | |
-| `subject` | `TEXT` | yes | Email only |
-| `body` | `TEXT` | no | Placeholders only, no personal data |
+| `subject` | `TEXT` | yes | Email only, and required there; one line, at most 200 |
+| `body` | `TEXT` | no | Placeholders only, no personal data; SMS 480, email 4000 |
+| `active` | `BOOLEAN` | no | An inactive tenant override is ignored |
 
-`UNIQUE (organisation_key, event_code, channel, language)`. Platform defaults (English and
-Kiswahili) are seeded by the migration. A tenant never writes a platform row (service rule).
-Privileges: `SELECT, INSERT, UPDATE`.
+`UNIQUE (organisation_key, event_code, channel, language)`; `organisation_id` is never the
+all-zero UUID. Platform defaults (English and Kiswahili) are seeded by the migration. A tenant
+never writes a platform row (service rule). Resolution takes the recipient's language, then the
+pack's default language (`en` for a tenant with no binding), then `en`; within a language the active tenant override wins over the
+platform row. Placeholders are a closed set per event, substituted once, never by a template
+engine.
+Privileges: `SELECT, INSERT`, `UPDATE (subject, body, active, updated_at, updated_by,
+row_version)`.
 
 ### `notification_dispatch`
 
-Owner `notifications`. #536. STD, TENANT.
+Owner `notifications`. #536 (`V80`; nothing writes it until the send path). STD, TENANT.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `recipient_kind` | `TEXT` | no | `MEMBER`, `RELATED_PARTY` |
 | `recipient_id` | `UUID` | no | **No FK** (P6) |
 | `subject_id` | `UUID` | yes | What the message is about, where needed; no FK |
-| `template_id` | `UUID` | no | FK `notification_template (id)`; single column, platform rows |
-| `event_code`, `channel`, `language` | `TEXT` | no | |
+| `template_id` | `UUID` | yes | FK `notification_template (id)`; single column, platform rows |
+| `event_code`, `channel` | `TEXT` | no | |
+| `language` | `TEXT` | yes | Resolved, with `template_id`, at send time; both required once `SENT` |
 | `dedupe_key` | `TEXT` | no | Deterministic from the source event; ids and codes only |
-| `status` | `TEXT` | no | `PENDING`, `SENT`, `FAILED` |
+| `status` | `TEXT` | no | `PENDING`, `SENT`, `FAILED`, `SKIPPED` |
 | `attempts` | `INTEGER` | no | `>= 0` |
 | `provider_reference` | `TEXT` | yes | |
 | `failure_code` | `TEXT` | yes | Closed set; never an exception message |
 
 No body, address, phone number or acknowledgement code. `UNIQUE (organisation_id, dedupe_key)`;
-index `(organisation_id, recipient_kind, recipient_id, created_at DESC)`.
-Privileges: `SELECT, INSERT`, `UPDATE (status, attempts, provider_reference, failure_code,
-updated_at, updated_by, row_version)`.
+index `(organisation_id, recipient_kind, recipient_id, created_at DESC)`, and a partial index on
+`(updated_at)` over `PENDING` rows for the recovery sweep (ADR 0062, P6 as decided for #536).
+`template_id` is a single-column foreign key, so the database does not stop one tenant's dispatch
+from naming another's template: the send path sets it only from the tenant-filtered resolver. The
+channel is part of `dedupe_key`, so one event's SMS and email are two rows.
+
+Privileges: `SELECT, INSERT`, `UPDATE (template_id, language, status, attempts,
+provider_reference, failure_code, updated_at, updated_by, row_version)`.
 
 ## Application, change and life after admission
 

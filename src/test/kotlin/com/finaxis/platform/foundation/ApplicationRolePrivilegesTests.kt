@@ -153,6 +153,8 @@ class ApplicationRolePrivilegesTests(
                 "authority_limit",
                 "organisation_regulatory_binding",
                 "bylaw_policy_version",
+                "notification_template",
+                "notification_dispatch",
                 "stored_object",
             ),
             withColumnAcl,

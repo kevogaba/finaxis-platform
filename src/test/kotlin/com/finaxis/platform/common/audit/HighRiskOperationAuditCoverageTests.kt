@@ -427,6 +427,7 @@ class HighRiskOperationAuditCoverageTests(
                 "membership.update" to "membership.update",
                 "member.approve" to "member.approve",
                 "bylaw.approve" to "bylaw.approve",
+                "notification_template.manage" to "notification_template.manage",
                 "bylaw.propose" to "bylaw.propose",
                 "audit.export" to "audit.export",
                 "authority_limit.approve" to "authority_limit.approve",

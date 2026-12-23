@@ -28,6 +28,7 @@
       "lifecycle::query",
       "lifecycle::web",
       "member",
+      "notifications",
       "regulatory",
       "jooq"
     })
