@@ -275,6 +275,25 @@ object NarrowedTablePrivileges {
                     setOf("SELECT", "INSERT", "DELETE"),
                     setOf("reporting_line_id", "updated_at", "updated_by", "row_version"),
                 ),
+            // V73 (#523): templates are migration-only reference data; an adoption's request is
+            // fixed and only its decision is written; the log is insert-only.
+            "chart_template" to Narrowed(setOf("SELECT")),
+            "chart_template_account" to Narrowed(setOf("SELECT")),
+            "chart_template_adoption" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "status_reason",
+                            "decided_by",
+                            "decided_at",
+                            "account_count",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "chart_template_adoption_transition_log" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

@@ -922,6 +922,8 @@ internal class RecordingProofProvider(
  * future revision that starts using one is caught here instead of being silently satisfied.
  */
 internal class FakeControlAccountStore : GlAccountStore {
+    override fun hasLiveAccounts(organisationId: UUID): Boolean = false
+
     override fun findByCodes(
         organisationId: UUID,
         codes: Set<String>,

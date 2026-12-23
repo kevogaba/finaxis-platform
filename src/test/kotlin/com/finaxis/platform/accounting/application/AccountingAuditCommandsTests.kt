@@ -28,6 +28,7 @@ class AccountingAuditCommandsTests {
         assertEquals(
             setOf(
                 "accountCode",
+                "accountCount",
                 "accountId",
                 "amendedFromRowVersion",
                 "asOfDate",
@@ -80,61 +81,11 @@ class AccountingAuditCommandsTests {
         )
     }
 
+    /** A key is half the rule (#386): moving one to a looser shape is a widening too. */
     @Test
     fun `every allowed key has exactly the documented value shape`() {
-        // Pinned beside the key set: a key is only half the rule (#386). Moving a key to a looser
-        // shape is as much a widening as adding one, so it is a visible edit here too.
         assertEquals(
-            mapOf(
-                "accountCode" to FactShape.ACCOUNT_CODE,
-                "accountId" to FactShape.UUID,
-                "amendedFromRowVersion" to FactShape.COUNT,
-                "asOfDate" to FactShape.ISO_DATE,
-                "builtForBusinessDate" to FactShape.ISO_DATE,
-                "businessDate" to FactShape.ISO_DATE,
-                "changedFields" to FactShape.ENUMERATION_NAMES,
-                "closeRequestId" to FactShape.UUID,
-                "currencyCode" to FactShape.ENUMERATION_NAME,
-                "effectiveFrom" to FactShape.ISO_DATE,
-                "endDate" to FactShape.ISO_DATE,
-                "entryNumber" to FactShape.JOURNAL_NUMBER,
-                "externalReferenceLength" to FactShape.LENGTH,
-                "fiscalPeriodId" to FactShape.UUID,
-                "fiscalYearId" to FactShape.UUID,
-                "from" to FactShape.ENUMERATION_NAME,
-                "fromDate" to FactShape.ISO_DATE,
-                "journalEntryId" to FactShape.UUID,
-                "journalsPosted" to FactShape.COUNT,
-                "layout" to FactShape.ENUMERATION_NAME,
-                "lineCount" to FactShape.COUNT,
-                "linesAdjusted" to FactShape.COUNT,
-                "linesConsidered" to FactShape.COUNT,
-                "nameLength" to FactShape.LENGTH,
-                "narrativeLength" to FactShape.LENGTH,
-                "operationClass" to FactShape.ENUMERATION_NAME,
-                "parentAccountId" to FactShape.UUID,
-                "periodCount" to FactShape.COUNT,
-                "periodEndOverridden" to FactShape.FLAG,
-                "periodNumber" to FactShape.COUNT,
-                "permissionCode" to FactShape.CODE,
-                "postingDate" to FactShape.ISO_DATE,
-                "postingRuleId" to FactShape.UUID,
-                "rateDate" to FactShape.ISO_DATE,
-                "rateType" to FactShape.ENUMERATION_NAME,
-                "reasonLength" to FactShape.LENGTH,
-                "refusalCode" to FactShape.CODE,
-                "requestedBy" to FactShape.UUID,
-                "reversalEntryNumber" to FactShape.JOURNAL_NUMBER,
-                "reversalJournalEntryId" to FactShape.UUID,
-                "seriesRebuilt" to FactShape.COUNT,
-                "sourceModule" to FactShape.SOURCE_MODULE,
-                "sourceReference" to FactShape.SOURCE_REFERENCE,
-                "startDate" to FactShape.ISO_DATE,
-                "status" to FactShape.ENUMERATION_NAME,
-                "to" to FactShape.ENUMERATION_NAME,
-                "toleranceSource" to FactShape.ENUMERATION_NAME,
-                "versionNumber" to FactShape.COUNT,
-            ),
+            DOCUMENTED_SHAPES,
             AccountingAuditCommands.FACT_SHAPES,
         )
         assertEquals(
@@ -489,6 +440,60 @@ class AccountingAuditCommandsTests {
     }
 
     private companion object {
+        /** Every allowed key and the one shape of value it takes. */
+        val DOCUMENTED_SHAPES =
+            mapOf(
+                "accountCode" to FactShape.ACCOUNT_CODE,
+                "accountCount" to FactShape.COUNT,
+                "accountId" to FactShape.UUID,
+                "amendedFromRowVersion" to FactShape.COUNT,
+                "asOfDate" to FactShape.ISO_DATE,
+                "builtForBusinessDate" to FactShape.ISO_DATE,
+                "businessDate" to FactShape.ISO_DATE,
+                "changedFields" to FactShape.ENUMERATION_NAMES,
+                "closeRequestId" to FactShape.UUID,
+                "currencyCode" to FactShape.ENUMERATION_NAME,
+                "effectiveFrom" to FactShape.ISO_DATE,
+                "endDate" to FactShape.ISO_DATE,
+                "entryNumber" to FactShape.JOURNAL_NUMBER,
+                "externalReferenceLength" to FactShape.LENGTH,
+                "fiscalPeriodId" to FactShape.UUID,
+                "fiscalYearId" to FactShape.UUID,
+                "from" to FactShape.ENUMERATION_NAME,
+                "fromDate" to FactShape.ISO_DATE,
+                "journalEntryId" to FactShape.UUID,
+                "journalsPosted" to FactShape.COUNT,
+                "layout" to FactShape.ENUMERATION_NAME,
+                "lineCount" to FactShape.COUNT,
+                "linesAdjusted" to FactShape.COUNT,
+                "linesConsidered" to FactShape.COUNT,
+                "nameLength" to FactShape.LENGTH,
+                "narrativeLength" to FactShape.LENGTH,
+                "operationClass" to FactShape.ENUMERATION_NAME,
+                "parentAccountId" to FactShape.UUID,
+                "periodCount" to FactShape.COUNT,
+                "periodEndOverridden" to FactShape.FLAG,
+                "periodNumber" to FactShape.COUNT,
+                "permissionCode" to FactShape.CODE,
+                "postingDate" to FactShape.ISO_DATE,
+                "postingRuleId" to FactShape.UUID,
+                "rateDate" to FactShape.ISO_DATE,
+                "rateType" to FactShape.ENUMERATION_NAME,
+                "reasonLength" to FactShape.LENGTH,
+                "refusalCode" to FactShape.CODE,
+                "requestedBy" to FactShape.UUID,
+                "reversalEntryNumber" to FactShape.JOURNAL_NUMBER,
+                "reversalJournalEntryId" to FactShape.UUID,
+                "seriesRebuilt" to FactShape.COUNT,
+                "sourceModule" to FactShape.SOURCE_MODULE,
+                "sourceReference" to FactShape.SOURCE_REFERENCE,
+                "startDate" to FactShape.ISO_DATE,
+                "status" to FactShape.ENUMERATION_NAME,
+                "to" to FactShape.ENUMERATION_NAME,
+                "toleranceSource" to FactShape.ENUMERATION_NAME,
+                "versionNumber" to FactShape.COUNT,
+            )
+
         /** A sentence a person might type: a name, a place, an amount. */
         const val FREE_TEXT = "Wanjiru Kamau plot 77 paid 5,000"
 

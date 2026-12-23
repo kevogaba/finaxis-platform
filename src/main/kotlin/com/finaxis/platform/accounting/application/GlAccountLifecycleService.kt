@@ -22,6 +22,7 @@ import com.finaxis.platform.common.transitions.TransitionException
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
@@ -81,6 +82,17 @@ class GlAccountLifecycleService(
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_SUBMIT,
         )
+        return submitChecked(command)
+    }
+
+    /**
+     * Submits a draft of a chart-template adoption as its maker, with no reconciliation or
+     * permission check (#523, ADR 0061 B8); every person rule of [submit] still applies.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun submitForAdoption(command: GlAccountTransitionCommand): GlAccount = submitChecked(command)
+
+    private fun submitChecked(command: GlAccountTransitionCommand): GlAccount {
         controls.boundReason(
             attempt(command, AccountingAuditActions.GL_ACCOUNT_SUBMIT),
             command.reason,
@@ -117,6 +129,18 @@ class GlAccountLifecycleService(
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_APPROVE,
         )
+        return approveChecked(command)
+    }
+
+    /**
+     * Approves an account of a chart-template adoption as its checker, with no reconciliation or
+     * permission check (#523, ADR 0061 B8); every person rule and the completeness check of
+     * [approve] still apply.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun approveForAdoption(command: GlAccountTransitionCommand): GlAccount = approveChecked(command)
+
+    private fun approveChecked(command: GlAccountTransitionCommand): GlAccount {
         val attempt = attempt(command, AccountingAuditActions.GL_ACCOUNT_APPROVE)
         controls.requireAccountableActor(attempt)
         controls.boundReason(attempt, command.reason)

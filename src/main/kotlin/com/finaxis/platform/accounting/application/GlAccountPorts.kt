@@ -223,6 +223,12 @@ interface GlAccountStore {
     ): Boolean
 
     /**
+     * True when the tenant has any account that is not `CANCELLED` (#523): a chart-template
+     * adoption is refused once the chart has started. An existence probe, never a count.
+     */
+    fun hasLiveAccounts(organisationId: UUID): Boolean
+
+    /**
      * True when a manual-journal draft in `DRAFT` or `PENDING_APPROVAL` has a line on the account.
      *
      * Such a draft is work in flight that deactivation would strand: its approval posts through

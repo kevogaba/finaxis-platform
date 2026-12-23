@@ -20,6 +20,7 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
@@ -92,6 +93,21 @@ class ChartOfAccountsService(
             command.organisationId,
             AccountingPermissions.GL_ACCOUNT_CREATE,
         )
+        return insertDraft(command)
+    }
+
+    /**
+     * Creates a `DRAFT` account for a chart-template adoption, under the same validation, audit and
+     * change rows as [create] and under the maker's id.
+     *
+     * It reconciles nothing and asks for no permission: the adoption's approval is the authority,
+     * and the maker is not the caller of the request that runs it (#523, ADR 0061 B8). Only the
+     * adoption service may call it (`ChartTemplateAdoptionRuleTests`).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun createForAdoption(command: CreateGlAccountCommand): GlAccount = insertDraft(command)
+
+    private fun insertDraft(command: CreateGlAccountCommand): GlAccount {
         requireCodeAvailable(command.organisationId, command.code)
         if (command.parentAccountId != null) {
             lockHierarchy(command.organisationId)
@@ -527,52 +543,6 @@ class ChartOfAccountsService(
     }
 
     /**
-     * Rejects a header account that also claims to accept manual entries.
-     *
-     * `V6` enforces the same pairing in `chk_gl_account_manual_posting`. Without this check the
-     * combination reaches the database and surfaces as an untranslated
-     * `DataIntegrityViolationException` — a 500 with no stable code, while every other chart rule
-     * is refused with a named one.
-     *
-     * There is no companion normal-balance check any more, and its absence is the fix rather than
-     * an omission. `normal_balance` is a generated column and [GlAccount.normalBalance] derives the
-     * same value, so the pairing cannot be stated wrongly. The check that used to live here read
-     * `!isContraAccount && normalBalance != implied`, which mirrored a schema constraint that was
-     * itself a disjunction: both let a contra asset carry a debit balance.
-     */
-    private fun requireManualPostingMatchesUsage(candidate: GlAccount) {
-        if (candidate.usage == AccountUsage.HEADER && candidate.manualPostingAllowed) {
-            throw InvalidOperationException(
-                code = HEADER_NOT_POSTABLE,
-                safeDetail = "A header account cannot accept manual journal entries.",
-            )
-        }
-    }
-
-    /**
-     * Rejects a control-account classification the schema would refuse, with a named code.
-     *
-     * A control account is postable, carries exactly one sub-ledger kind, and never takes a manual
-     * entry - a hand-written line into a control account breaks its reconciliation by definition
-     * (`INV-14`). `V9` enforces the same three pairings; this states them first.
-     */
-    private fun requireControlClassificationConsistent(candidate: GlAccount) {
-        val kindPresent = candidate.controlSubledgerKind != null
-        val consistent =
-            candidate.isControlAccount == kindPresent &&
-                (!candidate.isControlAccount || candidate.usage == AccountUsage.POSTABLE) &&
-                (!candidate.isControlAccount || !candidate.manualPostingAllowed)
-        if (!consistent) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.CONTROL_ACCOUNT_INVALID,
-                safeDetail =
-                    "A control account is a postable account with exactly one sub-ledger kind " +
-                        "and no manual posting.",
-            )
-        }
-    }
-
-    /**
      * Runs a write, turning a `uq_gl_account_organisation_code`, `uq_gl_account_control_kind` or
      * `uq_gl_account_designation` violation into the published conflict for whichever index the
      * database named.
@@ -673,7 +643,6 @@ class ChartOfAccountsService(
     private companion object {
         const val NOT_FOUND = "accounting.gl_account_not_found"
         const val DUPLICATE_CODE = "accounting.gl_account_duplicate_code"
-        const val HEADER_NOT_POSTABLE = "accounting.gl_account_header_not_postable"
         const val STALE_ACCOUNT = "accounting.gl_account_stale"
         const val INVALID_PAGE_SIZE = "accounting.gl_account_invalid_page_size"
 
@@ -800,6 +769,54 @@ data class ListGlAccountsCommand(
     val pageSize: Int? = null,
     val isControlAccount: Boolean? = null,
 )
+
+private const val HEADER_NOT_POSTABLE = "accounting.gl_account_header_not_postable"
+
+/**
+ * Rejects a header account that also claims to accept manual entries.
+ *
+ * `V6` enforces the same pairing in `chk_gl_account_manual_posting`. Without this check the
+ * combination reaches the database and surfaces as an untranslated
+ * `DataIntegrityViolationException` — a 500 with no stable code, while every other chart rule
+ * is refused with a named one.
+ *
+ * There is no companion normal-balance check any more, and its absence is the fix rather than
+ * an omission. `normal_balance` is a generated column and [GlAccount.normalBalance] derives the
+ * same value, so the pairing cannot be stated wrongly. The check that used to live here read
+ * `!isContraAccount && normalBalance != implied`, which mirrored a schema constraint that was
+ * itself a disjunction: both let a contra asset carry a debit balance.
+ */
+private fun requireManualPostingMatchesUsage(candidate: GlAccount) {
+    if (candidate.usage == AccountUsage.HEADER && candidate.manualPostingAllowed) {
+        throw InvalidOperationException(
+            code = HEADER_NOT_POSTABLE,
+            safeDetail = "A header account cannot accept manual journal entries.",
+        )
+    }
+}
+
+/**
+ * Rejects a control-account classification the schema would refuse, with a named code.
+ *
+ * A control account is postable, carries exactly one sub-ledger kind, and never takes a manual
+ * entry - a hand-written line into a control account breaks its reconciliation by definition
+ * (`INV-14`). `V9` enforces the same three pairings; this states them first.
+ */
+private fun requireControlClassificationConsistent(candidate: GlAccount) {
+    val kindPresent = candidate.controlSubledgerKind != null
+    val consistent =
+        candidate.isControlAccount == kindPresent &&
+            (!candidate.isControlAccount || candidate.usage == AccountUsage.POSTABLE) &&
+            (!candidate.isControlAccount || !candidate.manualPostingAllowed)
+    if (!consistent) {
+        throw InvalidOperationException(
+            code = PostingErrorCodes.CONTROL_ACCOUNT_INVALID,
+            safeDetail =
+                "A control account is a postable account with exactly one sub-ledger kind " +
+                    "and no manual posting.",
+        )
+    }
+}
 
 /** The row [GlAccount] becomes when it is created: its identity fields and who made it. */
 private fun GlAccount.toNewAccount(actorId: UUID) =

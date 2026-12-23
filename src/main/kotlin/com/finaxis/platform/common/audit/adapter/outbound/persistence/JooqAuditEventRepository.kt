@@ -33,6 +33,13 @@ class JooqAuditEventRepository(
                 event.actorType.ifBlank { SYSTEM }
             }
         val userActorId = actorId.takeIf { actorType == USER }
+        // The subject is the authenticated caller's: a row written for another user (a maker's
+        // acts run in the checker's request, #523) must not carry it.
+        val externalSubject =
+            context
+                ?.actor
+                ?.takeIf { userActorId == null || userActorId == it.userId }
+                ?.externalSubject
         // The agent is a client-controlled header: it is cut to the stored cap, never rejected, so
         // a long one cannot fail the audited action (#185).
         val userAgent = (event.userAgent ?: context?.userAgent)?.take(MAX_USER_AGENT_LENGTH)
@@ -43,7 +50,7 @@ class JooqAuditEventRepository(
             .set(AUDIT_EVENT.ORGANISATION_ID, organisationId)
             .set(AUDIT_EVENT.EVENT_TIME, event.occurredAt.atOffset(UTC))
             .set(AUDIT_EVENT.ACTOR_USER_ID, userActorId)
-            .set(AUDIT_EVENT.ACTOR_EXTERNAL_SUBJECT, context?.actor?.externalSubject)
+            .set(AUDIT_EVENT.ACTOR_EXTERNAL_SUBJECT, externalSubject)
             .set(AUDIT_EVENT.ACTOR_TYPE, actorType)
             // The branch the event is about, and only that: the request's selected branch is never
             // stamped, so a tenant-wide event carries no branch whatever the caller has selected.

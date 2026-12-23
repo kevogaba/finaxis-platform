@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.GlAccountMakerResolver
 import com.finaxis.platform.accounting.application.manual.ManualJournalMakerResolver
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionMakerResolver
 import com.finaxis.platform.accounting.domain.AccountMappingSetAggregate
+import com.finaxis.platform.accounting.domain.ChartTemplateAdoptionAggregate
 import com.finaxis.platform.accounting.domain.FiscalPeriodAggregate
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodTransition
@@ -18,6 +19,7 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionAggregate
 import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
 import com.finaxis.platform.common.transitions.TransitionLog
 import com.finaxis.platform.common.transitions.TransitionLogWriter
+import com.finaxis.platform.jooq.tables.references.CHART_TEMPLATE_ADOPTION_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG
@@ -86,6 +88,8 @@ class JooqAccountingTransitionLogWriter(
             AccountMappingSetAggregate.AGGREGATE_TYPE -> saveAccountMappingSet(log, row)
 
             OpeningBatchAggregate.AGGREGATE_TYPE -> saveOpeningBatch(log, row)
+
+            ChartTemplateAdoptionAggregate.AGGREGATE_TYPE -> saveChartAdoption(log, row)
 
             // Unreachable while `supports` gates this, and kept so it stays unreachable: a type
             // added there without a branch here would otherwise write nothing and report success.
@@ -180,6 +184,26 @@ class JooqAccountingTransitionLogWriter(
             .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.UPDATED_AT, row.now)
             .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.UPDATED_BY, row.actorId)
             .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.METADATA_JSONB, row.metadata)
+            .execute()
+    }
+
+    private fun saveChartAdoption(
+        log: TransitionLog,
+        row: LogRow,
+    ) {
+        dsl
+            .insertInto(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.ORGANISATION_ID, row.organisationId)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.ENTITY_ID, row.entityId)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.TRANSITION_NAME, log.transition)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.STATUS_FROM, log.fromState)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.STATUS_TO, log.toState)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.REASON, log.reason)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.CREATED_AT, row.createdAt)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.CREATED_BY, row.actorId)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.UPDATED_AT, row.now)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.UPDATED_BY, row.actorId)
+            .set(CHART_TEMPLATE_ADOPTION_TRANSITION_LOG.METADATA_JSONB, row.metadata)
             .execute()
     }
 
@@ -344,6 +368,7 @@ class JooqAccountingTransitionLogWriter(
                 ManualJournalAggregate.AGGREGATE_TYPE,
                 AccountMappingSetAggregate.AGGREGATE_TYPE,
                 OpeningBatchAggregate.AGGREGATE_TYPE,
+                ChartTemplateAdoptionAggregate.AGGREGATE_TYPE,
             )
     }
 }

@@ -50,6 +50,9 @@ import java.util.UUID
  */
 @Suppress("TooManyFunctions")
 object AccountingAuditCommands {
+    /** How many accounts a chart-template approval created (a count; #523). */
+    const val ACCOUNT_COUNT = "accountCount"
+
     /** The id of an account (a UUID). */
     const val ACCOUNT_ID = "accountId"
 
@@ -235,6 +238,7 @@ object AccountingAuditCommands {
     val FACT_SHAPES: Map<String, FactShape> =
         mapOf(
             ACCOUNT_CODE to FactShape.ACCOUNT_CODE,
+            ACCOUNT_COUNT to FactShape.COUNT,
             ACCOUNT_ID to FactShape.UUID,
             AMENDED_FROM_ROW_VERSION to FactShape.COUNT,
             AS_OF_DATE to FactShape.ISO_DATE,

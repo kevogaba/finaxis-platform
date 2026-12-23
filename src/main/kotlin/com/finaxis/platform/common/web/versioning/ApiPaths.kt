@@ -165,6 +165,18 @@ object ApiPaths {
 
         /** Classification reads: reporting lines, requirements and unclassified accounts (#521). */
         const val ACCOUNTING_CLASSIFICATIONS = "$ACCOUNTING/classifications"
+
+        /** Chart templates of the tenant's pack: list and preview (#523). */
+        const val ACCOUNTING_CHART_TEMPLATES = "$ACCOUNTING/chart-templates"
+
+        /** Chart-template adoption (request, decide, withdraw, list and detail) (#523). */
+        const val ACCOUNTING_CHART_TEMPLATE_ADOPTIONS = "$ACCOUNTING/chart-template-adoptions"
+
+        /** Platform reads of the chart templates of every pack (#523). */
+        const val PLATFORM_CHART_TEMPLATES = "$PLATFORM/chart-templates"
+
+        /** Platform reads of a pack's reporting lines (#523). */
+        const val PLATFORM_REPORTING_LINES = "$PLATFORM/reporting-lines"
     }
 
     /** Authentication and active-context API namespace. */
@@ -318,4 +330,17 @@ object ApiPaths {
 
     /** Classification reads: reporting lines, requirements and unclassified accounts (#521). */
     const val ACCOUNTING_CLASSIFICATIONS = "$API_V1${Routes.ACCOUNTING_CLASSIFICATIONS}"
+
+    /** Chart templates of the tenant's pack (#523). */
+    const val ACCOUNTING_CHART_TEMPLATES = "$API_V1${Routes.ACCOUNTING_CHART_TEMPLATES}"
+
+    /** Chart-template adoptions (#523). */
+    const val ACCOUNTING_CHART_TEMPLATE_ADOPTIONS =
+        "$API_V1${Routes.ACCOUNTING_CHART_TEMPLATE_ADOPTIONS}"
+
+    /** Platform reads of chart templates (#523). */
+    const val PLATFORM_CHART_TEMPLATES = "$API_V1${Routes.PLATFORM_CHART_TEMPLATES}"
+
+    /** Platform reads of reporting lines (#523). */
+    const val PLATFORM_REPORTING_LINES = "$API_V1${Routes.PLATFORM_REPORTING_LINES}"
 }

@@ -312,6 +312,18 @@ object AccountingAuditActions {
     /** A posted batch was reversed before trading, through break-glass (#520). `CRITICAL`. */
     const val OPENING_BALANCE_REVERSE = "opening_balance.reverse"
 
+    /** A person requested the adoption of a chart template (#523). */
+    const val CHART_TEMPLATE_ADOPT = "chart_template.adopt"
+
+    /** A second person approved it and the whole chart was created (#523). `HIGH`. */
+    const val CHART_TEMPLATE_APPROVE = "chart_template.approve"
+
+    /** A second person rejected a request; the reason stays on its row (#523). */
+    const val CHART_TEMPLATE_REJECT = "chart_template.reject"
+
+    /** The maker withdrew a request (#523). */
+    const val CHART_TEMPLATE_WITHDRAW = "chart_template.withdraw"
+
     /** Every accounting audit action: the set the factory admits and the scan's source. */
     val ALL: Set<String> =
         setOf(
@@ -383,6 +395,10 @@ object AccountingAuditActions {
             OPENING_BALANCE_CANCEL,
             OPENING_BALANCE_CANCEL_STRANDED,
             OPENING_BALANCE_REVERSE,
+            CHART_TEMPLATE_ADOPT,
+            CHART_TEMPLATE_APPROVE,
+            CHART_TEMPLATE_REJECT,
+            CHART_TEMPLATE_WITHDRAW,
         )
 
     /**

@@ -115,21 +115,13 @@ class AccountingResourceSeeder(
         val period = openPeriodCovering(organisation, businessDate)
         val cash = namedAccount(organisation, "1010", "ASSET", "$marker cash")
         val expense = namedAccount(organisation, "5010", "EXPENSE", "$marker expense")
-        val control =
-            schema.insertControlAccount(
-                organisation,
-                "2100",
-                "LIABILITY",
-                ControlSubledgerKind.SAVINGS_DEPOSITS,
-            )
+        val control = controlAccount(organisation)
         val books = Books(organisation, admin, checker, branch, cash, expense).also(::classify)
-        // The opening batch is planted before the first journal: an opening is refused once any
-        // other journal exists (ADR 0061 A8). Its row version is the one the amend samples send.
+        // Planted before the first journal: an opening is refused after any journal (ADR 0061 A8).
         val opening = openingBatch(books, marker)
         val journal = postJournal(books, marker)
         val draft = draftManualJournal(books, marker)
-        // A DRAFT account the administrator created: its amendment reaches the parent check
-        // (item 1c).
+        // A DRAFT account of the administrator: an amendment of it reaches the parent check.
         val draftAccount = draftGlAccount(books, marker)
         val rules = plantRules(books, marker, businessDate)
         val closeRequest = requestClose(books, period.periodId, marker)
@@ -137,6 +129,7 @@ class AccountingResourceSeeder(
         val tolerance = proposeTolerance(books)
         val threshold = proposeThreshold(books)
         val mappingSet = draftMappingSet(books, marker)
+        val chart = ChartTemplateSeed(dsl).plant(packOf(books), organisation, admin)
         val run = plantReconciliationRun(organisation, admin, control, businessDate)
         val revaluation = plantRevaluationRun(organisation, admin, period.periodId, period.endDate)
         val ids =
@@ -160,7 +153,7 @@ class AccountingResourceSeeder(
                 ResourceKind.FX_REVALUATION_RUN to revaluation,
                 ResourceKind.ACCOUNT_MAPPING_SET to mappingSet,
                 ResourceKind.OPENING_BATCH to opening,
-            ) + plantApprovals(books, marker, businessDate).ids()
+            ) + plantApprovals(books, marker, businessDate).ids() + chart.ids()
         val values =
             mapOf(
                 "entry_number" to entryNumberOf(journal),
@@ -173,9 +166,17 @@ class AccountingResourceSeeder(
                 "posting_rule_version_row_version" to rowVersionOf(rules.version).toString(),
                 "account_mapping_set_row_version" to mappingSetRowVersionOf(mappingSet).toString(),
                 "opening_batch_row_version" to openingBatchRowVersionOf(opening).toString(),
-            )
+            ) + chart.values()
         return Seeded(ids = ids, values = values)
     }
+
+    private fun controlAccount(organisation: UUID): UUID =
+        schema.insertControlAccount(
+            organisation,
+            "2100",
+            "LIABILITY",
+            ControlSubledgerKind.SAVINGS_DEPOSITS,
+        )
 
     /** The rules the probes read: one with no version in progress, and one with a version. */
     private data class Rules(
@@ -552,14 +553,7 @@ class AccountingResourceSeeder(
      * tenants' pack that both tenants share (#521). The line is planted once per database.
      */
     private fun classify(books: Books) {
-        val packId =
-            checkNotNull(
-                dsl
-                    .select(ORGANISATION_REGULATORY_BINDING.PACK_ID)
-                    .from(ORGANISATION_REGULATORY_BINDING)
-                    .where(ORGANISATION_REGULATORY_BINDING.ORGANISATION_ID.eq(books.organisation))
-                    .fetchOne(ORGANISATION_REGULATORY_BINDING.PACK_ID),
-            )
+        val packId = packOf(books)
         val lineId =
             dsl
                 .select(REPORTING_LINE.ID)
@@ -582,6 +576,15 @@ class AccountingResourceSeeder(
             "RETURN_LINE" to SEGREGATION_STATEMENT,
         )
     }
+
+    private fun packOf(books: Books): UUID =
+        checkNotNull(
+            dsl
+                .select(ORGANISATION_REGULATORY_BINDING.PACK_ID)
+                .from(ORGANISATION_REGULATORY_BINDING)
+                .where(ORGANISATION_REGULATORY_BINDING.ORGANISATION_ID.eq(books.organisation))
+                .fetchOne(ORGANISATION_REGULATORY_BINDING.PACK_ID),
+        )
 
     /** A `PENDING` suspense threshold. */
     private fun proposeThreshold(books: Books): UUID =

@@ -97,6 +97,8 @@ the check, not the call site of each code.
 | `account_mapping.view` | Read the account-role mapping sets and their mappings (`V69`, #518) | `accounting` | LOW | `41000000-0000-0000-0000-000000000038` |
 | `account_mapping.propose` | Create, amend, submit or cancel a draft mapping set (`V69`, #518; cancelling a set another person drafted needs `account_mapping.approve`) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000039` |
 | `account_mapping.approve` | Approve, return, retire or cancel a mapping set; a person never approves one they created or submitted, and the approver never retires it (`V69`, #518) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000040` |
+| `chart_template.adopt` | Request or withdraw the adoption of a pack's chart of accounts (`V73`, #523) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000046` |
+| `chart_template.approve` | Approve or reject an adoption; the approval creates, classifies, submits and approves every account, so it needs neither `gl_account.create` nor `gl_account.approve`, and the requester never approves (`V73`, #523) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000047` |
 | `fx_revaluation.view` | View foreign-currency revaluation (`V54`, #445) | `accounting` | LOW | `41000000-0000-0000-0000-000000000034` |
 | `fx_revaluation.run` | Run foreign-currency revaluation (`V54`, #445) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000035` |
 | `opening_balance.view` | Read the opening-balance batches and their lines (`V71`, #520) | `accounting` | LOW | `41000000-0000-0000-0000-000000000045` |

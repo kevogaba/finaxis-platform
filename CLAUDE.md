@@ -1308,6 +1308,21 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   ("Reporting lines and classification"). **An account follows a replaced line**: a
   classification is resolved at read time to the same-code row in force, so a migration that
   changes or merges line codes repoints the classifications itself.
+- `V73__accounting_chart_templates.sql` — **four tables and two permissions, no data, no trigger**
+  (#523, ADR 0061 D8, B8; `docs/database/accounting-erd.md`, "As built (V73)"). `chart_template`
+  and `chart_template_account` are global reference data keyed to a `regulatory_pack` (seeded by
+  migration; the application role may only `SELECT` them; none is seeded yet).
+  `chart_template_adoption` is a tenant's maker-checker request (`PENDING_APPROVAL`, `APPROVED`,
+  `REJECTED`, `WITHDRAWN`; one pending or approved per tenant), with its append-only transition
+  log; the application role holds `SELECT, INSERT` and a column-level `UPDATE` on the lifecycle
+  columns and `account_count` (`NarrowedTablePrivileges`). Seeds `chart_template.adopt`
+  (`MEDIUM`, `…046`) and `chart_template.approve` (`HIGH`, `…047`), each requiring
+  `gl_account.view`, for the administrators, `ACCOUNTING_OPERATOR` (adopt) and
+  `ACCOUNTING_APPROVER` (approve). The catalogue is 123 codes, 122 `ACTIVE`; the accounting block
+  is `…01`-`…47`. One transaction, `lock_timeout` 5 s; asserts its pre- and post-conditions
+  in-file; not idempotent except its permission section. **The approval creates the accounts
+  through `createForAdoption`, `submitForAdoption` and `approveForAdoption`, which check no
+  permission: only `ChartTemplateAdoptionService` calls them** (`ChartTemplateAdoptionRuleTests`).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1390,6 +1405,7 @@ on a line, two settlement flags).
 `V69` is the account-role mapping sets (three tables, a column pair, two CHECKs, three permissions).
 `V70` is the inter-branch journals (a designation, a per-branch journal key, one permission).
 `V72` is the reporting lines and account classifications (two tables).
+`V73` is the chart-of-accounts templates and their adoption (four tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

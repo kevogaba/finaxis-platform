@@ -4019,6 +4019,34 @@ approve its replacement (403 `accounting.exchange_rate_tolerance_retirer_is_appr
 band that is not approved is 409 `accounting.exchange_rate_tolerance_not_approved`. **No non-admin
 role holds a tolerance code.**
 
+**Chart templates (#523).** A pack offers a chart of accounts; a tenant adopts one once, before
+its chart has an account, by maker-checker. Materialise the fiscal calendar first: approved
+accounts with no fiscal year block the business-date advance. See
+`docs/operations/chart-template-adoption.md`.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/chart-templates` | Offset page of the active, effective templates of the tenant's pack | `gl_account.view` |
+| GET | `/chart-templates/{id}/accounts` | Preview, `language_code` required, offset page; another pack's template is 404 | `gl_account.view` |
+| GET | `/chart-template-adoptions` | Offset page of the tenant's requests, filter `status` | `gl_account.view` |
+| GET | `/chart-template-adoptions/{id}` | One request | `gl_account.view` |
+| POST | `/chart-template-adoptions` | Request: `{"chart_template_id", "language_code"}`; 201 | `chart_template.adopt` |
+| POST | `/chart-template-adoptions/{id}/approve` | Create the whole chart in one transaction; the answer carries `account_count` | `chart_template.approve` |
+| POST | `/chart-template-adoptions/{id}/reject` | `{"reason"}` | `chart_template.approve` |
+| POST | `/chart-template-adoptions/{id}/withdraw` | Requester only | `chart_template.adopt` |
+
+The platform reads the global reference data of every pack, from the platform context, under
+`regulatory_pack.view`: `GET /api/v1/platform/chart-templates` (`pack_id`, `status`), `.../{id}`,
+`.../{id}/accounts` (every language) and `GET /api/v1/platform/reporting-lines` (`pack_id`
+required, `scheme`, `statement_code`, `as_of`). Templates have no write route.
+
+Refusals: 409 `accounting.chart_template_not_active`, `accounting.chart_template_too_large`,
+`accounting.chart_not_empty`, `accounting.chart_template_adoption_exists`,
+`accounting.chart_template_adoption_not_pending`, `accounting.chart_template_line_missing`; 422
+`accounting.chart_template_not_in_pack`, `accounting.chart_template_language_unavailable`,
+`accounting.gl_account_unclassified`; 403
+`accounting.chart_template_adoption_self_approval` and `..._not_the_maker`.
+
 **Account classification (#521).** An account is classified to the reporting lines of the tenant's
 pack in force, under the schemes `CASH_FLOW`, `EQUITY_COMPONENT` and `RETURN_LINE` (one row per
 scheme and return form, ADR 0061 D6). A tenant with no pack in force gets empty pages.

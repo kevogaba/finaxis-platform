@@ -34,7 +34,11 @@ class RegulatoryReportingPackPolicy(
                 if (refusal.code != RegulatoryPolicyErrors.BINDING_MISSING) throw refusal
                 return null
             }
-        return ReportingPack(snapshot.packId, requiredOf(snapshot))
+        return ReportingPack(
+            snapshot.packId,
+            requiredOf(snapshot),
+            snapshot.supportedLanguages(),
+        )
     }
 
     private fun requiredOf(snapshot: PolicySnapshot): Set<ClassificationScheme> =

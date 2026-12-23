@@ -51,6 +51,9 @@ enum class ResourceKind {
     /** A DRAFT account-role mapping set the administrator proposed (#518, ADR 0061 D2). */
     ACCOUNT_MAPPING_SET,
 
+    /** A PENDING_APPROVAL chart-template adoption (#523); its template is global. */
+    CHART_TEMPLATE_ADOPTION,
+
     /**
      * An APPROVED account-role mapping set, which the preview, submit and dry-run routes need to
      * reach their branch check (#519): the DRAFT one stops them at `mapping_set_not_approved`.
@@ -101,6 +104,9 @@ object SegregationRegistry {
             "balance-watch-thresholds/{id}" to resource(ResourceKind.BALANCE_WATCH_THRESHOLD),
             "opening-balances/{id}" to resource(ResourceKind.OPENING_BATCH),
             "account-mapping-sets/{id}" to resource(ResourceKind.ACCOUNT_MAPPING_SET),
+            "chart-template-adoptions/{id}" to resource(ResourceKind.CHART_TEMPLATE_ADOPTION),
+            "chart-templates/{id}" to
+                notAnId("a chart template is global pack reference data", "chart_template_id"),
             "fiscal-years/{id}" to resource(ResourceKind.FISCAL_YEAR),
             "fiscal-periods/{id}" to resource(ResourceKind.FISCAL_PERIOD),
             "fiscal-period-close-requests/{id}" to resource(ResourceKind.CLOSE_REQUEST),
@@ -188,6 +194,7 @@ object SegregationRegistry {
             "to" to "{{TODAY}}",
             "occurred_from" to "{{TODAY_INSTANT}}",
             "q" to "{{B_MARKER}}",
+            "language_code" to "en",
         )
 
     /**
@@ -240,6 +247,8 @@ object SegregationRegistry {
             // and be caught by the digest (#521).
             "ReplaceClassificationsRequest|classifications[].reporting_line_id" to
                 "a reporting line is platform reference data keyed to the pack",
+            "RequestChartTemplateAdoptionRequest|chart_template_id" to
+                "a chart template is platform reference data keyed to the pack",
         )
 
     /**
@@ -320,6 +329,9 @@ object SegregationRegistry {
                 "written by the GL account lifecycle; the seeder creates accounts directly",
             "manual_journal_transition_log" to
                 "written by the manual journal lifecycle; the seeder posts no manual journal",
+            "chart_template_adoption_transition_log" to
+                "written by the adoption's decision or withdrawal; the seeder plants a " +
+                "pending request, which writes no transition row",
             "opening_balance_batch_transition_log" to
                 "written by the opening lifecycle's submit, decision and reversal; the seeder " +
                 "plants a DRAFT batch, which writes no transition row",
@@ -369,6 +381,8 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/balance-watch-thresholds" to
                 ResourceKind.BALANCE_WATCH_THRESHOLD,
             "GET /api/{version}/accounting/opening-balances" to ResourceKind.OPENING_BATCH,
+            "GET /api/{version}/accounting/chart-template-adoptions" to
+                ResourceKind.CHART_TEMPLATE_ADOPTION,
             // A batch's lines name the accounts they post to: the seeded line is on B's cash.
             "GET /api/{version}/accounting/opening-balances/{id}/lines" to ResourceKind.GL_ACCOUNT,
             "GET /api/{version}/accounting/account-mapping-sets" to

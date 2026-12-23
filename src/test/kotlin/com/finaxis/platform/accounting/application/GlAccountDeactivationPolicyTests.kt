@@ -269,6 +269,8 @@ class GlAccountDeactivationPolicyTests {
      * [asked] records every probe's tenant and account.
      */
     private class FakeStore : GlAccountStore {
+        override fun hasLiveAccounts(organisationId: UUID): Boolean = false
+
         override fun findByCodes(
             organisationId: UUID,
             codes: Set<String>,

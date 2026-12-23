@@ -51,6 +51,7 @@ class AccountingAuditScanCoverageTests {
                 "accounting_report.",
                 "account_mapping.",
                 "balance_watch_threshold.",
+                "chart_template.",
                 "exchange_rate.",
                 "exchange_rate_tolerance.",
                 "fiscal_period.",
@@ -67,7 +68,7 @@ class AccountingAuditScanCoverageTests {
                 "fiscal_year., the trial-balance export's accounting_report. (ADR 0051) and " +
                 "#444's exchange_rate. and exchange_rate_tolerance. and #445's fx_revaluation. " +
                 "and #449's balance_watch_threshold. and #518's account_mapping. (ADR 0061) and " +
-                "#520's opening_balance. (ADR 0061).",
+                "#520's opening_balance. (ADR 0061) and #523's chart_template.",
         )
     }
 

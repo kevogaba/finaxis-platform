@@ -143,6 +143,7 @@ class ApplicationRolePrivilegesTests(
                 "gl_account_mapping_set",
                 "opening_balance_batch",
                 "gl_account_classification",
+                "chart_template_adoption",
                 "regulatory_pack",
                 "regulatory_pack_version",
                 "tenant_data_key",
