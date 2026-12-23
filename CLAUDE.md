@@ -77,8 +77,10 @@ migration; the next free migration was then `V62`): `RegulatoryParameterCatalog`
 `regulatory.application.catalog` holds the 19 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
-`required_classification_schemes` (#521), is in no pack version and is not published until its
-scheme has lines (#525). The nineteenth, `reserve_transfer_min_of_surplus` (#524), is in no pack
+`required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
+a platform pair publishes it (`docs/operations/publish-classification-schemes.md`). It admits
+`CASH_FLOW` and `EQUITY_COMPONENT`; `RETURN_LINE` is added with the first return line (E8). The
+nineteenth, `reserve_transfer_min_of_surplus` (#524), is in no pack
 version either, so no tenant can appropriate a surplus until a verified value is published. #507
 built `V62` (the
 business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
@@ -1341,6 +1343,17 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   94 mutations and 103 `TENANT`-scope codes; the accounting block is `…01`-`…50`. **The minimum
   transfer is the pack's `reserve_transfer_min_of_surplus` read on the posting date; without the
   value the act is refused, and no code invents one.** One transaction, `lock_timeout` 5 s.
+- `V75__accounting_seed_chart_templates.sql` — **data only: no table, grant, permission or
+  trigger** (#525, ADR 0061 D7, D8; `docs/database/accounting-erd.md`, "As built (#525)"). It seeds
+  20 reporting lines and one template, `SACCO-GENERIC` version 1, per seeded pack: 190 accounts for
+  each Tanzanian pack, 154 for each Kenyan one. **The codes and the hierarchy are provisional**:
+  the Tanzanian codes come from an unofficial reference copy of the TCDC reporting codes, what is
+  marked "inferred" is ours, and the Kenyan codes are placeholders. A second run is refused by the
+  pre-conditions. A test never changes a seeded row; `ChartTemplateSeedV1` (test code) holds the
+  values and pins the rows and the ERD. **A migration that adds a pack seeds its lines, and one
+  that ends a line leaves a replacement of the same code. One that changes or merges line codes
+  also rewrites `chart_template_account.classifications` of the pack's templates**
+  (`docs/operations/publish-classification-schemes.md` holds the recipe).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1425,6 +1438,7 @@ on a line, two settlement flags).
 `V72` is the reporting lines and account classifications (two tables).
 `V73` is the chart-of-accounts templates and their adoption (four tables, two permissions).
 `V74` is the surplus appropriation (three tables, three permissions, the `APPROPRIATION` type).
+`V75` is the seeded reporting lines and chart templates (data only).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

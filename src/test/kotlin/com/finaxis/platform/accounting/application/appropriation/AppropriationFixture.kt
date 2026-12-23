@@ -51,6 +51,7 @@ internal class AppropriationFixture(
     private val ownerDsl: DSLContext,
     jdbcTemplate: JdbcTemplate,
     context: ApplicationContext,
+    private val currency: String = "KES",
 ) {
     private val engine = context.getBean(PostingEngine::class.java)
     val postings: PostingTransactionBoundary =
@@ -266,8 +267,8 @@ internal class AppropriationFixture(
                 ) {
                     ResolvedLegs(
                         listOf(
-                            PostingLeg(account, side, kes(amount)),
-                            PostingLeg(s.tenant.debitAccountId, other, kes(amount)),
+                            PostingLeg(account, side, money(amount)),
+                            PostingLeg(s.tenant.debitAccountId, other, money(amount)),
                         ),
                         null,
                     )
@@ -491,12 +492,12 @@ internal class AppropriationFixture(
         branchUnresolved = false,
         side = side,
         amount = BigDecimal("10000"),
-        currencyCode = "KES",
+        currencyCode = currency,
         exchangeRate = null,
         subledgerItemCount = null,
     )
 
-    private fun kes(amount: String) = MonetaryAmount(BigDecimal(amount), "KES")
+    private fun money(amount: String) = MonetaryAmount(BigDecimal(amount), currency)
 
     private companion object {
         const val MARKET = "XA"

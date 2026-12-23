@@ -1,0 +1,21 @@
+# sort_order|scheme|section|line_code|label_en|label_sw|cite_TZ|cite_KE-SASRA-NWDT|cite_KE-SASRA-DT
+10|CASH_FLOW|CASH|CASH_EQUIVALENTS|Cash and cash equivalents|Fedha taslimu na mali zinazolingana nazo|inferred|LN 82 Form 2G item 1 (caption)|LN 95 Form 6 item 1 (caption)
+20|CASH_FLOW|OPERATING|DEPRECIATION|Depreciation and amortisation|Uchakavu na upunguzaji wa thamani|inferred|LN 82 Form 2F item 7.4 (caption)|LN 95 Form 7 item 7.4 (caption)
+30|CASH_FLOW|OPERATING|IMPAIRMENT|Impairment allowances and suspended interest|Matengo ya upungufu wa thamani na riba iliyositishwa|inferred|LN 82 Form 2G item 4.2; reg 40(7) (caption)|LN 95 Form 6 item 4.2; reg 42(1) (caption)
+40|CASH_FLOW|OPERATING|LOANS_TO_MEMBERS|Change in loans to members|Mabadiliko ya mikopo kwa wanachama|inferred|LN 82 Form 2G item 4.1 (caption)|LN 95 Form 6 item 4.1 (caption)
+50|CASH_FLOW|OPERATING|MEMBER_DEPOSITS|Change in members' savings and deposits|Mabadiliko ya akiba na amana za wanachama|inferred|LN 82 Form 2G item 7 (caption)|LN 95 Form 6 items 7-9 (caption)
+60|CASH_FLOW|OPERATING|OTHER_ASSETS|Change in receivables and other assets|Mabadiliko ya wadaiwa na mali nyingine|inferred|LN 82 Form 2G items 2, 5, 6.5 (caption)|LN 95 Form 6 items 2, 5, 6.5 (caption)
+70|CASH_FLOW|OPERATING|OTHER_LIABILITIES|Change in payables and other liabilities|Mabadiliko ya wadai na dhima nyingine|inferred|LN 82 Form 2G item 8 (caption)|LN 95 Form 6 item 10 (caption)
+80|CASH_FLOW|OPERATING|INTER_BRANCH|Inter-branch balances|Salio baina ya matawi|inferred (engine need)|inferred (engine need)|inferred (engine need)
+90|CASH_FLOW|INVESTING|INVESTMENTS|Investments|Uwekezaji|inferred|LN 82 Form 2G item 3 (caption)|LN 95 Form 6 item 3 (caption)
+100|CASH_FLOW|INVESTING|PROPERTY_EQUIPMENT|Property and equipment|Mali za kudumu|inferred|LN 82 Form 2G item 6 (caption)|LN 95 Form 6 item 6 (caption)
+110|CASH_FLOW|FINANCING|BORROWINGS|External borrowing|Mikopo kutoka nje|inferred|LN 82 Form 2G item 8.6 (caption)|LN 95 Form 6 item 10.6 (caption)
+120|CASH_FLOW|FINANCING|SHARE_CAPITAL|Share capital|Mtaji wa hisa|GN 675 reg 3 "core capital" (fully paid up membership shares) (caption)|LN 82 Form 2G item 9 (caption)|LN 95 Form 6 item 11 (caption)
+130|CASH_FLOW|FINANCING|GRANTS_OTHER_CAPITAL|Grants and other capital|Ruzuku na mtaji mwingine|GN 675 reg 3 (capital grants and donations) (caption)|LN 82 Form 2G item 10 (caption)|LN 95 Form 6 item 12 (caption)
+140|CASH_FLOW|FINANCING|RESERVES_RETAINED|Distributions and reserve movements|Mgawanyo wa ziada na mabadiliko ya matengo|GN 675 reg 3 (statutory reserve fund, retained earnings) (caption)|LN 82 Form 2G items 11, 12 (caption)|LN 95 Form 6 items 13, 14 (caption)
+150|EQUITY_COMPONENT||SHARE_CAPITAL|Share capital|Mtaji wa hisa|GN 675 reg 3 "core capital" (fully paid up membership shares)|LN 82 Form 2G item 9|LN 95 Form 6 item 11
+160|EQUITY_COMPONENT||GRANTS_DONATIONS|Grants and donations|Ruzuku na misaada|GN 675 reg 3 (capital grants and donations)|LN 82 Form 2G item 10|LN 95 Form 6 item 12
+170|EQUITY_COMPONENT||STATUTORY_RESERVE|Statutory reserve|Tengo la kisheria|GN 675 reg 3 and reg 22(2)(b) (statutory reserve fund)|LN 82 Form 2G item 12.1|LN 95 Form 6 item 14.1
+180|EQUITY_COMPONENT||REVALUATION_RESERVE|Revaluation reserve|Tengo la uthamini upya|inferred; label from unofficial list, code 300008|LN 82 Form 2G item 12.3|LN 95 Form 6 item 14.3
+190|EQUITY_COMPONENT||OTHER_RESERVES|Other capital and reserves|Mtaji na matengo mengine|inferred; code 300009 of the unofficial list|LN 82 Form 2G item 12.2|LN 95 Form 6 item 14.2
+200|EQUITY_COMPONENT||RETAINED_EARNINGS|Retained earnings|Malimbikizo ya faida|GN 675 reg 3 (retained earnings)|LN 82 Form 2G item 11|LN 95 Form 6 item 13

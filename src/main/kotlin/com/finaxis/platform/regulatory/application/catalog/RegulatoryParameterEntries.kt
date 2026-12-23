@@ -209,8 +209,10 @@ internal object RegulatoryParameterEntries {
             citationForms = setOf(DECISION),
             list = true,
             minimumItems = 0,
-            maximumItems = 3,
-            allowedValues = listOf("CASH_FLOW", "EQUITY_COMPONENT", "RETURN_LINE"),
+            maximumItems = 2,
+            // RETURN_LINE is added with the first return line (E8): a version requiring a scheme
+            // with no line would refuse every account submission (ADR 0061).
+            allowedValues = listOf("CASH_FLOW", "EQUITY_COMPONENT"),
         )
 
     private val reserveTransferMinOfSurplus =
