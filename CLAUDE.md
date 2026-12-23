@@ -74,9 +74,11 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 17 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 18 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
-`RegulatoryParameterDiff`, called by the pack-version services (#509). #507 built `V62` (the
+`RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
+`required_classification_schemes` (#521), is in no pack version and is not published until its
+scheme has lines (#525). #507 built `V62` (the
 business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
 `BusinessCalendar` port; see "Database and identifiers"). #508 built `V63` (the authority limits:
 `authority_limit`, the `AuthorityLimits` port in `common::authority`, and its first adopters,
@@ -1292,6 +1294,21 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   116 `ACTIVE`, 87 mutations and 94 `TENANT`-scope codes (`PermissionCatalogueMetadataTests`); the
   accounting block is `…01`-`…41`.
 
+- `V72__accounting_reporting_lines_and_classification.sql` — **two tables, grants, no data, no
+  permission, no trigger** (#521, ADR 0061 D6, D7, B6). `reporting_line` is global reference data
+  keyed to a `regulatory_pack`, `effective_from`/`effective_to` dated, with an exclusion constraint
+  on overlapping windows of one code; the application role may only `SELECT` it (lines are seeded
+  by migration, #525). `gl_account_classification` holds one current row per account, scheme and
+  return form (`CASH_FLOW`, `EQUITY_COMPONENT`, `RETURN_LINE`), with `SELECT, INSERT, DELETE` and a
+  column-level `UPDATE` (`NarrowedTablePrivileges`). A pack names the schemes it requires with
+  `required_classification_schemes`; a submission or approval then refuses an account that lacks
+  one. Which classes a scheme takes is `ClassificationScheme.appliesTo`, not SQL. The routes are
+  under `/accounting/gl-accounts/{id}/classifications` and `/accounting/classifications`, and use
+  `gl_account.view` and `gl_account.update`. See `docs/architecture/accounting-foundation.md`
+  ("Reporting lines and classification"). **An account follows a replaced line**: a
+  classification is resolved at read time to the same-code row in force, so a migration that
+  changes or merges line codes repoints the classifications itself.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1372,6 +1389,7 @@ on a line, two settlement flags).
 `V71` is the opening-balance batch (three tables, four permissions, the `OPENING` entry type).
 `V69` is the account-role mapping sets (three tables, a column pair, two CHECKs, three permissions).
 `V70` is the inter-branch journals (a designation, a per-branch journal key, one permission).
+`V72` is the reporting lines and account classifications (two tables).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

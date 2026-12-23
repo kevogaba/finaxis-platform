@@ -18,6 +18,7 @@ object CatalogueSamples {
     private const val INSTRUMENT_TZ = "GN 675 of 2019, reg 46(1)"
     private const val INSTRUMENT_NWDT = "LN 82 of 2020, reg 14(3)"
     private const val DECISION = "ADR 0060 W7"
+    private const val SCHEMES_DECISION = "ADR 0061 A5"
     private const val OWNER_DECISION = "owner decision 17-12-2026"
     private const val MORE_THAN_TEN_LANGUAGES =
         """["en","sw","fr","de","es","it","pt","nl","ar","zh","ja"]"""
@@ -151,6 +152,17 @@ object CatalogueSamples {
                         """["FUNDAY"]""",
                         """["SATURDAY","SATURDAY"]""",
                         SEVEN_DAYS,
+                    ),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES,
+                SCHEMES_DECISION,
+                accepted = listOf("""["CASH_FLOW","EQUITY_COMPONENT"]""", "[]"),
+                refused =
+                    listOf(
+                        """["NOTES"]""",
+                        """["CASH_FLOW","CASH_FLOW"]""",
+                        "\"CASH_FLOW\"",
                     ),
             ),
         )

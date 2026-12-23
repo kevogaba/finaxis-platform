@@ -214,6 +214,12 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "ReplaceClassificationsRequest" to
+                """
+                {
+                  "classifications": []
+                }
+                """.trimIndent(),
             "RunReconciliationRequest" to
                 """
                 {

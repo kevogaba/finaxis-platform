@@ -297,6 +297,9 @@ class AccountingLedgerTableAccessRuleTests {
                 "OpeningBalanceBatch",
                 "OpeningBalanceLine",
                 "OpeningBalanceBatchTransitionLog",
+                // Issue #521's reporting lines and account classifications (V72).
+                "ReportingLine",
+                "GlAccountClassification",
             )
     }
 }

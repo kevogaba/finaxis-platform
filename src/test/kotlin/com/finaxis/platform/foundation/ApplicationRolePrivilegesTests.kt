@@ -142,6 +142,7 @@ class ApplicationRolePrivilegesTests(
                 "balance_watch_threshold",
                 "gl_account_mapping_set",
                 "opening_balance_batch",
+                "gl_account_classification",
                 "regulatory_pack",
                 "regulatory_pack_version",
                 "tenant_data_key",

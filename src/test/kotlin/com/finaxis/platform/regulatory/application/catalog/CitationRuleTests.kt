@@ -38,6 +38,8 @@ class CitationRuleTests {
     @Test
     fun `the strict decision forms are accepted by a decision key`() {
         assertNull(CitationRule.check("k", "ADR 0060 D1", decision))
+        assertNull(CitationRule.check("k", "ADR 0061 A5", decision))
+        assertNull(CitationRule.check("k", "ADR 0061 B6", decision))
         assertNull(CitationRule.check("k", "owner decision 17-12-2026", decision))
     }
 
@@ -52,6 +54,10 @@ class CitationRuleTests {
             "ADR 0060 w7",
             "ADR-0060 W7",
             "per owner decision 17-12-2026",
+            "ADR 0061 Q1",
+            "ADR 0061",
+            "ADR 0062 D1",
+            "ADR 0060 A5",
         ).forEach { citation ->
             assertEquals(
                 RegulatoryParameterErrors.CITATION_FORM_NOT_ALLOWED,

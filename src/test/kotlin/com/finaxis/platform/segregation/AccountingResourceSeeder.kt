@@ -47,6 +47,8 @@ import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.ReportingLineFixture
+import com.finaxis.platform.accounting.support.ReportingLineFixture.LineRow
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.BranchContext
 import com.finaxis.platform.common.context.RequestContext
@@ -63,7 +65,9 @@ import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_BATCH
+import com.finaxis.platform.jooq.tables.references.ORGANISATION_REGULATORY_BINDING
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
+import com.finaxis.platform.jooq.tables.references.REPORTING_LINE
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import java.math.BigDecimal
@@ -118,7 +122,7 @@ class AccountingResourceSeeder(
                 "LIABILITY",
                 ControlSubledgerKind.SAVINGS_DEPOSITS,
             )
-        val books = Books(organisation, admin, checker, branch, cash, expense)
+        val books = Books(organisation, admin, checker, branch, cash, expense).also(::classify)
         // The opening batch is planted before the first journal: an opening is refused once any
         // other journal exists (ADR 0061 A8). Its row version is the one the amend samples send.
         val opening = openingBatch(books, marker)
@@ -543,6 +547,42 @@ class AccountingResourceSeeder(
                 ).id
         }
 
+    /**
+     * One return-line classification of the cash account, written as the owner, on a line of the
+     * tenants' pack that both tenants share (#521). The line is planted once per database.
+     */
+    private fun classify(books: Books) {
+        val packId =
+            checkNotNull(
+                dsl
+                    .select(ORGANISATION_REGULATORY_BINDING.PACK_ID)
+                    .from(ORGANISATION_REGULATORY_BINDING)
+                    .where(ORGANISATION_REGULATORY_BINDING.ORGANISATION_ID.eq(books.organisation))
+                    .fetchOne(ORGANISATION_REGULATORY_BINDING.PACK_ID),
+            )
+        val lineId =
+            dsl
+                .select(REPORTING_LINE.ID)
+                .from(REPORTING_LINE)
+                .where(REPORTING_LINE.PACK_ID.eq(packId))
+                .and(REPORTING_LINE.STATEMENT_CODE.eq(SEGREGATION_STATEMENT))
+                .fetchOne(REPORTING_LINE.ID)
+                ?: ReportingLineFixture(dsl).line(
+                    LineRow(
+                        packId = packId,
+                        scheme = "RETURN_LINE",
+                        statementCode = SEGREGATION_STATEMENT,
+                    ),
+                )
+        ReportingLineFixture.classification(
+            dsl,
+            books.organisation,
+            books.cash,
+            lineId,
+            "RETURN_LINE" to SEGREGATION_STATEMENT,
+        )
+    }
+
     /** A `PENDING` suspense threshold. */
     private fun proposeThreshold(books: Books): UUID =
         inAccountingContext(books.organisation, books.branch, books.admin) {
@@ -769,6 +809,7 @@ class AccountingResourceSeeder(
         val AMOUNT: BigDecimal = BigDecimal("500.00")
         val LINE: BigDecimal = BigDecimal("100.00")
         val RATE: BigDecimal = BigDecimal("129.5")
+        const val SEGREGATION_STATEMENT = "SEG_LINE"
         const val TOLERANCE_BPS = 100
         val THRESHOLD: BigDecimal = BigDecimal("1000000")
     }

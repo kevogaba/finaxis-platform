@@ -917,6 +917,33 @@ controls with separate FSMs. Advancing the business date does not close a fiscal
 closing a fiscal period does not advance the business date. Conflating them would make a
 month-end close block the next day's trading.
 
+## Reporting lines and classification
+
+Statements and returns group accounts through one mechanism (#521, ADR 0061 D6, D7, B6). A pack's
+**reporting lines** (`reporting_line`, `V72`) are global reference data: each has a scheme, a
+statement or return code, a line code, a parent, a sign, labels and an effective window. They are
+keyed to the pack, not the pack version, and are seeded by migration; there is no write route.
+
+A tenant **classifies** an account to lines (`gl_account_classification`), one row per scheme and
+form, with no effective dates; its history is `configuration_change`. Which classes each scheme
+takes is `ClassificationScheme.appliesTo`: `CASH_FLOW` takes assets, liabilities and equity,
+`EQUITY_COMPONENT` equity, `RETURN_LINE` all five. Only postable accounts are classified. A line
+must be of the tenant's pack in force on its business date. A line that is later replaced (the
+same pack, scheme, statement code and line code) needs no write: the classification is read as its
+replacement. A migration that changes or merges line codes repoints the classifications itself.
+
+- The set is replaced as a whole under the account's row lock. A draft's set is its author's; an
+  `ACTIVE` or `INACTIVE` account is reclassified in one step under `gl_account.update` and may not
+  lose a required scheme.
+- The pack's `required_classification_schemes` makes submission and approval refuse an account
+  that lacks one (`accounting.gl_account_unclassified`). No binding or no business date means no
+  pack: nothing is required and nothing can be classified, though an empty set still clears an
+  account's rows. A version without the parameter
+  requires nothing. Any other policy refusal propagates.
+- `GET /api/v1/accounting/classifications/incomplete` lists the postable live accounts that lack a
+  line. After a change of pack, earlier classifications point at the old pack's lines and are
+  listed.
+
 ## Maker-Checker And Privileged Operations
 
 Maker-checker is not new to this platform and accounting does not invent a mechanism for it. The

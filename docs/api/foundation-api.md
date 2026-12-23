@@ -4019,6 +4019,32 @@ approve its replacement (403 `accounting.exchange_rate_tolerance_retirer_is_appr
 band that is not approved is 409 `accounting.exchange_rate_tolerance_not_approved`. **No non-admin
 role holds a tolerance code.**
 
+**Account classification (#521).** An account is classified to the reporting lines of the tenant's
+pack in force, under the schemes `CASH_FLOW`, `EQUITY_COMPONENT` and `RETURN_LINE` (one row per
+scheme and return form, ADR 0061 D6). A tenant with no pack in force gets empty pages.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/gl-accounts/{id}/classifications` | Offset page of the account's rows, each with `line_code`, `labels` and `in_force` | `gl_account.view` |
+| PUT | `/gl-accounts/{id}/classifications` | Replace the whole set: `{"classifications": [{"scheme", "statement_code", "reporting_line_id"}]}` | `gl_account.update` |
+| GET | `/classifications/reporting-lines` | Offset page of the pack's lines, filters `scheme`, `statement_code` | `gl_account.view` |
+| GET | `/classifications/requirements` | `{"pack_bound", "required_schemes"}` | `gl_account.view` |
+| GET | `/classifications/incomplete` | Offset page of postable live accounts lacking a line, filter `scheme` | `gl_account.view` |
+
+A draft is classified by its author; a submitted or cancelled account answers 409
+`accounting.gl_account_not_amendable`, and a non-empty set for a tenant with no pack 409
+`accounting.classification_pack_missing` (an empty set still clears the rows). A line that is not
+the pack's is 422 `accounting.classification_line_invalid`, a scheme that does not apply to the
+account 422 `accounting.classification_not_applicable`, a repeated scheme and statement code 422
+`accounting.classification_invalid` (more than 50 items is a 400), and a missing required scheme,
+here or at the account's submission or approval, 422 `accounting.gl_account_unclassified`.
+
+A classification of a replaced line is read as its replacement: `reporting_line_id`, `line_code`
+and `labels` are those of the row with the same pack, scheme, statement code and line code in force
+today, and the report and the approval check count it. With no such row, the stored line is shown
+with `in_force` false and the account is unclassified. A migration that changes or merges line
+codes repoints the classifications itself.
+
 #### Opening balances (#520)
 
 `/api/v1/accounting/opening-balances` opens a tenant's books at go-live (ADR 0061 D4, W3). A maker

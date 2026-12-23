@@ -8,7 +8,8 @@ import java.time.format.ResolverStyle
 /**
  * The two forms a source citation takes (ADR 0060 Q3, decision E). An [INSTRUMENT] cites a
  * primary text (`GN 675 of 2019, reg 46(1)`); a [DECISION] cites an owner or architecture
- * decision (`ADR 0060 W7`, `owner decision 17-12-2026`).
+ * decision (`ADR 0060 W7`, `ADR 0061 A5`, `owner decision 17-12-2026`). Only those two ADRs
+ * name decisions a value may cite (#521).
  */
 enum class CitationForm {
     /** A primary legal text. */
@@ -29,7 +30,7 @@ object CitationRule {
 
     private val claimsDecision =
         Regex("""\bowner\s+decision\b|\bADR[\s-]*\d{1,4}\b""", RegexOption.IGNORE_CASE)
-    private val adrDecision = Regex("""^ADR 0060 [DWQ][0-9]{1,2}\b""")
+    private val adrDecision = Regex("""^ADR (0060 [DWQ]|0061 [DWAB])[0-9]{1,2}\b""")
     private val ownerDecision = Regex("""^owner decision (\d{2}-\d{2}-\d{4})\b""")
     private val dayMonthYear: DateTimeFormatter =
         DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT)

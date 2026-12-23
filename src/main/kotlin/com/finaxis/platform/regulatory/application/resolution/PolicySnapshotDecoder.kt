@@ -66,6 +66,10 @@ internal class PolicySnapshotDecoder {
                 weekendDays(node)
             }
 
+            definition.key == RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES -> {
+                texts(node)?.let { Collections.unmodifiableSet(it.toSet()) }
+            }
+
             definition.valueType == RegulatoryParameterValueType.ENUM -> {
                 decodeEnum(definition, node)
             }

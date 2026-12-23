@@ -1,18 +1,26 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.CreateGlAccountCommand
 import com.finaxis.platform.accounting.application.GlAccountLifecycleService
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
 import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
+import com.finaxis.platform.accounting.application.classification.ClassifyGlAccountCommand
+import com.finaxis.platform.accounting.application.classification.GlAccountClassificationService
 import com.finaxis.platform.accounting.domain.AccountClass
+import com.finaxis.platform.accounting.domain.AccountClassification
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.ClassificationScheme
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.support.ReportingLineFixture
+import com.finaxis.platform.accounting.support.ReportingLineFixture.LineRow
 import com.finaxis.platform.common.audit.ConfigurationChangeRows
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.ORGANISATION_REGULATORY_BINDING
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
@@ -21,6 +29,7 @@ import org.jooq.DSLContext
 import org.jooq.impl.DSL
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
@@ -47,7 +56,17 @@ class GlAccountConfigurationChangeIntegrationTests(
     private val dsl: DSLContext,
     transactionManager: PlatformTransactionManager,
     organisationProvisioningService: OrganisationProvisioningService,
+    private val context: ApplicationContext,
 ) {
+    private fun boundPackOf(organisationId: UUID): UUID =
+        checkNotNull(
+            dsl
+                .select(ORGANISATION_REGULATORY_BINDING.PACK_ID)
+                .from(ORGANISATION_REGULATORY_BINDING)
+                .where(ORGANISATION_REGULATORY_BINDING.ORGANISATION_ID.eq(organisationId))
+                .fetchOne(ORGANISATION_REGULATORY_BINDING.PACK_ID),
+        )
+
     private val tx = TransactionTemplate(transactionManager)
     private val rows = ConfigurationChangeRows(dsl)
     private val tenants = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
@@ -149,6 +168,47 @@ class GlAccountConfigurationChangeIntegrationTests(
             added.map { Triple(it.columnAffected, it.oldText, it.newText) },
         )
         assertEquals(0, auditMentions(organisationId, "Cash at bank"))
+    }
+
+    @Test
+    fun `classifying an account records one row per scheme and form on the account`() {
+        val organisationId = organisation("classify")
+        val account = create(organisationId)
+        val line =
+            ReportingLineFixture(
+                context.getBean(IsolatedPostgresDatabase::class.java).ownerDsl,
+            ).line(
+                LineRow(
+                    packId = boundPackOf(organisationId),
+                    scheme = "RETURN_LINE",
+                    statementCode = "CHANGE_LOG_FORM",
+                ),
+            )
+
+        withRequestContext {
+            context.getBean(GlAccountClassificationService::class.java).classify(
+                ClassifyGlAccountCommand(
+                    organisationId,
+                    MAKER,
+                    account.id,
+                    listOf(
+                        AccountClassification(
+                            ClassificationScheme.RETURN_LINE,
+                            "CHANGE_LOG_FORM",
+                            line,
+                        ),
+                    ),
+                ),
+            )
+        }
+
+        val row =
+            rows.forEntity(organisationId, account.id).single {
+                it.tableAffected == "gl_account_classification"
+            }
+        assertEquals("ADD" to "RETURN_LINE.CHANGE_LOG_FORM", row.changeKind to row.columnAffected)
+        assertEquals(line.toString(), row.newText)
+        assertEquals(MAKER, row.actorUserId)
     }
 
     @Test

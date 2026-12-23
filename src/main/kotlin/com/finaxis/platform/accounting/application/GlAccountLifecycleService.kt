@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.classification.ClassificationRequirements
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -45,6 +46,10 @@ import java.util.UUID
  * ([AccountingControls.reconcile]); approval and deactivation refuse the system-actor sentinel; a
  * refused approval or deactivation and a deactivation without a reason are audited `DENIED`.
  *
+ * **Submission and approval refuse an unclassified account** (#521, ADR 0061 D6): each asks
+ * [ClassificationRequirements] under the account's lock, after the person check, so the maker
+ * meets the refusal first.
+ *
  * **Deactivation is refused while anything is attached to the account** (#368): a live child, a
  * manual-journal draft that could still post, a non-zero balance, or an approved posting rule - see
  * [GlAccountDeactivationPolicy], which asks under the account's lock. Taking the tenant's
@@ -65,6 +70,7 @@ class GlAccountLifecycleService(
     private val hierarchyLock: ChartHierarchyLock,
     private val deactivation: GlAccountDeactivationPolicy,
     private val changes: GlAccountChangeRecorder,
+    private val classifications: ClassificationRequirements,
 ) {
     /** Submits a draft account for approval: the author's act alone. */
     @Transactional
@@ -90,6 +96,7 @@ class GlAccountLifecycleService(
                     command.accountId,
                     command.actorId,
                 )
+                classifications.requireComplete(it)
             },
         )
     }
@@ -118,7 +125,10 @@ class GlAccountLifecycleService(
             command,
             GlAccountTransition.APPROVE,
             permissionAlreadyChecked = true,
-            underLock = { requireNeitherAuthorNorSubmitter(command, attempt) },
+            underLock = {
+                requireNeitherAuthorNorSubmitter(command, attempt)
+                classifications.requireComplete(it)
+            },
         )
     }
 

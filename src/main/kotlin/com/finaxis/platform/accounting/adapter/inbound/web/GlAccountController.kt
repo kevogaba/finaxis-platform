@@ -321,6 +321,10 @@ class GlAccountController(
             responseCode = "409",
             description = "Illegal transition",
         ),
+        ApiResponse(
+            responseCode = "422",
+            description = "The account lacks a classification its pack requires",
+        ),
     )
     fun submit(
         @PathVariable id: UUID,
@@ -361,6 +365,10 @@ class GlAccountController(
         ApiResponse(
             responseCode = "409",
             description = "Illegal transition",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description = "The account lacks a classification its pack requires",
         ),
     )
     fun approve(

@@ -193,6 +193,11 @@ pack release.
   checks in code", enforced by ArchUnit from #510).
 - *Consequences.* An `ENUM` value type whose allowed values are the strategy enum's constants.
 
+**Note (2026-12-23, #521, ADR 0061 A4, A5).** `PolicySnapshot` also carries `packId`, an opaque
+id used to find pack-keyed reference data and never branched on. The key
+`required_classification_schemes` is an `ENUM` list; it is not published for a pack until that
+scheme has reporting lines (#525).
+
 ### D7. Each epic owns its keys
 
 E0 seeds language, identity, financial-year and prudential parameters plus the switches. Later
@@ -486,6 +491,8 @@ no legal figure (see "What could not be verified").
      marks per key which form it accepts, so a prudential ratio can never be cited to an owner
      decision. "Identity parameters" are `market_currency`, `market_timezone` and
      `member_identity_document`, and nothing else until an epic adds one.
+   - **Note (2026-12-23, #521).** A decision citation may also name ADR 0061, as
+     `ADR 0061 <D|W|A|B><n>`, so that `required_classification_schemes` can cite `ADR 0061 A5`.
    - **Alternatives not chosen.** B: only instruments, moving the switches and languages to code
      defaults (contradicts D6 and D12). C: exempt `ENUM` and language keys from citation.
 4. **Where a global write records its configuration change.** `configuration_change.organisation_id`

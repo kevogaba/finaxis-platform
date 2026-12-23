@@ -77,6 +77,10 @@ Accounting depends on `regulatory::policy` for one read (#522): the adapter
 `regulatory` depends only on `common` and jOOQ, so there is no cycle, and accounting names no pack
 or country code.
 
+`adapter/outbound/regulatory/RegulatoryReportingPackPolicy` implements the accounting port
+`ReportingPackPolicy` (#521) the same way: the tenant's pack and the classification schemes it
+requires. A tenant with no binding has no pack, and a version without the parameter requires none.
+
 ## Ports accounting declares and other modules implement
 
 This is the repository's established inversion: the **consumer** declares the port, the **provider**

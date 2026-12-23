@@ -228,12 +228,19 @@ object SegregationRegistry {
 
     /**
      * Uuid fields of a request body that no sample of that schema carries, keyed
-     * `"<schema>|<json path>"`, with the reason. Empty: the branch-scope fields are sampled by
-     * variants (review item 2). The rule test requires every other uuid field of a sampled body to
-     * be a placeholder in at least one of the schema's samples, and a listed field to be absent
-     * from all of them (stale otherwise).
+     * `"<schema>|<json path>"`, with the reason. The branch-scope fields are not listed: they are
+     * sampled by variants (review item 2). The rule test requires every other uuid field of a
+     * sampled body to be a placeholder in at least one of the schema's samples, and a listed
+     * field to be absent from all of them (stale otherwise).
      */
-    val BODY_UUID_PATHS_NOT_PROBED: Map<String, String> = emptyMap()
+    val BODY_UUID_PATHS_NOT_PROBED: Map<String, String> =
+        mapOf(
+            // A global pack line: no tenant owns it, so there is no B value to probe with. The
+            // sample replaces with an empty set, which on B's account would delete B's seeded row
+            // and be caught by the digest (#521).
+            "ReplaceClassificationsRequest|classifications[].reporting_line_id" to
+                "a reporting line is platform reference data keyed to the pack",
+        )
 
     /**
      * Platform routes a tenant token refuses with `400` before their gate, although a valid body

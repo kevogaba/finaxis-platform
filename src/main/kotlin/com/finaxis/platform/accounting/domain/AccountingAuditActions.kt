@@ -172,6 +172,9 @@ object AccountingAuditActions {
      */
     const val GL_ACCOUNT_REJECT = "gl_account.reject"
 
+    /** Records a change of an account's reporting-line classifications (#521). */
+    const val GL_ACCOUNT_CLASSIFY = "gl_account.classify"
+
     /**
      * A fiscal year and all of its periods were created from a layout (#394). Routine: every period
      * starts `FUTURE`, so nothing can post until an audited `fiscal_period.open`.
@@ -344,6 +347,7 @@ object AccountingAuditActions {
             GL_ACCOUNT_UPDATE,
             GL_ACCOUNT_SUBMIT,
             GL_ACCOUNT_REJECT,
+            GL_ACCOUNT_CLASSIFY,
             POSTING_RULE_REJECT,
             FISCAL_YEAR_MATERIALISE,
             FISCAL_YEAR_CREATE,

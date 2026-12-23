@@ -110,6 +110,7 @@ class AccountingExposedSurfaceTests {
         val DOMAIN =
             setOf(
                 "AccountClass",
+                "AccountClassification",
                 "AccountCode",
                 "AccountMapping",
                 "AccountMappingPolicy",
@@ -128,7 +129,10 @@ class AccountingExposedSurfaceTests {
                 "AccountingSourceReference",
                 "BalanceWatchKind",
                 "BalanceWatchThresholdStatus",
+                "CashFlowSection",
                 "ChartHierarchyPolicy",
+                "ClassificationChanges",
+                "ClassificationScheme",
                 "ExchangeRateStatus",
                 "ExchangeRateToleranceStatus",
                 "ExchangeRateType",
@@ -191,6 +195,7 @@ class AccountingExposedSurfaceTests {
                 "PostingRuleVersionStatus",
                 "PostingRuleVersionTransition",
                 "PostingSide",
+                "ReportingLine",
                 "RuleSelection",
                 "WeekPatternKind",
             )

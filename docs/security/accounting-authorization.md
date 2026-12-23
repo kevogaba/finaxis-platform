@@ -58,9 +58,9 @@ the check, not the call site of each code.
 
 | Code | Name | Module | Risk | Identifier |
 | --- | --- | --- | --- | --- |
-| `gl_account.view` | View chart of accounts | `accounting` | LOW | `41000000-0000-0000-0000-000000000001` |
+| `gl_account.view` | View chart of accounts, its classifications and the reporting lines (#521) | `accounting` | LOW | `41000000-0000-0000-0000-000000000001` |
 | `gl_account.create` | Create GL account | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000002` |
-| `gl_account.update` | Update GL account | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000003` |
+| `gl_account.update` | Update GL account, including its classifications (#521) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000003` |
 | `gl_account.submit` | Submit GL account for approval | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000004` |
 | `gl_account.approve` | Approve GL account | `accounting` | HIGH | `41000000-0000-0000-0000-000000000005` |
 | `gl_account.deactivate` | Deactivate GL account | `accounting` | HIGH | `41000000-0000-0000-0000-000000000006` |
