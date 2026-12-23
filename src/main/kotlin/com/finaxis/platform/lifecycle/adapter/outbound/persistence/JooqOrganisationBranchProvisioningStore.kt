@@ -767,7 +767,17 @@ internal object OrganisationBootstrapDefaults {
 
     /** The administrator role, whose bundle is derived from the catalogue rather than listed. */
     const val TENANT_ADMIN_ROLE_CODE = "TENANT_ADMIN"
-    val SEQUENCE_CODES = listOf("MEMBER", "TRANSACTION", "JOURNAL")
+
+    /** The counters a tenant must hold to be ready. */
+    val REQUIRED_SEQUENCE_CODES = listOf("MEMBER", "TRANSACTION", "JOURNAL")
+
+    /**
+     * The counters seeded at approval. `SACCO_MEMBER` is not required: a tenant approved by an
+     * instance older than `V76` during a rolling deploy lacks it, and its first use creates it
+     * (`ReferenceSequences.next` and `advanceTo`), so requiring it would only refuse a
+     * reactivation.
+     */
+    val SEQUENCE_CODES = REQUIRED_SEQUENCE_CODES + "SACCO_MEMBER"
 
     /** Accounting maker: prepares and submits, never approves. */
     private val ACCOUNTING_OPERATOR_CODES =
@@ -1326,8 +1336,10 @@ class JooqOrganisationAccessStore(
             .from(REFERENCE_SEQUENCE)
             .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(organisationId))
             .and(
-                REFERENCE_SEQUENCE.SEQUENCE_CODE.`in`(OrganisationBootstrapDefaults.SEQUENCE_CODES),
-            ).fetchOne(0, Int::class.java) == OrganisationBootstrapDefaults.SEQUENCE_CODES.size
+                REFERENCE_SEQUENCE.SEQUENCE_CODE
+                    .`in`(OrganisationBootstrapDefaults.REQUIRED_SEQUENCE_CODES),
+            ).fetchOne(0, Int::class.java) ==
+            OrganisationBootstrapDefaults.REQUIRED_SEQUENCE_CODES.size
 
     private fun hasDefaultRolesAndPermissions(organisationId: UUID): Boolean =
         dsl.defaultRoleBundles().all { (roleCode, permissionCodes) ->

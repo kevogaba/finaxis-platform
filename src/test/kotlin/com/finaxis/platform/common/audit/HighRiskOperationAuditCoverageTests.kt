@@ -314,7 +314,11 @@ class HighRiskOperationAuditCoverageTests(
          * #503 seeded the two HIGH `regulatory_pack` codes ahead of #509's pack-version lifecycle.
          * #509 wired them (the `RegulatoryPackVersionTransition` FSM audits every act as
          * `regulatory_pack_version.<transition>`), discharged both entries and lowered the ceiling
-         * back to 0. The map is empty.
+         * back to 0.
+         *
+         * #532 seeded the HIGH `member.approve` (`V76`) ahead of the application approval #543
+         * builds, so it is the one entry. The member state machine is deliberately not in
+         * [lifecycleDerivedAuditActions]: nothing drives it yet.
          *
          * The set can only shrink, and that is enforced two ways: [MAXIMUM_PENDING_ENFORCEMENT]
          * stops it being widened by hand, and the moment an action gains a real call site -
@@ -323,7 +327,8 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> = emptyMap()
+        val pendingEnforcement: Map<String, String> =
+            mapOf("member.approve" to "#543 builds the member application approval that audits it")
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
@@ -334,10 +339,12 @@ class HighRiskOperationAuditCoverageTests(
          * `regulatory_pack.approve`, and lowered back to 0 by #509, which discharged both. Any
          * rise is a defect in the change that makes it.
          *
+         * Raised to 1 by #532 for the recorded exception `member.approve`; #543 lowers it to 0.
+         *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 0
+        const val MAXIMUM_PENDING_ENFORCEMENT = 1
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"
@@ -417,6 +424,7 @@ class HighRiskOperationAuditCoverageTests(
                 "user.suspend" to "user_account.suspend",
                 "user.update" to "user.update",
                 "membership.update" to "membership.update",
+                "member.approve" to "member.approve",
                 "audit.export" to "audit.export",
                 "authority_limit.approve" to "authority_limit.approve",
                 "authority_limit.propose" to "authority_limit.propose",

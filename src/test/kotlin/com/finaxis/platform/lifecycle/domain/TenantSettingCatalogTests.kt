@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 class TenantSettingCatalogTests {
     @Test
-    fun `catalog exposes the seven settings`() {
+    fun `catalog exposes the ten settings`() {
         assertEquals(
             setOf(
                 "default_timezone",
@@ -20,9 +20,37 @@ class TenantSettingCatalogTests {
                 "require_maker_checker_for_period_close",
                 "business_date_auto_advance_enabled",
                 "audit_retention_days",
+                "member_number_prefix",
+                "member_number_padding",
+                "member_number_includes_branch_code",
             ),
             TenantSettingCatalog.keys(),
         )
+    }
+
+    @Test
+    fun `a member number prefix holds up to six capitals, digits, slashes and hyphens`() {
+        val key = "member_number_prefix"
+        listOf("M", "SAC/26", "A-1", "123456").forEach {
+            assertEquals(it, TenantSettingCatalog.canonicalize(key, " $it "))
+        }
+        listOf("m", "SACCO12", "A B", "A_1", "Á").forEach {
+            assertFailsWith<InvalidOperationException>(it) {
+                TenantSettingCatalog.canonicalize(key, it)
+            }
+        }
+    }
+
+    @Test
+    fun `member number padding runs from one to twelve`() {
+        val key = "member_number_padding"
+        assertEquals("1", TenantSettingCatalog.canonicalize(key, "1"))
+        assertEquals("12", TenantSettingCatalog.canonicalize(key, "12"))
+        listOf("0", "13", "six").forEach {
+            assertFailsWith<InvalidOperationException>(it) {
+                TenantSettingCatalog.canonicalize(key, it)
+            }
+        }
     }
 
     @Test

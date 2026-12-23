@@ -113,17 +113,13 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Current modules
 
-`accounting`, `iam`, `lifecycle`, `notifications`, `regulatory`, `common`, `config`, `jooq`.
+`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `regulatory`, `common`, `config`,
+`jooq`.
 
 ### Planned modules
 
-member, savings/deposits, shares, loans, teller/cash, payments,
+savings/deposits, shares, loans, teller/cash, payments,
 billing/fees, reconciliation and financial statements as the product phases land.
-
-`member` (epic #530, E2) is designed and not built: the SACCO member register, KYC and lifecycle,
-mapped to Party Reference Data Directory and Party Lifecycle Management (both adapted). It becomes
-a current module with its descriptor in #532; see
-[ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md).
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
 binding and the `RegulatoryPolicy` port every product module reads market rules through, in
@@ -286,6 +282,24 @@ serves them to other modules through one read port, `RegulatoryPolicy`; it does 
 tests of its own. The epic's platform controls (the configuration change log and per-tenant keys in
 `common`, the business calendar in `lifecycle`, authority limits in `iam`, ADR 0060 D13) are not
 part of this module and keep their own modules' mappings.
+
+### member
+
+Declared by #532 (epic #530, [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md)): the
+module descriptor, the register schema (`V76`), the member state machine and the member number. KYC,
+the application workflow and the rest of the lifecycle follow in #533-#550.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Party Reference Data Directory; Party Lifecycle Management |
+| Qualifier | **adapted** |
+| Accounting relationship | none yet: admission will post the entrance fee (#544) through `accounting::posting` |
+| Tenant scoping | Every row is tenant-scoped |
+| `package-info.java` BIAN line | `BIAN: Party Reference Data Directory (adapted), Party Lifecycle Management (adapted)` |
+
+A SACCO member is customer and owner at once. Finaxis **adapts** both Service Domains: the module
+keeps the party's reference data and its lifecycle from application to exit, with the SACCO's own
+number, identifiers and statuses, and serves other modules through ports.
 
 ## Accounting semantic anchor: BIAN Financial Accounting
 

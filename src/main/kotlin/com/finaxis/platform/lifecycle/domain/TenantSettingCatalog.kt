@@ -23,7 +23,19 @@ data class TenantSettingDefinition(
     val minimum: Int? = null,
     /** For an `INT` setting, the largest value a write may store; null for no upper bound. */
     val maximum: Int? = null,
-)
+    /** For a `STRING` setting, the text a write must match in full; null for any. */
+    val pattern: Regex? = null,
+) {
+    /** [value] if it matches [pattern] in full; refused otherwise. */
+    fun requirePattern(value: String): String {
+        if (pattern?.matches(value) == false) {
+            throw InvalidOperationException(
+                safeDetail = "Setting $key has a value in the wrong form.",
+            )
+        }
+        return value
+    }
+}
 
 /**
  * Authoritative registry of the setup-level tenant settings this platform supports. Commands
@@ -65,6 +77,18 @@ object TenantSettingCatalog {
     /** The ceiling of `audit_retention_days`: a century, past which "unset" is the honest value. */
     const val AUDIT_RETENTION_MAXIMUM_DAYS: Int = 36500
 
+    /** Text before every member number (#532, ADR 0062 P7); unset by default. */
+    const val MEMBER_NUMBER_PREFIX_KEY = "member_number_prefix"
+
+    /** The fewest digits a member number is written with, zero-padded. */
+    const val MEMBER_NUMBER_PADDING_KEY = "member_number_padding"
+
+    /** Whether the member number carries the home branch's code; `false` unless stored `true`. */
+    const val MEMBER_NUMBER_BRANCH_CODE_KEY = "member_number_includes_branch_code"
+
+    private const val MEMBER_NUMBER_PADDING_MAXIMUM = 12
+
+    private const val GROUP_MEMBERS = "Members"
     private const val GROUP_GENERAL = "General"
     private const val GROUP_APPROVALS = "Approvals"
     private const val GROUP_BUSINESS_DATE = "Business date"
@@ -188,6 +212,44 @@ object TenantSettingCatalog {
                 minimum = AUDIT_RETENTION_MINIMUM_DAYS,
                 maximum = AUDIT_RETENTION_MAXIMUM_DAYS,
             ),
+            TenantSettingDefinition(
+                key = MEMBER_NUMBER_PREFIX_KEY,
+                valueType = TenantSettingValueType.STRING,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = null,
+                label = "Member number prefix",
+                description =
+                    "Up to six capital letters, digits, '/' or '-' written before every new " +
+                        "member number. Unset, there is none. Existing numbers do not change.",
+                group = GROUP_MEMBERS,
+                pattern = Regex("[A-Z0-9/-]{1,6}"),
+            ),
+            TenantSettingDefinition(
+                key = MEMBER_NUMBER_PADDING_KEY,
+                valueType = TenantSettingValueType.INT,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "6",
+                label = "Member number digits",
+                description =
+                    "New member numbers are padded with zeros to this many digits, from 1 to 12.",
+                group = GROUP_MEMBERS,
+                minimum = 1,
+                maximum = MEMBER_NUMBER_PADDING_MAXIMUM,
+            ),
+            TenantSettingDefinition(
+                key = MEMBER_NUMBER_BRANCH_CODE_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "false",
+                label = "Include the branch code in member numbers",
+                description =
+                    "When on, a new member number carries the code of the member's home branch " +
+                        "and a hyphen before the digits.",
+                group = GROUP_MEMBERS,
+            ),
         )
 
     /** The settings that switch a maker-checker control; changing one is audited HIGH. */
@@ -234,7 +296,7 @@ object TenantSettingCatalog {
             throw InvalidOperationException()
         }
         return when (definition.valueType) {
-            TenantSettingValueType.STRING -> trimmed
+            TenantSettingValueType.STRING -> definition.requirePattern(trimmed)
             TenantSettingValueType.BOOLEAN -> canonicalizeBoolean(key, trimmed)
             TenantSettingValueType.INT -> canonicalizeInt(definition, trimmed)
             TenantSettingValueType.TIMEZONE -> canonicalizeTimezone(key, trimmed)

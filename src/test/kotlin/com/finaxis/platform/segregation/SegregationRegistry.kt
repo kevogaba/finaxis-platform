@@ -326,6 +326,10 @@ object SegregationRegistry {
      */
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
+            "member" to "the register has no write route yet (#543); nothing seeds it",
+            "member_person" to "written with a member application (#543); nothing seeds it",
+            "member_address" to "written with a member application (#543); nothing seeds it",
+            "member_transition_log" to "written by the member lifecycle, which no route drives",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",
             "fiscal_period_transition_log" to

@@ -1,0 +1,90 @@
+package com.finaxis.platform.member
+
+import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.BRANCH
+import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.ORGANISATION
+import org.jooq.DSLContext
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.util.UUID
+
+/** Writes the tenant, branch and member rows the member tests need. */
+class MemberSchemaFixture(
+    private val dsl: DSLContext,
+) {
+    fun organisation(): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(ORGANISATION)
+            .set(ORGANISATION.ID, id)
+            .set(ORGANISATION.TENANT_CODE, "MB-" + id.toString().takeLast(12))
+            .set(ORGANISATION.DISPLAY_NAME, "Member test")
+            .set(ORGANISATION.COUNTRY_CODE, "KE")
+            .set(ORGANISATION.BASE_CURRENCY_CODE, "KES")
+            .set(ORGANISATION.TIMEZONE, "UTC")
+            .set(ORGANISATION.STATUS, "ACTIVE")
+            .set(ORGANISATION.ACTIVATED_AT, now)
+            .set(ORGANISATION.CREATED_AT, now)
+            .set(ORGANISATION.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+
+    fun branch(
+        organisationId: UUID,
+        code: String = "HQ",
+    ): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(BRANCH)
+            .set(BRANCH.ID, id)
+            .set(BRANCH.ORGANISATION_ID, organisationId)
+            .set(BRANCH.BRANCH_CODE, code)
+            .set(BRANCH.BRANCH_NAME, "Branch $code")
+            .set(BRANCH.BRANCH_TYPE, "BRANCH")
+            .set(BRANCH.STATUS, "ACTIVE")
+            .set(BRANCH.TIMEZONE, "UTC")
+            .set(BRANCH.CREATED_AT, now)
+            .set(BRANCH.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+
+    /** What a member row varies in; a numbered one is `ACTIVE` with an admission date. */
+    data class Row(
+        val number: String? = null,
+        val status: String = if (number == null) "DRAFT" else "ACTIVE",
+        val type: String = "INDIVIDUAL",
+        val admittedOn: LocalDate? = number?.let { LocalDate.parse("2027-01-01") },
+        val submittedBy: UUID? = null,
+    )
+
+    /** Inserts [row] as a member of the tenant at its home branch. */
+    fun member(
+        organisationId: UUID,
+        branchId: UUID,
+        row: Row = Row(),
+    ): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(MEMBER)
+            .set(MEMBER.ID, id)
+            .set(MEMBER.ORGANISATION_ID, organisationId)
+            .set(MEMBER.MEMBER_NUMBER, row.number)
+            .set(MEMBER.MEMBER_TYPE, row.type)
+            .set(MEMBER.STATUS, row.status)
+            .set(MEMBER.HOME_BRANCH_ID, branchId)
+            .set(MEMBER.DISPLAY_NAME, "Test Member")
+            .set(MEMBER.ADMITTED_ON, row.admittedOn)
+            .set(MEMBER.SUBMITTED_BY, row.submittedBy)
+            .set(MEMBER.SUBMITTED_AT, row.submittedBy?.let { now })
+            .set(MEMBER.CREATED_AT, now)
+            .set(MEMBER.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+}

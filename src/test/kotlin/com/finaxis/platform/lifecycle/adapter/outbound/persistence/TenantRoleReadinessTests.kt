@@ -5,6 +5,7 @@ import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.jooq.tables.references.PERMISSION
+import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import com.finaxis.platform.jooq.tables.references.ROLE
 import com.finaxis.platform.jooq.tables.references.ROLE_PERMISSION
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -170,6 +171,35 @@ class TenantRoleReadinessTests(
         assertTrue("branch.activate" in held)
         assertTrue("tenant.create" !in held && "tenant.bootstrap_retry" !in held, "$held")
         assertTrue(isReady(organisationId))
+    }
+
+    @Test
+    fun `a tenant without the SACCO member counter is ready and reactivates`() {
+        // An instance older than V76 approves a tenant without this counter during a rolling
+        // deploy; its first use creates it.
+        val organisationId = approvedOrganisation("no-sacco-counter")
+        val deleted =
+            dsl
+                .deleteFrom(REFERENCE_SEQUENCE)
+                .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(organisationId))
+                .and(REFERENCE_SEQUENCE.SEQUENCE_CODE.eq("SACCO_MEMBER"))
+                .execute()
+        assertEquals(1, deleted)
+        withRequestContext {
+            organisationProvisioningService.suspend(
+                SuspendOrganisationCommand(organisationId, Reason.required("Review"), operator),
+            )
+        }
+
+        assertTrue(
+            OrganisationSetupRequirement.REFERENCE_SEQUENCES !in
+                accessStore.missingRequiredSetup(organisationId),
+        )
+        withRequestContext {
+            organisationProvisioningService.reactivate(
+                ReactivateOrganisationCommand(organisationId, actorId = operator),
+            )
+        }
     }
 
     /** Rebuilds the pre-V23 TENANT_ADMIN: inert tenant.* codes in, seven accounting codes out. */

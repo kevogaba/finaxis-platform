@@ -3266,6 +3266,8 @@ stored, so an unset and an explicitly stored value are told apart. A description
 setting does. Every catalogue setting is now applied: the maker-checker switches (ADR 0032),
 `default_timezone` (#276), `business_date_auto_advance_enabled` (#277, ADR 0041) and
 `audit_retention_days` (#278, ADR 0042); the last two act only once the operator turns their job on.
+The member-number settings `member_number_prefix`, `member_number_padding` and
+`member_number_includes_branch_code` (#532, ADR 0062) are read when a member is admitted.
 
 **Platform route (#273).** `/api/v1/platform/tenants/{tenant_id}/settings` (`GET /`, `GET /{key}`,
 `PUT /{key}`, `DELETE /{key}`) lets a platform administrator who is no member of the tenant read and
@@ -3328,7 +3330,7 @@ change it.
 setting: `GET /` leaves it out, and `GET /settings.operational` is refused as an unknown key is,
 after the `settings.view` check (403 without it, `422 invalid_operation` with it). A `PUT` of that
 key is `422 invalid_operation` before any permission check. After approval the list totals the
-catalogue's six keys.
+catalogue's ten keys.
 
 Setting update request and response:
 

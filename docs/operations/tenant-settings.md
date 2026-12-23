@@ -29,6 +29,9 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_period_close` | `BOOLEAN` | no | no | `false` |
 | `business_date_auto_advance_enabled` | `BOOLEAN` | no | no | `false` |
 | `audit_retention_days` | `INT` | no | yes | none |
+| `member_number_prefix` | `STRING` | no | no | none |
+| `member_number_padding` | `INT` | no | no | `6` |
+| `member_number_includes_branch_code` | `BOOLEAN` | no | no | `false` |
 
 `require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation` are the
 tenant's **maker-checker switches** ([ADR 0032](../adr/0032-per-tenant-maker-checker-switches.md)).
@@ -83,12 +86,19 @@ Validation and canonicalization are catalog-owned:
 - `INT`: must parse as a non-negative integer and stores the canonical decimal string. A key may
   bound it further: `audit_retention_days` is 2555 to 36500.
 
+**Member numbers** (#532, ADR 0062 P7). A new number is the prefix, then the home branch's code and
+a hyphen when `member_number_includes_branch_code` is `true`, then the counter value padded with
+zeros to `member_number_padding` digits (1 to 12). The prefix is 1 to 6 capital letters, digits,
+`/` or `-` (anything else is refused with `422 invalid_operation`). A number has at most 12 digits
+and the whole text at most 40 characters. A change applies to later admissions only; existing
+numbers never change.
+
 Blank values are rejected before type validation. Currency values are stored uppercase.
 
 Two keys are internal and deliberately outside the catalogue. `settings.operational` is the marker
 the platform writes when a tenant is approved, and it is not a tenant setting: `ListTenantSettings`
 leaves it out, and `GetTenantSetting` refuses it as an unknown key, exactly as a `PUT` does. After
-approval a list therefore totals the catalogue's six keys and no more.
+approval a list therefore totals the catalogue's ten keys and no more.
 
 ## Platform route and retired rows
 
