@@ -8,12 +8,12 @@ import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.ResendTouch
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.InvitationEmailRequested
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
 import org.junit.jupiter.api.Test
@@ -31,7 +31,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /** Retry and resend of an invitation (#274): permission first, then state, then one audit row. */
@@ -47,7 +46,7 @@ class InvitationRecoveryServiceTests {
             store,
             provisioning,
             guard,
-            KeycloakInvitationEmailRequests({ published += it }, clock),
+            { published += it },
             AuditService(AuditEventRepository { audits += it }, clock),
             Duration.ofMinutes(5),
         )
@@ -100,13 +99,15 @@ class InvitationRecoveryServiceTests {
 
         service.resend(ResendInvitationCommand(tenant, membership, actor))
 
-        val event = assertIs<ExternalizedTransitionEvent>(published.single())
-        assertEquals("finaxis.lifecycle.user.invitation-resend-requested", event.target)
-        assertEquals("3", event.metadata["attempt"])
-        assertEquals(dispatchKey(), event.metadata["dispatchKey"])
-        assertEquals(snapshot.userId.toString(), event.metadata["userId"])
-        assertTrue("email" !in event.metadata, "no personal data rides the event")
-        assertEquals("user.invitation_resend", audits.single().action)
+        assertEquals(
+            InvitationEmailRequested(
+                tenant,
+                snapshot.userId,
+                dispatchKey(),
+                attempt = 3,
+            ),
+            published.single(),
+        )
     }
 
     @Test

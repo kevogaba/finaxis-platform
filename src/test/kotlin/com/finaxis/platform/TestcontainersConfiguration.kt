@@ -1,7 +1,6 @@
 package com.finaxis.platform
 
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
-import com.finaxis.platform.SharedTestContainers.IsolatedRabbitVirtualHost
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
@@ -12,8 +11,8 @@ import org.testcontainers.grafana.LgtmStackContainer
 import org.testcontainers.utility.DockerImageName
 
 /**
- * The full set of backing services: a database and a RabbitMQ virtual host of its own on the
- * suite's shared servers, the shared Grafana LGTM stack (see [SharedTestContainers]), a Redis
+ * The full set of backing services: a database of its own on the suite's
+ * shared server, the shared Grafana LGTM stack (see [SharedTestContainers]), a Redis
  * container of its own, and the shared GreenMail server below.
  */
 @TestConfiguration(proxyBeanMethods = false)
@@ -31,10 +30,8 @@ class TestcontainersConfiguration {
     fun postgresOwner(database: IsolatedPostgresDatabase): FlywayConnectionDetails = database.owner
 
     @Bean
-    fun rabbitVirtualHost(): IsolatedRabbitVirtualHost = SharedTestContainers.newVirtualHost()
-
-    @Bean
-    fun brokerProperties(): DynamicPropertyRegistrar = SharedTestContainers.brokerProperties()
+    fun outboxPollingProperties(): DynamicPropertyRegistrar =
+        SharedTestContainers.outboxPollingProperties()
 
     @Bean
     @ServiceConnection(name = "redis")

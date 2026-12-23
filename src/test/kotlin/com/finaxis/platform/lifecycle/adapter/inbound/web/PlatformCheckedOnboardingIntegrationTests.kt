@@ -223,8 +223,6 @@ class PlatformCheckedOnboardingIntegrationTests
                 keycloakRequest(
                     tenantId,
                     Invitee(requireNotNull(queued.userId), requireNotNull(queued.membershipId)),
-                    queued.adminEmail,
-                    queued.adminUsername,
                     approver,
                 ),
             )
@@ -280,29 +278,17 @@ class PlatformCheckedOnboardingIntegrationTests
             invitee: Invitee,
             approvedBy: UUID,
         ) = keycloakJob.run(
-            keycloakRequest(
-                tenantId,
-                invitee,
-                emailOf(invitee.label),
-                usernameOf(invitee.label),
-                approvedBy,
-            ),
+            keycloakRequest(tenantId, invitee, approvedBy),
         )
 
         private fun keycloakRequest(
             tenantId: UUID,
             invitee: Invitee,
-            email: String,
-            username: String,
             approvedBy: UUID,
         ) = KeycloakUserProvisioningJobRequest(
             organisationId = tenantId,
             membershipId = invitee.membershipId,
             userId = invitee.userId,
-            email = email,
-            username = username,
-            displayName = "Invitee",
-            sendKeycloakInvite = true,
             // The key the approval recorded its dispatch under (UserProvisioningService).
             dispatchKey = "$tenantId:${invitee.userId}:KEYCLOAK_PROVISIONING",
             actorId = approvedBy,

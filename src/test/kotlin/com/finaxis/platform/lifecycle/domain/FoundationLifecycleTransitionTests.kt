@@ -1,7 +1,5 @@
 package com.finaxis.platform.lifecycle.domain
 
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.InternalTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.common.transitions.TransitionContext
@@ -192,29 +190,28 @@ class FoundationLifecycleTransitionTests {
     }
 
     @Test
-    fun `discarding a draft announces nothing outside the process`() {
-        val graph = branchGraphWith(allowingPrerequisites)
-        val definition =
-            graph.requireDefinition(BranchLifecycleState.DRAFT, BranchLifecycleTransition.DISCARD)
+    fun `only a transition something consumes publishes an event`() {
+        fun publishing(graph: TransitionGraph<*, *, *>) =
+            graph
+                .definitions()
+                .filter { it.eventFactories.isNotEmpty() }
+                .map { it.transition.name }
 
-        val events = definition.eventFactories.map { it.create(draftDiscardContext()) }
-
-        // A branch that never opened has nothing to announce: no finaxis.lifecycle.branch.closed.
-        assertTrue(events.isNotEmpty() && events.all { it is InternalTransitionEvent }, "$events")
-        // CLOSE and CLOSE_SUSPENDED still announce, which is what DISCARD must not copy.
-        listOf(
-            BranchLifecycleState.ACTIVE to BranchLifecycleTransition.CLOSE,
-            BranchLifecycleState.SUSPENDED to BranchLifecycleTransition.CLOSE_SUSPENDED,
-        ).forEach { (from, transition) ->
-            val closing = graph.requireDefinition(from, transition)
-            val announced =
-                closing.eventFactories.map {
-                    it.create(
-                        draftDiscardContext(from, transition),
-                    )
-                }
-            assertTrue(announced.single() is ExternalizedTransitionEvent, "$transition")
-        }
+        assertEquals(
+            listOf("ACTIVATE"),
+            publishing(FoundationLifecycleDefinitions.organisationGraph()),
+        )
+        assertEquals(emptyList(), publishing(branchGraphWith(allowingPrerequisites)))
+        assertEquals(
+            listOf("ACTIVATE", "REINVITE"),
+            publishing(
+                FoundationLifecycleDefinitions.membershipGraph(
+                    prerequisites = allowingPrerequisites,
+                    organisationId = ORGANISATION_ID,
+                    userId = USER_ID,
+                ),
+            ).sorted(),
+        )
     }
 
     @Test
@@ -261,18 +258,23 @@ class FoundationLifecycleTransitionTests {
             branchId = BRANCH_ID,
         )
 
-    private fun draftDiscardContext(
-        from: BranchLifecycleState = BranchLifecycleState.DRAFT,
-        transition: BranchLifecycleTransition = BranchLifecycleTransition.DISCARD,
-    ) = TransitionContext(
-        aggregate = LifecycleAggregate(BRANCH_ID, from, "BRANCH", ORGANISATION_ID, 0L),
-        transition = transition,
-        fromState = from,
-        toState = BranchLifecycleState.CLOSED,
-        actor = TransitionActor("USER", USER_ID.toString()),
-        command = TransitionCommand(reason = "Opened by mistake"),
-        occurredAt = Instant.EPOCH,
-    )
+    private fun draftDiscardContext() =
+        TransitionContext(
+            aggregate =
+                LifecycleAggregate(
+                    BRANCH_ID,
+                    BranchLifecycleState.DRAFT,
+                    "BRANCH",
+                    ORGANISATION_ID,
+                    0L,
+                ),
+            transition = BranchLifecycleTransition.DISCARD,
+            fromState = BranchLifecycleState.DRAFT,
+            toState = BranchLifecycleState.CLOSED,
+            actor = TransitionActor("USER", USER_ID.toString()),
+            command = TransitionCommand(reason = "Opened by mistake"),
+            occurredAt = Instant.EPOCH,
+        )
 
     @Test
     fun `user lifecycle accepts only graph-declared transitions`() {

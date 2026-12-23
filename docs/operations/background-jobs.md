@@ -14,8 +14,8 @@ One image serves every shape. `FINAXIS_JOBS_WORKER_ENABLED` decides when the con
 
 - **At least one container must run a worker.** Without one, jobs are queued and never run, and no
   instance reports it: each is healthy for what it was asked to do.
-- A web/API container still queues jobs and registers the recurring ones. Every container still
-  listens to RabbitMQ and dispatches the outbox: the switch covers JobRunr only.
+- A web/API container still queues jobs and registers the recurring ones. Every container also
+  dispatches the outbox: the switch covers JobRunr only.
 - A worker container is the same application, so it needs the same configuration and secrets, and
   serves its health endpoints on port 8081.
 - The switch is applied when the container starts. Never build the image with it off: Spring AOT keeps the worker bean only when it is on at
@@ -97,6 +97,56 @@ take over 5 s, its circuit opens and calls fail at once as `UNAVAILABLE` for 30 
 **If a server dies during a job's very last attempt**, the job ends `FAILED` in JobRunr while its
 `identity_dispatch_log` row still says `PENDING`. Run it again as any failed job.
 
+## The outbox
+
+A change that needs a job records it in the outbox with the change itself, and the job is queued
+right after ([transactional outbox](../architecture/transactional-outbox.md)). Every container
+dispatches it, whether or not it runs a worker.
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `FINAXIS_OUTBOX_COMPLETED_RETENTION` | `7d` | How long a dispatched record is kept |
+| `FINAXIS_OUTBOX_RETENTION_SCHEDULE` | `0 17 3 * * *` | When older ones are deleted, in batches |
+
+Find what waits or failed (`NEW` for more than a few minutes, or `FAILED`), as the owner role:
+
+```sql
+SELECT id, status, handler_id, failure_count, failure_reason, created_at
+FROM platform_runtime.outbox_record
+WHERE status = 'FAILED' OR (status = 'NEW' AND created_at < now() - interval '5 minutes')
+ORDER BY created_at;
+```
+
+Failed records are never deleted automatically. After fixing the cause, dispatch one again:
+
+```sql
+UPDATE platform_runtime.outbox_record
+SET status = 'NEW', failure_count = 0, next_retry_at = now()
+WHERE id = '<id>' AND status = 'FAILED';
+```
+
+### The start is refused: records wait for a handler this release lacks
+
+A waiting record names the handler that must run it. When a release no longer has that handler, the
+work would be lost silently, so the application refuses to start and names the handler ids.
+
+1. Go back to the previous release.
+2. Stop writes and let it finish: wait until no record is `NEW`.
+3. Deal with the `FAILED` ones, then deploy again.
+
+### Upgrading to the release without RabbitMQ
+
+Its records name handlers this release does not have, so drain them first:
+
+1. Stop web traffic to the old release and leave it running.
+2. Wait until no `outbox_record` is `NEW` and no RabbitMQ queue holds a message.
+3. Wait until no Keycloak or invite job is waiting to run: their stored form has changed.
+4. Run again or resolve what is `FAILED` in the outbox and in JobRunr.
+5. Stop the old release and deploy. RabbitMQ and its `FINAXIS_RABBITMQ_*` settings can then go.
+
+Going back needs the same drain, and RabbitMQ still in place, so keep it until the new release has
+settled.
+
 ## Health checks
 
 | Situation | `/actuator/health` | `.../readiness` | `.../liveness` |
@@ -127,7 +177,7 @@ readinessProbe:
 
 Set `terminationGracePeriodSeconds` to 60: the worker gives running jobs 10 seconds to finish
 (`FINAXIS_JOBS_WORKER_STOP_WAIT`; raise both together), and web requests and the
-other listeners stop as well.
+outbox stop as well.
 
 ## What to watch
 

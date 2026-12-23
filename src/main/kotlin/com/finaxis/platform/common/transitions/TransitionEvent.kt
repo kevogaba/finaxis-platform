@@ -1,79 +1,18 @@
 package com.finaxis.platform.common.transitions
 
-import org.springframework.modulith.events.Externalized
-import java.time.Instant
+/**
+ * A fact a transition or a service announces inside the application. Each event is a class of its
+ * own, and is published only while something consumes it (ADR 0063, decision 4): the transition
+ * log and the audit row already record what happened.
+ */
+interface TransitionEvent
 
 /**
- * Common shape for transition-related events published through Spring application events.
+ * An event with work to do after the transaction commits. It is written to the outbox in the
+ * publishing transaction and dispatched, at least once, to the `@OutboxHandler` that takes its
+ * class, so its class must keep reading the payloads already stored.
+ *
+ * It carries identifiers, never an email address, a name or an amount (ADR 0063, decision 16):
+ * completed records stay in the database for a week, and a handler reads the current row anyway.
  */
-interface TransitionEvent {
-    /**
-     * Business aggregate type that changed state.
-     */
-    val aggregateType: String
-
-    /**
-     * Stable aggregate identifier.
-     */
-    val aggregateId: String
-
-    /**
-     * Transition name.
-     */
-    val transition: String
-
-    /**
-     * Previous state name.
-     */
-    val fromState: String
-
-    /**
-     * New state name.
-     */
-    val toState: String
-
-    /**
-     * Actor that requested the transition.
-     */
-    val actor: TransitionActor
-
-    /**
-     * Time the transition occurred.
-     */
-    val occurredAt: Instant
-
-    /**
-     * Event metadata safe for application listeners and integration messages.
-     */
-    val metadata: Map<String, Any?>
-}
-
-/**
- * Generic internal event useful for infrastructure tests and low-value lifecycle notifications.
- */
-data class InternalTransitionEvent(
-    override val aggregateType: String,
-    override val aggregateId: String,
-    override val transition: String,
-    override val fromState: String,
-    override val toState: String,
-    override val actor: TransitionActor,
-    override val occurredAt: Instant,
-    override val metadata: Map<String, Any?> = emptyMap(),
-) : TransitionEvent
-
-/**
- * Generic integration event selected for Spring Modulith externalization through Namastack.
- */
-@Externalized("#{target}")
-data class ExternalizedTransitionEvent(
-    val target: String,
-    override val aggregateType: String,
-    override val aggregateId: String,
-    override val transition: String,
-    override val fromState: String,
-    override val toState: String,
-    override val actor: TransitionActor,
-    override val occurredAt: Instant,
-    override val metadata: Map<String, Any?> = emptyMap(),
-) : TransitionEvent
+interface OutboxEvent : TransitionEvent

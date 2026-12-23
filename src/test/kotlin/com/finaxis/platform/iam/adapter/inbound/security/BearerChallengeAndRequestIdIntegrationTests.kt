@@ -3,7 +3,7 @@ package com.finaxis.platform.iam.adapter.inbound.security
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.snapshot
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.not
@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
  * generated id that is the only one echoed, logged or put in the MDC.
  */
 @Import(
-    PostgresRabbitTestConfiguration::class,
+    PostgresTestConfiguration::class,
     BearerChallengeAndRequestIdIntegrationTests.RejectingJwt::class,
 )
 @SpringBootTest

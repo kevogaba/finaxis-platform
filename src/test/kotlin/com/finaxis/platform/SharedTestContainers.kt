@@ -4,12 +4,9 @@ import org.jooq.DSLContext
 import org.jooq.SQLDialect
 import org.jooq.impl.DSL
 import org.jooq.impl.DefaultConfiguration
-import org.springframework.boot.amqp.rabbitmq.autoconfigure.AmqpRabbitConnectionDetails
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
 import org.springframework.boot.jooq.autoconfigure.ExceptionTranslatorExecuteListener
-import org.springframework.boot.rabbitmq.autoconfigure.RabbitConnectionDetails
-import org.springframework.boot.ssl.SslBundle
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.jdbc.datasource.DriverManagerDataSource
@@ -17,40 +14,30 @@ import org.springframework.test.context.DynamicPropertyRegistrar
 import org.springframework.transaction.PlatformTransactionManager
 import org.testcontainers.grafana.LgtmStackContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.rabbitmq.RabbitMQContainer
 import org.testcontainers.utility.DockerImageName
-import java.net.URI
-import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import java.nio.charset.StandardCharsets
 import java.sql.Connection
 import java.sql.DriverManager
 import java.time.Duration
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 
 /**
- * The PostgreSQL, RabbitMQ and Grafana LGTM servers the test suite runs against: one of each per
+ * The PostgreSQL and Grafana LGTM servers the test suite runs against: one of each per
  * test JVM, started on first use and reaped by Testcontainers' Ryuk when the JVM exits.
  *
  * The suite builds roughly forty distinct Spring contexts. Declared as `@Bean`s, every one of them
  * started - and on eviction stopped - its own containers, so a full run paid for forty-odd
- * PostgreSQL boots, a RabbitMQ boot per messaging context and a multi-minute-ceiling LGTM boot per
- * observability context, and the cached contexts kept all of those servers running at once.
+ * PostgreSQL boots and a multi-minute-ceiling LGTM boot per observability context, and the cached
+ * contexts kept all of those servers running at once.
  *
  * Sharing the server does not share the data. Each context still gets what a fresh container gave
- * it, from [newDatabase] and [newVirtualHost]:
- * - an empty database of its own on the shared PostgreSQL server, migrated by the context's own
- *   Flyway exactly as before. No test reads another database's rows, and advisory locks are
- *   database-scoped. The `pg_stat_activity`/`pg_locks` probes are server-wide views, but each looks
- *   only for backends blocked by its own test's transactions (by pid, by `current_database()`, or
- *   on an advisory key only that test contends), and tests in one JVM run one at a time, so no
- *   other database has such a backend while a probe runs. Forks each start their own servers.
- * - a RabbitMQ virtual host of its own, so its queues, exchanges and messages are invisible to a
- *   cached context that declares the same names.
+ * it, from [newDatabase]: an empty database of its own on the shared PostgreSQL server, migrated by
+ * the context's own Flyway exactly as before. No test reads another database's rows, and advisory
+ * locks are database-scoped. The `pg_stat_activity`/`pg_locks` probes are server-wide views, but
+ * each looks only for backends blocked by its own test's transactions (by pid, by
+ * `current_database()`, or on an advisory key only that test contends), and tests in one JVM run
+ * one at a time, so no other database has such a backend while a probe runs. Forks each start
+ * their own servers.
  *
  * Redis stays a container per context (see [PostgresTestConfiguration]): it starts in about a
  * second, and the rate limiter takes its database index from `spring.data.redis.database` rather
@@ -99,7 +86,6 @@ object SharedTestContainers {
     const val REPLICA_SWITCH_ROLE = "finaxis_test_replica_switch"
 
     private val databaseSequence = AtomicInteger()
-    private val virtualHostSequence = AtomicInteger()
 
     private val postgres: PostgreSQLContainer by lazy {
         PostgreSQLContainer(DockerImageName.parse(TestContainerImages.POSTGRES))
@@ -127,10 +113,6 @@ object SharedTestContainers {
             }
     }
 
-    private val rabbit: RabbitMQContainer by lazy {
-        RabbitMQContainer(DockerImageName.parse(TestContainerImages.RABBITMQ)).apply { start() }
-    }
-
     /**
      * The observability stack - an OpenTelemetry collector, Grafana, Loki, Tempo, Prometheus and
      * Pyroscope in one image - is the heaviest container in the suite, and on a loaded CI runner
@@ -142,18 +124,6 @@ object SharedTestContainers {
             .withStartupTimeout(Duration.ofMinutes(3))
             .apply { start() }
     }
-
-    /**
-     * HTTP/1.1 because the management API does not speak cleartext HTTP/2: the client's default
-     * `h2c` upgrade attempt gets the connection closed under it.
-     */
-    private val http: HttpClient =
-        HttpClient
-            .newBuilder()
-            .version(HttpClient.Version.HTTP_1_1)
-            .proxy(HttpClient.Builder.NO_PROXY)
-            .connectTimeout(Duration.ofSeconds(10))
-            .build()
 
     /** Creates an empty database on the shared server, for one Spring context. */
     fun newDatabase(): IsolatedPostgresDatabase {
@@ -176,63 +146,20 @@ object SharedTestContainers {
     /** The superuser's name and password, for a probe that migrates a database of its own. */
     val superuser: Pair<String, String> get() = postgres.username to postgres.password
 
-    /** Creates an empty virtual host on the shared broker, for one Spring context. */
-    fun newVirtualHost(): IsolatedRabbitVirtualHost {
-        val name = "context_${virtualHostSequence.incrementAndGet()}"
-        rabbitManagement("PUT", "/api/vhosts/$name", "{}")
-        rabbitManagement(
-            "PUT",
-            "/api/permissions/$name/${encode(rabbit.adminUsername)}",
-            """{"configure":".*","write":".*","read":".*"}""",
-        )
-        return IsolatedRabbitVirtualHost(name)
-    }
-
     /**
-     * What a context that runs a broker switches back on: the AMQP 1.0 admin and listener
-     * containers, and an outbox poller that publishes promptly. The test `application.yaml`
-     * switches both off for the contexts that run none.
+     * An outbox poller that dispatches promptly, for a context whose tests wait for the work an
+     * event causes. The test `application.yaml` keeps it still for every other context.
      *
      * Production polls every 2s; a dozen integration classes share a context and a database here,
      * so a faster poll drains their queued records without weakening an assertion.
      */
-    fun brokerProperties(): DynamicPropertyRegistrar =
+    fun outboxPollingProperties(): DynamicPropertyRegistrar =
         DynamicPropertyRegistrar { registry ->
-            registry.add("finaxis.amqp.enabled") { true }
             registry.add("namastack.outbox.polling.fixed.interval") { "200ms" }
         }
 
     private fun PostgreSQLContainer.admin(block: (Connection) -> Unit) =
         DriverManager.getConnection(jdbcUrl, username, password).use(block)
-
-    private fun rabbitManagement(
-        method: String,
-        path: String,
-        body: String? = null,
-    ) {
-        val credentials =
-            Base64.getEncoder().encodeToString(
-                "${rabbit.adminUsername}:${rabbit.adminPassword}".toByteArray(),
-            )
-        val request =
-            HttpRequest
-                .newBuilder(URI.create(rabbit.httpUrl + path))
-                .header("Authorization", "Basic $credentials")
-                .header("Content-Type", "application/json")
-                .timeout(Duration.ofSeconds(30))
-                .method(
-                    method,
-                    body?.let(HttpRequest.BodyPublishers::ofString)
-                        ?: HttpRequest.BodyPublishers.noBody(),
-                ).build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        check(response.statusCode() in 200..299) {
-            "RabbitMQ management $method $path answered ${response.statusCode()}: " +
-                response.body()
-        }
-    }
-
-    private fun encode(value: String) = URLEncoder.encode(value, StandardCharsets.UTF_8)
 
     /**
      * One context's database on the shared server, pointed at by what Spring Boot's own service
@@ -315,39 +242,6 @@ object SharedTestContainers {
                     }
                 }
             }
-        }
-    }
-
-    /**
-     * One context's virtual host on the shared broker, with the broker's own address and admin
-     * credentials, as Spring Boot's service connection offered for a broker of its own: to the
-     * AMQP 0.9.1 client (the outbox publisher) and to the AMQP 1.0 client (the listeners and the
-     * topology), which RabbitMQ serves on the same port. Deleted when its context closes.
-     */
-    class IsolatedRabbitVirtualHost internal constructor(
-        private val name: String,
-    ) : RabbitConnectionDetails,
-        AmqpRabbitConnectionDetails,
-        AutoCloseable {
-        override fun getUsername(): String = rabbit.adminUsername
-
-        override fun getPassword(): String = rabbit.adminPassword
-
-        override fun getVirtualHost(): String = name
-
-        override fun getAddresses(): List<RabbitConnectionDetails.Address> =
-            URI
-                .create(
-                    rabbit.amqpUrl,
-                ).let { listOf(RabbitConnectionDetails.Address(it.host, it.port)) }
-
-        override fun getAddress(): AmqpRabbitConnectionDetails.Address =
-            getAddresses().single().let { AmqpRabbitConnectionDetails.Address(it.host, it.port) }
-
-        override fun getSslBundle(): SslBundle? = null
-
-        override fun close() {
-            ignoringFailure { rabbitManagement("DELETE", "/api/vhosts/$name") }
         }
     }
 

@@ -35,7 +35,7 @@ import org.jooq.exception.DataAccessException as JooqDataAccessException
  *
  * A bean because no Spring Boot, Flyway or HikariCP property compares the stored tenants with the
  * configured markets. It is a `SmartInitializingSingleton`, so it runs once every singleton exists
- * and after Flyway, and before the web server lifecycle and the AMQP listeners start. JobRunr
+ * and after Flyway, and before the web server and the outbox start. JobRunr
  * starts later still, on `ApplicationReadyEvent`. A line names the property and its override, the
  * served markets, counts per country code and status, up to ten organisation ids, and the
  * runbook section (`docs/operations/country-deployments.md`, "Start-up checks"). It never names a

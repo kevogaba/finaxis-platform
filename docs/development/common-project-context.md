@@ -19,7 +19,7 @@ Important architectural constraints:
   - roles and permissions
   - lifecycle FSM usage
   - audit logging
-  - AMQP/domain event foundation
+  - domain event foundation
   - setup-level organisation settings
   - business date
 - Do not implement savings, shares, loans, accounting, teller, member onboarding, or product
@@ -37,7 +37,7 @@ Important architectural constraints:
   - the user’s tenant membership is ACTIVE,
   - the user is assigned to at least one active branch, where required,
   - the user has at least one active role with permissions.
-- Use transactional outbox (namastack) for AMQP publication. Do not publish critical events
+- Use the transactional outbox (Namastack) for work after a commit. Do not publish critical events
   directly inside business services without durable persistence.
 - Configure Spring auditing for JDBC so created_at, updated_at, created_by, and updated_by are
   automatically populated.

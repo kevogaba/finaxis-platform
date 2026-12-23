@@ -383,7 +383,6 @@ class ApplicationInviteHandlerTests {
             organisationId = uuidV7(),
             membershipId = uuidV7(),
             userId = userId,
-            email = "member@example.test",
             dispatchKey = dispatchKey,
             generation = generation,
         )

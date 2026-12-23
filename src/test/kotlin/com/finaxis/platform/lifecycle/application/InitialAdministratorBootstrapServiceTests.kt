@@ -4,17 +4,15 @@ import com.finaxis.platform.common.jobs.FailedJobRequeuer
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.KeycloakProvisioningRequested
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argumentCaptor
-import org.mockito.kotlin.doReturn
-import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.eq
 import org.mockito.kotlin.isNull
 import org.mockito.kotlin.mock
@@ -56,7 +54,6 @@ class InitialAdministratorBootstrapServiceTests {
             userProvisioningService,
             eventPublisher,
             failureRecorder,
-            clock,
             requeuer,
         )
 
@@ -147,8 +144,6 @@ class InitialAdministratorBootstrapServiceTests {
         assertEquals(true, inviteCmd.sendKeycloakInvite)
         assertEquals(record.sendApplicationInvite, inviteCmd.sendApplicationInvite)
         assertEquals("BOOTSTRAP-$orgId", inviteCmd.requestId)
-        assertEquals("BOOTSTRAP-$orgId", inviteCmd.bootstrapRequestId)
-        assertEquals(1, inviteCmd.bootstrapAttempt)
 
         val approveCaptor = argumentCaptor<ApproveUserCommand>()
         verify(userProvisioningService).approveAsSystem(approveCaptor.capture())
@@ -157,8 +152,6 @@ class InitialAdministratorBootstrapServiceTests {
         assertEquals(newMembershipId, approveCmd.membershipId)
         assertEquals(record.approvedBy, approveCmd.approvedBy)
         assertEquals("BOOTSTRAP-$orgId", approveCmd.requestId)
-        assertEquals("BOOTSTRAP-$orgId", approveCmd.bootstrapRequestId)
-        assertEquals(1, approveCmd.bootstrapAttempt)
     }
 
     @Test
@@ -252,28 +245,16 @@ class InitialAdministratorBootstrapServiceTests {
         verify(adminBootstrapStore).find(orgId)
         verifyNoInteractions(userProvisioningService)
 
-        val eventCaptor = argumentCaptor<ExternalizedTransitionEvent>()
-        verify(eventPublisher).publish(eventCaptor.capture())
-        val event = eventCaptor.firstValue
-
-        assertEquals("finaxis.lifecycle.user.keycloak-provisioning-requested", event.target)
-        assertEquals("USER_ACCOUNT", event.aggregateType)
-        assertEquals(existingUserId.toString(), event.aggregateId)
-        assertEquals("KEYCLOAK_PROVISIONING_REQUESTED", event.transition)
-        assertEquals("PROVISIONING_IDP", event.fromState)
-        assertEquals("PROVISIONING_IDP", event.toState)
-        assertEquals("USER", event.actor.type)
-        assertEquals(record.approvedBy.toString(), event.actor.id)
-        assertEquals(orgId.toString(), event.metadata["organisationId"])
-        assertEquals(existingMembershipId.toString(), event.metadata["membershipId"])
-        assertEquals(existingUserId.toString(), event.metadata["userId"])
-        assertEquals(record.adminEmail, event.metadata["email"])
-        assertEquals(record.adminUsername, event.metadata["username"])
-        assertEquals(record.adminDisplayName, event.metadata["displayName"])
-        assertEquals("true", event.metadata["sendKeycloakInvite"])
-        assertEquals(inviteKey, event.metadata["dispatchKey"])
-        assertEquals("BOOTSTRAP-$orgId", event.metadata["bootstrapRequestId"])
-        assertEquals(1, event.metadata["bootstrapAttempt"])
+        verify(eventPublisher).publish(
+            KeycloakProvisioningRequested(
+                organisationId = orgId,
+                membershipId = existingMembershipId,
+                userId = existingUserId,
+                actorId = requireNotNull(record.approvedBy),
+                dispatchKey = inviteKey,
+                generation = 0,
+            ),
+        )
     }
 
     @Test

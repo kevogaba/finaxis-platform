@@ -5,10 +5,12 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.ResendTouch
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.InvitationEmailRequested
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
 import org.springframework.beans.factory.annotation.Value
@@ -29,7 +31,7 @@ class InvitationRecoveryService(
     private val store: UserProvisioningStore,
     private val provisioning: UserProvisioningService,
     private val permissionGuard: PermissionGuard,
-    private val invitationEmails: KeycloakInvitationEmailRequests,
+    private val eventPublisher: TransitionEventPublisher,
     private val auditService: AuditService,
     @Value($$"""${finaxis.invitation.resend-cooldown:5m}""")
     private val cooldown: Duration = Duration.ofMinutes(DEFAULT_COOLDOWN_MINUTES),
@@ -100,12 +102,13 @@ class InvitationRecoveryService(
                 ResendTouch.TooSoon -> throw tooSoon()
                 ResendTouch.NoDispatch -> throw notApplicable()
             }
-        invitationEmails.request(
-            organisationId = command.organisationId,
-            userId = snapshot.userId,
-            actorId = command.actorId,
-            dispatchKey = touch.dispatchKey,
-            attempt = touch.attempt,
+        eventPublisher.publish(
+            InvitationEmailRequested(
+                organisationId = command.organisationId,
+                userId = snapshot.userId,
+                dispatchKey = touch.dispatchKey,
+                attempt = touch.attempt,
+            ),
         )
         audit(
             command.organisationId,

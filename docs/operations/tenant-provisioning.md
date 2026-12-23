@@ -31,44 +31,37 @@ stateDiagram-v2
     DEPROVISIONED --> ARCHIVED: ARCHIVE
 ```
 
-Implemented transitions and effects:
+Implemented transitions and effects. Only `ACTIVATE` publishes an event (ADR 0063):
 
 - New to `DRAFT`: `createDraft` requires non-blank `tenantCode`, display name, ISO country and
   currency codes, and a valid timezone. It saves initial settings, except `base_currency`, which
   is checked against `base_currency_code` and not stored, and a business date.
-- `DRAFT` to `PENDING_APPROVAL`: `SUBMIT` requires mandatory metadata and emits
-  `finaxis.lifecycle.organisation.approval-requested`.
+- `DRAFT` to `PENDING_APPROVAL`: `SUBMIT` requires mandatory metadata.
 - `PENDING_APPROVAL` to `PROVISIONING`: `START_PROVISIONING` starts approval setup in the same
-  local transaction. It publishes only an internal transition event.
-- `PROVISIONING` to `ACTIVE`: `ACTIVATE` requires complete local setup and emits
-  `finaxis.lifecycle.organisation.activated`.
-- `PENDING_APPROVAL` to `REJECTED`: `REJECT` preserves the draft and emits
-  `finaxis.lifecycle.organisation.rejected`. `REJECTED` is terminal and the tenant code stays
+  local transaction.
+- `PROVISIONING` to `ACTIVE`: `ACTIVATE` requires complete local setup and publishes
+  `OrganisationActivated`, whose outbox handler queues the initial-administrator job.
+- `PENDING_APPROVAL` to `REJECTED`: `REJECT` preserves the draft. `REJECTED` is terminal and the tenant code stays
   reserved (#172, [ADR 0037](../adr/0037-member-reinvite-and-dispatch-generation.md)): to onboard
   the organisation again, create a new draft under a new code.
 - `PENDING_APPROVAL` to `DRAFT`: `RETURN_FOR_CHANGES` is the checker's recoverable decision
   (`POST /api/v1/platform/tenants/{tenant_id}/return`, `tenant.reject`, reason required, caller
   neither the requester nor the submitter; since #221 the maker is also refused on approve and
-  reject, and whoever amended the draft may not approve or reject it). It publishes only an
-  internal transition event. The initial-administrator record goes back to a draft as `REJECT`
+  reject, and whoever amended the draft may not approve or reject it). The initial-administrator record goes back to a draft as `REJECT`
   leaves it, the maker amends the draft (`PATCH`) and resubmits it (`SUBMIT`), and the reason is
   readable as `status_reason` on the platform tenant detail and on `GET /tenant`. `REJECT` stays
   terminal. See
   [lifecycle FSMs](../architecture/lifecycle-fsm.md#return-a-pending-tenant-to-draft-adr-0029-181).
-- `ACTIVE` to `SUSPENDED`: `SUSPEND` blocks operations and emits
-  `finaxis.lifecycle.organisation.suspended`.
-- `SUSPENDED` to `ACTIVE`: `REACTIVATE` requires complete local setup and emits
-  `finaxis.lifecycle.organisation.reactivated`.
+- `ACTIVE` to `SUSPENDED`: `SUSPEND` blocks operations.
+- `SUSPENDED` to `ACTIVE`: `REACTIVATE` requires complete local setup.
 - `ACTIVE` or `SUSPENDED` to `DEPROVISIONING`: deprovision start accepts only those two source
-  states and publishes only an internal transition event.
-- `DEPROVISIONING` to `DEPROVISIONED`: `COMPLETE_DEPROVISIONING` completes cleanup and emits
-  `finaxis.lifecycle.organisation.deprovisioned`.
-- `DEPROVISIONED` to `ARCHIVED`: `ARCHIVE` is declared in the FSM graph and has no configured
-  external event.
+  states.
+- `DEPROVISIONING` to `DEPROVISIONED`: `COMPLETE_DEPROVISIONING` completes cleanup.
+- `DEPROVISIONED` to `ARCHIVED`: `ARCHIVE` is declared in the FSM graph.
 
 Draft creation is not an FSM transition, so it writes audit but no transition-log row. Every FSM
 transition goes through `FoundationLifecycleService`; the transition executor persists the status
-and transition log, publishes configured internal or externalized events, and the lifecycle service
+and transition log, publishes its event, if it has one, and the lifecycle service
 records an immutable audit event with old state, new state, reason, and request id.
 
 ## Approval setup

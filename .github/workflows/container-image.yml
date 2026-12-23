@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 30
 
     # The JVM image's AOT cache is trained by starting the application during the build, and it
-    # starts only against PostgreSQL, RabbitMQ and Redis. They run as service containers, same
+    # starts only against PostgreSQL and Redis. They run as service containers, same
     # versions as compose.yaml, published on the ports application.yaml defaults to, and the build
     # container joins the host network (FINAXIS_BUILD_NETWORK below) to reach them. Throwaway: the
     # training run migrates an empty database that is discarded with the job.
@@ -51,16 +51,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U finaxis -d platform"
           --health-interval 5s --health-timeout 5s --health-retries 20
-      rabbitmq:
-        image: rabbitmq:4.3.2-management
-        env:
-          RABBITMQ_DEFAULT_USER: finaxis
-          RABBITMQ_DEFAULT_PASS: finaxis
-        ports:
-          - 5673:5672
-        options: >-
-          --health-cmd "rabbitmq-diagnostics -q ping"
-          --health-interval 10s --health-timeout 10s --health-retries 12
       redis:
         image: redis:8.8.0
         ports:

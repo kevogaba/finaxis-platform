@@ -7,10 +7,8 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionCommand
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionException
 import com.finaxis.platform.common.transitions.TransitionExecution
 import com.finaxis.platform.common.transitions.TransitionExecutor
@@ -30,7 +28,6 @@ import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Instant
 import java.util.UUID
 
 /** Coordinates organisation-scoped role, permission, and user-role assignment administration. */
@@ -40,7 +37,6 @@ import java.util.UUID
 class RoleManagementService(
     private val persistence: IamAdministrationPersistence,
     private val auditService: AuditService,
-    private val eventPublisher: TransitionEventPublisher,
     private val permissionCacheInvalidator: PermissionCacheInvalidator,
     private val permissionGuard: PermissionGuard,
     private val compositionGuard: RoleCompositionGuard,
@@ -276,7 +272,6 @@ class RoleManagementService(
             )
         permissionCacheInvalidator.evictMembershipAfterCompletion(membership.id)
         auditAssignment(command, assignmentId)
-        publishAssignment(command, ASSIGN, INACTIVE, ACTIVE, ROLE_ASSIGNED_TARGET)
         return RoleAssignmentResult(assignmentId, ACTIVE)
     }
 
@@ -351,7 +346,6 @@ class RoleManagementService(
                 subjectUserId = command.userId,
             ),
         )
-        publishRevocation(command)
     }
 
     /**
@@ -655,76 +649,6 @@ class RoleManagementService(
         scopeType: RoleScopeType,
         branchId: UUID?,
     ): UUID? = branchId.takeIf { scopeType == RoleScopeType.BRANCH }
-
-    /** Scopes the event aggregate id by branch so branch-scoped assignments stay distinct. */
-    private fun roleAssignmentAggregateId(
-        userId: UUID,
-        roleId: UUID,
-        scopeType: RoleScopeType,
-        branchId: UUID?,
-    ): String = "$userId:$roleId:$scopeType" + branchId?.let { ":$it" }.orEmpty()
-
-    private fun publishAssignment(
-        command: AssignRoleToUser,
-        transition: String,
-        fromState: String,
-        toState: String,
-        target: String,
-    ) {
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = target,
-                aggregateType = "USER_ROLE_ASSIGNMENT",
-                aggregateId =
-                    roleAssignmentAggregateId(
-                        command.userId,
-                        command.roleId,
-                        command.scopeType,
-                        command.branchId,
-                    ),
-                transition = transition,
-                fromState = fromState,
-                toState = toState,
-                actor = TransitionActor("USER", command.actorId.toString()),
-                occurredAt = Instant.now(),
-                metadata =
-                    assignmentMetadata(
-                        command.organisationId,
-                        command.roleId,
-                        command.scopeType,
-                        command.branchId,
-                    ),
-            ),
-        )
-    }
-
-    private fun publishRevocation(command: RevokeRoleFromUser) {
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = ROLE_REVOKED_TARGET,
-                aggregateType = "USER_ROLE_ASSIGNMENT",
-                aggregateId =
-                    roleAssignmentAggregateId(
-                        command.userId,
-                        command.roleId,
-                        command.scopeType,
-                        command.branchId,
-                    ),
-                transition = REVOKE,
-                fromState = ACTIVE,
-                toState = REVOKED,
-                actor = TransitionActor("USER", command.actorId.toString()),
-                occurredAt = Instant.now(),
-                metadata =
-                    assignmentMetadata(
-                        command.organisationId,
-                        command.roleId,
-                        command.scopeType,
-                        command.branchId,
-                    ),
-            ),
-        )
-    }
 
     private companion object {
         const val SELF_ASSIGN = "user.assign_self"

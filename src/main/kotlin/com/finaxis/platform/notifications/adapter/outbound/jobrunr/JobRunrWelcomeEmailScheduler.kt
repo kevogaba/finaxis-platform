@@ -1,36 +1,30 @@
 package com.finaxis.platform.notifications.adapter.outbound.jobrunr
 
-import com.finaxis.platform.notifications.application.WelcomeEmailCommand
-import com.finaxis.platform.notifications.application.port.outbound.WelcomeEmailScheduler
+import com.finaxis.platform.common.jobs.deterministicJobId
+import com.finaxis.platform.notifications.WelcomeEmails
 import org.jobrunr.scheduling.JobRequestScheduler
 import org.springframework.stereotype.Component
+import java.time.Instant
 import java.util.UUID
 
-/**
- * JobRunr-backed implementation that schedules idempotent welcome-email background jobs.
- */
+/** Queues each welcome email as one JobRunr job, whose id names the activation it is for. */
 @Component
 class JobRunrWelcomeEmailScheduler(
     private val jobRequestScheduler: JobRequestScheduler,
-) : WelcomeEmailScheduler {
-    /**
-     * Enqueues the welcome email job under an identifier stable across RabbitMQ redeliveries.
-     *
-     * @param command the membership activation details for the welcome email
-     */
-    override fun scheduleWelcomeEmail(command: WelcomeEmailCommand) {
+) : WelcomeEmails {
+    override fun schedule(
+        organisationId: UUID,
+        membershipId: UUID,
+        userId: UUID,
+        activatedAt: Instant,
+    ) {
         jobRequestScheduler.enqueue(
-            deterministicJobId(command),
+            deterministicJobId("$membershipId:ACTIVATE:$activatedAt"),
             SendWelcomeEmailJobRequest(
-                membershipId = command.membershipId,
-                userId = command.userId,
-                organisationId = command.organisationId,
+                membershipId = membershipId,
+                userId = userId,
+                organisationId = organisationId,
             ),
         )
     }
-
-    private fun deterministicJobId(command: WelcomeEmailCommand): UUID =
-        UUID.nameUUIDFromBytes(
-            "${command.membershipId}:${command.transition}:${command.occurredAt}".toByteArray(),
-        )
 }

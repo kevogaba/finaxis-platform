@@ -1,6 +1,6 @@
 package com.finaxis.platform.common.jobs
 
-import com.finaxis.platform.PostgresRabbitTestConfiguration
+import com.finaxis.platform.PostgresTestConfiguration
 import io.micrometer.core.instrument.MeterRegistry
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -12,7 +12,7 @@ import org.springframework.test.web.servlet.get
 import kotlin.test.assertTrue
 
 /** A web/API-only instance: no worker is wanted, so its absence is healthy and unmeasured. */
-@Import(PostgresRabbitTestConfiguration::class)
+@Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @AutoConfigureMockMvc
 class JobWorkerDisabledIntegrationTests(

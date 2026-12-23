@@ -6,7 +6,6 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
@@ -43,7 +42,6 @@ class BranchMakerCheckerSwitchTests {
             lifecycleStore,
             mock(BranchAssignmentStore::class.java),
             auditService,
-            mock(TransitionEventPublisher::class.java),
             mock(PermissionGuard::class.java),
             switches.policy,
         )

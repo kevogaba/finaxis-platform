@@ -70,7 +70,6 @@ class TenantReturnIntegrationTests
             submit(tenantId, firstSubmitter).andExpect { status { isOk() } }
             val requested = bootstrapRow(tenantId)
             assertEquals(firstSubmitter.toString(), requested["submitted_by"])
-            assertEquals(1, approvalRequestedEvents(tenantId))
 
             returnTenant(tenantId, returner).andExpect {
                 status { isOk() }
@@ -101,9 +100,8 @@ class TenantReturnIntegrationTests
             val audit = auditRows(tenantId, "organisation.return_for_changes").single()
             assertEquals(REASON, audit.reason)
             assertEquals(returner, audit.actor)
-            // Internal event only: the return reaches neither the outbox nor the broker.
-            assertEquals(0, outboxRecords("RETURN_FOR_CHANGES", tenantId))
-            assertEquals(1, approvalRequestedEvents(tenantId))
+            // Neither the submission nor the return publishes anything.
+            assertEquals(0, outboxRecords(tenantId))
 
             // The maker reads why it was returned on the tenant detail.
             getTenant(tenantId, maker).andExpect {
@@ -136,7 +134,6 @@ class TenantReturnIntegrationTests
             val resubmitted = bootstrapRow(tenantId)
             assertEquals("PENDING_ACTIVATION", resubmitted["status"])
             assertEquals(resubmitter.toString(), resubmitted["submitted_by"])
-            assertEquals(2, approvalRequestedEvents(tenantId))
 
             // Maker-checker holds across the loop: neither the requester nor the new submitter.
             approve(tenantId, maker).andExpect { status { isForbidden() } }
@@ -627,20 +624,13 @@ class TenantReturnIntegrationTests
                     action,
                 ).map { AuditRow(it.get(0, UUID::class.java), it.get(1, String::class.java)) }
 
-        private fun outboxRecords(
-            transition: String,
-            aggregateId: UUID,
-        ): Int =
+        private fun outboxRecords(aggregateId: UUID): Int =
             dsl
                 .fetchOne(
-                    "SELECT COUNT(*) FROM outbox_record WHERE payload LIKE ? AND payload LIKE ?",
-                    "%$transition%",
+                    "SELECT COUNT(*) FROM outbox_record WHERE payload LIKE ?",
                     "%$aggregateId%",
                 )!!
                 .get(0, Int::class.java)
-
-        private fun approvalRequestedEvents(tenantId: UUID): Int =
-            outboxRecords("finaxis.lifecycle.organisation.approval-requested", tenantId)
 
         private fun emailOf(userId: UUID): String =
             requireNotNull(

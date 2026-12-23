@@ -8,7 +8,6 @@ import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
@@ -40,7 +39,6 @@ class BranchCheckerRuleAuditTests {
     private val lifecycleStore = mock(BranchLifecycleStore::class.java)
     private val assignmentStore = mock(BranchAssignmentStore::class.java)
     private val auditService = mock(AuditService::class.java)
-    private val eventPublisher = mock(TransitionEventPublisher::class.java)
     private val permissionGuard = mock(PermissionGuard::class.java)
     private val branches =
         BranchProvisioningService(
@@ -48,7 +46,6 @@ class BranchCheckerRuleAuditTests {
             lifecycleStore,
             assignmentStore,
             auditService,
-            eventPublisher,
             permissionGuard,
             allControlsOn(),
         )

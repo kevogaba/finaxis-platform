@@ -44,7 +44,6 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import java.time.Clock
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -75,7 +74,6 @@ class InviteApproveClientErrorIntegrationTests
         private val assignmentRevoker: UserDeactivationAssignmentRevoker,
         private val auditService: AuditService,
         private val eventPublisher: TransitionEventPublisher,
-        private val clock: Clock,
         private val permissionGuard: PermissionGuard,
         private val transactionManager: PlatformTransactionManager,
     ) {
@@ -226,7 +224,6 @@ class InviteApproveClientErrorIntegrationTests
                 assignmentRevoker,
                 auditService,
                 eventPublisher,
-                clock,
                 permissionGuard,
                 FailedJobRequeuer { JobRequeueOutcome.NOT_FAILED },
                 allControlsOn(),

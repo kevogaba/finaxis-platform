@@ -48,7 +48,7 @@ class ApplicationInviteJobRequestHandler(
                 emailGateway.send(
                     EmailMessage(
                         category = EmailCategory.ORGANISATION_INVITE,
-                        recipientEmail = jobRequest.email,
+                        recipientEmail = snapshot.email,
                         recipientDisplayName = snapshot.displayName,
                         organisationDisplayName = organisationName,
                     ),

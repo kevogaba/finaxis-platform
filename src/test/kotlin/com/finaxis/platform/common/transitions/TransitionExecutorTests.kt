@@ -117,8 +117,8 @@ class TransitionExecutorTests {
         )
 
         assertEquals(2, publisher.published.size)
-        assertTrue(publisher.published.any { event -> event is InternalTransitionEvent })
-        assertTrue(publisher.published.any { event -> event is ExternalizedTransitionEvent })
+        assertTrue(publisher.published.any { event -> event is SampleSignal })
+        assertTrue(publisher.published.any { event -> event is SampleWork })
     }
 
     @Test
@@ -156,7 +156,7 @@ class TransitionExecutorTests {
                     transition = SampleTransition.CONFIRM,
                     from = SampleState.DRAFT,
                     to = SampleState.CONFIRMED,
-                    eventFactories = listOf(TransitionEventFactory(::internalEvent)),
+                    eventFactories = listOf(TransitionEventFactory(::sampleSignal)),
                 ),
                 TransitionDefinition(
                     transition = SampleTransition.APPROVE,
@@ -190,42 +190,29 @@ class TransitionExecutorTests {
                         ),
                     eventFactories =
                         listOf(
-                            TransitionEventFactory(::internalEvent),
-                            TransitionEventFactory(::externalizedEvent),
+                            TransitionEventFactory(::sampleSignal),
+                            TransitionEventFactory(::sampleWork),
                         ),
                 ),
             ),
         )
 
-    private fun internalEvent(
+    private fun sampleSignal(
         context: TransitionContext<SampleState, SampleTransition, SampleAggregate>,
-    ): InternalTransitionEvent =
-        InternalTransitionEvent(
-            aggregateType = context.aggregate.aggregateType,
-            aggregateId = context.aggregate.aggregateId,
-            transition = context.transition.name,
-            fromState = context.fromState.name,
-            toState = context.toState.name,
-            actor = context.actor,
-            occurredAt = context.occurredAt,
-            metadata = context.command.metadata,
-        )
+    ) = SampleSignal(context.aggregate.aggregateId)
 
-    private fun externalizedEvent(
+    private fun sampleWork(
         context: TransitionContext<SampleState, SampleTransition, SampleAggregate>,
-    ): ExternalizedTransitionEvent =
-        ExternalizedTransitionEvent(
-            target = "tradestack.sample.changed",
-            aggregateType = context.aggregate.aggregateType,
-            aggregateId = context.aggregate.aggregateId,
-            transition = context.transition.name,
-            fromState = context.fromState.name,
-            toState = context.toState.name,
-            actor = context.actor,
-            occurredAt = context.occurredAt,
-            metadata = context.command.metadata,
-        )
+    ) = SampleWork(context.aggregate.aggregateId)
 }
+
+private data class SampleSignal(
+    val aggregateId: String,
+) : TransitionEvent
+
+private data class SampleWork(
+    val aggregateId: String,
+) : OutboxEvent
 
 private enum class SampleState {
     DRAFT,

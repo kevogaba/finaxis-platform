@@ -4,13 +4,11 @@ import com.finaxis.platform.common.jobs.FailedJobRequeuer
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
+import com.finaxis.platform.lifecycle.domain.KeycloakProvisioningRequested
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 import java.util.UUID
 
 /**
@@ -26,7 +24,6 @@ class InitialAdministratorBootstrapService(
     private val userProvisioningService: UserProvisioningService,
     private val eventPublisher: TransitionEventPublisher,
     private val failureRecorder: InitialAdministratorBootstrapFailureRecorder,
-    private val clock: Clock,
     private val failedJobRequeuer: FailedJobRequeuer,
 ) {
     /**
@@ -107,8 +104,6 @@ class InitialAdministratorBootstrapService(
                     sendKeycloakInvite = true,
                     sendApplicationInvite = record.sendApplicationInvite,
                     requestId = "BOOTSTRAP-$organisationId",
-                    bootstrapRequestId = "BOOTSTRAP-$organisationId",
-                    bootstrapAttempt = record.attempts + 1,
                 )
             val inviteResult = userProvisioningService.inviteAsSystem(inviteCmd)
             userId = inviteResult.userId
@@ -143,8 +138,6 @@ class InitialAdministratorBootstrapService(
                             "Bootstrap record must be approved before identity provisioning."
                         },
                     requestId = "BOOTSTRAP-$organisationId",
-                    bootstrapRequestId = "BOOTSTRAP-$organisationId",
-                    bootstrapAttempt = record.attempts + 1,
                 )
             val approvalResult = userProvisioningService.approveAsSystem(approveCmd)
             if (!approvalResult.keycloakProvisioningRequested) {
@@ -182,30 +175,18 @@ class InitialAdministratorBootstrapService(
         membershipId: UUID,
         dispatchKey: String,
     ) {
-        val organisationId = record.organisationId
         eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = "finaxis.lifecycle.user.keycloak-provisioning-requested",
-                aggregateType = "USER_ACCOUNT",
-                aggregateId = userId.toString(),
-                transition = "KEYCLOAK_PROVISIONING_REQUESTED",
-                fromState = "PROVISIONING_IDP",
-                toState = "PROVISIONING_IDP",
-                actor = TransitionActor("USER", record.approvedBy.toString()),
-                occurredAt = clock.instant(),
-                metadata =
-                    mapOf(
-                        "organisationId" to organisationId.toString(),
-                        "membershipId" to membershipId.toString(),
-                        "userId" to userId.toString(),
-                        "email" to record.adminEmail,
-                        "username" to record.adminUsername,
-                        "displayName" to record.adminDisplayName,
-                        "sendKeycloakInvite" to "true",
-                        "dispatchKey" to dispatchKey,
-                        "bootstrapRequestId" to "BOOTSTRAP-$organisationId",
-                        "bootstrapAttempt" to (record.attempts + 1),
-                    ),
+            KeycloakProvisioningRequested(
+                organisationId = record.organisationId,
+                membershipId = membershipId,
+                userId = userId,
+                actorId =
+                    requireNotNull(record.approvedBy) {
+                        "Bootstrap record must be approved before identity provisioning."
+                    },
+                dispatchKey = dispatchKey,
+                // The first administrator is invited once: the membership has no earlier life.
+                generation = 0,
             ),
         )
     }

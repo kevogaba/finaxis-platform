@@ -48,7 +48,6 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
-import java.time.Clock
 import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -82,7 +81,6 @@ class MemberReinviteIntegrationTests
         private val assignmentRevoker: UserDeactivationAssignmentRevoker,
         private val auditService: AuditService,
         private val eventPublisher: TransitionEventPublisher,
-        private val clock: Clock,
         private val permissionGuard: PermissionGuard,
         private val transactionManager: PlatformTransactionManager,
         private val permissionResolver: EffectivePermissionResolver,
@@ -555,7 +553,6 @@ class MemberReinviteIntegrationTests
                 assignmentRevoker,
                 auditService,
                 eventPublisher,
-                clock,
                 permissionGuard,
                 FailedJobRequeuer { JobRequeueOutcome.NOT_FAILED },
                 allControlsOn(),

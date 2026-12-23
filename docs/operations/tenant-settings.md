@@ -299,9 +299,9 @@ That fallback keeps historical rows readable after a catalog change.
 `TenantSettingsService` exposes application-service operations:
 
 - `CreateOrUpdateTenantSetting`: validate the key and value, require the correct permission,
-  close the current row, insert a new row, audit, and publish an externalized event.
-- `DeactivateTenantSetting`: require the same permission, close the current row, audit, and
-  publish an externalized event with no replacement row.
+  close the current row, insert a new row and audit.
+- `DeactivateTenantSetting`: require the same permission, close the current row and
+  audit, with no replacement row.
 - `GetTenantSetting`: return one current setting view, masking sensitive values.
 - `ListTenantSettings`: return all catalog settings plus stored-only current settings, leaving out
   the internal `settings.operational` marker.
@@ -319,22 +319,12 @@ Listing is paginated and tenant-filtered. The controller performs no authorizati
 `TenantSettingsService.authorize()` resolves the required permission from the setting key, so a
 platform-only key is refused to a tenant administrator.
 
-## Audit and outbox
+## Audit
 
 Every create/update/deactivate records an audit event with action `settings.update` and resource
 type `ORGANISATION_SETTING`. Sensitive before/after values are masked before persistence.
 
-Every mutation publishes an `ExternalizedTransitionEvent` to target
-`finaxis.lifecycle.organisation.settings-updated`.
-
-The event metadata includes:
-
-- `eventType=TenantSettingsUpdated` for create/update.
-- `eventType=TenantSettingDeactivated` for deactivate.
-- `organisationId` and `key`.
-
-The event is emitted through the existing Spring Modulith and Namastack outbox path. This slice
-does not add a RabbitMQ consumer.
+No event is published.
 
 ## Deliberately not tenant settings
 

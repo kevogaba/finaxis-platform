@@ -1,7 +1,6 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.TestcontainersConfiguration
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.lifecycle.application.AdvanceBusinessDateCommand
 import com.finaxis.platform.lifecycle.application.BusinessDateService
@@ -11,15 +10,12 @@ import com.finaxis.platform.lifecycle.application.ListBusinessDateHistoryQuery
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.ReopenBusinessDateCommand
 import com.finaxis.platform.lifecycle.application.StartCobCommand
-import io.namastack.outbox.OutboxRecordRepository
-import org.awaitility.Awaitility.await
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -30,7 +26,6 @@ class BusinessDateCobLifecycleIntegrationTests(
     organisationProvisioningService: OrganisationProvisioningService,
     private val businessDateService: BusinessDateService,
     private val businessDateStore: BusinessDateStore,
-    private val outboxRecords: OutboxRecordRepository,
     private val dsl: DSLContext,
 ) {
     private val fixture = TenantAdminOrganisationFixture(organisationProvisioningService, dsl)
@@ -38,14 +33,6 @@ class BusinessDateCobLifecycleIntegrationTests(
     @Test
     fun `full COB lifecycle writes durable outbox audit and history records`() {
         val organisationId = exerciseCobLifecycle()
-
-        await()
-            .atMost(60, TimeUnit.SECONDS)
-            .pollInterval(500, TimeUnit.MILLISECONDS)
-            .untilAsserted {
-                val targets = completedTargetsFor(organisationId)
-                assertTrue(targets.containsAll(COB_LIFECYCLE_TARGETS))
-            }
 
         COB_LIFECYCLE_AUDIT_ACTIONS.forEach { action ->
             assertEquals(1, auditCount(organisationId, action), "Audit count for $action")
@@ -111,14 +98,6 @@ class BusinessDateCobLifecycleIntegrationTests(
         return organisationId
     }
 
-    private fun completedTargetsFor(organisationId: UUID): Set<String> =
-        outboxRecords
-            .findCompletedRecords()
-            .mapNotNull { it.payload as? ExternalizedTransitionEvent }
-            .filter { it.aggregateId == organisationId.toString() }
-            .map { it.target }
-            .toSet()
-
     private fun auditCount(
         organisationId: UUID,
         action: String,
@@ -132,14 +111,6 @@ class BusinessDateCobLifecycleIntegrationTests(
 
     private companion object {
         val LOCAL_USER_ID: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
-
-        val COB_LIFECYCLE_TARGETS =
-            setOf(
-                "finaxis.lifecycle.organisation.business-date-advanced",
-                "finaxis.lifecycle.organisation.cob-started",
-                "finaxis.lifecycle.organisation.cob-completed",
-                "finaxis.lifecycle.organisation.business-date-reopened",
-            )
 
         val COB_LIFECYCLE_AUDIT_ACTIONS =
             listOf(

@@ -10,7 +10,6 @@ import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.datakeys.TenantDataKeyProvisioning
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.InternalTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionExecutor
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
@@ -28,7 +27,6 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -111,9 +109,7 @@ class OrganisationReturnServiceTests {
         val audit = audits.events.single { it.action == "organisation.return_for_changes" }
         assertEquals(RETURN_REASON, audit.reason)
         assertEquals(organisationId.toString(), audit.resourceId)
-        // An internal event only: nothing for the outbox to externalize.
-        val event = events.events.single { it.transition == "RETURN_FOR_CHANGES" }
-        assertIs<InternalTransitionEvent>(event)
+        assertTrue(events.events.isEmpty(), "nothing consumes a return")
     }
 
     @Test

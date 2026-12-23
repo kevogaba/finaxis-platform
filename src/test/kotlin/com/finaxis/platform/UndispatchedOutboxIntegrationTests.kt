@@ -14,29 +14,28 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * A test context that runs no broker must not try to publish: the publisher would dial
- * `localhost`, where nothing listens on a CI runner, and bury a real failure under connection
- * errors.
+ * A test context that did not ask for dispatch must not start any: the jobs and emails would run
+ * behind whatever the test is about.
  */
-@Import(PostgresTestConfiguration::class, BrokerlessHandlerConfiguration::class)
+@Import(PostgresTestConfiguration::class, UndispatchedHandlerConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
-class BrokerlessOutboxIntegrationTests(
+class UndispatchedOutboxIntegrationTests(
     private val jdbcTemplate: JdbcTemplate,
     private val outbox: Outbox,
     private val transactionTemplate: TransactionTemplate,
 ) {
     @Test
-    fun `an outbox record is left unpublished when the context runs no broker`() {
-        val recordKey = "brokerless-${uuidV7()}"
+    fun `an outbox record is left waiting when the context asked for no dispatch`() {
+        val recordKey = "undispatched-${uuidV7()}"
         transactionTemplate.executeWithoutResult {
             outbox.schedule(
-                Unpublished(recordKey),
+                Waiting(recordKey),
                 recordKey,
             )
         }
 
-        // Longer than the broker contexts' 200ms poll, so a running poller would have taken it.
+        // Longer than the 200ms poll, so a running poller would have taken it.
         Thread.sleep(POLL_WINDOW_MILLIS)
 
         val rows =
@@ -56,18 +55,18 @@ class BrokerlessOutboxIntegrationTests(
 }
 
 @TestConfiguration(proxyBeanMethods = false)
-private class BrokerlessHandlerConfiguration {
+private class UndispatchedHandlerConfiguration {
     @Bean
-    fun brokerlessOutboxHandler(): BrokerlessOutboxHandler = BrokerlessOutboxHandler()
+    fun undispatchedOutboxHandler(): UndispatchedOutboxHandler = UndispatchedOutboxHandler()
 }
 
-private class BrokerlessOutboxHandler {
+private class UndispatchedOutboxHandler {
     @OutboxHandler
-    fun handle(payload: Unpublished) {
+    fun handle(payload: Waiting) {
         check(payload.key.isNotBlank())
     }
 }
 
-private data class Unpublished(
+private data class Waiting(
     val key: String,
 )

@@ -8,9 +8,8 @@
 
 The platform sends two application emails today: a welcome email after membership activation, and
 an organisation-invite email after a local invitation is approved. Both flow through the
-[membership-activation reference
-pattern](../adr/0004-membership-activation-notification-pipeline.md) (transition → outbox →
-RabbitMQ → JobRunr) unchanged; this document covers what happens once a JobRunr handler decides
+[outbox
+pattern](transactional-outbox.md) (transition → outbox → JobRunr); this document covers what happens once a JobRunr handler decides
 to send.
 
 ## Non-Goals

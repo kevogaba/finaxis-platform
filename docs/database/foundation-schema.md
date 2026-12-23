@@ -177,12 +177,12 @@ are not in these migrations, do **not** carry
 `guid`, and their schema is owned by the library version. `OutboxSchemaAndRetryIntegrationTests`
 asserts the columns the application depends on, acting as a canary for a starter upgrade that
 changes the contract. See
-[transactional-outbox-amqp.md](../architecture/transactional-outbox-amqp.md).
+[transactional-outbox.md](../architecture/transactional-outbox.md).
 
 ## Resetting a local database
 
 Flyway will refuse to start against a database holding the pre-reset history. Wipe and recreate:
 
 ```bash
-docker compose down -v && docker compose up -d postgres redis rabbitmq keycloak
+docker compose down -v && docker compose up -d postgres redis keycloak
 ```

@@ -4,20 +4,11 @@ spring:
   profiles:
     active: test
 
-finaxis:
-  amqp:
-    # Most test contexts run no RabbitMQ, and RabbitMQ's AMQP 1.0 client fails an application
-    # that cannot reach the broker at startup (AmqpListenerConfiguration). The two configurations
-    # that do run one, TestcontainersConfiguration and PostgresRabbitTestConfiguration, switch this
-    # back on for their contexts. In this profile-less document so a test that activates another
-    # profile (`local`) reads it too.
-    enabled: false
-
-# The outbox publisher gets the same switch, for the same reason: without a broker every publish
-# dials `localhost` and logs a connection failure that reads like the cause of whatever test failed
-# near it. Records are still written; the poller looks again only after an hour, longer than any
-# context lives. The two broker configurations poll quickly again. Set through the placeholder the
-# main `application.yaml` reads, so a test on another profile (`local`) is covered too.
+# Records are written, and most test contexts leave them there: the poller looks again only after an
+# hour, longer than any context lives, so no job or email starts behind a test that did not ask for
+# one. TestcontainersConfiguration polls quickly for the tests that follow an event to its end. Set
+# through the placeholder the main `application.yaml` reads, so a test on another profile (`local`)
+# is covered too.
 FINAXIS_OUTBOX_POLL_INTERVAL: 1h
 
 ---

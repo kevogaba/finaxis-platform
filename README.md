@@ -10,7 +10,7 @@ and core-banking modular monolith. It uses hexagonal architecture and Spring Mod
 | `iam` | Identity, authorization, and tenant context | REST: auth, users, roles (incl. archive), role assignments, permissions, search. |
 | `lifecycle` | Organisation, branch, setup FSMs | REST: tenants, branches, memberships, branch assignments, approvals, settings, dates, audit. |
 | `accounting` | General-ledger boundary, fiscal calendar, chart of accounts, journals, posting | Services and schema; no REST yet. |
-| `notifications` | RabbitMQ listener and JobRunr email over SMTP | Reference event pipeline. |
+| `notifications` | JobRunr email over SMTP | Reference event pipeline. |
 | `common` | Transitions, audit, context, persistence, and web infrastructure | Shared interfaces. |
 | `config` | Application configuration | Infrastructure wiring, not a domain module. |
 
@@ -53,7 +53,6 @@ source of truth.
 | Service | Image | Host ports | Notes |
 | --- | --- | --- | --- |
 | PostgreSQL | `postgres:18.4` | `5433:5432` | `platform` (from `POSTGRES_DB`) and `keycloak`. |
-| RabbitMQ | `rabbitmq:4.3.2-management` | `5673:5672`, `15672:15672` | AMQP and management UI. |
 | Redis | `redis:8.8.0` | `6379:6379` | Local standalone Redis. |
 | Keycloak | `quay.io/keycloak/keycloak:26.6.4` | `8080:8080`, `9000:9000` | `finaxis` realm. |
 | Grafana LGTM | `grafana/otel-lgtm:0.28.0` | `3000:3000`, `4318:4318` | Grafana, OTLP HTTP. |
@@ -65,7 +64,7 @@ realm includes `local.admin` / `local-admin` for the smoke path.
 ## Getting started
 
 ```bash
-docker compose up -d postgres redis rabbitmq keycloak
+docker compose up -d postgres redis keycloak
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 ./scripts/local-smoke.sh
 ```
@@ -78,7 +77,7 @@ If you have a database from before the greenfield migration reset, Flyway will r
 a checksum mismatch. Wipe it:
 
 ```bash
-docker compose down -v && docker compose up -d postgres redis rabbitmq keycloak
+docker compose down -v && docker compose up -d postgres redis keycloak
 ```
 
 A volume created before `V42` also lacks the application's database roles (`finaxis_app` and
@@ -115,8 +114,9 @@ on `organisation_id`, so do not expect a `TABLE.ID` field for either. See
 ## Reference event pipeline
 
 Membership activation is the pattern for future domain events: membership activation → Modulith
-event → Namastack outbox → RabbitMQ → notifications listener → JobRunr welcome email, which is
-sent over SMTP only when `finaxis.email.enabled=true` (default `false`).
+event → Namastack outbox → its handler → JobRunr welcome email, which is sent over SMTP only when
+`finaxis.email.enabled=true` (default `false`). See
+[Transactional outbox](docs/architecture/transactional-outbox.md).
 
 ## API
 
@@ -186,7 +186,7 @@ serialization hint are covered in
 ## Testing
 
 The project maintains unit tests and Spring integration tests. Integration coverage uses
-Testcontainers for PostgreSQL, Redis, RabbitMQ, and Grafana LGTM infrastructure boundaries.
+Testcontainers for PostgreSQL, Redis, and Grafana LGTM infrastructure boundaries.
 
 ## Quality gates
 
@@ -241,7 +241,7 @@ the top of the stack. Merge bottom-up, rebasing the remainder after each merge.
 | Architecture | [JDBC auditing and context](docs/architecture/jdbc-auditing-and-context.md) |
 | Architecture | [Lifecycle FSM](docs/architecture/lifecycle-fsm.md) |
 | Architecture | [Rate limiting](docs/architecture/rate-limiting.md) |
-| Architecture | [Transactional outbox and AMQP](docs/architecture/transactional-outbox-amqp.md) |
+| Architecture | [Transactional outbox](docs/architecture/transactional-outbox.md) |
 | Database | [Accounting schema](docs/database/accounting-erd.md) |
 | Database | [Foundation schema](docs/database/foundation-schema.md) |
 | Operations | [Bootstrap false-FAILED report](docs/operations/bootstrap-false-failed-report.md) |

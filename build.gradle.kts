@@ -72,8 +72,6 @@ val mockitoAgent: Configuration = configurations.create("mockitoAgent") { isTran
 
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("org.springframework.boot:spring-boot-starter-amqp-rabbitmq")
-    implementation("org.springframework.boot:spring-boot-starter-rabbitmq")
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation("org.springframework.boot:spring-boot-starter-data-jdbc")
@@ -118,7 +116,6 @@ dependencies {
     implementation("tools.jackson.module:jackson-module-kotlin")
     implementation("org.springframework.boot:spring-boot-starter-session-data-redis")
     implementation(platform(libs.namastack.bom))
-    implementation("io.namastack:namastack-outbox-rabbit")
     implementation("io.namastack:namastack-outbox-observability")
     implementation("io.namastack:namastack-outbox-starter-jdbc")
     developmentOnly("org.springframework.boot:spring-boot-devtools")
@@ -129,7 +126,6 @@ dependencies {
     runtimeOnly("org.springframework.modulith:spring-modulith-runtime")
     runtimeOnly("org.springframework.modulith:spring-modulith-starter-insight")
     testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
-    testImplementation("org.springframework.boot:spring-boot-starter-rabbitmq-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jdbc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-redis-test")
     testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
@@ -156,7 +152,6 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
     testImplementation("org.postgresql:postgresql")
     testImplementation("org.testcontainers:testcontainers-postgresql")
-    testImplementation("org.testcontainers:testcontainers-rabbitmq")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     mockitoAgent("org.mockito:mockito-core")
 
@@ -561,7 +556,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 // The default number of test JVMs, sized to the machine rather than fixed. A fork pays off only
 // with about two cores of its own, and needs about 4 GB: a 2 GB heap plus metaspace, and the
-// PostgreSQL, RabbitMQ and LGTM servers it starts. On the 4-vCPU, 16 GB CI runner that is two,
+// PostgreSQL and LGTM servers it starts. On the 4-vCPU, 16 GB CI runner that is two,
 // which took about 30% off the suite while three were barely faster and saturated the CPU. On a
 // 2-vCPU, 8 GB runner it is one: two forks there were killed by the kernel's out-of-memory killer
 // (docs/development/test-performance.md). Gradle and the OS keep about 2 GB. The cap of four is a
@@ -588,7 +583,7 @@ tasks.withType<Test> {
     // integration tests loading many distinct application contexts; raise it explicitly.
     maxHeapSize = "2g"
     // Test classes are spread over parallel JVMs. Each fork has its own Spring context cache and
-    // its own PostgreSQL, RabbitMQ and LGTM servers (SharedTestContainers), so forks never see each
+    // its own PostgreSQL and LGTM servers (SharedTestContainers), so forks never see each
     // other's data; the cost is that a context used by classes in both forks boots in both.
     // `-PtestForks=N` overrides the default, and `-PtestForks=1` restores a single JVM, for example
     // to debug an ordering-dependent failure.
@@ -602,8 +597,8 @@ tasks.withType<Test> {
     // which the JVM can share only boot classes and warns about it. Test JVMs therefore run
     // without class-data sharing, a start-up optimisation only; deployed JVMs keep it.
     jvmArgs("-Xshare:off")
-    // Testcontainers' Docker client (JNA) and the AMQP 1.0 client (Netty) load native libraries
-    // through restricted methods, which JDK 25 allows but warns about unless native access is
+    // Testcontainers' Docker client (JNA) loads native libraries through
+    // restricted methods, which JDK 25 allows but warns about unless native access is
     // granted; every JVM this build starts or packages grants it (see the bootJar manifest).
     jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
@@ -639,8 +634,8 @@ val nativeImageEnabled =
 
 // Spring Modulith's runtime support is the one capability a native image cannot keep, and it is
 // dropped from that build alone - the JVM image and every JVM run keep it. Nothing load-bearing
-// goes with it: the outbox, its RabbitMQ publishing and its retries, and the Modulith event
-// externalization behind them all keep working. It is the main reason to keep the JVM image
+// goes with it: the outbox and its retries, and the Modulith event
+// externalization that fills it, all keep working. It is the main reason to keep the JVM image
 // buildable.
 //
 // Spring Modulith's runtime support bootstraps `ApplicationModules` by having ArchUnit import the
@@ -698,7 +693,7 @@ tasks.named<BootJar>("bootJar") {
     layered {
         enabled.set(System.getenv("ENABLE_LAYERED_JAR")?.toBoolean() ?: false)
     }
-    // Netty, under RabbitMQ's AMQP 1.0 client, loads its native transport through a restricted
+    // Netty, under the Redis client, may load native code through a restricted
     // method; JDK 25 allows it but warns unless native access is granted. This covers `java -jar`;
     // the JVM image's launcher reads the flag from JAVA_TOOL_OPTIONS below instead, and bootRun
     // and the test JVMs pass it on their command lines.
@@ -763,7 +758,7 @@ tasks.named<BootBuildImage>("bootBuildImage") {
         bindings.add("$caBundle:/etc/ssl/certs/ca-certificates.crt:ro")
     }
     // The JVM image's AOT cache is trained by starting the application during the build, and the
-    // application starts only against its backing services (PostgreSQL, RabbitMQ and Redis, on
+    // application starts only against its backing services (PostgreSQL and Redis, on
     // their default local ports). Set FINAXIS_BUILD_NETWORK=host to let the build container reach
     // services published on the build host (CI does, see container-image.yml); left unset, the
     // training run fails at Flyway and the cache covers start-up only that far.
@@ -838,7 +833,7 @@ tasks.named<BootBuildImage>("bootBuildImage") {
                 "BPE_DELIM_JAVA_TOOL_OPTIONS" to " ",
                 // Heap sizing is left to the buildpack's memory calculator, which derives an
                 // explicit -Xmx from the container limit; a MaxRAMPercentage beside it is ignored.
-                // Native access for Netty under the AMQP 1.0 client, as the bootJar manifest grants
+                // Native access for Netty under the Redis client, as the bootJar manifest grants
                 // it to `java -jar`, which this launcher is not.
                 "BPE_APPEND_JAVA_TOOL_OPTIONS" to
                     "-XX:+HeapDumpOnOutOfMemoryError -XX:+ExitOnOutOfMemoryError " +

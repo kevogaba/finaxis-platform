@@ -84,7 +84,7 @@ class HexagonalArchitectureTest {
     }
 
     @Test
-    fun `web adapters do not depend on outbox RabbitMQ JobRunr or Keycloak infrastructure`() {
+    fun `web adapters do not depend on outbox broker JobRunr or Keycloak infrastructure`() {
         noClasses()
             .that()
             .resideInAPackage("..adapter.inbound.web..")

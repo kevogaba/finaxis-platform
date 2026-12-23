@@ -87,8 +87,7 @@ interface FoundationLifecycleWriter {
 
     /**
      * Revokes branch and role assignments during completed user deactivation and returns the
-     * durable identity of every assignment revoked so the caller can audit and externalize the
-     * outcome per assignment.
+     * durable identity of every assignment revoked so the caller can audit each one.
      */
     fun revokeActiveAssignments(
         organisationId: UUID,

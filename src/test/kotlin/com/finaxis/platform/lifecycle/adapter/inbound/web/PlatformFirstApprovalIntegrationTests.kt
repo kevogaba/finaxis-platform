@@ -187,11 +187,7 @@ class PlatformFirstApprovalIntegrationTests
             // The activation notification pipeline fires exactly as on the tenant path.
             assertEquals(
                 1,
-                outboxRecords("finaxis.lifecycle.membership.activated", membershipId.toString()),
-            )
-            assertEquals(
-                1,
-                outboxRecords("finaxis.lifecycle.branch.activated", branchId.toString()),
+                outboxRecords(WELCOME_HANDLER, membershipId.toString()),
             )
 
             // The tenant maker's refused activation left its own DENIED row (#251).
@@ -250,7 +246,7 @@ class PlatformFirstApprovalIntegrationTests
             assertEquals(
                 1,
                 outboxRecords(
-                    "finaxis.lifecycle.user.keycloak-provisioning-requested",
+                    KEYCLOAK_HANDLER,
                     membershipId.toString(),
                 ),
             )
@@ -278,7 +274,7 @@ class PlatformFirstApprovalIntegrationTests
             assertEquals("ACTIVE", membershipStatus(membershipId))
             assertEquals(
                 1,
-                outboxRecords("finaxis.lifecycle.membership.activated", membershipId.toString()),
+                outboxRecords(WELCOME_HANDLER, membershipId.toString()),
             )
             val userId = idOf(membershipBody(s, membershipId), "user_id")
             assertEquals(
@@ -304,12 +300,8 @@ class PlatformFirstApprovalIntegrationTests
                 jsonPath("$.detail") { value("Missing permission: branch.view.") }
             }
 
-            // Nothing changed: still pending, no activation event.
+            // Nothing changed: still pending.
             assertEquals("PENDING_APPROVAL", branchStatus(branchId))
-            assertEquals(
-                0,
-                outboxRecords("finaxis.lifecycle.branch.activated", branchId.toString()),
-            )
         }
 
         @Test
@@ -359,10 +351,6 @@ class PlatformFirstApprovalIntegrationTests
             }
 
             assertEquals("ACTIVE", branchStatus(branchId))
-            assertEquals(
-                1,
-                outboxRecords("finaxis.lifecycle.branch.activated", branchId.toString()),
-            )
             assertEquals(
                 listOf(onlyApprove.toString()),
                 platformAuditActors(
@@ -557,8 +545,8 @@ class PlatformFirstApprovalIntegrationTests
 
             assertEquals("PENDING_APPROVAL", membershipStatus(membershipId))
             listOf(
-                "finaxis.lifecycle.membership.activated",
-                "finaxis.lifecycle.user.keycloak-provisioning-requested",
+                WELCOME_HANDLER,
+                KEYCLOAK_HANDLER,
             ).forEach { assertEquals(0, outboxRecords(it, membershipId.toString()), it) }
 
             // A different platform administrator still can.
@@ -661,7 +649,7 @@ class PlatformFirstApprovalIntegrationTests
             assertEquals("PENDING_APPROVAL", membershipStatus(second))
             assertEquals(
                 0,
-                outboxRecords("finaxis.lifecycle.membership.activated", second.toString()),
+                outboxRecords(WELCOME_HANDLER, second.toString()),
             )
         }
 
@@ -730,7 +718,7 @@ class PlatformFirstApprovalIntegrationTests
             )
             assertEquals(
                 1,
-                outboxRecords("finaxis.lifecycle.membership.activated", membershipId.toString()),
+                outboxRecords(WELCOME_HANDLER, membershipId.toString()),
             )
         }
 
@@ -1127,13 +1115,13 @@ class PlatformFirstApprovalIntegrationTests
             )
 
         private fun outboxRecords(
-            target: String,
+            handlerId: String,
             aggregateId: String,
         ): Int =
             dsl
                 .fetchOne(
-                    "SELECT COUNT(*) FROM outbox_record WHERE payload LIKE ? AND payload LIKE ?",
-                    "%$target%",
+                    "SELECT COUNT(*) FROM outbox_record WHERE handler_id = ? AND payload LIKE ?",
+                    handlerId,
                     "%$aggregateId%",
                 )!!
                 .get(0, Int::class.java)
@@ -1245,6 +1233,9 @@ class PlatformFirstApprovalIntegrationTests
         )
 
         private companion object {
+            const val WELCOME_HANDLER = "lifecycle.welcome-member"
+            const val KEYCLOAK_HANDLER = "lifecycle.provision-keycloak-user"
+
             /**
              * Every coarse authority any route here needs. The coarse gate only filters; the
              * application layer re-checks the caller's real permissions in the database.

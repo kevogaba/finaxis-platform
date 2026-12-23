@@ -11,8 +11,6 @@ import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.context.RequestContexts
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.InternalTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.transitions.TransitionExecutor
@@ -22,6 +20,7 @@ import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.FoundationLifecycleDefinitions
 import com.finaxis.platform.lifecycle.domain.LifecycleAggregate
+import com.finaxis.platform.lifecycle.domain.MembershipActivated
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
@@ -83,10 +82,7 @@ class FoundationLifecycleServiceTests {
         assertEquals("START_PROVISIONING", logs.items.single().transition)
         assertEquals("organisation.start_provisioning", audits.items.single().action)
         assertNull(audits.items.single().subjectUserId)
-        val event = events.published.single() as InternalTransitionEvent
-        assertEquals(ORGANISATION, event.aggregateType)
-        assertEquals(organisationId.toString(), event.aggregateId)
-        assertEquals(OrganisationLifecycleTransition.START_PROVISIONING.name, event.transition)
+        assertTrue(events.published.isEmpty(), "nothing consumes this transition")
     }
 
     @Test
@@ -309,7 +305,7 @@ class FoundationLifecycleServiceTests {
     }
 
     @Test
-    fun `membership activation publishes its externalized event with resolved user metadata`() {
+    fun `membership activation publishes its event with the resolved user`() {
         val organisationId = uuidV7()
         val userId = uuidV7()
         val membershipId = uuidV7()
@@ -335,20 +331,9 @@ class FoundationLifecycleServiceTests {
             userId.toString(),
             audits.items.single { it.action == "membership.activate" }.subjectUserId,
         )
-        val event = events.published.single() as ExternalizedTransitionEvent
-        assertEquals("finaxis.lifecycle.membership.activated", event.target)
-        assertEquals(MEMBERSHIP, event.aggregateType)
-        assertEquals(membershipId.toString(), event.aggregateId)
-        assertEquals(MembershipLifecycleTransition.ACTIVATE.name, event.transition)
         assertEquals(
-            mapOf(
-                "membershipId" to membershipId.toString(),
-                "userId" to userId.toString(),
-                "organisationId" to organisationId.toString(),
-                "branchId" to branchId.toString(),
-                "occurredAt" to clock.instant().toString(),
-            ),
-            event.metadata,
+            MembershipActivated(organisationId, membershipId, userId, clock.instant()),
+            events.published.single(),
         )
     }
 

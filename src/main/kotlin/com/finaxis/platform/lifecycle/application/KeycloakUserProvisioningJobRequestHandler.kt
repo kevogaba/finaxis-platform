@@ -7,6 +7,7 @@ import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisio
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningGateway
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserRef
+import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
@@ -85,14 +86,18 @@ class KeycloakUserProvisioningJobRequestHandler(
             }
 
             else -> {
-                provisionIdentity(jobRequest)
+                provisionIdentity(jobRequest, membership)
             }
         }
     }
 
-    private fun provisionIdentity(jobRequest: KeycloakUserProvisioningJobRequest) {
+    private fun provisionIdentity(
+        jobRequest: KeycloakUserProvisioningJobRequest,
+        snapshot: MembershipProvisioningSnapshot?,
+    ) {
         try {
-            val keycloakUser = linkKeycloakUser(jobRequest)
+            val membership = checkNotNull(snapshot) { "Membership not found for provisioning." }
+            val keycloakUser = linkKeycloakUser(jobRequest, membership)
             inviteUserIfNeeded(jobRequest)
             val activated =
                 membershipActivation.activate(
@@ -103,7 +108,7 @@ class KeycloakUserProvisioningJobRequestHandler(
             if (activated == ProvisionedActivation.STALE) {
                 cancelStale(jobRequest)
             } else {
-                completeProvisioning(jobRequest, keycloakUser.subject)
+                completeProvisioning(jobRequest, membership, keycloakUser.subject)
             }
         } catch (ex: IdentityProvisioningException) {
             recordFailure(jobRequest, ex)
@@ -120,13 +125,16 @@ class KeycloakUserProvisioningJobRequestHandler(
         }
     }
 
-    private fun linkKeycloakUser(jobRequest: KeycloakUserProvisioningJobRequest): KeycloakUserRef {
+    private fun linkKeycloakUser(
+        jobRequest: KeycloakUserProvisioningJobRequest,
+        membership: MembershipProvisioningSnapshot,
+    ): KeycloakUserRef {
         val keycloakUser =
             gateway.findOrCreateUser(
                 KeycloakUserProvisioningRequest(
-                    email = jobRequest.email,
-                    username = jobRequest.username,
-                    displayName = jobRequest.displayName,
+                    email = membership.email,
+                    username = membership.username,
+                    displayName = membership.displayName,
                 ),
             )
         val linked =
@@ -147,13 +155,14 @@ class KeycloakUserProvisioningJobRequestHandler(
 
     private fun completeProvisioning(
         jobRequest: KeycloakUserProvisioningJobRequest,
+        membership: MembershipProvisioningSnapshot,
         subject: String,
     ) {
         bootstrapService.completeBootstrapIfCorrelated(
             jobRequest.organisationId,
             jobRequest.userId,
         )
-        completion.complete(jobRequest, subject)
+        completion.complete(jobRequest, subject, membership.sendKeycloakInvite)
     }
 
     private fun recordFailure(

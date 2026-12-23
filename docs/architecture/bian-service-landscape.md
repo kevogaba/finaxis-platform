@@ -219,7 +219,7 @@ Neither covers SaaS tenant lifecycle, so this module is explicitly **not** a Ser
 | Qualifier | adapted |
 
 BIAN models multi-channel customer contact. Finaxis implements outbound transactional email only,
-driven by the outbox to RabbitMQ to JobRunr pipeline.
+driven by the outbox and JobRunr.
 
 ### common
 
@@ -425,7 +425,7 @@ Javadoc line.
 - Tenant and branch scoping:
 - Cross-module ports declared by this module:
 - Cross-module ports this module implements for others:
-- Events externalized (target strings):
+- Outbox events published (class, handler id):
 - `package-info.java` BIAN line (verbatim):
 ```
 
@@ -481,7 +481,7 @@ Teller/cash and member equity therefore have **no** direct v14.0.0 Service Domai
 - Cross-module ports declared: AccountingPermissionGuard, AccountingBusinessDateLookup,
   AccountingTenantLookup
 - Cross-module ports implemented for others: none
-- Events externalized: none yet
+- Outbox events published: none yet
 - package-info.java BIAN line: BIAN: Financial Accounting (adapted) - see
   docs/architecture/bian-service-landscape.md
 ```
@@ -517,9 +517,8 @@ BIAN supplies the noun; the repository supplies the suffix (`Store`, `Queries`, 
 
 ### Event naming rules
 
-Externalized event `target` strings keep the existing
-`finaxis.<module>.<aggregate>.<past-tense>` shape — matching
-`finaxis.lifecycle.organisation.business-date-advanced` — never BIAN channel names such as
+An event is a class named for what happened (`MembershipActivated`) and its handler id is
+`<module>.<action>` (`lifecycle.welcome-member`), never a BIAN channel name such as
 `FinancialBookingLog/Created`.
 
 ## Glossary: Finaxis term to BIAN term
@@ -542,7 +541,7 @@ Externalized event `target` strings keep the existing
 | fiscal period | (none explicit) | Finaxis-only | Open and closed period gating for posting |
 | share account | (none) | Finaxis-only | SACCO share capital; see FX-DEV-006 |
 | member | Customer / Party | adapted | A SACCO member is customer *and* owner |
-| externalized transition event | BIAN event channel | shape rejected | Finaxis uses `finaxis.<module>.<aggregate>.<past-tense>` |
+| outbox event | BIAN event channel | shape rejected | Finaxis uses a class per event, handled in the process |
 
 ## Enforcement
 

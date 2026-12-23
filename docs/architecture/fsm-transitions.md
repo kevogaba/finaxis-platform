@@ -26,9 +26,8 @@ Kotlin interfaces, application ports, Spring application events, and Spring Modu
 - `TransitionLog` captures audit data for accepted transitions.
 - `TransitionLogRepository` is an outbound port. Domain modules provide persistence adapters.
 - `TransitionEventPublisher` is an outbound port. The Spring adapter publishes application events.
-- `TransitionEvent`, `InternalTransitionEvent`, and `ExternalizedTransitionEvent` provide generic
-  infrastructure events. Domain modules should still publish explicit business events where useful,
-  such as `ShipmentApprovedEvent` or `InventoryTransferConfirmedEvent`.
+- `TransitionEvent` marks an event that stays in the process and `OutboxEvent` one that goes through
+  the outbox. Each event is a class of the domain module that publishes it.
 
 ## Defining States And Transitions
 
@@ -109,19 +108,9 @@ Flyway-managed table using the module's audit conventions.
 
 ## Events And Side Effects
 
-A transition may publish no event, one event, or many events. Do not make RabbitMQ or JobRunr a
-default behavior of every transition.
-
-Use event factories for events that should be published after the aggregate and log are accepted.
-Prefer explicit domain events when the event has business meaning:
-
-- `ShipmentApprovedEvent`
-- `TripCompletedEvent`
-- `InventoryTransferConfirmedEvent`
-- `InvoicePostedEvent`
-
-Generic transition events are acceptable for infrastructure tests, low-value lifecycle
-notifications, or common integrations.
+Most transitions publish no event: the transition log and the audit row already record the fact.
+Publish one only when something consumes it, through an event factory, so that it is published after
+the aggregate and the log are accepted. Each event is its own class (`MembershipActivated`).
 
 ## Spring Modulith
 
@@ -133,59 +122,12 @@ part of the quality gate.
 Use `@ApplicationModuleListener` for post-commit module listeners when work should run only after
 the transition transaction commits.
 
-## Namastack Outbox And RabbitMQ
+## Outbox and background jobs
 
-Selected integration events are externalized through Spring Modulith event externalization with
-Namastack Outbox:
-
-```yaml
-spring:
-  modulith:
-    events:
-      externalization:
-        mode: outbox
-```
-
-Namastack is the transactional outbox engine. It stores selected events transactionally and
-publishes them reliably after commit. RabbitMQ is the external broker path.
-
-Use strongly named external routing targets, for example:
-
-- `tradestack.shipment.changed`
-- `tradestack.trip.changed`
-- `tradestack.inventory.adjusted`
-- `tradestack.mobile-sync.hint`
-
-Do not call `RabbitTemplate` from inside a transition transaction. The preferred path is:
-
-```text
-transition -> Spring application event -> Spring Modulith externalization
-  -> Namastack outbox -> RabbitMQ
-```
-
-RabbitMQ listeners should stay thin:
-
-1. Deserialize.
-2. Validate.
-3. Delegate to an application service.
-4. Enforce idempotency where needed.
-5. Ack or nack based on outcome.
-
-## JobRunr
-
-JobRunr is for durable background work, not outbox/event externalization. Use it for work shaped
-like a job:
-
-- send email or SMS
-- generate PDFs
-- recalculate reports
-- imports and exports
-- delayed retries
-- slow third-party calls
-- recurring reconciliation
-
-A transition may publish an event, and a post-commit listener may enqueue a JobRunr job. JobRunr is
-not the primary outbox and should not replace Namastack for reliable event externalization.
+An `OutboxEvent` is stored in the transition's transaction and handled after it commits. The handler
+queues a JobRunr job for anything slow or outside the database. A transition never calls another
+service, queues a job or sends a message itself. How to add an event, and what is guaranteed, is in
+[transactional outbox](transactional-outbox.md).
 
 ## Regulatory pack version (#509)
 
@@ -219,7 +161,7 @@ Every domain FSM should include tests for:
 - one-event and multiple-event transitions
 - graph introspection and Mermaid output
 - domain-specific event publication
-- externalization routing for integration events
+- the outbox handler of each `OutboxEvent`
 - Spring Modulith boundary verification
 
 For persistence adapters, use Spring integration tests with Testcontainers and Flyway-managed

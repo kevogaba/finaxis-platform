@@ -3,11 +3,11 @@ package com.finaxis.platform.notifications
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.context.ActorContext
 import com.finaxis.platform.common.context.RequestContexts
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionCommand
 import com.finaxis.platform.jooq.tables.references.USER_ORGANISATION_MEMBERSHIP
 import com.finaxis.platform.lifecycle.application.FoundationLifecycleService
 import com.finaxis.platform.lifecycle.application.MembershipTransitionCommand
+import com.finaxis.platform.lifecycle.domain.MembershipActivated
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.MembershipLifecycleTransition
 import io.namastack.outbox.OutboxRecordRepository
@@ -48,7 +48,7 @@ class MembershipActivationPipelineIntegrationTests(
     private val dsl: DSLContext,
 ) {
     @Test
-    fun `membership activation is externalized and processed as a successful welcome email job`() {
+    fun `membership activation is recorded and processed as a successful welcome email job`() {
         resetSeededMembershipToPendingApproval()
         purgeWelcomeEmailMailbox()
 
@@ -76,10 +76,9 @@ class MembershipActivationPipelineIntegrationTests(
                     storageProvider.getJobById(deterministicWelcomeEmailJobId()).state,
                 )
                 assertTrue(
-                    outboxRecords
-                        .findCompletedRecords()
-                        .mapNotNull { it.payload as? ExternalizedTransitionEvent }
-                        .any { it.target == MEMBERSHIP_ACTIVATED_TARGET },
+                    outboxRecords.findCompletedRecords().any {
+                        (it.payload as? MembershipActivated)?.membershipId == LOCAL_MEMBERSHIP_ID
+                    },
                 )
             }
 
@@ -165,7 +164,6 @@ class MembershipActivationPipelineIntegrationTests(
         val HEAD_OFFICE_BRANCH_ID: UUID = UUID.fromString("33333333-3333-3333-3333-333333333333")
         val LOCAL_MEMBERSHIP_ID: UUID = UUID.fromString("55555555-5555-5555-5555-555555555555")
         val ACTIVATED_AT: Instant = Instant.parse("2026-07-13T12:00:00Z")
-        const val MEMBERSHIP_ACTIVATED_TARGET = "finaxis.lifecycle.membership.activated"
 
         // Seeded by V3__bootstrap_tenant_and_administrator.sql: user_account.id
         // 11111111-1111-1111-1111-111111111111 owns membership LOCAL_MEMBERSHIP_ID and its

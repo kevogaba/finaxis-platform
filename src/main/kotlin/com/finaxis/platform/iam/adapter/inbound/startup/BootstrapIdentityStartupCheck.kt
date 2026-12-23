@@ -29,7 +29,7 @@ import org.jooq.exception.DataAccessException as JooqDataAccessException
  *
  * A bean, not a property, because no Spring Boot property asks whether a seeded row is `ACTIVE`.
  * It is a `SmartInitializingSingleton`, so it runs after Flyway and before the web server and the
- * AMQP listeners start, the way `DeploymentTenantStartupCheck` does.
+ * outbox start, the way `DeploymentTenantStartupCheck` does.
  */
 @Component
 class BootstrapIdentityStartupCheck(

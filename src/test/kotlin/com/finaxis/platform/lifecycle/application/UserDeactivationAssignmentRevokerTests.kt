@@ -4,7 +4,6 @@ import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.whenever
@@ -17,7 +16,6 @@ import kotlin.test.assertNull
 class UserDeactivationAssignmentRevokerTests {
     private val reader = mock<FoundationLifecycleReader>()
     private val writer = mock<FoundationLifecycleWriter>()
-    private val publisher = mock<TransitionEventPublisher>()
     private val repository = CapturingAuditRepository()
     private val clock = Clock.fixed(Instant.parse("2026-07-06T08:00:00Z"), ZoneOffset.UTC)
     private val revoker =
@@ -25,8 +23,6 @@ class UserDeactivationAssignmentRevokerTests {
             reader,
             writer,
             AuditService(repository, clock),
-            publisher,
-            clock,
         )
 
     @Test

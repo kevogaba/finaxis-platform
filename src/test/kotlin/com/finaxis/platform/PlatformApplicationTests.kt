@@ -8,10 +8,10 @@ import com.finaxis.platform.common.web.scanPlatformTypes
 import com.finaxis.platform.common.web.scanRestControllers
 import com.finaxis.platform.common.web.scanTypesWithMethodAnnotation
 import com.finaxis.platform.lifecycle.PermissionGuard
+import io.namastack.outbox.annotation.OutboxHandler
 import jakarta.servlet.Filter
 import org.jobrunr.jobs.lambdas.JobRequestHandler
 import org.junit.jupiter.api.Test
-import org.springframework.amqp.rabbit.annotation.RabbitListener
 import org.springframework.aop.support.AopUtils
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -74,8 +74,8 @@ class PlatformApplicationTests
         }
 
         @Test
-        fun `event listeners and JobRunr handlers are wired`() {
-            assertResolvable(scanTypesWithMethodAnnotation(RabbitListener::class.java))
+        fun `outbox handlers and JobRunr handlers are wired`() {
+            assertResolvable(scanTypesWithMethodAnnotation(OutboxHandler::class.java))
             assertResolvable(scanImplementationsOf(JobRequestHandler::class.java))
         }
 

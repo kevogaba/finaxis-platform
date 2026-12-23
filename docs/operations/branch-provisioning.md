@@ -27,31 +27,28 @@ stateDiagram-v2
     CLOSED --> ARCHIVED: ARCHIVE
 ```
 
-Implemented transitions and effects:
+Implemented transitions and effects. No branch transition publishes an event (ADR 0063):
 
 - New to `DRAFT`: `createDraft` requires an `ACTIVE` or `PROVISIONING` organisation, branch code,
   branch name, unique code per organisation, and same-organisation parent branch.
-- `DRAFT` to `PENDING_APPROVAL`: `SUBMIT` rechecks code uniqueness and parent boundary, then emits
-  `finaxis.lifecycle.branch.approval-requested`.
+- `DRAFT` to `PENDING_APPROVAL`: `SUBMIT` rechecks code uniqueness and parent boundary.
 - `PENDING_APPROVAL` to `ACTIVE`: `ACTIVATE` requires an `ACTIVE` or `PROVISIONING` organisation
-  in the FSM guard and emits `finaxis.lifecycle.branch.activated`.
+  in the FSM guard.
 - `PENDING_APPROVAL` to `DRAFT`: `RETURN_FOR_CHANGES` (`POST /branches/{branch_id}/return`, reason
   required) is the checker's return or the maker's withdrawal, told apart by the actor; it needs an
-  `ACTIVE` or `PROVISIONING` organisation, keeps the branch's code and creator, publishes an
-  internal event only, and leaves a draft the maker amends with `PATCH` and resubmits.
-- `ACTIVE` to `SUSPENDED`: `SUSPEND` blocks operational use and emits
-  `finaxis.lifecycle.branch.suspended`.
+  `ACTIVE` or `PROVISIONING` organisation, keeps the branch's code and creator, and
+  leaves a draft the maker amends with `PATCH` and resubmits.
+- `ACTIVE` to `SUSPENDED`: `SUSPEND` blocks operational use.
 - `SUSPENDED` to `ACTIVE`: `REACTIVATE` requires an `ACTIVE` or `PROVISIONING` organisation in
-  the FSM guard and emits `finaxis.lifecycle.branch.reactivated`.
+  the FSM guard.
 - `ACTIVE` or `SUSPENDED` to `CLOSED`: close rejects active assignments unless the caller marks
-  assignments handled, rejects active child branches, and emits `finaxis.lifecycle.branch.closed`.
+  assignments handled, and rejects active child branches.
 - `DRAFT` to `CLOSED`: `DISCARD` (`POST /branches/{branch_id}/discard`, reason required,
   `branch.create`) abandons a draft that will never open. It refuses the head office, a draft with
-  an active child and an organisation that is not `ACTIVE` or `PROVISIONING`, publishes an internal
-  event only (no `finaxis.lifecycle.branch.closed`), leaves `opened_on` null, and **keeps the
+  an active child and an organisation that is not `ACTIVE` or `PROVISIONING`,
+  leaves `opened_on` null, and **keeps the
   branch code taken** ([ADR 0036](../adr/0036-discard-a-draft-branch.md)).
-- `CLOSED` to `ARCHIVED`: `ARCHIVE` is declared in the FSM graph and has no configured external
-  event.
+- `CLOSED` to `ARCHIVED`: `ARCHIVE` is declared in the FSM graph.
 
 During organisation deprovisioning, draft and pending branches can also be moved to
 `SUSPENDED` through internal FSM transitions so cleanup remains logged instead of becoming an
@@ -100,13 +97,11 @@ implemented `assignUser` guard requires:
 - the user has a membership in that organisation;
 - the membership is not `REVOKED`.
 
-Duplicate active assignments are idempotent. New assignments write `branch.assign_user` audit and
-publish `finaxis.lifecycle.branch.user-assigned`.
+Duplicate active assignments are idempotent. New assignments write `branch.assign_user` audit.
 
 Revocation is also idempotent for absent assignments. For normal memberships, revocation cannot
 leave the user with zero active branch assignments. `SYSTEM` and `AUDITOR` memberships are exempt
-from that retain-at-least-one guard. Successful revocation writes `branch.revoke_user` audit and
-publishes `finaxis.lifecycle.branch.user-revoked`.
+from that retain-at-least-one guard. Successful revocation writes `branch.revoke_user` audit.
 
 ## Assignment flow
 

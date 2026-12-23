@@ -25,7 +25,7 @@ The implemented flow is:
    `DRAFT -> PENDING_APPROVAL -> PROVISIONING_IDP` as needed and records a Keycloak dispatch.
 9. If the user already has an identity link, it activates the membership immediately when the
    user is `ACTIVE` or `INVITED`.
-10. Optional application-invite dispatch is also recorded and externalized.
+10. Optional application-invite dispatch is also recorded and queued through the outbox.
 
 The Keycloak path then continues asynchronously:
 
@@ -33,7 +33,7 @@ The Keycloak path then continues asynchronously:
 sequenceDiagram
     participant Admin as Approver
     participant App as UserProvisioningService
-    participant Outbox as Modulith/Namastack outbox
+    participant Outbox as Outbox
     participant Worker as JobRunr worker
     participant KC as Keycloak
     participant FSM as Lifecycle FSM
@@ -42,7 +42,7 @@ sequenceDiagram
     App->>FSM: user START_IDP_PROVISIONING
     App->>App: record identity_dispatch_log
     App->>Outbox: keycloak provisioning requested
-    Outbox->>Worker: RabbitMQ listener schedules deterministic job
+    Outbox->>Worker: handler queues the job under a fixed id
     Worker->>KC: find by email or username
     Worker->>KC: create user when not found
     Worker->>App: link keycloak_identity_link
@@ -60,9 +60,8 @@ their last-login marker refreshed.
 ## Durable outbox and idempotent worker
 
 There is no distributed transaction with Keycloak. The local approval transaction records local
-state, `identity_dispatch_log`, and externalized transition events. Spring Modulith and Namastack
-Outbox own reliable externalization to RabbitMQ. The listener remains thin: it validates the event
-metadata and schedules a JobRunr job.
+state, `identity_dispatch_log` and an [outbox](../architecture/transactional-outbox.md) record. The
+record's handler only queues a JobRunr job.
 
 Idempotency is implemented at several layers:
 
@@ -93,59 +92,15 @@ as a refused email address, never does. See
 provisioning job is re-run on re-approval under its existing id: see
 [Failed Keycloak provisioning](../operations/tenant-provisioning.md#failed-keycloak-provisioning).
 
-## Job inputs and personal data (decision, #275)
+## Job inputs and personal data
 
-JobRunr stores each job request as JSON in `jobrunr_jobs`, and the request is also what an
-operator sees on the JobRunr dashboard. Two requests carry personal data, **of every invited user**
-(the initial administrator is one case; `UserProvisioningService.approveUser` publishes the same
-values for each approved membership); the rest carry ids only:
+Job requests and outbox records carry identifiers only. A job reads the person's email address and
+name when it runs, so `jobrunr_jobs`, the JobRunr dashboard and the outbox hold no copy of them
+([ADR 0063](../adr/0063-in-process-outbox-dispatch-and-failure-model.md), decision 16; it replaces
+the decision of #275 to accept those copies). Outbox records are deleted 7 days after dispatch.
 
-- `KeycloakUserProvisioningJobRequest`: `email`, `username`, `displayName`.
-- `ApplicationInviteJobRequest`: `email`.
-- `SendWelcomeEmailJobRequest`, `InitialAdministratorBootstrapJobRequest`,
-  `KeycloakInvitationResendJobRequest` and `BuildDailyBalanceJobRequest`: none (ids, dates and an
-  attempt count).
-
-The same values also travel in the metadata of the externalized transition events
-(`UserProvisioningService`, `InitialAdministratorBootstrapService`), so they sit in three places:
-`jobrunr_jobs`, the outbox tables and the RabbitMQ message until it is consumed. **The outbox keeps
-its copy:** `namastack.outbox.processing.delete-completed-records` is `false` in `application.yaml`
-(completed `outbox_record` rows are retained for inspection, see
-[transactional-outbox-amqp.md](../architecture/transactional-outbox-amqp.md)), so that copy is held
-indefinitely. Moving the two job requests to ids only would therefore close one of three places.
-
-**Decision (owner, 2026-10-18): accepted and documented, no payload change.** The reasons:
-
-- The JobRunr dashboard is on by default for local development and off in the `production`
-  profile unless `FINAXIS_JOBS_DASHBOARD_ENABLED` turns it on, and then it needs a login
-  ([background-jobs.md](../operations/background-jobs.md)).
-- The same values already live in `user_account`, so anyone who can read `jobrunr_jobs` or the
-  outbox tables through the database can read them there as well; those tables add no new class of
-  reader.
-- Changing the job requests alone is a half fix, and changing the event metadata as well alters an
-  externalized event contract (consumers, in-flight messages) for no reader the first point leaves
-  out.
-
-What the decision does **not** cover:
-
-- **Retention.** Nothing here removes these copies. JobRunr's own maintenance only ages out
-  *succeeded* jobs (`FINAXIS_JOBS_DELETE_SUCCEEDED_AFTER`); a *failed* job, such as
-  a permanently failed invite or a provisioning job that exhausted its retries, keeps its request
-  until an operator deletes it. Completed outbox rows are kept by configuration. Rows already
-  written keep their values. Treat `jobrunr_jobs`, the outbox tables and the broker as holding
-  every invited user's email and username, and restrict their access like `user_account`.
-- **A retention procedure** for failed jobs and completed outbox rows is not defined by this
-  decision. It is the first thing to add if retention is ever required (delete failed jobs once
-  resolved; enable `delete-completed-records` or purge `outbox_record` on a schedule).
-
-Revisit it if the dashboard is ever enabled in production, if read access to the JobRunr or outbox
-tables is widened beyond the roles that can read `user_account`, or if a data-protection
-requirement names them. The plan then has two steps, **readers first** so that no release mixes
-versions that disagree. Release one deploys handlers that read the email, username and display
-name from the membership snapshot (`JooqUserProvisioningStore.membershipSnapshot`) while the
-producers still fill the fields; this makes an older worker, a newer worker or a rollback all
-behave the same. Release two stops filling the fields (keeping them defaulted so queued jobs still
-deserialise), and a later release removes them. The event metadata changes after that.
+Jobs stored before that release keep the values they were stored with: a succeeded one until
+JobRunr deletes it (`FINAXIS_JOBS_DELETE_SUCCEEDED_AFTER`), a failed one until an operator does.
 
 ## Keycloak admin gateway
 

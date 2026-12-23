@@ -9,9 +9,6 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.persistence.TransactionLockBound
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
@@ -27,8 +24,7 @@ import java.util.UUID
 
 /**
  * Manages the controlled organisation business date and its close-of-business status foundation.
- * Mutations require an active organisation, tenant-scoped permission, history, audit, and
- * externalized lifecycle-event records.
+ * Mutations require an active organisation, tenant-scoped permission, history and audit.
  *
  * **Every mutation of the row can now wait, and every mutation is therefore bounded.** Issue #125
  * gave the posting path a shared lock on `business_date`, so an advance, a `startCob`, a COB
@@ -55,7 +51,6 @@ class BusinessDateService(
     private val historyStore: BusinessDateHistoryStore,
     private val permissionGuard: PermissionGuard,
     private val auditService: AuditService,
-    private val eventPublisher: TransitionEventPublisher,
     private val dailyBalanceBuilds: DailyBalanceBuildScheduler,
     private val closeReadiness: AccountingCloseReadiness,
     private val settingsStore: OrganisationSettingsStore,
@@ -81,8 +76,6 @@ class BusinessDateService(
                 organisationId = command.organisationId,
                 actorId = command.actorId,
                 eventType = "INITIALIZED",
-                target = BUSINESS_DATE_INITIALIZED_TARGET,
-                transition = "INITIALIZE",
                 fromStatus = null,
                 toStatus = OPEN,
                 fromBusinessDate = null,
@@ -312,8 +305,6 @@ class BusinessDateService(
                 organisationId = command.organisationId,
                 actorId = command.actorId,
                 eventType = "ADVANCED",
-                target = BUSINESS_DATE_ADVANCED_TARGET,
-                transition = "ADVANCE",
                 fromStatus = current.status,
                 toStatus = current.status,
                 fromBusinessDate = current.currentBusinessDate,
@@ -321,8 +312,6 @@ class BusinessDateService(
                 action = "business_date.advance",
                 reason = command.reason,
                 externalEventType = "BusinessDateAdvanced",
-                eventFromState = current.currentBusinessDate.toString(),
-                eventToState = command.newBusinessDate.toString(),
                 actorType = actorType,
             ),
         )
@@ -384,8 +373,6 @@ class BusinessDateService(
                 organisationId = command.organisationId,
                 actorId = command.actorId,
                 eventType = "COB_STARTED",
-                target = COB_STARTED_TARGET,
-                transition = "START_COB",
                 fromStatus = OPEN,
                 toStatus = CLOSING,
                 fromBusinessDate = current.currentBusinessDate,
@@ -425,8 +412,6 @@ class BusinessDateService(
                 organisationId = command.organisationId,
                 actorId = command.actorId,
                 eventType = "COB_COMPLETED",
-                target = COB_COMPLETED_TARGET,
-                transition = "COMPLETE_COB",
                 fromStatus = CLOSING,
                 toStatus = CLOSED,
                 fromBusinessDate = current.currentBusinessDate,
@@ -466,8 +451,6 @@ class BusinessDateService(
                 organisationId = command.organisationId,
                 actorId = command.actorId,
                 eventType = "REOPENED",
-                target = BUSINESS_DATE_REOPENED_TARGET,
-                transition = "REOPEN",
                 fromStatus = CLOSED,
                 toStatus = OPEN,
                 fromBusinessDate = current.currentBusinessDate,
@@ -633,23 +616,6 @@ class BusinessDateService(
             after = businessDateState(transition.toStatus, transition.toBusinessDate),
             metadata = mapOf("eventType" to transition.externalEventType),
         )
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = transition.target,
-                aggregateType = BUSINESS_DATE,
-                aggregateId = transition.organisationId.toString(),
-                transition = transition.transition,
-                fromState = transition.eventFromState,
-                toState = transition.eventToState,
-                actor = TransitionActor(transition.actorType, transition.actorId.toString()),
-                occurredAt = occurredAt,
-                metadata =
-                    mapOf(
-                        "organisationId" to transition.organisationId.toString(),
-                        "eventType" to transition.externalEventType,
-                    ),
-            ),
-        )
     }
 
     private fun businessDateState(
@@ -671,14 +637,6 @@ class BusinessDateService(
         const val BUSINESS_DATE_VIEW_PERMISSION = "business_date.view"
         const val COB_START_PERMISSION = "cob.start"
         const val COB_COMPLETE_PERMISSION = "cob.complete"
-        const val BUSINESS_DATE_INITIALIZED_TARGET =
-            "finaxis.lifecycle.organisation.business-date-initialized"
-        const val BUSINESS_DATE_ADVANCED_TARGET =
-            "finaxis.lifecycle.organisation.business-date-advanced"
-        const val COB_STARTED_TARGET = "finaxis.lifecycle.organisation.cob-started"
-        const val COB_COMPLETED_TARGET = "finaxis.lifecycle.organisation.cob-completed"
-        const val BUSINESS_DATE_REOPENED_TARGET =
-            "finaxis.lifecycle.organisation.business-date-reopened"
     }
 }
 
@@ -695,8 +653,6 @@ private data class BusinessDateTransition(
     val organisationId: UUID,
     val actorId: UUID,
     val eventType: String,
-    val target: String,
-    val transition: String,
     val fromStatus: String?,
     val toStatus: String,
     val fromBusinessDate: LocalDate?,
@@ -704,8 +660,6 @@ private data class BusinessDateTransition(
     val action: String,
     val reason: String?,
     val externalEventType: String,
-    val eventFromState: String = fromStatus ?: "NONE",
-    val eventToState: String = toStatus,
     /** `USER` for a person's request, `SYSTEM` for the scheduled advance (#277). */
     val actorType: String = "USER",
 )

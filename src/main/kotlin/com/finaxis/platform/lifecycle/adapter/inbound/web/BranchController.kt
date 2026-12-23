@@ -675,8 +675,8 @@ class BranchController(
                 "`branch.create`, held tenant-wide (a grant scoped to a branch counts only " +
                 "while that branch is ACTIVE). The head office, a draft with an active child " +
                 "branch, and a branch of a tenant that is not active or provisioning are " +
-                "refused. The branch keeps its code, which stays taken, and nothing is " +
-                "published to the integration broker.",
+                "refused. The branch keeps its code, which stays taken, and no event is " +
+                "published.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",

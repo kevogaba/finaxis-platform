@@ -12,8 +12,6 @@ import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.ConfigurationValues
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
-import com.finaxis.platform.common.transitions.TransitionEvent
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
@@ -38,7 +36,6 @@ class TenantSettingsServiceTests {
     private val lifecycleStore = FakeLifecycleStoreForSettings()
     private val settingsStore = FakeSettingsStore()
     private val guard = FakePermissionGuard()
-    private val events = CapturingPublisherForSettings()
     private val auditEvents = RecordingAuditRepository()
     private val clock = Clock.fixed(Instant.parse("2026-07-17T10:15:30Z"), ZoneOffset.UTC)
     private val auditService = AuditService(auditEvents, clock)
@@ -51,8 +48,6 @@ class TenantSettingsServiceTests {
             organisations,
             guard,
             auditService,
-            events,
-            clock,
             configurationChanges,
         )
 
@@ -66,8 +61,8 @@ class TenantSettingsServiceTests {
     @Test
     fun `base_currency is a read-only mirror, so createOrUpdate refuses it before any write`() {
         // The organisation's base_currency_code is the column the ledger reads. A setting row
-        // could only ever disagree with it, so the write is refused outright, with nothing stored,
-        // audited or published.
+        // could only ever disagree with it, so the write is refused outright, with nothing
+        // stored or audited.
         activate()
         organisations.currency[organisationId] = "KES"
 
@@ -86,7 +81,6 @@ class TenantSettingsServiceTests {
         assertEquals(BASE_CURRENCY_MIRROR_DETAIL, failure.safeDetail)
         assertNull(settingsStore.stored(organisationId, "base_currency"))
         assertEquals(0, auditEvents.saved.size)
-        assertEquals(0, events.published.size)
     }
 
     @Test
@@ -105,7 +99,6 @@ class TenantSettingsServiceTests {
         assertEquals(BASE_CURRENCY_MIRROR_DETAIL, failure.safeDetail)
         assertEquals("KES", settingsStore.stored(organisationId, "base_currency")?.value)
         assertEquals(0, auditEvents.saved.size)
-        assertEquals(0, events.published.size)
     }
 
     @Test
@@ -315,7 +308,7 @@ class TenantSettingsServiceTests {
     }
 
     @Test
-    fun `createOrUpdate persists, audits, and publishes for a normal setting`() {
+    fun `createOrUpdate persists and audits a normal setting`() {
         activate()
         val view =
             service.createOrUpdate(
@@ -332,7 +325,6 @@ class TenantSettingsServiceTests {
             settingsStore.stored(organisationId, "default_timezone")?.value,
         )
         assertEquals(1, auditEvents.saved.count { it.action == "settings.update" })
-        assertEquals(1, events.published.size)
     }
 
     @Test
@@ -757,7 +749,6 @@ class TenantSettingsServiceTests {
         )
 
         assertEquals(0, auditEvents.saved.size)
-        assertEquals(0, events.published.size)
     }
 
     private companion object {
@@ -949,14 +940,6 @@ private class FakePermissionGuard : PermissionGuard {
         organisationId: UUID,
         permissionCode: String,
     ): BranchVisibility = branchVisibility(actorId, organisationId, permissionCode)
-}
-
-private class CapturingPublisherForSettings : TransitionEventPublisher {
-    val published = mutableListOf<TransitionEvent>()
-
-    override fun publish(event: TransitionEvent) {
-        published.add(event)
-    }
 }
 
 /** The organisation's base currency column: the one thing [OrganisationBootstrapStore] answers. */

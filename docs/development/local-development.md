@@ -1,6 +1,6 @@
 # Local Development
 
-The local stack uses Docker Compose for Postgres, Redis, RabbitMQ, Grafana LGTM, and
+The local stack uses Docker Compose for Postgres, Redis, Grafana LGTM, and
 Keycloak.
 
 ## Services
@@ -8,8 +8,6 @@ Keycloak.
 - Spring Boot application: `http://localhost:8081`
 - Keycloak: `http://localhost:8080`
 - Keycloak admin: `admin` / `admin`
-- RabbitMQ management: `http://localhost:15672`
-- RabbitMQ AMQP: `localhost:5673`
 - Postgres: `localhost:5433`
 - Redis: `localhost:6379`
 
@@ -46,7 +44,7 @@ organisation and branch IDs are intentionally stable so smoke tests can be scrip
 Start infrastructure:
 
 ```bash
-docker compose up -d postgres redis rabbitmq keycloak
+docker compose up -d postgres redis keycloak
 ```
 
 Start the application:
