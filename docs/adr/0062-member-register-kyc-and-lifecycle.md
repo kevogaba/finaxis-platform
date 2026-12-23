@@ -125,7 +125,7 @@ in force**; it proceeds when the fee is zero.
 `common` declares `MemberMessaging` (send by event code and recipient) and `RecipientDirectory`
 (resolve a recipient to language, address and parameters at send time). `notifications` implements
 the first and owns both tables; `member` implements the second. Transitions reach it through the
-ADR 0004 event pipeline; reminders and acknowledgement codes call the port. A recipient is a kind
+outbox (ADR 0063); reminders and acknowledgement codes call the port. A recipient is a kind
 (`MEMBER`, `RELATED_PARTY`) and an id with no foreign key, plus an optional subject id. Job
 arguments carry ids only. An SMS acknowledgement code is minted inside the send job: `member`
 stores only its MAC and returns the code in memory; a retry mints a new one.
@@ -136,15 +136,21 @@ As decided for #536 (owner-approved; amends P6 and W7):
    updatable, and required once the status is `SENT`. A dispatch may also end `SKIPPED`, and a
    template has an `active` flag: an inactive tenant override is ignored, so the platform default
    is sent again. A tenant cannot switch a message off (owner decision: keep this behaviour).
-2. A dispatch is saved `PENDING` in the caller's transaction, enqueued after the commit and
-   recovered by a recurring sweep. This is an explicit exception to the rule against a
-   module-private outbox, to move to the outbox of ADR 0063 later.
+2. A dispatch is saved `PENDING` in the caller's transaction and queued through the outbox of
+   [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md): a typed event with ids only,
+   an outbox handler and a JobRunr job. There is no private outbox and no sweep. This replaces the
+   earlier decision (a `PENDING` row recovered by a sweep, owner-approved 2026-12-23).
 3. A message goes by SMS, and also by email when an address is held. Verification codes go by SMS
    only.
-4. A send is attempted 11 times.
+4. A send is retried by ADR 0063's policy for external calls, about three days, after which the
+   dispatch is `FAILED`. This replaces "11 attempts" (owner-approved 2026-12-23).
 5. A send is retried when its outcome is unknown.
-6. Production must state the SMS setting, with no default; `NONE` is allowed.
+6. Production must state the SMS setting, with no default; `NONE` is allowed. With `NONE`, or with
+   email disabled, a dispatch on that channel ends `SKIPPED` (`CHANNEL_OFF`) on its first attempt,
+   with no retry.
 7. One person edits a tenant's templates; each edit is recorded in the configuration change log.
+8. A `FAILED` dispatch is sent again by running its failed job again with the audited routes of
+   ADR 0063 (decision 13, `/api/v1/platform/failed-jobs`, job kind `SendMemberMessage`).
 
 The default wording needs a fluent Kiswahili reader before it is merged; a rejection gives no
 reason.

@@ -346,7 +346,7 @@ object SegregationRegistry {
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
             "member_transition_log" to "written by the member lifecycle, which no route drives",
-            "notification_dispatch" to "written by the send path, which no route drives yet",
+            "notification_dispatch" to "written by MemberMessaging, which no route drives yet",
             "stored_object" to "written by the document store, which no route drives yet",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",

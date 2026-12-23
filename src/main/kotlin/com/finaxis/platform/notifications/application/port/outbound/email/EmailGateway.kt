@@ -7,17 +7,29 @@ import com.finaxis.platform.common.integration.IntegrationFailureKind
 enum class EmailCategory {
     WELCOME,
     ORGANISATION_INVITE,
+
+    /** A member message whose text comes from its template. */
+    MEMBER_MESSAGE,
+}
+
+/** A ready plain-text email. */
+data class EmailContent(
+    val subject: String,
+    val text: String,
+) {
+    override fun toString(): String = "EmailContent([redacted])"
 }
 
 /**
  * The recipient and business context needed to render and deliver one Finaxis application
- * email. Never carries a template's rendered body, a token, or any secret.
+ * email. [content] is set for a member message only; it is sent and never stored or logged.
  */
 data class EmailMessage(
     val category: EmailCategory,
     val recipientEmail: String,
     val recipientDisplayName: String,
     val organisationDisplayName: String,
+    val content: EmailContent? = null,
 )
 
 /** Confirms an email was accepted for delivery by the underlying transport. */

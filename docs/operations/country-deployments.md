@@ -235,7 +235,7 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
    variables"): `FINAXIS_DEPLOYMENT_MARKETS` (one country, for example `TZ`), the KEK pair of
    section 5, the database roles (`FINAXIS_DATABASE_APP_ROLE`, the datasource and Flyway users, see
    "Database roles" there), the Keycloak issuer, the ledger-cursor and active-organisation secrets,
-   and the three check modes.
+   `FINAXIS_SMS_PROVIDER` (`NONE` until a provider adapter exists) and the three check modes.
 3. **First start.** Every new production database holds `local.admin` and `local.checker` with
    `ACTIVE` memberships (`V3`, `V4`), so the bootstrap identity check refuses the first start under
    the `production` default `FAIL` (section 6). Set `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`

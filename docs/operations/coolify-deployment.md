@@ -67,6 +67,7 @@ deployment and are not provisioned by it:
 | `FINAXIS_DATA_KEYS_KEK_ID` | No default — startup fails fast without it. Lower-case letters and digits, 1 to 32 characters; names the key-encryption key (KEK) that wraps every tenant data key (#505) |
 | `FINAXIS_DATA_KEYS_KEK` | No default — startup fails fast without it. Base64 of exactly 32 bytes (`openssl rand -base64 32`). Losing it makes every tenant's encrypted data unreadable; rotate it by the runbook, `docs/operations/tenant-data-keys.md` |
 | `FINAXIS_SECURITY_DATAKEYS_KEK_RETIRED_<ID>` | Optional. Base64 of 32 bytes of a retired KEK whose lower-case id is `<ID>`; it stays set until a KEK re-wrap reports `remaining` `0` (`docs/operations/tenant-data-keys.md`) |
+| `FINAXIS_SMS_PROVIDER` | **Required, no default**: startup fails fast without it. `NONE` sends no text message (SMS member messages end `SKIPPED`). `LOG` is refused in production; no market provider adapter exists yet (#536) |
 | `FINAXIS_DOCUMENTS_ENDPOINT` | No default: startup fails fast without it. The URL of the S3-compatible document store (#535) |
 | `FINAXIS_DOCUMENTS_REGION` | No default. The region the store expects (any value for a store that has none) |
 | `FINAXIS_DOCUMENTS_BUCKET` | No default. An existing private bucket; the application never creates it |

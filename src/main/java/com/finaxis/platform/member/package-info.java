@@ -20,6 +20,7 @@
       "common::audit",
       "common::context",
       "common::data-keys",
+      "common::messaging",
       "common::persistence",
       "common::transitions",
       "common::web-api",

@@ -1,0 +1,58 @@
+package com.finaxis.platform.common.messaging
+
+import java.util.UUID
+
+/** Who a message is for. */
+enum class RecipientKind {
+    /** A member of the society. */
+    MEMBER,
+
+    /** A person related to a member. */
+    RELATED_PARTY,
+}
+
+/**
+ * One message to ask for. [dedupeKey] holds codes and ids only, at most 190 characters.
+ * [subjectId] names what the message is about, where the event needs it.
+ */
+data class MemberMessage(
+    val organisationId: UUID,
+    val eventCode: String,
+    val recipientKind: RecipientKind,
+    val recipientId: UUID,
+    val dedupeKey: String,
+    val subjectId: UUID? = null,
+)
+
+/** Sends a member message, in the recipient's language, after the caller's work commits. */
+fun interface MemberMessaging {
+    /**
+     * Asks for [message] on every channel its event uses. It requires the caller's transaction,
+     * so a rolled-back change sends nothing. A repeat with the same dedupe key asks for nothing
+     * new.
+     */
+    fun request(message: MemberMessage)
+}
+
+/**
+ * Where and how to reach a recipient, read at send time. [values] fill the template's
+ * placeholders. Personal data: never stored or logged.
+ */
+data class Recipient(
+    val language: String?,
+    val values: Map<String, String>,
+    val phoneNumber: String?,
+    val email: String?,
+) {
+    override fun toString(): String = "Recipient([redacted])"
+}
+
+/** Says who a recipient is. */
+fun interface RecipientDirectory {
+    /** The recipient, or null when the tenant has none such. */
+    fun resolve(
+        organisationId: UUID,
+        recipientKind: RecipientKind,
+        recipientId: UUID,
+    ): Recipient?
+}

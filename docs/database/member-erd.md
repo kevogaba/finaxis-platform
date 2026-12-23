@@ -5,7 +5,7 @@ This document is the database-design authority for epic #530 (E2 Membership and 
 workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
-notification tables and templates (`V80`), not the send path; the rest is not built.
+notification tables, templates (`V80`) and the send path; the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -443,7 +443,7 @@ row_version)`.
 
 ### `notification_dispatch`
 
-Owner `notifications`. #536 (`V80`; nothing writes it until the send path). STD, TENANT.
+Owner `notifications`. #536 (`V80`). STD, TENANT.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -461,10 +461,25 @@ Owner `notifications`. #536 (`V80`; nothing writes it until the send path). STD,
 
 No body, address, phone number or acknowledgement code. `UNIQUE (organisation_id, dedupe_key)`;
 index `(organisation_id, recipient_kind, recipient_id, created_at DESC)`, and a partial index on
-`(updated_at)` over `PENDING` rows for the recovery sweep (ADR 0062, P6 as decided for #536).
+`(updated_at)` over `PENDING` rows, for finding waiting messages (there is no sweep).
 `template_id` is a single-column foreign key, so the database does not stop one tenant's dispatch
 from naming another's template: the send path sets it only from the tenant-filtered resolver. The
 channel is part of `dedupe_key`, so one event's SMS and email are two rows.
+
+**Sending** (ADR 0062, P6 as decided for #536). `MemberMessaging.request` writes a row for each
+channel of the event in the caller's transaction and publishes `MemberMessageRequested` (tenant and
+dispatch ids) to the outbox. The outbox handler queues one JobRunr job with a deterministic id. The
+job resolves the recipient and the template and sends; it holds no text. A recipient with no
+address for the channel ends `SKIPPED` (`failure_code` `NO_ADDRESS`): the register holds no phone
+number or email until #537. A channel that is switched off (`finaxis.sms.provider=NONE`, or email
+disabled) ends `SKIPPED` (`CHANNEL_OFF`). Only the gateway call is a job step; the template and
+language are written just before it, so a retry that sends nothing keeps them. A `SENT` or
+`SKIPPED` row is never written again. A failure is retried by the ADR 0063 policy (about three days),
+`PENDING` with the failure kind in `failure_code` until retries end, then `FAILED`; the first and
+final failure are audited. SMS leaves by `finaxis.sms.provider` (`LOG`, refused in production, or
+`NONE`); no provider adapter exists yet. `member.kyc.due` and
+`member.acknowledgement.requested` need parameters (`due_date`, `code`) that their producers must
+add to `RecipientDirectory`; until then such a message ends `FAILED`.
 
 Privileges: `SELECT, INSERT`, `UPDATE (template_id, language, status, attempts,
 provider_reference, failure_code, updated_at, updated_by, row_version)`.
