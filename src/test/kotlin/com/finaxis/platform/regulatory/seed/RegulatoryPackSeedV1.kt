@@ -226,7 +226,7 @@ internal object RegulatoryPackSeedV1 {
                 minCoreCapital,
             ) + tanzaniaRatios
 
-    /** The keys every pack leaves out (the four policy and identity GAPs of Q15). */
+    /** The keys every pack leaves out: the policy and identity GAPs of Q15, and a later key. */
     private val omittedEverywhere: List<OmittedKey> =
         listOf(
             OmittedKey(
@@ -250,6 +250,11 @@ internal object RegulatoryPackSeedV1 {
                 key = "weekend_days",
                 erdStatus = ErdStatus.GAP,
                 reason = "Policy choice the owner has not made (ERD open item 5)",
+            ),
+            OmittedKey(
+                key = "required_classification_schemes",
+                erdStatus = ErdStatus.GAP,
+                reason = "No scheme has reporting lines yet",
             ),
         )
 

@@ -209,7 +209,7 @@ class ChartOfAccountsService(
         // to "deactivate" (requireAmendable's position and status messages) or to free a code.
         if (current.status == GlAccountStatus.CANCELLED) {
             throw ConflictException(
-                code = NOT_AMENDABLE,
+                code = PostingErrorCodes.GL_ACCOUNT_NOT_AMENDABLE,
                 safeDetail =
                     "A cancelled general-ledger account accepts no change; its code is free, so " +
                         "create a new account instead.",
@@ -457,7 +457,7 @@ class ChartOfAccountsService(
             return
         }
         throw ConflictException(
-            code = NOT_AMENDABLE,
+            code = PostingErrorCodes.GL_ACCOUNT_NOT_AMENDABLE,
             safeDetail =
                 if (current.status == GlAccountStatus.ACTIVE) {
                     "An approved account accepts only a name or description change; " +
@@ -676,7 +676,6 @@ class ChartOfAccountsService(
         const val HEADER_NOT_POSTABLE = "accounting.gl_account_header_not_postable"
         const val STALE_ACCOUNT = "accounting.gl_account_stale"
         const val INVALID_PAGE_SIZE = "accounting.gl_account_invalid_page_size"
-        const val NOT_AMENDABLE = "accounting.gl_account_not_amendable"
 
         /**
          * The index name PostgreSQL puts in the violation message, so the translation can tell a

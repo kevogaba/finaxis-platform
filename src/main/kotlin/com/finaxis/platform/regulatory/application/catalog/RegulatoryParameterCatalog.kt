@@ -103,6 +103,9 @@ object RegulatoryParameterCatalog {
     /** The days of the week that are non-business days. */
     const val WEEKEND_DAYS = "weekend_days"
 
+    /** The classification schemes every postable account must carry (ADR 0061 A5). */
+    const val REQUIRED_CLASSIFICATION_SCHEMES = "required_classification_schemes"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

@@ -878,7 +878,7 @@ the #509 implementation plan (A to Q):
   present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
   never to an audit or change row.
 - **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
-  amend (17 keys today).
+  amend (18 keys today).
 - **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
   propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
   comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
@@ -1459,6 +1459,8 @@ definition byte for byte and names no figure.
   Policy choice the owner has not made (Q3)
 - `weekend_days`: GAP
   Policy choice the owner has not made (ERD open item 5)
+- `required_classification_schemes`: GAP
+  No scheme has reporting lines yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1474,6 +1476,8 @@ definition byte for byte and names no figure.
   Policy choice the owner has not made (Q3)
 - `weekend_days`: GAP
   Policy choice the owner has not made (ERD open item 5)
+- `required_classification_schemes`: GAP
+  No scheme has reporting lines yet
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1489,6 +1493,8 @@ definition byte for byte and names no figure.
   Policy choice the owner has not made (Q3)
 - `weekend_days`: GAP
   Policy choice the owner has not made (ERD open item 5)
+- `required_classification_schemes`: GAP
+  No scheme has reporting lines yet
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
 - `min_core_capital_amount`: UNVERIFIED
@@ -1518,6 +1524,8 @@ definition byte for byte and names no figure.
   Policy choice the owner has not made (Q3)
 - `weekend_days`: GAP
   Policy choice the owner has not made (ERD open item 5)
+- `required_classification_schemes`: GAP
+  No scheme has reporting lines yet
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
   with a year-end date, which suggests but does not state it
@@ -2569,8 +2577,9 @@ blocked), the Sacco Societies Act 2008 and the Co-operative Societies Act (Cap. 
 Units: `%` is a percentage stored as a decimal number of percent (`8` means 8%); `money` is an
 amount in the market currency (`TZS`, `KES`). "TZ A" is `TZ-TCDC-TIER3A`, "TZ B" is
 `TZ-TCDC-TIER3B` (Q10), "DT" is `KE-SASRA-DT`, "NWDT" is `KE-SASRA-NWDT`. Owning epic is E0 for
-every key here (D7). The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
-46(1), 48(1) and 51(3) bind every SACCOS whatever its category.
+every key here except `required_classification_schemes`, which is E1's (D7). The two Tanzanian
+columns differ only in `min_core_capital_amount`: reg 18(3), 46(1), 48(1) and 51(3) bind every
+SACCOS whatever its category.
 
 | Key | Type | Unit | TZ A | TZ B | DT | NWDT |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -2591,6 +2600,12 @@ every key here (D7). The two Tanzanian columns differ only in `min_core_capital_
 | `authority_limits_required` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
 | `business_day_convention` | `ENUM` | strategy (D6) | GAP | GAP | GAP | GAP |
 | `weekend_days` | `ENUM` list | ISO day names | GAP | GAP | GAP | GAP |
+| `required_classification_schemes` | `ENUM` list | scheme names | GAP | GAP | GAP | GAP |
+
+`required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
+postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
+published for a pack until that scheme has reporting lines** (#525): with no line, every account
+approval would be refused.
 
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the

@@ -54,8 +54,8 @@ class RegulatoryParameterCatalogConsistencyTests {
         Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
 
     @Test
-    fun `the catalogue has the seventeen keys of the ERD's table`() {
-        assertEquals(17, erdRows().size)
+    fun `the catalogue has the eighteen keys of the ERD's table`() {
+        assertEquals(18, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -131,11 +131,18 @@ class RegulatoryParameterCatalogConsistencyTests {
     }
 
     @Test
-    fun `every key is E0's, and the keys are unique and snake case`() {
+    fun `every key names its epic, and the keys are unique and snake case`() {
         val keys = RegulatoryParameterCatalog.definitions.map { it.key }
         assertEquals(keys.size, keys.distinct().size, "keys are unique")
         assertTrue(keys.all { Regex("[a-z][a-z0-9_]{1,63}").matches(it) }, "keys are snake case")
-        assertTrue(RegulatoryParameterCatalog.definitions.all { it.owningEpic == "E0" })
+        val later =
+            RegulatoryParameterCatalog.definitions
+                .filterNot { it.owningEpic == "E0" }
+                .associate { it.key to it.owningEpic }
+        assertEquals(
+            mapOf(RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES to "E1"),
+            later,
+        )
     }
 
     @Test

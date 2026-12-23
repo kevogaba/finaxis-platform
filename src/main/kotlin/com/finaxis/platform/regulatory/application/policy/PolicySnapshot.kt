@@ -22,13 +22,18 @@ import java.util.UUID
  * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
  *
  * Accessors are functions, not properties, because they throw. The class's detekt budget
- * (`allowedFunctionsPerClass: 20`, which counts private functions too) holds 18 today, the 17
- * accessors and the private `required`, so two more functions fit; past that the snapshot is to be
+ * (`allowedFunctionsPerClass: 20`, which counts private functions too) holds 19 today, the 18
+ * accessors and the private `required`, so one more function fits; past that the snapshot is to be
  * split into grouped views, so a later epic's key arrives with its accessor on the right view.
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
     val packVersionId: UUID,
+    /**
+     * The version's pack: an opaque id, used to find pack-keyed reference data such as reporting
+     * lines. It is never a code, and no consumer may branch on it (ADR 0061 A4).
+     */
+    val packId: UUID,
     /** The version number the approval recorded for the pack. */
     val versionNumber: Int,
     /** The first day the version governs. */
@@ -99,6 +104,10 @@ class PolicySnapshot internal constructor(
 
     /** The days of the week that are non-business days; empty when the market has none. */
     fun weekendDays(): Set<DayOfWeek> = required(RegulatoryParameterCatalog.WEEKEND_DAYS)
+
+    /** The names of the classification schemes every postable account must carry (ADR 0061 A5). */
+    fun requiredClassificationSchemes(): Set<String> =
+        required(RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES)
 
     /**
      * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of

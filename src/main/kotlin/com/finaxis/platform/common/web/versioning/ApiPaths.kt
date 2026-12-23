@@ -162,6 +162,9 @@ object ApiPaths {
 
         /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
         const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$ACCOUNTING/account-mapping-sets"
+
+        /** Classification reads: reporting lines, requirements and unclassified accounts (#521). */
+        const val ACCOUNTING_CLASSIFICATIONS = "$ACCOUNTING/classifications"
     }
 
     /** Authentication and active-context API namespace. */
@@ -312,4 +315,7 @@ object ApiPaths {
 
     /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
     const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$API_V1${Routes.ACCOUNTING_ACCOUNT_MAPPING_SETS}"
+
+    /** Classification reads: reporting lines, requirements and unclassified accounts (#521). */
+    const val ACCOUNTING_CLASSIFICATIONS = "$API_V1${Routes.ACCOUNTING_CLASSIFICATIONS}"
 }

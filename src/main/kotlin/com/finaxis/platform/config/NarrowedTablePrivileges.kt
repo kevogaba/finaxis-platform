@@ -267,6 +267,14 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V72 (#521, ADR 0061 D7): reporting lines are reference data a migration writes, so
+            // the application only reads them. A classification is replaced by line, never moved.
+            "reporting_line" to Narrowed(setOf("SELECT")),
+            "gl_account_classification" to
+                Narrowed(
+                    setOf("SELECT", "INSERT", "DELETE"),
+                    setOf("reporting_line_id", "updated_at", "updated_by", "row_version"),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

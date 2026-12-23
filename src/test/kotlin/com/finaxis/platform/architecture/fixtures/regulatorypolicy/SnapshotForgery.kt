@@ -11,5 +11,6 @@ import java.time.LocalDate
  */
 internal object SnapshotForgery {
     /** A snapshot built without the decoder, so its values were never checked. */
-    fun forge(): PolicySnapshot = PolicySnapshot(uuidV7(), 1, LocalDate.of(2050, 1, 1), emptyMap())
+    fun forge(): PolicySnapshot =
+        PolicySnapshot(uuidV7(), uuidV7(), 1, LocalDate.of(2050, 1, 1), emptyMap())
 }

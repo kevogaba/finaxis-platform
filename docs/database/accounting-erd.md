@@ -4023,13 +4023,20 @@ added.
 
 - **CHECKs:** `scheme` in the three values. `section` is not null exactly for `CASH_FLOW`, and then
   it is one of the four values. `statement_code = scheme` unless `scheme = 'RETURN_LINE'`. `labels`
-  is a JSON object and not empty. The window is valid. Labels in every pack language are a test over
+  is a JSON object, not empty, with string values only. The window is valid. Labels in every pack language are a test over
   the seeded rows, not a CHECK.
-- **Keys:** `UNIQUE (id, scheme, statement_code)`, which the classification key uses. The parent
-  foreign key is `(parent_line_id, scheme, statement_code)` to it. An exclusion constraint on
+- **Keys:** `UNIQUE (id, scheme, statement_code)`, which the classification key uses, and
+  `UNIQUE (id, pack_id, scheme, statement_code)`, which the parent foreign key
+  `(parent_line_id, pack_id, scheme, statement_code)` uses, so a parent is of the same pack. An exclusion constraint on
   `(pack_id, scheme, statement_code, line_code)` with overlapping date ranges, using
   `extensions.gist_uuid_ops` and the text operator class from schema `extensions`, as `V59` does.
 - **Privileges:** `SELECT` only.
+- **As built (`V72`, #521):** as above, with the audit columns and `row_version`.
+- **A replaced line** (ADR 0061, "Reporting lines after #521"): the replacement is the row with
+  the same `(pack_id, scheme, statement_code, line_code)`. A classification keeps its stored id
+  and is resolved at read time to the row of that code in force on the business date; with none,
+  the account is unclassified. A migration that changes or merges line codes must repoint the
+  classifications itself, with change rows.
 
 ### `gl_account_classification` (#521, new)
 
@@ -4050,6 +4057,9 @@ added.
 - **Privileges:** `SELECT, INSERT, DELETE`, and a column-level `UPDATE` on `reporting_line_id`,
   `updated_at`, `updated_by` and `row_version`. Every write is recorded through
   `ConfigurationChangeRecorder`.
+- **As built (`V72`, #521):** as above, with the audit columns and `row_version`. The entity of a
+  change row is the account (`GL_ACCOUNT`), the column `<scheme>.<statement_code>` and the value
+  the line id.
 
 ### `chart_template` (#523, new, global)
 

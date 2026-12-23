@@ -831,6 +831,13 @@ defect of #520. But it bears directly on the go-live date of about 2027-02-16.
   applies to `EQUITY`. `RETURN_LINE` applies to all five classes. Only `POSTABLE` accounts are
   classified. An income account has no equity component. The completeness report and the approval
   check use this rule.
+- **Complete (as built, #521):** for `CASH_FLOW` and `EQUITY_COMPONENT`, the account's line; for
+  `RETURN_LINE`, at least one return line. A line counts when it is of the pack in force and in
+  its window.
+- **Status (as built, #521):** an `INACTIVE` account may be reclassified and is in the
+  completeness report. A `PENDING_APPROVAL` or `CANCELLED` account is not reclassified.
+- **No pack (as built, #521):** nothing is classified, but an empty set still clears an account's
+  rows, so that a draft is never stuck.
 - **Return forms:** one account can appear on several forms. So "one line per scheme" cannot hold
   for `RETURN_LINE`. The key is the account, the scheme and the `statement_code`. For the other two
   schemes, `statement_code` equals the scheme name.
@@ -963,6 +970,25 @@ entry-type and designation CHECKs. In parallel they would conflict.
   once. Each rebuild must list every value on `main` at that time.
 - **Reporting-line changes.** A9 treats reporting lines as migration data, not as parameter
   versions. So a change to a line is a migration. The owner should know this before a pack changes.
+
+## Reporting lines after #521
+
+**Accounts follow a replaced line (owner decision).** D7 makes each change to a line a new dated
+row. A replacement is the row with the same pack, scheme, `statement_code` and `line_code`. A
+classification keeps the id it was written with and is resolved when it is read: it counts, is
+reported and is returned as the row of that code in force on the business date. This holds in the
+completeness report, the check at submission and approval, and the classification reads. Nothing
+is written to the tenant's rows. A line ended with no row of its code in force leaves the account
+unclassified.
+
+A migration that **changes or merges line codes** therefore repoints the affected
+classifications itself, with their change rows: resolution follows the code and nothing else. A
+change of pack is not covered: the accounts are unclassified against the new pack.
+
+**Open, for #525 before it seeds a line.** Nothing in code orders the lines before the key. A pack
+version that publishes `required_classification_schemes` for a scheme with no lines refuses every
+submission and approval of a postable account of its tenants, and only a later version recovers.
+Until a guard exists, #525's runbook checks the lines before the key is proposed (A5).
 
 ## Open for the owner
 

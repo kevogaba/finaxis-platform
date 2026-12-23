@@ -64,6 +64,36 @@ class PolicySnapshotTests {
         assertEquals(version.id, snapshot.packVersionId)
         assertEquals(version.versionNumber, snapshot.versionNumber)
         assertEquals(version.effectiveFrom, snapshot.effectiveFrom)
+        assertEquals(version.packId, snapshot.packId)
+    }
+
+    @Test
+    fun `the required classification schemes are the set the version names`() {
+        val key = RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES
+
+        assertEquals(
+            setOf("CASH_FLOW", "EQUITY_COMPONENT"),
+            tanzanian().requiredClassificationSchemes(),
+        )
+        assertEquals(emptySet(), snapshot(withValue(key, "[]")).requiredClassificationSchemes())
+        assertFailsWith<UnsupportedOperationException> {
+            (tanzanian().requiredClassificationSchemes() as MutableSet<String>).add("X")
+        }
+    }
+
+    @Test
+    fun `a version without the key refuses the required schemes`() {
+        val without =
+            PolicyParameterSets.validated("TIER3A").filterNot {
+                it.parameterKey == RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES
+            }
+
+        val refusal =
+            assertFailsWith<ConflictException> {
+                snapshot(without).requiredClassificationSchemes()
+            }
+
+        assertEquals("regulatory.parameter_missing", refusal.code)
     }
 
     @Test
@@ -222,6 +252,7 @@ class PolicySnapshotTests {
     fun `a value of the wrong runtime type is an internal fault, not a missing parameter`() {
         val wrongType =
             PolicySnapshot(
+                uuidV7(),
                 uuidV7(),
                 1,
                 effectiveFrom,

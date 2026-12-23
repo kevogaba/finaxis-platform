@@ -14,7 +14,8 @@ object PolicySnapshots {
 
     /**
      * The snapshot of [version] holding [parameters], the judged parameters of its stored revision.
-     * Decodes them once; the result is immutable and carries the version's id, number and start.
+     * Decodes them once; the result is immutable and carries the version's id, pack id, number
+     * and start.
      */
     fun of(
         version: RegulatoryPackVersion,
@@ -22,6 +23,7 @@ object PolicySnapshots {
     ): PolicySnapshot =
         PolicySnapshot(
             packVersionId = version.id,
+            packId = version.packId,
             versionNumber = version.versionNumber,
             effectiveFrom = version.effectiveFrom,
             values = decoder.decode(parameters),

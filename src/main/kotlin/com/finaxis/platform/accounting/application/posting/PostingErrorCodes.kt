@@ -1044,4 +1044,22 @@ object PostingErrorCodes {
     /** An approved mapping set maps an account a deactivation would take away (#518). */
     const val GL_ACCOUNT_REFERENCED_BY_MAPPING_SET =
         "accounting.gl_account_referenced_by_mapping_set"
+
+    /** A classification set that is too long or names a scheme and form twice (422, #521). */
+    const val CLASSIFICATION_INVALID = "accounting.classification_invalid"
+
+    /** A line that is not a line of the tenant's pack, in force, under that scheme (422, #521). */
+    const val CLASSIFICATION_LINE_INVALID = "accounting.classification_line_invalid"
+
+    /** A header account, or a scheme that does not apply to the account's class (422, #521). */
+    const val CLASSIFICATION_NOT_APPLICABLE = "accounting.classification_not_applicable"
+
+    /** An account that lacks a scheme its pack requires (422, #521). */
+    const val GL_ACCOUNT_UNCLASSIFIED = "accounting.gl_account_unclassified"
+
+    /** A tenant with no pack in force can classify nothing (409, #521). */
+    const val CLASSIFICATION_PACK_MISSING = "accounting.classification_pack_missing"
+
+    /** An account in a state whose classification cannot change (409). */
+    const val GL_ACCOUNT_NOT_AMENDABLE = "accounting.gl_account_not_amendable"
 }
