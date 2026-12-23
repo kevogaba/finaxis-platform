@@ -10,13 +10,16 @@ Every tenant has its own AES-256-GCM data key (DEK), one per version. A DEK is s
 by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is encrypted as
 `fdk1.<version>.<payload>`, with the tenant, the version and a context bound into the ciphertext.
 
-- Two kinds of data are encrypted: **a member's date of birth**
+- Three kinds of data are encrypted: **the key of each stored document**
+  (`stored_object.object_key_enc`, #535, ciphertext source `stored_object`, rows of every status; a
+  purge replaces it with a sealed empty string), **a member's date of birth**
   (`member_person.date_of_birth_enc`, #532, ciphertext source `member_person`) and **sensitive
   tenant settings** (`organisation_setting` rows whose catalogue key is sensitive). No catalogue key
   is sensitive yet, so that second path is dormant; it is proven by the store's tests.
 - Only the data-key module, the two lifecycle stores that keep sensitive settings
   (`JooqOrganisationSettingsStore`, `OrganisationSettingCiphertextSource`) and the two member stores
-  (`JooqMemberStore`, `MemberPersonCiphertextSource`) may use the
+  (`JooqMemberStore`, `MemberPersonCiphertextSource`) and the document store (`DocumentStoreService`,
+  `DocumentPurge`, `StoredObjectCiphertextSource`) may use the
   `TenantDataCipher` or its `encryptText`/`decryptText` extensions.
   `TenantDataCipherCallerRuleTests` enforces that list at build time; a new caller is added to it
   with its reason, never by widening the package.

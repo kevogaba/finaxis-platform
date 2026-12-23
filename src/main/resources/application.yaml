@@ -775,6 +775,27 @@ finaxis:
       maintenance:
         schedule: ${FINAXIS_DATA_KEYS_MAINTENANCE_SCHEDULE:0 20 * * * *}
         max-organisations-per-run: ${FINAXIS_DATA_KEYS_MAINTENANCE_MAX_ORGS:500}
+  # The document store (#535, ADR 0062 P2): tenant documents, encrypted before they leave the
+  # application, in an S3-compatible store. The values below are the local SeaweedFS of
+  # compose.yaml; production names the endpoint, region, bucket and keys with no default.
+  documents:
+    endpoint: ${FINAXIS_DOCUMENTS_ENDPOINT:http://localhost:8333}
+    region: ${FINAXIS_DOCUMENTS_REGION:us-east-1}
+    bucket: ${FINAXIS_DOCUMENTS_BUCKET:finaxis-documents}
+    access-key: ${FINAXIS_DOCUMENTS_ACCESS_KEY:finaxis}
+    secret-key: ${FINAXIS_DOCUMENTS_SECRET_KEY:finaxis-local-secret}
+    path-style: ${FINAXIS_DOCUMENTS_PATH_STYLE:true}
+    checksum-mode: ${FINAXIS_DOCUMENTS_CHECKSUM_MODE:WHEN_REQUIRED}
+    connect-timeout: ${FINAXIS_DOCUMENTS_CONNECT_TIMEOUT:2s}
+    socket-timeout: ${FINAXIS_DOCUMENTS_SOCKET_TIMEOUT:10s}
+    api-call-attempt-timeout: ${FINAXIS_DOCUMENTS_API_CALL_ATTEMPT_TIMEOUT:10s}
+    api-call-timeout: ${FINAXIS_DOCUMENTS_API_CALL_TIMEOUT:15s}
+    # Each upload holds two pool connections: a value not below the pool size refuses the start.
+    max-concurrent-uploads: ${FINAXIS_DOCUMENTS_MAX_CONCURRENT_UPLOADS:4}
+    purge:
+      schedule: ${FINAXIS_DOCUMENTS_PURGE_SCHEDULE:0 35 * * * *}
+      pending-age: ${FINAXIS_DOCUMENTS_PURGE_PENDING_AGE:1h}
+      batch-size: ${FINAXIS_DOCUMENTS_PURGE_BATCH_SIZE:100}
 
 springdoc:
   # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is

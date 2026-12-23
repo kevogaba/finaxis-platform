@@ -66,6 +66,12 @@ deployment and are not provisioned by it:
 | `FINAXIS_DATA_KEYS_KEK_ID` | No default — startup fails fast without it. Lower-case letters and digits, 1 to 32 characters; names the key-encryption key (KEK) that wraps every tenant data key (#505) |
 | `FINAXIS_DATA_KEYS_KEK` | No default — startup fails fast without it. Base64 of exactly 32 bytes (`openssl rand -base64 32`). Losing it makes every tenant's encrypted data unreadable; rotate it by the runbook, `docs/operations/tenant-data-keys.md` |
 | `FINAXIS_SECURITY_DATAKEYS_KEK_RETIRED_<ID>` | Optional. Base64 of 32 bytes of a retired KEK whose lower-case id is `<ID>`; it stays set until a KEK re-wrap reports `remaining` `0` (`docs/operations/tenant-data-keys.md`) |
+| `FINAXIS_DOCUMENTS_ENDPOINT` | No default: startup fails fast without it. The URL of the S3-compatible document store (#535) |
+| `FINAXIS_DOCUMENTS_REGION` | No default. The region the store expects (any value for a store that has none) |
+| `FINAXIS_DOCUMENTS_BUCKET` | No default. An existing private bucket; the application never creates it |
+| `FINAXIS_DOCUMENTS_ACCESS_KEY`, `FINAXIS_DOCUMENTS_SECRET_KEY` | No default. Credentials that may put, get and delete objects in that bucket |
+| `FINAXIS_DOCUMENTS_MAX_CONCURRENT_UPLOADS` | Optional: `4`. Each upload holds two pool connections; a value not below the pool size refuses the start |
+| `FINAXIS_DOCUMENTS_PATH_STYLE`, `FINAXIS_DOCUMENTS_CHECKSUM_MODE` | Optional: `true` and `WHEN_REQUIRED` (or `WHEN_SUPPORTED`). Prove the chosen store with a smoke upload, read and purge before use |
 | `FINAXIS_CORS_ALLOWED_ORIGINS` | |
 | `FINAXIS_CLIENT_IP_TRUSTED_PROXIES` | **Required behind Traefik**: its address [^client-ip] |
 | `FINAXIS_PROTECTED_RESOURCE_URL` | Recommended: the public `https` origin [^resource] |

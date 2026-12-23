@@ -349,6 +349,19 @@ object NarrowedTablePrivileges {
             "member_person" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "member_address" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "member_transition_log" to appendOnly,
+            // V78 (#535): a document's sealed key and state only; what it is and where it lives is
+            // never rewritten, and no row is deleted: a purged one is evidence.
+            "stored_object" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "object_key_enc",
+                            "status",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

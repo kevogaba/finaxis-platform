@@ -320,6 +320,14 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".MemberPersonCiphertextSource",
+                // The document store: seals an object's key; no route reaches it yet, and
+                // DocumentStoreIntegrationTests refuses another tenant's read (#535).
+                "com.finaxis.platform.common.documents.DocumentStoreService",
+                // The purge job: destroys an abandoned upload's key in its tenant's scope.
+                "com.finaxis.platform.common.documents.DocumentPurge",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.common.documents.adapter.outbound.persistence" +
+                    ".StoredObjectCiphertextSource",
             )
     }
 }

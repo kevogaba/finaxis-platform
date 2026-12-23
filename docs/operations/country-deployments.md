@@ -89,6 +89,11 @@ Each tenant's data key is wrapped by the deployment's key-encryption key (KEK), 
   listed as `FINAXIS_SECURITY_DATAKEYS_KEK_RETIRED_<ID>` until the re-wrap reports nothing
   remaining.
 
+Each deployment also has its own document store and bucket (`FINAXIS_DOCUMENTS_*`,
+`docs/operations/coolify-deployment.md`), in the country where its data must stay. Documents are
+encrypted by the application under keys sealed by that deployment's tenant data keys, so a bucket
+copied elsewhere does not open. Documents are not scanned for malware (follow-up #725).
+
 ## 6. Start-up checks
 
 Three checks run at every start. The market and binding checks are in `regulatory`'s

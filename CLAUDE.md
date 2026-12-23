@@ -1394,6 +1394,17 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   131 `ACTIVE`. A successor supersedes its predecessor **before** it is approved (the exclusion is
   not deferrable), and a start is checked against the business date at proposal and at approval.
   `BylawPermissionMigrationTests` re-runs the permission section.
+- `V78__stored_object.sql` — **one table, no permission, no trigger** (#535, ADR 0062 P2):
+  `stored_object`, the metadata of a document held in S3-compatible storage (`common.documents`,
+  named interface `documents`: `DocumentStore`). Each object has its own AES-256-GCM key, sealed by
+  the tenant data key (`object_key_enc`, ciphertext source `stored_object`, every status).
+  `PENDING` commits before the upload, `STORED` in the caller's transaction (**call `store` first,
+  before any row lock**), a purge request destroys the key (`PURGING`) and the `document-purge` job
+  deletes the object (`PURGED`), with `PENDING` rows older than an hour. JPEG, PNG and PDF of at
+  most 5 MiB; no malware scanning (#725). The application role holds `SELECT, INSERT` and a
+  column-level `UPDATE` (`object_key_enc`, `status`, stamps). `finaxis.documents.*` configures the
+  store, with no default for endpoint, region, bucket or keys in `production`; document tests
+  alone import `DocumentStorageTestConfiguration` (SeaweedFS).
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1481,6 +1492,7 @@ on a line, two settlement flags).
 `V75` is the seeded reporting lines and chart templates (data only).
 `V76` is the member register (four tables, three permissions).
 `V77` is the by-laws (two tables, three permissions).
+`V78` is the document store's metadata (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

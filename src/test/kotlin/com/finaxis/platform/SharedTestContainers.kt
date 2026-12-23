@@ -12,6 +12,8 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager
 import org.springframework.jdbc.datasource.DriverManagerDataSource
 import org.springframework.test.context.DynamicPropertyRegistrar
 import org.springframework.transaction.PlatformTransactionManager
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.grafana.LgtmStackContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
@@ -112,6 +114,31 @@ object SharedTestContainers {
                 }
             }
     }
+
+    /** The credentials and bucket of [seaweedfs], the defaults of `application.yaml`. */
+    const val S3_ACCESS_KEY = "finaxis"
+    const val S3_SECRET_KEY = "finaxis-local-secret"
+    const val S3_BUCKET = "finaxis-documents"
+
+    private const val S3_PORT = 8333
+
+    /**
+     * The S3-compatible store of the document tests, started on first use: only the contexts that
+     * import [DocumentStorageTestConfiguration] reach it.
+     */
+    val seaweedfs: GenericContainer<*> by lazy {
+        GenericContainer(DockerImageName.parse(TestContainerImages.SEAWEEDFS))
+            .withEnv("AWS_ACCESS_KEY_ID", S3_ACCESS_KEY)
+            .withEnv("AWS_SECRET_ACCESS_KEY", S3_SECRET_KEY)
+            .withEnv("S3_BUCKET", S3_BUCKET)
+            .withExposedPorts(S3_PORT)
+            .waitingFor(Wait.forHttp("/healthz").forPort(S3_PORT))
+            .withStartupTimeout(Duration.ofMinutes(2))
+            .apply { start() }
+    }
+
+    /** The S3 endpoint of [seaweedfs]. */
+    val s3Endpoint: String get() = "http://${seaweedfs.host}:${seaweedfs.getMappedPort(S3_PORT)}"
 
     /**
      * The observability stack - an OpenTelemetry collector, Grafana, Loki, Tempo, Prometheus and
