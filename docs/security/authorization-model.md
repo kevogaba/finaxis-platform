@@ -11,7 +11,7 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **110 permission codes**: 54 foundation codes seeded by
+The global catalogue in `permission` holds **129 permission codes**: 54 foundation codes seeded by
 `V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
 `V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
 `V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
@@ -21,12 +21,13 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 (#161, ADR 0033), and `role.archive` (tenant scope), added by `V33__role_archive.sql` (#297, ADR
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
-ADR 0044), and the three `authority_limit` codes (`V63`, #508, see below). One of the 110,
-`branch.activate`, is **DEPRECATED** (see "Branch approval"), so 109 are `ACTIVE`. Each has a
-stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind`
-and `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`,
-`branch`, `iam`, `audit`, `settings`, `accounting`, `regulatory`, and `lifecycle`; risk levels are
-`LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`.
+ADR 0044), the accounting codes of `V53`, `V54`, `V56`, `V69`-`V71`, `V73` and `V74`, the
+`regulatory` and `lifecycle` codes of `V59`-`V65` and the three `member` codes (`V76`, #532, see below). One of
+the 129, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so 128 are `ACTIVE`. Each has a
+stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind` and
+`grant_scope` (see "Catalogue metadata"). Module codes are `tenant`, `branch`, `iam`, `audit`,
+`settings`, `accounting`, `regulatory`, `lifecycle` and `member`; risk levels are `LOW`, `MEDIUM`,
+`HIGH`, and `CRITICAL`.
 
 `V59__regulatory_pack_schema.sql` (#503, ADR 0060) opens the E0 block `42000000-…` with three
 `PLATFORM`-scope codes under the new module code `regulatory`: `regulatory_pack.view` (`LOW`), and
@@ -87,6 +88,13 @@ permission. A refusal is the named 403 of `user.assign_self` and a `DENIED` row 
 `iam.authority_limit_self_requires_assign_self`. Only the administrators hold `user.assign_self`,
 so a non-administrator cannot limit themselves or a role they hold. Reject and withdraw take no
 self rule.
+
+`V76__member_register.sql` (#532, ADR 0062) opens the block `43000000-…` with three `TENANT`-scope
+codes in module `member`, held by `PLATFORM_SUPER_ADMIN`, every seeded `TENANT_ADMIN` and the
+bootstrap `local-admin` only: `member.view` (`…001`, `VIEW`, `LOW`), `member.capture` (`…002`,
+`MUTATION`, `MEDIUM`) and `member.approve` (`…003`, `MUTATION`, `HIGH`), the two mutations requiring
+`member.view`. No route checks them yet: `member.approve` is audited from #543. The catalogue is now
+129 codes, 128 `ACTIVE`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

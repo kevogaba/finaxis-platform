@@ -3,7 +3,8 @@
 This document is the database-design authority for epic #530 (E2 Membership and KYC).
 [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) records the decisions (D1-D15),
 workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
-and this document follows it. Nothing is built.
+and this document follows it. #532 has built the register tables (`V76`), the state machine and the
+member number; the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -105,6 +106,7 @@ Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
 | `chk_member_exited_on` | `exited_on` set exactly when `EXITED`, and `>= admitted_on` |
 | `chk_member_mandate` | (#541) `mandate_rule` null when `member_type = 'INDIVIDUAL'` |
 | `chk_member_submitted_pair` | `submitted_by` and `submitted_at` both or neither |
+| `chk_member_submitted_state` | `submitted_by` set for `SUBMITTED`, `UNDER_REVIEW`, `APPROVED` |
 | `idx_member_branch_status` | `(organisation_id, home_branch_id, status)` |
 | `idx_member_name` | `(organisation_id, lower(display_name), id)` |
 
@@ -113,6 +115,18 @@ Privileges: `SELECT, INSERT, UPDATE`. A later `user_account` link (D1) is not de
 The same migration backfills a `SACCO_MEMBER` row in `reference_sequence` for every tenant, and new
 tenants get it with their default counters. The number format is three tenant settings (P7), not
 columns here.
+
+A member number is the prefix, then `<branch code>-` when the tenant includes it, then the counter
+padded with zeros. An import keeps the legacy number; it moves the counter past only if re-rendering
+it for the member's home branch under the current format gives identical text, so a large legacy
+number jumps the counter: without a prefix, a 12-digit phone number used as a member number moves
+it past that number, and the reservation returns the value read so an import can show the jump. A
+value of 999999999999 is refused, since it would use up the counter. Admission skips a number
+already held, at most 1,000 times, then refuses. An import of a number that admission has already
+issued is refused by `uq_member_number`, so #549 imports before admissions start.
+
+**Lock order.** A transaction that numbers a member locks the member row, then the `SACCO_MEMBER`
+counter, then the `JOURNAL` counter (the entrance fee, #544).
 
 ### `member_person`
 
@@ -126,21 +140,22 @@ the audit columns and `row_version`.
 | `first_name`, `last_name` | `TEXT` | no | 1-100 |
 | `middle_name`, `place_of_birth`, `occupation` | `TEXT` | yes | 1-100 |
 | `date_of_birth_enc` | `TEXT` | yes | Required at submission by the service |
-| `gender`, `marital_status` | `TEXT` | yes | Code sets fixed by #532 |
+| `gender` | `TEXT` | yes | `FEMALE`, `MALE`, `OTHER`, `UNDISCLOSED` |
+| `marital_status` | `TEXT` | yes | `SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED`, `SEPARATED`, `UNDISCLOSED` |
 | `nationality` | `CHAR(2)` | yes | ISO 3166-1 alpha-2 |
 
 Privileges: `SELECT, INSERT, UPDATE`.
 
 ### `member_address`
 
-Owner `member`. #532. STD, TENANT. The epic does not draw its columns; these are proposals.
+Owner `member`. #532. STD, TENANT. The epic does not draw its columns; #532 confirmed these.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
 | `address_type` | `TEXT` | no | `PHYSICAL`, `POSTAL` |
 | `line_1` | `TEXT` | no | 1-200 |
-| `line_2`, `locality`, `region`, `postal_code` | `TEXT` | yes | Bounded |
+| `line_2`, `locality`, `region`, `postal_code` | `TEXT` | yes | 1-200, 1-100, 1-100, 1-20 |
 | `country_code` | `CHAR(2)` | no | |
 | `ended_at` | `TIMESTAMPTZ` | yes | A replaced address is ended, not deleted |
 
@@ -159,7 +174,20 @@ Owner `member`. #532. The shape of the repository's other transition logs (STD, 
 | `transition_name`, `status_from`, `status_to` | `TEXT` | no | |
 | `metadata_jsonb` | `JSONB` | no | Default `{}`; ids and codes only, no reason text |
 
-Index `(organisation_id, entity_id, created_at DESC)`. Privileges: `SELECT, INSERT`.
+There is no reason column: a reason is on `member.status_reason` only. Index
+`(organisation_id, entity_id, created_at DESC)`. Privileges: `SELECT, INSERT`.
+
+The transitions, one source each: `SUBMIT`, `WITHDRAW` (from `DRAFT`), `VERIFY`,
+`RETURN_UNVERIFIED` (from `SUBMITTED`), `RETURN`, `REJECT`, `APPROVE` (from `UNDER_REVIEW`), `ADMIT`,
+`WITHDRAW_APPROVED` (from `APPROVED`), `MARK_DORMANT`, `SUSPEND`, `REQUEST_EXIT` (from `ACTIVE`),
+`REACTIVATE`, `REQUEST_EXIT_DORMANT` (from `DORMANT`), `LIFT_SUSPENSION`,
+`REQUEST_EXIT_SUSPENDED` (from `SUSPENDED`), and `WITHDRAW_EXIT_TO_ACTIVE`, `WITHDRAW_EXIT_TO_DORMANT`,
+`WITHDRAW_EXIT_TO_SUSPENDED`, `COMPLETE_EXIT` (from `EXITING`).
+
+Audit actions are one per business act, not per edge: `member.return` (`RETURN_UNVERIFIED` and
+`RETURN`), `member.withdraw` (`WITHDRAW` and `WITHDRAW_APPROVED`), `member.exit_request` (the three
+`REQUEST_EXIT*`) and `member.exit_withdraw` (the three `WITHDRAW_EXIT_TO_*`). #547 chooses the
+`WITHDRAW_EXIT_TO_*` edge from `member_exit.previous_status`, never from the request.
 
 ## Identifiers and verification
 
@@ -623,7 +651,7 @@ At most one migration each. Numbers are taken at merge and are not fixed here.
 Owner decisions O1-O8 in [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) are
 decided. The retention periods (O8) are still to be confirmed against law. Also open:
 
-1. **Proposed columns.** `member_address`, `member_import_batch`, the code sets (gender, marital
-   status, consent purposes, KYC, request and exit statuses), `superseded_at`, `payment_reference`,
+1. **Proposed columns.** `member_import_batch`, the code sets (consent purposes, KYC, request and
+   exit statuses), `superseded_at`, `payment_reference`,
    the `tenant_blind_index_key` name and the `employer` approval columns have no source; the
    sub-issue that builds each confirms them.

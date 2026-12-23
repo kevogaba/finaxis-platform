@@ -6,8 +6,8 @@
 decisions (option A each) were signed off by the owner on 2026-12-17 in the epic and are recorded
 here unchanged, except where a design point below amends one and says so. The design points P1-P15
 come from checking the epic against the code and were reviewed by an Opus design advisor. The owner
-approved them, with the recommended option of every owner decision, on 2026-12-23. Nothing is
-built.
+approved them, with the recommended option of every owner decision, on 2026-12-23. #532 has built
+the module, the register schema (`V76`), the state machine and the member number.
 
 The column-level design is [the member schema](../database/member-erd.md), which every E2 migration
 implements. ADR numbers and migration numbers are taken at merge: E1 (#516) holds ADR 0061 and
@@ -244,6 +244,7 @@ back), `APPROVED --> WITHDRAWN`, `SUSPENDED --> EXITING`, and a withdrawn exit r
 previous status (O2). `APPROVED` to `ACTIVE` is a separate act because the fee posts with it. The
 checker of an approval, rejection or return is never the maker or submitter. Every transition
 writes a transition-log row and one audit row; notifications come from its events (ADR 0004).
+Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` counter (#544).
 
 ## Other workflows
 

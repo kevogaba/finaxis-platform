@@ -58,9 +58,14 @@ GO, with two conditions (the bootstrap identities are dealt with before a real e
 exposed, and a product slice retries `accounting.posting_retries_exhausted`). Read its known limits
 before building a balance-bearing product on the posting path.
 
-**Designed, not built:** the `member` module (epic #530, E2: the SACCO member register, KYC and
+**Partly built:** the `member` module (epic #530, E2: the SACCO member register, KYC and
 lifecycle; ADR 0062 and `docs/database/member-erd.md`). It owns the SACCO member; "membership" in
-`iam` and `lifecycle` stays a staff user's access to a tenant.
+`iam` and `lifecycle` stays a staff user's access to a tenant. #532 built the descriptor, `V76`, the
+member state machine (`MemberLifecycle`, with its transition-log writer), the member number
+(`MemberNumberAllocator`, `allocate` and `reserveLegacy`, `MANDATORY`; the tenant's format through
+the port `MemberNumberFormatLookup`, implemented by `lifecycle`, which depends on `member`) and the
+three `member.*` codes. No route, service workflow or audit yet: `member.approve` is the one entry
+in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` until #543.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1358,6 +1363,19 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   that ends a line leaves a replacement of the same code. One that changes or merges line codes
   also rewrites `chart_template_account.classifications` of the pack's templates**
   (`docs/operations/publish-classification-schemes.md` holds the recipe).
+- `V76__member_register.sql` — **four tables, three permissions, no trigger** (#532, ADR 0062):
+  `member` (one aggregate from application to exit; `member_number`, admitted and exited dates are
+  set exactly for their states, unique per tenant; the home branch is the tenant's), `member_person`
+  (keyed on `member_id`, no `id`), `member_address` and the append-only `member_transition_log`;
+  `mandate_rule` is #541's and `erased_at` #542's. The application role holds `SELECT, INSERT,
+  UPDATE` on the first three and `SELECT, INSERT` on the log (`NarrowedTablePrivileges`). Backfills
+  a `SACCO_MEMBER` `reference_sequence` row for every organisation; new tenants get it with the
+  default counters. `member.view` (`VIEW`, `LOW`, `43000000-…-001`), `member.capture` (`MEDIUM`,
+  `…002`) and `member.approve` (`HIGH`, `…003`), `TENANT` scope, the mutations requiring the view,
+  held by the administrators only (V23's rule). The catalogue is now 129 codes, 128 `ACTIVE`.
+  Numbers: prefix, `<branch code>-` if included, zero-padded counter (tenant settings
+  `member_number_prefix`, `member_number_padding`, `member_number_includes_branch_code`).
+  `MemberPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1443,6 +1461,7 @@ on a line, two settlement flags).
 `V73` is the chart-of-accounts templates and their adoption (four tables, two permissions).
 `V74` is the surplus appropriation (three tables, three permissions, the `APPROPRIATION` type).
 `V75` is the seeded reporting lines and chart templates (data only).
+`V76` is the member register (four tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -1,0 +1,23 @@
+/**
+ * The SACCO member register (epic #530, ADR 0062): the member, their KYC and their lifecycle, from
+ * application to exit. A member is not a staff user; "membership" in {@code iam} and {@code
+ * lifecycle} is a staff user's access to a tenant.
+ *
+ * <p>#532 holds the register schema, the member state machine and the member number. The base
+ * package is what other modules may use: {@code lifecycle} implements {@code
+ * MemberNumberFormatLookup} there, and this module depends on neither {@code iam} nor {@code
+ * lifecycle}.
+ *
+ * <p>BIAN: Party Reference Data Directory (adapted), Party Lifecycle Management (adapted) — a SACCO
+ * member is customer and owner at once, and the number, identifiers and status model are the
+ * SACCO's own. See docs/architecture/bian-service-landscape.md.
+ */
+@org.springframework.modulith.ApplicationModule(
+    displayName = "Member",
+    allowedDependencies = {
+      "common::application",
+      "common::persistence",
+      "common::transitions",
+      "jooq"
+    })
+package com.finaxis.platform.member;

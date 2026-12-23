@@ -25,6 +25,7 @@
       "common::transitions",
       "common::web-api",
       "common::web-idempotency",
+      "member",
       "notifications",
       "notifications::email",
       "regulatory",

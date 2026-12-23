@@ -327,6 +327,11 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "chart_template_adoption_transition_log" to appendOnly,
+            // V76 (#532): the member register is never deleted from, and its log is append-only.
+            "member" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
+            "member_person" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
+            "member_address" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
+            "member_transition_log" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),

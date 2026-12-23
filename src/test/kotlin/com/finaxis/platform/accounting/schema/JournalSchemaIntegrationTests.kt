@@ -476,7 +476,7 @@ class JournalSchemaIntegrationTests(
     }
 
     @Test
-    fun `every organisation holds the three reference sequences after the V7 backfill`() {
+    fun `every organisation holds the seeded reference sequences after the backfills`() {
         // The debt #36 recorded: V2 and V3 create organisations in SQL with no reference_sequence
         // rows, so the bootstrap tenants had no JOURNAL counter to lock. V7 backfills every
         // organisation that existed when it ran; a tenant provisioned by the application seeds
@@ -491,7 +491,7 @@ class JournalSchemaIntegrationTests(
                     .fetch(REFERENCE_SEQUENCE.SEQUENCE_CODE)
                     .toSet()
             assertEquals(
-                setOf("MEMBER", "TRANSACTION", "JOURNAL"),
+                setOf("MEMBER", "TRANSACTION", "JOURNAL", "SACCO_MEMBER"),
                 codes,
                 "the SQL-created organisation $organisationId must hold exactly the seeded codes",
             )
