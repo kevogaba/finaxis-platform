@@ -40,7 +40,8 @@ spring:
 
 jobrunr:
   dashboard:
-    enabled: false
+    # Off unless asked for, and then only with a login (finaxis.jobs.dashboard.login-required).
+    enabled: ${FINAXIS_JOBS_DASHBOARD_ENABLED:false}
 
 sentry:
   enabled: ${FINAXIS_SENTRY_ENABLED:true}
@@ -48,6 +49,9 @@ sentry:
   environment: ${FINAXIS_DEPLOYMENT_ENVIRONMENT:production}
 
 finaxis:
+  jobs:
+    dashboard:
+      login-required: true
   deployment:
     # No default: a production deployment must declare its markets (ADR 0060 D8), so the
     # application refuses to start without FINAXIS_DEPLOYMENT_MARKETS.

@@ -196,10 +196,15 @@ on the invitation and bootstrap routes are kept.
 
 **D14. The engines are supervised.**
 
-- A supervisor checks the JobRunr worker every 30 s and starts it when it has stopped without being
-  asked to. It never starts a worker during shutdown.
-- A stopped worker or an unpolled outbox is reported by metric and log. It does not fail the
-  health endpoint: restarting the API does not mend a database.
+- One image serves both shapes of deployment: the job worker beside the web API, or in containers
+  of its own. `FINAXIS_JOBS_WORKER_ENABLED` decides per container, at start. At least one container
+  runs a worker.
+- Where a worker is switched on, a supervisor checks it every 10 s and starts it when it has
+  stopped without being asked to. It never starts a worker during shutdown.
+- JobRunr's own health check and server metrics stay on. A stopped worker makes its instance not
+  ready. It fails liveness, which restarts the container, only when the worker will not start
+  although the database answers: a restart does not mend a database.
+- An unpolled outbox is reported by metric and log.
 - Outbox dispatch retries for about an hour (20 retries, 5 minutes at most between them). A record
   that still fails stays `FAILED` and alerts.
 - A job killed by a crash is found and run again by JobRunr, which D6 rule 3 makes safe.
@@ -237,7 +242,7 @@ data in job inputs, because the payloads are being rewritten anyway.
 | Keycloak's SMTP down | the member is active; only the email job retries |
 | Membership revoked while waiting | the job ends as cancelled, as today |
 | Retries end | `FAILED`, alert, and the re-run route |
-| PostgreSQL restarts | the supervisor restarts the worker within about 30 s of its return |
+| PostgreSQL restarts | the supervisor restarts the worker within about 10 s of its return |
 
 ## Alerts
 

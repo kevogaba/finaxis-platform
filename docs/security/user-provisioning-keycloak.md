@@ -117,7 +117,8 @@ indefinitely. Moving the two job requests to ids only would therefore close one 
 **Decision (owner, 2026-10-18): accepted and documented, no payload change.** The reasons:
 
 - The JobRunr dashboard is on by default for local development and off in the `production`
-  profile (`application-production.yaml`), so it is not a way to read these values in production.
+  profile unless `FINAXIS_JOBS_DASHBOARD_ENABLED` turns it on, and then it needs a login
+  ([background-jobs.md](../operations/background-jobs.md)).
 - The same values already live in `user_account`, so anyone who can read `jobrunr_jobs` or the
   outbox tables through the database can read them there as well; those tables add no new class of
   reader.
@@ -128,7 +129,7 @@ indefinitely. Moving the two job requests to ids only would therefore close one 
 What the decision does **not** cover:
 
 - **Retention.** Nothing here removes these copies. JobRunr's own maintenance only ages out
-  *succeeded* jobs (the repository sets none of its retention properties); a *failed* job, such as
+  *succeeded* jobs (`FINAXIS_JOBS_DELETE_SUCCEEDED_AFTER`); a *failed* job, such as
   a permanently failed invite or a provisioning job that exhausted its retries, keeps its request
   until an operator deletes it. Completed outbox rows are kept by configuration. Rows already
   written keep their values. Treat `jobrunr_jobs`, the outbox tables and the broker as holding
