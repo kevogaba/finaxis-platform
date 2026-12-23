@@ -34,11 +34,14 @@ data class IdempotencyProperties(
         }
     }
 
-    private companion object {
-        const val DEFAULT_RETENTION_HOURS: Long = 24
-        const val DEFAULT_IN_PROGRESS_TIMEOUT_MINUTES: Long = 5
-        const val DEFAULT_MAX_REQUEST_BODY_BYTES: Int = 1_048_576
-        const val DEFAULT_MAX_RESPONSE_BODY_BYTES: Int = 1_048_576
+    /** Shared bounds of request bodies. */
+    companion object {
+        /** The most any route may buffer, the raw routes included. */
         const val MAXIMUM_REQUEST_BODY_BYTES: Int = 10_485_760
+
+        private const val DEFAULT_RETENTION_HOURS: Long = 24
+        private const val DEFAULT_IN_PROGRESS_TIMEOUT_MINUTES: Long = 5
+        private const val DEFAULT_MAX_REQUEST_BODY_BYTES: Int = 1_048_576
+        private const val DEFAULT_MAX_RESPONSE_BODY_BYTES: Int = 1_048_576
     }
 }

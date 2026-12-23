@@ -30,6 +30,7 @@ class IdempotencyKeyFilter(
     private val properties: IdempotencyProperties,
     private val problemWriter: ApiProblemWriter,
     private val corsConfigurationSource: CorsConfigurationSource? = null,
+    private val rawBodyRoutes: RawBodyRoutes = RawBodyRoutes(emptyList()),
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -65,7 +66,9 @@ class IdempotencyKeyFilter(
             )
             return
         }
-        if (request.contentLengthLong > properties.maxRequestBodyBytes) {
+        val maximumBytes =
+            rawBodyRoutes.find(request)?.maxBytes ?: properties.maxRequestBodyBytes
+        if (request.contentLengthLong > maximumBytes) {
             applyCors(request, response)
             problemWriter.write(
                 request,
@@ -108,6 +111,7 @@ class IdempotencyKeyFilter(
 class IdempotencyBodyFilter(
     private val properties: IdempotencyProperties,
     private val problemWriter: ApiProblemWriter,
+    private val rawBodyRoutes: RawBodyRoutes = RawBodyRoutes(emptyList()),
 ) : OncePerRequestFilter() {
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -128,7 +132,10 @@ class IdempotencyBodyFilter(
     ) {
         val wrapped =
             try {
-                BoundedContentCachingRequestWrapper(request, properties.maxRequestBodyBytes)
+                BoundedContentCachingRequestWrapper(
+                    request,
+                    rawBodyRoutes.find(request)?.maxBytes ?: properties.maxRequestBodyBytes,
+                )
             } catch (_: RequestTooLargeException) {
                 problemWriter.write(
                     request,
@@ -153,12 +160,14 @@ class IdempotencyFilterConfiguration {
         properties: IdempotencyProperties,
         problemWriter: ApiProblemWriter,
         corsConfigurationSource: ObjectProvider<CorsConfigurationSource>,
+        rawBodyRoutes: RawBodyRoutes,
     ): FilterRegistrationBean<IdempotencyKeyFilter> =
         FilterRegistrationBean(
             IdempotencyKeyFilter(
                 properties,
                 problemWriter,
                 corsConfigurationSource.getIfAvailable(),
+                rawBodyRoutes,
             ),
         ).apply {
             order = Ordered.HIGHEST_PRECEDENCE
@@ -169,8 +178,11 @@ class IdempotencyFilterConfiguration {
     fun idempotencyBodyFilterRegistration(
         properties: IdempotencyProperties,
         problemWriter: ApiProblemWriter,
+        rawBodyRoutes: RawBodyRoutes,
     ): FilterRegistrationBean<IdempotencyBodyFilter> =
-        FilterRegistrationBean(IdempotencyBodyFilter(properties, problemWriter)).apply {
+        FilterRegistrationBean(
+            IdempotencyBodyFilter(properties, problemWriter, rawBodyRoutes),
+        ).apply {
             order = 0
         }
 }

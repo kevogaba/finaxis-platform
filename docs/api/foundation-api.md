@@ -397,6 +397,15 @@ the durable window returns the original response and sets:
 Idempotency-Replayed: true
 ```
 
+A mutation body may hold at most 1 MiB
+(`finaxis.api.idempotency.max-request-body-bytes`); a larger one is `413`
+`request_body_too_large`. The request fingerprint covers the body as canonical JSON, so field
+order does not matter. A route that takes raw bytes declares a `RawBodyRoute` bean with its own
+limit (at most 10 MiB), and its fingerprint covers the content type and the SHA-256 of the bytes;
+no other route's limit changes. The application does not start unless exactly one mapping declares
+that pattern and no other mutation mapping or raw route of the method shares a path with it. No route
+does so yet.
+
 Scopes are server-owned:
 
 | Scope                    | Used by                                              |

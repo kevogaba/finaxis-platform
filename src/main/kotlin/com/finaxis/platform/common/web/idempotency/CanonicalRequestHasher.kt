@@ -14,8 +14,12 @@ import java.security.MessageDigest
 class CanonicalRequestHasher(
     private val apiJsonCodec: ApiJsonCodec,
     private val properties: IdempotencyProperties,
+    private val rawBodyRoutes: RawBodyRoutes,
 ) {
-    /** Hashes authenticated actor, method, normalized path, sorted query, and canonical JSON. */
+    /**
+     * Hashes authenticated actor, method, normalized path, sorted query, and the body: canonical
+     * JSON, or on a [RawBodyRoute] the content type and the SHA-256 of the bytes.
+     */
     fun fingerprint(request: HttpServletRequest): IdempotencyRequestFingerprint {
         val authentication =
             SecurityContextHolder.getContext().authentication
@@ -49,7 +53,9 @@ class CanonicalRequestHasher(
             request as? BoundedContentCachingRequestWrapper
                 ?: error("Mutation request was not prepared for idempotency")
         val content = wrapper.contentAsByteArray
-        check(content.size <= properties.maxRequestBodyBytes)
+        val rawRoute = rawBodyRoutes.find(request)
+        check(content.size <= (rawRoute?.maxBytes ?: properties.maxRequestBodyBytes))
+        if (rawRoute != null) return "${request.contentType.orEmpty()}\n${sha256(content)}"
         if (content.isEmpty()) return ""
         val node = requireNotNull(apiJsonCodec.mapper.readTree(content))
         return canonicalJson(node)
@@ -106,10 +112,12 @@ class CanonicalRequestHasher(
 
     private fun decode(value: String): String = URLDecoder.decode(value, StandardCharsets.UTF_8)
 
-    private fun sha256(value: String): String =
+    private fun sha256(value: String): String = sha256(value.toByteArray(StandardCharsets.UTF_8))
+
+    private fun sha256(bytes: ByteArray): String =
         MessageDigest
             .getInstance("SHA-256")
-            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .digest(bytes)
             .joinToString("") { "%02x".format(it) }
 
     private companion object {
