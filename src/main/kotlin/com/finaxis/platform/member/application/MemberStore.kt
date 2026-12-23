@@ -1,10 +1,10 @@
 package com.finaxis.platform.member.application
 
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
 import com.finaxis.platform.member.domain.MaritalStatus
 import com.finaxis.platform.member.domain.MemberStatus
-import com.finaxis.platform.member.domain.MemberType
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID

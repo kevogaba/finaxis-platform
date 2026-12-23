@@ -553,6 +553,14 @@ The changed values go to the configuration change log (module `member`, entity t
 `MEMBER_ADDRESS`) in the same transaction, with every personal column masked, `display_name`
 included.
 
+By-laws (#534) use the same builder with resource type `BYLAW_POLICY_VERSION` and the facts
+`versionNumber`, `status`, `effectiveFrom`, `effectiveTo` and `refusalCode`, at severity `HIGH`:
+`bylaw.propose`, `bylaw.approve`, `bylaw.reject` and `bylaw.withdraw`, one row per successful act,
+and one `DENIED` row for a self-decision or a withdrawal by another person, written independently.
+The rejection reason stays on the version. The change log records one `ADD` per value with the
+start and status, then `MODIFY` rows for each later act (entity type `BYLAW_POLICY_VERSION`,
+`approved_by` on an approval and its supersession).
+
 ## Regulatory pack versions (#509)
 
 Every act of a regulatory pack version writes one `HIGH` row through the common audit service

@@ -4,7 +4,7 @@ This document is the database-design authority for epic #530 (E2 Membership and 
 [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) records the decisions (D1-D15),
 workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
-member number; the rest is not built.
+member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -369,6 +369,21 @@ Owner `member`. #534. APP, TENANT.
 | `value` | `JSONB` | no | Typed by the catalogue |
 
 `UNIQUE (organisation_id, policy_version_id, parameter_key)`. Privileges: `SELECT, INSERT`.
+
+### As built (#534)
+
+`V77__member_bylaws.sql` transcribes both tables and `bylaw.*`. It also holds the window, superseded
+closed, decision, non-blank reason and row-version checks of `V63`, and a key-shape `CHECK` on
+`parameter_key` (the closed catalogue is code: `BylawParameterCatalog`). "Neither author nor
+submitter" of the issue means "not the proposer"; the pack-bound check is deferred. Values are
+stored canonically: `entrance_fee` as `{"amount": "500", "currency": "KES"}` (a decimal string,
+zero allowed, in the functional currency), the two counts as numbers and the member types as a list
+in enum order; all four keys are required. A start is from the business date to one year after it
+(so a mistyped year cannot block later versions for long), at proposal and
+again at approval (the date is locked `FOR SHARE`), and after the approved version's; a successor
+closes its predecessor the day before. `SocietyPolicy.forTenant(organisation, date)` reads the
+`APPROVED` or `SUPERSEDED` version whose window holds the date, asks no permission and caches
+nothing.
 
 ## Documents and notifications (`common`, `notifications`)
 

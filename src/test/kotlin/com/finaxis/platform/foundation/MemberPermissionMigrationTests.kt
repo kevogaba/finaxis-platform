@@ -18,7 +18,9 @@ import kotlin.test.assertTrue
 /**
  * `V76`'s permission section, on PostgreSQL (#532, ADR 0062), run again as the owner from its
  * `INSERT INTO permission (` marker, over the organisations an upgraded installation would hold.
- * The table part of `V76` is not re-runnable and is not run.
+ * The table part of `V76` is not re-runnable and is not run, and neither are the section's
+ * post-conditions: they count the `member` module's codes as they stood at `V76`, and `V77` adds
+ * more. Flyway ran them when the database was migrated.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -99,7 +101,8 @@ class MemberPermissionMigrationTests(
     private fun revoke(roleId: String) {
         jdbcTemplate.update(
             "DELETE FROM role_permission WHERE role_id = ?::uuid AND permission_id IN " +
-                "(SELECT id FROM permission WHERE module_code = 'member')",
+                "(SELECT id FROM permission WHERE permission_code IN " +
+                "('member.view', 'member.capture', 'member.approve'))",
             roleId,
         )
     }
@@ -110,7 +113,9 @@ class MemberPermissionMigrationTests(
         val start = file.indexOf(MARKER)
         assertTrue(start > 0, "the permission section marker exists in $MIGRATION")
         assertEquals(start, file.lastIndexOf(MARKER), "the marker occurs once")
-        jdbcTemplate.execute(file.substring(start))
+        val end = file.indexOf(POST_CONDITIONS)
+        assertTrue(end > start, "the post-conditions follow the grants in $MIGRATION")
+        jdbcTemplate.execute(file.substring(start, end))
     }
 
     private fun seedOrganisation(): UUID {
@@ -154,6 +159,7 @@ class MemberPermissionMigrationTests(
     private companion object {
         const val MIGRATION = "db/migration/V76__member_register.sql"
         const val MARKER = "INSERT INTO permission ("
+        const val POST_CONDITIONS = "-- Post-conditions (the permission section)"
         const val PLATFORM_SUPER_ADMIN = "50000000-0000-0000-0000-000000000001"
         const val PLATFORM_SUPPORT = "50000000-0000-0000-0000-000000000002"
         const val LOCAL_ADMIN_ROLE = "77777777-7777-7777-7777-777777777777"

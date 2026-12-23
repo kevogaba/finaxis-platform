@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberPerson
@@ -10,7 +11,6 @@ import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
 import com.finaxis.platform.member.domain.MaritalStatus
 import com.finaxis.platform.member.domain.MemberStatus
-import com.finaxis.platform.member.domain.MemberType
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min

@@ -1813,6 +1813,54 @@ ones included) is a `403` too.
 | `422` | `member.duplicate_address_type` | Two addresses of one type |
 | `422` | `member.display_name_too_long` | The names together exceed 200 characters |
 
+### By-laws (#534)
+
+**The tenant's versioned by-laws** (ADR 0062 D6, P13). Base path: `/api/v1/tenant/bylaws`. A version
+is proposed whole by one person and approved or rejected by another; an approval supersedes the
+approved version the day before the new one starts.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/bylaws?status&page&size` | `bylaw.view` | `200` page, highest number first |
+| `GET /api/v1/tenant/bylaws/{bylaw_version_id}` | `bylaw.view` | `200` the version |
+| `POST /api/v1/tenant/bylaws` | `bylaw.propose` | `201` the `PENDING` version |
+| `POST .../{bylaw_version_id}/approve` | `bylaw.approve`; not the proposer | `200` |
+| `POST .../{bylaw_version_id}/reject` `{reason}` | `bylaw.approve`; not the proposer | `200` |
+| `POST .../{bylaw_version_id}/withdraw` | `bylaw.propose`; the proposer only | `200` |
+
+A version is returned with `parameters` as an object by parameter name. A proposal is
+`{effective_from, parameters: [{parameter_key, value}]}` with `effective_from` in
+`dd-MM-yyyy`, from the business date to one year after it, and after the approved version's start.
+All four keys
+are required: `entrance_fee` (`{"amount": "500", "currency": "KES"}`, the amount a decimal string,
+zero allowed, in the functional currency), `exit_notice_days` (0 to 365), `dormancy_months` (1 to
+120) and `allowed_member_types` (a non-empty list of distinct member types). One version may be
+`PENDING`. A proposal whose start has passed can no longer be approved: withdraw it and propose
+again. The values are checked again at approval.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | The permission is missing (named) |
+| `403` | `member.bylaw_self_decision` | The proposer approves or rejects; audited `DENIED` |
+| `403` | `member.bylaw_not_proposer` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No version has this id in the tenant |
+| `409` | `member.bylaw_pending_exists` | A version already awaits a decision |
+| `409` | `member.bylaw_version_conflict` | Two proposals took one version number |
+| `409` | `member.bylaw_not_pending` | The version is not `PENDING` |
+| `409` | `member.business_date_missing` | The tenant has no business date |
+| `422` | `member.bylaw_parameter_unknown`, `_duplicate`, `_required` | The set of keys is wrong |
+| `422` | `member.bylaw_value_invalid` | A value its key does not admit |
+| `422` | `member.bylaw_currency_not_functional` | A fee in another currency |
+| `422` | `member.bylaw_date_invalid` | A year outside 1 to 9999 |
+| `422` | `member.bylaw_effective_from_past` | A start before the business date |
+| `422` | `member.bylaw_effective_from_too_far` | A start more than one year ahead |
+| `422` | `member.bylaw_starts_before_predecessor` | A start not after the approved version's |
+| `422` | `member.bylaw_reason_required`, `_too_long` | A rejection's reason (1 to 500 characters) |
+
+A module reads the by-laws through `SocietyPolicy` (`member::policy`) by date: the version whose
+window holds the date, or `409 member.bylaw_version_missing` (`member.bylaw_parameter_missing` for
+a value it does not state).
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is

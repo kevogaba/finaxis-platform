@@ -6,12 +6,12 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.application.query.unseenMember
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
-import com.finaxis.platform.member.domain.MemberType
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID

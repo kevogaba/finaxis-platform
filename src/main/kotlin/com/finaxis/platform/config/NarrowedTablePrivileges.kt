@@ -266,6 +266,23 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V77 (#534): a by-law version's decision and supersession columns only; who proposed
+            // which start is never rewritten, and its values are inserted once.
+            "bylaw_policy_version" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "bylaw_parameter" to appendOnly,
             // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
             // a change is a successor. Its decision, its supersession and its window's end are the
             // only columns the application role moves.

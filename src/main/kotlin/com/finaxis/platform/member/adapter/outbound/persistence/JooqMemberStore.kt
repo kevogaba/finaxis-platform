@@ -6,6 +6,7 @@ import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDetails
 import com.finaxis.platform.member.application.MemberPage
@@ -20,7 +21,6 @@ import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
 import com.finaxis.platform.member.domain.MaritalStatus
 import com.finaxis.platform.member.domain.MemberStatus
-import com.finaxis.platform.member.domain.MemberType
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL

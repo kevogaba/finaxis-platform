@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import java.util.UUID
 
 /**
@@ -27,6 +28,15 @@ object MemberAuditCommands {
     /** The member's version after the act (a count). */
     const val ROW_VERSION = "rowVersion"
 
+    /** A by-law version's number (a count). */
+    const val VERSION_NUMBER = "versionNumber"
+
+    /** A by-law version's start (an ISO date). */
+    const val EFFECTIVE_FROM = "effectiveFrom"
+
+    /** A by-law version's end (an ISO date). */
+    const val EFFECTIVE_TO = "effectiveTo"
+
     /** The stable error code of a refusal. */
     const val REFUSAL_CODE = "refusalCode"
 
@@ -39,9 +49,13 @@ object MemberAuditCommands {
             PREVIOUS_HOME_BRANCH_ID,
             ROW_VERSION,
             REFUSAL_CODE,
+            VERSION_NUMBER,
+            EFFECTIVE_FROM,
+            EFFECTIVE_TO,
         )
 
     private const val RESOURCE_TYPE = "MEMBER"
+    private const val BYLAW_RESOURCE_TYPE = "BYLAW_POLICY_VERSION"
     private const val ACTOR_TYPE_USER = "USER"
 
     /** A successful act on [member]. */
@@ -79,6 +93,59 @@ object MemberAuditCommands {
             AuditOutcome.DENIED,
             mapOf(REFUSAL_CODE to refusalCode, STATUS to member.status.name),
         )
+
+    /** A successful act on a by-law [version]. A rejection's reason is never a fact. */
+    fun bylawSuccess(
+        action: String,
+        actorId: UUID,
+        version: BylawPolicyVersion,
+    ): AuditCommand = bylaw(action, actorId, version, AuditOutcome.SUCCESS, emptyMap())
+
+    /** A refused act on a by-law [version], naming the refusal's code. */
+    fun bylawDenied(
+        action: String,
+        actorId: UUID,
+        version: BylawPolicyVersion,
+        refusalCode: String,
+    ): AuditCommand =
+        bylaw(
+            action,
+            actorId,
+            version,
+            AuditOutcome.DENIED,
+            mapOf(REFUSAL_CODE to refusalCode),
+        )
+
+    private fun bylaw(
+        action: String,
+        actorId: UUID,
+        version: BylawPolicyVersion,
+        outcome: AuditOutcome,
+        extra: Map<String, Any>,
+    ): AuditCommand {
+        val facts =
+            buildMap<String, Any> {
+                put(VERSION_NUMBER, version.versionNumber)
+                put(STATUS, version.status.name)
+                put(EFFECTIVE_FROM, version.effectiveFrom.toString())
+                version.effectiveTo?.let { put(EFFECTIVE_TO, it.toString()) }
+                putAll(extra)
+            }
+        require(facts.keys.all(ALLOWED_FACT_KEYS::contains)) {
+            "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
+        }
+        return AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = version.organisationId.toString(),
+            action = action,
+            resourceType = BYLAW_RESOURCE_TYPE,
+            resourceId = version.id.toString(),
+            outcome = outcome,
+            severity = AuditSeverity.HIGH,
+            metadata = facts,
+        )
+    }
 
     private fun build(
         action: String,

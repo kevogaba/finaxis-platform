@@ -163,7 +163,13 @@ class DeniedAccessAuditor(
         const val ACTION = "api.access_denied"
         const val RESOURCE_TYPE = "API_ROUTE"
         val OWN_ROW_PREFIXES =
-            listOf("lifecycle.approver_is_", "lifecycle.self_", "member.not_author")
+            listOf(
+                "lifecycle.approver_is_",
+                "lifecycle.self_",
+                "member.not_author",
+                "member.bylaw_self_decision",
+                "member.bylaw_not_proposer",
+            )
         const val UNMATCHED_ROUTE = "unmatched"
     }
 }

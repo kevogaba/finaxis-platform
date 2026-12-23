@@ -16,6 +16,14 @@ import java.util.UUID
 class MemberPermissionGuardAdapter(
     private val authorizationService: AuthorizationService,
 ) : MemberPermissionGuard {
+    override fun requireTenantPermission(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    ) {
+        authorizationService.requirePermissionWithViews(actorId, organisationId, permissionCode)
+    }
+
     override fun requireBranchPermission(
         actorId: UUID,
         organisationId: UUID,

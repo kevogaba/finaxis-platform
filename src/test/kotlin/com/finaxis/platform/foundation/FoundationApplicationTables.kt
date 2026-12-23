@@ -14,7 +14,8 @@ package com.finaxis.platform.foundation
  * binding; `V69` the account-mapping set, its log and its mapping rows; `V71` the opening-balance
  * batch, its lines and its log; `V72` the reporting lines and the account classifications; `V73`
  * the chart templates, their accounts, the adoption and its log; `V74` the surplus
- * appropriation, its lines and its log; `V76` the member register's four tables.
+ * appropriation, its lines and its log; `V76` the member register's four tables; `V77` the by-law
+ * versions and their parameters.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -36,6 +37,8 @@ val APPLICATION_TABLES =
         "business_calendar_closure",
         "business_date",
         "business_date_history",
+        "bylaw_parameter",
+        "bylaw_policy_version",
         "chart_template",
         "chart_template_account",
         "chart_template_adoption",

@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 129 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 132 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds thirty views, three context and ninety six mutations`() {
+    fun `the catalogue holds thirty one views, three context and ninety eight mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty three codes are platform scope and one hundred and six are tenant scope`() {
+    fun `twenty three codes are platform scope and one hundred and nine are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 129
-        const val VIEW_COUNT = 30
+        const val CATALOGUE_SIZE = 132
+        const val VIEW_COUNT = 31
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 96
+        const val MUTATION_COUNT = 98
         const val PLATFORM_SCOPE_COUNT = 23
-        const val TENANT_SCOPE_COUNT = 106
+        const val TENANT_SCOPE_COUNT = 109
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -391,6 +391,8 @@ class PermissionCatalogueMetadataTests(
                 "appropriation.approve" to setOf("appropriation.view", "journal.view"),
                 "member.capture" to setOf("member.view"),
                 "member.approve" to setOf("member.view"),
+                "bylaw.propose" to setOf("bylaw.view"),
+                "bylaw.approve" to setOf("bylaw.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")

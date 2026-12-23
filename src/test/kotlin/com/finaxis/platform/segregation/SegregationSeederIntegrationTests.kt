@@ -215,6 +215,8 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.CLOSURE to
                     Locator("business_calendar_closure", "id", "organisation_id"),
                 ResourceKind.AUTHORITY_LIMIT to Locator("authority_limit", "id", "organisation_id"),
+                ResourceKind.BYLAW_VERSION to
+                    Locator("bylaw_policy_version", "id", "organisation_id"),
                 ResourceKind.AUDIT_EVENT to Locator("audit_event", "id", "organisation_id"),
                 ResourceKind.MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.GL_ACCOUNT to Locator("gl_account", "id", "organisation_id"),

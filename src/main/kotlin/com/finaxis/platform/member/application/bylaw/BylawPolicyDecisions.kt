@@ -1,0 +1,145 @@
+package com.finaxis.platform.member.application.bylaw
+
+import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.MemberAuditCommands
+import com.finaxis.platform.member.application.query.MemberActor
+import com.finaxis.platform.member.domain.BylawStatus
+import com.finaxis.platform.member.domain.MemberAuditActions
+import com.finaxis.platform.member.domain.MemberPermissions
+import org.springframework.stereotype.Component
+import java.util.UUID
+
+/**
+ * The second person's acts on a PENDING by-law version (#534): approve and reject. They run in the
+ * transaction of [BylawPolicyService].
+ */
+@Component
+class BylawPolicyDecisions(
+    private val guard: MemberPermissionGuard,
+    private val store: BylawPolicyStore,
+    private val checks: BylawPolicyChecks,
+    private val auditService: AuditService,
+    private val changes: BylawChangeRecorder,
+) {
+    /**
+     * Approves [versionId], superseding the approved version it follows. The lock order is the
+     * pending row, then the approved version, then the business date `FOR SHARE`; the start and
+     * the values are checked again, since both may have gone stale since the proposal.
+     */
+    fun approve(
+        actor: MemberActor,
+        versionId: UUID,
+    ): BylawPolicyVersion {
+        val organisation = actor.organisationId
+        requireApprover(actor)
+        val pending = checks.lockPending(organisation, versionId)
+        requireNotProposer(MemberAuditActions.BYLAW_APPROVE, actor, pending)
+        val predecessor = store.latestApproved(organisation, forUpdate = true)
+        checks.requireStartInWindow(organisation, pending.effectiveFrom, lock = true)
+        BylawParameterCatalog.check(
+            pending.parameters.map { BylawParameterInput(it.key.key, it.value) },
+            checks.functionalCurrency(organisation),
+        )
+        checks.requireAfter(predecessor, pending.effectiveFrom)
+        predecessor?.let { supersede(actor, it, pending) }
+        decide(actor, pending, BylawStatus.APPROVED, null)
+        val after = requireNotNull(store.find(organisation, pending.id))
+        auditService.record(
+            MemberAuditCommands.bylawSuccess(
+                MemberAuditActions.BYLAW_APPROVE,
+                actor.actorId,
+                after,
+            ),
+        )
+        changes.statusChanged(actor.actorId, BylawStatus.PENDING, after, approvedBy = actor.actorId)
+        return after
+    }
+
+    /** Rejects [versionId] with a reason of 1 to 500 code points. */
+    fun reject(
+        actor: MemberActor,
+        versionId: UUID,
+        reason: String?,
+    ): BylawPolicyVersion {
+        requireApprover(actor)
+        requireReason(reason)
+        val pending = checks.lockPending(actor.organisationId, versionId)
+        requireNotProposer(MemberAuditActions.BYLAW_REJECT, actor, pending)
+        decide(actor, pending, BylawStatus.REJECTED, reason)
+        val after = requireNotNull(store.find(actor.organisationId, pending.id))
+        auditService.record(
+            MemberAuditCommands.bylawSuccess(MemberAuditActions.BYLAW_REJECT, actor.actorId, after),
+        )
+        changes.statusChanged(actor.actorId, BylawStatus.PENDING, after)
+        return after
+    }
+
+    private fun requireApprover(actor: MemberActor) {
+        guard.requireTenantPermission(
+            actor.actorId,
+            actor.organisationId,
+            MemberPermissions.BYLAW_APPROVE,
+        )
+    }
+
+    private fun requireNotProposer(
+        action: String,
+        actor: MemberActor,
+        version: BylawPolicyVersion,
+    ) {
+        if (version.proposedBy != actor.actorId) return
+        checks.deny(
+            action,
+            actor,
+            version,
+            BylawErrors.SELF_DECISION,
+            "The proposer may not decide these by-laws.",
+        )
+    }
+
+    private fun requireReason(reason: String?) {
+        if (reason.isNullOrBlank()) {
+            throw InvalidOperationException(
+                code = BylawErrors.REASON_REQUIRED,
+                safeDetail = "A reason is required.",
+            )
+        }
+        if (reason.codePointCount(0, reason.length) > MAX_REASON_LENGTH) {
+            throw InvalidOperationException(
+                code = BylawErrors.REASON_TOO_LONG,
+                safeDetail = "The reason is longer than 500 characters.",
+            )
+        }
+    }
+
+    /** Closes [predecessor] the day before [successor] starts; the row is already locked. */
+    private fun supersede(
+        actor: MemberActor,
+        predecessor: BylawPolicyVersion,
+        successor: BylawPolicyVersion,
+    ) {
+        val ends = successor.effectiveFrom.minusDays(1)
+        check(store.supersede(actor.organisationId, predecessor.id, ends, actor.actorId)) {
+            "The locked approved version was not superseded."
+        }
+        val after = requireNotNull(store.find(actor.organisationId, predecessor.id))
+        changes.superseded(actor.actorId, predecessor, after)
+    }
+
+    private fun decide(
+        actor: MemberActor,
+        version: BylawPolicyVersion,
+        to: BylawStatus,
+        reason: String?,
+    ) {
+        if (!store.decide(actor.organisationId, version.id, to, actor.actorId, reason)) {
+            throw checks.notPending()
+        }
+    }
+
+    private companion object {
+        const val MAX_REASON_LENGTH = 500
+    }
+}

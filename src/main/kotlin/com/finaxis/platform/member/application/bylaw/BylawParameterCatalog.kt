@@ -1,0 +1,156 @@
+package com.finaxis.platform.member.application.bylaw
+
+import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.member.MemberType
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.util.Currency
+
+/** The closed set of by-law keys (ADR 0062 "Catalogue"); every version states all of them. */
+enum class BylawParameterKey(
+    /** The stored and wire name. */
+    val key: String,
+) {
+    /** The admission fee: `{"amount": "<decimal>", "currency": "<functional>"}`. */
+    ENTRANCE_FEE("entrance_fee"),
+
+    /** The days a voluntary exit waits: 0 to 365. */
+    EXIT_NOTICE_DAYS("exit_notice_days"),
+
+    /** The months without activity before dormancy: 1 to 120. */
+    DORMANCY_MONTHS("dormancy_months"),
+
+    /** The member kinds the society admits: a non-empty, distinct list. */
+    ALLOWED_MEMBER_TYPES("allowed_member_types"),
+}
+
+/** One stated key and its raw value, as a request or a stored row carries it. */
+data class BylawParameterInput(
+    val key: String,
+    val value: Any?,
+)
+
+/**
+ * The typed rules of the by-law keys (ADR 0062 D5, D6). [check] validates a whole set against the
+ * tenant's functional currency and returns each value in its canonical JSON form (a money object, a
+ * number or a list in [MemberType] order), in key order. It runs at proposal and again at approval.
+ */
+object BylawParameterCatalog {
+    private const val MAX_NOTICE_DAYS = 365L
+    private const val MAX_DORMANCY_MONTHS = 120L
+    private const val MAX_AMOUNT_LENGTH = 40
+    private const val MAX_INTEGER_DIGITS = 17
+    private const val AMOUNT = "amount"
+    private const val CURRENCY = "currency"
+    private val AMOUNT_TEXT = Regex("""\d+(\.\d+)?""")
+
+    /** Validates [inputs] as a complete version, returning the canonical values by key. */
+    fun check(
+        inputs: List<BylawParameterInput>,
+        currencyCode: String,
+    ): Map<BylawParameterKey, Any> {
+        val stated = LinkedHashMap<BylawParameterKey, Any?>()
+        inputs.forEach { input ->
+            val key =
+                BylawParameterKey.entries.firstOrNull { it.key == input.key }
+                    ?: refuse(
+                        BylawErrors.PARAMETER_UNKNOWN,
+                        "A parameter is not a by-law parameter.",
+                    )
+            if (key in stated) {
+                refuse(BylawErrors.PARAMETER_DUPLICATE, "${key.key} is stated twice.")
+            }
+            stated[key] = input.value
+        }
+        return BylawParameterKey.entries.associateWith { key ->
+            if (key !in stated) {
+                refuse(BylawErrors.PARAMETER_REQUIRED, "${key.key} is required.")
+            }
+            canonical(key, stated[key], currencyCode)
+        }
+    }
+
+    private fun canonical(
+        key: BylawParameterKey,
+        value: Any?,
+        currencyCode: String,
+    ): Any =
+        when (key) {
+            BylawParameterKey.ENTRANCE_FEE -> money(value, currencyCode)
+            BylawParameterKey.EXIT_NOTICE_DAYS -> whole(key, value, 0, MAX_NOTICE_DAYS)
+            BylawParameterKey.DORMANCY_MONTHS -> whole(key, value, 1, MAX_DORMANCY_MONTHS)
+            BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
+        }
+
+    private fun money(
+        value: Any?,
+        currencyCode: String,
+    ): Map<String, String> {
+        val fields = value as? Map<*, *>
+        val amountText = fields?.get(AMOUNT) as? String
+        val stated = fields?.get(CURRENCY) as? String
+        if (fields?.size != 2 || amountText == null || stated == null) {
+            refuse(
+                BylawErrors.VALUE_INVALID,
+                "entrance_fee is an object of an amount string and a currency.",
+            )
+        }
+        if (stated != currencyCode) {
+            refuse(
+                BylawErrors.CURRENCY_NOT_FUNCTIONAL,
+                "entrance_fee is stated in the functional currency only.",
+            )
+        }
+        val amount =
+            amountText
+                .takeIf { it.length <= MAX_AMOUNT_LENGTH && AMOUNT_TEXT.matches(it) }
+                ?.let { BigDecimal(it).stripTrailingZeros() }
+                ?.takeIf { it.precision() - it.scale() <= MAX_INTEGER_DIGITS }
+                ?.takeIf { it.scale() <= Currency.getInstance(currencyCode).defaultFractionDigits }
+                ?: refuse(
+                    BylawErrors.VALUE_INVALID,
+                    "entrance_fee.amount is not a non-negative amount of the currency.",
+                )
+        return linkedMapOf(AMOUNT to amount.toPlainString(), CURRENCY to currencyCode)
+    }
+
+    private fun whole(
+        key: BylawParameterKey,
+        value: Any?,
+        minimum: Long,
+        maximum: Long,
+    ): Int {
+        val number =
+            when (value) {
+                is Int -> value.toLong()
+                is Long -> value
+                is BigInteger -> value.takeIf { it.bitLength() < Long.SIZE_BITS }?.toLong()
+                else -> null
+            }
+        if (number == null || number !in minimum..maximum) {
+            refuse(
+                BylawErrors.VALUE_INVALID,
+                "${key.key} is a whole number from $minimum to $maximum.",
+            )
+        }
+        return number.toInt()
+    }
+
+    private fun memberTypes(value: Any?): List<String> {
+        val names = (value as? List<*>).orEmpty()
+        val types =
+            names.mapNotNull { name -> MemberType.entries.firstOrNull { it.name == name } }
+        if (names.isEmpty() || types.size != names.size || types.toSet().size != types.size) {
+            refuse(
+                BylawErrors.VALUE_INVALID,
+                "allowed_member_types is a non-empty list of distinct member types.",
+            )
+        }
+        return types.sorted().map { it.name }
+    }
+
+    private fun refuse(
+        code: String,
+        detail: String,
+    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
+}

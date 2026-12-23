@@ -133,6 +133,14 @@ class DeniedAccessAuditorTests {
                 request,
                 ForbiddenOperationException("member.not_author", "no"),
             )
+            auditor().applicationDenial(
+                request,
+                ForbiddenOperationException("member.bylaw_self_decision", "no"),
+            )
+            auditor().applicationDenial(
+                request,
+                ForbiddenOperationException("member.bylaw_not_proposer", "no"),
+            )
         }
 
         assertTrue(audits.isEmpty())
