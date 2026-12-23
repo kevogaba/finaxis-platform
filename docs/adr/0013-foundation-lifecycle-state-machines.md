@@ -4,6 +4,10 @@
 
 Accepted
 
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md):
+events no longer reach RabbitMQ, and only those with a consumer are published. The state machines
+are unchanged.
+
 Date: 2026-08-02
 
 ## Context

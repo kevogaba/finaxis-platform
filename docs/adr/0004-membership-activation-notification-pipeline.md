@@ -4,6 +4,10 @@
 
 Accepted
 
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md):
+the reference pattern no longer passes through RabbitMQ or a listener. The outbox calls a handler,
+which queues the job. See [transactional outbox](../architecture/transactional-outbox.md).
+
 Date: 2026-07-13
 
 ## Context

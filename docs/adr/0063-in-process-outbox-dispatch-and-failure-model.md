@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted, 2026-12-23**, by the owner, with the recommended answer to each question under
-"Settled questions". Nothing is built yet; the slices under "Delivery" build it.
+"Settled questions". Implemented by the slices under "Delivery".
 
 This supersedes [ADR 0045](0045-consume-integration-events-over-amqp-1-0.md) and amends:
 

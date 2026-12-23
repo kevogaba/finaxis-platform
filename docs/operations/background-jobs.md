@@ -194,26 +194,62 @@ Set `terminationGracePeriodSeconds` to 60: the worker gives running jobs 10 seco
 (`FINAXIS_JOBS_WORKER_STOP_WAIT`; raise both together), and web requests and the
 outbox stop as well.
 
-## What to watch
+## Alerts
 
-JobRunr publishes `jobrunr.background-job-server.*` for each worker, tagged with its `id`: the
-heartbeats, the pool size, memory and CPU. Containers with the worker switched off publish none.
+No rule file is committed (ADR 0052); set these up where the metrics arrive.
 
-| Signal | Meaning |
-| --- | --- |
-| `jobrunr.background-job-server.last-heartbeat` is `-1` | That worker is stopped. Alert after 2 minutes |
-| No container publishes `last-heartbeat` | Nothing runs jobs. Alert after 2 minutes |
-| `jobrunr.jobs.by-state` with state `ENQUEUED` keeps growing | Work arrives faster than it runs, or nothing runs it. Needs `FINAXIS_JOBS_STATE_METRICS_ENABLED` |
-| `finaxis.jobs.worker.restarts` rises | The worker stopped and was started again. Look for a database interruption |
-| `ERROR` "The JobRunr worker is stopped: ..." | The database does not answer, or the start failed; the line says which, and repeats at every check |
-| `finaxis.integration.calls` by `integration` and `outcome` | Calls to Keycloak (`keycloakAdmin`) and the mail server (`smtp`), with their duration. Any `misconfigured` needs a person now |
-| `WARN` "The JobRunr worker had stopped and was started again" | Recovered; no action |
+| Alert when | For | Look at |
+| --- | --- | --- |
+| No container publishes `jobrunr.background-job-server.last-heartbeat`, or a worker's is `-1` | 2 min | [A stopped worker](#what-to-do) |
+| `outbox.cluster.partitions.unassigned` is above 0, or `time() - outbox.metrics.collection.last.success.timestamp` is above 120 | 2 min | [A stopped outbox](#what-to-do) |
+| `outbox.instance.records.overdue.age` is above 300 (seconds) | none | [A stopped outbox](#what-to-do) |
+| `outbox.records` with `outbox.record.status` `failed` is above 0 | none | [The outbox](#the-outbox) |
+| `jobrunr.jobs.by-state` with state `FAILED` rises | none | [Failed jobs](#running-failed-jobs-again) |
+| `finaxis.integration.calls` with `outcome` `misconfigured` rises | none | [A failing integration](#what-to-do) |
+| The largest `resilience4j.circuitbreaker.state` of states `open` and `half_open` is 1, by circuit and instance | 10 min | [A failing integration](#what-to-do) |
 
-While a worker runs, JobRunr 9.1.1 reports `last-heartbeat` as the current time, so it does not
-show a worker that runs but cannot write its heartbeat.
+- `jobrunr.jobs.by-state` reads the shared database, so exactly one container should have
+  `FINAXIS_JOBS_STATE_METRICS_ENABLED=true`. With none, nothing reports failed jobs.
+- Every instance publishes the same `outbox.records` and `outbox.cluster.*`: take the maximum, not
+  the sum.
+- `overdue.age` counts from when a record became due, so one that is waiting for its next retry does
+  not raise it.
+- A circuit alternates between open and half-open while the service is down, and each state is its
+  own series. Combine the two first, keeping the circuit (`name`) and the instance and dropping
+  `state`, then apply the 10 minutes. A rule on each series starts its wait again at every change
+  and may never fire. In PromQL, with the metric name and instance label your backend gives them:
+  `max without (state) (resilience4j_circuitbreaker_state{state=~"open|half_open"}) == 1`.
+
+Also useful, without an alert: `finaxis.jobs.worker.restarts` (the worker stopped and was started
+again, usually after a database interruption), a growing `ENQUEUED` count (work arrives faster than
+it runs) and the durations of `finaxis.integration.calls`.
+
+JobRunr publishes `jobrunr.background-job-server.*` for each worker, tagged with its `id`.
+Containers with the worker switched off publish none. While a worker runs, JobRunr 9.1.1 reports
+`last-heartbeat` as the current time, so it does not show a worker that runs but cannot write its
+heartbeat.
 
 ## What to do
+
+**A stopped worker.**
 
 1. Check the database first. When it answers, the worker follows within one check interval.
 2. If the database answers and the `ERROR` line repeats, note the exception class it names. The
    liveness probe restarts the container; without an orchestrator, restart it yourself.
+3. If no container publishes a heartbeat at all, check that one runs with
+   `FINAXIS_JOBS_WORKER_ENABLED=true`.
+
+**A stopped outbox.** Changes still commit; the work that follows them waits.
+
+1. Check the database, then that at least one instance is up. A restarted instance takes the
+   partitions over within a minute.
+2. If records are overdue while instances run, look for handler failures in the log and in
+   `failure_reason` ([query](#the-outbox)).
+
+**A failing integration.** Jobs wait and retry for about three days, so nothing is lost meanwhile.
+
+1. `misconfigured` means that the service refuses our credentials or is switched off here: correct
+   the setting and restart. Waiting jobs then succeed at their next retry.
+2. An open circuit means that the service is down or slow. Restore it; the circuit closes by
+   itself.
+3. If jobs ended as `FAILED` before that, [run them again](#running-failed-jobs-again).
