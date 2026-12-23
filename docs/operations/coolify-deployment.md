@@ -27,10 +27,10 @@ deployment, not a Coolify-native build from source.
   cause of "the webhook fired but nothing deployed"** — check it first if a deploy silently does
   nothing.
 - **Port:** `8081`.
-- **Health check path:** `/actuator/health` — **exactly this path, not a sub-path.**
-  `SecurityConfiguration` permits only the literal string `/actuator/health` unauthenticated;
-  `/actuator/health/readiness` or `/actuator/health/liveness` will 401 against Coolify's check even
-  though the probes themselves are enabled (`management.endpoint.health.probes.enabled: true`).
+- **Health check path:** `/actuator/health`. It includes the job worker, so it is `DOWN` while a
+  worker this container should run is stopped. `/actuator/health/readiness` and
+  `/actuator/health/liveness` are reachable unauthenticated too; see
+  `docs/operations/background-jobs.md` for what each means.
 - **Container health command:** the image ships `thc` (Paketo health-checker), because its run
   image has no shell or curl and a buildpack image cannot embed a Docker `HEALTHCHECK`. Where
   Coolify asks for a command rather than a path, use `launcher -- /workspace/health-check`.
@@ -278,6 +278,8 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 
 | Switch | Coolify runtime toggle? | Variable(s) |
 | --- | --- | --- |
+| Job worker | **Yes** | `FINAXIS_JOBS_WORKER_ENABLED` (default `true`); all job settings are in `background-jobs.md` |
+| Job dashboard | **Yes** | `FINAXIS_JOBS_DASHBOARD_ENABLED` (default `false` in production; needs its username and password) |
 | Email | **Yes** | `FINAXIS_EMAIL_ENABLED` (default `false`) [^email] |
 | API docs (Scalar/OpenAPI) | **Yes** [^api-docs] | `FINAXIS_API_DOCS_ENABLED` (production default `false`; also turns on Scalar and public access), `FINAXIS_SCALAR_ENABLED`, `FINAXIS_API_DOCS_PUBLIC_ACCESS_ENABLED` |
 | Sentry | **Yes** | `FINAXIS_SENTRY_ENABLED` (default `true`), `FINAXIS_SENTRY_DSN`, `FINAXIS_DEPLOYMENT_ENVIRONMENT`; also `FINAXIS_SENTRY_ENABLE_CACHE_TRACING`, `FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO` (sends the principal and client IP, see production-hardening.md), `FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE` (all default `true`) |

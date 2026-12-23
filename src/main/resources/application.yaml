@@ -236,11 +236,35 @@ namastack:
           - new
           - failed
 
+# Every value here is read when the container starts. Defaults that suit us are left to JobRunr;
+# docs/operations/background-jobs.md lists the variables.
 jobrunr:
+  jobs:
+    delete-succeeded-jobs-after: ${FINAXIS_JOBS_DELETE_SUCCEEDED_AFTER:36h}
+    permanently-delete-deleted-jobs-after: ${FINAXIS_JOBS_PURGE_DELETED_AFTER:72h}
+    metrics:
+      # Job counts by state, read from the shared database: switch on in one container only.
+      enabled: ${FINAXIS_JOBS_STATE_METRICS_ENABLED:false}
   background-job-server:
-    enabled: true
+    # false for a web/API-only container beside separate workers. Build the image with true: Spring
+    # AOT keeps the worker bean only then, and JobWorkerConfiguration applies this at start.
+    enabled: ${FINAXIS_JOBS_WORKER_ENABLED:true}
+    # Jobs run at once per worker container. Empty: JobRunr derives it from the processors.
+    worker-count: ${FINAXIS_JOBS_WORKER_COUNT:}
+    poll-interval-in-seconds: ${FINAXIS_JOBS_WORKER_POLL_INTERVAL_SECONDS:15}
+    # How long a stopping container lets running jobs finish before it interrupts them.
+    interrupt-jobs-await-duration-on-stop: ${FINAXIS_JOBS_WORKER_STOP_WAIT:10s}
+    metrics:
+      enabled: ${FINAXIS_JOBS_WORKER_METRICS_ENABLED:true}
   dashboard:
-    enabled: true
+    # As for the worker, build the image with true.
+    enabled: ${FINAXIS_JOBS_DASHBOARD_ENABLED:true}
+    port: ${FINAXIS_JOBS_DASHBOARD_PORT:8000}
+    username: ${FINAXIS_JOBS_DASHBOARD_USERNAME:}
+    password: ${FINAXIS_JOBS_DASHBOARD_PASSWORD:}
+  miscellaneous:
+    # The dashboard would otherwise report the number of succeeded jobs to jobrunr.io.
+    allow-anonymous-data-usage: false
 
 resilience4j:
   circuitbreaker:
@@ -271,6 +295,12 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        # Not ready while a worker this instance should run is stopped; UP where it is switched
+        # off. Liveness stays Boot's own: JobRunrWorkerSupervisor fails it only when a restart
+        # would help (ADR 0063, decision 14).
+        readiness:
+          include: readinessState,JobRunr
       show-details: when_authorized
   health:
     mail:
@@ -423,6 +453,11 @@ sentry:
   use-git-commit-id-as-release: ${FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE:true}
 
 finaxis:
+  jobs:
+    worker-supervisor:
+      # How often JobRunrWorkerSupervisor checks that this instance's JobRunr worker is running,
+      # and starts it again when it stopped itself after a database outage.
+      check-interval: ${FINAXIS_JOBS_WORKER_CHECK_INTERVAL:10s}
   database:
     # DatabaseApplicationRoleCheck: at startup, refuse a pool connected as a role that can modify
     # the ledger (the owner, a member of it, a superuser, or anything holding UPDATE on
