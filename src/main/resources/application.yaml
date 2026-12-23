@@ -694,6 +694,10 @@ finaxis:
       invitation-redirect-uri: ${FINAXIS_KEYCLOAK_INVITATION_REDIRECT_URI:}
       invitation-redirect-client-id: ${FINAXIS_KEYCLOAK_INVITATION_REDIRECT_CLIENT_ID:}
   security:
+    # #477: refuse a production start while a seeded bootstrap identity (local.admin, local.checker)
+    # holds an ACTIVE membership. The production profile sets FAIL; local and test run OFF.
+    # docs/security/production-hardening.md, "Bootstrap identities".
+    bootstrap-identity-check: ${FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK:OFF}
     cors:
       enabled: false
     headers:

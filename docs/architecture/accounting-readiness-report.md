@@ -218,6 +218,12 @@ the GO (condition 1): **no real environment may be exposed while either identity
 membership** (`docs/security/production-hardening.md`, "Bootstrap identities"). Closing it needs one
 recorded query per environment, or a signed waiver from the owner.
 
+**The control now exists (#477).** The `production` profile refuses to start while either identity
+holds an `ACTIVE` membership (`finaxis.security.bootstrap-identity-check`, default `FAIL` in
+production). That is the code half of the condition. It does not close condition 1: the Keycloak
+accounts are outside what the check can see, and the per-environment evidence (name, date, query
+result, and the Keycloak state) does not exist yet. Condition 1 stays open until the owner records it.
+
 ## Acceptance criteria of #54
 
 - [x] Every verification item has automated evidence or a documented manual result (matrix above;

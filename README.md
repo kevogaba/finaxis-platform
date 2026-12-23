@@ -153,6 +153,9 @@ a default. `FINAXIS_PROTECTED_RESOURCE_URL` (the public origin in the OAuth prot
 metadata) is recommended; unset, startup logs a warning. See
 [production hardening](docs/security/production-hardening.md).
 
+A new production database refuses its first start while the seeded bootstrap identities are
+active; see "Bootstrap identities" in the production hardening guide.
+
 ## Deployment image
 
 `bootBuildImage` builds one of two deployable images. Both run their bean definitions from Spring

@@ -93,17 +93,21 @@ Each tenant's data key is wrapped by the deployment's key-encryption key (KEK), 
 
 ## 6. Start-up checks
 
-Two checks run at every start, in `regulatory`'s `DeploymentTenantStartupCheck` (a bean, because no
-property can compare stored tenants with configuration). They run after the database migrations,
-before the web server and the message listeners start.
+Three checks run at every start. The market and binding checks are in `regulatory`'s
+`DeploymentTenantStartupCheck` (a bean, because no property can compare stored tenants with
+configuration). The bootstrap identity check is in `iam`'s `BootstrapIdentityStartupCheck` (#477, see
+"The bootstrap identity check" below). They run after the database migrations, before the web server
+and the message listeners start.
 
 | Property | Environment variable | Default | What it checks |
 | --- | --- | --- | --- |
 | `finaxis.deployment.market-check` | `FINAXIS_DEPLOYMENT_MARKET_CHECK` | `FAIL` | A tenant whose country is outside `FINAXIS_DEPLOYMENT_MARKETS` |
 | `finaxis.deployment.binding-check` | `FINAXIS_DEPLOYMENT_BINDING_CHECK` | `WARN` | An `ACTIVE` or `SUSPENDED` tenant with no regulatory binding in force |
+| `finaxis.security.bootstrap-identity-check` | `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK` | `FAIL` in `production`, `OFF` elsewhere | An `ACTIVE` membership of `local.admin` or `local.checker` in any organisation |
 
-Each property takes `FAIL`, `WARN` or `OFF`. `OFF` does not check, and with both `OFF` the check
-does not read the database at all.
+Each property takes `FAIL`, `WARN` or `OFF`. `OFF` does not check. With both halves of
+`DeploymentTenantStartupCheck` `OFF`, that bean reads nothing, and with its property `OFF` neither
+does `BootstrapIdentityStartupCheck`.
 
 ### The market check
 
@@ -146,6 +150,33 @@ that the database belongs to this deployment) and logs at `WARN` otherwise. The 
 exception's class name only, never its text (owner decision O10, option A). Fix the database
 connection, or set the property to `WARN` or `OFF` to start without the check.
 
+### The bootstrap identity check
+
+- `V3` and `V4` seed `local.admin` and `local.checker` with `ACTIVE` memberships in `FINAXIS-LOCAL`,
+  and `V23` made both full tenant administrators. While either holds an `ACTIVE` membership in any
+  organisation (`PLATFORM` included), the `production` profile refuses the start. Only `ACTIVE`
+  counts; the status of the organisation and of the user are ignored on purpose.
+- The check cannot see Keycloak. Zero rows from the query below prove the database side only; the
+  Keycloak accounts must be disabled or removed by an operator, and the per-environment evidence
+  records both facts (accounting readiness condition 1 stays open until then).
+- A new production database refuses its first start (section 7, step 3). An existing production
+  deployment refuses on the upgrade until each identity is revoked, suspended or deprovisioned with
+  its tenant, or it sets `WARN` with the owner's signed waiver.
+- A database error while reading refuses the start under `FAIL`, naming the exception class only.
+
+```sql
+SELECT id, organisation_id, user_id
+FROM public.user_organisation_membership
+WHERE membership_status = 'ACTIVE'
+  AND user_id IN ('11111111-1111-1111-1111-111111111111',
+                  'dddddddd-dddd-dddd-dddd-dddddddddd01')
+ORDER BY organisation_id, user_id;
+```
+
+Zero rows: no bootstrap identity holds an `ACTIVE` membership. A line of the form `local.admin in
+organisation <uuid>` names the organisation to act on. Set `WARN` or `OFF` only with the owner's
+decision recorded; never `OFF` in production.
+
 ### The lines and what to do
 
 Each line names the property and its override, the served markets, the counts per country and
@@ -159,6 +190,8 @@ below.
 | Warned tenant(s) outside the markets | A draft, rejected, deprovisioned or archived tenant of another country | Decide, with the owner, where its retained data lives. The start is not refused. |
 | Active or suspended tenant(s) with no binding in force | A tenant the operator has not bound, or whose binding has ended | Bind it (section 7), then a second person approves it. |
 | Could not read the tenants (`FAIL` refusal) | A database or connection error at start | Fix the connection; the message names the exception class only. |
+| N bootstrap identity membership(s) are ACTIVE (`FAIL` refusal) | `local.admin` or `local.checker` holds an `ACTIVE` membership | Revoke or suspend it, or deprovision the tenant (step 4); disable the Keycloak account. Do not set `OFF`. |
+| Could not read the bootstrap identities' memberships | A database or connection error at start | Fix the connection; the message names the exception class only. |
 
 To list the tenants for your own eyes, run this as a read-only role (the application's role can
 read these tables; so can a reporting role). It shows ids, codes and statuses, and no names:
@@ -199,25 +232,35 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
    variables"): `FINAXIS_DEPLOYMENT_MARKETS` (one country, for example `TZ`), the KEK pair of
    section 5, the database roles (`FINAXIS_DATABASE_APP_ROLE`, the datasource and Flyway users, see
    "Database roles" there), the Keycloak issuer, the ledger-cursor and active-organisation secrets,
-   and the two check modes.
-3. **First start.** The bootstrap tenant `FINAXIS-LOCAL` (`V3`) is a live `KE` tenant in every
-   database. `V67` binds it to `KE-SASRA-NWDT` (ADR 0060 Q17), so the binding check passes for it
-   and the only open question is its market (decision G). In a deployment that does **not** serve
-   `KE`, it refuses the first start under the default `FAIL`. So, for a non-`KE` deployment, set
-   `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` for the first start only. The line is logged at `ERROR`
-   and the application starts. **Keep the instance off public ingress until step 4 is done**: until
-   then `local.admin` is a full tenant administrator (`V23`) with a known bootstrap identity.
+   and the three check modes.
+3. **First start.** Every new production database holds `local.admin` and `local.checker` with
+   `ACTIVE` memberships (`V3`, `V4`), so the bootstrap identity check refuses the first start under
+   the `production` default `FAIL` (section 6). Set `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`
+   for this first start, in **every** new deployment. The bootstrap tenant `FINAXIS-LOCAL` (`V3`) is
+   a live `KE` tenant in every database. `V67` binds it to `KE-SASRA-NWDT` (ADR 0060 Q17), so the
+   binding check passes for it and the only open question is its market (decision G). In a
+   deployment that does **not** serve `KE`, it refuses the first start under the default `FAIL`, so
+   set `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` for the first start as well. Each line is logged at
+   `ERROR` and the application starts. **Keep the instance off public ingress until step 4 is done**:
+   until then `local.admin` is a full tenant administrator (`V23`) with a known bootstrap identity.
 4. **Deal with the bootstrap identities.** Deprovision `FINAXIS-LOCAL` through the platform route
    `POST /api/v1/platform/tenants/{tenant_id}/deprovision`. The body is JSON with a non-blank
    `reason`, and the route requires the `tenant.deprovision` permission in the platform
    organisation. Deprovisioning ends in `DEPROVISIONED`, a warned status, so the market check then
    only warns about it. Retire the bootstrap users `local.admin` and `local.checker`, which `V4` and
-   `V23` made full tenant administrators (rotate or deactivate them), as the accounting readiness
+   `V23` made full tenant administrators (disable or remove their Keycloak accounts;
+   rotating alone leaves the memberships `ACTIVE`), as the accounting readiness
    report requires (`docs/architecture/accounting-readiness-report.md`).
-5. **Restart with the defaults.** Before you remove `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN`, confirm
-   that `FINAXIS-LOCAL` reads `DEPROVISIONED`: run the first query of section 6 and check its row.
-   Then remove the variable so that the check is `FAIL` again. Leave
-   `FINAXIS_DEPLOYMENT_BINDING_CHECK` at `WARN` until every tenant is bound.
+   **Owner open item O13 limits this step.** The deprovision route needs `tenant.deprovision` in the
+   platform organisation, and no migration gives anyone that role, so a new environment cannot yet
+   clear the check through the API. Until O13 is settled, disable both Keycloak accounts first, keep
+   `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`, and keep the instance off public ingress.
+5. **Restart with the defaults.** Before you remove `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`,
+   run the bootstrap identity query of section 6 and confirm that it returns no rows. Before you
+   remove `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` (a non-`KE` deployment only), confirm that
+   `FINAXIS-LOCAL` reads `DEPROVISIONED`: run the first query of section 6 and check its row. Then
+   remove each variable so that its check is `FAIL` again. Leave `FINAXIS_DEPLOYMENT_BINDING_CHECK`
+   at `WARN` until every tenant is bound.
 6. **Create and approve each tenant** as `docs/operations/tenant-provisioning.md` describes. A
    tenant's draft names its regulatory pack, and that pack's binding is pending until the tenant is
    approved; approval then binds the tenant from its opening business date. A draft for a market the
