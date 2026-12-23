@@ -248,7 +248,7 @@ class OpeningBalanceApiIntegrationTests(
     @Test
     fun `another tenant's branch and account are unknown to a batch`() {
         val t = tenant("foreign")
-        val other = fx.provisionTenant("opening-api-other")
+        val other = fx.provisionTenant("opening-api-other", fx.newUser("opening-api-other"))
         val id = draft(t)
         put(
             t,
