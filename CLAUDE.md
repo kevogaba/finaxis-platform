@@ -76,6 +76,11 @@ until #543. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `B
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
+**Designed, not built:** `shares` (epic #551, E3): share products, accounts, movements, transfers,
+offsets and dividends. The design is `docs/adr/0064-member-share-capital-and-dividends.md`
+(Accepted, with the recommended option of every owner decision) and `docs/database/shares-erd.md`,
+which every E3 migration transcribes. Kenyan law forbids refunding shares (its S1).
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and

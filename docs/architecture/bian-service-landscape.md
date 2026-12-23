@@ -149,7 +149,7 @@ flowchart TB
     subgraph planned["Planned product modules - not yet built"]
       member["member<br/>BIAN: Party Reference Data Directory,<br/>Party Lifecycle Management"]
       savings["savings<br/>BIAN: Savings Account, Current Account"]
-      shares["shares<br/>BIAN: none - SACCO share capital"]
+      shares["shares<br/>BIAN: Position Keeping,<br/>Corporate Action (adapted)"]
       loans["loans<br/>BIAN: Consumer Loan"]
       teller["teller<br/>BIAN: no direct SD;<br/>nearest Branch Currency Management"]
       payments["payments<br/>BIAN: Payment Order Initiation"]
@@ -409,7 +409,7 @@ runs prove the projection matches the journal; when they disagree, the journal w
 | FX-DEV-003 | Service Operation verbs and control-record ids form the API | Finaxis uses `<Verb><Thing>Command` and `<Thing>Store\|Queries\|Lookup\|Gateway`, with REST under `/api/v1` | API governance, readability | `docs/architecture/api-governance.md`, review |
 | FX-DEV-004 | Single-bank model with no tenant concept | Every accounting fact is organisation-scoped and branch-aware | Multi-tenant SACCO SaaS | Schema composite foreign keys, application-layer tenant filtering |
 | FX-DEV-005 | Financial Accounting creates accounting instructions that *will* update the ledgers, which admits downstream, deferred or batched posting (it does not mandate asynchronous receipt) | Product modules call the accounting public API synchronously; no asynchronous GL reconstruction after commit | Correctness, audit | Issue #41 acceptance criteria; messaging architecture rules |
-| FX-DEV-006 | No shares or member-equity Service Domain exists | SACCO share capital and member equity are first-class Finaxis capabilities with no BIAN anchor | SACCO requirement | Mapping template records `BIAN: none` |
+| FX-DEV-006 | No shares or member-equity Service Domain exists | SACCO share capital is a first-class Finaxis capability. Planned module `shares` adapts Position Keeping (the share position) and Corporate Action (dividends); neither covers member equity as such | SACCO requirement | [ADR 0064](../adr/0064-member-share-capital-and-dividends.md), S13 |
 | FX-DEV-007 | BIAN offers no maker-checker primitive | Privileged accounting operations require maker-checker with a persisted checker identity | SACCO and core-banking control | Issue #30 invariants; issue #34 policy |
 
 ## Mapping template for new financial capabilities
@@ -462,7 +462,7 @@ Names verified to exist in v14.0.0 (2026-08-31): `FinancialAccounting`, `Positio
 `SavingsAccount`, `TermDeposit`, `ConsumerLoan`, `CorporateLoan`, `PaymentOrderInitiation`,
 `BranchCurrencyManagement`, `BranchLocationOperations`, `CustomerBilling`, `ProductDirectory`,
 `FinancialStatementAssessment`, `FinancialInstrumentValuation`, `RegulatoryReporting`,
-`ContactHandler`, `CorporateTreasury`.
+`ContactHandler`, `CorporateTreasury`. Verified on 2026-12-23: `CorporateAction`.
 
 Names verified **not** to exist in v14.0.0 — do not invent them: `TellerOperations`,
 `CashManagement`, `CashHandling`, `FinancialStatements`, `FinancialControl`, `SubLedgerAccounting`,
@@ -470,7 +470,8 @@ Names verified **not** to exist in v14.0.0 — do not invent them: `TellerOperat
 `LoanArrangement`, `PaymentInitiation`.
 
 Teller/cash and member equity therefore have **no** direct v14.0.0 Service Domain. Record them as
-`BIAN: none — nearest is <X>` rather than guessing a name.
+`BIAN: none — nearest is <X>`, or name the published domain they adapt (as `shares` does, see
+FX-DEV-006), rather than guessing a name.
 
 ### Worked example: accounting
 
@@ -558,7 +559,7 @@ An event is a class named for what happened (`MembershipActivated`) and its hand
 | derived balance / rollup | (none) | Finaxis-only | Explicitly a projection, never authoritative |
 | reversal | (none explicit) | Finaxis-only | No update or delete of posted history |
 | fiscal period | (none explicit) | Finaxis-only | Open and closed period gating for posting |
-| share account | (none) | Finaxis-only | SACCO share capital; see FX-DEV-006 |
+| share account | Financial Position Log | adapted | SACCO share capital; see FX-DEV-006 |
 | member | Party (Reference Data Directory) | adapted | A SACCO member is customer *and* owner |
 | outbox event | BIAN event channel | shape rejected | Finaxis uses a class per event, handled in the process |
 
