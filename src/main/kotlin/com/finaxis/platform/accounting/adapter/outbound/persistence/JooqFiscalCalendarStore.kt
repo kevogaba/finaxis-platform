@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.outbound.persistence
 
 import com.finaxis.platform.accounting.application.FiscalCalendarStore
 import com.finaxis.platform.accounting.application.FiscalPeriodTail
+import com.finaxis.platform.accounting.application.FiscalYearHistory
 import com.finaxis.platform.accounting.application.FiscalYearSnapshot
 import com.finaxis.platform.accounting.application.NewFiscalPeriod
 import com.finaxis.platform.accounting.application.NewFiscalYear
@@ -12,6 +13,7 @@ import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
 import org.jooq.DSLContext
 import org.jooq.Record5
+import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.LocalDate
@@ -30,7 +32,8 @@ import java.util.UUID
 class JooqFiscalCalendarStore(
     private val dsl: DSLContext,
     private val clock: Clock,
-) : FiscalCalendarStore {
+) : FiscalCalendarStore,
+    FiscalYearHistory {
     override fun createYear(year: NewFiscalYear): UUID {
         val now = OffsetDateTime.now(clock)
         return dsl
@@ -130,6 +133,30 @@ class JooqFiscalCalendarStore(
             .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
             .and(ACCOUNTING_FISCAL_YEAR.START_DATE.le(endDate))
             .and(ACCOUNTING_FISCAL_YEAR.END_DATE.ge(startDate))
+            .orderBy(ACCOUNTING_FISCAL_YEAR.START_DATE.asc())
+            .limit(1)
+            .fetchOne()
+            ?.let(::toYear)
+
+    override fun latestYearEndBefore(
+        organisationId: UUID,
+        date: LocalDate,
+    ): LocalDate? =
+        dsl
+            .select(DSL.max(ACCOUNTING_FISCAL_YEAR.END_DATE))
+            .from(ACCOUNTING_FISCAL_YEAR)
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_YEAR.END_DATE.lt(date))
+            .fetchOne()
+            ?.value1()
+
+    override fun earliestYearStartingAfter(
+        organisationId: UUID,
+        date: LocalDate,
+    ): FiscalYearSnapshot? =
+        selectYear()
+            .where(ACCOUNTING_FISCAL_YEAR.ORGANISATION_ID.eq(organisationId))
+            .and(ACCOUNTING_FISCAL_YEAR.START_DATE.gt(date))
             .orderBy(ACCOUNTING_FISCAL_YEAR.START_DATE.asc())
             .limit(1)
             .fetchOne()

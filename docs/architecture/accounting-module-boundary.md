@@ -71,6 +71,12 @@ allowedDependencies = { "accounting::posting", "accounting::domain", ... }
 `accounting.application.port.outbound`, `accounting.adapter..` and `accounting.config` carry **no**
 `@NamedInterface` and are therefore module-internal. `AccountingBoundaryRuleTests` enforces that.
 
+Accounting depends on `regulatory::policy` for one read (#522): the adapter
+`adapter/outbound/regulatory/RegulatoryStatutoryFiscalYear` implements the accounting port
+`StatutoryFiscalYear` over `RegulatoryPolicy`, for the statutory start of a new fiscal year.
+`regulatory` depends only on `common` and jOOQ, so there is no cycle, and accounting names no pack
+or country code.
+
 ## Ports accounting declares and other modules implement
 
 This is the repository's established inversion: the **consumer** declares the port, the **provider**

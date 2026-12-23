@@ -59,6 +59,7 @@ class FiscalCalendarService(
     private val permissions: AccountingPermissionGuard,
     private val contexts: AccountingContextLookup,
     private val auditService: AuditService,
+    private val statutory: StatutoryFiscalYearPolicy,
 ) {
     /**
      * Creates a fiscal year and all of its periods, planned from the command's layout.
@@ -71,6 +72,12 @@ class FiscalCalendarService(
         requireOpenPermission(command.actorId, command.organisationId)
         requireYearIdentity(command.code, command.name)
         val plan = FiscalCalendarPlanner.plan(command.code, command.layout)
+        statutory.requireStatutory(
+            command.organisationId,
+            plan.startDate,
+            plan.endDate,
+            command.layout,
+        )
         val newYear =
             NewFiscalYear(
                 organisationId = command.organisationId,
@@ -115,6 +122,12 @@ class FiscalCalendarService(
         requireOpenPermission(command.actorId, command.organisationId)
         requireYearIdentity(command.code, command.name)
         FiscalCalendarPlanner.requireYearBounds(command.startDate, command.endDate)
+        statutory.requireStatutory(
+            command.organisationId,
+            command.startDate,
+            command.endDate,
+            layout = null,
+        )
         val newYear =
             NewFiscalYear(
                 organisationId = command.organisationId,
@@ -403,6 +416,26 @@ data class FiscalPeriodTail(
     val number: Int,
     val endDate: LocalDate,
 )
+
+/**
+ * The reads the statutory-year check makes of the years around a new one (#522).
+ *
+ * A port of its own, as [FiscalPeriodPredecessorStore] is: sequencing reads, not part of writing
+ * the calendar. The production adapter is the calendar store's.
+ */
+interface FiscalYearHistory {
+    /** The latest end date of a year of the tenant ending before [date], or null. */
+    fun latestYearEndBefore(
+        organisationId: UUID,
+        date: LocalDate,
+    ): LocalDate?
+
+    /** The tenant's first year by start date that starts after [date], or null. */
+    fun earliestYearStartingAfter(
+        organisationId: UUID,
+        date: LocalDate,
+    ): FiscalYearSnapshot?
+}
 
 /**
  * Write port for the fiscal calendar.

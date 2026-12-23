@@ -167,6 +167,10 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
   `fiscal_period.add`). `addPeriod` appends one contiguous period to a year that is not fully
   divided, under the year's row lock. A year's closure is **derived** from its periods, never
   stored; listings are bounded pages (`FiscalCalendarQueryService`).
+- A new year must fit the tenant's pack's `financial_year_start` (#522, ADR 0061 A3), read through
+  `RegulatoryPolicy` (`accounting.fiscal_year_not_statutory`); only `binding_missing` and
+  `parameter_missing` leave the layout free. A short year starts the day after any earlier year,
+  and no year may leave a gap before a later short one that no year could fill.
 - A period close decides whether the books may close in `FiscalPeriodCloseReadinessPolicy`,
   **under the period's exclusive lock** and against the snapshot read under it; the lifecycle
   service keeps the lock protocol and the transition. A new close condition belongs in the policy,

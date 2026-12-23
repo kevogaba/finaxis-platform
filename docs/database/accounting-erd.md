@@ -4162,7 +4162,8 @@ added.
   request is the group.
 - **No year table.** A year's closure stays derived from its periods (ADR 0059 decision 1).
 - **No `opening_balance_batch` totals.** They are computed from the lines.
-- **No migration for #522 or #526.** #525 is data only.
+- **No migration for #522 or #526.** #525 is data only. #522 is built, with no migration: the
+  check is application code (`StatutoryFiscalYearPolicy`) and adds no table or column.
 
 ## Cross-links to implementing issues
 

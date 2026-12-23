@@ -312,6 +312,29 @@ enumeration, never the year's or period's name: `materialiseYear` writes `fiscal
 write's transaction, so a refused write records none. See
 [audit logging](audit-logging.md).
 
+### The statutory financial year (#522, ADR 0061 D9, A3)
+
+A new year must also fit `financial_year_start` of the tenant's regulatory pack, read through
+`RegulatoryPolicy` by the accounting port `StatutoryFiscalYear`. `materialiseYear` and `createYear`
+check it, after the permission check and before the insert; `addPeriod` cannot change a year's
+bounds. While the pack holds no value, or the tenant has no binding, any layout is allowed: only
+`regulatory.binding_missing` and `regulatory.parameter_missing` are taken that way, and every other
+policy refusal still refuses the year. The pack is read on the later of the year's first day and the
+tenant's business date, because a published value never applies to a past date.
+
+A year must end on the day before the statutory start and begin on it, and the refusal is
+`accounting.fiscal_year_not_statutory` (422). It may be shorter in two cases only: the tenant's
+**first year** (no year ends before it), or the one **transition year**, which starts **the day
+after** the latest earlier year, one that ended on another day. A year that starts before the
+statutory start is refused however its last day falls. A 4-4-5 or 13 x 4-week layout is refused by
+its kind, because its year end moves; an `Explicit` layout is judged by its bounds. Existing years
+are neither rewritten nor judged again.
+
+**No year may strand a later short year.** When the tenant's next year after the new one is shorter
+than a full year and does not start on the statutory start, the new year is refused: every accepted
+year ends on the statutory end, so no run of years could ever fill the days between them. A first
+year is therefore the earliest year a tenant can create; an earlier one cannot be added behind it.
+
 ## Closing a period (#363)
 
 A close used to have a permission and a lock timeout and nothing else, so one holder of

@@ -283,6 +283,12 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
    against a deployment are **owner to confirm** (O9). The script `scripts/local-smoke.sh` is
    written for a local database, and this runbook does not define a production smoke set.
 
+**Fiscal years (#522).** A new fiscal year follows the `financial_year_start` of the tenant's
+regulatory pack. Tanzanian tenants are January to December (a first or transition year may be
+shorter; a transition year starts the day after the year before it, and no year can be added behind
+a short first year). Kenyan tenants may use any layout until a verified value is published, and a
+year created before then is not judged again.
+
 ## 8. Upgrades and rollback
 
 - **One country at a time.** Upgrade a deployment, check it, then the next. Never upgrade two

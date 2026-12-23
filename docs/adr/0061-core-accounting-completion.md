@@ -173,6 +173,8 @@ materialise (Tanzania: January to December). The check is made through `Regulato
 - **What is seeded:** `V64` seeds `financial_year_start` (`01-01`, GN 675 reg 51(3)) for the two
   Tanzanian packs only, and `V66` carries it into version 2. Neither Kenyan pack has the key, so
   any layout is allowed for a Kenyan tenant until a verified value is published (A9).
+- **Short years:** a transition year follows on without a gap, and no year may strand a later
+  short year (A3).
 - **Date of the check:** `max(year start, current business date)`. With no business date, the
   year start. A tenant that goes live in February must not fail a check made as of its 1 January
   year start.
@@ -419,7 +421,13 @@ Each entry gives the options considered, the choice, and the cost if the choice 
   `regulatory` depends only on `common` and jOOQ. It is checked in `FiscalCalendarService`'s
   `materialiseYear` and `createYear`. `addPeriod` cannot change bounds, so it needs no check. The
   layouts 4-4-5 and 13 by 4 weeks are refused for a tenant under a statutory start, because their
-  year end moves. There is no migration, and existing years are not judged again.
+  year end moves. "Never longer" means the first day is not before the statutory start: with a last
+  day `E` that fits, the statutory year starts at `E + 1 day - 1 year`, and an earlier first day is
+  refused in every case. A year shorter than a full statutory year must, when an earlier year
+  exists, start on the day after the latest earlier year's end. A year is also refused when the
+  tenant's next later year is shorter than a full year and does not start on the statutory start,
+  because every accepted year ends on the statutory end and so none could fill the gap between
+  them. There is no migration, and existing years are not judged again.
 - **Cost if wrong: medium.** Too strict blocks go-live. Too loose makes a year that the regulator
   rejects, and years cannot be edited after posting.
 

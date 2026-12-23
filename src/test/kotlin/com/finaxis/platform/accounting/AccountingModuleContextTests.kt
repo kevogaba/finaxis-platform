@@ -2,6 +2,8 @@ package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.adapter.outbound.context.RequestContextAccountingLookup
+import com.finaxis.platform.accounting.adapter.outbound.regulatory.RegulatoryStatutoryFiscalYear
+import com.finaxis.platform.accounting.application.StatutoryFiscalYear
 import com.finaxis.platform.accounting.application.ledger.DefaultPostingService
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
@@ -53,6 +55,13 @@ class AccountingModuleContextTests(
     fun `lifecycle supplies the accounting business date and tenant lookups`() {
         assertNotNull(applicationContext.getBean(AccountingBusinessDateLookup::class.java))
         assertNotNull(applicationContext.getBean(AccountingTenantLookup::class.java))
+    }
+
+    @Test
+    fun `the statutory fiscal year is read from the regulatory pack`() {
+        assertIs<RegulatoryStatutoryFiscalYear>(
+            applicationContext.getBean(StatutoryFiscalYear::class.java),
+        )
     }
 
     @Test
