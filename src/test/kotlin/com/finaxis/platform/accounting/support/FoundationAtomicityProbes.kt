@@ -8,6 +8,7 @@ import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE_HISTORY
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_DAILY_BALANCE_REBUILD
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
@@ -169,6 +170,19 @@ object FoundationAtomicityProbes {
             dsl
                 .fetchCount(POSTING_REQUEST, POSTING_REQUEST.ORGANISATION_ID.eq(organisationId))
                 .toLong()
+        }
+
+    /**
+     * Account mapping sets for one organisation. A posting resolves its roles through a set and
+     * never writes one, so this probe must not move across a role posting (#518).
+     */
+    fun accountMappingSetRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("gl_account_mapping_set") { dsl ->
+            dsl
+                .fetchCount(
+                    GL_ACCOUNT_MAPPING_SET,
+                    GL_ACCOUNT_MAPPING_SET.ORGANISATION_ID.eq(organisationId),
+                ).toLong()
         }
 
     /** Journal headers for one organisation. */

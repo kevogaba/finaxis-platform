@@ -1,0 +1,81 @@
+package com.finaxis.platform.accounting.domain
+
+/**
+ * The closed catalogue of account roles a posting-rule leg may name instead of a fixed account
+ * (ADR 0061 D2, #518). A role is what an account is *for* in the tenant's books, never a product
+ * or a country: a mapping set resolves each role of a posting's rule to one GL account, and the
+ * engine posts to that account.
+ *
+ * Closed here, in the application, on purpose: the database holds only a pattern CHECK on
+ * `account_role`, so a product epic adds a role by adding a constant and its row, without a
+ * migration. An unknown role is refused at the API and cannot be stored by the application
+ * (ADR 0061 ruling R1), so no separate catalogue check is needed when a rule is approved.
+ *
+ * [allowedClasses] are the account classes a role may be mapped to, and [admitsControlAccount]
+ * whether a control account (a sub-ledger's own control) may be the mapped account. Both are
+ * checked by [AccountMappingPolicy.requireMappable] when a mapping set is written and approved.
+ */
+enum class AccountRole(
+    val allowedClasses: Set<AccountClass>,
+    val admitsControlAccount: Boolean,
+) {
+    /** Notes and coin held by a till or vault. */
+    CASH(setOf(AccountClass.ASSET), admitsControlAccount = false),
+
+    /** Bank, mobile-money or switch balance a payment settles through. */
+    SETTLEMENT(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = false),
+
+    /** Principal owed by a borrower. */
+    PRINCIPAL(setOf(AccountClass.ASSET), admitsControlAccount = true),
+
+    /** Interest accrued and not yet received. */
+    INTEREST_RECEIVABLE(setOf(AccountClass.ASSET), admitsControlAccount = true),
+
+    /** Interest earned. */
+    INTEREST_INCOME(setOf(AccountClass.INCOME), admitsControlAccount = false),
+
+    /** Interest accrued but not recognised as income. */
+    INTEREST_IN_SUSPENSE(
+        setOf(AccountClass.ASSET, AccountClass.LIABILITY),
+        admitsControlAccount = false,
+    ),
+
+    /** Fee and commission income. */
+    FEES(setOf(AccountClass.INCOME), admitsControlAccount = false),
+
+    /** Fees charged and not yet received. */
+    FEES_RECEIVABLE(setOf(AccountClass.ASSET), admitsControlAccount = true),
+
+    /** Penalties for late payment. */
+    PENALTY_INCOME(setOf(AccountClass.INCOME), admitsControlAccount = false),
+
+    /** Withdrawable or term deposits owed to members. */
+    MEMBER_DEPOSITS(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
+
+    /**
+     * Members' share capital. Admits a liability as well as equity, because redeemable member
+     * shares may be a liability under IFRIC 2; the tenant's chart decides.
+     */
+    SHARE_CAPITAL(setOf(AccountClass.EQUITY, AccountClass.LIABILITY), admitsControlAccount = true),
+
+    /** Interest payable on deposits, as a cost. */
+    INTEREST_EXPENSE(setOf(AccountClass.EXPENSE), admitsControlAccount = false),
+
+    /** Interest accrued to depositors and not yet paid. */
+    INTEREST_PAYABLE(setOf(AccountClass.LIABILITY), admitsControlAccount = true),
+
+    /** Tax withheld or charged and owed to the authority. */
+    TAX_PAYABLE(setOf(AccountClass.LIABILITY), admitsControlAccount = false),
+
+    /** Expected credit loss allowance (contra asset). */
+    LOSS_ALLOWANCE(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = false),
+
+    /** Charge or release of the loss allowance. */
+    IMPAIRMENT_EXPENSE(setOf(AccountClass.EXPENSE), admitsControlAccount = false),
+
+    /** Recoveries on balances already written off. */
+    RECOVERY_INCOME(setOf(AccountClass.INCOME), admitsControlAccount = false),
+
+    /** Items in transit between two steps of one process. */
+    CLEARING(setOf(AccountClass.ASSET, AccountClass.LIABILITY), admitsControlAccount = false),
+}

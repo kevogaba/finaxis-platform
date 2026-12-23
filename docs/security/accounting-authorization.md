@@ -92,6 +92,9 @@ the check, not the call site of each code.
 | `exchange_rate_tolerance.approve` | Approve, reject or retire a rate tolerance (`V53`, #444) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000033` |
 | `balance_watch_threshold.propose` | Propose or withdraw a suspense or clearing threshold (`V56`, #449) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000036` |
 | `balance_watch_threshold.approve` | Approve or reject one; approving supersedes the one in force (`V56`, #449) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000037` |
+| `account_mapping.view` | Read the account-role mapping sets and their mappings (`V69`, #518) | `accounting` | LOW | `41000000-0000-0000-0000-000000000038` |
+| `account_mapping.propose` | Create, amend, submit or cancel a draft mapping set (`V69`, #518; cancelling a set another person drafted needs `account_mapping.approve`) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000039` |
+| `account_mapping.approve` | Approve, return, retire or cancel a mapping set; a person never approves one they created or submitted, and the approver never retires it (`V69`, #518) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000040` |
 | `fx_revaluation.view` | View foreign-currency revaluation (`V54`, #445) | `accounting` | LOW | `41000000-0000-0000-0000-000000000034` |
 | `fx_revaluation.run` | Run foreign-currency revaluation (`V54`, #445) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000035` |
 

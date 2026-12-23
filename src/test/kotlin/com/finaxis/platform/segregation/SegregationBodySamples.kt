@@ -187,6 +187,33 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "CreateAccountMappingSetRequest" to
+                """
+                {
+                  "code": "SEGREGATION-PROBE",
+                  "name": "Segregation probe mapping set",
+                  "mappings": [
+                    {
+                      "account_role": "CASH",
+                      "account_id": "{{GL_ACCOUNT}}"
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            "AmendAccountMappingSetRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "name": "Segregation probe mapping set",
+                  "description": "Segregation probe description"
+                }
+                """.trimIndent(),
+            "AccountMappingReasonRequest" to
+                """
+                {
+                  "reason": "Segregation probe reason."
+                }
+                """.trimIndent(),
             "RunReconciliationRequest" to
                 """
                 {
@@ -286,6 +313,21 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "PostingRuleDryRunRequest" to
+                """
+                {
+                  "event_code": "SEGREGATION_PROBE",
+                  "posting_date": "01-01-2000",
+                  "facts": [
+                    {
+                      "code": "PRINCIPAL",
+                      "amount": "1.00",
+                      "currency_code": "KES"
+                    }
+                  ],
+                  "mapping_set_id": "{{ACCOUNT_MAPPING_SET}}"
+                }
+                """.trimIndent(),
             "PreviewPostingRuleVersionRequest" to
                 """
                 {
@@ -296,7 +338,8 @@ object SegregationBodySamples {
                       "currency_code": "KES"
                     }
                   ],
-                  "mode": "STRICT"
+                  "mode": "STRICT",
+                  "mapping_set_id": "{{ACCOUNT_MAPPING_SET}}"
                 }
                 """.trimIndent(),
             "RetirePostingRuleVersionRequest" to
@@ -315,7 +358,8 @@ object SegregationBodySamples {
                       "amount": "1.00",
                       "currency_code": "KES"
                     }
-                  ]
+                  ],
+                  "mapping_set_id": "{{ACCOUNT_MAPPING_SET}}"
                 }
                 """.trimIndent(),
             "CreatePostingRuleVersionRequest" to
@@ -481,6 +525,22 @@ object SegregationBodySamples {
      */
     val BODY_SAMPLE_VARIANTS: Map<String, List<String>> =
         mapOf(
+            // The amend's mappings name an account: the account is B's in the probe, so the account
+            // lookup of an amend is probed. The name-only sample stays the primary shape.
+            ACCOUNT_MAPPING_AMEND_ROUTE to
+                listOf(
+                    """
+                    {
+                      "row_version": 0,
+                      "mappings": [
+                        {
+                          "account_role": "CASH",
+                          "account_id": "{{GL_ACCOUNT}}"
+                        }
+                      ]
+                    }
+                    """.trimIndent(),
+                ),
             // A branch-scoped role assignment names a branch: the branch is B's in the probe, so
             // the branch-scope lookup of a role assignment is probed (review item 2).
             ROLE_ASSIGNMENTS_ROUTE to
@@ -538,5 +598,7 @@ object SegregationBodySamples {
     /** The route key of the authority limit proposal, the route with two subject samples. */
     private const val AUTHORITY_LIMITS_ROUTE = "POST /api/{version}/tenant/authority-limits"
     private const val ROLE_ASSIGNMENTS_ROUTE = "POST /api/{version}/tenant/role-assignments"
+    private const val ACCOUNT_MAPPING_AMEND_ROUTE =
+        "PATCH /api/{version}/accounting/account-mapping-sets/{id}"
     private const val INVITE_USER_ROUTE = "POST /api/{version}/tenant/users"
 }

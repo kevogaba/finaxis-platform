@@ -273,6 +273,11 @@ class GlAccountDeactivationPolicyTests {
             accountId: UUID,
         ) = probe(organisationId, accountId, ruleLegs)
 
+        override fun isMappedByApprovedSet(
+            organisationId: UUID,
+            accountId: UUID,
+        ) = false
+
         override fun hasLiveChildren(
             organisationId: UUID,
             accountId: UUID,

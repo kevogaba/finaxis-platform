@@ -68,6 +68,13 @@ object PostingFingerprint {
     private const val PRESENT: Byte = 1
     private const val RATE: Byte = 2
 
+    /**
+     * The marker of a named account mapping set (#518, ADR 0061 D2). Written only when a posting
+     * names one, so every digest of a request without one is the digest it always was; 3 is
+     * reserved for the next change to this encoding (#519).
+     */
+    private const val MAPPING_SET: Byte = 4
+
     /** Computes the lower-case hex SHA-256 that `chk_posting_request_fingerprint` expects. */
     fun of(
         request: LedgerPostingRequest,
@@ -133,6 +140,7 @@ object PostingFingerprint {
                 digest.updateField(fact.positionReference)
                 fact.rate?.let { digest.updateRate(it) }
             }
+        request.mappingSetId?.let { digest.updateMappingSet(it) }
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
@@ -144,6 +152,17 @@ object PostingFingerprint {
     private fun MessageDigest.updateRate(rate: BigDecimal) {
         update(RATE)
         val bytes = rate.toPlainString().toByteArray(Charsets.UTF_8)
+        update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+        update(bytes)
+    }
+
+    /**
+     * Feeds a named mapping set into the digest behind the [MAPPING_SET] marker, length-prefixed as
+     * any other field. A retry that names another set, or none, is a different request.
+     */
+    private fun MessageDigest.updateMappingSet(mappingSetId: UUID) {
+        update(MAPPING_SET)
+        val bytes = mappingSetId.toString().toByteArray(Charsets.UTF_8)
         update(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
         update(bytes)
     }

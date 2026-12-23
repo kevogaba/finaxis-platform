@@ -164,6 +164,19 @@ interface GlAccountStore {
     ): Boolean
 
     /**
+     * True when an `APPROVED` account mapping set maps a role to the account (#518, ADR 0061 A6).
+     *
+     * Only `APPROVED` counts: a retired set resolves no new posting, and a draft or a pending set
+     * is not yet a mapping any posting could resolve. Deactivation asks this beside
+     * [hasActivePostingRuleLegs], so an account a live role depends on is kept until the set that
+     * maps it is retired.
+     */
+    fun isMappedByApprovedSet(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean
+
+    /**
      * True when the account has at least one child that is not `CANCELLED`.
      *
      * An `INACTIVE` child counts: it was approved and used, so the parent's identity is frozen by

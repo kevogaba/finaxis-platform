@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.PostingRuleFixture.Companion.MAKER
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostFinancialFactsCommand
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
@@ -11,7 +12,11 @@ import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunComman
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.domain.AccountResolution
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
+import com.finaxis.platform.accounting.domain.LegAccount
+import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.MoneyPolicy
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
 import com.finaxis.platform.accounting.domain.PostingRulePolicy
@@ -19,8 +24,11 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
+import com.finaxis.platform.common.application.ApplicationException
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION_TRANSITION_LOG
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -36,6 +44,7 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 /**
  * What submission and approval prove about a version's legs before it can govern a posting (#365,
@@ -52,6 +61,7 @@ import kotlin.test.assertFailsWith
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class PostingRuleSubmissionIntegrationTests(
     private val rules: PostingRuleService,
+    private val sets: AccountMappingSetService,
     private val postingService: PostingService,
     private val postingTransactions: PostingTransactionBoundary,
     private val dsl: DSLContext,
@@ -261,11 +271,131 @@ class PostingRuleSubmissionIntegrationTests(
     ) = PostingRuleLeg(
         number,
         side,
-        AccountResolution.FIXED_ACCOUNT,
-        account,
+        LegAccount.Fixed(account),
         "PRINCIPAL",
         BigDecimal(percentage),
         false,
         null,
     )
+
+    @Test
+    fun `a version with role legs submits on arithmetic alone when it names no set`() {
+        val tenant = fx.provisionTenant("submit-r4-arithmetic")
+        val version =
+            fx.draftVersion(tenant, tenant.businessDate, versionLegs = cashAndDepositsLegs())
+
+        assertEquals(PostingRuleVersionStatus.PENDING_APPROVAL, fx.submit(tenant, version).status)
+    }
+
+    @Test
+    fun `without a set, a rounding leg cannot absorb a gap that is not rounding`() {
+        val tenant = fx.provisionTenant("submit-r4-rounding")
+        val legs =
+            listOf(
+                roleLeg(1, PostingSide.DEBIT, AccountRole.CASH),
+                roleLeg(2, PostingSide.CREDIT, AccountRole.MEMBER_DEPOSITS)
+                    .copy(amountSource = "PROCEEDS"),
+                PostingRuleLeg(
+                    3,
+                    null,
+                    LegAccount.Fixed(fxRoundingAccount(tenant)),
+                    null,
+                    BigDecimal("100"),
+                    isResidual = false,
+                    narrative = null,
+                    isRounding = true,
+                ),
+            )
+        val version = fx.draftVersion(tenant, tenant.businessDate, versionLegs = legs)
+        val facts =
+            PostingRuleSampleFacts.principal("100.00") +
+                FinancialFact("PROCEEDS", MonetaryAmount(BigDecimal("90.00"), "KES"))
+
+        val refused =
+            assertFailsWith<InvalidOperationException> {
+                withRequestContext {
+                    rules.submit(
+                        SubmitPostingRuleVersionCommand(
+                            organisationId = tenant.organisationId,
+                            actorId = tenant.maker,
+                            versionId = version.id,
+                            previewFacts = facts,
+                        ),
+                    )
+                }
+            }
+
+        assertEquals(PostingErrorCodes.FX_ROUNDING_LINE_INVALID, refused.code)
+    }
+
+    private fun fxRoundingAccount(tenant: PostingRuleFixture.Tenant): UUID =
+        dsl
+            .insertInto(GL_ACCOUNT)
+            .set(GL_ACCOUNT.IS_MONETARY, false)
+            .set(GL_ACCOUNT.ORGANISATION_ID, tenant.organisationId)
+            .set(GL_ACCOUNT.ACCOUNT_CODE, "5090")
+            .set(GL_ACCOUNT.ACCOUNT_NAME, "FX rounding")
+            .set(GL_ACCOUNT.ACCOUNT_CLASS, "EXPENSE")
+            .set(GL_ACCOUNT.ACCOUNT_USAGE, "POSTABLE")
+            .set(GL_ACCOUNT.MANUAL_POSTING_ALLOWED, true)
+            .set(GL_ACCOUNT.CURRENCY_CODE, "KES")
+            .set(GL_ACCOUNT.DESIGNATION, "FX_ROUNDING")
+            .set(GL_ACCOUNT.STATUS, "ACTIVE")
+            .set(GL_ACCOUNT.CREATED_AT, OffsetDateTime.now())
+            .set(GL_ACCOUNT.UPDATED_AT, OffsetDateTime.now())
+            .returning(GL_ACCOUNT.ID)
+            .fetchOne()!!
+            .id!!
+
+    @Test
+    fun `a version submitted through a set is previewed through it, and a bad set is refused`() {
+        val tenant = fx.provisionTenant("submit-r4-set")
+        val usdCash = schema.insertAccount(tenant.organisationId, "1050", "ASSET", "USD")
+        val version =
+            fx.draftVersion(tenant, tenant.businessDate, versionLegs = cashAndDepositsLegs())
+
+        val draft = draftMappingSet(sets, tenant, cashAndDepositsMappings(tenant))
+        assertEquals(
+            PostingErrorCodes.MAPPING_SET_NOT_APPROVED,
+            assertFailsWith<ConflictException> { submitThrough(tenant, version.id, draft.id) }.code,
+        )
+
+        val crossing =
+            approvedMappingSet(
+                sets,
+                tenant,
+                mapOf(
+                    AccountRole.CASH to usdCash,
+                    AccountRole.MEMBER_DEPOSITS to tenant.liabilityAccountId,
+                ),
+            )
+        assertEquals(
+            ExchangeRulePolicy.FACT_CURRENCY_CONFLICT,
+            assertFailsWith<InvalidOperationException> {
+                submitThrough(tenant, version.id, crossing.id)
+            }.code,
+        )
+
+        val sound = approvedMappingSet(sets, tenant, cashAndDepositsMappings(tenant))
+        assertEquals(
+            PostingRuleVersionStatus.PENDING_APPROVAL,
+            submitThrough(tenant, version.id, sound.id).status,
+        )
+    }
+
+    private fun submitThrough(
+        tenant: PostingRuleFixture.Tenant,
+        versionId: UUID,
+        setId: UUID,
+    ) = withRequestContext {
+        rules.submit(
+            SubmitPostingRuleVersionCommand(
+                organisationId = tenant.organisationId,
+                actorId = tenant.maker,
+                versionId = versionId,
+                previewFacts = PostingRuleSampleFacts.principal(),
+                mappingSetId = setId,
+            ),
+        )
+    }
 }

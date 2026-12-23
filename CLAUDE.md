@@ -1248,6 +1248,21 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   task 11.6 is not built). ADR 0024 governs triggers and does not forbid a definer function. **A new
   rule: a lifecycle write goes only through `regulatory_lifecycle.*`**; a test that re-points a
   version does it as the owner through `PolicyTamper` and restores the row in `@AfterEach`.
+- `V69__accounting_account_mapping_sets.sql` — **three tables, one column pair, two CHECKs and three
+  permissions, no trigger** (#518, ADR 0061 D2, A6, B3, R1–R8; `docs/database/accounting-erd.md`,
+  "E1 (ADR 0061)"): `gl_account_mapping_set` (a named set, `DRAFT` to `APPROVED` to `RETIRED`,
+  maker-checker, immutable once approved), its transition log, and `gl_account_mapping` (one account
+  per `AccountRole` name, written only while its set is a draft). `posting_rule_leg` gains
+  `account_role`, `gl_account_id` loses its `NOT NULL`, and `chk_posting_rule_leg_resolution` admits
+  `ROLE` beside `FIXED_ACCOUNT`; `posting_request` gains `gl_account_mapping_set_id`, which the
+  claim writes. The application role holds column-level `UPDATE` on the set's name, description
+  and lifecycle columns only, and `DELETE` on mappings only. The permissions `account_mapping.view` (`VIEW`, `LOW`, `…038`),
+  `account_mapping.propose` and `account_mapping.approve` (`MUTATION`, `…039`, `…040`, each
+  requiring the view and `gl_account.view`) go to the administrators, `ACCOUNTING_OPERATOR` (view,
+  propose) and `ACCOUNTING_APPROVER` (view, approve). The catalogue is 116 codes, 115 `ACTIVE`; the
+  accounting block is `…01`-`…40`. One transaction, `lock_timeout` 5 s; asserts its pre- and
+  post-conditions in-file; not idempotent.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1325,6 +1340,7 @@ on a line, two settlement flags).
 `V66` is the weekend-days version 2 of the four packs (data only, fail-safe skip, no table).
 `V67` is the bootstrap tenant's binding to `KE-SASRA-NWDT` (data only, idempotent).
 `V68` is the lifecycle write path of pack versions (a schema, two definer functions, grants).
+`V69` is the account-role mapping sets (three tables, a column pair, two CHECKs, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

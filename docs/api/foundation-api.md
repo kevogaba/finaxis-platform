@@ -3575,6 +3575,14 @@ version to `DRAFT`, and `cancel` withdraws a `DRAFT` only.
 | POST  | `/posting-rule-versions/{id}/retire`  | Retire the head (`effective_to`), reason  | `posting_rule.approve` |
 | POST  | `/posting-rule-versions/{id}/preview` | Preview the legs against sample facts     | `posting_rule.view` |
 
+**Account-role legs (#518).** A leg names exactly one of `account_id` (a fixed account) and
+`account_role` (one of the 18 `AccountRole` names, resolved by the posting's mapping set, ADR 0061
+D2). Neither or both is a 400 `validation_failed`, and a rounding leg takes `account_id` only (422
+`accounting.posting_rule_legs_invalid`). A leg response carries `account_role` beside `account_id`,
+and one of them is null. Submit, preview and dry run take an optional `mapping_set_id` (R4): without
+one, a version or dry run with role legs reports `accounting.mapping_set_required` (an empty `legs`
+list; 422 in `STRICT` mode). With one, it must be `APPROVED`.
+
 The two read-only POSTs (`dry-run`, `preview`) carry facts a GET cannot, and are gated by the
 view code alone.
 
@@ -3929,6 +3937,25 @@ the proof sweep. Same maker-checker shape and idempotent `SERIALIZABLE` mutation
 | POST | `/balance-watch-thresholds/{id}/withdraw` | Withdraw (proposer only) | `balance_watch_threshold.propose` |
 | GET | `/balance-watch-thresholds` | Offset page, filter `status` | `gl_account.view` |
 | GET | `/balance-watch-thresholds/{id}` | One threshold | `gl_account.view` |
+
+**Account mapping sets (#518).** `/api/v1/accounting/account-mapping-sets`: a named map from each
+account role to one GL account, which a posting names to resolve its rule's role legs (ADR 0061 D2).
+A set is proposed as a `DRAFT` with one to 18 mappings, each role at most once. Its author submits
+it, a second person approves it, and an approved set is immutable: a change is a new set. Return,
+cancel and retire need a reason. Mutations are idempotent `SERIALIZABLE` routes.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| POST | `/account-mapping-sets` | Propose `{"code", "name", "description", "mappings": [{"account_role", "account_id"}]}`, 201 | `account_mapping.propose` |
+| PATCH | `/account-mapping-sets/{id}` | Amend a `DRAFT` by its author (`row_version` required; `mappings` replaces all) | `account_mapping.propose` |
+| POST | `/account-mapping-sets/{id}/submit` | Submit a `DRAFT`, by its author | `account_mapping.propose` |
+| POST | `/account-mapping-sets/{id}/approve` | Approve; not by its creator or submitter | `account_mapping.approve` |
+| POST | `/account-mapping-sets/{id}/return` | Return a pending set to draft, with a reason | `account_mapping.approve` |
+| POST | `/account-mapping-sets/{id}/cancel` | Withdraw a draft, with a reason (its author, or an approver) | `account_mapping.propose` or `account_mapping.approve` |
+| POST | `/account-mapping-sets/{id}/retire` | Retire an approved set, with a reason; not by its approver | `account_mapping.approve` |
+| GET | `/account-mapping-sets` | Offset page, filter `status` | `account_mapping.view` |
+| GET | `/account-mapping-sets/{id}` | One set | `account_mapping.view` |
+| GET | `/account-mapping-sets/{id}/mappings` | The set's role-to-account pairs, offset page | `account_mapping.view` |
 
 **Propose rates.** Body `{"rates": [{"currency_code": "USD", "rate_type": "DAILY", "rate_date":
 "dd-MM-yyyy", "rate": "129.5"}]}`: `rate` is a plain decimal **string**, positive, at most 10

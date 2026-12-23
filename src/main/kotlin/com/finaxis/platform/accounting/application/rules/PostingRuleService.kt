@@ -11,19 +11,25 @@ import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.ledger.DeclaredRateCheck
 import com.finaxis.platform.accounting.application.ledger.DeclaredRateChecks
 import com.finaxis.platform.accounting.application.ledger.LegConversion
+import com.finaxis.platform.accounting.application.ledger.LegConversionPolicy
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingLegsPolicy
 import com.finaxis.platform.accounting.application.ledger.SettleOptions
+import com.finaxis.platform.accounting.application.ledger.requireBalanced
+import com.finaxis.platform.accounting.application.mapping.AccountMappingCompatibility
+import com.finaxis.platform.accounting.application.mapping.AccountMappingResolver
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingIntent
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountingAuditActions
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingPermissions
-import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
+import com.finaxis.platform.accounting.domain.FactAmount
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.JournalEntryType
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRule
 import com.finaxis.platform.accounting.domain.PostingRuleLeg
@@ -34,8 +40,11 @@ import com.finaxis.platform.accounting.domain.PostingRuleVersionAggregate
 import com.finaxis.platform.accounting.domain.PostingRuleVersionLifecycle
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
+import com.finaxis.platform.accounting.domain.fixedLegs
 import com.finaxis.platform.accounting.domain.hasDuplicateResidual
 import com.finaxis.platform.accounting.domain.hasDuplicateRounding
+import com.finaxis.platform.accounting.domain.resolvedAccountId
+import com.finaxis.platform.accounting.domain.roles
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
@@ -106,6 +115,8 @@ class PostingRuleService(
     private val controls: AccountingControls,
     private val rateChecks: DeclaredRateChecks,
     private val changes: PostingRuleChangeRecorder,
+    private val compatibility: AccountMappingCompatibility,
+    private val mappings: AccountMappingResolver,
 ) {
     /** Creates a rule with no versions yet. */
     @Transactional
@@ -264,7 +275,7 @@ class PostingRuleService(
             governance.requireMaker(version, command.actorId)
             val legs = rules.findLegs(command.organisationId, version.id)
             PostingRulePolicy.requireWellFormed(legs)
-            requireExchangeShape(command.organisationId, legs)
+            compatibility.requireShape(command.organisationId, legs.fixedLegs())
             requirePreviewPasses(command, legs)
         }
     }
@@ -285,8 +296,16 @@ class PostingRuleService(
             )
         }
         val currency = functionalCurrency(command.organisationId)
+        if (command.mappingSetId == null && legs.roles().isNotEmpty()) {
+            requireArithmeticBalances(command.organisationId, legs, command.previewFacts, currency)
+            return
+        }
         val allocated =
-            PostingRulePolicy.allocate(legs, factsByCode(command.previewFacts), currency)
+            PostingRulePolicy.allocate(
+                mappings.resolve(command.organisationId, command.mappingSetId, legs),
+                factsByCode(command.previewFacts),
+                currency,
+            )
         // Dated by the current business date, as a version preview is: no posting date exists yet.
         settlementProblem(
             command.organisationId,
@@ -342,8 +361,9 @@ class PostingRuleService(
             governance.requireDifferentActorFromTheMaker(command, version)
             val legs = rules.findLegs(command.organisationId, version.id)
             PostingRulePolicy.requireWellFormed(legs)
-            requirePostableAccounts(command.organisationId, legs, lockAccounts = true)
-            requireExchangeShape(command.organisationId, legs)
+            requirePostableAccounts(command.organisationId, legs.fixedLegs(), lockAccounts = true)
+            compatibility.requireShape(command.organisationId, legs.fixedLegs())
+            compatibility.requireRuleFitsSets(command.organisationId, legs)
             governance.requireNoSelectorOverlap(command.organisationId, version, rulesOfTheEvent)
             makeRoomFor(command, version, rulesOfTheEvent)
         }
@@ -471,7 +491,29 @@ class PostingRuleService(
             AccountingPermissions.POSTING_RULE_VIEW,
         )
         val organisationId = command.context.organisationId
-        val resolved = resolver.resolve(command.context, command.intent, command.postingDate)
+        mappings.requireExists(organisationId, command.intent.mappingSetId)
+        val resolved =
+            try {
+                resolver.resolve(command.context, command.intent, command.postingDate)
+            } catch (ex: ApplicationException) {
+                if (command.mode != PostingRuleDryRunMode.REPORT_PROBLEM ||
+                    ex.code != PostingErrorCodes.MAPPING_SET_REQUIRED
+                ) {
+                    throw ex
+                }
+                // R4: the roles cannot be mapped, so there are no legs to report, only the problem
+                // and the version it is about.
+                return PostingRuleDryRunResult(
+                    postingRuleVersionId =
+                        resolver.governingVersionId(
+                            command.context,
+                            command.intent,
+                            command.postingDate,
+                        ),
+                    legs = emptyList(),
+                    problem = PostingRuleDryRunProblem(ex.code, ex.safeDetail),
+                )
+            }
         return PostingRuleDryRunResult(
             postingRuleVersionId = requireNotNull(resolved.postingRuleVersionId),
             // The legs the resolver produced, NOT the settled copies. Settlement rescales to
@@ -489,6 +531,38 @@ class PostingRuleService(
                 ),
         )
     }
+
+    /**
+     * The arithmetic of a version with role legs and no mapping set (R4): each role takes a
+     * stand-in account, so the legs allocate, convert and balance as they would, while the account
+     * checks wait for the set, the rule's approval and the posting.
+     */
+    private fun requireArithmeticBalances(
+        organisationId: UUID,
+        legs: List<PostingRuleLeg>,
+        previewFacts: List<FinancialFact>,
+        currency: String,
+    ) {
+        val standIns =
+            legs.map { leg ->
+                leg.role?.let { leg.copy(account = LegAccount.Fixed(standInAccountOf(it))) } ?: leg
+            }
+        val converted =
+            PostingRulePolicy.allocate(standIns, factsByCode(previewFacts), currency).map {
+                LegConversionPolicy.convert(it, currency, recompute = false)
+            }
+        requireBalanced(converted, currency)
+        // A rounding leg takes the whole gap, so balance alone proves nothing: bound it as a
+        // posting would. A stand-in id finds no account, so only the rounding leg is matched.
+        LegConversionPolicy.requireFxRoundingLine(
+            converted,
+            currency,
+            memoisedAccountLookup(organisationId),
+        )
+    }
+
+    /** A distinct, stable id per role, never a real account: a stand-in for arithmetic only. */
+    private fun standInAccountOf(role: AccountRole): UUID = UUID(0L, role.ordinal + 1L)
 
     /**
      * Runs the engine's eligibility pass over [legs], returning the first defect when the caller
@@ -638,15 +712,38 @@ class PostingRuleService(
         val ruleLegs = rules.findLegs(command.organisationId, version.id)
         PostingRulePolicy.requireWellFormed(ruleLegs)
         val currency = functionalCurrency(command.organisationId)
-        val legs = PostingRulePolicy.allocate(ruleLegs, factsByCode(command.facts), currency)
+        val selectorMatches =
+            rule.selector.governsCurrency(PostingLegsPolicy.factsCurrency(command.facts, currency))
+        if (command.mappingSetId == null && ruleLegs.roles().isNotEmpty()) {
+            // R4: a version with role legs and no set has no accounts to preview against.
+            val required =
+                InvalidOperationException(
+                    code = PostingErrorCodes.MAPPING_SET_REQUIRED,
+                    safeDetail = "A version with role legs is previewed through a mapping set.",
+                )
+            if (command.mode == PostingRuleDryRunMode.STRICT) {
+                throw required
+            }
+            return PostingRuleVersionPreview(
+                version = version,
+                rule = rule,
+                functionalCurrency = currency,
+                selectorMatchesFactsCurrency = selectorMatches,
+                legs = emptyList(),
+                problem = PostingRuleDryRunProblem(required.code, required.safeDetail),
+            )
+        }
+        val legs =
+            PostingRulePolicy.allocate(
+                mappings.resolve(command.organisationId, command.mappingSetId, ruleLegs),
+                factsByCode(command.facts),
+                currency,
+            )
         return PostingRuleVersionPreview(
             version = version,
             rule = rule,
             functionalCurrency = currency,
-            selectorMatchesFactsCurrency =
-                rule.selector.governsCurrency(
-                    PostingLegsPolicy.factsCurrency(command.facts, currency),
-                ),
+            selectorMatchesFactsCurrency = selectorMatches,
             legs = legs,
             // No posting date to name: the tenant's current business date dates the rate check.
             problem =
@@ -881,7 +978,7 @@ class PostingRuleService(
             )
         }
         legs.forEach(::requireLegFieldsStorable)
-        requirePostableAccounts(organisationId, legs)
+        requirePostableAccounts(organisationId, legs.fixedLegs())
     }
 
     /**
@@ -905,29 +1002,6 @@ class PostingRuleService(
         }
     }
 
-    /** [ExchangeRulePolicy]'s three rules, read against the chart at submission and approval. */
-    private fun requireExchangeShape(
-        organisationId: UUID,
-        legs: List<PostingRuleLeg>,
-    ) {
-        val byId =
-            legs
-                .map {
-                    it.accountId
-                }.distinct()
-                .associateWith { accounts.findById(organisationId, it) }
-        ExchangeRulePolicy.requireExchangeShape(legs, byId::get)
-        ExchangeRulePolicy.requireSettlementShape(
-            legs,
-            functionalCurrency(organisationId),
-            hasRealisedAccount =
-                legs.none { it.settlesAtCarrying } ||
-                    accounts.findDesignated(organisationId, GlAccountDesignation.FX_REALISED) !=
-                    null,
-            accountOf = byId::get,
-        )
-    }
-
     /**
      * Validates that every account a version's legs reference is eligible to receive a posting.
      *
@@ -946,7 +1020,7 @@ class PostingRuleService(
         legs: List<PostingRuleLeg>,
         lockAccounts: Boolean = false,
     ) {
-        UuidLockOrder.sorted(legs.map { it.accountId }).forEach { accountId ->
+        UuidLockOrder.sorted(legs.map { it.resolvedAccountId() }).forEach { accountId ->
             val account =
                 if (lockAccounts) {
                     accounts.lockForPosting(organisationId, accountId)
@@ -1078,6 +1152,8 @@ data class SubmitPostingRuleVersionCommand(
     val actorId: UUID,
     val versionId: UUID,
     val previewFacts: List<FinancialFact>,
+    /** The mapping set the version is previewed through (R4); null previews arithmetic only. */
+    val mappingSetId: UUID? = null,
 )
 
 /**
@@ -1157,6 +1233,8 @@ data class PreviewPostingRuleVersionCommand(
     val versionId: UUID,
     val facts: List<FinancialFact>,
     val mode: PostingRuleDryRunMode = PostingRuleDryRunMode.REPORT_PROBLEM,
+    /** The mapping set the version's roles resolve through (R4). */
+    val mappingSetId: UUID? = null,
 )
 
 /**

@@ -96,8 +96,7 @@ class SettlementRulePolicyTests {
             PostingRuleLeg(
                 legNumber = 1,
                 side = null,
-                accountResolution = AccountResolution.FIXED_ACCOUNT,
-                accountId = kes,
+                account = LegAccount.Fixed(kes),
                 amountSource = null,
                 amountPercentage = BigDecimal(100),
                 isResidual = false,
@@ -160,8 +159,7 @@ class SettlementRulePolicyTests {
     ) = PostingRuleLeg(
         legNumber = number,
         side = side,
-        accountResolution = AccountResolution.FIXED_ACCOUNT,
-        accountId = account,
+        account = LegAccount.Fixed(account),
         amountSource = "PRINCIPAL",
         amountPercentage = BigDecimal(100),
         isResidual = false,

@@ -883,4 +883,44 @@ object PostingErrorCodes {
 
     /** No revaluation run with that identity exists in the tenant (ADR 0055 decision 5). */
     const val FX_REVALUATION_RUN_NOT_FOUND = "accounting.fx_revaluation_run_not_found"
+
+    /** The mapping set's fields or roles are malformed: a role twice, none, or over 18 (#518). */
+    const val MAPPING_SET_INVALID = "accounting.mapping_set_invalid"
+
+    /** A live mapping set already holds this code (#518, `uq_gl_account_mapping_set_code`). */
+    const val MAPPING_SET_DUPLICATE = "accounting.mapping_set_duplicate"
+
+    /** The mapping set is not in a state this act may change (#518, ADR 0061 W1). */
+    const val MAPPING_SET_TRANSITION_NOT_ALLOWED = "accounting.mapping_set_transition_not_allowed"
+
+    /** Only the author of a mapping set may amend or submit it (#518). */
+    const val MAPPING_SET_NOT_THE_MAKER = "accounting.mapping_set_not_the_maker"
+
+    /** The mapping set changed since the caller read it (#518, a compare-and-set on the row). */
+    const val MAPPING_SET_STALE = "accounting.mapping_set_stale"
+
+    /** The person who created or submitted a mapping set may not approve it (#518). */
+    const val MAPPING_SET_SELF_APPROVAL = "accounting.mapping_set_self_approval"
+
+    /** Returning, cancelling or retiring a mapping set needs a reason (#518). */
+    const val MAPPING_SET_REASON_REQUIRED = "accounting.mapping_set_reason_required"
+
+    /** The person who approved a mapping set may not retire it (#518, R8). */
+    const val MAPPING_SET_RETIRER_IS_APPROVER = "accounting.mapping_set_retirer_is_approver"
+
+    /** A mapping set would leave an approved posting rule's roles unpostable (#518, A6). */
+    const val MAPPING_SET_SHAPE_CONFLICT = "accounting.mapping_set_shape_conflict"
+
+    /** The rule has role legs and the request names no mapping set (#518, R4). */
+    const val MAPPING_SET_REQUIRED = "accounting.mapping_set_required"
+
+    /** The mapping set a posting names does not exist in the tenant (#518). */
+    const val MAPPING_SET_NOT_FOUND = "accounting.mapping_set_not_found"
+
+    /** The mapping set a posting names is not approved (#518, R7). */
+    const val MAPPING_SET_NOT_APPROVED = "accounting.mapping_set_not_approved"
+
+    /** An approved mapping set maps an account a deactivation would take away (#518). */
+    const val GL_ACCOUNT_REFERENCED_BY_MAPPING_SET =
+        "accounting.gl_account_referenced_by_mapping_set"
 }

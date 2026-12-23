@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.FiscalPeriodCloseRequestServi
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
 import com.finaxis.platform.accounting.application.rates.ExchangeRateService
 import com.finaxis.platform.accounting.application.rates.ExchangeRateToleranceService
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
@@ -44,6 +45,7 @@ data class SeedingServices(
     val tolerances: ExchangeRateToleranceService,
     val thresholds: BalanceWatchThresholdService,
     val chart: ChartOfAccountsService,
+    val mappingSets: AccountMappingSetService,
 ) {
     companion object {
         /** The services of [context]: each is the one bean the application wires. */
@@ -62,6 +64,7 @@ data class SeedingServices(
                 tolerances = context.getBean(ExchangeRateToleranceService::class.java),
                 thresholds = context.getBean(BalanceWatchThresholdService::class.java),
                 chart = context.getBean(ChartOfAccountsService::class.java),
+                mappingSets = context.getBean(AccountMappingSetService::class.java),
             )
     }
 }

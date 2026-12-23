@@ -349,6 +349,7 @@ class PostingRuleController(
                             eventCode = requireNotNull(request.eventCode),
                             facts = request.facts.toFacts(),
                             productClass = request.productClass,
+                            mappingSetId = request.mappingSetId,
                         ),
                     postingDate = requireNotNull(request.postingDate),
                     mode = request.mode ?: PostingRuleDryRunMode.STRICT,

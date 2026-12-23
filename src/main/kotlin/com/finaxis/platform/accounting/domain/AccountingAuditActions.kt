@@ -261,6 +261,27 @@ object AccountingAuditActions {
      */
     const val FX_REVALUATION_RUN = "fx_revaluation.run"
 
+    /** A person created an account mapping set (#518, ADR 0061). `MEDIUM`; rows hold mappings. */
+    const val ACCOUNT_MAPPING_CREATE = "account_mapping.create"
+
+    /** The author amended a draft account mapping set (#518). `MEDIUM`; mappings stay on rows. */
+    const val ACCOUNT_MAPPING_AMEND = "account_mapping.amend"
+
+    /** The author submitted an account mapping set for approval (#518). `MEDIUM`. */
+    const val ACCOUNT_MAPPING_SUBMIT = "account_mapping.submit"
+
+    /** A second person approved an account mapping set (#518). `HIGH`: it changes what posts. */
+    const val ACCOUNT_MAPPING_APPROVE = "account_mapping.approve"
+
+    /** A checker returned a pending account mapping set to draft; the reason stays on the row. */
+    const val ACCOUNT_MAPPING_RETURN = "account_mapping.return"
+
+    /** A draft account mapping set was withdrawn (#518). `MEDIUM`. */
+    const val ACCOUNT_MAPPING_CANCEL = "account_mapping.cancel"
+
+    /** An approved account mapping set was retired (#518). `HIGH`: new postings stop resolving. */
+    const val ACCOUNT_MAPPING_RETIRE = "account_mapping.retire"
+
     /** Every accounting audit action: the set the factory admits and the scan's source. */
     val ALL: Set<String> =
         setOf(
@@ -315,6 +336,13 @@ object AccountingAuditActions {
             BALANCE_WATCH_THRESHOLD_APPROVE,
             BALANCE_WATCH_THRESHOLD_REJECT,
             BALANCE_WATCH_THRESHOLD_WITHDRAW,
+            ACCOUNT_MAPPING_CREATE,
+            ACCOUNT_MAPPING_AMEND,
+            ACCOUNT_MAPPING_SUBMIT,
+            ACCOUNT_MAPPING_APPROVE,
+            ACCOUNT_MAPPING_RETURN,
+            ACCOUNT_MAPPING_CANCEL,
+            ACCOUNT_MAPPING_RETIRE,
         )
 
     /**

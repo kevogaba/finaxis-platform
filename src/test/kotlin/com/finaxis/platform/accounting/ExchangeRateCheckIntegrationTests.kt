@@ -25,6 +25,7 @@ import com.finaxis.platform.accounting.application.rules.PreviewPostingRuleVersi
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
 import com.finaxis.platform.accounting.domain.ExchangeRateType
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.MonetaryAmount
@@ -553,8 +554,7 @@ class ExchangeRateCheckIntegrationTests(
     ) = PostingRuleLeg(
         number,
         side,
-        AccountResolution.FIXED_ACCOUNT,
-        account,
+        LegAccount.Fixed(account),
         "PRINCIPAL",
         BigDecimal("100"),
         false,

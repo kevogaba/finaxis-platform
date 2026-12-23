@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunProble
 import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunResult
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionPreview
 import com.finaxis.platform.accounting.domain.AccountResolution
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRule
@@ -108,6 +109,9 @@ data class CreatePostingRuleRequest(
  * never carry a gap or a duplicate. [amountPercentage] is a plain decimal string in (0, 100] and
  * defaults to `100`; a residual leg's own percentage is never applied.
  *
+ * A leg names **exactly one** of [accountId] (a fixed account) and [accountRole] (an account role
+ * the posting's mapping set resolves, ADR 0061 D2); the service refuses both or neither.
+ *
  * A **rounding leg** (ADR 0057 decision 9) sets [rounding] and names [accountId], which must be
  * the tenant's `FX_ROUNDING` account; it carries no [side], [amountSource], [amountPercentage] or
  * [isResidual], because the engine derives its side and amount. Every other leg needs [side] and
@@ -116,7 +120,10 @@ data class CreatePostingRuleRequest(
 data class PostingRuleLegRequest(
     @field:Schema(nullable = true, description = "Required unless rounding.")
     val side: PostingSide? = null,
-    @field:NotNull
+    @field:Schema(
+        nullable = true,
+        description = "A fixed account. Exactly one of account_id and account_role is required.",
+    )
     val accountId: UUID? = null,
     @field:Pattern(regexp = EVENT_CODE_PATTERN)
     @field:Schema(
@@ -146,6 +153,13 @@ data class PostingRuleLegRequest(
                 "the FX_REALISED account (ADR 0058). Not on a rounding leg.",
     )
     val settlesAtCarrying: Boolean = false,
+    @field:Schema(
+        nullable = true,
+        description =
+            "An account role, resolved through the posting's mapping set (ADR 0061). Exactly one " +
+                "of account_id and account_role is required; a rounding leg takes account_id only.",
+    )
+    val accountRole: AccountRole? = null,
 )
 
 /** Request payload for the next `DRAFT` version of a rule. */
@@ -241,11 +255,17 @@ data class FinancialFactRequest(
     val functionalPerUnitRate: String? = null,
 )
 
-/** Request payload of a submission: the sample facts the version's legs are previewed against. */
+/**
+ * Request payload of a submission: the sample facts the version's legs are previewed against, and
+ * the approved mapping set the version's roles are previewed through (ADR 0061 R4). Without a set
+ * a version with role legs is judged for its arithmetic only.
+ */
 data class SubmitPostingRuleVersionRequest(
     @param:JsonSetter(contentNulls = Nulls.FAIL)
     @field:Size(max = POSTING_RULE_MAX_FACTS)
     val previewFacts: List<@Valid FinancialFactRequest>? = null,
+    @field:Schema(nullable = true, description = "An approved account mapping set.")
+    val mappingSetId: UUID? = null,
 )
 
 /** Request payload of a version preview: sample facts, and how a defect is reported. */
@@ -256,6 +276,8 @@ data class PreviewPostingRuleVersionRequest(
     val facts: List<@Valid FinancialFactRequest>? = null,
     @field:Schema(description = "Defaults to REPORT_PROBLEM.")
     val mode: PostingRuleDryRunMode? = null,
+    @field:Schema(nullable = true, description = "An approved account mapping set.")
+    val mappingSetId: UUID? = null,
 )
 
 /** Request payload of a dry run: what a posting of these facts would do on the date. */
@@ -274,6 +296,8 @@ data class PostingRuleDryRunRequest(
     val facts: List<@Valid FinancialFactRequest>? = null,
     @field:Schema(description = "Defaults to STRICT.")
     val mode: PostingRuleDryRunMode? = null,
+    @field:Schema(nullable = true, description = "An approved account mapping set.")
+    val mappingSetId: UUID? = null,
 )
 
 /** Public representation of a rule's selector. */
@@ -299,7 +323,10 @@ data class PostingRuleLegResponse(
     @field:Schema(nullable = true, description = "Null on the rounding leg, whose side is derived.")
     val side: PostingSide?,
     val accountResolution: AccountResolution,
-    val accountId: UUID,
+    @field:Schema(nullable = true, description = "Null on a role leg, which names no account.")
+    val accountId: UUID?,
+    @field:Schema(nullable = true, description = "Null on a fixed-account leg.")
+    val accountRole: AccountRole?,
     @field:Schema(nullable = true, description = "Null on the rounding leg, which has no fact.")
     val amountSource: String?,
     @field:Schema(type = "string", example = "100")
@@ -420,7 +447,8 @@ fun PostingRuleLeg.toResponse(): PostingRuleLegResponse =
         legNumber = legNumber,
         side = side,
         accountResolution = accountResolution,
-        accountId = accountId,
+        accountId = fixedAccountId,
+        accountRole = role,
         amountSource = amountSource,
         amountPercentage = amountPercentage.stripTrailingZeros().toPlainString(),
         isResidual = isResidual,

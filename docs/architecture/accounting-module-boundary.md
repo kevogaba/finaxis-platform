@@ -541,6 +541,17 @@ postable can be deactivated a moment later, which is why `approve` revalidates e
 on. It is gated by `posting_rule.view`, checked before any store read, and reads the version
 tenant-scoped, so an id from another tenant is refused exactly as one that never existed.
 
+**Account roles and mapping sets (#518, ADR 0061 D2).** A leg may name an account role instead of an
+account. A posting names an approved `gl_account_mapping_set`, which resolves each role of its rule
+to one account: `PostingRuleLeg` holds a sealed `LegAccount` (`Fixed` or `Role`), and
+`AccountMappingResolver` replaces every role before allocation. The set is part of the request's
+fingerprint and is recorded on the claim, so a retry under another set, or none, is a posting
+conflict. A set's submission and approval check it against the approved rules that still govern
+today or later (R2); preview, dry run and posting only resolve through it, and rule approval
+refuses a rule that a live set cannot post through, naming the set. A set is the one role indirection: product modules name roles, and
+accounting names no product. **Deploy:** an instance older than this release cannot read a `ROLE`
+leg, so approve no role rule until the rollout is complete.
+
 ## Control accounts and reconciliation
 
 A control account **is** a GL account (ADR 0020): `gl_account.is_control_account` and

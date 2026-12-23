@@ -17,6 +17,8 @@ import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
 import com.finaxis.platform.jooq.tables.references.FX_REVALUATION_LINE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
@@ -130,6 +132,22 @@ class JooqGlAccountStore(
                 .where(POSTING_RULE_LEG.ORGANISATION_ID.eq(organisationId))
                 .and(POSTING_RULE_LEG.GL_ACCOUNT_ID.eq(accountId))
                 .and(POSTING_RULE_VERSION.STATUS.`in`(APPROVED_STATUS_NAMES)),
+        )
+
+    override fun isMappedByApprovedSet(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean =
+        dsl.fetchExists(
+            DSL
+                .selectOne()
+                .from(GL_ACCOUNT_MAPPING)
+                .join(GL_ACCOUNT_MAPPING_SET)
+                .on(GL_ACCOUNT_MAPPING_SET.ID.eq(GL_ACCOUNT_MAPPING.MAPPING_SET_ID))
+                .and(GL_ACCOUNT_MAPPING_SET.ORGANISATION_ID.eq(GL_ACCOUNT_MAPPING.ORGANISATION_ID))
+                .where(GL_ACCOUNT_MAPPING.ORGANISATION_ID.eq(organisationId))
+                .and(GL_ACCOUNT_MAPPING.GL_ACCOUNT_ID.eq(accountId))
+                .and(GL_ACCOUNT_MAPPING_SET.STATUS.eq(APPROVED_MAPPING_SET_STATUS)),
         )
 
     override fun findByCode(
@@ -535,6 +553,9 @@ class JooqGlAccountStore(
         )
 
     private companion object {
+        /** The one status a mapping set resolves postings through (`V69`, ADR 0061 W1). */
+        const val APPROVED_MAPPING_SET_STATUS = "APPROVED"
+
         val APPROVED_STATUS_NAMES: List<String> =
             PostingRuleVersionStatus.entries.filter { it.isApproved }.map { it.name }
 

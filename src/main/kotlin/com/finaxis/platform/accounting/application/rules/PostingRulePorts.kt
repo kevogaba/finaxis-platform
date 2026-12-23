@@ -175,6 +175,14 @@ interface PostingRuleVersionStore {
         actorId: UUID,
     ): Boolean
 
+    /**
+     * The tenant's approved versions (`ACTIVE`, `SUPERSEDED`, `RETIRED`) that hold at least one
+     * role leg (#518, ADR 0061 A6), read so a new mapping set can be checked against every version
+     * it would be used by. Unbounded by design: only the rules that name a role are read, and a
+     * tenant names few of them.
+     */
+    fun findApprovedVersionsWithRoleLegs(organisationId: UUID): List<PostingRuleVersion>
+
     /** The legs of a version in leg order. */
     fun findLegs(
         organisationId: UUID,

@@ -21,6 +21,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingLegResolver
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.SettlementCarryingReader
+import com.finaxis.platform.accounting.application.mapping.AccountMappingResolver
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
@@ -165,7 +166,8 @@ class AccountingModuleConfiguration {
     fun postingLegResolver(
         rules: PostingRuleStore,
         tenants: AccountingTenantLookup,
-    ): PostingLegResolver = RuleBackedPostingLegResolver(rules, tenants)
+        mappings: AccountMappingResolver,
+    ): PostingLegResolver = RuleBackedPostingLegResolver(rules, tenants, mappings)
 
     /**
      * The sub-ledger proof providers, validated once at startup.

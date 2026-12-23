@@ -195,7 +195,7 @@ object PostingRulePolicy {
                 val allocation = allocations.getValue(leg.legNumber)
                 leg.legNumber to
                     PostingLeg(
-                        accountId = leg.accountId,
+                        accountId = leg.resolvedAccountId(),
                         side = checkNotNull(leg.side),
                         amount = allocation.amount,
                         narrative = leg.narrative,

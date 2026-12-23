@@ -3,13 +3,22 @@ package com.finaxis.platform.accounting
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.PostingRuleFixture.Companion.MAKER
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
 import com.finaxis.platform.accounting.application.posting.PostFinancialFactsCommand
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.application.posting.PostingIntent
 import com.finaxis.platform.accounting.application.posting.PostingService
+import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunMode
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
+import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
+import com.finaxis.platform.common.application.ApplicationException
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -20,6 +29,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -52,7 +62,8 @@ import kotlin.test.assertNull
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class PostingRuleDryRunIntegrationTests(
-    rules: PostingRuleService,
+    private val rules: PostingRuleService,
+    private val sets: AccountMappingSetService,
     private val postingService: PostingService,
     dsl: DSLContext,
     private val postingTransactions: PostingTransactionBoundary,
@@ -248,4 +259,89 @@ class PostingRuleDryRunIntegrationTests(
             )
         }
     }
+
+    @Test
+    fun `a dry run of a role rule with no set is refused in strict mode, and resolves with one`() {
+        val tenant = fx.provisionTenant("dry-r4")
+        fx.activate(
+            tenant,
+            fx.draftVersion(tenant, tenant.businessDate, versionLegs = cashAndDepositsLegs()),
+        )
+
+        assertEquals(
+            PostingErrorCodes.MAPPING_SET_REQUIRED,
+            assertFailsWith<ApplicationException> {
+                withRequestContext { fx.dryRun(tenant, "100.00", tenant.businessDate) }
+            }.code,
+        )
+
+        val set =
+            approvedMappingSet(
+                sets,
+                tenant,
+                cashAndDepositsMappings(tenant),
+            )
+        val result =
+            withRequestContext {
+                rules.dryRun(
+                    PostingRuleDryRunCommand(
+                        fx.context(tenant, tenant.maker),
+                        PostingIntent.Facts(
+                            eventCode = "SAVINGS_DEPOSIT",
+                            facts = PostingRuleSampleFacts.principal(),
+                            mappingSetId = set.id,
+                        ),
+                        tenant.businessDate,
+                        PostingRuleDryRunMode.STRICT,
+                    ),
+                )
+            }
+
+        assertEquals(
+            listOf(
+                tenant.cashAccountId to PostingSide.DEBIT,
+                tenant.liabilityAccountId to PostingSide.CREDIT,
+            ),
+            result.legs.map { it.accountId to it.side },
+        )
+        assertNull(result.problem)
+    }
+
+    @Test
+    fun `a dry run names a set the tenant does not hold before it looks for a rule (R7)`() {
+        val tenant = fx.provisionTenant("dry-r7-own")
+        val other = fx.provisionTenant("dry-r7-other")
+        val foreignSet = approvedMappingSet(sets, other, cashAndDepositsMappings(other))
+
+        // No rule governs this event, so only the set check can answer the foreign id. The engine
+        // makes the same check first; a dry run that resolved the rule would say something else.
+        val foreign = dryRunAgainstSet(tenant, foreignSet.id, eventCode = "NO_RULE_FOR_THIS_EVENT")
+        val unknown = dryRunAgainstSet(tenant, uuidV7(), eventCode = "NO_RULE_FOR_THIS_EVENT")
+
+        assertEquals(PostingErrorCodes.MAPPING_SET_NOT_FOUND, foreign.code)
+        assertEquals(PostingErrorCodes.MAPPING_SET_NOT_FOUND, unknown.code)
+        assertEquals(unknown.safeDetail, foreign.safeDetail)
+    }
+
+    private fun dryRunAgainstSet(
+        tenant: PostingRuleFixture.Tenant,
+        mappingSetId: UUID,
+        eventCode: String,
+    ): ApplicationException =
+        assertFailsWith<ApplicationException> {
+            withRequestContext {
+                rules.dryRun(
+                    PostingRuleDryRunCommand(
+                        fx.context(tenant, tenant.maker),
+                        PostingIntent.Facts(
+                            eventCode = eventCode,
+                            facts = PostingRuleSampleFacts.principal(),
+                            mappingSetId = mappingSetId,
+                        ),
+                        tenant.businessDate,
+                        PostingRuleDryRunMode.STRICT,
+                    ),
+                )
+            }
+        }
 }

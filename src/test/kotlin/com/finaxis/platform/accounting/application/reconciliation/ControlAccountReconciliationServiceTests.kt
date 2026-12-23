@@ -980,6 +980,11 @@ internal class FakeControlAccountStore : GlAccountStore {
         accountId: UUID,
     ): Boolean = unused()
 
+    override fun isMappedByApprovedSet(
+        organisationId: UUID,
+        accountId: UUID,
+    ): Boolean = unused()
+
     override fun hasChildren(
         organisationId: UUID,
         accountId: UUID,

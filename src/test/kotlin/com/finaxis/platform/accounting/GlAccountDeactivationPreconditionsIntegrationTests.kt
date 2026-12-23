@@ -10,10 +10,15 @@ import com.finaxis.platform.accounting.application.ledger.LedgerPostingRequest
 import com.finaxis.platform.accounting.application.ledger.PostingEngine
 import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoundary
 import com.finaxis.platform.accounting.application.ledger.ResolvedLegs
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetDecisionCommand
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
+import com.finaxis.platform.accounting.application.mapping.CreateAccountMappingSetCommand
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
+import com.finaxis.platform.accounting.domain.AccountMapping
+import com.finaxis.platform.accounting.domain.AccountRole
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
@@ -61,6 +66,7 @@ import kotlin.test.assertNotNull
 @Suppress("LongParameterList")
 class GlAccountDeactivationPreconditionsIntegrationTests(
     private val lifecycle: GlAccountLifecycleService,
+    private val sets: AccountMappingSetService,
     private val chart: ChartOfAccountsService,
     private val accounts: GlAccountStore,
     private val postingService: PostingService,
@@ -220,6 +226,46 @@ class GlAccountDeactivationPreconditionsIntegrationTests(
         tenant: JournalReversalFixture.Tenant,
         accountId: UUID,
     ) = accounts.findById(tenant.organisationId, accountId)?.status
+
+    // ---- mapping sets -----------------------------------------------------------------------
+
+    @Test
+    fun `an account an approved mapping set maps is refused, a draft-mapped one is not`() {
+        val tenant = fx.provisionTenant("deactivate-mapping")
+        val mapped = schema.insertAccount(tenant.organisationId, "1100", "ASSET")
+        val drafted = schema.insertAccount(tenant.organisationId, "1200", "ASSET")
+        val approver = fx.newChecker("mapping-approver-${UUID.randomUUID()}")
+        tenants.grantTenantAdmin(tenant.organisationId, approver)
+
+        val set = fx.inContext(tenant, MAKER) { sets.create(mappingSet(tenant, mapped)) }
+        fx.inContext(tenant, MAKER) {
+            sets.submit(AccountMappingSetDecisionCommand(tenant.organisationId, MAKER, set.id))
+        }
+        fx.inContext(tenant, approver) {
+            sets.approve(AccountMappingSetDecisionCommand(tenant.organisationId, approver, set.id))
+        }
+        fx.inContext(tenant, MAKER) { sets.create(mappingSet(tenant, drafted)) }
+
+        val failure =
+            assertFailsWith<ConflictException> { deactivate(tenant, mapped) }
+        assertEquals(PostingErrorCodes.GL_ACCOUNT_REFERENCED_BY_MAPPING_SET, failure.code)
+        assertEquals(GlAccountStatus.ACTIVE, statusOf(tenant, mapped))
+
+        deactivate(tenant, drafted)
+        assertEquals(GlAccountStatus.INACTIVE, statusOf(tenant, drafted))
+    }
+
+    private fun mappingSet(
+        tenant: JournalReversalFixture.Tenant,
+        account: UUID,
+    ) = CreateAccountMappingSetCommand(
+        organisationId = tenant.organisationId,
+        actorId = MAKER,
+        code = "DEACT-${UUID.randomUUID().toString().take(8).uppercase()}",
+        name = "Deactivation",
+        description = null,
+        mappings = listOf(AccountMapping(AccountRole.CASH, account)),
+    )
 
     private fun deactivate(
         tenant: JournalReversalFixture.Tenant,

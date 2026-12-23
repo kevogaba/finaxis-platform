@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 113 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 116 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty six views, three context and eighty four mutations`() {
+    fun `the catalogue holds twenty seven views, three context and eighty six mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty three codes are platform scope and ninety are tenant scope`() {
+    fun `twenty three codes are platform scope and ninety three are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -124,7 +124,7 @@ class PermissionCatalogueMetadataTests(
     fun `the full pairing table is locked, so moving a pairing fails`() {
         assertEquals(EXPECTED_REQUIREMENTS.toSortedMap(), requirements.toSortedMap())
         assertEquals(MUTATION_COUNT, EXPECTED_REQUIREMENTS.size)
-        assertEquals(MUTATION_COUNT + 4, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
+        assertEquals(MUTATION_COUNT + 6, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
     }
 
     @Test
@@ -149,10 +149,11 @@ class PermissionCatalogueMetadataTests(
             requirements["accounting_draft.cancel"],
         )
         assertEquals(
-            MUTATION_COUNT + 4,
+            MUTATION_COUNT + 6,
             requirements.values.sumOf { it.size },
             "one pairing per mutation, plus the second view of user.invite and of " +
-                "accounting_draft.cancel and the second and third of fx_revaluation.run",
+                "accounting_draft.cancel, the second and third of fx_revaluation.run, and the " +
+                "second view of each account-mapping mutation",
         )
     }
 
@@ -281,12 +282,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 113
-        const val VIEW_COUNT = 26
+        const val CATALOGUE_SIZE = 116
+        const val VIEW_COUNT = 27
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 84
+        const val MUTATION_COUNT = 86
         const val PLATFORM_SCOPE_COUNT = 23
-        const val TENANT_SCOPE_COUNT = 90
+        const val TENANT_SCOPE_COUNT = 93
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -364,6 +365,8 @@ class PermissionCatalogueMetadataTests(
                 "exchange_rate_tolerance.approve" to setOf("exchange_rate.view"),
                 "balance_watch_threshold.propose" to setOf("gl_account.view"),
                 "balance_watch_threshold.approve" to setOf("gl_account.view"),
+                "account_mapping.propose" to setOf("account_mapping.view", "gl_account.view"),
+                "account_mapping.approve" to setOf("account_mapping.view", "gl_account.view"),
                 "fx_revaluation.run" to
                     setOf("fx_revaluation.view", "gl_account.view", "journal.view"),
                 "regulatory_pack.propose" to setOf("regulatory_pack.view"),

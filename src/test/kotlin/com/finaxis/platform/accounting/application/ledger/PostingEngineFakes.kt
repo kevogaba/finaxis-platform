@@ -213,6 +213,11 @@ internal class FakeGlAccountStore(
         accountId: UUID,
     ) = accountId in activeRuleAccounts
 
+    override fun isMappedByApprovedSet(
+        organisationId: UUID,
+        accountId: UUID,
+    ) = false
+
     override fun hasChildren(
         organisationId: UUID,
         accountId: UUID,
@@ -407,6 +412,11 @@ internal class FakeJournalStore :
         requests
             .find { it.sourceModule == sourceModule && it.sourceReference == sourceReference }
             ?.let(::toRequestView)
+
+    override fun mappingSetExists(
+        organisationId: UUID,
+        mappingSetId: UUID,
+    ): Boolean = false
 
     override fun findReplacementOf(
         organisationId: UUID,

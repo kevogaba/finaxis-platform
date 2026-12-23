@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.application.FiscalPeriodMakerResolver
 import com.finaxis.platform.accounting.application.GlAccountMakerResolver
 import com.finaxis.platform.accounting.application.manual.ManualJournalMakerResolver
 import com.finaxis.platform.accounting.application.rules.PostingRuleVersionMakerResolver
+import com.finaxis.platform.accounting.domain.AccountMappingSetAggregate
 import com.finaxis.platform.accounting.domain.FiscalPeriodAggregate
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.accounting.domain.FiscalPeriodTransition
@@ -18,6 +19,7 @@ import com.finaxis.platform.common.transitions.TransitionLog
 import com.finaxis.platform.common.transitions.TransitionLogWriter
 import com.finaxis.platform.jooq.tables.references.FISCAL_PERIOD_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION_TRANSITION_LOG
@@ -78,6 +80,8 @@ class JooqAccountingTransitionLogWriter(
             PostingRuleVersionAggregate.AGGREGATE_TYPE -> savePostingRuleVersion(log, row)
 
             ManualJournalAggregate.AGGREGATE_TYPE -> saveManualJournal(log, row)
+
+            AccountMappingSetAggregate.AGGREGATE_TYPE -> saveAccountMappingSet(log, row)
 
             // Unreachable while `supports` gates this, and kept so it stays unreachable: a type
             // added there without a branch here would otherwise write nothing and report success.
@@ -152,6 +156,26 @@ class JooqAccountingTransitionLogWriter(
             .set(MANUAL_JOURNAL_TRANSITION_LOG.UPDATED_AT, row.now)
             .set(MANUAL_JOURNAL_TRANSITION_LOG.UPDATED_BY, row.actorId)
             .set(MANUAL_JOURNAL_TRANSITION_LOG.METADATA_JSONB, row.metadata)
+            .execute()
+    }
+
+    private fun saveAccountMappingSet(
+        log: TransitionLog,
+        row: LogRow,
+    ) {
+        dsl
+            .insertInto(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.ORGANISATION_ID, row.organisationId)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.ENTITY_ID, row.entityId)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.TRANSITION_NAME, log.transition)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.STATUS_FROM, log.fromState)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.STATUS_TO, log.toState)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.REASON, log.reason)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.CREATED_AT, row.createdAt)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.CREATED_BY, row.actorId)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.UPDATED_AT, row.now)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.UPDATED_BY, row.actorId)
+            .set(GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG.METADATA_JSONB, row.metadata)
             .execute()
     }
 
@@ -294,6 +318,7 @@ class JooqAccountingTransitionLogWriter(
                 GlAccountAggregate.AGGREGATE_TYPE,
                 PostingRuleVersionAggregate.AGGREGATE_TYPE,
                 ManualJournalAggregate.AGGREGATE_TYPE,
+                AccountMappingSetAggregate.AGGREGATE_TYPE,
             )
     }
 }

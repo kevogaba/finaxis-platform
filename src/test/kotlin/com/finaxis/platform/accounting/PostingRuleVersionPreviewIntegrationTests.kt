@@ -1,12 +1,20 @@
 package com.finaxis.platform.accounting
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.rules.PostingRuleDryRunMode
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
+import com.finaxis.platform.accounting.application.rules.PreviewPostingRuleVersionCommand
+import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.ExchangeRulePolicy
 import com.finaxis.platform.accounting.domain.PostingRulePolicy
 import com.finaxis.platform.accounting.domain.PostingRuleVersionStatus
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.PostingRuleSampleFacts
+import com.finaxis.platform.common.application.ApplicationException
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.id.uuidV7
@@ -18,6 +26,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -45,7 +54,8 @@ import kotlin.test.assertTrue
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class PostingRuleVersionPreviewIntegrationTests(
-    rules: PostingRuleService,
+    private val rules: PostingRuleService,
+    private val sets: AccountMappingSetService,
     dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
 ) {
@@ -344,5 +354,68 @@ class PostingRuleVersionPreviewIntegrationTests(
             "and the closed window comes back with it, so the answer cannot be read as current",
         )
         assertEquals(2, preview.legs.size, "a closed version's legs are still allocatable")
+    }
+
+    @Test
+    fun `a version with role legs previews no legs without a set, and names the problem`() {
+        val tenant = fx.provisionTenant("preview-r4")
+        val version =
+            fx.draftVersion(
+                tenant,
+                tenant.businessDate,
+                versionLegs = cashAndDepositsLegs(),
+            )
+
+        val lenient = withRequestContext { fx.preview(tenant, version.id, "100.00") }
+        assertEquals(emptyList(), lenient.legs)
+        assertEquals(PostingErrorCodes.MAPPING_SET_REQUIRED, lenient.problem?.code)
+        assertEquals(
+            PostingErrorCodes.MAPPING_SET_REQUIRED,
+            assertFailsWith<ApplicationException> {
+                withRequestContext {
+                    fx.preview(tenant, version.id, "100.00", mode = PostingRuleDryRunMode.STRICT)
+                }
+            }.code,
+        )
+    }
+
+    @Test
+    fun `a version with role legs previews through the set it names, on that set's accounts`() {
+        val tenant = fx.provisionTenant("preview-r4-set")
+        val version =
+            fx.draftVersion(
+                tenant,
+                tenant.businessDate,
+                versionLegs = cashAndDepositsLegs(),
+            )
+        val set =
+            approvedMappingSet(
+                sets,
+                tenant,
+                cashAndDepositsMappings(tenant),
+            )
+
+        val preview =
+            withRequestContext {
+                rules.previewVersion(
+                    PreviewPostingRuleVersionCommand(
+                        organisationId = tenant.organisationId,
+                        actorId = tenant.maker,
+                        versionId = version.id,
+                        facts = PostingRuleSampleFacts.principal(),
+                        mode = PostingRuleDryRunMode.STRICT,
+                        mappingSetId = set.id,
+                    ),
+                )
+            }
+
+        assertEquals(
+            listOf(
+                tenant.cashAccountId to PostingSide.DEBIT,
+                tenant.liabilityAccountId to PostingSide.CREDIT,
+            ),
+            preview.legs.map { it.accountId to it.side },
+        )
+        assertNull(preview.problem)
     }
 }

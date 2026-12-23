@@ -140,6 +140,7 @@ class ApplicationRolePrivilegesTests(
                 "exchange_rate",
                 "exchange_rate_tolerance",
                 "balance_watch_threshold",
+                "gl_account_mapping_set",
                 "regulatory_pack",
                 "regulatory_pack_version",
                 "tenant_data_key",

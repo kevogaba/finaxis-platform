@@ -250,10 +250,38 @@ data class PostingRuleVersion(
         status.isApproved && (effectiveTo == null || !effectiveTo.isBefore(date))
 }
 
-/** How a leg finds its account. `FIXED_ACCOUNT` is the only strategy this schema admits. */
+/**
+ * How a leg finds its account (`V8`, widened by `V69`, ADR 0061 D2). `FIXED_ACCOUNT` names the
+ * account directly; `ROLE` names an [AccountRole] that an approved mapping set resolves to an
+ * account when the posting is made.
+ */
 enum class AccountResolution {
     /** The leg names its account directly. */
     FIXED_ACCOUNT,
+
+    /** The leg names an account role, resolved through the mapping set a posting names. */
+    ROLE,
+}
+
+/**
+ * The account a leg lands in: either a [Fixed] GL account, or an account [Role] resolved through a
+ * mapping set. Exactly one of the two, so a leg can never carry both or neither; the database
+ * holds the same rule in `chk_posting_rule_leg_resolution` (`V69`).
+ */
+sealed class LegAccount {
+    /** The role the leg names, or null when it names a fixed account. */
+    val roleOrNull: AccountRole?
+        get() = (this as? Role)?.role
+
+    /** The account the leg names directly. */
+    data class Fixed(
+        val glAccountId: UUID,
+    ) : LegAccount()
+
+    /** The role the leg names; its account is whatever the posting's mapping set maps it to. */
+    data class Role(
+        val role: AccountRole,
+    ) : LegAccount()
 }
 
 /**
@@ -267,6 +295,11 @@ enum class AccountResolution {
  * `chk_posting_rule_leg_rounding_shape` holds in the database; every reader of a leg treats a
  * null fact and a null side as a rounding leg.
  *
+ * A **role leg** ([LegAccount.Role], `V69`, ADR 0061 D2) names an account role instead of an
+ * account. It has no account until a posting resolves it through its mapping set
+ * ([AccountMappingPolicy.resolve]); the allocation and conversion code below runs on resolved or
+ * fixed legs only, and [resolvedAccountId] refuses a role leg that reaches it unresolved.
+ *
  * [settlesAtCarrying] (`V57`, ADR 0058 decision 6) marks a leg that settles a foreign monetary
  * balance: the engine restates it at the position's carrying value at posting. It is rule
  * configuration, so it is not part of the request fingerprint.
@@ -274,8 +307,7 @@ enum class AccountResolution {
 data class PostingRuleLeg(
     val legNumber: Int,
     val side: PostingSide?,
-    val accountResolution: AccountResolution,
-    val accountId: UUID,
+    val account: LegAccount,
     val amountSource: String?,
     val amountPercentage: BigDecimal,
     val isResidual: Boolean,
@@ -283,6 +315,22 @@ data class PostingRuleLeg(
     val isRounding: Boolean = false,
     val settlesAtCarrying: Boolean = false,
 ) {
+    /** How this leg finds its account, derived from [account] (`V69`). */
+    val accountResolution: AccountResolution
+        get() =
+            when (account) {
+                is LegAccount.Fixed -> AccountResolution.FIXED_ACCOUNT
+                is LegAccount.Role -> AccountResolution.ROLE
+            }
+
+    /** The GL account a fixed leg names, or null for a role leg. */
+    val fixedAccountId: UUID?
+        get() = (account as? LegAccount.Fixed)?.glAccountId
+
+    /** The account role a role leg names, or null for a fixed leg. */
+    val role: AccountRole?
+        get() = (account as? LegAccount.Role)?.role
+
     init {
         val hasNeither = side == null && amountSource == null
         val hasBoth = side != null && amountSource != null
@@ -293,10 +341,28 @@ data class PostingRuleLeg(
             "A rounding leg is not a residual and takes the whole of what it derives"
         }
         require(!(isRounding && settlesAtCarrying)) { "A rounding leg is never a settlement" }
+        require(!isRounding || account is LegAccount.Fixed) {
+            "A rounding leg names a fixed account"
+        }
     }
 }
 
 private val WHOLE = BigDecimal.TEN.pow(2)
+
+/** The distinct account roles the legs name. Empty when every leg is fixed. */
+fun List<PostingRuleLeg>.roles(): Set<AccountRole> = mapNotNullTo(mutableSetOf()) { it.role }
+
+/** The legs that name a fixed account: the only legs the allocation and conversion read. */
+fun List<PostingRuleLeg>.fixedLegs(): List<PostingRuleLeg> =
+    filter { it.account is LegAccount.Fixed }
+
+/**
+ * The GL account of a leg the allocation or conversion reads. A role leg has none until a posting
+ * resolves it, so reaching this with one is a caller's defect, not a user's: it fails loudly
+ * instead of posting to a guessed account.
+ */
+fun PostingRuleLeg.resolvedAccountId(): UUID =
+    checkNotNull(fixedAccountId) { "a role leg is resolved before it is allocated" }
 
 /** The legs that draw on a fact, which is every leg but the rounding leg. */
 fun List<PostingRuleLeg>.factLegs(): List<PostingRuleLeg> = filter { !it.isRounding }

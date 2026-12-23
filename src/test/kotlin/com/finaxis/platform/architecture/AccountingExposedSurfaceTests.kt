@@ -84,6 +84,7 @@ class AccountingExposedSurfaceTests {
         /** `accounting::posting`: the API a product module posts through. */
         val POSTING =
             setOf(
+                "AccountMappingSets",
                 "ExchangeRateReference",
                 "FinancialFact",
                 "PostFinancialFactsCommand",
@@ -106,7 +107,15 @@ class AccountingExposedSurfaceTests {
             setOf(
                 "AccountClass",
                 "AccountCode",
+                "AccountMapping",
+                "AccountMappingPolicy",
+                "AccountMappingSet",
+                "AccountMappingSetAggregate",
+                "AccountMappingSetLifecycle",
+                "AccountMappingSetStatus",
+                "AccountMappingSetTransition",
                 "AccountResolution",
+                "AccountRole",
                 "AccountUsage",
                 "AccountingAuditActions",
                 "AccountingContext",
@@ -143,6 +152,7 @@ class AccountingExposedSurfaceTests {
                 "GlAccountStatus",
                 "GlAccountTransition",
                 "JournalEntryType",
+                "LegAccount",
                 "ManualJournal",
                 "ManualJournalAggregate",
                 "ManualJournalLifecycle",

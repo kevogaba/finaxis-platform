@@ -37,6 +37,15 @@ class PostingFingerprintTests {
         )
     private val source =
         AccountingSourceReference("savings", "SAVINGS_DEPOSIT", UUID.randomUUID(), "dep-1")
+
+    /** A source whose id is fixed, so a digest of it is the same on every run. */
+    private val fixedSource =
+        AccountingSourceReference(
+            "savings",
+            "SAVINGS_DEPOSIT",
+            UUID.fromString("00000000-0000-0000-0000-0000000000e1"),
+            "dep-1",
+        )
     private val day: LocalDate = LocalDate.of(2026, 8, 15)
     private val dates =
         PostingDateRequest(transactionDate = day, valueDate = day, postingDate = day)
@@ -223,6 +232,53 @@ class PostingFingerprintTests {
     }
 
     @Test
+    fun `a named mapping set is part of the fingerprint`() {
+        val withoutSet = fingerprint(source = fixedSource)
+        val setA = UUID.fromString("0190d0a0-0000-7000-8000-00000000000a")
+        val setB = UUID.fromString("0190d0a0-0000-7000-8000-00000000000b")
+
+        assertNotEquals(withoutSet, fingerprint(source = fixedSource, mappingSetId = setA))
+        assertNotEquals(
+            fingerprint(source = fixedSource, mappingSetId = setA),
+            fingerprint(source = fixedSource, mappingSetId = setB),
+        )
+        assertEquals(
+            fingerprint(source = fixedSource, mappingSetId = setA),
+            fingerprint(source = fixedSource, mappingSetId = setA),
+        )
+    }
+
+    /**
+     * A request that names no mapping set keeps the digest it had before mapping sets existed
+     * (ADR 0061 D2). The value is pinned as a literal, never compared with the same call's output,
+     * which is what made the earlier version of this check pass whatever the encoding did. It was
+     * derived outside the code, from the layout of `PostingFingerprint` at commit 918f871 (the
+     * ADR 0023 field encoding: a marker byte per field, a 4-byte length before each present value,
+     * no marker 4 when no set is named), by a SHA-256 over those bytes for this request, with the
+     * fixed source, the three dates and the branch below. The same derivation reproduces
+     * [GOLDEN_MAPPING_SET_DIGEST] for the named-set request, so the model is checked against
+     * code that was already pinned.
+     */
+    @Test
+    fun `no mapping set is the digest a request always had`() {
+        assertEquals(
+            GOLDEN_NO_MAPPING_SET_DIGEST,
+            fingerprint(source = fixedSource, mappingSetId = null),
+        )
+    }
+
+    @Test
+    fun `a request naming a mapping set keeps the digest pinned for it`() {
+        assertEquals(
+            GOLDEN_MAPPING_SET_DIGEST,
+            fingerprint(
+                source = fixedSource,
+                mappingSetId = UUID.fromString("0190d0a0-0000-7000-8000-00000000000a"),
+            ),
+        )
+    }
+
+    @Test
     fun `the dates hashed are the ones the caller asserted, not the ones they resolve to`() {
         // #357: an omitted date resolves to the business date of the day the request arrived, so
         // hashing the resolved date would make a faithful retry on a later day a conflict. Hashing
@@ -249,14 +305,6 @@ class PostingFingerprintTests {
      */
     @Test
     fun `a request without a rate keeps the digest it had before rates existed`() {
-        val fixedSource =
-            AccountingSourceReference(
-                "savings",
-                "SAVINGS_DEPOSIT",
-                UUID.fromString("00000000-0000-0000-0000-0000000000e1"),
-                "dep-1",
-            )
-
         assertEquals(
             GOLDEN_RATE_LESS_DIGEST,
             fingerprint(
@@ -384,6 +432,7 @@ class PostingFingerprintTests {
         currencyCode: String = "KES",
         facts: List<FinancialFact> = emptyList(),
         productClass: String? = null,
+        mappingSetId: UUID? = null,
     ) = PostingFingerprint.of(
         LedgerPostingRequest(
             context = context,
@@ -395,6 +444,7 @@ class PostingFingerprintTests {
             reversesJournalEntryId = reversesJournalEntryId,
             financialFacts = facts,
             productClass = productClass,
+            mappingSetId = mappingSetId,
         ),
         branchId,
         currencyCode,
@@ -416,6 +466,14 @@ class PostingFingerprintTests {
         functionalPerUnitRate = rate?.let(::BigDecimal),
     )
 }
+
+/** The digest of the fixed-source request that names a mapping set (#518). */
+private const val GOLDEN_MAPPING_SET_DIGEST =
+    "01b73a85efd6bee52fba724fc042978ee6690e3f699e27bb9d4c3b44aa483f35"
+
+/** The digest of the fixed-source request that names no mapping set (see the test above). */
+private const val GOLDEN_NO_MAPPING_SET_DIGEST =
+    "184497ac41874962002cc18d7e32eb404890489231e298bac81b8e5ca84549e0"
 
 /** The digest [PostingFingerprintTests] pins for a rate-less request (ADR 0050 decision 11). */
 private const val GOLDEN_RATE_LESS_DIGEST =

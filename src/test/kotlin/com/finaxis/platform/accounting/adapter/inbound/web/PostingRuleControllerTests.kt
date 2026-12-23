@@ -23,6 +23,7 @@ import com.finaxis.platform.accounting.application.rules.PreviewPostingRuleVersi
 import com.finaxis.platform.accounting.application.rules.SubmitPostingRuleVersionCommand
 import com.finaxis.platform.accounting.domain.AccountResolution
 import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.LegAccount
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRule
@@ -328,7 +329,7 @@ class PostingRuleControllerTests
                 assertEquals(listOf(1, 2), this.legs.map { it.legNumber })
                 assertEquals(BigDecimal(100), this.legs[0].amountPercentage)
                 assertEquals(BigDecimal("50.5"), this.legs[1].amountPercentage)
-                assertEquals(credit, this.legs[1].accountId)
+                assertEquals(credit, this.legs[1].fixedAccountId)
                 assertEquals("Fee", this.legs[1].narrative)
                 assertEquals(AccountResolution.FIXED_ACCOUNT, this.legs[0].accountResolution)
             }
@@ -344,8 +345,7 @@ class PostingRuleControllerTests
                 PostingRuleLeg(
                     3,
                     null,
-                    AccountResolution.FIXED_ACCOUNT,
-                    rounding,
+                    LegAccount.Fixed(rounding),
                     null,
                     BigDecimal(100),
                     isResidual = false,
@@ -381,7 +381,7 @@ class PostingRuleControllerTests
                 assertTrue(isRounding)
                 assertNull(side)
                 assertNull(amountSource)
-                assertEquals(rounding, accountId)
+                assertEquals(rounding, fixedAccountId)
                 assertEquals(BigDecimal(100), amountPercentage)
                 assertEquals(false, isResidual)
             }
@@ -1102,8 +1102,7 @@ class PostingRuleControllerTests
         ) = PostingRuleLeg(
             legNumber = number,
             side = side,
-            accountResolution = AccountResolution.FIXED_ACCOUNT,
-            accountId = uuidV7(),
+            account = LegAccount.Fixed(uuidV7()),
             amountSource = "PRINCIPAL",
             amountPercentage = BigDecimal(percentage),
             isResidual = false,
