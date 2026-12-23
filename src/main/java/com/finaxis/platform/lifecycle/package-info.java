@@ -18,6 +18,7 @@
       "common::context",
       "common::data-keys",
       "common::id",
+      "common::integration",
       "common::jobs",
       "common::persistence",
       "common::scheduling",

@@ -2226,15 +2226,15 @@ and is audited as `membership.update` naming the changed fields (ADR 0033).
 (provisioning attempts plus resends), `last_error_code` and `updated_at`. It is derived from the
 membership and its Keycloak provisioning dispatch, not a new lifecycle state (the user and
 membership state machines are unchanged): `FAILED` is a membership still awaiting approval whose
-user waits on provisioning and whose last attempt failed (a failed dispatch behind an `ACTIVE` or
+user waits on provisioning and whose job has ended without success (a failed dispatch behind an `ACTIVE` or
 `SUSPENDED` member is stale and reads `COMPLETED`). The membership and its dispatch are read by
 one statement, and the dispatch is that of the membership's current generation: a re-invited member
 awaits approval until that life's approval queues its own, whatever the first life's dispatch ended
 as (ADR 0037). `last_error_code` is the closed failure
 code (`IDENTITY_PROVIDER_FAILED`, `CONFLICT`, `NOT_FOUND`, `INVALID_STATE`, `DATABASE_ERROR`,
 `UNEXPECTED`, `CANCELLED` for a job ended because its membership was revoked, or `UNKNOWN` for a
-failure recorded before codes existed) and only while `FAILED`:
-never the failure's text. It is `null` on the answer of a mutation that does not read it.
+failure recorded before codes existed), while `FAILED` or while `IN_PROGRESS` after an attempt that
+will be retried: never the failure's text. It is `null` on the answer of a mutation that does not read it.
 
 | Method | Path                                  | Summary                       | Permission                           | Shape    |
 |--------|---------------------------------------|-------------------------------|--------------------------------------|----------|

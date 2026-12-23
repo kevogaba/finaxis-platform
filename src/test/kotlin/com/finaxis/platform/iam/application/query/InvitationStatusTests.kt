@@ -90,14 +90,17 @@ class InvitationStatusTests {
     }
 
     @Test
-    fun `a code is reported only while the status is failed`() {
+    fun `a job waiting to run again shows its last failure and a completed one does not`() {
         assertNull(
             deriveInvitationStatus("ACTIVE", dispatch("SUCCEEDED", "CONFLICT:Old")).lastErrorCode,
         )
-        assertNull(
-            deriveInvitationStatus("PENDING_APPROVAL", dispatch("PENDING", "CONFLICT:X"))
-                .lastErrorCode,
-        )
+        val waiting =
+            deriveInvitationStatus(
+                "PENDING_APPROVAL",
+                dispatch("PENDING", "IDENTITY_PROVIDER_FAILED:UNAVAILABLE"),
+            )
+        assertEquals("IN_PROGRESS", waiting.status)
+        assertEquals("IDENTITY_PROVIDER_FAILED", waiting.lastErrorCode)
     }
 
     private fun dispatch(

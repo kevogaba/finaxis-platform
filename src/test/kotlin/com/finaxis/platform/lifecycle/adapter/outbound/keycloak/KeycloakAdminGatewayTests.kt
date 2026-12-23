@@ -1,7 +1,9 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.keycloak
 
+import com.finaxis.platform.common.integration.ImmediateCircuitBreakers
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningException
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.ws.rs.core.Response
 import org.keycloak.admin.client.Keycloak
 import org.keycloak.admin.client.resource.RealmResource
@@ -13,13 +15,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
-import org.springframework.cloud.client.circuitbreaker.CircuitBreaker
-import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
-import org.springframework.cloud.client.circuitbreaker.ConfigBuilder
 import java.net.URI
-import java.util.function.Consumer
-import java.util.function.Function
-import java.util.function.Supplier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,7 +28,7 @@ class KeycloakAdminGatewayTests {
     private val realm = mock(RealmResource::class.java)
     private val users = mock(UsersResource::class.java)
     private val user = mock(UserResource::class.java)
-    private val circuitBreakers = RecordingCircuitBreakerFactory()
+    private val circuitBreakers = ImmediateCircuitBreakers()
     private val gateway =
         KeycloakAdminGateway(
             keycloak,
@@ -44,6 +40,7 @@ class KeycloakAdminGatewayTests {
                 enabled = true,
             ),
             circuitBreakers,
+            SimpleMeterRegistry(),
         )
 
     @Test
@@ -101,6 +98,7 @@ class KeycloakAdminGatewayTests {
                     invitationRedirectClientId = "finaxis-web",
                 ),
                 circuitBreakers,
+                SimpleMeterRegistry(),
             )
 
         redirecting.sendRequiredActionsEmail("subject-4")
@@ -142,19 +140,6 @@ class KeycloakAdminGatewayTests {
 
     @Test
     fun `translates a raw Keycloak failure into IdentityProvisioningException via the fallback`() {
-        val failingCircuitBreakers = FailingCircuitBreakerFactory()
-        val gatewayWithFailingBreaker =
-            KeycloakAdminGateway(
-                keycloak,
-                KeycloakAdminProperties(
-                    serverUrl = "http://localhost:8080",
-                    realm = "finaxis",
-                    clientId = "finaxis-platform-admin",
-                    clientSecret = "secret",
-                    enabled = true,
-                ),
-                failingCircuitBreakers,
-            )
         val keycloakFailure = RuntimeException("Keycloak admin REST call failed")
         `when`(keycloak.realm("finaxis")).thenReturn(realm)
         `when`(realm.users()).thenReturn(users)
@@ -162,7 +147,7 @@ class KeycloakAdminGatewayTests {
 
         val thrown =
             assertFailsWith<IdentityProvisioningException> {
-                gatewayWithFailingBreaker.findOrCreateUser(
+                gateway.findOrCreateUser(
                     KeycloakUserProvisioningRequest(
                         email = "member@example.test",
                         username = "member",
@@ -173,68 +158,6 @@ class KeycloakAdminGatewayTests {
 
         assertEquals("Keycloak admin failed to search user by email.", thrown.message)
         assertSame(keycloakFailure, thrown.cause)
-        assertEquals(listOf("keycloakAdmin"), failingCircuitBreakers.createdIds)
+        assertEquals(listOf("keycloakAdmin"), circuitBreakers.createdIds)
     }
-}
-
-private class RecordingCircuitBreakerFactory :
-    CircuitBreakerFactory<Any, ConfigBuilder<Any>>() {
-    val createdIds = mutableListOf<String>()
-
-    override fun create(id: String): CircuitBreaker {
-        createdIds += id
-        return RecordingCircuitBreaker()
-    }
-
-    override fun configBuilder(id: String): ConfigBuilder<Any> = ConfigBuilder { Any() }
-
-    override fun configureDefault(defaultConfiguration: Function<String, Any>) = Unit
-
-    override fun configure(
-        configure: Consumer<ConfigBuilder<Any>>,
-        vararg ids: String,
-    ) = Unit
-}
-
-private class RecordingCircuitBreaker : CircuitBreaker {
-    override fun <T : Any> run(
-        toRun: Supplier<T>,
-        fallback: Function<Throwable?, T>,
-    ): T = toRun.get()
-}
-
-/**
- * A [CircuitBreakerFactory] whose breakers behave like a real one on failure: when [toRun]
- * throws, the exception is routed to [fallback] instead of propagating directly. This is what
- * lets tests exercise [KeycloakAdminGateway]'s fallback-based exception translation, which
- * [RecordingCircuitBreaker] (always calling [toRun] and never [fallback]) cannot cover.
- */
-private class FailingCircuitBreakerFactory : CircuitBreakerFactory<Any, ConfigBuilder<Any>>() {
-    val createdIds = mutableListOf<String>()
-
-    override fun create(id: String): CircuitBreaker {
-        createdIds += id
-        return FailingCircuitBreaker()
-    }
-
-    override fun configBuilder(id: String): ConfigBuilder<Any> = ConfigBuilder { Any() }
-
-    override fun configureDefault(defaultConfiguration: Function<String, Any>) = Unit
-
-    override fun configure(
-        configure: Consumer<ConfigBuilder<Any>>,
-        vararg ids: String,
-    ) = Unit
-}
-
-private class FailingCircuitBreaker : CircuitBreaker {
-    override fun <T : Any> run(
-        toRun: Supplier<T>,
-        fallback: Function<Throwable?, T>,
-    ): T =
-        try {
-            toRun.get()
-        } catch (ex: Throwable) {
-            fallback.apply(ex)
-        }
 }

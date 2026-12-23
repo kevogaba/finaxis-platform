@@ -2,31 +2,24 @@ package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.common.audit.rootCauseClassNameOrUnavailable
 import com.finaxis.platform.common.audit.toMessageFreeStackTraceOrUnavailable
+import com.finaxis.platform.common.jobs.JobFailureException
 import org.slf4j.LoggerFactory
-import java.util.Collections
-import java.util.IdentityHashMap
 
 /**
- * What a background-job handler throws to JobRunr in place of the failure it has already recorded.
+ * What a provisioning job throws to JobRunr in place of the failure it has already recorded.
  *
- * JobRunr logs the exception it is given with its message and cause chain, stores its message,
- * its cause's message and its full stack text in `jobrunr_jobs`, and the production Sentry
- * appender ships that log line. The original exception's message can carry an email address, SQL
- * parameters or identity-provider output, so the handler records or logs the failure first (the
- * closed [InitialAdministratorBootstrapFailureCode], the audit row, the dispatch row, and a
- * message-free log line naming the exception class, the root-cause class and the frames) and
- * then throws this instead: [safeDetail] is the closed code or an exception class name, never a
- * message, and there is **no cause**, except a message-free [InterruptedException] when the
- * original chain held one, because JobRunr recognises a stopped server or a deleted job by an
- * `InterruptedException` in the cause chain. It is a plain [RuntimeException], which JobRunr
- * retries with its default count and backoff exactly as it retried the original; a handler that
- * must fail permanently throws a `JobRunrException(…, doNotRetry = true)` of its own, also built
- * without the original as its cause.
+ * JobRunr stores and logs what it is given, and the production Sentry appender ships that log
+ * line, while the original message can carry an email address, SQL parameters or identity-provider
+ * output. So the handler records or logs the failure first (the closed
+ * [InitialAdministratorBootstrapFailureCode], the audit row, the dispatch row, and a message-free
+ * log line naming the exception class, the root-cause class and the frames) and then throws this:
+ * [safeDetail] is the closed code or an exception class name, never a message. The failure's kind
+ * still decides whether and when the job runs again; see [JobFailureException].
  */
 class SanitisedJobFailureException(
     safeDetail: String,
-    interrupted: Boolean = false,
-) : RuntimeException(safeDetail, if (interrupted) InterruptedException() else null) {
+    failure: Throwable,
+) : JobFailureException(safeDetail, failure) {
     /** Factories for the sanitised failure. */
     companion object {
         private val log = LoggerFactory.getLogger(SanitisedJobFailureException::class.java)
@@ -37,7 +30,7 @@ class SanitisedJobFailureException(
          */
         fun forFailure(failure: Throwable): SanitisedJobFailureException {
             val code = InitialAdministratorBootstrapFailureCode.from(failure)
-            return SanitisedJobFailureException(code.name, failure.holdsInterruption())
+            return SanitisedJobFailureException(code.name, failure)
         }
 
         /**
@@ -53,7 +46,7 @@ class SanitisedJobFailureException(
         ): SanitisedJobFailureException {
             logFailure(failure, context)
             val code = InitialAdministratorBootstrapFailureCode.from(failure).name
-            return SanitisedJobFailureException(detail ?: code, failure.holdsInterruption())
+            return SanitisedJobFailureException(detail ?: code, failure)
         }
 
         /** Logs [failure] at `WARN` without its message; the throwable is never passed on. */
@@ -69,13 +62,5 @@ class SanitisedJobFailureException(
                 failure.toMessageFreeStackTraceOrUnavailable(),
             )
         }
-
-        private fun Throwable.holdsInterruption(): Boolean =
-            runCatching {
-                val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
-                generateSequence(this) { it.cause }
-                    .takeWhile { seen.add(it) }
-                    .any { it is InterruptedException }
-            }.getOrDefault(false)
     }
 }

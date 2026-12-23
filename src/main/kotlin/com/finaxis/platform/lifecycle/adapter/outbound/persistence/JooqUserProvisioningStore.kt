@@ -622,7 +622,7 @@ private class JooqUserProvisioningDispatchStore(
         subject: String,
         realm: String,
         actorId: UUID,
-    ) {
+    ): Boolean {
         val now = now(clock)
         dsl
             .insertInto(KEYCLOAK_IDENTITY_LINK)
@@ -638,6 +638,12 @@ private class JooqUserProvisioningDispatchStore(
             .onConflict(KEYCLOAK_IDENTITY_LINK.PROVIDER, KEYCLOAK_IDENTITY_LINK.SUBJECT)
             .doNothing()
             .execute()
+        return dsl
+            .select(KEYCLOAK_IDENTITY_LINK.USER_ID)
+            .from(KEYCLOAK_IDENTITY_LINK)
+            .where(KEYCLOAK_IDENTITY_LINK.PROVIDER.eq(KEYCLOAK))
+            .and(KEYCLOAK_IDENTITY_LINK.SUBJECT.eq(subject))
+            .fetchOne(KEYCLOAK_IDENTITY_LINK.USER_ID) == userId
     }
 
     override fun markDispatchSucceeded(
@@ -656,13 +662,24 @@ private class JooqUserProvisioningDispatchStore(
             .execute()
     }
 
+    override fun markDispatchRetrying(
+        dispatchKey: String,
+        error: String,
+    ) = recordFailedAttempt(dispatchKey, PENDING, error)
+
     override fun markDispatchFailed(
         dispatchKey: String,
+        error: String,
+    ) = recordFailedAttempt(dispatchKey, FAILED, error)
+
+    private fun recordFailedAttempt(
+        dispatchKey: String,
+        status: String,
         error: String,
     ) {
         dsl
             .update(IDENTITY_DISPATCH_LOG)
-            .set(IDENTITY_DISPATCH_LOG.STATUS, FAILED)
+            .set(IDENTITY_DISPATCH_LOG.STATUS, status)
             .set(IDENTITY_DISPATCH_LOG.ATTEMPTS, IDENTITY_DISPATCH_LOG.ATTEMPTS.plus(1))
             .set(IDENTITY_DISPATCH_LOG.LAST_ERROR, error)
             .set(IDENTITY_DISPATCH_LOG.UPDATED_AT, now(clock))

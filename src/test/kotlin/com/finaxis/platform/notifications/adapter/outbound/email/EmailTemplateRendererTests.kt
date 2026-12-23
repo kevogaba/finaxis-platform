@@ -1,6 +1,6 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import freemarker.template.Configuration
 import freemarker.template.TemplateExceptionHandler
 import java.io.StringWriter
@@ -51,7 +51,7 @@ class EmailTemplateRendererTests {
 
     @Test
     fun `missing template raises a permanent delivery exception`() {
-        assertFailsWith<PermanentEmailDeliveryException> {
+        assertFailsWith<EmailDeliveryException> {
             renderer.render("email/does-not-exist.ftlh", emptyMap())
         }
     }

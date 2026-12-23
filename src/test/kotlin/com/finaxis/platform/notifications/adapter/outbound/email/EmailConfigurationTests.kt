@@ -1,6 +1,7 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
+import com.finaxis.platform.common.integration.ImmediateCircuitBreakers
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.mail.Session
 import jakarta.mail.internet.MimeMessage
@@ -44,6 +45,7 @@ class EmailConfigurationTests {
                 mailSenderProvider,
                 rendererProvider,
                 registry,
+                ImmediateCircuitBreakers(),
             )
         val receipt = gateway.send(sampleWelcomeMessage())
 
@@ -59,7 +61,7 @@ class EmailConfigurationTests {
     }
 
     @Test
-    fun `disabled properties never touch the mail beans and record a metered permanent failure`() {
+    fun `disabled properties never touch the mail beans and record a metered misconfiguration`() {
         val mailSenderProvider = mock<ObjectProvider<JavaMailSender>>()
         val rendererProvider = mock<ObjectProvider<EmailTemplateRenderer>>()
 
@@ -69,10 +71,11 @@ class EmailConfigurationTests {
                 mailSenderProvider,
                 rendererProvider,
                 registry,
+                ImmediateCircuitBreakers(),
             )
 
         val failure =
-            assertFailsWith<PermanentEmailDeliveryException> {
+            assertFailsWith<EmailDeliveryException> {
                 gateway.send(sampleWelcomeMessage())
             }
 
@@ -83,7 +86,7 @@ class EmailConfigurationTests {
         val counter =
             registry
                 .find("finaxis.email.delivery.attempts.total")
-                .tags("outcome", "permanent_failure")
+                .tags("outcome", "misconfigured")
                 .counter()
         assertEquals(1.0, counter?.count())
     }

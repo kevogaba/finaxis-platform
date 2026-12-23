@@ -4,6 +4,7 @@ import com.finaxis.platform.TestRegulatoryPacks
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
@@ -60,7 +61,7 @@ import kotlin.test.assertNotNull
         "jobrunr.background-job-server.enabled=true",
         "jobrunr.background-job-server.poll-interval-in-seconds=5",
         "jobrunr.dashboard.enabled=false",
-        "jobrunr.jobs.default-number-of-retries=0",
+        "finaxis.jobs.retry.max-retries=0",
     ],
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
@@ -169,8 +170,12 @@ class BootstrapKeycloakRetryIntegrationTests(
         whenever(identityProvisioningGateway.findOrCreateUser(any()))
             .thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
         whenever(identityProvisioningGateway.findOrCreateUser(requestFor(adminEmail)))
-            .thenThrow(IdentityProvisioningException("Keycloak is unreachable"))
-            .thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
+            .thenThrow(
+                IdentityProvisioningException(
+                    IntegrationFailureKind.UNAVAILABLE,
+                    "Keycloak is unreachable",
+                ),
+            ).thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
     }
 
     private fun bootstrapStatus(organisationId: UUID): InitialAdministratorBootstrapStatus? =

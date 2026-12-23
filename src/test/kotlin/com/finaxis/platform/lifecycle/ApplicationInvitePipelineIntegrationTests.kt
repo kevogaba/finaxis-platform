@@ -240,7 +240,7 @@ class ApplicationInvitePipelineIntegrationTests(
             }
 
         // The retry clears last_error when it succeeds, so the detail is read from the store call
-        // that marked the dispatch failed, before the retry ran.
+        // that recorded the failed attempt, before the retry ran.
         assertEquals(
             "DATABASE_ERROR:TransientDataAccessResourceException",
             flakyDispatchStore.failureDetails[invite.dispatchKey],
@@ -449,7 +449,7 @@ class ApplicationInvitePipelineIntegrationTests(
     ) : UserProvisioningDispatchStore by delegate {
         val dispatchKeyToFailOnce = AtomicReference<String?>(null)
 
-        /** The `detail` each dispatch key was last marked failed with, as the store received it. */
+        /** The `detail` of each dispatch key's last failed attempt, as the store received it. */
         val failureDetails = ConcurrentHashMap<String, String>()
 
         override fun markDispatchFailed(
@@ -458,6 +458,14 @@ class ApplicationInvitePipelineIntegrationTests(
         ) {
             failureDetails[dispatchKey] = error
             delegate.markDispatchFailed(dispatchKey, error)
+        }
+
+        override fun markDispatchRetrying(
+            dispatchKey: String,
+            error: String,
+        ) {
+            failureDetails[dispatchKey] = error
+            delegate.markDispatchRetrying(dispatchKey, error)
         }
 
         override fun markDispatchSucceeded(

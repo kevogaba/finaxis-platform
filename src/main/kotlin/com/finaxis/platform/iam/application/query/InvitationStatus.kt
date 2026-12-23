@@ -28,10 +28,10 @@ object InvitationStatuses {
     /** The membership awaits approval, which starts provisioning. */
     const val AWAITING_APPROVAL = "AWAITING_APPROVAL"
 
-    /** The provisioning job is queued or running. */
+    /** The job is queued, running, or waiting to run again; an error code is its last failure. */
     const val IN_PROGRESS = "IN_PROGRESS"
 
-    /** The last provisioning attempt failed; it can be retried. */
+    /** Provisioning failed and will not run again by itself; it can be retried. */
     const val FAILED = "FAILED"
 
     /** The identity was provisioned (and the invitation email sent, when one was asked for). */
@@ -104,7 +104,7 @@ fun deriveInvitationStatus(
                 }
             val code =
                 dispatch.lastError
-                    ?.takeIf { status == InvitationStatuses.FAILED }
+                    ?.takeIf { status != InvitationStatuses.COMPLETED }
                     ?.let(::failureCodeOf)
             InvitationStatus(status, dispatch.attempts, code, dispatch.updatedAt)
         }

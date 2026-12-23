@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Accepted. Its two failure types and their retry rule are superseded by
+[ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md), decisions 7 and 8; the transport
+stands.
 
 Date: 2026-08-30
 

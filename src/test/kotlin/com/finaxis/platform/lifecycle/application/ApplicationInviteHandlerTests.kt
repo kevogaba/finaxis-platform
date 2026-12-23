@@ -5,6 +5,10 @@ import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
+import com.finaxis.platform.common.jobs.JobAttempt
+import com.finaxis.platform.common.jobs.JobFailureException
+import com.finaxis.platform.common.jobs.ThreadLocalJobAttempts
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.lifecycle.application.port.outbound.ExistingMembership
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityDispatchType
@@ -15,12 +19,10 @@ import com.finaxis.platform.lifecycle.domain.MembershipLifecycleState
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.UserLifecycleState
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryReceipt
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
-import com.finaxis.platform.notifications.application.port.outbound.email.RetryableEmailDeliveryException
-import org.jobrunr.JobRunrException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -42,7 +44,7 @@ class ApplicationInviteHandlerTests {
             store,
             EmailGateway { EmailDeliveryReceipt("msg-1") },
             InMemoryJobStepGuard(),
-            DispatchOutcomeAuditor(store, auditService),
+            DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts()),
         )
 
     @Test
@@ -145,7 +147,7 @@ class ApplicationInviteHandlerTests {
                 store,
                 gateway,
                 InMemoryJobStepGuard(),
-                DispatchOutcomeAuditor(store, auditService),
+                DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts()),
             )
 
         handler.run(applicationInviteRequest(dispatchKey))
@@ -159,42 +161,50 @@ class ApplicationInviteHandlerTests {
     }
 
     @Test
-    fun `permanent email failure marks dispatch failed and throws a do-not-retry exception`() {
+    fun `a rejected email marks dispatch failed`() {
         val dispatchKey = "user-1:org-1:APPLICATION_INVITE"
         store.dispatches[dispatchKey] = InviteDispatchState("PENDING")
-        val gateway = EmailGateway { throw PermanentEmailDeliveryException("bad address") }
+        val gateway =
+            EmailGateway {
+                throw EmailDeliveryException(IntegrationFailureKind.REJECTED, "bad address")
+            }
         val handler =
             ApplicationInviteJobRequestHandler(
                 store,
                 gateway,
                 InMemoryJobStepGuard(),
-                DispatchOutcomeAuditor(store, auditService),
+                DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts()),
             )
 
         val exception =
-            assertFailsWith<JobRunrException> { handler.run(applicationInviteRequest(dispatchKey)) }
+            assertFailsWith<JobFailureException> {
+                handler.run(applicationInviteRequest(dispatchKey))
+            }
 
-        assertEquals(true, exception.isProblematicAndDoNotRetry())
-        assertEquals("PermanentEmailDeliveryException", exception.message)
+        assertEquals(IntegrationFailureKind.REJECTED, exception.kind)
+        assertEquals("EmailDeliveryException", exception.message)
         assertNull(exception.cause)
         assertEquals("FAILED", store.dispatches.getValue(dispatchKey).status)
         assertEquals(
-            "UNEXPECTED:PermanentEmailDeliveryException",
+            "UNEXPECTED:REJECTED",
             store.dispatches.getValue(dispatchKey).lastError,
         )
     }
 
     @Test
-    fun `retryable email failure marks dispatch failed and rethrows`() {
+    fun `an email outage marks the dispatch failed at the last attempt`() {
         val dispatchKey = "user-1:org-1:APPLICATION_INVITE"
         store.dispatches[dispatchKey] = InviteDispatchState("PENDING")
-        val gateway = EmailGateway { throw RetryableEmailDeliveryException("timeout") }
+        val gateway =
+            EmailGateway {
+                throw EmailDeliveryException(IntegrationFailureKind.UNAVAILABLE, "timeout")
+            }
         val handler =
             ApplicationInviteJobRequestHandler(
                 store,
                 gateway,
                 InMemoryJobStepGuard(),
-                DispatchOutcomeAuditor(store, auditService),
+                DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts()),
             )
 
         val failure =
@@ -202,14 +212,53 @@ class ApplicationInviteHandlerTests {
                 handler.run(applicationInviteRequest(dispatchKey))
             }
 
-        assertEquals("RetryableEmailDeliveryException", failure.message)
+        assertEquals("EmailDeliveryException", failure.message)
         assertNull(failure.cause)
 
         assertEquals("FAILED", store.dispatches.getValue(dispatchKey).status)
         assertEquals(
-            "UNEXPECTED:RetryableEmailDeliveryException",
+            "UNEXPECTED:UNAVAILABLE",
             store.dispatches.getValue(dispatchKey).lastError,
         )
+    }
+
+    @Test
+    fun `a failure that will be retried keeps the dispatch pending and is audited once`() {
+        val dispatchKey = "user-1:org-1:APPLICATION_INVITE"
+        store.dispatches[dispatchKey] = InviteDispatchState("PENDING")
+        var attempt = JobAttempt(number = 1, last = false)
+        val handler =
+            ApplicationInviteJobRequestHandler(
+                store,
+                EmailGateway {
+                    throw EmailDeliveryException(IntegrationFailureKind.UNAVAILABLE, "timeout")
+                },
+                InMemoryJobStepGuard(),
+                DispatchOutcomeAuditor(store, auditService) { attempt },
+            )
+
+        fun fail() {
+            assertFailsWith<JobFailureException> {
+                handler.run(applicationInviteRequest(dispatchKey))
+            }
+        }
+
+        fail()
+        attempt = JobAttempt(number = 2, last = false)
+        fail()
+
+        val waiting = store.dispatches.getValue(dispatchKey)
+        assertEquals("PENDING", waiting.status)
+        assertEquals("UNEXPECTED:UNAVAILABLE", waiting.lastError)
+        assertEquals(2, waiting.attempts)
+        assertEquals(true, audits.items.single().metadata["retrying"])
+
+        attempt = JobAttempt(number = 3, last = true)
+        fail()
+
+        assertEquals("FAILED", store.dispatches.getValue(dispatchKey).status)
+        assertEquals(false, audits.items.last().metadata["retrying"])
+        assertEquals("UNAVAILABLE", audits.items.last().metadata["failureKind"])
     }
 
     @Test
@@ -230,7 +279,7 @@ class ApplicationInviteHandlerTests {
                 store,
                 gateway,
                 stepGuard,
-                DispatchOutcomeAuditor(store, auditService),
+                DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts()),
             )
         store.failure = IllegalStateException("boom")
         assertFailsWith<SanitisedJobFailureException> {
@@ -322,7 +371,7 @@ class ApplicationInviteHandlerTests {
                 EmailDeliveryReceipt("msg-1")
             },
             InMemoryJobStepGuard(),
-            DispatchOutcomeAuditor(store, auditService),
+            DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts()),
         )
 
     private fun applicationInviteRequest(
@@ -382,6 +431,15 @@ private class ApplicationInviteStoreFake : UserProvisioningStore {
             )
     }
 
+    override fun markDispatchRetrying(
+        dispatchKey: String,
+        error: String,
+    ) {
+        val current = dispatches.getValue(dispatchKey)
+        dispatches[dispatchKey] =
+            current.copy(status = "PENDING", attempts = current.attempts + 1, lastError = error)
+    }
+
     override fun markDispatchFailed(
         dispatchKey: String,
         error: String,
@@ -396,7 +454,7 @@ private class ApplicationInviteStoreFake : UserProvisioningStore {
         subject: String,
         realm: String,
         actorId: UUID,
-    ) = Unit
+    ) = true
 
     override fun organisationState(organisationId: UUID): OrganisationLifecycleState? = null
 
@@ -533,6 +591,9 @@ private class InMemoryJobStepGuard : com.finaxis.platform.common.jobs.JobStepGua
         step: String,
         action: () -> Unit,
     ) {
-        if (completedSteps.add(step)) action()
+        if (step in completedSteps) return
+        // As JobRunr's: a step that failed runs again.
+        action()
+        completedSteps += step
     }
 }

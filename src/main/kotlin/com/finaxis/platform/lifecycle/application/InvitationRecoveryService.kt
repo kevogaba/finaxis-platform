@@ -5,9 +5,6 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
-import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
-import com.finaxis.platform.common.transitions.TransitionActor
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.ResendTouch
@@ -17,7 +14,6 @@ import com.finaxis.platform.lifecycle.domain.UserLifecycleState
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 
@@ -33,9 +29,8 @@ class InvitationRecoveryService(
     private val store: UserProvisioningStore,
     private val provisioning: UserProvisioningService,
     private val permissionGuard: PermissionGuard,
-    private val eventPublisher: TransitionEventPublisher,
+    private val invitationEmails: KeycloakInvitationEmailRequests,
     private val auditService: AuditService,
-    private val clock: Clock,
     @Value($$"""${finaxis.invitation.resend-cooldown:5m}""")
     private val cooldown: Duration = Duration.ofMinutes(DEFAULT_COOLDOWN_MINUTES),
 ) {
@@ -105,7 +100,13 @@ class InvitationRecoveryService(
                 ResendTouch.TooSoon -> throw tooSoon()
                 ResendTouch.NoDispatch -> throw notApplicable()
             }
-        publishResend(command, snapshot, touch)
+        invitationEmails.request(
+            organisationId = command.organisationId,
+            userId = snapshot.userId,
+            actorId = command.actorId,
+            dispatchKey = touch.dispatchKey,
+            attempt = touch.attempt,
+        )
         audit(
             command.organisationId,
             "user.invitation_resend",
@@ -137,32 +138,6 @@ class InvitationRecoveryService(
             LifecycleErrorCodes.INVITATION_RESEND_NOT_APPLICABLE,
             LifecycleErrorCodes.INVITATION_RESEND_NOT_APPLICABLE_DETAIL,
         )
-
-    private fun publishResend(
-        command: ResendInvitationCommand,
-        snapshot: MembershipProvisioningSnapshot,
-        touch: ResendTouch.Touched,
-    ) {
-        eventPublisher.publish(
-            ExternalizedTransitionEvent(
-                target = INVITATION_RESEND_REQUESTED_TARGET,
-                aggregateType = "USER_ACCOUNT",
-                aggregateId = snapshot.userId.toString(),
-                transition = "INVITATION_RESEND_REQUESTED",
-                fromState = snapshot.userStatus.name,
-                toState = snapshot.userStatus.name,
-                actor = TransitionActor("USER", command.actorId.toString()),
-                occurredAt = clock.instant(),
-                metadata =
-                    mapOf(
-                        "organisationId" to command.organisationId.toString(),
-                        "userId" to snapshot.userId.toString(),
-                        "dispatchKey" to touch.dispatchKey,
-                        "attempt" to touch.attempt.toString(),
-                    ),
-            ),
-        )
-    }
 
     private fun requireMembership(
         organisationId: UUID,
@@ -196,8 +171,6 @@ class InvitationRecoveryService(
     }
 
     private companion object {
-        const val INVITATION_RESEND_REQUESTED_TARGET =
-            "finaxis.lifecycle.user.invitation-resend-requested"
         const val NOTHING_TO_RETRY =
             "The user account is not in a state that allows identity provisioning."
         const val DEFAULT_COOLDOWN_MINUTES = 5L

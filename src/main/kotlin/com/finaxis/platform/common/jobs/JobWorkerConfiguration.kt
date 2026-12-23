@@ -29,6 +29,7 @@ class JobWorkerConfiguration {
         dashboard: ObjectProvider<JobRunrDashboardWebServer>,
         properties: JobRunrProperties,
         dashboardProperties: JobDashboardProperties,
+        retries: JobRetryProperties,
     ): JobRunrStarter {
         val login = properties.dashboard
         check(
@@ -38,6 +39,9 @@ class JobWorkerConfiguration {
             "The JobRunr dashboard needs both FINAXIS_JOBS_DASHBOARD_USERNAME and " +
                 "FINAXIS_JOBS_DASHBOARD_PASSWORD: without either one it is served with no login."
         }
+        // JobRunr's properties set a retry count and a base, but no longest delay and no pause a
+        // service asked for, and its starter takes no filter of ours.
+        worker.ifAvailable?.setJobFilters(listOf(JobRetryFilter(retries)))
         return JobRunrStarter(
             Optional.ofNullable(worker.ifAvailable).filter { properties.workerEnabled },
             Optional.ofNullable(dashboard.ifAvailable).filter { login.isEnabled },

@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapFailureCode
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapFailureRecorder
@@ -73,6 +74,7 @@ class InitialAdministratorBootstrapFailureRecorderIntegrationTests(
                     failureRecorder.recordFailure(
                         organisationId,
                         IdentityProvisioningException(
+                            IntegrationFailureKind.UNAVAILABLE,
                             "insert into user_account: jane.doe@acme.test",
                             IllegalStateException("cause jane.doe@acme.test"),
                         ),

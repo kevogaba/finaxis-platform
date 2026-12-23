@@ -75,21 +75,21 @@ Idempotency is implemented at several layers:
   refused by both handlers (ADR 0037);
 - JobRunr job id is deterministic from the dispatch key;
 - the worker returns immediately when the dispatch status is already `SUCCEEDED`;
-- `KeycloakAdminGateway` searches by email and username before creating a user;
-- local identity linking stores the Keycloak subject in `keycloak_identity_link`.
+- `KeycloakAdminGateway` searches by email, then username, before creating a user, and again when a
+  create conflicts or its answer is lost; a username that belongs to another email is refused;
+- local identity linking stores the Keycloak subject in `keycloak_identity_link`, and refuses a subject
+  that is linked to another user;
+- the invitation email is a job of its own, requested in the transaction that records the success, so
+  a mail failure neither holds back the activation nor repeats the steps before it.
 
-Failures mark the dispatch `FAILED` and increment its attempts (`markDispatchFailed`). The handlers
-then throw a `SanitisedJobFailureException` to JobRunr for the failures they catch. It carries the
-closed code as its message (the invite handler's retryable failures carry the simple class name
-instead) and no cause, except a message-free `InterruptedException` when the original chain held
-one. JobRunr therefore retries under its runtime configuration, and the original message does not
-reach `jobrunr_jobs`. As of the real email transport (see
-[email-delivery.md](../architecture/email-delivery.md)), a *permanent* email-delivery failure for
-the organisation-invite email short-circuits that retry instead:
-`ApplicationInviteJobRequestHandler` throws `JobRunrException(<simple class name>, doNotRetry = true)`
-with no cause, so JobRunr stops retrying immediately rather than exhausting its default retry policy
-against an address that will never succeed. A retryable delivery failure, a missing
-membership/organisation, or a persistence failure all still retry as before. A failed Keycloak
+While retries remain, a failure leaves the dispatch `PENDING`, with one more attempt and its last
+failure (`markDispatchRetrying`); when none follows, it becomes `FAILED` (`markDispatchFailed`). The
+handlers then throw a `SanitisedJobFailureException` to JobRunr. Its message is the closed code, or
+the simple class name for the invite, and it has no cause, except a message-free
+`InterruptedException` when the original chain held one, so the original message does not reach
+`jobrunr_jobs`. The failure's kind decides whether and when the job runs again: a `REJECTED` one, such
+as a refused email address, never does. See
+[background-jobs.md](../operations/background-jobs.md). A failed Keycloak
 provisioning job is re-run on re-approval under its existing id: see
 [Failed Keycloak provisioning](../operations/tenant-provisioning.md#failed-keycloak-provisioning).
 
@@ -185,6 +185,7 @@ waited ends the job without calling Keycloak and leaves the dispatch `FAILED` wi
 `CANCELLED:MembershipRevoked` (a dispatch that had already succeeded stays `SUCCEEDED`). A resend
 is refused (`lifecycle.invitation_resend_not_applicable`) for a revoked or suspended membership.
 
-Known minor edge: if the required-actions email is sent and a later local FSM step fails, a retry
-may send another required-actions email. Keycloak required-actions email is re-issuable, and the
-worker keeps local state idempotent around the dispatch key and identity link.
+The invitation email is sent at most once per job. If its answer is lost, or the server dies before
+the send is recorded, it is sent again: a second email is better than none. Its first and final
+failures are audited as `user.keycloak_invitation_email`, because the provisioning dispatch has
+already succeeded.

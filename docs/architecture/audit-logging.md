@@ -122,7 +122,7 @@ The writers, by event family (the action names are the ones the writer records):
 | Membership transitions (FSM, `MEMBERSHIP`) | `membership.activate`, `.suspend`, `.reactivate`, `.revoke`, `.revoke_pending`, `.revoke_suspended`, and their `DENIED` or `FAILURE` rows | the member (the membership's user) |
 | Membership revoke cascade | `membership.assignments_revoked` | the member |
 | Invitation and approval | `user.invite`, `user.approve` | the invitee or approved user (the invite's role grants: see the exclusion) |
-| Identity and invitation dispatch (success and failure) | `user.keycloak_provisioning`, `user.application_invite`, `user.welcome_email` | the user the dispatch is for |
+| Identity and invitation dispatch (success and failure) | `user.keycloak_provisioning`, `user.application_invite`, `user.welcome_email`, `user.keycloak_invitation_email` (failure only); of a job's failures only the first and the final one (`failureKind`, `retrying`) | the user the dispatch is for |
 | First login | `user.first_login_activation` (and the `user_account.activate` row beside it) | the user |
 | Branch assignment | `branch.assign_user`, `branch.revoke_user` | the target user, not the actor |
 | Role assignment | `user.assign_role`, `user.revoke_role` | the target user, not the actor (not the roles `user.invite` grants: see the exclusion) |

@@ -11,6 +11,7 @@ import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapS
 import com.finaxis.platform.snapshot
 import org.awaitility.Awaitility.await
 import org.jobrunr.jobs.states.FailedState
+import org.jobrunr.jobs.states.ScheduledState
 import org.jobrunr.scheduling.JobRequestScheduler
 import org.jobrunr.storage.StorageProvider
 import org.junit.jupiter.api.Test
@@ -24,7 +25,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -74,17 +75,12 @@ class BootstrapJobFailureLeakIntegrationTests(
             }
             root.detachAppender(appender)
 
-            val failed =
-                assertNotNull(
-                    storageProvider
-                        .getJobById(jobId)
-                        .jobStates
-                        .filterIsInstance<FailedState>()
-                        .first(),
-                )
+            val states = storageProvider.getJobById(jobId).jobStates
+            val failedAt = states.indexOfFirst { it is FailedState }
+            val failed = assertIs<FailedState>(states[failedAt])
             assertEquals("DATABASE_ERROR", failed.exceptionMessage)
             assertNull(failed.exceptionCauseMessage)
-            assertFalse(failed.mustNotRetry())
+            assertIs<ScheduledState>(states[failedAt + 1], "the job runs again")
             listOf(failed.message, failed.exceptionMessage, failed.stackTrace).forEach {
                 assertFalse(it.contains(EMAIL))
                 assertFalse(it.contains("insert into"))

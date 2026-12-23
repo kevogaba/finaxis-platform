@@ -1,9 +1,11 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
+import com.finaxis.platform.common.integration.ExternalIntegration
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.mail.javamail.JavaMailSender
@@ -30,7 +32,7 @@ import org.springframework.mail.javamail.JavaMailSender
 class EmailConfiguration {
     /**
      * Produces the runtime [EmailGateway]: a Spring Mail-backed gateway when
-     * `finaxis.email.enabled=true`, otherwise a no-op gateway that always fails permanently.
+     * `finaxis.email.enabled=true`, otherwise one that keeps every email waiting.
      * Always wrapped in [MeteredEmailGateway] for delivery-attempt observability, regardless of
      * which delegate is active.
      */
@@ -40,6 +42,7 @@ class EmailConfiguration {
         mailSenderProvider: ObjectProvider<JavaMailSender>,
         rendererProvider: ObjectProvider<EmailTemplateRenderer>,
         meterRegistry: MeterRegistry,
+        circuitBreakers: CircuitBreakerFactory<*, *>,
     ): EmailGateway {
         val delegate: EmailGateway =
             if (properties.enabled) {
@@ -47,10 +50,21 @@ class EmailConfiguration {
                     mailSenderProvider.getObject(),
                     rendererProvider.getObject(),
                     properties,
+                    ExternalIntegration(
+                        SMTP,
+                        circuitBreakers,
+                        meterRegistry,
+                        SmtpFailures::classify,
+                    ),
                 )
             } else {
                 DisabledEmailGateway()
             }
         return MeteredEmailGateway(delegate, meterRegistry)
+    }
+
+    private companion object {
+        /** The circuit breaker and time limiter instance in `application.yaml`. */
+        const val SMTP = "smtp"
     }
 }
