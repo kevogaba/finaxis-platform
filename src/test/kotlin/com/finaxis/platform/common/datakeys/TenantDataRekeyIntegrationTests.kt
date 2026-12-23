@@ -98,7 +98,14 @@ class TenantDataRekeyIntegrationTests(
         val result = rekey.rekey(org)
 
         assertEquals(2, result.keyVersion)
-        assertEquals(mapOf("organisation_setting" to 3, "member_person" to 0), result.reencrypted)
+        assertEquals(
+            mapOf(
+                "organisation_setting" to 3,
+                "member_person" to 0,
+                "stored_object" to 0,
+            ),
+            result.reencrypted,
+        )
         assertEquals(0L, result.remaining)
         assertEquals(mapOf(2 to 3L), keys.ciphertextCounts(org))
         assertEquals("v-two", currentValue(org, "test_secret"))
@@ -115,7 +122,10 @@ class TenantDataRekeyIntegrationTests(
 
         val second = rekey.rekey(org)
 
-        assertEquals(mapOf("organisation_setting" to 0, "member_person" to 0), second.reencrypted)
+        assertEquals(
+            mapOf("organisation_setting" to 0, "member_person" to 0, "stored_object" to 0),
+            second.reencrypted,
+        )
         assertEquals(0L, second.remaining)
     }
 

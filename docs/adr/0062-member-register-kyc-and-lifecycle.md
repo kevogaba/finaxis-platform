@@ -70,6 +70,12 @@ store is S3-compatible through the AWS SDK with configurable endpoint, region, p
 checksum behaviour: SeaweedFS for development and tests (not MinIO), and any S3-compatible store in
 production, each proven by a smoke run first. The stored hash is of the ciphertext.
 
+As built (#535, owner-approved amendments): `stored_object.status` is `PENDING`, `STORED`,
+`PURGING` or `PURGED`. A purge request marks the row `PURGING` and destroys the object's key in the
+same transaction (`object_key_enc` is overwritten with a sealed empty string), so the bytes are
+unreadable before the job deletes them. A document is not scanned for malware; that is a follow-up
+(#725). The routes and their permissions belong to the member work that uses the store.
+
 Uploads need changes to today's request handling, built in #535: a raw-body route with its own
 size limit (the idempotency filter caps bodies at 1 MiB and hashes them as JSON). The object's
 metadata row commits as `PENDING` before the upload and is marked `STORED` after it; a job purges

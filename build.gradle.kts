@@ -96,6 +96,15 @@ dependencies {
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation(libs.jobrunr.spring.boot)
+    // The document store (#535): S3 over the Apache 5 HTTP client, with no Netty. Not the JDK's
+    // URL-connection client: its abort drains the rest of the body, so a slow store outlasts
+    // every call timeout.
+    implementation(platform(libs.awssdk.bom))
+    implementation(libs.awssdk.apache5.client)
+    implementation(libs.awssdk.s3) {
+        exclude(group = "software.amazon.awssdk", module = "apache-client")
+        exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
+    }
     implementation(libs.keycloak.admin.client)
     implementation(libs.springdoc.ui)
     implementation(libs.springdoc.api)

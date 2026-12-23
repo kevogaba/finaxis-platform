@@ -8,4 +8,5 @@ object TestContainerImages {
     const val GREENMAIL = "greenmail/standalone:2.1.13"
     const val POSTGRES = "postgres:18.4"
     const val REDIS = "redis:8.8.0"
+    const val SEAWEEDFS = "chrislusf/seaweedfs:4.59"
 }

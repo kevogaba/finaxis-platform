@@ -64,6 +64,13 @@ finaxis:
     # application refuses to start in production without one.
     ledger-cursor:
       secret: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET}
+  # No defaults: documents go only to the store the operator names (#535).
+  documents:
+    endpoint: ${FINAXIS_DOCUMENTS_ENDPOINT}
+    region: ${FINAXIS_DOCUMENTS_REGION}
+    bucket: ${FINAXIS_DOCUMENTS_BUCKET}
+    access-key: ${FINAXIS_DOCUMENTS_ACCESS_KEY}
+    secret-key: ${FINAXIS_DOCUMENTS_SECRET_KEY}
   security:
     # #477: a production start is refused while a seeded bootstrap identity holds an ACTIVE
     # membership. WARN starts and logs it; OFF skips the check. A new environment needs WARN

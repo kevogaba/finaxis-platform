@@ -399,14 +399,21 @@ Owner `common` (document store). #535. STD, TENANT.
 | `sha256` | `BYTEA` | no | 32 bytes, of the **ciphertext** |
 | `object_key_enc` | `TEXT` | no | Random per-object key sealed by the tenant data key |
 | `encryption_format` | `TEXT` | no | AES-256-GCM in one operation, with its version |
-| `status` | `TEXT` | no | `PENDING`, `STORED`, `PURGED` |
+| `status` | `TEXT` | no | `PENDING`, `STORED`, `PURGING`, `PURGED` |
 
-The row commits as `PENDING` before the single PutObject and is marked `STORED` after it; a job
-purges stale `PENDING` rows (P2). A rotation re-seals `object_key_enc` only.
+The row commits as `PENDING` before the single PutObject and is marked `STORED` after it, in the
+caller's transaction. A purge request marks it `PURGING` and, in the same transaction, overwrites
+`object_key_enc` with a sealed empty string, which destroys the object's key. A job deletes the
+object of every `PURGING` row and of every `PENDING` row older than an hour, then marks the row
+`PURGED` (P2). A rotation re-seals `object_key_enc` only, on rows of every status. A document is
+not scanned for malware (follow-up #725).
 
-`UNIQUE (storage_key)`; `UNIQUE (organisation_id, id)` from TENANT.
-Privileges: `SELECT, INSERT`, `UPDATE (object_key_enc, status, updated_at, updated_by,
-row_version)`.
+`UNIQUE (storage_key)`; `UNIQUE (organisation_id, id)` from TENANT. `CHECK`s hold the size bounds,
+the 32-byte hash and the status set; a partial index on `updated_at` covers the `PENDING` and
+`PURGING` rows the job reads. Privileges: `SELECT, INSERT`, `UPDATE (object_key_enc, status,
+updated_at, updated_by, row_version)`.
+
+`V78__stored_object.sql` transcribes the table (#535).
 
 ### `notification_template`
 
@@ -611,7 +618,7 @@ Built in #542; each later table adds its own eraser (P15). `member.erased_at` ma
 | `member_identifier.value_enc`, `blind_index` | A sealed empty string; random bytes |
 | `payroll_number_enc`, `payroll_blind_index`, other optional envelopes | Nulled |
 | `member_revision.payload_enc` | A sealed empty string |
-| Documents | Deleted from the store; `stored_object.status = 'PURGED'` |
+| Documents | Key destroyed at once (`PURGING`), then deleted from the store (`PURGED`) |
 
 A never-admitted applicant has no ledger history, so no financial retention wait; the periods are
 owner decision O8.

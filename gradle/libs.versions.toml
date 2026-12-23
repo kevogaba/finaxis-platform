@@ -4,6 +4,7 @@ springBootVersion = "4.2.1"
 springCloudVersion = "2026.0.0"
 springRetryVersion = "2.0.13"
 springModulithVersion = "2.2.0"
+awsSdkVersion = "2.61.6"
 springDependencyManagementVersion = "1.1.7"
 graalVmVersion = "1.1.21"
 jobrunrVersion = "9.1.1"
@@ -50,6 +51,9 @@ errorprone = { id = "net.ltgt.errorprone", version.ref = "errorPronePluginVersio
 jooq-codegen = { id = "org.jooq.jooq-codegen-gradle", version.ref = "jooqVersion" }
 
 [libraries]
+awssdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "awsSdkVersion" }
+awssdk-s3 = { module = "software.amazon.awssdk:s3" }
+awssdk-apache5-client = { module = "software.amazon.awssdk:apache5-client" }
 jobrunr-spring-boot = { module = "org.jobrunr:jobrunr-spring-boot-4-starter", version.ref = "jobrunrVersion" }
 jobrunr-core = { module = "org.jobrunr:jobrunr", version.ref = "jobrunrVersion" }
 jooq-kotlin = { module = "org.jooq:jooq-kotlin", version.ref = "jooqVersion" }

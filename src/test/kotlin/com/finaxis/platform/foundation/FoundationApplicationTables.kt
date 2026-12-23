@@ -15,7 +15,7 @@ package com.finaxis.platform.foundation
  * batch, its lines and its log; `V72` the reporting lines and the account classifications; `V73`
  * the chart templates, their accounts, the adoption and its log; `V74` the surplus
  * appropriation, its lines and its log; `V76` the member register's four tables; `V77` the by-law
- * versions and their parameters.
+ * versions and their parameters; `V78` the document store's metadata.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -97,6 +97,7 @@ val APPLICATION_TABLES =
         "role",
         "role_permission",
         "role_transition_log",
+        "stored_object",
         "surplus_appropriation",
         "surplus_appropriation_line",
         "surplus_appropriation_transition_log",

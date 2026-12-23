@@ -92,6 +92,20 @@ services:
     image: 'redis:8.8.0'
     ports:
       - '6379:6379'
+  # The S3-compatible store of the document store (#535); the credentials and bucket are the
+  # defaults of application.yaml.
+  seaweedfs:
+    image: 'chrislusf/seaweedfs:4.59'
+    environment:
+      AWS_ACCESS_KEY_ID: finaxis
+      AWS_SECRET_ACCESS_KEY: finaxis-local-secret
+      S3_BUCKET: finaxis-documents
+    ports:
+      - '8333:8333'
+    volumes:
+      - 'seaweedfs-data:/data'
+    labels:
+      org.springframework.boot.ignore: true
   mailpit:
     image: 'axllent/mailpit:v1.27.5'
     ports:
@@ -141,3 +155,4 @@ services:
 
 volumes:
   postgres-data:
+  seaweedfs-data:
