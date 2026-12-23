@@ -320,9 +320,9 @@ class ReportController(
         summary = "Balance sheet",
         description =
             "Assets, liabilities, equity and current earnings as of `as_of` (dd-MM-yyyy), " +
-                "proven balanced or refused. **Current earnings is profit since inception**: " +
-                "until a year-end close exists (#370) nothing closes income and expense into " +
-                "equity. Needs `accounting_report.view`: tenant-wide without `branch_id`, at " +
+                "proven balanced or refused. Current earnings is the profit not yet closed " +
+                "into equity by a year-end close. `comparative=true` adds the sheet a year " +
+                "earlier. Needs `accounting_report.view`: tenant-wide without `branch_id`, at " +
                 "that branch with one.",
     )
     @ApiResponses(
@@ -359,6 +359,9 @@ class ReportController(
         @Parameter(description = BRANCH_DESCRIPTION)
         @RequestParam(required = false, name = "branch_id")
         branchId: UUID?,
+        @Parameter(description = COMPARATIVE_DESCRIPTION)
+        @RequestParam(required = false)
+        comparative: Boolean?,
     ): BalanceSheetResponse {
         val context = contexts.requireTenantContext()
         return statements
@@ -368,6 +371,7 @@ class ReportController(
                     actorId = context.actorId,
                     asOfDate = parseQueryDate(asOf, "as_of"),
                     branchId = branchId,
+                    comparative = comparative ?: false,
                 ),
             ).toResponse()
     }
@@ -378,9 +382,9 @@ class ReportController(
         summary = "Income statement",
         description =
             "Income, expenses and net income over either one `fiscal_period_id` or `from` and " +
-                "`to` (dd-MM-yyyy, at most 366 days), never both. Needs " +
-                "`accounting_report.view`: tenant-wide without `branch_id`, at that branch " +
-                "with one.",
+                "`to` (dd-MM-yyyy, at most 366 days), never both. `comparative=true` adds " +
+                "the statement a year earlier. Needs `accounting_report.view`: tenant-wide " +
+                "without `branch_id`, at that branch with one.",
     )
     @ApiResponses(
         ApiResponse(
@@ -428,6 +432,9 @@ class ReportController(
         @Parameter(description = BRANCH_DESCRIPTION)
         @RequestParam(required = false, name = "branch_id")
         branchId: UUID?,
+        @Parameter(description = COMPARATIVE_DESCRIPTION)
+        @RequestParam(required = false)
+        comparative: Boolean?,
     ): IncomeStatementResponse {
         val context = contexts.requireTenantContext()
         return statements
@@ -439,6 +446,7 @@ class ReportController(
                     fiscalPeriodId = fiscalPeriodId,
                     fromDate = from?.let { parseQueryDate(it, "from") },
                     toDate = to?.let { parseQueryDate(it, "to") },
+                    comparative = comparative ?: false,
                 ),
             ).toResponse()
     }
@@ -450,6 +458,9 @@ class ReportController(
         const val BRANCH_DESCRIPTION =
             "Only this branch. A branch-scoped caller must pass it, and needs " +
                 "`accounting_report.view` at that branch."
+        const val COMPARATIVE_DESCRIPTION =
+            "Also the same statement a year earlier: the same day of the same month, a month's " +
+                "last day staying its last day."
         const val DATE_PATTERN = "^\\d{2}-\\d{2}-\\d{4}$"
     }
 }

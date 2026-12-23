@@ -30,7 +30,13 @@ class ClassificationRequirementsTests {
     private val stored = mutableListOf<AccountClassification>()
     private var businessDate: LocalDate? = DAY
     private var pack: ReportingPack? =
-        ReportingPack(packId, setOf(ClassificationScheme.CASH_FLOW), listOf("en"))
+        ReportingPack(
+            packId,
+            setOf(ClassificationScheme.CASH_FLOW),
+            listOf("en"),
+            UUID.randomUUID(),
+            "en",
+        )
 
     private val requirements =
         ClassificationRequirements(
@@ -116,6 +122,20 @@ class ClassificationRequirementsTests {
     }
 
     @Test
+    fun `an equity account takes no cash line, a liability does`() {
+        val active = activePack()
+        val cash = classification(sectioned(CashFlowSection.CASH))
+        val financing = classification(sectioned(CashFlowSection.FINANCING))
+
+        refused(PostingErrorCodes.CLASSIFICATION_NOT_APPLICABLE) {
+            requirements.requireValid(account(AccountClass.EQUITY), listOf(cash), active)
+        }
+        requirements.requireValid(account(AccountClass.EQUITY), listOf(financing), active)
+        // An overdraft is cash.
+        requirements.requireValid(account(AccountClass.LIABILITY), listOf(cash), active)
+    }
+
+    @Test
     fun `a postable account lacks no required scheme that applies`() {
         val account = account(AccountClass.ASSET)
         val cash = classification(line(ClassificationScheme.CASH_FLOW, "CASH_FLOW"))
@@ -145,7 +165,14 @@ class ClassificationRequirementsTests {
 
     @Test
     fun `a return line scheme is complete with one line of any form`() {
-        pack = ReportingPack(packId, setOf(ClassificationScheme.RETURN_LINE), listOf("en"))
+        pack =
+            ReportingPack(
+                packId,
+                setOf(ClassificationScheme.RETURN_LINE),
+                listOf("en"),
+                UUID.randomUUID(),
+                "en",
+            )
 
         requirements.requireComplete(
             account(AccountClass.EXPENSE),
@@ -216,6 +243,13 @@ class ClassificationRequirementsTests {
         return line
     }
 
+    private fun sectioned(section: CashFlowSection): ReportingLine {
+        val line =
+            line(ClassificationScheme.CASH_FLOW, "CASH_FLOW").copy(section = section)
+        lines[line.id] = line
+        return line
+    }
+
     private fun classification(line: ReportingLine) =
         AccountClassification(line.scheme, line.statementCode, line.id)
 
@@ -259,6 +293,13 @@ class ClassificationRequirementsTests {
             organisationId: UUID,
             accountId: UUID,
         ) = rows.toList()
+
+        override fun linesByAccount(
+            organisationId: UUID,
+            packId: UUID,
+            asOf: LocalDate,
+            scheme: ClassificationScheme,
+        ): Map<UUID, UUID> = error("not read by the requirements")
 
         override fun replace(
             organisationId: UUID,

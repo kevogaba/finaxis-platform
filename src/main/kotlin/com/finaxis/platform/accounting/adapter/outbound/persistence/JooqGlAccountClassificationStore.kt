@@ -19,8 +19,10 @@ import org.jooq.Select
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
+import com.finaxis.platform.jooq.tables.ReportingLine as ReportingLineTable
 
 /**
  * The `gl_account_classification` adapter (`V72`, #521): the tenant predicate on every statement,
@@ -91,6 +93,27 @@ class JooqGlAccountClassificationStore(
                 .set(GL_ACCOUNT_CLASSIFICATION.UPDATED_BY, actorId)
                 .execute()
         }
+    }
+
+    override fun linesByAccount(
+        organisationId: UUID,
+        packId: UUID,
+        asOf: LocalDate,
+        scheme: ClassificationScheme,
+    ): Map<UUID, UUID> {
+        val named = REPORTING_LINE.`as`("named")
+        return dsl
+            .select(GL_ACCOUNT_CLASSIFICATION.GL_ACCOUNT_ID, REPORTING_LINE.ID)
+            .from(GL_ACCOUNT_CLASSIFICATION)
+            .join(named)
+            .on(named.ID.eq(GL_ACCOUNT_CLASSIFICATION.REPORTING_LINE_ID))
+            .join(REPORTING_LINE)
+            .on(sameCode(named))
+            .where(GL_ACCOUNT_CLASSIFICATION.ORGANISATION_ID.eq(organisationId))
+            .and(GL_ACCOUNT_CLASSIFICATION.SCHEME.eq(scheme.name))
+            .and(inForceOf(packId, asOf))
+            .fetch()
+            .associate { it.value1().requireValue() to it.value2().requireValue() }
     }
 
     override fun listIncomplete(
@@ -177,20 +200,29 @@ class JooqGlAccountClassificationStore(
             .join(named)
             .on(named.ID.eq(GL_ACCOUNT_CLASSIFICATION.REPORTING_LINE_ID))
             .join(REPORTING_LINE)
-            .on(REPORTING_LINE.PACK_ID.eq(named.PACK_ID))
-            .and(REPORTING_LINE.SCHEME.eq(named.SCHEME))
-            .and(REPORTING_LINE.STATEMENT_CODE.eq(named.STATEMENT_CODE))
-            .and(REPORTING_LINE.LINE_CODE.eq(named.LINE_CODE))
+            .on(sameCode(named))
             .where(GL_ACCOUNT_CLASSIFICATION.ORGANISATION_ID.eq(GL_ACCOUNT.ORGANISATION_ID))
             .and(GL_ACCOUNT_CLASSIFICATION.GL_ACCOUNT_ID.eq(GL_ACCOUNT.ID))
             .and(GL_ACCOUNT_CLASSIFICATION.SCHEME.eq(scheme.name))
-            .and(REPORTING_LINE.PACK_ID.eq(query.packId))
-            .and(REPORTING_LINE.EFFECTIVE_FROM.le(query.asOf))
-            .and(
-                REPORTING_LINE.EFFECTIVE_TO.isNull
-                    .or(REPORTING_LINE.EFFECTIVE_TO.ge(query.asOf)),
-            )
+            .and(inForceOf(query.packId, query.asOf))
     }
+
+    /** The lines with the code of [named]: that line itself, or the ones that replaced it. */
+    private fun sameCode(named: ReportingLineTable): Condition =
+        REPORTING_LINE.PACK_ID
+            .eq(named.PACK_ID)
+            .and(REPORTING_LINE.SCHEME.eq(named.SCHEME))
+            .and(REPORTING_LINE.STATEMENT_CODE.eq(named.STATEMENT_CODE))
+            .and(REPORTING_LINE.LINE_CODE.eq(named.LINE_CODE))
+
+    private fun inForceOf(
+        packId: UUID,
+        asOf: LocalDate,
+    ): Condition =
+        REPORTING_LINE.PACK_ID
+            .eq(packId)
+            .and(REPORTING_LINE.EFFECTIVE_FROM.le(asOf))
+            .and(REPORTING_LINE.EFFECTIVE_TO.isNull.or(REPORTING_LINE.EFFECTIVE_TO.ge(asOf)))
 
     private fun keyOf(
         organisationId: UUID,

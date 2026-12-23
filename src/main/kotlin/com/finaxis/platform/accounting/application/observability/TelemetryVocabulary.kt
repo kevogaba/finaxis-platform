@@ -177,6 +177,12 @@ enum class IntegrityCheck {
     /** The balance sheet does not balance. */
     BALANCE_SHEET,
 
+    /** The cash flow's opening cash and net change do not give its closing cash. */
+    CASH_FLOW,
+
+    /** The changes in equity do not end at assets less liabilities. */
+    CHANGES_IN_EQUITY,
+
     /** The trial balance refused a period close. */
     PERIOD_CLOSE_TRIAL_BALANCE,
 }

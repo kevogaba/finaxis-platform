@@ -347,6 +347,16 @@ class RateLimitFilterTests {
                 ),
                 Arguments.of(
                     "GET",
+                    "/api/v1/accounting/reports/cash-flow-statement",
+                    RateLimitPolicyId.ACCOUNTING_REPORT,
+                ),
+                Arguments.of(
+                    "GET",
+                    "/api/v1/accounting/reports/changes-in-equity",
+                    RateLimitPolicyId.ACCOUNTING_REPORT,
+                ),
+                Arguments.of(
+                    "GET",
                     "/api/v1/accounting/journals",
                     RateLimitPolicyId.ACCOUNTING_REPORT,
                 ),

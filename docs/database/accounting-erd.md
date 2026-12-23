@@ -4038,6 +4038,9 @@ added.
   the account is unclassified. A migration that changes or merges line codes must repoint the
   classifications itself, with change rows.
 
+The cash flow and changes in equity (#526) do not use `sign`: they present inflows and equity as
+positive from the ledger's direction, and take their section from `section`.
+
 ### `gl_account_classification` (#521, new)
 
 | Column | Type | Null | Notes |

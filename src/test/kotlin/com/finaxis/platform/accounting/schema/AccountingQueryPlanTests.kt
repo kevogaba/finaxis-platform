@@ -782,6 +782,7 @@ class AccountingQueryPlanTests(
 
         /** The journal search: one page of 25 plus the row that says another follows. */
         const val SEARCH_PAGE = 25
+
         const val SEARCH_BUDGET = 400
         const val SEARCH_BRANCH_BUDGET = 4_000
         const val CURSOR_ID = "01900000-0000-7000-8000-000000000000"

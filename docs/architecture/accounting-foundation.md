@@ -935,7 +935,8 @@ return line yet.
 A tenant **classifies** an account to lines (`gl_account_classification`), one row per scheme and
 form, with no effective dates; its history is `configuration_change`. Which classes each scheme
 takes is `ClassificationScheme.appliesTo`: `CASH_FLOW` takes assets, liabilities and equity,
-`EQUITY_COMPONENT` equity, `RETURN_LINE` all five. Only postable accounts are classified. A line
+`EQUITY_COMPONENT` equity, `RETURN_LINE` all five, and an equity account never takes a
+`CASH_FLOW` line of section `CASH` (#526). Only postable accounts are classified. A line
 must be of the tenant's pack in force on its business date. A line that is later replaced (the
 same pack, scheme, statement code and line code) needs no write: the classification is read as its
 replacement. A migration that changes or merges line codes repoints the classifications itself.
@@ -951,6 +952,19 @@ replacement. A migration that changes or merges line codes repoints the classifi
 - `GET /api/v1/accounting/classifications/incomplete` lists the postable live accounts that lack a
   line. After a change of pack, earlier classifications point at the old pack's lines and are
   listed.
+
+## Cash flow and changes in equity
+
+`ClassifiedStatementService` (#526) computes both from the balances a day before the window and at
+its end (`LedgerBalanceSnapshot`) and the window's movements in four classes: `OPENING`,
+`CLOSING`, `APPROPRIATION` and `REVALUATION`, a `REVERSAL` taking the class of the journal it
+reverses. What is left of an account's movement is ordinary, and is what the lines show.
+
+Each class balances on its own, so the statement ties out to the closing cash even when a journal
+is in the wrong class or an account on the wrong line. The tie-out check (refused, and recorded as
+`cash_flow` or `changes_in_equity`) finds a broken ledger or projection and an unmapped account,
+not a wrong split: only tests with literal expected figures do that
+(`CashFlowStatementIntegrationTests`, `ChangesInEquityIntegrationTests`).
 
 ## Maker-Checker And Privileged Operations
 

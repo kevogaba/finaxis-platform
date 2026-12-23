@@ -857,6 +857,18 @@ object PostingErrorCodes {
      */
     const val BALANCE_SHEET_UNBALANCED = "accounting.balance_sheet_unbalanced"
 
+    /** The cash flow does not reach the ledger's closing cash (409, #526). */
+    const val CASH_FLOW_UNRECONCILED = "accounting.cash_flow_unreconciled"
+
+    /** The changes in equity do not reach the balance sheet's equity (409, #526). */
+    const val CHANGES_IN_EQUITY_UNRECONCILED = "accounting.changes_in_equity_unreconciled"
+
+    /** An account the statement reads through is not classified (422, #526). */
+    const val STATEMENT_ACCOUNTS_UNCLASSIFIED = "accounting.statement_accounts_unclassified"
+
+    /** The pack does not support the language, or a line has no label in it (422, #526). */
+    const val STATEMENT_LANGUAGE_UNAVAILABLE = "accounting.statement_language_unavailable"
+
     /** An administrator's cancellation of a stranded draft requires a reason (#390). */
     const val DRAFT_CANCEL_REASON_REQUIRED = "accounting.draft_cancel_reason_required"
 

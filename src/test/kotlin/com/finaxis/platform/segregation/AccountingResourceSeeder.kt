@@ -170,6 +170,7 @@ class AccountingResourceSeeder(
                 "opening_batch_row_version" to openingBatchRowVersionOf(opening).toString(),
                 "surplus_appropriation_row_version" to "0",
             ) + chart.values()
+        classifyForStatements(dsl, books.organisation, packOf(books))
         return Seeded(ids = ids, values = values)
     }
 

@@ -424,7 +424,7 @@ class AccountingReportingSnapshotIsolationRuleTests {
         const val MULTI_READ_FLOOR = 2
 
         val CLASS_NAME_REGEX = Regex("""(?m)^class (\w+)""")
-        val FUN_DECLARATION_REGEX = Regex("""\bfun\s+(\w+)\s*\(""")
+        val FUN_DECLARATION_REGEX = Regex("""\bfun\s+(?:<[^>]*>\s+)?(\w+)\s*\(""")
         val TRANSACTIONAL_REGEX = Regex("""@Transactional\b""")
         val FIELD_REGEX = Regex("""private val (\w+):\s*(\w+)""")
         val BLOCK_COMMENT_REGEX = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
@@ -447,6 +447,8 @@ class AccountingReportingSnapshotIsolationRuleTests {
          */
         val EXPECTED_MULTI_READ_METHODS =
             listOf(
+                "ClassifiedStatementService.cashFlowStatement",
+                "ClassifiedStatementService.changesInEquity",
                 "FinancialStatementService.balanceSheet",
                 "FinancialStatementService.incomeStatement",
                 "LedgerReportingService.accountBalance",

@@ -30,7 +30,8 @@ balance, GL ledger and financial-statement read models, and the sub-ledger state
 accounts, the fiscal calendar and period close, the posting rules, the manual journals and the
 posted journals (search, detail, by number, lineage and reversal) and reconciliation (runs, a
 break's sign-off, the control-account filter on the chart, rebuild history) and the reports (trial
-balance, account ledger with its sealed cursor, roll-up, balance sheet, income statement,
+balance, account ledger with its sealed cursor, roll-up, balance sheet, income statement, and
+#526's cash flow and changes in equity over the pack's reporting lines, with `comparative` years,
 branch-aware for `accounting_report.view` and rate-limited by `accounting-report`) and a bounded
 trial-balance CSV export (`accounting_report.export`, rate-limited by `tenant-export`), ADR 0051;
 the recurring job `accounting-proof-sweep`, hosted by lifecycle, proves the daily-balance

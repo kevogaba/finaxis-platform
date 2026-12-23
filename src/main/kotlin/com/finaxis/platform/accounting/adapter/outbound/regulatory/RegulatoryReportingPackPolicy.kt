@@ -38,6 +38,8 @@ class RegulatoryReportingPackPolicy(
             snapshot.packId,
             requiredOf(snapshot),
             snapshot.supportedLanguages(),
+            snapshot.packVersionId,
+            snapshot.defaultLanguage(),
         )
     }
 

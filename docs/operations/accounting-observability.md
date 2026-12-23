@@ -168,10 +168,11 @@ Exemplar: yes.
 
 **`finaxis.accounting.integrity.violations`** (counter, unit `{violation}`). Exemplar: yes.
 - Tags: `check` = `journal_verification`, `trial_balance`, `balance_sheet`,
-  `period_close_trial_balance`.
+  `period_close_trial_balance`, `cash_flow`, `changes_in_equity`.
 - Meaning: one increment for each failed invariant check (R11): `journal_verification` (the
   posting engine's header-versus-lines verification), `trial_balance` and `balance_sheet` (report
-  imbalance) and `period_close_trial_balance` (a close refused by the trial balance). A persisted
+  imbalance), `period_close_trial_balance` (a close refused by the trial balance), `cash_flow`
+  and `changes_in_equity` (a statement refused because its figures do not tie out). A persisted
   journal or projection defect found by the scheduled sweep is not a violation event: it appears
   only in the `proof_sweep.findings` gauges (alerts A2 and the sweep warnings).
 - Prometheus: `finaxis_accounting_integrity_violations_total`.
@@ -179,7 +180,8 @@ Exemplar: yes.
 Each emitted detection also writes one fixed-message `ERROR` log, `accounting integrity violation`,
 with the key-values `check`, `organisation_id` and `subject_id`. `subject_id` is the journal id
 for `journal_verification`, the fiscal period id for `period_close_trial_balance`, and absent for
-`trial_balance` and `balance_sheet`. It holds no amount and no exception message.
+`trial_balance`, `balance_sheet`, `cash_flow` and `changes_in_equity`. It holds no amount and no
+exception message.
 
 ### Reconciliation
 
