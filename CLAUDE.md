@@ -58,6 +58,11 @@ The accounting go/no-go gate (#54) is recorded in `docs/architecture/accounting-
 GO, with two conditions (the bootstrap identities are dealt with before a real environment is
 exposed, and a product slice retries `accounting.posting_retries_exhausted`). Read its known limits
 before building a balance-bearing product on the posting path.
+The E1 gate (#527), in the same report, is **GO for product work** (E2 onward) on the completed
+accounting core (ADR 0061, `V69`-`V75`). **It is not a go-live approval**: the go-live conditions
+are listed there and open, among them the first platform administrator (#719), a published pack
+version with the classification schemes and the reserve minimum, the opening sub-ledger detail
+providers and the four charts, approved as provisional only.
 
 **Partly built:** the `member` module (epic #530, E2: the SACCO member register, KYC and
 lifecycle; ADR 0062 and `docs/database/member-erd.md`). It owns the SACCO member; "membership" in
@@ -135,28 +140,29 @@ permission port, `RegulatoryPermissionGuard`, and the binding port, `TenantRegul
 and no string literal under `src/main` outside `regulatory` is a country or pack code
 (`RegulatoryPolicyBoundaryRuleTests`, `MarketCodeLiteralRuleTests`). #511 seeded the four packs'
 version 1 with `V64` (data only; see "Database and identifiers"). Its values are verified or
-owner-decided, except the two identity facts (ERD "Open items", item 1), which depart from Q15
-and await the owner's decision, and the merge waits for the owner's per-value sign-off. #512 built
-the tenant binding (`V65`, `organisation_regulatory_binding`, and the three
+owner-decided, except the two identity facts, which the owner accepted as cited to ISO 4217 and
+the IANA Time Zone Database (ADR 0060 Q15, amended). The owner signed the values off on
+2026-12-23; later amendments to the regulations have not been checked (a go-live condition). #512
+built the tenant binding (`V65`, `organisation_regulatory_binding`, and the three
 `regulatory_policy.view`, `regulatory_binding.request` and `regulatory_binding.approve`
 permissions): a tenant's draft names a pack (`regulatory_pack_code`), its own checker approves the
 binding with the tenant and it takes effect on the opening business date, and a change is a
 future-dated request that a second platform person approves. The draft's market guard reads
 `finaxis.deployment.markets`, which production requires. #513 built the REST routes: the platform
 pack and version routes (`/api/v1/platform/regulatory-packs`), the platform binding routes
-(`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`) and the tenant profile
-(`GET /api/v1/tenant/regulatory-profile`, under `regulatory_policy.view`). #514 built the
-start-up checks (Q13: `finaxis.deployment.market-check`, default `FAIL`, and
-`finaxis.deployment.binding-check`, default `WARN`; `docs/operations/country-deployments.md`) and
-the tenant-segregation suite (`segregation.TenantSegregationSuiteTests`, its report under
-`build/reports/tenant-segregation`), with no migration. Designs are
-`docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with the recommended options) and
-`docs/database/regulatory-erd.md` ("As built (#511)", "As built (#512)", "As built (#513)" and
-"As built (#514)"). Treat the module as partly built, not as a finished policy: no product module
-posts until E0's gate is passed. The gate (#515) is recorded in
-`docs/architecture/regulatory-readiness-report.md`: NOT YET GO, pending the owner's sign-offs and
-`./gradlew qualityGate` on `main`; read its conditions and known limits before a product module
-reads `RegulatoryPolicy`.
+(`/api/v1/platform/tenants/{tenant_id}/regulatory-bindings`) and the tenant profile (`GET
+/api/v1/tenant/regulatory-profile`, under `regulatory_policy.view`). #514 built the start-up checks
+(Q13: `finaxis.deployment.market-check`, default `FAIL`, and `finaxis.deployment.binding-check`,
+default `WARN`; `docs/operations/country-deployments.md`) and the tenant-segregation suite
+(`segregation.TenantSegregationSuiteTests`, its report under `build/reports/tenant-segregation`),
+with no migration. Designs are `docs/adr/0060-regulatory-packs-and-market-policy.md` (Accepted with
+the recommended options) and `docs/database/regulatory-erd.md` ("As built (#511)", "As built
+(#512)", "As built (#513)" and "As built (#514)"). Treat the module as partly built, not as a
+finished policy: no product module posts until E0's gate is passed. The gate (#515) is recorded in
+`docs/architecture/regulatory-readiness-report.md`: GO since 2026-12-23 (recorded by #527), with its
+go-live conditions open, among them the unchecked amendments of GN 675 and LN 82 and the unrecorded
+operating facts of the deployment runbook; read its known limits before a product module reads
+`RegulatoryPolicy`.
 
 The membership-activation pipeline is the **reference event pattern** — copy it for new
 domain events rather than inventing another mechanism: transition `eventFactory` →
@@ -241,7 +247,8 @@ See `docs/architecture/accounting-dates-and-periods.md` (#363).
   (`fiscal_year_closed`, `fiscal_year_followed_by_closed_year`) and reverses nothing. The income
   statement never counts a `CLOSING` journal, and the trial balance is post-closing unless
   `exclude_closing_journals`. The proof is `docs/operations/sql/fiscal-year-close-zero-pnl.sql`
-  (the sweep step is open). Never add a second caller of `YearEndCloseService`.
+  (the sweep runs it for each tenant's newest closed year). Never add a second caller of
+  `YearEndCloseService`.
 - **A close may be a request and an approval** (#379, ADR 0048). `FiscalPeriodCloseRequestService`
   requests, rejects and withdraws (a request names an `OPEN` period, one `PENDING` per period), and
   `FiscalPeriodLifecycleService.approveCloseRequest` approves, which **is** the close (same
@@ -1079,8 +1086,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   the posting transaction, the `FX_REALISED` account joining the ascending-id lock set) and writes
   one realised line `|M - C|`; a reversal mirrors `C` and the line with no market amount. The rule
   leg's and the manual line's flags stay out of the fingerprint. The proof is
-  `docs/operations/sql/journal-realised-fx.sql`; the sweep step and ADR 0058 decision 10's #119
-  measurement are open. One transaction, `lock_timeout` 5 s, asserts its pre- and post-conditions
+  `docs/operations/sql/journal-realised-fx.sql`, which the sweep runs; ADR 0058 decision 10's #119
+  measurement is open. One transaction, `lock_timeout` 5 s, asserts its pre- and post-conditions
   in-file, not idempotent. **A test fixture that inserts a `gl_account` designated `FX_REALISED`
   follows `V54`'s shape; one that inserts a `journal_line` may set `marketFunctionalAmount`.**
 
@@ -1207,12 +1214,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (`actor_type` `MIGRATION`). The actors are the sentinels `00000000-0000-0000-0511-000000000001`
   (author) and `…0511-000000000002` (approver) of Q1, never a user, and the service never writes
   them. Only `VERIFIED` values (GN 675 of 2019 and LN 82 of 2020, as made) and W7's languages are
-  seeded. `market_currency` and `market_timezone` are seeded as `PENDING_O1` (the seed
-  definition's class; the owner's decision is ERD Open items, item 1), a departure from Q15, which
+  seeded. `market_currency` and `market_timezone` are cited to ISO 4217 and the IANA database,
+  which the owner accepted as verification (ADR 0060 Q15, amended 2026-12-23); Q15 otherwise
   leaves out every `GAP` and `UNVERIFIED`
   key: so `KE-SASRA-DT` holds the languages, currency and time zone only (LN 95 is unread), and
-  its prudential accessors refuse `regulatory.parameter_missing`. **Owner sign-off is pending**:
-  the merge waits for it (ADR 0060 Q15). The values are `RegulatoryPackSeedV1` (test code),
+  its prudential accessors refuse `regulatory.parameter_missing`. **The owner signed
+  the values off on 2026-12-23** (ADR 0060 Q15). The values are `RegulatoryPackSeedV1` (test code),
   pinned to the rows, the digests and the ERD's "As built (#511)" lists by three tests. A
   re-run is refused before any write (a precondition names the pack, or a bound tenant's binding
   row).
@@ -1283,10 +1290,10 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   reverser rules as CHECKs), `opening_balance_line` (one line per account and branch, in the
   account's currency through `uq_gl_account_currency_key`) and the batch's append-only transition
   log. The application role updates the batch's mutable columns only (never its organisation,
-  identifier or creator) and deletes a draft's lines. The permissions `opening_balance.view`,
-  `.prepare`, `.approve` and `.reverse` (`…042`-`…045`); `.reverse` is break-glass, held by the
-  administrators only. `journal_entry.entry_type` admits
-  `OPENING` (rebuilt `NOT VALID`, then `VALIDATE`). An opening takes no amount limit (ADR 0061 B4).
+  identifier or creator) and deletes a draft's lines. The permissions `opening_balance.approve`
+  (`…042`), `.prepare` (`…043`), `.reverse` (`…044`) and `.view` (`…045`); `.reverse` is
+  break-glass, held by the administrators only. `journal_entry.entry_type` admits `OPENING` (rebuilt
+  `NOT VALID`, then `VALIDATE`). An opening takes no amount limit (ADR 0061 B4).
 - `V69__accounting_account_mapping_sets.sql` — **three tables, one column pair, two CHECKs and three
   permissions, no trigger** (#518, ADR 0061 D2, A6, B3, R1–R8; `docs/database/accounting-erd.md`,
   "E1 (ADR 0061)"): `gl_account_mapping_set` (a named set, `DRAFT` to `APPROVED` to `RETIRED`,
@@ -1333,7 +1340,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V73__accounting_chart_templates.sql` — **four tables and two permissions, no data, no trigger**
   (#523, ADR 0061 D8, B8; `docs/database/accounting-erd.md`, "As built (V73)"). `chart_template`
   and `chart_template_account` are global reference data keyed to a `regulatory_pack` (seeded by
-  migration; the application role may only `SELECT` them; none is seeded yet).
+  migration; the application role may only `SELECT` them; `V75` seeds them).
   `chart_template_adoption` is a tenant's maker-checker request (`PENDING_APPROVAL`, `APPROVED`,
   `REJECTED`, `WITHDRAWN`; one pending or approved per tenant), with its append-only transition
   log; the application role holds `SELECT, INSERT` and a column-level `UPDATE` on the lifecycle
@@ -1479,7 +1486,7 @@ on a line, two settlement flags).
 `V61` is the tenant data keys (one table, two permissions).
 `V62` is the business calendar (two tables, four permissions).
 `V63` is the authority limits (one table, three permissions).
-`V64` is the four regulatory packs' version 1 (data only; sign-off pending, see the entry above).
+`V64` is the four regulatory packs' version 1 (data only; signed off 2026-12-23).
 `V65` is the tenant regulatory binding (one table, three permissions).
 `V66` is the weekend-days version 2 of the four packs (data only, fail-safe skip, no table).
 `V67` is the bootstrap tenant's binding to `KE-SASRA-NWDT` (data only, idempotent).

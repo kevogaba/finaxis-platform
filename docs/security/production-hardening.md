@@ -206,7 +206,9 @@ database refuses its first start, because `V3` and `V4` seed the memberships bef
 the first start is at `WARN` (`docs/operations/country-deployments.md`, section 7, step 3).
 The query that lists the memberships is in `docs/operations/country-deployments.md`, section 6.
 Deprovisioning needs a platform administrator, which a new database does not have yet (open item
-O13 there).
+O13 there). The owner decided on 2026-12-23 that a start-up setting creates the first one; #719
+delivers it, and until then it is an open go-live condition
+(`docs/architecture/accounting-readiness-report.md`).
 
 ## Database roles
 

@@ -8,8 +8,8 @@ import java.util.UUID
 
 /**
  * How the ERD classes the evidence for a seeded value (`docs/database/regulatory-erd.md`, "The
- * keys"): a quoted primary clause, a signed-off owner decision, or an identity fact pending the
- * owner's decision (ERD "Open items", item 1).
+ * keys"): a quoted primary clause, a signed-off owner decision, or an identity fact cited to a
+ * standard the owner accepted (ERD "Open items", item 1).
  */
 internal enum class SeedEvidence {
     /** A figure quoted from a primary text, cited `GN 675 of 2019` or `LN 82 of 2020`. */
@@ -19,10 +19,11 @@ internal enum class SeedEvidence {
     OWNER_DECISION,
 
     /**
-     * An ISO 4217 or IANA identity fact the owner has not yet decided: ERD "Open items" item 1
-     * (the #511 plan's owner question O1; not #510's O1, the per-instance eviction).
+     * An ISO 4217 or IANA identity fact, verified by the owner's sign-off on 2026-12-23 without
+     * the standard being read: ADR 0060 Q15 as amended, ERD "Open items" item 1 (the #511 plan's
+     * owner question O1; not #510's O1, the per-instance eviction).
      */
-    PENDING_O1,
+    OWNER_ACCEPTED_STANDARD,
 }
 
 /**
@@ -207,14 +208,14 @@ internal object RegulatoryPackSeedV1 {
                     valueType = RegulatoryParameterValueType.CURRENCY,
                     canonicalValueJson = "\"TZS\"",
                     citation = "ISO 4217",
-                    evidence = SeedEvidence.PENDING_O1,
+                    evidence = SeedEvidence.OWNER_ACCEPTED_STANDARD,
                 ),
                 SeedParameter(
                     key = "market_timezone",
                     valueType = RegulatoryParameterValueType.TIMEZONE,
                     canonicalValueJson = "\"Africa/Dar_es_Salaam\"",
                     citation = "IANA Time Zone Database",
-                    evidence = SeedEvidence.PENDING_O1,
+                    evidence = SeedEvidence.OWNER_ACCEPTED_STANDARD,
                 ),
                 SeedParameter(
                     key = "financial_year_start",
@@ -418,14 +419,14 @@ internal object RegulatoryPackSeedV1 {
                             valueType = RegulatoryParameterValueType.CURRENCY,
                             canonicalValueJson = "\"KES\"",
                             citation = "ISO 4217",
-                            evidence = SeedEvidence.PENDING_O1,
+                            evidence = SeedEvidence.OWNER_ACCEPTED_STANDARD,
                         ),
                         SeedParameter(
                             key = "market_timezone",
                             valueType = RegulatoryParameterValueType.TIMEZONE,
                             canonicalValueJson = "\"Africa/Nairobi\"",
                             citation = "IANA Time Zone Database",
-                            evidence = SeedEvidence.PENDING_O1,
+                            evidence = SeedEvidence.OWNER_ACCEPTED_STANDARD,
                         ),
                     ),
                 omitted = kenyaDtOmitted,
@@ -460,14 +461,14 @@ internal object RegulatoryPackSeedV1 {
                             valueType = RegulatoryParameterValueType.CURRENCY,
                             canonicalValueJson = "\"KES\"",
                             citation = "ISO 4217",
-                            evidence = SeedEvidence.PENDING_O1,
+                            evidence = SeedEvidence.OWNER_ACCEPTED_STANDARD,
                         ),
                         SeedParameter(
                             key = "market_timezone",
                             valueType = RegulatoryParameterValueType.TIMEZONE,
                             canonicalValueJson = "\"Africa/Nairobi\"",
                             citation = "IANA Time Zone Database",
-                            evidence = SeedEvidence.PENDING_O1,
+                            evidence = SeedEvidence.OWNER_ACCEPTED_STANDARD,
                         ),
                         SeedParameter(
                             key = "min_core_capital_amount",

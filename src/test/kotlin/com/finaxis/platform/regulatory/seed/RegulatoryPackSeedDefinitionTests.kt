@@ -48,7 +48,7 @@ class RegulatoryPackSeedDefinitionTests {
                 """|\breg \d+(\([0-9a-z]+\))*|\bitem \d+\b|\b[QD]\d+\b""",
         )
 
-    private val identityKeysPendingO1 =
+    private val ownerAcceptedIdentityKeys =
         setOf(
             RegulatoryParameterCatalog.MARKET_CURRENCY,
             RegulatoryParameterCatalog.MARKET_TIMEZONE,
@@ -126,13 +126,13 @@ class RegulatoryPackSeedDefinitionTests {
     }
 
     @Test
-    fun `every seeded value is verified or an owner decision, but identity keys await O1`() {
+    fun `every seeded value is verified or an owner decision, or an owner-accepted standard`() {
         packs.forEach { pack ->
             pack.parameters.forEach { parameter ->
                 val where = "${pack.packCode} ${parameter.key}"
                 when (parameter.evidence) {
-                    SeedEvidence.PENDING_O1 -> {
-                        assertTrue(parameter.key in identityKeysPendingO1, where)
+                    SeedEvidence.OWNER_ACCEPTED_STANDARD -> {
+                        assertTrue(parameter.key in ownerAcceptedIdentityKeys, where)
                     }
 
                     SeedEvidence.OWNER_DECISION -> {
@@ -213,7 +213,7 @@ class RegulatoryPackSeedDefinitionTests {
     fun `the DT pack seeds no key beyond the languages, currency and time zone`() {
         val dt = packs.single { it.licenceClass == RegulatoryLicenceClasses.DT }
         assertEquals(
-            languageKeys + identityKeysPendingO1,
+            languageKeys + ownerAcceptedIdentityKeys,
             dt.parameters.map { it.key }.toSet(),
         )
     }

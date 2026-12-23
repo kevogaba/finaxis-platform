@@ -45,9 +45,27 @@ sentence.
 | `V49` | `idx_manual_journal_organisation_posting_date`, a partial index backing the manual-journal list's `posting_date` filter | #438 |
 | `V50` | `journal_line.entry_line_count`, `chk_journal_line_number_within_count`, the agreement key rebuilt with the declared line count, and **the drop of `trg_journal_line_append_guard` and `fn_journal_line_append_guard`** — see [the line-count key](#the-line-count-key-v50) | #419 |
 | `V51` | `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key replacing `fk_gl_account_daily_balance_account` — see [own-currency balances](#issue-443-own-currency-balances-v51) | #443 |
+| `V52` | `uq_gl_account_control_kind` rebuilt over class **and currency**, so a control account may be foreign (ADR 0056) | #446 |
+| `V53` | `exchange_rate`, `exchange_rate_tolerance` and the five `exchange_rate*` permissions | #444 |
+| `V54` | `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero foreign line, the `REVALUATION` type, `fx_revaluation_run`, `fx_revaluation_line` and two permissions | #445 |
+| `V55` | `posting_rule_leg.is_rounding`, its shape CHECK and unique index | #447 |
+| `V56` | `gl_account.balance_watch`, `balance_watch_threshold` and two permissions | #449 |
+| `V57` | the `FX_REALISED` designation, `journal_line.market_functional_amount` and the two `settles_at_carrying` flags | #489 |
+| `V58` | the `RETAINED_EARNINGS` designation and the `CLOSING` entry type | #370 |
+| `V69` | `gl_account_mapping_set`, `gl_account_mapping`, their transition log, `posting_rule_leg.account_role`, `posting_request.gl_account_mapping_set_id` and three permissions | #518 |
+| `V70` | the `INTER_BRANCH` designation, the per-branch journal key replacing `uq_journal_entry_posting_request` and `journal.post_inter_branch` | #519 |
+| `V71` | `opening_balance_batch`, `opening_balance_line`, the batch's transition log, the `OPENING` entry type and four permissions | #520 |
+| `V72` | `reporting_line` and `gl_account_classification` | #521 |
+| `V73` | `chart_template`, `chart_template_account`, `chart_template_adoption` and its transition log, and two permissions | #523 |
+| `V74` | the `STATUTORY_RESERVE` designation, the `APPROPRIATION` entry type, `surplus_appropriation`, its lines and transition log, and three permissions | #524 |
+| `V75` | data only: the reporting lines and the provisional chart templates of the four packs | #525 |
 
-`V18`–`V39` are not accounting schema (branch, permission, audit and membership changes) and are
-described in `CLAUDE.md`.
+`V18`–`V39` are not accounting schema (branch, permission, audit and membership changes), and
+`V59` and `V64`–`V68` are the regulatory module's. `V60` (change log) and `V61` (data keys) belong to
+`common`, `V62` (business calendar) to `lifecycle` and `V63` (authority limits) to `iam`;
+accounting writes `V60`'s log and checks `V63`'s limits. `V41` (the `fiscal_period.lock`
+permission), `V42` (the application role's grants) and `V44` (schema ownership) add no accounting
+table. All are described in `CLAUDE.md`.
 
 Issue #34's permission migration carries no accounting tables — only reference data.
 
@@ -3210,7 +3228,7 @@ header's currency rule (see "Engine refusals" below).
 | Column | Type | Null | Meaning |
 | --- | --- | --- | --- |
 | `currency_code` | `CHAR(3)` | no | The one ISO 4217 currency the account holds. Backfilled from `organisation.base_currency_code`; no column default (a default cannot read another table), so `ChartOfAccountsService.create` fills an omitted currency with the functional currency. Editable only while `DRAFT`, and refused by `fk_journal_line_account_currency` once a line references the account |
-| `designation` | `TEXT` | yes | `FX_ROUNDING` on the one account a caller posts a cross-currency rounding residue to. The column is shared with #370's `RETAINED_EARNINGS` (see "Proposed for issue #370"), which widens its closed set. Set on a `DRAFT`, approved with the account, fixed once it is `ACTIVE`; a `CANCELLED` account keeps its value but no longer holds the designation |
+| `designation` | `TEXT` | yes | `FX_ROUNDING` on the one account a caller posts a cross-currency rounding residue to. The column is shared with #370's `RETAINED_EARNINGS` (see "Issue #370: year-end close (V58)"), which widens its closed set. Set on a `DRAFT`, approved with the account, fixed once it is `ACTIVE`; a `CANCELLED` account keeps its value but no longer holds the designation |
 
 | Constraint | Definition | Why |
 | --- | --- | --- |
@@ -3296,7 +3314,7 @@ them.
 | `accounting.exchange_rate_invalid` | A rate is not positive or does not fit `NUMERIC(20, 10)` after trailing zeros are stripped; a functional-currency leg or fact declares a rate other than `1` |
 | `accounting.functional_amount_rounds_to_zero` | `amount × rate` rounds to zero at the functional minor unit, before `CHECK (functional_amount > 0)` can fail it |
 | `accounting.functional_amount_mismatch` | A caller's functional amount is not `amount × rate` rounded `HALF_EVEN`, or a functional-currency leg's is not its amount |
-| `accounting.fx_rounding_line_invalid` | A second line on the `FX_ROUNDING` account, or one in a journal whose other lines, converted before rounding (`amount × rate`, signed by side), do not balance to within half a functional minor unit; a reversal is exempt, and so will be #370's `CLOSING` journal |
+| `accounting.fx_rounding_line_invalid` | A second line on the `FX_ROUNDING` account, or one in a journal whose other lines, converted before rounding (`amount × rate`, signed by side), do not balance to within half a functional minor unit; a reversal is exempt, and so is #370's `CLOSING` journal |
 | `accounting.posting_request_conflict` | (existing) a retry whose fact declares a different rate |
 | `accounting.exchange_rate_outside_tolerance` | A foreign leg of a tenant with an approved default tolerance declares a rate outside the band around the approved `DAILY` reference (#444, ADR 0054); a reversal is exempt |
 | `accounting.exchange_rate_reference_missing` | Such a tenant has no approved `DAILY` reference for the leg's currency dated within its `max_rate_age_days` of the posting date (#444) |
@@ -3453,15 +3471,14 @@ before the first production tenant. The application role's grants on the table a
 
 ## Issues #444-#447: reference rates, revaluation, foreign control accounts, exchange rules
 
-#444 is migrated (`V53`, ADR 0054, Accepted), and #445's schema is (`V54`, ADR 0055, Accepted in
-part). #446 and #447 are design only: none of their tables or
-columns is migrated, and each is transcribed by the migration named for it when its ADR moves from
-Proposed to Accepted. Numbers (`V52`...) are the next free numbers when this was written and are
-taken from `main` at implementation time. The universal rule holds: at most one migration per issue.
+All four are built: #444 by `V53` (ADR 0054, Accepted), #445 by `V54` (ADR 0055, Accepted in part;
+its decision 9 followed as #489, `V57`), #446 by `V52` (ADR 0056, whose status line still reads
+Proposed) and #447 by `V55` (ADR 0057, Accepted). The sections below were written as the design and
+keep that wording where they give the reasons.
 
 ### #444: reference exchange rates and a tolerance ([ADR 0054](../adr/0054-reference-exchange-rates-and-tolerance.md))
 
-Migrated by `V53`. Neither table is read by the posting engine yet (ADR 0054 decisions 4-7). A rate
+Migrated by `V53`. The engine checks a declared rate against them (ADR 0054 decisions 4-7). A rate
 and a tolerance are configuration, not balance-bearing: no journal, no projection and no audit
 amount is written, so the atomicity fixture of ADR 0018 does not apply to them.
 
@@ -3584,12 +3601,10 @@ close readiness check `fx_revaluation_current`, which read only these tables. Ne
   worked exchange-rule example in `docs/architecture/accounting-foundation.md` ("Posting Across
   Currencies"), with the fingerprint, replay and reference-check tests.
 
-## Proposed for issue #489: realised FX gain or loss (not yet migrated)
+## Issue #489: realised FX gain or loss (built in `V57`)
 
-[ADR 0058](../adr/0058-realised-fx-gain-loss-at-settlement.md) is **Proposed**. Nothing below
-exists in the schema. It is the shape the one #489 migration would transcribe (named `V56` if no
-other migration lands first; numbers are assigned at merge). It adds no table, no permission and
-no trigger.
+[ADR 0058](../adr/0058-realised-fx-gain-loss-at-settlement.md) is **Accepted** and `V57` built what
+follows. It adds no table, no permission and no trigger. The wording below is the design's.
 
 ### `gl_account` addition
 
@@ -3669,13 +3684,13 @@ indexes allow one `PENDING` and one `APPROVED` row per kind and tenant. The appl
 `SELECT, INSERT` and a column-level `UPDATE` on the decision columns (`NarrowedTablePrivileges`).
 There is no retire act: approving a successor supersedes the one in force.
 
-## E1 (ADR 0061): partly migrated (`V70`, #519)
+## E1 (ADR 0061): migrated (`V69` to `V75`)
 
-[ADR 0061](../adr/0061-core-accounting-completion.md) is **Proposed**. Only the entries marked
-"built in V69" or "built in V70" exist in the schema. It is the shape the E1 migrations transcribe,
-one migration per sub-issue, and each migration is numbered at merge. `V69` is #518's and `V70` is
-#519's; both are built (the entries below marked "built in V69" or "As built (V70)"); the next
-free number is `V71`. The sections name the sub-issue that owns each table, not a migration number.
+[ADR 0061](../adr/0061-core-accounting-completion.md) is **Accepted** (2026-12-23), and every
+entry below is built, one migration per sub-issue: `V69` (#518), `V70` (#519), `V71` (#520), `V72`
+(#521), `V73` (#523), `V74` (#524) and `V75` (#525, data only). #522 and #526 added no migration.
+The next free number is `V76`. Where an entry's wording still reads as a plan, the migration and
+its "As built" note govern.
 
 Where the epic's ERD diagram differs from the table definitions here, these definitions govern.
 This section also widens the settled question "`account_resolution` admits `FIXED_ACCOUNT` only"
@@ -3771,10 +3786,8 @@ The designations of E1 and the entry types each one admits:
 
 ### Permissions (#518, #519, #520, #523, #524)
 
-Module `accounting`, scope `TENANT`, in the block `41000000-…`. `…037` is the last code on
-`main`. The codes are pre-assigned here so that stacked branches do not clash. Each branch
-re-checks `main`
-before it uses its number.
+Module `accounting`, scope `TENANT`, in the block `41000000-…`. `…050` is the last code; the
+migrations named by the Issue column (`V69`, `V70`, `V71`, `V73`, `V74`) seed them.
 
 | Id | Code | Kind | Risk | Requires | Operator | Approver | Issue |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -3782,10 +3795,10 @@ before it uses its number.
 | `41000000-0000-0000-0000-000000000039` | `account_mapping.propose` | MUTATION | MEDIUM | `account_mapping.view`, `gl_account.view` | yes | no | #518 |
 | `41000000-0000-0000-0000-000000000040` | `account_mapping.approve` | MUTATION | HIGH | `account_mapping.view`, `gl_account.view` | no | yes | #518 |
 | `41000000-0000-0000-0000-000000000041` | `journal.post_inter_branch` | MUTATION | MEDIUM | `journal.view` | no | no | #519 |
-| `41000000-0000-0000-0000-000000000042` | `opening_balance.view` | VIEW | LOW | none | yes | yes | #520 |
+| `41000000-0000-0000-0000-000000000042` | `opening_balance.approve` | MUTATION | HIGH | `opening_balance.view`, `journal.view` | no | yes | #520 |
 | `41000000-0000-0000-0000-000000000043` | `opening_balance.prepare` | MUTATION | MEDIUM | `opening_balance.view`, `gl_account.view` | yes | no | #520 |
-| `41000000-0000-0000-0000-000000000044` | `opening_balance.approve` | MUTATION | HIGH | `opening_balance.view`, `journal.view` | no | yes | #520 |
-| `41000000-0000-0000-0000-000000000045` | `opening_balance.reverse` | MUTATION | HIGH, break-glass | `opening_balance.view`, `journal.view` | no | no | #520 |
+| `41000000-0000-0000-0000-000000000044` | `opening_balance.reverse` | MUTATION | HIGH, break-glass | `opening_balance.view`, `journal.view` | no | no | #520 |
+| `41000000-0000-0000-0000-000000000045` | `opening_balance.view` | VIEW | LOW | none | yes | yes | #520 |
 | `41000000-0000-0000-0000-000000000046` | `chart_template.adopt` | MUTATION | MEDIUM | `gl_account.view` | yes | no | #523 |
 | `41000000-0000-0000-0000-000000000047` | `chart_template.approve` | MUTATION | HIGH | `gl_account.view` | no | yes | #523 |
 | `41000000-0000-0000-0000-000000000048` | `appropriation.view` | VIEW | LOW | none | yes | yes | #524 |
@@ -3932,8 +3945,8 @@ the operator step named in the error.
 
 ### `gl_account` designation (#519 and #524, changed)
 
-- #519 rebuilds `chk_gl_account_designation` to add `INTER_BRANCH`. #524 rebuilds it again to add
-  `STATUTORY_RESERVE`. Both keep the values `V58` left (`FX_ROUNDING`, `FX_REVALUATION`,
+- #519 rebuilds `chk_gl_account_designation` to add `INTER_BRANCH`. `V74` (#524) rebuilt it again to
+  add `STATUTORY_RESERVE`. Both keep the values `V58` left (`FX_ROUNDING`, `FX_REVALUATION`,
   `FX_REALISED`, `RETAINED_EARNINGS`). Each rebuild lists every value on `main` at that time.
 - Each new value has a shape CHECK, as in the designation table above. The names are set by the
   migration that adds them, in the pattern of `V54`.
@@ -4000,11 +4013,13 @@ account only after every instance runs this release; an older instance cannot re
 
 `main` admits `STANDARD`, `MANUAL`, `REVERSAL`, `REVALUATION` and `CLOSING`. V71 (#520, as built)
 rebuilds `chk_journal_entry_type` to add `OPENING`, `NOT VALID` and then validated in the same
-transaction. #524 rebuilds it again to add `APPROPRIATION`. Each
+transaction. `V74` (#524) rebuilt it again to add `APPROPRIATION`. Each
 rebuild is `NOT VALID`, then validated, and lists every value on `main` at that time. No column is
 added.
 
 ### `reporting_line` (#521, new, global)
+
+Built in `V72`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -4043,6 +4058,8 @@ positive from the ledger's direction, and take their section from `section`.
 
 ### `gl_account_classification` (#521, new)
 
+Built in `V72`.
+
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id`, `guid` | `UUID` | no | as the conventions |
@@ -4066,6 +4083,8 @@ positive from the ledger's direction, and take their section from `section`.
 
 ### `chart_template` (#523, new, global)
 
+Built in `V73`.
+
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id`, `guid` | `UUID` | no | as the conventions |
@@ -4081,6 +4100,8 @@ positive from the ledger's direction, and take their section from `section`.
 - **Privileges:** `SELECT` only.
 
 ### `chart_template_account` (#523, new, global)
+
+Built in `V73`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -4111,6 +4132,8 @@ positive from the ledger's direction, and take their section from `section`.
 
 ### `chart_template_adoption` (#523, new)
 
+Built in `V73`.
+
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id`, `guid`, `organisation_id` | | no | as the conventions |
@@ -4132,6 +4155,8 @@ positive from the ledger's direction, and take their section from `section`.
   of its own; the accounts and their classifications write theirs, as hand-made ones do.
 
 ### `surplus_appropriation` (#524, new)
+
+Built in `V74`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -4161,6 +4186,8 @@ positive from the ledger's direction, and take their section from `section`.
 - **Transition log:** `surplus_appropriation_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
 
 ### `surplus_appropriation_line` (#524, new)
+
+Built in `V74`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -4674,8 +4701,19 @@ templates**, which the application role cannot do
 | #361 | `V46`: `trg_journal_entry_balanced`, the deferred constraint trigger holding each new journal to its lines at commit, after the #119 harness measured its cost (ADR 0047); and, before it, the scheduled header-versus-lines proof in `accounting-proof-sweep` |
 | #122 | `V48`: `gl_account.currency_code` and its key, `gl_account.designation` with its `FX_ROUNDING` value, `fk_journal_line_account_currency`, the agreement key without `currency_code`, and the `manual_journal_line` conversion pair (ADR 0050). Then, with no migration: the engine's conversion and FX-rounding rules, the manual-journal conversion, the fingerprint's rate, reversal's mirrored conversion, and the header-currency rule in the verification read and the journal proofs |
 | #443 | `V51`: `gl_account_daily_balance`'s own-currency columns, their CHECKs and the account-currency foreign key, and the own-currency halves of the rebuild query and the proofs, then, with no migration, the own-currency reads: per-account reader, ledger and its `v2` cursor, trial balance and export, balance sheet and the account balance route (ADR 0053, Accepted) |
-| #444 | `V53`: `exchange_rate` and `exchange_rate_tolerance`, their CHECKs, partial unique indexes and grants, and the five `exchange_rate*` permissions, then the stores and the two lifecycle services with no route and no engine check yet (ADR 0054, Accepted) |
-| #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration, and the run, the close readiness check and the routes with none either (ADR 0055; realised gain or loss at settlement, decision 9, is still open) |
-| #446 | Proposed, not migrated: the control-account key over class and currency (ADR 0056) |
+| #444 | `V53`: `exchange_rate` and `exchange_rate_tolerance`, their CHECKs, partial unique indexes and grants, and the five `exchange_rate*` permissions, then the stores and lifecycle services, the engine check and the routes with no further migration (ADR 0054, Accepted) |
+| #445 | `V54`: `gl_account.is_monetary`, the `FX_REVALUATION` designation, the zero-foreign-amount line, the `REVALUATION` journal type, `fx_revaluation_run` and `fx_revaluation_line`, and the two `fx_revaluation.*` permissions, then the flag on the chart, the engine's zero-amount path and the rule refusal with no further migration, and the run, the close readiness check and the routes with none either (ADR 0055; realised gain or loss at settlement, its decision 9, followed as #489) |
+| #446 | `V52`: the control-account key over class and currency (ADR 0056) |
 | #447 | `V55`: `posting_rule_leg.is_rounding`, the nullable fact and side, `chk_posting_rule_leg_rounding_shape` and `uq_posting_rule_leg_rounding`, then, with no migration, the derived rounding leg in `PostingRulePolicy.allocate` and the submission check `accounting.posting_rule_fact_currency_conflict` (ADR 0057, Accepted), and the request DTO's `rounding` leg and the worked example |
 | #370 | `V58`: the `RETAINED_EARNINGS` value of `gl_account.designation` with its shape CHECK and the `CLOSING` journal type, then the close of a year's final period, the closing journals, the reopen rules, the readiness rules, the reports and the preview with no further migration (ADR 0049, 0059) |
+| #449 | `V56`: the `balance_watch` tag and `balance_watch_threshold` |
+| #489 | `V57`: realised FX gain or loss at settlement (ADR 0058) |
+| #518 | `V69`: account roles and mapping sets (ADR 0061 D2) |
+| #519 | `V70`: inter-branch linked journals (D3) |
+| #520 | `V71`: opening-balance batches (D4, D5) |
+| #521 | `V72`: reporting lines and account classifications (D6, D7) |
+| #522 | no migration: a fiscal year must fit the pack's `financial_year_start` (D9) |
+| #523 | `V73`: chart templates and tenant adoption (D8) |
+| #524 | `V74`: surplus appropriation and the statutory reserve (D11) |
+| #525 | `V75`: the seeded reporting lines and provisional chart templates |
+| #526 | no migration: the cash flow statement, changes in equity and comparatives (D12) |

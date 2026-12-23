@@ -178,6 +178,16 @@ Operator evidence, added by issue #387:
 | `glAccountDailyBalanceRebuildRows(org)` | `gl_account_daily_balance_rebuild` rows, written in the rebuild's transaction beside the recomputed projection rows and the `daily_balance.rebuild` audit row (`DailyBalanceOperatorIntegrationTests`) |
 | `manualJournalRevisionRows(org)` | `manual_journal_revision` rows, written in the amendment's transaction beside the replaced lines and the `journal.amend_manual` audit row (`ManualJournalRevisionIntegrationTests`) |
 
+E1's writes, added by issues #518, #520 and #524:
+
+| Probe | Covers |
+| --- | --- |
+| `accountMappingSetRows(org)` | Mapping sets, which a role posting reads and must never move |
+| `openingBatchPosted(batchId)`, `openingBatchInStatus(batchId, status)` | The opening batch's status, moved with its `OPENING` journals |
+| `openingBatchTransitionLogRows(org)` | The batch's append-only transition log |
+| `appropriationInStatus(id, status)` | The appropriation's status, moved with its `APPROPRIATION` journal |
+| `appropriationTransitionLogRows(org)` | The appropriation's append-only transition log |
+
 `openOrganisationSettingRows` exists for a specific reason: a settings update **closes** the
 previous time-effective row and inserts a replacement. Counting all rows for the key sees the
 INSERT rolling back but cannot see the UPDATE rolling back. Both halves need a probe.
@@ -217,6 +227,11 @@ The accounting suites extend the same gate to the ledger's own write paths:
 | `ReconciliationApiIntegrationTests` | Over HTTP (#52): a reconciliation run failing at commit leaves the evidence row and the idempotency row untouched and the same-key retry then records one run; a replay of the key records no second run. A run writes one append-only evidence row and moves no ledger state, so it registers those two probes, not the journal ones |
 | `RollbackObservationArtifactIntegrationTests` | What a rolled-back posting leaves behind, observed rather than assumed |
 | `SerializableIdempotentMutationIntegrationTests` | Over HTTP (#358): the idempotency row, the journal and a product sub-ledger probe commit or roll back together; a serialization retry re-acquires the key; concurrent same-key requests and replays of a posting, reversal, manual approval and reconciliation run move every probe once |
+| `AccountMappingPostingIntegrationTests` | A role posting (#518): a duplicate applies once, and one refused after its claim leaves no trace |
+| `InterBranchPostingIntegrationTests`, `InterBranchReversalIntegrationTests` | Linked journals (#519): a cross-branch posting or group reversal that fails after its journals were written leaves nothing, and a duplicate applies once |
+| `OpeningBalanceApprovalAtomicityIntegrationTests` | Opening approval and reversal (#520): status, log, requests, journals, counter and audit row commit or roll back together |
+| `YearEndCloseIntegrationTests` | The final period's close (#370): status, log row, audit row and closing journal together |
+| `SurplusAppropriationAtomicityIntegrationTests` | Appropriation approval and reversal (#524): status, log, request, journal, counter and audit row together |
 
 ## Adding a probe for a new accounting table
 

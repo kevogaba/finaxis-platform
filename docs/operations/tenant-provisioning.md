@@ -108,8 +108,8 @@ changes, suspension, reactivation or deprovisioning.
   draft that has no pending binding, and that amender becomes the binding's requester. Once a
   binding is pending, only its requester may change the pack; another amender's change is refused
   `regulatory.binding_pack_change_not_requester` (403). The requester's change withdraws the old
-  binding and opens a new pending one (ADR 0060 open item A, option a, pending the owner's
-  confirmation).
+  binding and opens a new pending one (ADR 0060 open item A, option a, confirmed by the
+  owner on 2026-12-23).
 - **Market check.** The draft's `country_code` must be in `finaxis.deployment.markets` on create and
   amend, whether or not a pack is named (`regulatory.market_not_deployed`, 422). The pack must
   exist, be `ACTIVE`, and belong to the country's market.

@@ -12,12 +12,12 @@ import kotlin.test.assertTrue
  * The owner's sign-off record against the definition (#511, Task 5). The check is not circular.
  * The primary record is the ERD's own "The keys" table and its "Quoted clauses", which the test
  * reads and compares with [RegulatoryPackSeedV1]: each VERIFIED figure (commas removed), each W7
- * language, each PENDING_O1 identity fact (still `UNVERIFIED` in the ERD, as the owner has not
- * decided it), each omitted key's status word, and the instrument and regulation each VERIFIED
- * citation names as quoted in the ERD. The two lists in the ERD's "As built (#511)" section
- * ("Seeded by V64" and "Not seeded by V64") are generated from the definition, and this test
- * checks them against it: the values in canonical JSON, the citations exactly, and the omitted
- * reasons byte for byte (an ERD line wrapped at a space is joined back with one space).
+ * language, each identity fact the owner accepted (ADR 0060 Q15 as amended), each omitted key's
+ * status word, and the instrument and regulation each VERIFIED citation names as quoted in the ERD.
+ * The two lists in the ERD's "As built (#511)" section ("Seeded by V64" and "Not seeded by V64")
+ * are generated from the definition, and this test checks them against it: the values in canonical
+ * JSON, the citations exactly, and the omitted reasons byte for byte (an ERD line wrapped at a
+ * space is joined back with one space).
  *
  * The ERD's status words are compared with the definition's status words only; a cell's extra
  * text (a figure, a parenthesised note) is not a claim this test makes about the reason.
@@ -82,12 +82,13 @@ class RegulatoryPackSeedDocumentationTests {
     }
 
     @Test
-    fun `each PENDING_O1 identity fact matches the ERD's cell, which still says UNVERIFIED`() {
+    fun `each owner-accepted identity fact matches the ERD's cell, which records the acceptance`() {
         RegulatoryPackSeedV1.packs.forEach { pack ->
-            pack.parameters.filter { it.evidence == SeedEvidence.PENDING_O1 }.forEach { p ->
+            val accepted = SeedEvidence.OWNER_ACCEPTED_STANDARD
+            pack.parameters.filter { it.evidence == accepted }.forEach { p ->
                 val match =
-                    requireNotNull(UNVERIFIED_CELL.matchEntire(cell(pack, p.key))) {
-                        "${pack.packCode} ${p.key}: not UNVERIFIED in the ERD"
+                    requireNotNull(OWNER_ACCEPTED_CELL.matchEntire(cell(pack, p.key))) {
+                        "${pack.packCode} ${p.key}: not an owner-accepted cell in the ERD"
                     }
                 assertEquals(displayValue(p), match.groupValues[1], "${pack.packCode} ${p.key}")
             }
@@ -95,7 +96,7 @@ class RegulatoryPackSeedDocumentationTests {
         val identityKeys =
             RegulatoryPackSeedV1.packs
                 .flatMap { pack ->
-                    pack.parameters.filter { it.evidence == SeedEvidence.PENDING_O1 }
+                    pack.parameters.filter { it.evidence == SeedEvidence.OWNER_ACCEPTED_STANDARD }
                 }.map { it.key }
                 .toSet()
         assertEquals(setOf("market_currency", "market_timezone"), identityKeys)
@@ -319,7 +320,7 @@ class RegulatoryPackSeedDocumentationTests {
             )
         val VERIFIED_CELL = Regex("^`([^`]+)` VERIFIED \\((.+)\\)$")
         val W7_CELL = Regex("^`([^`]+)` \\(owner, W7\\)$")
-        val UNVERIFIED_CELL = Regex("^`([^`]+)` UNVERIFIED$")
+        val OWNER_ACCEPTED_CELL = Regex("^`([^`]+)` VERIFIED \\(owner, #511 O1\\)$")
         val STATUS_CELL = Regex("^(?:`[^`]*` )?(GAP|UNVERIFIED)(?: |$)")
         val REG_IN_CITATION = Regex("reg (\\d+\\(\\d+\\))")
         val CLAUSE = Regex("^- Reg (\\d+\\(\\d+\\)):.*")

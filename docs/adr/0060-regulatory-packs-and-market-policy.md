@@ -35,17 +35,11 @@ binding table and its three permissions) with the tenant binding: the draft's pa
 that activates it, and the change services, which #513 routed. Decisions are untouched;
 the built choices are recorded in `docs/database/regulatory-erd.md` ("As built (#510)"). #511 built
 `V64` (data only, no table): the four packs' version 1, with the verified figures and W7's languages
-seeded, and `market_currency` and `market_timezone` seeded `PENDING_O1` because the decision on
-them (ERD "Open items", item 1) is open. **That seeding departs from Q15 and is not yet a decision
-recorded in this ADR.** Q15's option A says #511 "does not merge until every seeded value is
-`VERIFIED` against a primary text and signed off by the owner". ISO 4217 and the IANA Time Zone
-Database are not a regulator's primary text, so those two identity values are the one departure.
-The W7 languages rest on W7, not on Q15. The merge waits for the owner's per-value sign-off
-(`docs/database/regulatory-erd.md`, "As built (#511)"). The epic rule is that a design change
-amends ADR 0060 first, so once the owner decides, this record needs a dated Q15 amendment; until
-then Q15 stands unamended. Every other decision in this record is built, except what "Implementation notes" item 4 lists
-(amended 2026-12-20 by #515, which replaced "still planned": E0's ten tables and sixteen
-permission codes exist in `V59`-`V65`).
+seeded, and `market_currency` and `market_timezone` cited to ISO 4217 and the IANA Time Zone
+Database. The owner signed the seeded values off on 2026-12-23 and accepted those two citations:
+see the dated amendment under Q15. Every other decision in this record is built, except what
+"Implementation notes" item 4 lists (amended 2026-12-20 by #515, which replaced "still planned":
+E0's ten tables and sixteen permission codes exist in `V59`-`V65`).
 
 **Built status (#513).** The REST routes of W1, W2 and W7 are built with no migration and no change
 to any decision here: the platform pack and version routes, the platform binding routes and the
@@ -578,7 +572,7 @@ no legal figure (see "What could not be verified").
       dated amendment once every existing tenant is bound). Under Q6 an existing tenant is bound
       only through #513's route on a running application, so a `FAIL` binding half would stop the
       application that hosts that route.
-    - **Amended (2026-12-19, #514), pending the owner's confirmation.** Decision A stands (no
+    - **Amended (2026-12-19, #514), confirmed by the owner on 2026-12-23.** Decision A stands (no
       migration, no permission, no route). Three choices of #514 refine option A's text:
       - **B. What refuses.** Only a tenant in a live status (`PROVISIONING`, `ACTIVE`, `SUSPENDED`,
         `DEPROVISIONING`) outside the markets refuses the start under `FAIL`. A tenant in any other
@@ -598,8 +592,8 @@ no legal figure (see "What could not be verified").
         so its first start is made under `WARN`, the tenant is deprovisioned, and the deployment
         restarts with the default. Why: a code exemption would be a permanent hole for a known,
         credentialed tenant; one documented `WARN` start is the lesser risk.
-      The owner's confirmation of B, C and G is pending: the owner questions O1, O2, O3 and O11 of
-      `docs/database/regulatory-erd.md`, "As built (#514)".
+      The owner confirmed B, C and G on 2026-12-23 (#527): the owner questions O1, O2, O3 and O11
+      of `docs/database/regulatory-erd.md`, "As built (#514)".
 14. **Which Kenyan non-deposit-taking SACCOs the NWDT pack serves.** LN 82 reg 4 applies to
     *specified* non-deposit-taking business only: non-withdrawable deposits of one hundred million
     shillings or more, or membership mobilised through digital platforms, or from persons resident
@@ -620,6 +614,17 @@ no legal figure (see "What could not be verified").
     - **Alternatives not chosen.** B: seed the `TZ` and `NWDT` packs first and the `DT` pack in a
       follow-up issue. C: seed `UNVERIFIED` figures with the owner's sign-off recorded in
       `change_summary`.
+    - **Amended (2026-12-23, owner, recorded by #527).** The identity facts `market_currency` and
+      `market_timezone`, cited to ISO 4217 and the IANA Time Zone Database, count as verified by
+      the owner's sign-off, although neither standard was read and neither is a regulator's primary
+      text. The owner signed off a sheet of 21 rows of seeded values the same day. The sheet records
+      that the regulations were read as first made and that later amendments have not been checked.
+      The rule
+      for every other value is unchanged.
+    - **Owner, 2026-12-23, recorded by #527.** #511's O2 (version 1 of the four packs is in force
+      from 2026-01-01), O3, O4 and O6 to O8 are confirmed as built. **Nobody has checked** that GN
+      675 and LN 82 are unamended for the seeded figures or that LN 82 had commenced by 2026-01-01
+      (O5); the check is a go-live condition. So are the unrecorded operating facts of #514 (O9).
 16. **The weekend of the seeded packs (readiness follow-up 3, 2026-12-20).** Owner decision.
     - **Decision: Saturday and Sunday in all four packs, as version 2 of each.** The value is a
       policy choice and not a legal source, and it is cited `ADR 0060 Q16`. `V66` seeds version 2
@@ -766,13 +771,13 @@ them yet.
   lets an `organisation.amend_draft` holder other than the maker amend a draft. Options: a. only
   the draft's maker may change its pack, and another amender's change of pack is refused
   (recommended: keeps Q5's "the requester withdraws" exact); b. the amender withdraws the binding
-  and becomes the requester of the new one. **Built (#512) with option a, pending the owner's
-  confirmation.**
+  and becomes the requester of the new one. **Built (#512) with option a, confirmed by the owner
+  on 2026-12-23.**
 - **B. Whether a pack-change request may also be withdrawn.** Q5 decides a pending pack-change
   request is rejected, not withdrawn, while its sub-question adds `WITHDRAWN` for tenant drafts.
   Options: a. keep the split, `WITHDRAWN` only for a tenant-draft binding, a service rule
   (recommended: it is what was decided); b. let a pack-change requester withdraw too, which the
-  schema already admits. **Built (#512) with option a, pending the owner's confirmation.**
+  schema already admits. **Built (#512) with option a, confirmed by the owner on 2026-12-23.**
 
 ## Assumptions
 
@@ -870,11 +875,9 @@ full gate is [the regulatory readiness report](../architecture/regulatory-readin
    and permission id in `V59`-`V65` was compared with the ERD's tables by reading the SQL; no
    difference of substance was found. The drift was in status text only (this record's "still
    planned" sentences and the ERD's "planned" ids), amended in place with a dated note.
-2. **Q15 departure (open).** `V64` seeds `market_currency` and `market_timezone`, classed `PENDING_O1` in
-   `RegulatoryPackSeedV1`,
-   citing ISO 4217 and the IANA Time Zone Database. Q15 is not yet amended; the owner decides.
-3. **Q13 amendment (open).** The 2026-12-19 amendment (open items A and B built with option a)
-   still awaits the owner's confirmation.
+2. **Q15 departure (closed, 2026-12-23).** `V64` seeds `market_currency` and `market_timezone`
+   citing ISO 4217 and the IANA Time Zone Database. Q15 is amended and the owner accepted them.
+3. **Q13 amendment and open items A and B (closed, 2026-12-23).** The owner confirmed all three.
 4. **Not built though the decisions anticipate it.** No product module reads `RegulatoryPolicy` yet.
    `lifecycle`'s business calendar no longer stands in for the weekend of a bound tenant: it reads
    the weekend from the bound pack's `weekend_days` and the market from the tenant's binding (Q16,
