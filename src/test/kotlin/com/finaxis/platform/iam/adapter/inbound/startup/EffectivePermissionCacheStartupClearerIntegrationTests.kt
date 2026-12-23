@@ -72,7 +72,7 @@ class EffectivePermissionCacheStartupClearerIntegrationTests(
                 // The Redis cache writes asynchronously: wait for the entry to be readable so
                 // neither the stale read nor the clear below races the write.
                 val cache = cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)!!
-                val key = EffectivePermissionResolver.cacheKey(membershipId, null)
+                val key = EffectivePermissionResolver.generationKey(membershipId)
                 await().atMost(Duration.ofSeconds(AWAIT_SECONDS)).until { cache.get(key) != null }
 
                 // Flyway already ran V19; re-running it (idempotent) copies the override that

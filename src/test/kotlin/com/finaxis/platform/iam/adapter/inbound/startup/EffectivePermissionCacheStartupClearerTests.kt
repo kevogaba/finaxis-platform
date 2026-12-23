@@ -48,7 +48,7 @@ class EffectivePermissionCacheStartupClearerTests {
         assertEquals(setOf("branch.approve"), resolver.effectivePermissions(membershipId))
 
         EffectivePermissionCacheStartupClearer(
-            PermissionCacheInvalidator(cacheManager, resolver),
+            PermissionCacheInvalidator(cacheManager),
             mock(),
         ).afterSingletonsInstantiated()
 
@@ -89,10 +89,7 @@ class EffectivePermissionCacheStartupClearerTests {
         cacheManager: CacheManager,
         sweeper: EffectivePermissionCacheNamespaceSweeper = mock(),
     ) = EffectivePermissionCacheStartupClearer(
-        PermissionCacheInvalidator(
-            cacheManager,
-            EffectivePermissionResolver(CountingQueries(), cacheManager),
-        ),
+        PermissionCacheInvalidator(cacheManager),
         sweeper,
     )
 

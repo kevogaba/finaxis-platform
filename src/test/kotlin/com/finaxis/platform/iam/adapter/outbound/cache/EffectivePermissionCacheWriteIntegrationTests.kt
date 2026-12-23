@@ -3,16 +3,26 @@ package com.finaxis.platform.iam.adapter.outbound.cache
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
+import com.finaxis.platform.iam.application.authorization.PermissionCacheInvalidator
+import com.finaxis.platform.iam.application.port.outbound.PermissionResolutionQueries
+import com.finaxis.platform.iam.domain.MembershipStatus
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.cache.CacheManager
 import org.springframework.context.annotation.Import
 import org.springframework.core.env.Environment
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.test.context.TestConstructor
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
@@ -22,13 +32,15 @@ import kotlin.test.assertTrue
  * revoke that evicts the cache can be undone by an earlier resolve's write still in flight, and the
  * revoked permission set stays readable. Every entry must also expire, so the one race no write
  * ordering can close (a resolve that read the database before a revoke and writes after the
- * eviction) is bounded in time.
+ * eviction) would be bounded in time even without the membership's generation. An eviction reaches
+ * what every instance wrote, and waits for the transaction that asked for it.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class EffectivePermissionCacheWriteIntegrationTests(
-    cacheManager: CacheManager,
+    private val cacheManager: CacheManager,
+    private val transactions: TransactionTemplate,
     private val redis: StringRedisTemplate,
     private val environment: Environment,
 ) {
@@ -72,6 +84,34 @@ class EffectivePermissionCacheWriteIntegrationTests(
             "the entry outlives the configured $timeToLive (Redis reports ${remaining}s)",
         )
     }
+
+    @Test
+    fun `a committed revoke is seen by every instance at once, on every branch`() {
+        val membershipId = uuidV7()
+        val branches = listOf(null, uuidV7())
+        val granted = AtomicReference(setOf("branch.view"))
+        val instances = List(2) { EffectivePermissionResolver(grants(granted), cacheManager) }
+
+        fun seen() =
+            instances.flatMap { instance ->
+                branches.map { instance.effectivePermissions(membershipId, it) }
+            }
+        assertEquals(setOf(setOf("branch.view")), seen().toSet())
+
+        transactions.executeWithoutResult {
+            PermissionCacheInvalidator(cacheManager).evictMembershipAfterCompletion(membershipId)
+            assertEquals(setOf(setOf("branch.view")), seen().toSet(), "evicted before the commit")
+            granted.set(emptySet())
+        }
+
+        assertEquals(setOf(emptySet()), seen().toSet())
+    }
+
+    private fun grants(granted: AtomicReference<Set<String>>) =
+        mock<PermissionResolutionQueries>().also {
+            whenever(it.membershipStatus(any())).thenReturn(MembershipStatus.ACTIVE)
+            whenever(it.rolePermissionCodes(any(), anyOrNull())).thenAnswer { granted.get() }
+        }
 
     private companion object {
         const val WRITES = 300

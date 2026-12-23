@@ -170,7 +170,7 @@ class RoleManagementService(
             command.actorId,
         )
         // The holders read above: the role lock keeps the set unchanged until commit.
-        holders.forEach(permissionCacheInvalidator::evictMembership)
+        holders.forEach(permissionCacheInvalidator::evictMembershipAfterCompletion)
         audit(
             RoleActor(command.organisationId, command.actorId, command.requestId),
             command.roleId,
@@ -274,7 +274,7 @@ class RoleManagementService(
                 command.branchId,
                 command.actorId,
             )
-        permissionCacheInvalidator.evictMembership(membership.id)
+        permissionCacheInvalidator.evictMembershipAfterCompletion(membership.id)
         auditAssignment(command, assignmentId)
         publishAssignment(command, ASSIGN, INACTIVE, ACTIVE, ROLE_ASSIGNED_TARGET)
         return RoleAssignmentResult(assignmentId, ACTIVE)
@@ -332,7 +332,7 @@ class RoleManagementService(
             return
         }
         persistence.membership(command.organisationId, command.userId)?.let {
-            permissionCacheInvalidator.evictMembership(it.id)
+            permissionCacheInvalidator.evictMembershipAfterCompletion(it.id)
         }
         audit(
             RoleActor(command.organisationId, command.actorId, command.requestId),
@@ -602,7 +602,7 @@ class RoleManagementService(
         roleId: UUID,
     ) {
         persistence.membershipIdsWithRole(organisationId, roleId).forEach(
-            permissionCacheInvalidator::evictMembership,
+            permissionCacheInvalidator::evictMembershipAfterCompletion,
         )
     }
 
