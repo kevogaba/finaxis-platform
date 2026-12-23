@@ -45,7 +45,7 @@ No `FINAXIS_*` variable is renamed or removed.
 | Variable | Change | PR | Action |
 | --- | --- | --- | --- |
 | `FINAXIS_RABBITMQ_HOST` / `_PORT` / `_USERNAME` / `_PASSWORD` | Now also configure the AMQP 1.0 client (`spring.amqp.rabbitmq.*`) | #350 | None |
-| `FINAXIS_REDIS_TIMEOUT` | **New, optional**, default `60s`: the command timeout of the permission cache's and the session's Redis calls (`spring.data.redis.timeout`), the Lettuce default they already ran with | Properties-first | None |
+| `FINAXIS_REDIS_TIMEOUT` | **New, optional**, default `60s`: the command timeout of the permission cache's and the session's Redis calls (`spring.data.redis.timeout`), the Lettuce default they already ran with. Later lowered to `2s` (ADR 0063, D15) | Properties-first | None |
 | `FINAXIS_RATE_LIMIT_REDIS_TIMEOUT` | **New, optional**, default `5s`: the rate limiter's own Redis command timeout (`finaxis.rate-limit.redis-timeout`), how long a request waits on a Redis that stops answering before the limiter fails open; the 5 s it always had | Properties-first | None |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Now sets the collector for all three signals: its base URL, e.g. `http://collector:4318`; each exporter appends `/v1/traces`, `/v1/logs` or `/v1/metrics` | #349 | Optional: replace three per-signal variables with this one |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` / `_LOGS_` / `_METRICS_` | Unchanged; still override one signal (a full URL) | #349 | None |

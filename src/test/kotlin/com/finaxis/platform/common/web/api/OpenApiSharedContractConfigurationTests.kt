@@ -213,8 +213,8 @@ class OpenApiSharedContractConfigurationTests {
         val responses = customise().paths["/items/{id}"]!!.get.responses
 
         assertThat(responses["200"]!!.content.keys).containsExactly("application/json")
-        assertThat(responses.keys.filter { it.startsWith("3") || it in setOf("503", "504") })
-            .describedAs("nothing emits a 3xx, 503 or 504, so none is published")
+        assertThat(responses.keys.filter { it.startsWith("3") || it == "504" })
+            .describedAs("nothing emits a 3xx or 504, so none is published")
             .isEmpty()
     }
 }

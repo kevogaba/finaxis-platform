@@ -20,12 +20,13 @@ import org.springframework.context.annotation.Configuration
 
 /**
  * Publishes what every `/api/v1` response and request shares, so that no route restates it and
- * none can forget it: the correlation headers and `Idempotency-Key`, the `401`, `403`, `429` and
- * `500` every call may meet and the `400`, `404`, `409`, `413`, `415` and `422` that depend on the
- * route's shape, the response headers the platform really sets, and the problem media type and
+ * none can forget it: the correlation headers and `Idempotency-Key`, the `401`, `403`, `429`,
+ * `500` and `503` every call may meet and the `400`, `404`, `409`, `413`, `415` and `422` that
+ * depend on the route's shape, the response headers the platform really sets, and the
+ * problem media type and
  * schema of every error body. A route declares an error only to say what is its own, and without
  * a body. Conditional requests (`304`, `412`, `428`) are opt-in: see [ConditionalGet].
- * No `503` or `504` is published because nothing emits one; add it with the code that does.
+ * No `504` is published because nothing emits one; add it with the code that does.
  *
  * Properties first: `springdoc.default-produces-media-type` (set in `application.yaml`) replaces
  * the wildcard media type, and `springdoc.override-with-generic-response` was considered and is
@@ -95,6 +96,7 @@ class OpenApiSharedContractConfiguration {
                 .takeIf { requestBody != null },
             TOO_MANY_REQUESTS to SharedErrorDescriptions.TOO_MANY_REQUESTS,
             INTERNAL_SERVER_ERROR to SharedErrorDescriptions.INTERNAL_SERVER_ERROR,
+            SERVICE_UNAVAILABLE to SharedErrorDescriptions.SERVICE_UNAVAILABLE,
         ).forEach { (status, description) ->
             if (all[status] == null) all.addApiResponse(status, problem(description))
         }
@@ -119,7 +121,9 @@ class OpenApiSharedContractConfiguration {
         if (success || status == TOO_MANY_REQUESTS) {
             RATE_LIMIT_HEADERS.forEach { (name, ref) -> addHeader(name, ref) }
         }
-        if (status == TOO_MANY_REQUESTS) addHeader("Retry-After", RETRY_AFTER_REF)
+        if (status == TOO_MANY_REQUESTS || status == SERVICE_UNAVAILABLE) {
+            addHeader("Retry-After", RETRY_AFTER_REF)
+        }
         if (success && mutation) {
             addHeader(IdempotencyKeyFilter.IDEMPOTENCY_REPLAYED_HEADER, REPLAYED_REF)
         }
@@ -235,6 +239,7 @@ class OpenApiSharedContractConfiguration {
         const val UNSUPPORTED_MEDIA_TYPE = "415"
         const val CONTENT_TOO_LARGE = "413"
         const val INTERNAL_SERVER_ERROR = "500"
+        const val SERVICE_UNAVAILABLE = "503"
         val ERROR_CLASSES = setOf('4', '5')
         const val TOO_MANY_REQUESTS = "429"
         const val APPLICATION_JSON = "application/json"
@@ -273,4 +278,7 @@ internal object SharedErrorDescriptions {
     const val TOO_MANY_REQUESTS =
         "Rate limit exceeded (`Retry-After` says when to retry), or the limiter is unavailable."
     const val INTERNAL_SERVER_ERROR = "An unexpected error; the body carries only a request id"
+    const val SERVICE_UNAVAILABLE =
+        "The caller could not be checked because Keycloak or the session store is unavailable; " +
+            "`Retry-After` says when to retry"
 }

@@ -194,7 +194,7 @@ codec) on a Lettuce client built from **the configuration Spring Boot derives fr
 configuration; no code builds a Redis URI. Its command timeout alone is its own:
 `finaxis.rate-limit.redis-timeout` (`FINAXIS_RATE_LIMIT_REDIS_TIMEOUT`, default `5s`), set on its
 connection, because every API request waits on it, while the permission cache and the session
-keep `spring.data.redis.timeout` (`FINAXIS_REDIS_TIMEOUT`, `60s`). Spring Boot has no property
+keep `spring.data.redis.timeout` (`FINAXIS_REDIS_TIMEOUT`, `2s`). Spring Boot has no property
 for a second client's timeout. It is not Boot's client
 itself, because Boot's `LettuceConnectionFactory` disposes its client when the context stops and
 creates another when it starts (Spring's test context cache does so to idle contexts), which

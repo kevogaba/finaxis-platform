@@ -220,3 +220,23 @@ Spring Security exposes permission codes as authorities. Controllers should use:
 ```
 
 Services must still call `AuthorizationService` for resource-specific checks.
+
+## When Redis or Keycloak is down
+
+ADR 0063, decision 15. A request never waits more than `FINAXIS_REDIS_TIMEOUT` (2 s) for one Redis
+call, or `FINAXIS_SIGNING_KEYS_TIMEOUT` (5 s) for the signing keys.
+
+| What is unavailable | What a request gets |
+| --- | --- |
+| The permission cache | Its permissions from the database: slower, never less strict |
+| The session store, with `X-Active-Organisation-Context` | Served as usual; the session is not read |
+| The session store, without that header but with a session cookie | `503 service_unavailable` with `Retry-After` |
+| The session store, on an organisation or branch selection | An error: the selection is written to the session. Header tokens already issued stay valid for their time to live |
+| The signing keys, received within the last hour | Served as usual, with the keys last received |
+| The signing keys, for a token that names a key not among those received | `401`: it is refused as any unknown key is |
+| The signing keys, never received or older | `503 service_unavailable` with `Retry-After`, never a `401`: the token was not checked |
+
+A key revoked in Keycloak while it is unreachable stays accepted until Keycloak answers again, for
+at most `FINAXIS_SIGNING_KEYS_OUTAGE_TOLERANCE` (1 h). A value under five minutes also
+makes the service ask Keycloak for its keys that often, and `0s`, which accepts none, makes it ask
+on every request, one at a time: use `0s` only where traffic is light.

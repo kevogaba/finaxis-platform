@@ -32,10 +32,13 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpStatus
 import org.springframework.http.server.ServerHttpResponse
 import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.authentication.AuthenticationServiceException
 import org.springframework.security.authentication.InsufficientAuthenticationException
+import org.springframework.security.config.ObjectPostProcessor
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
+import org.springframework.security.config.annotation.web.configurers.SessionManagementConfigurer
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.core.AuthenticationException
 import org.springframework.security.core.context.SecurityContextHolder
@@ -44,10 +47,12 @@ import org.springframework.security.oauth2.server.resource.BearerTokenErrorCodes
 import org.springframework.security.oauth2.server.resource.BearerTokenErrors
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationConverter
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter
 import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.access.AccessDeniedHandler
+import org.springframework.security.web.authentication.WebAuthenticationDetails
 import org.springframework.security.web.firewall.CompositeRequestRejectedHandler
 import org.springframework.security.web.firewall.ObservationMarkingRequestRejectedHandler
 import org.springframework.security.web.firewall.RequestRejectedException
@@ -133,9 +138,8 @@ class SecurityConfiguration(
                             csp.policyDirectives(contentSecurityPolicy)
                         }
                     }
-            }.sessionManagement { sessions ->
-                sessions.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
-            }.authorizeHttpRequests { requests ->
+            }.sessionManagement(::storeNoCaller)
+            .authorizeHttpRequests { requests ->
                 // An empty vararg is not a matcher (Spring Security refuses it), so the refusal is
                 // registered only when some documentation path is switched off.
                 unservedDocsPaths().takeIf(List<String>::isNotEmpty)?.let { unserved ->
@@ -151,6 +155,8 @@ class SecurityConfiguration(
                 // or expired, bypassing exceptionHandling's one below, so it needs its own.
                 resourceServer
                     .authenticationEntryPoint(ApiBearerTokenEntryPoint(problemWriter))
+                    .withObjectPostProcessor(answerUnavailableKeys())
+                    .authenticationConverter(sessionlessBearerTokens())
                     .jwt { }
                     // The public, unversioned RFC 9728 document the 401 challenge's
                     // resource_metadata points at, served ahead of bearer authentication and the
@@ -169,6 +175,46 @@ class SecurityConfiguration(
                     .accessDeniedHandler(ApiAccessDeniedHandler(problemWriter, deniedAccessAuditor))
             }.addFilterAfter(activeOrganisationFilter, BearerTokenAuthenticationFilter::class.java)
         return http.withRateLimitFilter().build()
+    }
+
+    /**
+     * Spring Security never stores or reads a caller in the session: every request authenticates
+     * with its own token. Any policy but this one stores the caller there. `AuthController` still
+     * keeps the chosen organisation in a session of its own.
+     */
+    private fun storeNoCaller(sessions: SessionManagementConfigurer<HttpSecurity>) {
+        sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+    }
+
+    /**
+     * Reads the bearer token without looking up the session, which Spring Security's default does
+     * only to note its id: a request that names its organisation needs no session, so it must not
+     * fail while the session store is down (ADR 0063, decision 15).
+     */
+    private fun sessionlessBearerTokens() =
+        BearerTokenAuthenticationConverter().apply {
+            setAuthenticationDetailsSource { WebAuthenticationDetails(it.remoteAddr, null) }
+        }
+
+    /**
+     * A token that could not be checked, because Keycloak's signing keys are unavailable, is not
+     * an invalid token: it gets a `503`, where Spring Security's own handler lets the exception
+     * escape as a `500`. Everything else goes to the entry point as before.
+     */
+    private fun answerUnavailableKeys(): ObjectPostProcessor<BearerTokenAuthenticationFilter> {
+        val rejected = ApiBearerTokenEntryPoint(problemWriter)
+        return object : ObjectPostProcessor<BearerTokenAuthenticationFilter> {
+            override fun <O : BearerTokenAuthenticationFilter> postProcess(filter: O): O =
+                filter.apply {
+                    setAuthenticationFailureHandler { request, response, failure ->
+                        if (failure is AuthenticationServiceException) {
+                            problemWriter.writeUnavailable(request, response)
+                        } else {
+                            rejected.commence(request, response, failure)
+                        }
+                    }
+                }
+        }
     }
 
     /**
@@ -565,23 +611,33 @@ class ActiveOrganisationContextFilter(
         response: HttpServletResponse,
     ): Boolean {
         val resolution = contextResolver.resolve(request)
+        if (resolution.unavailable) {
+            // Going on without the tenant would refuse a caller who is allowed: say try again.
+            problemWriter.writeUnavailable(request, response)
+            return false
+        }
         return resolution.failureMessage?.let { forbidden(request, response) }
-            ?: resolution.context?.let { context ->
-                authentication.token.subject?.let { subject ->
-                    // Loading runs the first-login activation, which writes audit rows before the
-                    // principal's own context exists: make the request metadata ambient for it.
-                    RequestContexts
-                        .with(requestMetadata(request)) {
-                            principalLoader.load(subject, context)
-                        }?.let { principal ->
-                            SecurityContextHolder.getContext().authentication =
-                                AppPrincipalAuthenticationToken(principal)
-                            true
-                        } ?: forbidden(request, response)
-                } ?: forbidden(request, response)
-            }
+            ?: resolution.context?.let { activate(it, authentication, request, response) }
             ?: true
     }
+
+    private fun activate(
+        context: ActiveOrganisationContext,
+        authentication: JwtAuthenticationToken,
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+    ): Boolean =
+        authentication.token.subject?.let { subject ->
+            // Loading runs the first-login activation, which writes audit rows before the
+            // principal's own context exists: make the request metadata ambient for it.
+            RequestContexts
+                .with(requestMetadata(request)) { principalLoader.load(subject, context) }
+                ?.let { principal ->
+                    SecurityContextHolder.getContext().authentication =
+                        AppPrincipalAuthenticationToken(principal)
+                    true
+                }
+        } ?: forbidden(request, response)
 
     private fun installRequestContext(
         request: HttpServletRequest,

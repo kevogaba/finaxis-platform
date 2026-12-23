@@ -86,6 +86,24 @@ class EffectivePermissionResolverTests {
     }
 
     @Test
+    fun `permissions are read from the database while the cache does not answer`() {
+        val cache = mock<Cache>()
+        whenever(cache.get(any<Any>())).doThrow(RedisConnectionFailureException("down"))
+        val cacheManager = mock<CacheManager>()
+        whenever(cacheManager.getCache(any())).thenReturn(cache)
+        val queries =
+            FakePermissionQueries(
+                membershipStatuses = mapOf(membershipId to MembershipStatus.ACTIVE),
+                rolePermissions = mapOf(membershipId to setOf("accounting.journal.post")),
+            )
+
+        assertEquals(
+            setOf("accounting.journal.post"),
+            EffectivePermissionResolver(queries, cacheManager).effectivePermissions(membershipId),
+        )
+    }
+
+    @Test
     fun `direct deny overrides role allow`() {
         val resolver =
             resolver(

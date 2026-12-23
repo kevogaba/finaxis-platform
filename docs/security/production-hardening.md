@@ -16,7 +16,9 @@ any other origin none, and the problem stays a `400` either way.
 ## CSRF and session context
 
 CSRF remains disabled. Authentication is bearer JWT, while the Redis-backed session carries only
-the selected active-organisation context and never authentication state.
+the selected active-organisation context and never authentication state. Spring Security therefore
+runs `STATELESS`, so it neither stores a caller in the session nor reads one from it
+(`SessionNeverAuthenticatesIntegrationTests`).
 
 ## Cookies and headers
 
