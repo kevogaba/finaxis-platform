@@ -7,6 +7,7 @@ import com.finaxis.platform.accounting.application.AddFiscalPeriodCommand
 import com.finaxis.platform.accounting.application.CreateFiscalYearCommand
 import com.finaxis.platform.accounting.application.FiscalCalendarService
 import com.finaxis.platform.accounting.application.FiscalCalendarStore
+import com.finaxis.platform.accounting.application.FiscalYearHistory
 import com.finaxis.platform.accounting.application.MaterialiseFiscalYearCommand
 import com.finaxis.platform.accounting.domain.ExplicitPeriod
 import com.finaxis.platform.accounting.domain.FiscalCalendarPlanner
@@ -39,6 +40,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -55,6 +57,7 @@ import kotlin.test.assertTrue
 class FiscalCalendarIntegrationTests(
     private val calendar: FiscalCalendarService,
     private val store: FiscalCalendarStore,
+    private val history: FiscalYearHistory,
     private val transactions: TransactionTemplate,
     private val dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
@@ -122,6 +125,38 @@ class FiscalCalendarIntegrationTests(
 
         assertEquals(12, year.periods.size)
         assertEquals(LocalDate.of(2027, 1, 3).plusDays(363), year.periods.last().endDate)
+    }
+
+    @Test
+    fun `the neighbouring years are the tenant's directly preceding and following ones`() {
+        val organisationId = organisation("previousend")
+        val other = organisation("previousend-other")
+        withRequestContext {
+            calendar.materialiseYear(months(organisationId, 2027))
+            calendar.materialiseYear(months(organisationId, 2028, code = "FY2028"))
+            calendar.materialiseYear(months(other, 2029, code = "FY2029"))
+        }
+        val from2028 = LocalDate.of(2028, 1, 1)
+        val from2031 = LocalDate.of(2031, 1, 1)
+
+        assertEquals(
+            LocalDate.of(2027, 12, 31),
+            history.latestYearEndBefore(organisationId, from2028),
+        )
+        assertEquals(
+            LocalDate.of(2028, 12, 31),
+            history.latestYearEndBefore(organisationId, from2031),
+        )
+        assertNull(history.latestYearEndBefore(organisationId, LocalDate.of(2027, 12, 31)))
+        assertEquals(
+            LocalDate.of(2028, 1, 1),
+            history
+                .earliestYearStartingAfter(organisationId, LocalDate.of(2027, 1, 1))
+                ?.startDate,
+        )
+        assertNull(
+            history.earliestYearStartingAfter(organisationId, LocalDate.of(2028, 1, 1)),
+        )
     }
 
     @Test

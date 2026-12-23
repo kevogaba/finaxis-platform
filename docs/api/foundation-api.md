@@ -3531,8 +3531,11 @@ tenant's year or period), `fiscal_period_close_request_not_found` (404),
 `fiscal_period_reason_required`, `fiscal_period_close_reason_too_long`, `reason_too_long`,
 `fiscal_year_identity_invalid`, `fiscal_year_too_long`, `fiscal_calendar_bounds_invalid`,
 `fiscal_calendar_period_count_invalid`, `fiscal_period_name_invalid`,
-`fiscal_period_not_contiguous`, `fiscal_period_outside_year` and `fiscal_calendar_page_invalid`
-(rule refusals).
+`fiscal_period_not_contiguous`, `fiscal_period_outside_year`, `fiscal_calendar_page_invalid` and
+`fiscal_year_not_statutory` (422: the new year does not fit the `financial_year_start` of the
+tenant's regulatory pack) (rule refusals). Reading that pack, `POST /fiscal-years` can also answer
+409 `regulatory.pack_version_missing` (the bound pack has no version in force on the check date) or
+`regulatory.pack_version_content_mismatch` (the version's content does not match its approval).
 
 **Year-end close (#370, ADR 0059).** There is no route to close a year: closing a year's **final
 period** (the one ending on the year's last day) through the close, or a close request's approval,

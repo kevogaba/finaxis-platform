@@ -139,6 +139,12 @@ object PostingErrorCodes {
     const val FISCAL_YEAR_HAS_OPEN_PERIOD = "accounting.fiscal_year_has_open_period"
 
     /**
+     * A new fiscal year does not fit the `financial_year_start` of the tenant's regulatory pack
+     * (ADR 0061 D9, A3).
+     */
+    const val FISCAL_YEAR_NOT_STATUTORY = "accounting.fiscal_year_not_statutory"
+
+    /**
      * A period of a fiscal year whose final period is `CLOSED` or `LOCKED` cannot be reopened;
      * reopen the final period first (ADR 0059 decision 7).
      */

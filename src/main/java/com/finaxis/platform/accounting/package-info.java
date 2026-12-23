@@ -26,6 +26,7 @@
       "common::web-idempotency",
       "common::web-pagination",
       "common::web-versioning",
-      "jooq"
+      "jooq",
+      "regulatory::policy"
     })
 package com.finaxis.platform.accounting;

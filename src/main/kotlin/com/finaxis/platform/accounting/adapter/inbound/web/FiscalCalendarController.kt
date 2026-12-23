@@ -192,6 +192,12 @@ class FiscalCalendarController(
             description = "Fiscal year created",
             content = [Content(schema = Schema(implementation = FiscalYearResponse::class))],
         ),
+        ApiResponse(
+            responseCode = "422",
+            description =
+                "The year breaks a calendar rule, or does not fit the statutory financial " +
+                    "year of the tenant's regulatory pack",
+        ),
     )
     fun create(
         @RequestBody @Valid request: CreateFiscalYearRequest,

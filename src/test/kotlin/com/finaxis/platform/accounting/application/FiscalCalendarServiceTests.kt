@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application
 
+import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.ExplicitPeriod
 import com.finaxis.platform.accounting.domain.FiscalPeriodKey
@@ -38,7 +39,10 @@ class FiscalCalendarServiceTests {
     private val store = InMemoryCalendar()
     private val permissions = FakeAccountingPermissionGuard()
     private val audits = AuditService(AuditEventRepository { }, Clock.systemUTC())
-    private val service = FiscalCalendarService(store, permissions, NoAmbientContext, audits)
+    private val statutory =
+        StatutoryFiscalYearPolicy({ _, _ -> null }, store, NoBusinessDate)
+    private val service =
+        FiscalCalendarService(store, permissions, NoAmbientContext, audits, statutory)
 
     @Test
     fun `a standard calendar year is twelve calendar months`() {
@@ -268,7 +272,8 @@ class FiscalCalendarServiceTests {
                 override fun createYear(year: NewFiscalYear): UUID =
                     throw DuplicateKeyException("ex_accounting_fiscal_year_no_overlap")
             }
-        val racingService = FiscalCalendarService(racing, permissions, NoAmbientContext, audits)
+        val racingService =
+            FiscalCalendarService(racing, permissions, NoAmbientContext, audits, statutory)
 
         val failure =
             assertFailsWith<ConflictException> { racingService.materialiseYear(months(2027)) }
@@ -374,8 +379,16 @@ class FiscalCalendarServiceTests {
             LocalDate.of(year, 12, 31),
         )
 
+    private object NoBusinessDate : AccountingBusinessDateLookup {
+        override fun currentBusinessDate(organisationId: UUID) = null
+
+        override fun currentBusinessDateForPosting(organisationId: UUID) = null
+    }
+
     /** An in-memory calendar that keeps the rules the database constraints keep. */
-    private class InMemoryCalendar : FiscalCalendarStore {
+    private class InMemoryCalendar :
+        FiscalCalendarStore,
+        FiscalYearHistory {
         val years = mutableListOf<FiscalYearSnapshot>()
         private val periods = mutableListOf<Stored>()
 
@@ -432,6 +445,20 @@ class FiscalCalendarServiceTests {
             it.organisationId == organisationId && it.startDate <= endDate &&
                 it.endDate >= startDate
         }
+
+        override fun latestYearEndBefore(
+            organisationId: UUID,
+            date: LocalDate,
+        ) = years
+            .filter { it.organisationId == organisationId && it.endDate < date }
+            .maxOfOrNull { it.endDate }
+
+        override fun earliestYearStartingAfter(
+            organisationId: UUID,
+            date: LocalDate,
+        ) = years
+            .filter { it.organisationId == organisationId && it.startDate > date }
+            .minByOrNull { it.startDate }
 
         override fun lastPeriodOf(
             organisationId: UUID,
