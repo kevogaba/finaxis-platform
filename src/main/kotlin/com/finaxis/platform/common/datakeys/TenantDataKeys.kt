@@ -186,9 +186,10 @@ interface TenantDataKeyStore {
  * names a KEK that is not configured) or [DataKeyUnwrapException] (the wrapped key does not unwrap
  * under this tenant and version). Neither carries key material, and neither is wrapped here.
  *
- * **Who may call it.** Only this package and the two stores that keep sensitive tenant settings:
- * `JooqOrganisationSettingsStore` (seals and opens each row's value) and
- * `OrganisationSettingCiphertextSource` (re-seals envelopes on a key rotation). That list is the
+ * **Who may call it.** Only this package, the two stores that keep sensitive tenant settings
+ * (`JooqOrganisationSettingsStore` seals and opens each row's value,
+ * `OrganisationSettingCiphertextSource` re-seals envelopes on a key rotation) and the two that keep
+ * a member's date of birth (`JooqMemberStore` and `MemberPersonCiphertextSource`). That list is the
  * real call graph, not a wildcard, and `TenantDataCipherCallerRuleTests` refuses any other class
  * that names this interface or calls the [encryptText] and [decryptText] extensions. A new
  * envelope store is added to that test's allow-list in the same change, with the reason, and

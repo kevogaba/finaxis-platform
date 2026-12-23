@@ -397,6 +397,32 @@ if [[ "$REBUILD_STATUS" != "200" ]]; then
 fi
 echo "OK: rebuild history is an offset page"
 
+echo "== Capturing a draft member, then reading it back =="
+# No date of birth: a fresh database may hold no data key for the bootstrap tenant until the
+# hourly tenant-data-key-maintenance job has run.
+MEMBER_RESPONSE="$(
+  curl -fsS \
+    -X POST "$APP_URL/api/v1/members" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" \
+    -H "Idempotency-Key: $(new_uuid)" \
+    -H 'Content-Type: application/json' \
+    -d "{\"member_type\":\"INDIVIDUAL\",\"home_branch_id\":\"$BRANCH_ID\",\
+\"person\":{\"first_name\":\"Smoke\",\"last_name\":\"Member\"}}"
+)"
+MEMBER_ID="$(json_field id <<<"$MEMBER_RESPONSE")"
+MEMBER_STATUS="$(
+  curl -fsS \
+    "$APP_URL/api/v1/members/$MEMBER_ID" \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "X-Active-Organisation-Context: $BRANCH_CONTEXT_TOKEN" | json_field status
+)"
+if [[ "$MEMBER_STATUS" != "DRAFT" ]]; then
+  echo "FAIL: the captured member is $MEMBER_STATUS, expected DRAFT" >&2
+  exit 1
+fi
+echo "OK: draft member captured and read: $MEMBER_ID"
+
 echo "== Selecting platform organisation context for tenant onboarding =="
 
 PLATFORM_SELECTION_RESPONSE_FILE="$(mktemp)"

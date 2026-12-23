@@ -13,6 +13,9 @@ enum class ResourceKind {
     CLOSURE,
     AUTHORITY_LIMIT,
     AUDIT_EVENT,
+
+    /** A DRAFT member the tenant's administrator captured (#532). */
+    MEMBER,
     GL_ACCOUNT,
 
     /**
@@ -124,6 +127,7 @@ object SegregationRegistry {
             "branch-assignments/{assignment_id}" to resource(ResourceKind.BRANCH_ASSIGNMENT),
             "{branch_id}" to resource(ResourceKind.BRANCH),
             "{membership_id}" to resource(ResourceKind.MEMBERSHIP),
+            "{member_id}" to resource(ResourceKind.MEMBER),
             "{user_id}" to resource(ResourceKind.USER),
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
@@ -230,6 +234,7 @@ object SegregationRegistry {
     val ROW_VERSION_VALUES: Map<String, String> =
         mapOf(
             "AmendManualJournalRequest" to "manual_journal_row_version",
+            "AmendMemberRequest" to "member_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
@@ -284,6 +289,10 @@ object SegregationRegistry {
     val OWN_ID_CONTROLLED_LOOKUPS: Map<String, Set<ResourceKind>> =
         mapOf(
             "PATCH /api/{version}/tenant/memberships/{membership_id}" to setOf(ResourceKind.BRANCH),
+            // A home branch that is not the caller's is refused with the code a suspended branch of
+            // the caller's also gets, so the own-id control proves the lookup (#532).
+            "POST /api/{version}/members" to setOf(ResourceKind.BRANCH),
+            "PUT /api/{version}/members/{member_id}" to setOf(ResourceKind.BRANCH),
             // A branch-scoped assignment is refused with a generic conflict unless the user holds
             // an active assignment to the branch (`RoleManagementService.validateScope`).
             "POST /api/{version}/tenant/role-assignments" to setOf(ResourceKind.BRANCH),
@@ -326,9 +335,6 @@ object SegregationRegistry {
      */
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
-            "member" to "the register has no write route yet (#543); nothing seeds it",
-            "member_person" to "written with a member application (#543); nothing seeds it",
-            "member_address" to "written with a member application (#543); nothing seeds it",
             "member_transition_log" to "written by the member lifecycle, which no route drives",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",
@@ -408,6 +414,7 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/manual-journals" to ResourceKind.MANUAL_JOURNAL,
             "GET /api/{version}/accounting/posting-rules" to ResourceKind.POSTING_RULE,
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
+            "GET /api/{version}/members" to ResourceKind.MEMBER,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,

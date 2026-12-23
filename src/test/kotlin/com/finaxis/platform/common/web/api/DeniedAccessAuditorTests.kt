@@ -129,6 +129,10 @@ class DeniedAccessAuditorTests {
                 request,
                 ForbiddenOperationException("lifecycle.self_account_change", "no"),
             )
+            auditor().applicationDenial(
+                request,
+                ForbiddenOperationException("member.not_author", "no"),
+            )
         }
 
         assertTrue(audits.isEmpty())

@@ -1,0 +1,144 @@
+package com.finaxis.platform.member.application
+
+import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.Gender
+import com.finaxis.platform.member.domain.MaritalStatus
+import com.finaxis.platform.member.domain.MemberStatus
+import com.finaxis.platform.member.domain.MemberType
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * The personal details of an individual member. Personal data: never log it, put it in an audit
+ * row, or return it from a mutation (ADR 0062 P11). The string form is redacted.
+ */
+data class MemberPerson(
+    val firstName: String,
+    val middleName: String?,
+    val lastName: String,
+    val dateOfBirth: LocalDate?,
+    val placeOfBirth: String?,
+    val occupation: String?,
+    val gender: Gender?,
+    val maritalStatus: MaritalStatus?,
+    val nationality: String?,
+) {
+    override fun toString(): String = "MemberPerson([redacted])"
+}
+
+/** One address of a member. Personal data; the string form is redacted. */
+data class MemberAddress(
+    val type: AddressType,
+    val line1: String,
+    val line2: String?,
+    val locality: String?,
+    val region: String?,
+    val postalCode: String?,
+    val countryCode: String,
+) {
+    override fun toString(): String = "MemberAddress(type=$type, [redacted])"
+}
+
+/** A current address with the id of its row. */
+data class StoredMemberAddress(
+    val id: UUID,
+    val address: MemberAddress,
+)
+
+/** A member with their person and current addresses. */
+data class MemberRecord(
+    val id: UUID,
+    val organisationId: UUID,
+    val memberNumber: String?,
+    val memberType: MemberType,
+    val status: MemberStatus,
+    val homeBranchId: UUID,
+    val displayName: String,
+    val preferredLanguage: String,
+    val person: MemberPerson?,
+    val addresses: List<StoredMemberAddress>,
+    val createdBy: UUID?,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val rowVersion: Long,
+) {
+    override fun toString(): String = "MemberRecord(id=$id, status=$status)"
+}
+
+/** A member as a list shows them: no date of birth, person or address. */
+data class MemberSummary(
+    val id: UUID,
+    val memberNumber: String?,
+    val memberType: MemberType,
+    val status: MemberStatus,
+    val homeBranchId: UUID,
+    val displayName: String,
+    val rowVersion: Long,
+)
+
+/** What capture and amend both write. */
+data class MemberDetails(
+    val homeBranchId: UUID,
+    val displayName: String,
+    val preferredLanguage: String,
+    val person: MemberPerson,
+    val addresses: List<MemberAddress>,
+)
+
+/** A draft to insert. */
+data class NewMember(
+    val organisationId: UUID,
+    val memberType: MemberType,
+    val details: MemberDetails,
+    val createdBy: UUID,
+)
+
+/** The bounded search of one tenant's register. [visibleBranchIds] null means every branch. */
+data class MemberSearch(
+    val organisationId: UUID,
+    val visibleBranchIds: Set<UUID>?,
+    val branchId: UUID?,
+    val status: MemberStatus?,
+    val page: Int,
+    val size: Int,
+)
+
+/** One page of members and the total of all matches. */
+data class MemberPage(
+    val items: List<MemberSummary>,
+    val totalItems: Long,
+)
+
+/** The persistence port of the member register. Every read is restricted to one tenant. */
+interface MemberStore {
+    /** Inserts a `DRAFT` member with their person and addresses. */
+    fun insert(member: NewMember): MemberRecord
+
+    /** The member, when visible: [visibleBranchIds] null means every home branch. */
+    fun find(
+        organisationId: UUID,
+        memberId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): MemberRecord?
+
+    /** As [find], locking the member row `FOR UPDATE` until the transaction ends. */
+    fun lock(
+        organisationId: UUID,
+        memberId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): MemberRecord?
+
+    /**
+     * Replaces the details of the locked draft [before] and bumps its `row_version`. An address
+     * that did not change keeps its row; a replaced one is ended and a new row inserted.
+     */
+    fun replace(
+        before: MemberRecord,
+        details: MemberDetails,
+        actorId: UUID,
+    ): MemberRecord
+
+    /** A page of the members matching [search], by name then id. */
+    fun search(search: MemberSearch): MemberPage
+}

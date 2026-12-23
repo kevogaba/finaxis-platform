@@ -17,6 +17,8 @@ import com.finaxis.platform.lifecycle.TenantCaller
 import com.finaxis.platform.lifecycle.adapter.inbound.web.CallerContextResolver
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
+import com.finaxis.platform.member.adapter.inbound.web.MemberCaller
+import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
 import com.finaxis.platform.regulatory.application.query.RegulatoryActor
 import com.tngtech.archunit.base.DescribedPredicate
@@ -113,6 +115,7 @@ internal object ReadGateRules {
     private const val READ_BACK_HELPER = "get.*AfterAuthorizedMutation"
     private const val ROOT_PACKAGE = "com.finaxis.platform"
     private const val REGULATORY_QUERY_PACKAGE = "com.finaxis.platform.regulatory.application.query"
+    private const val MEMBER_QUERY_PACKAGE = "com.finaxis.platform.member.application.query"
     private val BOOTSTRAP_SERVICE: String = InitialAdministratorBootstrapService::class.java.name
     private val SYSTEM_RUN_ENTRY_POINTS = setOf("inviteAsSystem", "approveAsSystem")
     private val COMMON_PACKAGES =
@@ -190,8 +193,10 @@ internal object ReadGateRules {
      * value could come from a path or a body, where a `RegulatoryActor` only comes from
      * [regulatoryActorsAreBuiltOnlyByTheCaller]. This rule proves that the actor is the first
      * parameter, not that the guard is called with it: the guard call's position is proved only by
-     * [gatedMethodsAuthoriseBeforeReading], which proves that a guard call comes first. Every other
-     * `..application.query..` service takes a `FoundationCaller`.
+     * [gatedMethodsAuthoriseBeforeReading], which proves that a guard call comes first. A member
+     * query (#532) likewise takes a [MemberActor] first, built by `MemberCaller` only
+     * ([memberActorsAreBuiltOnlyByTheCaller]). Every other `..application.query..` service takes a
+     * `FoundationCaller`.
      * [gatedMethodsAuthoriseBeforeReading] still applies to both.
      */
     fun gatedQueryMethodsTakeTheCaller(): ArchRule =
@@ -202,16 +207,24 @@ internal object ReadGateRules {
             .areDeclaredInClassesThat()
             .resideInAPackage("..application.query..")
             .should(
-                condition("take a FoundationCaller, or a RegulatoryActor first in regulatory") {
+                condition("take a FoundationCaller, or their module's own actor first") {
                     method,
                     events,
                     ->
                     val takesCaller =
-                        if (isRegulatoryQuery(method)) {
-                            takesRegulatoryActorFirst(method)
-                        } else {
-                            method.rawParameterTypes.any {
-                                it.isAssignableTo(FoundationCaller::class.java)
+                        when {
+                            isQueryOf(method, REGULATORY_QUERY_PACKAGE) -> {
+                                takesFirst(method, RegulatoryActor::class.java)
+                            }
+
+                            isQueryOf(method, MEMBER_QUERY_PACKAGE) -> {
+                                takesFirst(method, MemberActor::class.java)
+                            }
+
+                            else -> {
+                                method.rawParameterTypes.any {
+                                    it.isAssignableTo(FoundationCaller::class.java)
+                                }
                             }
                         }
                     if (!takesCaller) {
@@ -348,6 +361,28 @@ internal object ReadGateRules {
                 },
             ).because("a regulatory read's actor must come from the authenticated request only")
 
+    /**
+     * A [MemberActor] is built from the authenticated request by `MemberCaller` only, so neither
+     * the person nor the tenant of a member read or write can come from request input.
+     */
+    fun memberActorsAreBuiltOnlyByTheCaller(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, MemberCaller::class.java.name) &&
+                            !isOrNestedIn(input, MemberActor::class.java.name)
+                },
+            ).should()
+            .accessTargetWhere(
+                access("a MemberActor constructor or copy") {
+                    (it.target.name == "<init>" || it.target.name.startsWith("copy")) &&
+                        it.targetOwner.isEquivalentTo(MemberActor::class.java)
+                },
+            ).because("a member operation's actor must come from the authenticated request only")
+
     /** A caller is built from the authenticated request by `CallerContextResolver` only. */
     fun callersAreBuiltOnlyByTheResolver(): ArchRule =
         noClasses()
@@ -381,15 +416,20 @@ internal object ReadGateRules {
         access.targetOwner.isEquivalentTo(UserProvisioningService::class.java) &&
             access.target.name in SYSTEM_RUN_ENTRY_POINTS
 
-    /** True for a method of `com.finaxis.platform.regulatory.application.query` or below. */
-    private fun isRegulatoryQuery(method: JavaMethod): Boolean {
+    /** True for a method of the query package [root] or below. */
+    private fun isQueryOf(
+        method: JavaMethod,
+        root: String,
+    ): Boolean {
         val pkg = method.owner.packageName
-        return pkg == REGULATORY_QUERY_PACKAGE || pkg.startsWith("$REGULATORY_QUERY_PACKAGE.")
+        return pkg == root || pkg.startsWith("$root.")
     }
 
-    /** True when the first parameter is a [RegulatoryActor], not a bare id of any name. */
-    private fun takesRegulatoryActorFirst(method: JavaMethod): Boolean =
-        method.rawParameterTypes.firstOrNull()?.isEquivalentTo(RegulatoryActor::class.java) == true
+    /** True when the first parameter is [actor], not a bare id of any name. */
+    private fun takesFirst(
+        method: JavaMethod,
+        actor: Class<*>,
+    ): Boolean = method.rawParameterTypes.firstOrNull()?.isEquivalentTo(actor) == true
 
     private fun isQueryService(owner: JavaClass): Boolean {
         val pkg = owner.packageName

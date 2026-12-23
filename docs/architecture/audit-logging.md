@@ -537,6 +537,22 @@ so the caller's rollback cannot remove it. A refused accounting act is recorded 
 (`journal.approve` or `journal.reverse`) with the `operationClass` fact named in the accounting
 allow-list above; it never carries the amount or the limit.
 
+## Member register (#532)
+
+`MemberAuditCommands` is the only builder of a member audit command (`MemberAuditFreeTextRuleTests`):
+no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
+`homeBranchId`, `previousHomeBranchId`, `rowVersion` and `refusalCode` (ADR 0062 P11). Resource
+type `MEMBER`, resource id the member, `branch_id` the home branch.
+
+- `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
+  the home branch moved.
+- A second person's amendment is a `DENIED` `member.amend` row at severity `HIGH` with
+  `refusalCode` `member.not_author`, written through `AuditService.recordIndependently`.
+
+The changed values go to the configuration change log (module `member`, entity types `MEMBER` and
+`MEMBER_ADDRESS`) in the same transaction, with every personal column masked, `display_name`
+included.
+
 ## Regulatory pack versions (#509)
 
 Every act of a regulatory pack version writes one `HIGH` row through the common audit service

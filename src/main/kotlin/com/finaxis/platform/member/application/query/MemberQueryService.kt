@@ -1,0 +1,98 @@
+package com.finaxis.platform.member.application.query
+
+import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.GatedRead
+import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.web.api.requireValidPage
+import com.finaxis.platform.member.MemberBranchVisibility
+import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.MemberPage
+import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.MemberSearch
+import com.finaxis.platform.member.application.MemberStore
+import com.finaxis.platform.member.domain.MemberPermissions
+import com.finaxis.platform.member.domain.MemberStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/** The filters of the member list. There is no name filter: access logs record query strings. */
+data class MemberListFilter(
+    val branchId: UUID?,
+    val status: MemberStatus?,
+    val page: Int,
+    val size: Int,
+)
+
+/**
+ * The gated reads of the register (ADR 0030 point 5, target-aware): `member.view` tenant-wide or
+ * at the member's home branch. These service checks are the only gate of the GET routes. A
+ * branch-scoped caller gets the same 403 for an unknown id and a member of another branch; only a
+ * tenant-wide holder learns that an id is unknown (404).
+ */
+@Service
+class MemberQueryService(
+    private val guard: MemberPermissionGuard,
+    private val members: MemberStore,
+) {
+    /**
+     * One member with their person and addresses, read from one snapshot: an amendment committing
+     * between the statements must not mix versions, or show data past the branch restriction.
+     */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun get(
+        actor: MemberActor,
+        memberId: UUID,
+    ): MemberRecord {
+        val visibility = requireView(actor)
+        return members.find(actor.organisationId, memberId, visibility.restriction)
+            ?: throw unseenMember(visibility)
+    }
+
+    /**
+     * A page of the members the caller may see, by name then id, filtered in the store query. A
+     * `branch_id` outside a branch-scoped caller's branches, unknown ones included, is the 403
+     * (ADR 0030 point 5), never an empty page.
+     */
+    @GatedRead
+    @Transactional(readOnly = true)
+    fun list(
+        actor: MemberActor,
+        filter: MemberListFilter,
+    ): MemberPage {
+        val visibility = requireView(actor)
+        requireValidPage(filter.page, filter.size)
+        val restriction = visibility.restriction
+        if (restriction != null && filter.branchId != null && filter.branchId !in restriction) {
+            throw ForbiddenOperationException()
+        }
+        return members.search(
+            MemberSearch(
+                organisationId = actor.organisationId,
+                visibleBranchIds = restriction,
+                branchId = filter.branchId,
+                status = filter.status,
+                page = filter.page,
+                size = filter.size,
+            ),
+        )
+    }
+
+    private fun requireView(actor: MemberActor): MemberBranchVisibility {
+        val visibility =
+            guard.branchVisibility(actor.actorId, actor.organisationId, MemberPermissions.VIEW)
+        if (visibility.isNone) throw MissingPermissionException(MemberPermissions.VIEW)
+        return visibility
+    }
+}
+
+/** The refusal of a member the caller cannot see: 404 only for a tenant-wide holder. */
+internal fun unseenMember(visibility: MemberBranchVisibility) =
+    if (visibility == MemberBranchVisibility.TenantWide) {
+        ResourceNotFoundException()
+    } else {
+        ForbiddenOperationException()
+    }

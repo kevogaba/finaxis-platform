@@ -4,6 +4,8 @@ import com.finaxis.platform.architecture.fixtures.tenantcipher.adapter.outbound.
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore
+import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiphertextSource
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
 import com.tngtech.archunit.core.domain.JavaClass
@@ -16,20 +18,21 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
- * Only the data-key module and the two lifecycle stores that keep sensitive settings may use the
+ * Only the data-key module and the stores that keep sensitive values (the two lifecycle stores of
+ * sensitive settings and the two member stores of a date of birth) may use the
  * tenant cipher (#505, ADR 0060 D11; follow-up 8 of the regulatory readiness report). Those stores
  * are the only code that seals or opens a tenant value, so a third caller would be one more place
  * that handles plaintext under a tenant's key, with no review of its context or its logging.
  *
- * The allow-list is the real callers, named by class, not a package: the store that encrypts and
- * decrypts the settings rows, and the source that re-seals their envelopes on a key rotation. The
+ * The allow-list is the real callers, named by class, not a package: each store that encrypts and
+ * decrypts rows, and the source that re-seals their envelopes on a key rotation. The
  * rule covers the interface and the text extensions, which carry the same cipher.
  */
 class TenantDataCipherCallerRuleTests {
     private val production: JavaClasses = ProductionClasses.all
 
     @Test
-    fun `only the data-key module and the sensitive-setting stores use the tenant cipher`() {
+    fun `only the data-key module and the sensitive-value stores use the tenant cipher`() {
         noClasses()
             .that(notAllowedCaller())
             .should()
@@ -121,6 +124,8 @@ class TenantDataCipherCallerRuleTests {
             setOf(
                 JooqOrganisationSettingsStore::class.java.name,
                 OrganisationSettingCiphertextSource::class.java.name,
+                JooqMemberStore::class.java.name,
+                MemberPersonCiphertextSource::class.java.name,
             )
     }
 }
