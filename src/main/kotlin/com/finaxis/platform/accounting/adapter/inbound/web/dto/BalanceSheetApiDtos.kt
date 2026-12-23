@@ -65,9 +65,8 @@ data class BalanceSheetSectionResponse(
 )
 
 /**
- * A balance sheet at one date. [currentEarnings] is **profit since inception**: until a year-end
- * close exists (#370) nothing closes income and expense into equity, so every income and expense
- * posted so far is current earnings.
+ * A balance sheet at one date. [currentEarnings] is the profit not yet closed into equity: a
+ * year-end close moves the closed years' earnings into retained earnings.
  */
 data class BalanceSheetResponse(
     @field:Schema(
@@ -83,7 +82,7 @@ data class BalanceSheetResponse(
     @field:Schema(
         type = "string",
         example = AMOUNT_EXAMPLE,
-        description = "Profit since inception, income less expense (#370: no year-end close yet).",
+        description = "Income less expense not yet closed into equity by a year-end close.",
     )
     val currentEarnings: String,
     @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
@@ -91,6 +90,23 @@ data class BalanceSheetResponse(
     @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
     val totalLiabilitiesAndEquity: String,
     @field:Schema(description = "Always true: an unbalanced sheet is refused, never reported.")
+    val balanced: Boolean,
+    @field:Schema(description = "The same sheet a year earlier; null unless asked for.")
+    val comparative: BalanceSheetComparativeResponse?,
+)
+
+/** The prior-year figures of a balance sheet, in the same currency and scope. */
+data class BalanceSheetComparativeResponse(
+    val asOfDate: LocalDate,
+    val assets: BalanceSheetSectionResponse,
+    val liabilities: BalanceSheetSectionResponse,
+    val equity: BalanceSheetSectionResponse,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val currentEarnings: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val totalAssets: String,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val totalLiabilitiesAndEquity: String,
     val balanced: Boolean,
 )
 
@@ -126,6 +142,19 @@ fun BalanceSheet.toResponse() =
     BalanceSheetResponse(
         functionalCurrencyCode = functionalCurrencyCode,
         branchId = branchId,
+        asOfDate = asOfDate,
+        assets = assets.toBalanceSheetResponse(),
+        liabilities = liabilities.toBalanceSheetResponse(),
+        equity = equity.toBalanceSheetResponse(),
+        currentEarnings = currentEarnings.toPlainString(),
+        totalAssets = totalAssets.toPlainString(),
+        totalLiabilitiesAndEquity = totalLiabilitiesAndEquity.toPlainString(),
+        balanced = balanced,
+        comparative = comparative?.toComparativeResponse(),
+    )
+
+private fun BalanceSheet.toComparativeResponse() =
+    BalanceSheetComparativeResponse(
         asOfDate = asOfDate,
         assets = assets.toBalanceSheetResponse(),
         liabilities = liabilities.toBalanceSheetResponse(),

@@ -4189,7 +4189,8 @@ A draft is classified by its author; a submitted or cancelled account answers 40
 `accounting.gl_account_not_amendable`, and a non-empty set for a tenant with no pack 409
 `accounting.classification_pack_missing` (an empty set still clears the rows). A line that is not
 the pack's is 422 `accounting.classification_line_invalid`, a scheme that does not apply to the
-account 422 `accounting.classification_not_applicable`, a repeated scheme and statement code 422
+account, or an equity account on a cash and cash equivalents line, 422
+`accounting.classification_not_applicable`, a repeated scheme and statement code 422
 `accounting.classification_invalid` (more than 50 items is a 400), and a missing required scheme,
 here or at the account's submission or approval, 422 `accounting.gl_account_unclassified`.
 
@@ -4334,6 +4335,8 @@ The routes carry no `@PreAuthorize` gate, and the caller is always the active co
 | GET | `/account-rollup` | The chart beneath a root with each node's own and subtree movement |
 | GET | `/balance-sheet` | Assets, liabilities, equity and current earnings as of a date |
 | GET | `/income-statement` | Income, expenses and net income over a period or a window |
+| GET | `/cash-flow-statement` | Indirect-method cash flow over a period or a window (#526) |
+| GET | `/changes-in-equity` | Equity by component over a period or a window (#526) |
 
 A **balance-sheet** line adds `account_currency_code`, `account_currency_signed_amount` and
 `account_currency_amount` (ADR 0053): the account's balance in its own currency, signed and as the
@@ -4360,6 +4363,45 @@ the account ledger does, not a 404. A business date that is not initialised is 4
 `accounting.business_date_unavailable`. It is not a
 field of the chart's `gl_account.view` detail, carries no `@PreAuthorize` gate, adds no permission
 code, and is rate-limited by `tenant-read`.
+
+**Cash flow and changes in equity** (#526). Both take the window of the income statement, plus
+`branch_id`, `language_code` (one of the pack's languages; the pack's default when omitted, else
+422 `accounting.statement_language_unavailable`, also when a line has no label in it) and
+`comparative`. Lines are the reporting lines of the tenant's pack in force, every line shown (the
+line's sign is not used); the response names `pack_version_id` and `language_code`, not accounts.
+
+- **Cash flow:** `opening_cash`, `net_income` (equal to the income statement's),
+  `opened_earnings` (income less expense that arrived in `OPENING` journals), `net_surplus`, the
+  unrealised exchange differences, the `operating`, `investing` and `financing` sections,
+  `exchange_effect_on_cash`, `net_change_in_cash` and `closing_cash`. An inflow is positive.
+- **Changes in equity:** one column per `EQUITY_COMPONENT` line, `unclosed_earnings` and `total`,
+  each with `opening`, `surplus`, `year_end_close`, `appropriation`, `other_movements` and
+  `closing`; `total.closing` is assets less liabilities.
+- `covers_from` is the first date the movements cover: `from`, or the day after a posted opening
+  balance dated inside the window. It is null when no day is left: the books opened on the window's
+  last day or after it, or the window is empty. `books_opened_on` is that batch's date.
+- Refusals: 409 `accounting.classification_pack_missing` (no pack); 422
+  `accounting.statement_accounts_unclassified`, naming up to 50 codes (see
+  `GET /accounting/classifications/incomplete`); 422 `accounting.classification_not_applicable`
+  on the cash flow, naming the codes, when an equity account with figures is stored on a cash line
+  (classification refuses it; reclassify the account); 409 `accounting.cash_flow_unreconciled` or
+  `accounting.changes_in_equity_unreconciled` when the figures do not tie out.
+- **Limits.** The layout follows no instrument read for this release (unverified). Realised
+  exchange differences and disposal results stay in operating activities; a manual non-cash
+  journal between accounts of two sections shows as an outflow of one and an inflow of the other;
+  interest and dividends are not disclosed separately. An open period's figures still change, and
+  a comparative and a past window use the **current** classification, so reclassifying an account
+  changes past statements. A comparative is the same calendar dates a year earlier, which a 4-4-5
+  or 13 x 4-week fiscal year does not end on: its comparative window can then miss the prior year's
+  close and a day of its activity.
+
+**Comparatives** (#526). `comparative=true` on the balance sheet, the income statement and the two
+statements above adds `comparative`, the same figures a year earlier: a balance sheet at the same
+date a year earlier (a month-end stays a month-end), a window from the day after the date a year
+before its eve to the date a year before its end, which may be empty (nil figures). It names no
+fiscal period. Before go-live it is nil: the cash flow and the changes in equity then say why
+(`books_opened_on`, and `covers_from` null), while the balance sheet and the income statement
+return zeros with no such field.
 
 **Windows and dates.** Dates are strict `dd-MM-yyyy` (an ISO or impossible date is 400
 `invalid_parameter`, a missing required one 400 `missing_parameter`). The trial balance, roll-up

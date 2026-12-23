@@ -8,6 +8,10 @@ required line is refused at submission and approval.
 The catalogue admits `CASH_FLOW` and `EQUITY_COMPONENT`. `RETURN_LINE` is added with the first
 return line (E8): a version requiring a scheme with no line would refuse every account submission.
 
+The cash flow and changes-in-equity statements (#526) do not wait for the parameter: they refuse
+(`accounting.statement_accounts_unclassified`) until every `ACTIVE` or `INACTIVE` postable account
+a scheme applies to has a line, so step 2 below is needed for them in any case.
+
 ## Before you propose
 
 1. **Check that the lines are in force**, per pack and scheme, on the database:

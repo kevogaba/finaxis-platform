@@ -12,6 +12,11 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalDraftCont
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.manual.ManualJournalTransitionCommand
 import com.finaxis.platform.accounting.application.posting.FinancialFact
+import com.finaxis.platform.accounting.application.reporting.BalanceSheetQuery
+import com.finaxis.platform.accounting.application.reporting.ClassifiedStatementQuery
+import com.finaxis.platform.accounting.application.reporting.ClassifiedStatementService
+import com.finaxis.platform.accounting.application.reporting.EquityRows
+import com.finaxis.platform.accounting.application.reporting.FinancialStatementService
 import com.finaxis.platform.accounting.application.template.ChartTemplateAdoptionService
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.AccountingSourceReference
@@ -51,7 +56,8 @@ import kotlin.test.assertTrue
 /**
  * The engine's own acts find what they need on an adopted seeded chart (#525): opening balances, a
  * cross-branch posting, the year-end close and the surplus appropriation, with a transfer to the
- * ordinary reserve. Run on one tenant of each market's chart.
+ * ordinary reserve. Run on one tenant of each market's chart, whose cash flow and changes in equity
+ * (#526) then answer in every language of the pack.
  */
 @Import(PostgresTestConfiguration::class)
 @SpringBootTest
@@ -64,6 +70,8 @@ class ChartTemplateSeedPostingIntegrationTests(
     organisations: OrganisationProvisioningService,
     private val context: ApplicationContext,
 ) {
+    private val statements = context.getBean(ClassifiedStatementService::class.java)
+    private val financial = context.getBean(FinancialStatementService::class.java)
     private val adoptions = context.getBean(ChartTemplateAdoptionService::class.java)
     private val manual = context.getBean(ManualJournalService::class.java)
     private val tenants = TenantAdminOrganisationFixture(organisations, dsl)
@@ -77,6 +85,7 @@ class ChartTemplateSeedPostingIntegrationTests(
                 otherReserves = "3.2.1.1.02",
                 loanInterest = "4.1.1.1.01",
                 depositInterest = "5.1.1.1.01",
+                languages = listOf("en"),
             ),
         )
     }
@@ -90,6 +99,7 @@ class ChartTemplateSeedPostingIntegrationTests(
                 otherReserves = "300901",
                 loanInterest = "400004",
                 depositInterest = "500008",
+                languages = listOf("en", "sw"),
             ),
         )
     }
@@ -185,7 +195,10 @@ class ChartTemplateSeedPostingIntegrationTests(
         fx.post(s, s.income, PostingSide.CREDIT, "2000", branch = false)
         fx.endYear(s)
         fx.close(s)
-        fx.bind(s, fx.publish("20"))
+        // Before the rebind: the classifications are of the seeded pack, which the test leaves.
+        assertStatements(s, chart)
+        val appropriating = fx.publish("20")
+        fx.bind(s, appropriating)
 
         val posted = fx.approve(s, fx.submitted(s).id)
 
@@ -213,6 +226,118 @@ class ChartTemplateSeedPostingIntegrationTests(
                 .and(JOURNAL_LINE.DIRECTION.eq(PostingSide.CREDIT.name))
                 .fetchOne(JOURNAL_LINE.FUNCTIONAL_AMOUNT)!!
         assertEquals(0, BigDecimal("500").compareTo(transferred))
+        // The classifications are of the seeded pack, so the statements are read under it.
+        rebindSeeded(s, chart)
+        assertAppropriationYear(s, retained = "-1500", retainedClosing = "13500")
+        fx.bind(s, appropriating)
+        fx.reverse(s, posted.appropriation.id)
+        rebindSeeded(s, chart)
+        assertAppropriationYear(s, retained = "0", retainedClosing = "15000")
+    }
+
+    private fun rebindSeeded(
+        s: AppropriationFixture.Scenario,
+        chart: Chart,
+    ) {
+        database.ownerDsl.execute(
+            "UPDATE public.organisation_regulatory_binding SET pack_id = " +
+                "(SELECT id FROM public.regulatory_pack WHERE pack_code = ?) " +
+                "WHERE organisation_id = ? AND status = 'ACTIVE'",
+            chart.market.packCode,
+            s.organisationId,
+        )
+    }
+
+    /**
+     * The year after the close: no flow, no surplus, and the appropriation (or, once reversed by
+     * the engine, nothing) in its own row.
+     */
+    private fun assertAppropriationYear(
+        s: AppropriationFixture.Scenario,
+        retained: String,
+        retainedClosing: String,
+    ) {
+        val query = yearQuery(s, YEAR + 1, "en")
+        val cashFlow = statements.cashFlowStatement(query).current.figures
+        assertEquals("0", plain(cashFlow.netIncome))
+        assertEquals("0", plain(cashFlow.netChangeInCash))
+        assertEquals("15500", plain(cashFlow.closingCash))
+        val changes = statements.changesInEquity(query).current.figures
+        val earnings = changes.components.single { it.lineCode == "RETAINED_EARNINGS" }.rows
+        assertEquals(
+            listOf("15000", retained, "0", retainedClosing),
+            listOf(
+                earnings.opening,
+                earnings.appropriation,
+                earnings.otherMovements,
+                earnings.closing,
+            ).map(::plain),
+        )
+        assertEquals(
+            listOf("15500", "0", "0", "0", "0", "15500"),
+            rows(changes.total),
+        )
+    }
+
+    private fun yearQuery(
+        s: AppropriationFixture.Scenario,
+        year: Int,
+        language: String,
+    ) = ClassifiedStatementQuery(
+        s.organisationId,
+        s.maker,
+        fromDate = LocalDate.of(year, 1, 1),
+        toDate = LocalDate.of(year, 12, 31),
+        languageCode = language,
+    )
+
+    private fun rows(rows: EquityRows) =
+        listOf(
+            rows.opening,
+            rows.surplus,
+            rows.yearEndClose,
+            rows.appropriation,
+            rows.otherMovements,
+            rows.closing,
+        ).map(::plain)
+
+    private fun plain(amount: BigDecimal) = amount.stripTrailingZeros().toPlainString()
+
+    private fun assertStatements(
+        s: AppropriationFixture.Scenario,
+        chart: Chart,
+    ) {
+        val sheet =
+            financial.balanceSheet(
+                BalanceSheetQuery(s.organisationId, s.maker, LocalDate.of(YEAR, 12, 31)),
+            )
+        val equity = sheet.equity.total.add(sheet.currentEarnings)
+        chart.languages.forEach { language ->
+            val query = yearQuery(s, YEAR, language)
+            // The opening 10,000, then 500 across branches and 5,000 of income, all in cash.
+            val cashFlow = statements.cashFlowStatement(query).current.figures
+            assertEquals(
+                listOf("5000", "0", "10000", "500", "5500", "15500"),
+                listOf(
+                    cashFlow.netIncome,
+                    cashFlow.openedEarnings,
+                    cashFlow.openingCash,
+                    cashFlow.financing.total,
+                    cashFlow.netChangeInCash,
+                    cashFlow.closingCash,
+                ).map(::plain),
+                language,
+            )
+            val changes = statements.changesInEquity(query).current.figures
+            assertEquals(listOf("10000", "5000", "0", "0", "500", "15500"), rows(changes.total))
+            assertEquals(
+                listOf("0", "5000", "-5000", "0", "0", "0"),
+                rows(changes.unclosedEarnings),
+            )
+            val earnings = changes.components.single { it.lineCode == "RETAINED_EARNINGS" }
+            assertEquals(listOf("10000", "0", "5000", "0", "0", "15000"), rows(earnings.rows))
+            assertEquals(0, equity.compareTo(changes.total.closing), language)
+        }
     }
 
     private fun postAcrossBranches(
@@ -395,6 +520,7 @@ class ChartTemplateSeedPostingIntegrationTests(
         val otherReserves: String,
         val loanInterest: String,
         val depositInterest: String,
+        val languages: List<String> = emptyList(),
     )
 
     private companion object {

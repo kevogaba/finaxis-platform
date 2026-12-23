@@ -148,6 +148,8 @@ data class BalanceSheet(
     val currentEarnings: BigDecimal,
     val totalAssets: BigDecimal,
     val totalLiabilitiesAndEquity: BigDecimal,
+    /** The same sheet a year earlier, when the caller asked for it; it holds no comparative. */
+    val comparative: BalanceSheet? = null,
 ) {
     /** True when `assets = liabilities + equity + current earnings`. */
     val balanced: Boolean
@@ -174,4 +176,6 @@ data class IncomeStatement(
     val income: FinancialStatementSectionView,
     val expenses: FinancialStatementSectionView,
     val netIncome: BigDecimal,
+    /** The same statement a year earlier, when asked for; it holds no comparative. */
+    val comparative: IncomeStatement? = null,
 )

@@ -5,6 +5,7 @@ import com.finaxis.platform.accounting.application.manual.CreateManualJournalCom
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.accounting.support.ReportingLineFixture
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -12,6 +13,8 @@ import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
+import com.finaxis.platform.jooq.tables.references.ORGANISATION_REGULATORY_BINDING
+import com.finaxis.platform.jooq.tables.references.REPORTING_LINE
 import com.finaxis.platform.jooq.tables.references.USER_ROLE_ASSIGNMENT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
@@ -125,6 +128,76 @@ class ReportApiIntegrationTests(
     }
 
     @Test
+    fun `the cash flow and changes in equity read plain strings, with a comparative on request`() {
+        val tenant = tenant("rpt-classified")
+        post(tenant, "100.00")
+        val reader = tenant.checker
+        val cashFlowPath = "$BASE/cash-flow-statement?${window(tenant)}"
+        val unclassified = getRaw(tenant, reader, cashFlowPath).andReturn().response
+        assertEquals(422, unclassified.status, unclassified.contentAsString)
+        assertEquals(
+            PostingErrorCodes.STATEMENT_ACCOUNTS_UNCLASSIFIED,
+            json.readTree(unclassified.contentAsString).text("code"),
+        )
+        classify(tenant)
+
+        val cashFlow = get(tenant, reader, cashFlowPath)
+        assertEquals("en", cashFlow.text("language_code"))
+        assertEquals("KES", cashFlow.text("functional_currency_code"))
+        assertEquals("-100.000000", cashFlow.text("net_income"))
+        assertEquals("-100.000000", cashFlow.text("net_change_in_cash"))
+        assertEquals("-100.000000", cashFlow.text("closing_cash"))
+        assertTrue(cashFlow.get("operating").get("total").isString)
+        assertTrue(cashFlow.get("comparative").isNull, "no comparative unless asked")
+        assertNoInternals(cashFlow)
+
+        val equity = get(tenant, reader, "$BASE/changes-in-equity?${window(tenant)}")
+        assertEquals("-100.000000", equity.get("total").text("closing"))
+        assertEquals("-100.000000", equity.get("unclosed_earnings").text("surplus"))
+        assertTrue(equity.get("components").size() > 0, "every equity line of the pack")
+
+        listOf(
+            cashFlowPath,
+            "$BASE/changes-in-equity?${window(tenant)}",
+            "$BASE/income-statement?${window(tenant)}",
+            "$BASE/balance-sheet?as_of=${format(tenant.businessDate)}",
+        ).forEach { path ->
+            val prior = get(tenant, reader, "$path&comparative=true").get("comparative")
+            assertFalse(prior.isNull, path)
+        }
+        refusedReport(
+            tenant,
+            "changes-in-equity?${window(tenant)}&language_code=fr",
+            422,
+            PostingErrorCodes.STATEMENT_LANGUAGE_UNAVAILABLE,
+        )
+    }
+
+    /** Classifies the tenant's two accounts to lines of its pack, as the database allows. */
+    private fun classify(tenant: ManualJournalFixture.Tenant) {
+        listOf(
+            tenant.cashAccountId to "CASH_EQUIVALENTS",
+            tenant.expenseAccountId to null,
+        ).forEach { (accountId, lineCode) ->
+            if (lineCode != null) {
+                val lineId =
+                    dsl
+                        .select(REPORTING_LINE.ID)
+                        .from(REPORTING_LINE)
+                        .join(ORGANISATION_REGULATORY_BINDING)
+                        .on(ORGANISATION_REGULATORY_BINDING.PACK_ID.eq(REPORTING_LINE.PACK_ID))
+                        .where(
+                            ORGANISATION_REGULATORY_BINDING.ORGANISATION_ID
+                                .eq(tenant.organisationId),
+                        ).and(REPORTING_LINE.SCHEME.eq("CASH_FLOW"))
+                        .and(REPORTING_LINE.LINE_CODE.eq(lineCode))
+                        .fetchOne(REPORTING_LINE.ID)!!
+                ReportingLineFixture.classification(dsl, tenant.organisationId, accountId, lineId)
+            }
+        }
+    }
+
+    @Test
     fun `the published schemas type every report amount as a string`() {
         val body =
             mockMvc
@@ -216,6 +289,11 @@ class ReportApiIntegrationTests(
             "BalanceSheetResponse" to
                 listOf("current_earnings", "total_assets", "total_liabilities_and_equity"),
             "IncomeStatementResponse" to listOf("net_income"),
+            "CashFlowLineResponse" to listOf("amount"),
+            "CashFlowSectionResponse" to listOf("total"),
+            "CashFlowStatementResponse" to
+                listOf("opening_cash", "net_income", "net_change_in_cash", "closing_cash"),
+            "EquityRowsResponse" to listOf("opening", "surplus", "closing"),
         )
 
     @Test
@@ -454,7 +532,7 @@ class ReportApiIntegrationTests(
 
     @Test
     fun `reports are branch-aware, one identical 403 for a branch-scoped reader`() {
-        val tenant = tenant("rpt-branch")
+        val tenant = tenant("rpt-branch").also(::classify)
         val second = schema.insertBranch(tenant.organisationId, "SECOND")
         post(tenant, "10.00")
         post(tenant.copy(branchId = second), "20.00")
@@ -473,8 +551,9 @@ class ReportApiIntegrationTests(
                 "$BASE/gl-accounts/${tenant.cashAccountId}/ledger?${window(tenant)}&$own",
                 "$BASE/balance-sheet?as_of=${format(tenant.businessDate)}&$own",
                 "$BASE/income-statement?${window(tenant)}&$own",
+                "$BASE/cash-flow-statement?${window(tenant)}&$own",
+                "$BASE/changes-in-equity?${window(tenant)}&$own",
             )
-
         // Own branch: every report works and is the branch's alone.
         ownRoutes.forEach { path -> get(tenant, scoped, path) }
         val branchBalance = get(tenant, scoped, ownRoutes.first())
@@ -499,6 +578,10 @@ class ReportApiIntegrationTests(
                 "$BASE/balance-sheet?as_of=${format(tenant.businessDate)}&branch_id=$second",
                 "$BASE/income-statement?${window(tenant)}",
                 "$BASE/income-statement?${window(tenant)}&branch_id=${uuidV7()}",
+                "$BASE/cash-flow-statement?${window(tenant)}",
+                "$BASE/cash-flow-statement?${window(tenant)}&branch_id=$second",
+                "$BASE/changes-in-equity?${window(tenant)}",
+                "$BASE/changes-in-equity?${window(tenant)}&branch_id=${uuidV7()}",
             ).map { path ->
                 val response = getRaw(tenant, scoped, path).andReturn().response
                 assertEquals(403, response.status, "$path: ${response.contentAsString}")

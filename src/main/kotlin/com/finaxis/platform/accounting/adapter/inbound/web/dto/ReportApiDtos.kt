@@ -259,6 +259,19 @@ data class IncomeStatementResponse(
     val expenses: FinancialStatementSectionResponse,
     @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
     val netIncome: String,
+    @field:Schema(description = "The same statement a year earlier; null unless asked for.")
+    val comparative: IncomeStatementComparativeResponse?,
+)
+
+/** The prior-year figures of an income statement; its dates are derived, so it names no period. */
+data class IncomeStatementComparativeResponse(
+    val fiscalPeriodId: UUID?,
+    val fromDate: LocalDate,
+    val toDate: LocalDate,
+    val income: FinancialStatementSectionResponse,
+    val expenses: FinancialStatementSectionResponse,
+    @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
+    val netIncome: String,
 )
 
 /** The trial balance as the API shows it, field by field. */
@@ -377,6 +390,17 @@ fun IncomeStatement.toResponse() =
         income = income.toResponse(),
         expenses = expenses.toResponse(),
         netIncome = netIncome.toPlainString(),
+        comparative =
+            comparative?.let {
+                IncomeStatementComparativeResponse(
+                    fiscalPeriodId = it.fiscalPeriodId,
+                    fromDate = it.fromDate,
+                    toDate = it.toDate,
+                    income = it.income.toResponse(),
+                    expenses = it.expenses.toResponse(),
+                    netIncome = it.netIncome.toPlainString(),
+                )
+            },
     )
 
 /**

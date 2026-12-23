@@ -2,8 +2,10 @@ package com.finaxis.platform.accounting.application.classification
 
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountClassification
 import com.finaxis.platform.accounting.domain.AccountUsage
+import com.finaxis.platform.accounting.domain.CashFlowSection
 import com.finaxis.platform.accounting.domain.ClassificationScheme
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.ReportingLine
@@ -48,8 +50,10 @@ class ClassificationRequirements(
         requireBoundedAndUnique(proposed)
         val found = linesOf(proposed)
         proposed.forEach { item ->
-            requireLineOf(found[item.reportingLineId], item, pack)
+            val line = found[item.reportingLineId]
+            requireLineOf(line, item, pack)
             requireApplies(account, item)
+            requireNoEquityAsCash(account, line)
         }
     }
 
@@ -88,6 +92,19 @@ class ClassificationRequirements(
         val postable = account.usage == AccountUsage.POSTABLE
         if (!postable || !item.scheme.appliesTo(account.accountClass)) {
             throw notApplicable()
+        }
+    }
+
+    /** Equity is never cash: a cash line would take it out of every section of the cash flow. */
+    private fun requireNoEquityAsCash(
+        account: GlAccount,
+        line: ReportingLine?,
+    ) {
+        if (account.accountClass == AccountClass.EQUITY && line?.section == CashFlowSection.CASH) {
+            throw invalid(
+                PostingErrorCodes.CLASSIFICATION_NOT_APPLICABLE,
+                "An equity account cannot be classified to a cash and cash equivalents line.",
+            )
         }
     }
 

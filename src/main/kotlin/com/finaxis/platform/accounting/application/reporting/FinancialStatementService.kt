@@ -2,7 +2,6 @@ package com.finaxis.platform.accounting.application.reporting
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
-import com.finaxis.platform.accounting.application.FiscalPeriodStateStore
 import com.finaxis.platform.accounting.application.RequiredSnapshotIsolation
 import com.finaxis.platform.accounting.application.SnapshotIsolationGuard
 import com.finaxis.platform.accounting.application.balances.SignedBalances
@@ -12,11 +11,9 @@ import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountUsage
 import com.finaxis.platform.accounting.domain.AccountingPermissions
-import com.finaxis.platform.accounting.domain.FiscalPeriodKey
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
-import com.finaxis.platform.common.application.ResourceNotFoundException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
@@ -68,7 +65,7 @@ class FinancialStatementService(
     private val balanceSnapshot: LedgerBalanceSnapshot,
     private val ledger: LedgerReportingQueries,
     private val chart: ChartReportingQueries,
-    private val periods: FiscalPeriodStateStore,
+    private val windows: ReportWindowResolver,
     private val tenants: AccountingTenantLookup,
     private val permissions: AccountingPermissionGuard,
     private val snapshots: SnapshotIsolationGuard,
@@ -99,12 +96,27 @@ class FinancialStatementService(
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
         val currency = functionalCurrencyOf(query.organisationId)
+        val sheet = sheetAt(query, accounts, currency, query.asOfDate)
+        if (!query.comparative) {
+            return sheet
+        }
+        val priorDate = ComparativeDates.priorYear(query.asOfDate)
+        return sheet.copy(comparative = sheetAt(query, accounts, currency, priorDate))
+    }
+
+    /** The sheet at [asOfDate], proven balanced; the comparative is this a year earlier. */
+    private fun sheetAt(
+        query: BalanceSheetQuery,
+        accounts: Map<UUID, ReportingAccountNode>,
+        currency: String,
+        asOfDate: LocalDate,
+    ): BalanceSheet {
         val balances =
             balanceSnapshot.balancesAsOf(
                 organisationId = query.organisationId,
                 branchId = query.branchId,
                 currencyCode = currency,
-                asOfDate = query.asOfDate,
+                asOfDate = asOfDate,
             )
         val bySection = sections(accounts, balances, ownCurrency = true)
         val assets = section(StatementSection.ASSETS, bySection)
@@ -119,7 +131,7 @@ class FinancialStatementService(
                 organisationId = query.organisationId,
                 functionalCurrencyCode = currency,
                 branchId = query.branchId,
-                asOfDate = query.asOfDate,
+                asOfDate = asOfDate,
                 assets = assets,
                 liabilities = liabilities,
                 equity = equity,
@@ -150,9 +162,32 @@ class FinancialStatementService(
             RequiredSnapshotIsolation.REPEATABLE_READ,
             "An income statement",
         )
-        val scope = resolveWindow(query)
+        val scope =
+            windows.resolve(
+                query.organisationId,
+                query.fiscalPeriodId,
+                query.fromDate,
+                query.toDate,
+            )
         requireBranchInOrganisation(query.organisationId, query.branchId)
         val accounts = postableAccounts(query.organisationId)
+        val statement = statementOver(query, accounts, scope)
+        if (!query.comparative) {
+            return statement
+        }
+        // Not passed to ReportWindowPolicy: it is derived, and one day longer than a legal window
+        // that ends on 28 February of the year after a leap year.
+        val (from, to) = ComparativeDates.window(scope.fromDate, scope.toDate)
+        val prior = statementOver(query, accounts, ReportWindow(from, to, null))
+        return statement.copy(comparative = prior)
+    }
+
+    /** The statement over [scope]; the comparative is this a year earlier. */
+    private fun statementOver(
+        query: IncomeStatementQuery,
+        accounts: Map<UUID, ReportingAccountNode>,
+        scope: ReportWindow,
+    ): IncomeStatement {
         // The year-end close's own journals are left out (ADR 0059 decision 9): otherwise the
         // statement of a final period, or of a whole year, would show nil earnings.
         val movements =
@@ -280,53 +315,6 @@ class FinancialStatementService(
         return statement
     }
 
-    /**
-     * Resolves the window from either a fiscal period or an explicit range, never both.
-     *
-     * Split in two the way a trial balance's is, so each form is one function rather than one
-     * branch: they are different questions, and a request carrying both would silently prefer one.
-     */
-    private fun resolveWindow(query: IncomeStatementQuery): ReportWindow =
-        query.fiscalPeriodId?.let { periodWindow(query, it) } ?: dateWindow(query)
-
-    /** The window a period defines, taken from the period itself and never from the caller. */
-    private fun periodWindow(
-        query: IncomeStatementQuery,
-        fiscalPeriodId: UUID,
-    ): ReportWindow {
-        if (query.fromDate != null || query.toDate != null) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_SCOPE_INVALID,
-                safeDetail = "Name either a fiscal period or a date range, not both.",
-            )
-        }
-        val period =
-            periods.findById(FiscalPeriodKey(query.organisationId, fiscalPeriodId))
-                ?: throw ResourceNotFoundException(
-                    code = PostingErrorCodes.PERIOD_NOT_FOUND,
-                    safeDetail = "No such fiscal period exists for this organisation.",
-                )
-        // A period's own bounds are not self-evidently narrow: the calendar permits a fiscal year
-        // and its periods to be any length, so naming one must not become the way to ask for a
-        // report the explicit date path refuses (BAL-07).
-        ReportWindowPolicy.require(period.startDate, period.endDate)
-        return ReportWindow(period.startDate, period.endDate, fiscalPeriodId)
-    }
-
-    /** The window an explicit range defines, once both ends are present and sane. */
-    private fun dateWindow(query: IncomeStatementQuery): ReportWindow {
-        val fromDate = query.fromDate
-        val toDate = query.toDate
-        if (fromDate == null || toDate == null) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.REPORT_SCOPE_INVALID,
-                safeDetail = "Name either a fiscal period or both ends of a date range.",
-            )
-        }
-        ReportWindowPolicy.require(fromDate, toDate)
-        return ReportWindow(fromDate, toDate, null)
-    }
-
     private fun requireBranchInOrganisation(
         organisationId: UUID,
         branchId: UUID?,
@@ -378,19 +366,14 @@ class FinancialStatementService(
             )
 }
 
-/** A resolved reporting window, whichever way the caller named it. */
-private data class ReportWindow(
-    val fromDate: LocalDate,
-    val toDate: LocalDate,
-    val fiscalPeriodId: UUID?,
-)
-
 /** A statement of financial position at one date, optionally within one branch. */
 data class BalanceSheetQuery(
     val organisationId: UUID,
     val actorId: UUID,
     val asOfDate: LocalDate,
     val branchId: UUID? = null,
+    /** Also the same sheet a year earlier (#526). */
+    val comparative: Boolean = false,
 )
 
 /**
@@ -407,4 +390,6 @@ data class IncomeStatementQuery(
     val fiscalPeriodId: UUID? = null,
     val fromDate: LocalDate? = null,
     val toDate: LocalDate? = null,
+    /** Also the same statement a year earlier (#526). */
+    val comparative: Boolean = false,
 )

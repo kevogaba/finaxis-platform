@@ -25,6 +25,31 @@ data class AccountCurrencyMovement(
 )
 
 /**
+ * The journals a statement treats apart from ordinary activity (#526). A reversal takes the class
+ * of the journal it reverses, whatever that journal's date; everything else is ordinary.
+ */
+enum class MovementClass {
+    /** The approved opening balances: the opening position, not a flow. */
+    OPENING,
+
+    /** A year-end close. */
+    CLOSING,
+
+    /** A surplus appropriation. */
+    APPROPRIATION,
+
+    /** An unrealised foreign-exchange revaluation. */
+    REVALUATION,
+}
+
+/** One account's signed movement (debit positive) of one [MovementClass]. */
+data class ClassMovement(
+    val accountId: UUID,
+    val movementClass: MovementClass,
+    val signed: BigDecimal,
+)
+
+/**
  * Read port over the journal for the reporting models.
  *
  * Every method is tenant-scoped by parameter, takes a bounded date range, and is served by an index
@@ -268,3 +293,19 @@ data class ReportingAccountNode(
     val parentAccountId: UUID?,
     val depth: Int,
 )
+
+/** The journal-side read of the classified statements (#526). */
+fun interface StatementMovementQueries {
+    /**
+     * The movement of each [MovementClass] per account over the window and scope of
+     * [LedgerReportingQueries.movementsByAccount] (#526). Only the lines of the journals of a
+     * class are read, through the window's headers (`idx_journal_entry_posting_date`); a window
+     * holding none reads its headers only. A window that starts after it ends is empty.
+     */
+    fun movementsByClass(
+        organisationId: UUID,
+        branchId: UUID?,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+    ): List<ClassMovement>
+}

@@ -385,6 +385,11 @@ days apart are refused too: a known limit.
    by the opened amounts. #526 shows that difference as a reconciling line.
 6. Rendering to files belongs to #528.
 
+**As built (#526, 2026-12-23):** an `OPENING` journal is the opening position in the statement of
+changes in equity too, and the earnings not yet closed to equity are a column of their own.
+Comparatives are `comparative=true` on the four statements, with dates a year earlier; only the
+two new statements name the pack version and language. `covers_from` states the start date of 5.
+
 ## Further decisions
 
 Each entry gives the options considered, the choice, and the cost if the choice is wrong.
@@ -867,6 +872,11 @@ defect of #520. But it bears directly on the go-live date of about 2027-02-16.
   movements are excluded.
 - **Pack change:** if a tenant changes pack, its classifications point at the old pack's lines.
   The completeness report then lists them as unclassified.
+- **As built (#526, 2026-12-23):** the exchange differences of a revaluation, and of its
+  reversal, are taken out of the surplus and of every non-cash line and shown once, as the effect
+  on cash (a reversal takes the class of the journal it reverses). An appropriation moves equity
+  to equity and is outside the cash flow; a later distribution in cash (E3, E5) must revisit
+  this. A line's movement is the difference of the account's balances less its classed movements.
 - **Options considered:** one line per scheme per account (rejected: fails for return forms);
   effective-dated classifications (rejected: it needs line history per account).
 - **Cost if wrong: medium** for statement presentation. There is no ledger effect.

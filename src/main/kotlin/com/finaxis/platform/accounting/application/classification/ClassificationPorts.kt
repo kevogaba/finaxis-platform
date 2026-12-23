@@ -15,6 +15,10 @@ data class ReportingPack(
     val requiredSchemes: Set<ClassificationScheme>,
     /** The language codes the pack's version supports. */
     val languages: List<String>,
+    /** The approved version these were read from, which a statement records (ADR 0060 D4). */
+    val packVersionId: UUID,
+    /** The language a statement uses when the caller names none. */
+    val defaultLanguage: String,
 )
 
 /** The tenant's pack for reporting; null when it has no binding on [date] (ADR 0061 R6). */
@@ -93,6 +97,18 @@ interface GlAccountClassificationStore {
         changes: ClassificationChanges,
         actorId: UUID,
     )
+
+    /**
+     * For each account of the tenant classified under [scheme] to a line of [packId] in force on
+     * [asOf], or to a replaced line whose successor is, the id of that line in force (ADR 0061
+     * D7). One query, bounded by the chart.
+     */
+    fun linesByAccount(
+        organisationId: UUID,
+        packId: UUID,
+        asOf: LocalDate,
+        scheme: ClassificationScheme,
+    ): Map<UUID, UUID>
 
     /** A page of the tenant's unclassified accounts, by code. */
     fun listIncomplete(
