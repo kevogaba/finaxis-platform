@@ -14,6 +14,9 @@ enum class ResourceKind {
     AUTHORITY_LIMIT,
     AUDIT_EVENT,
 
+    /** A PENDING by-law version the tenant's administrator proposed (#534). */
+    BYLAW_VERSION,
+
     /** A DRAFT member the tenant's administrator captured (#532). */
     MEMBER,
     GL_ACCOUNT,
@@ -131,6 +134,7 @@ object SegregationRegistry {
             "{user_id}" to resource(ResourceKind.USER),
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
+            "{bylaw_version_id}" to resource(ResourceKind.BYLAW_VERSION),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
             "{event_id}" to resource(ResourceKind.AUDIT_EVENT),
@@ -415,6 +419,7 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/posting-rules" to ResourceKind.POSTING_RULE,
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
             "GET /api/{version}/members" to ResourceKind.MEMBER,
+            "GET /api/{version}/tenant/bylaws" to ResourceKind.BYLAW_VERSION,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,

@@ -1,6 +1,7 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.member.MemberType
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
@@ -110,6 +111,9 @@ class HexagonalArchitectureTest {
                 // for other modules. Accounting's adapters and config stay out of reach.
                 JavaClass.Predicates
                     .equivalentTo(ControlSubledgerKind::class.java)
+                    // And exactly one of member's: the kind of member a request and response carry,
+                    // published for `SocietyPolicy` consumers (#534).
+                    .or(JavaClass.Predicates.equivalentTo(MemberType::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",

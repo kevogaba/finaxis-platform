@@ -71,7 +71,9 @@ of birth encrypted under the tenant's data key, and `MemberAuditCommands`, the o
 member audit row. A member mutation returns id, status and `row_version` only, and a `MemberActor`
 is built by `MemberCaller` only (ADR 0062 P11; `ReadGateRules`). No submission or approval yet:
 `member.approve` is the one entry in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement`
-until #543.
+until #543. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
+a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
+consumer module depends on; the pack-bound check on values is deferred.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1382,6 +1384,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   Numbers: prefix, `<branch code>-` if included, zero-padded counter (tenant settings
   `member_number_prefix`, `member_number_padding`, `member_number_includes_branch_code`).
   `MemberPermissionMigrationTests` re-runs the permission section.
+- `V77__member_bylaws.sql` — **two tables, three permissions, no trigger** (#534, ADR 0062 D6,
+  P13): `bylaw_policy_version` (`PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `SUPERSEDED`; one
+  `PENDING` per tenant; an exclusion keeps `APPROVED` and `SUPERSEDED` windows apart; the decision,
+  second-person and withdrawal rules are CHECKs) and `bylaw_parameter`. The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` on the decision and supersession columns of the
+  version only. `bylaw.view` (`LOW`, `43000000-…-004`), `bylaw.propose` and `bylaw.approve` (`HIGH`,
+  `…005`, `…006`), `TENANT` scope, held by the administrators only. The catalogue is now 132 codes,
+  131 `ACTIVE`. A successor supersedes its predecessor **before** it is approved (the exclusion is
+  not deferrable), and a start is checked against the business date at proposal and at approval.
+  `BylawPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1468,6 +1480,7 @@ on a line, two settlement flags).
 `V74` is the surplus appropriation (three tables, three permissions, the `APPROPRIATION` type).
 `V75` is the seeded reporting lines and chart templates (data only).
 `V76` is the member register (four tables, three permissions).
+`V77` is the by-laws (two tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -25,15 +25,20 @@ import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
 import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.MemberBusinessDateLookup
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.CaptureMemberCommand
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberDraftService
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.bylaw.BylawParameterInput
+import com.finaxis.platform.member.application.bylaw.BylawPolicyService
+import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
+import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
-import com.finaxis.platform.member.domain.MemberType
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
 import java.time.LocalDate
@@ -61,6 +66,8 @@ data class SeedingServices(
     val mappingSets: AccountMappingSetService,
     val openings: OpeningBatchPreparationService,
     val members: MemberDraftService,
+    val bylaws: BylawPolicyService,
+    val businessDates: MemberBusinessDateLookup,
 ) {
     companion object {
         /** The services of [context]: each is the one bean the application wires. */
@@ -82,6 +89,8 @@ data class SeedingServices(
                 mappingSets = context.getBean(AccountMappingSetService::class.java),
                 openings = context.getBean(OpeningBatchPreparationService::class.java),
                 members = context.getBean(MemberDraftService::class.java),
+                bylaws = context.getBean(BylawPolicyService::class.java),
+                businessDates = context.getBean(MemberBusinessDateLookup::class.java),
             )
     }
 }
@@ -112,6 +121,8 @@ class SegregationSeeder(
         LifecycleResourceSeeder(services.branches, services.closures, services.authorityLimits, dsl)
     private val accounting = AccountingResourceSeeder(dsl, services)
     private val members = services.members
+    private val bylaws = services.bylaws
+    private val businessDates = services.businessDates
 
     /** The seeded pair of this context: seeded on the first call, the same pair after it. */
     fun tenants(): SegregationTenants =
@@ -153,18 +164,53 @@ class SegregationSeeder(
                 marker,
             )
         val member = seedMember(organisation, admin, seeded, marker)
+        val bylaw = seedBylaw(organisation, admin)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
             adminMembershipId = checkNotNull(seeded.ids[ResourceKind.MEMBERSHIP]),
             adminSubject = adminSubjectOf(admin),
             marker = marker,
-            ids = seeded.ids + planted.ids + (ResourceKind.MEMBER to member.id),
+            ids =
+                seeded.ids + planted.ids +
+                    (ResourceKind.MEMBER to member.id) +
+                    (ResourceKind.BYLAW_VERSION to bylaw.id),
             values =
                 seeded.values + planted.values +
                     ("member_row_version" to member.rowVersion.toString()),
         )
     }
+
+    /** A PENDING by-law version the administrator proposed, starting next month. */
+    private fun seedBylaw(
+        organisation: UUID,
+        admin: UUID,
+    ): BylawPolicyVersion =
+        withRequestContext {
+            TenantDataScope.within(organisation) {
+                bylaws.propose(
+                    ProposeBylawCommand(
+                        actor = MemberActor(admin, organisation),
+                        effectiveFrom =
+                            requireNotNull(businessDates.currentBusinessDate(organisation))
+                                .plusMonths(1),
+                        parameters =
+                            listOf(
+                                BylawParameterInput(
+                                    "entrance_fee",
+                                    mapOf("amount" to "500", "currency" to "KES"),
+                                ),
+                                BylawParameterInput("exit_notice_days", 60),
+                                BylawParameterInput("dormancy_months", 12),
+                                BylawParameterInput(
+                                    "allowed_member_types",
+                                    listOf("INDIVIDUAL"),
+                                ),
+                            ),
+                    ),
+                )
+            }
+        }
 
     /** A DRAFT member of the head office, named by the marker, whom the administrator wrote. */
     private fun seedMember(

@@ -152,6 +152,7 @@ class ApplicationRolePrivilegesTests(
                 "business_calendar_closure",
                 "authority_limit",
                 "organisation_regulatory_binding",
+                "bylaw_policy_version",
             ),
             withColumnAcl,
         )

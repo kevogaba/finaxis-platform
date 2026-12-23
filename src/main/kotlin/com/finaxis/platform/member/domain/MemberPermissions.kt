@@ -1,6 +1,6 @@
 package com.finaxis.platform.member.domain
 
-/** The member module's permission codes (`V76`, block `43000000-`). */
+/** The member module's permission codes (`V76` and `V77`, block `43000000-`). */
 object MemberPermissions {
     /** Reads members (`LOW`, `VIEW`). */
     const val VIEW = "member.view"
@@ -10,4 +10,13 @@ object MemberPermissions {
 
     /** Approves, returns or rejects an application (`HIGH`, `MUTATION`); first caller #543. */
     const val APPROVE = "member.approve"
+
+    /** Reads by-law versions (`LOW`, `VIEW`, `V77`). */
+    const val BYLAW_VIEW = "bylaw.view"
+
+    /** Proposes and withdraws a by-law version (`HIGH`, `MUTATION`). */
+    const val BYLAW_PROPOSE = "bylaw.propose"
+
+    /** Approves or rejects a by-law version another person proposed (`HIGH`, `MUTATION`). */
+    const val BYLAW_APPROVE = "bylaw.approve"
 }

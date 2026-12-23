@@ -10,6 +10,13 @@ import java.util.UUID
  * code.
  */
 interface MemberPermissionGuard {
+    /** Requires [actorId] to hold [permissionCode] tenant-wide in [organisationId]. */
+    fun requireTenantPermission(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCode: String,
+    )
+
     /**
      * Requires [actorId] to hold [permissionCode] at [branchId]: a tenant-wide grant, or a grant
      * on that branch while it is `ACTIVE` (#242).

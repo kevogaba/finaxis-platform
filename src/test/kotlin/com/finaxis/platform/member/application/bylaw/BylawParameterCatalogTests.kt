@@ -1,0 +1,124 @@
+package com.finaxis.platform.member.application.bylaw
+
+import com.finaxis.platform.common.application.InvalidOperationException
+import org.junit.jupiter.api.Test
+import java.math.BigInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+/** The typed rules of the by-law catalogue (#534, ADR 0062 D5, D6). */
+class BylawParameterCatalogTests {
+    private val valid =
+        mapOf<String, Any?>(
+            "entrance_fee" to fee("500.00"),
+            "exit_notice_days" to 60,
+            "dormancy_months" to 12,
+            "allowed_member_types" to listOf("GROUP", "INDIVIDUAL"),
+        )
+
+    @Test
+    fun `a complete set is canonical, in catalogue and enum order`() {
+        val result = check(valid)
+
+        assertEquals(BylawParameterKey.entries, result.keys.toList())
+        assertEquals(fee("500"), result[BylawParameterKey.ENTRANCE_FEE])
+        assertEquals(60, result[BylawParameterKey.EXIT_NOTICE_DAYS])
+        assertEquals(
+            listOf("INDIVIDUAL", "GROUP"),
+            result[BylawParameterKey.ALLOWED_MEMBER_TYPES],
+        )
+    }
+
+    @Test
+    fun `a zero fee and the bounds are admitted`() {
+        assertEquals(
+            fee("0"),
+            check(valid + ("entrance_fee" to fee("0.00")))[BylawParameterKey.ENTRANCE_FEE],
+        )
+        check(valid + ("exit_notice_days" to 0) + ("dormancy_months" to 1))
+        check(valid + ("exit_notice_days" to 365L) + ("dormancy_months" to 120))
+        check(valid + ("entrance_fee" to fee("99999999999999999.99")))
+    }
+
+    @Test
+    fun `an unknown, a repeated and a missing key are refused`() {
+        assertRefused(BylawErrors.PARAMETER_UNKNOWN, valid + ("share_price" to 1))
+        assertRefused(BylawErrors.PARAMETER_REQUIRED, valid - "dormancy_months")
+        val repeated =
+            inputs(valid) + BylawParameterInput("dormancy_months", 12)
+        val error =
+            assertFailsWith<InvalidOperationException> {
+                BylawParameterCatalog.check(repeated, "KES")
+            }
+        assertEquals(BylawErrors.PARAMETER_DUPLICATE, error.code)
+    }
+
+    @Test
+    fun `a foreign currency is refused`() {
+        assertRefused(
+            BylawErrors.CURRENCY_NOT_FUNCTIONAL,
+            valid + ("entrance_fee" to mapOf("amount" to "1", "currency" to "USD")),
+        )
+    }
+
+    @Test
+    fun `a fee that is not a bounded non-negative amount of the currency is refused`() {
+        listOf(
+            "-1",
+            "1.234",
+            "1e3",
+            "",
+            " 1",
+            "100000000000000000",
+            "9".repeat(50),
+        ).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("entrance_fee" to fee(it)))
+        }
+        listOf<Any?>(
+            500,
+            null,
+            mapOf("amount" to 5, "currency" to "KES"),
+            mapOf("amount" to "5"),
+            mapOf("amount" to "5", "currency" to "KES", "extra" to "x"),
+        ).forEach { assertRefused(BylawErrors.VALUE_INVALID, valid + ("entrance_fee" to it)) }
+    }
+
+    @Test
+    fun `whole numbers outside their bounds or of another type are refused`() {
+        listOf<Any?>(-1, 366, 1.5, "1", null, BigInteger.TWO.pow(70)).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("exit_notice_days" to it))
+        }
+        listOf<Any?>(0, 121).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("dormancy_months" to it))
+        }
+    }
+
+    @Test
+    fun `an empty, repeated or unknown list of member types is refused`() {
+        listOf<Any?>(
+            emptyList<String>(),
+            listOf("INDIVIDUAL", "INDIVIDUAL"),
+            listOf("SOMEONE"),
+            listOf("INDIVIDUAL", 1),
+            "INDIVIDUAL",
+        ).forEach {
+            assertRefused(BylawErrors.VALUE_INVALID, valid + ("allowed_member_types" to it))
+        }
+    }
+
+    private fun fee(amount: String) = mapOf("amount" to amount, "currency" to "KES")
+
+    private fun inputs(values: Map<String, Any?>) =
+        values.map { BylawParameterInput(it.key, it.value) }
+
+    private fun check(values: Map<String, Any?>) =
+        BylawParameterCatalog.check(inputs(values), "KES")
+
+    private fun assertRefused(
+        code: String,
+        values: Map<String, Any?>,
+    ) {
+        val error = assertFailsWith<InvalidOperationException> { check(values) }
+        assertEquals(code, error.code, "for $values")
+    }
+}
