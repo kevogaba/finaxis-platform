@@ -256,8 +256,10 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
    report requires (`docs/architecture/accounting-readiness-report.md`).
    **Owner open item O13 limits this step.** The deprovision route needs `tenant.deprovision` in the
    platform organisation, and no migration gives anyone that role, so a new environment cannot yet
-   clear the check through the API. Until O13 is settled, disable both Keycloak accounts first, keep
-   `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`, and keep the instance off public ingress.
+   clear the check through the API. The owner decided on 2026-12-23 that a start-up setting creates
+   the first platform administrator; #719 delivers it. Until it is merged, disable both Keycloak
+   accounts first, keep `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`, and keep the instance off
+   public ingress.
 5. **Restart with the defaults.** Before you remove `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`,
    run the bootstrap identity query of section 6 and confirm that it returns no rows. Before you
    remove `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` (a non-`KE` deployment only), confirm that
@@ -372,7 +374,7 @@ the full wording, options and recommendations are in `docs/database/regulatory-e
 - **O1. Which tenants refuse the start.** (A) Live statuses refuse, the rest warn (**recommended,
   built**). (B) Every tenant but `PLATFORM`. (C) `ACTIVE` only.
 - **O2. The binding check's default.** (A) `WARN` now, `FAIL` by a later dated amendment to ADR 0060
-  Q13 (**recommended, built**; the amendment awaits the owner's confirmation). (B) `FAIL` now.
+  Q13 (**recommended, built**; the amendment was confirmed on 2026-12-23). (B) `FAIL` now.
 - **O3. The bootstrap tenant in a non-`KE` deployment.** (A) No exemption; a first start under
   `WARN`, then deprovision (**recommended, built**; section 7, steps 3 and 4). (B) Exempt
   `FINAXIS-LOCAL` by id. (C) A migration that deprovisions it everywhere.
@@ -389,17 +391,18 @@ the full wording, options and recommendations are in `docs/database/regulatory-e
   regenerated from its tag (**recommended, built**). (B) Longer retention, or a release asset.
 - **O9. The operational facts** (hosting of Sentry, OTLP and the mail provider; backup retention and
   restore cadence; KEK custody and escrow; Keycloak realms; the SASRA 4.2.k, 12.3.4 and PDPA 2022
-  readings). (A) The owner records each fact before reliance (**recommended; pending owner**).
-  (B) Rely on the markers in this runbook as they stand (not recommended).
+  readings). (A) The owner records each fact before reliance (**recommended**; not done: carried to
+  go-live on 2026-12-23). (B) Rely on the markers in this runbook as they stand (not recommended).
 - **O10. A database error at start under `FAIL`.** (A) Refuse (**recommended, built**). (B) Log and
   start.
 - **O11. Terminated tenants outside the markets.** (A) Warn at every start (**recommended, built**).
   (B) Refuse until their data moves. (C) Ignore.
 - **O12. Real leaks the sweep finds.** (A) Fix in this PR. (B) Fix in a separate PR stacked below
   this one (**recommended, built**). The two data-key defects are fixed by the pull request below
-  this one, which merges first; **pending owner** to confirm the approach.
+  this one, which merges first; confirmed by the owner on 2026-12-23.
 - **O13. How the first platform administrators of a new country deployment are created.**
   (A) A one-time bootstrap SQL script, as `V3` does for the tenant. (B) A break-glass seeder, as
   `LocalPlatformSmokeMembershipSeeder` does under the `local` profile, extended to production.
-  (C) Keycloak-first provisioning with a one-time, audited platform grant (**recommended; pending
-  owner**; not built).
+  (C) Keycloak-first provisioning with a one-time, audited platform grant (recommended then; not
+  built). **Decided by the owner on 2026-12-23: a start-up setting creates the first platform
+  administrator. #719 delivers it; it is not built yet.**

@@ -7,6 +7,48 @@ port, the configuration change log, authority limits and the per-tenant data key
 says, criterion by criterion, what the evidence proves and where it stops. It mirrors
 [the accounting readiness report](accounting-readiness-report.md).
 
+## Amended decision (2026-12-23, recorded by #527)
+
+**GO for product work**, with go-live conditions. On 2026-12-23 the owner signed the seeded
+values off, confirmed the as-built choices listed below and, the same day, settled the three
+remaining items of condition 2:
+
+- **#511 O2, confirmed:** version 1 of all four packs stays in force from 2026-01-01.
+- **#511 O5, carried to go-live:** **nobody has checked** that GN 675 and LN 82 are unamended for
+  the seeded figures, or that LN 82 had commenced by 2026-01-01. No attestation is given. The
+  check is a go-live condition.
+- **#514 O9, carried to go-live:** the runbook's operating facts (hosting, backups, key custody,
+  Keycloak realms, the SASRA and data-protection readings) are **not confirmed**; the runbook
+  still marks them "owner to confirm". Recording them is a go-live condition.
+
+This closes condition 2. **This is not a go-live approval**; the go-live conditions are in
+[the accounting readiness report](accounting-readiness-report.md#e1-go-live-conditions).
+
+**Signed off.** The owner's sheet of 21 rows (version 1 of the four packs and `V66`'s weekend; a
+language row covers two parameters), each marked correct, with the two identity citations (ISO 4217,
+IANA) accepted unread (ADR 0060 Q15, amended). The sheet says the regulations were read as first
+made: **later amendments have not been checked**.
+
+**Confirmed as built:**
+
+- #511: O1 (the identity pair), O2 (the start date), O3, O4 and O6 to O8 (O4 asks only for the
+  issue's wording to follow ADR 0060).
+- #507: its eight questions ([ERD](../database/regulatory-erd.md), "As built (#507)").
+- #508: O1 to O8 (ERD open items 7 to 14).
+- #512: O1 to O10, and a `PROVISIONING` tenant counted as a draft. #513: O1 to O14.
+- #514: O1 to O8 and O10 to O12.
+- ADR 0060 open items A and B (option a), the Q13 amendment (B, C, G) and the Q15 amendment.
+- `V67` binds the bootstrap tenant in a production database too.
+
+**Not covered:** O13 (decided as a start-up setting, not built: #719); the decisions of #504, #505
+and #506 and the planning questions of #509 and #510, which follow-up 5 does not list.
+
+**The other conditions below.** 1 (the gate on `main`): met for `4aa8064a` by tree equality with the
+green head of #740, which the owner accepted as evidence. 3 (every live tenant bound,
+`binding-check=FAIL`): carried as a go-live condition. 4: met. 5 (the segregation report filed):
+**still open**, it has not been filed. Follow-up 18 (the one-off digest comparison) **was not run**;
+`RegulatoryPackSeedPolicyIntegrationTests` reads the seeded packs through the content check in CI.
+
 ## Amended decision (2026-12-20, after the follow-up pull requests)
 
 The stack of #679-#693 is merged (the squash commits `55811fa`, `8c74415` and `e43197c` are on
@@ -99,7 +141,7 @@ verifying (the rate-limit switch and an OpenAPI parameter); they are follow-ups,
 | Amendment | 2026-12-20, branch `claude/e0-followups-group-b`, on `claude/e0-followups-group-a` (kevogaba/finaxis-platform#696) on `main` at `e43197c`. `./gradlew qualityGate --no-build-cache` passed locally on the squashed tree (BUILD SUCCESSFUL in 27m 34s; the next change to this report is wording only, so the doc-reading tests were re-run). A first run was killed with the Gradle daemon under memory pressure, and the second one found a pinned `V65` in `ApplicationRoleMigrationTests`, now `V68` |
 | `./gradlew qualityGate` | **Not run by this gate** (no Gradle allowed). CI Quality Gate passed on #679-#690; #691 in progress; #692 failed on a Maven 429 (environmental) |
 | Database | **Not run by this gate**. The schema tests named below run on PostgreSQL in CI |
-| Owner sign-off | **Pending** (condition 2) |
+| Owner sign-off | 2026-12-23 (see the amended decision) |
 
 ## How it was verified
 
@@ -136,13 +178,13 @@ inherited unexpectedly) is caught by the schema tests in CI, not by this report.
 | Every value cited | `regulatory_parameter` CHECKs (`V59`); `RegulatoryPackSeedDocumentationTests` | Enforced |
 | 36 parameters, 60 change rows | `V64` (11, 11, 4, 10) | Seeded |
 | Version 2 adds `weekend_days` (Q16) | `V66`; `RegulatoryPackSeedV2DefinitionTests`, `RegulatoryPackSeedV2MigrationIntegrationTests`, `RegulatoryPackSeedPolicyIntegrationTests` | Seeded from 2027-01-01 and tested; a policy choice, not a legal source |
-| Owner's per-value sign-off | PR #688 | **Pending** |
-| Identity pair `market_currency`, `market_timezone` | Classed `PENDING_O1` in `RegulatoryPackSeedV1`, citing ISO 4217 and IANA | **Departs from Q15**, amendment pending |
+| Owner's per-value sign-off | The owner's value sheet, 2026-12-23 | Signed off; later amendments not checked (go-live condition) |
+| Identity pair `market_currency`, `market_timezone` | Classed `OWNER_ACCEPTED_STANDARD` in `RegulatoryPackSeedV1`, citing ISO 4217 and IANA | Accepted; Q15 amended 2026-12-23 |
 
-**Status: OWNER ACTION.** **Limit:** the seed and its citations are checked for shape and
-presence, never for legal truth. `KE-SASRA-DT` carries no prudential figure (LN 95 was not read),
-and no figure was re-verified against a primary text by this gate. The epic body still says three
-packs; ADR 0060 and the ERD are the authority.
+**Status: MET** (2026-12-23). **Limit:** the seed and
+its citations are checked for shape and presence, never for legal truth. `KE-SASRA-DT` carries no
+prudential figure (LN 95 was not read), and no figure was re-verified against a primary text by this
+gate. The epic body still says three packs; ADR 0060 and the ERD are the authority.
 
 ### 3. One binding in force per tenant; an undeployed market is refused
 
@@ -265,12 +307,17 @@ original reading could not say. **Limit:** CI runs no `qualityGate` on a push to
 Gradle dependency-submission job failed there; a run on `main` after the last merge remains the
 owner's to read.
 
+**Amended 2026-12-23.** `main` at `4aa8064a` has the same tree as the head of pull request #740,
+whose CI `Quality Gate` passed. The owner accepted that as gate evidence for `main`.
+
 ## Known limits
 
 Amended 2026-12-20: each limit says what the follow-up pull requests changed.
 
 1. No product module consumes `RegulatoryPolicy`; criterion 4 is proven structurally only, and
-   the calendar is the one consumer (amended: it reads the pack since `V66`).
+   the calendar is the one consumer (amended: it reads the pack since `V66`; and since E1
+   `accounting` reads it too, for the financial-year start, the reserve minimum and the required
+   classification schemes).
 2. *(Replaced.)* The calendar reads the bound pack's market and weekend (Q16). It keeps the
    country-and-Saturday-Sunday stand-in for a tenant with no binding or no business date and for a
    pack version without `weekend_days`, which is every version until 2027-01-01.
@@ -399,10 +446,11 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
 - [x] ADR 0060 and the ERD re-read against `V59`-`V65`; drift fixed by dated amendments, and the
       implementation notes recorded in ADR 0060.
 - [x] Each of the nine completion criteria of #501 given a status, its evidence and its limit.
-- [ ] Every completion criterion of #501 ticked with evidence: 1, 5, 6 and 8 MET; 3, 4 and 7 MET
-      WITH CONDITION (conditions 3, 4, 1 and 5); 2 and 9 OWNER ACTION.
+- [x] Every completion criterion of #501 ticked with evidence: 1, 2, 5, 6 and 8 MET; 3, 4 and 7
+      MET WITH CONDITION (conditions 3, 4, 1 and 5); 9 as condition 1 above.
 - [x] Known limits and follow-ups recorded; no issue filed.
 - [ ] `./gradlew qualityGate` passes on `main` (condition 1; run locally on the follow-up trees,
       not on `main` itself).
-- [ ] The owner's sign-offs (condition 2; the only open blocker after the amendment).
-- [ ] GO recorded (after condition 2 and a read of the gate on `main`).
+- [x] The owner's sign-offs (condition 2, 2026-12-23; the amendment check and the runbook facts
+      are carried as go-live conditions).
+- [x] GO recorded (2026-12-23, by #527).

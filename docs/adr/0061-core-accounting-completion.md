@@ -2,8 +2,10 @@
 
 ## Status
 
-**Proposed, 2026-12-22; decisions adopted under the owner's delegation; the
-owner accepts at the wave 1 review.**
+**Accepted** (owner, 2026-12-23, recorded at the E1 readiness gate, #527). Proposed on 2026-12-22,
+with decisions adopted under the owner's delegation. Built by `V69` to `V75`; see
+[the readiness report](../architecture/accounting-readiness-report.md). The open items at the end
+of this record carry their outcomes.
 
 Date: 2026-12-22
 
@@ -126,7 +128,8 @@ detail comes through the `OpeningSubledgerDetail` port, which each product epic 
 With no implementation for the kind, submission is refused (422
 `accounting.opening_subledger_detail_unavailable`). Nothing is opened into suspense.
 
-The effect on a savings and credit society is large. It is stated in B5 and in Open item (a).
+The effect on a savings and credit society is large. It is stated in B5 and in Open item (a),
+which the owner closed by keeping D5.
 
 ### D6. One classification mechanism
 
@@ -832,8 +835,19 @@ rules a set serves.
 
 ### B5. D4 and D5 together: a savings and credit society cannot open its books with E1 alone
 
-Member shares, deposits and loans sit on control accounts. Under D5 they cannot be opened until E2
-to E4 provide detail. The other accounts do not balance without them, and suspense was rejected.
+Member shares, deposits and loans sit on control accounts. Under D5 they cannot be opened until the
+epics that own them provide detail. The other accounts do not balance without them, and suspense
+was rejected.
+
+**Corrected at the gate (2026-12-23).** The first text said "E2 to E4". The sub-ledgers belong to:
+E3 (#551) for share capital, with E2 (#530) providing the members; E5 (#585) for member and savings
+deposits; E6 (#603) for loan principal and accrued interest; and E6B (#621) for loss provisions and
+interest in suspense. E4 (#566) owns teller cash and suspense and is outside the go-live scope, so
+a tenant with a teller-cash balance cannot open that control account until E4 is built. In the
+seeded charts vault cash is not a control account, but E4's epic (#566) plans tills plus vault to
+equal `TELLER_CASH`: that conflict is E4's to settle. E5 also owns accrued interest payable. The
+control kinds for member (BOSA) deposits, loss provisions and interest in suspense do not exist
+yet. E5 and E6 also depend on parts of E4 (#569, #572, #575).
 Under D4 the opening happens once, before any other journal. So **the opening batch can be posted
 only when the product detail providers for that tenant exist**. This is by design, and it is not a
 defect of #520. But it bears directly on the go-live date of about 2027-02-16.
@@ -988,9 +1002,9 @@ entry-type and designation CHECKs. In parallel they would conflict.
 
 - **Posting core.** B2 changes `PostingEngine` on the path of every posting. The cost is high, so
   the change ships with the atomicity probes and the golden-digest tests.
-- **Go-live.** The go-live date depends on Open item (a). A savings and credit society cannot open
-  its member balances until its product providers exist, and a general-ledger-first start is an
-  owner choice.
+- **Go-live.** The go-live date depends on the product providers of B5 (Open item (a)). A savings
+  and credit society cannot open its member balances until its product providers exist, and a
+  general-ledger-first start is an owner choice.
 - **Statutory values.** Until the values are verified and published (A9), the calendar, the reserve
   and the required schemes are either permissive or refused. This is the intended failure mode,
   and it is not a silent default.
@@ -1033,19 +1047,22 @@ journals, so that an opening balance put there by mistake can be moved off.
 
 **(a) A savings and credit society cannot open its books until its product providers exist.** D4
 and D5 together mean that member shares, deposits and loans cannot be opened in the general ledger
-until E2 to E4 provide sub-ledger detail. The go-live of about 2027-02-16 depends on this. The
-recommendation is to keep D5 (B5). The alternative is to open member balances on non-control
-migration accounts and make a governed transfer later. That alternative needs an `OPENING` transfer
-that E1 does not have.
+until their epics provide sub-ledger detail (B5). The go-live of about 2027-02-16 depends on this.
+The alternative was to open member balances on non-control migration accounts and make a governed
+transfer later, which needs an `OPENING` transfer that E1 does not have.
+**Outcome (owner, 2026-12-23): keep D5.**
 
 **(b) Nothing creates a platform administrator in a new production database (O13).** A new
 production database starts with the bootstrap memberships of #477 (`local.admin` and
 `local.checker`) as active tenant administrators. The check that refuses such a start needs a
-platform administrator to deprovision them, and no migration creates one. The decision on O13 is
-how the first platform administrator of a new environment is made. This record does not decide it.
+platform administrator to deprovision them, and no migration creates one.
+**Outcome (owner, 2026-12-23): a start-up setting creates the first platform administrator. #719
+delivers it, last in E1; until then it is an open go-live condition.**
 
 **(c) Legal values are not verified.** The Kenyan financial year end (31 December, Sacco Societies
 Act s.39) and the statutory reserve minimum (at least 20% in Tanzania under GN 675 reg 21; one
 fifth of net surplus in Kenya under the Co-operative Societies Act s.47 and Rules r.37) were found
 by research. The Kenyan Rules were read from a non-official copy. None of these is in a pack, and
 nothing in this record treats them as approved.
+**Outcome: still unverified. The reserve minimum is carried by #733 and by the readiness report's
+go-live conditions; the year end has no issue and is listed in that report's known limits.**

@@ -82,11 +82,7 @@ class RegulatoryParameterCatalogConsistencyTests {
                     .keys
                     .map { packToLicence(it) }
                     .toSet()
-            // Decision F: the identity currency and time zone are required everywhere whatever the
-            // ERD says of their verification, so they are judged by the identity test instead.
-            val required =
-                if (definition.key in IDENTITY_KEYS) emptySet() else definition.requiredFor
-            assertEquals(eligible, required, definition.key)
+            assertEquals(eligible, definition.requiredFor, definition.key)
         }
     }
 
@@ -170,6 +166,5 @@ class RegulatoryParameterCatalogConsistencyTests {
     private companion object {
         const val ERD_PATH = "docs/database/regulatory-erd.md"
         val PACKS = listOf("TZ A", "TZ B", "DT", "NWDT")
-        val IDENTITY_KEYS = setOf(MARKET_CURRENCY, MARKET_TIMEZONE)
     }
 }
