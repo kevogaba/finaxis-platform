@@ -159,8 +159,8 @@ reporting lines are not parameters (A9).
 **Amended.** A template is global, versioned and keyed to the **pack with effective dates** (A4),
 seeded by migration, and readable only (`SELECT`). A tenant adopts one through a maker-checker
 request, `chart_template_adoption` (B8). On approval, in one transaction, the accounts are created
-parents first, each taken through the existing `SUBMIT` and `APPROVE`, and their classifications
-are written. Later template versions are not pushed to a tenant that has adopted one.
+parents first, each created as a `DRAFT`, classified while it is a draft, and then taken through
+the existing `SUBMIT` and `APPROVE` (B8). Later template versions are not pushed to a tenant that has adopted one.
 
 **Superseded:** the key to the pack version.
 
@@ -909,6 +909,15 @@ defect of #520. But it bears directly on the go-live date of about 2027-02-16.
   languages.
 - **Runbook warning:** a tenant with an approved account and no fiscal year has its business-date
   advance blocked (#437). The calendar must be materialised **before** the tenant adopts a chart.
+- **The approval is the authority (as built, #523):** the maker's acts run while the checker is the
+  caller, so the accounts are created, submitted and approved through entry points that reconcile
+  no caller and check no permission, callable only from the adoption. `chart_template.adopt` and
+  `.approve` therefore do not require `gl_account.create` or `gl_account.approve`. Every person rule
+  of the chart services still holds. The template is checked against the tenant's pack at the
+  request and again at the approval.
+- **The maker's audit rows** (create, classify, submit) name the maker as `actor_user_id` and are
+  written in the checker's request: their IP address, user agent and request id are the checker's,
+  and `actor_external_subject` is `NULL`, since it is stored only for the authenticated caller.
 - **Options considered:** a hand-built chart is still possible, and remains so.
 - **Cost if wrong: low.** A tenant can still build its chart by hand.
 

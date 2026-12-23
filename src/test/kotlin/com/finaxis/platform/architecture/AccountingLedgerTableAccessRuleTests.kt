@@ -300,6 +300,11 @@ class AccountingLedgerTableAccessRuleTests {
                 // Issue #521's reporting lines and account classifications (V72).
                 "ReportingLine",
                 "GlAccountClassification",
+                // Issue #523's chart templates and their adoption (V73).
+                "ChartTemplate",
+                "ChartTemplateAccount",
+                "ChartTemplateAdoption",
+                "ChartTemplateAdoptionTransitionLog",
             )
     }
 }

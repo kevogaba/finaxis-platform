@@ -31,6 +31,18 @@ internal fun AccountingContextLookup.requireTenantContext(): AccountingContext {
 }
 
 /**
+ * The platform caller of an accounting route: the mirror of [requireTenantContext], refusing a
+ * tenant context with the platform's own `platform_context_required` (403).
+ */
+internal fun AccountingContextLookup.requirePlatformContext(): AccountingContext {
+    val context = require()
+    if (context.organisationId != PlatformOrganisation.ID) {
+        throw WrongContext.platformRequired()
+    }
+    return context
+}
+
+/**
  * Runs [build], turning the [IllegalArgumentException] a domain value object raises for malformed
  * input into a 400 `invalid_parameter`, so a request the validation annotations did not catch is
  * never a 500. The exception's message is a domain constant and is not echoed.

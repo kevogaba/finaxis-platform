@@ -148,6 +148,8 @@ internal class NoAuditRepository : AuditEventRepository {
 internal class FakeGlAccountStore(
     private val journal: PostingLockJournal,
 ) : GlAccountStore {
+    override fun hasLiveAccounts(organisationId: UUID): Boolean = false
+
     override fun findByCodes(
         organisationId: UUID,
         codes: Set<String>,

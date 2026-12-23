@@ -1062,4 +1062,46 @@ object PostingErrorCodes {
 
     /** An account in a state whose classification cannot change (409). */
     const val GL_ACCOUNT_NOT_AMENDABLE = "accounting.gl_account_not_amendable"
+
+    /** No chart template has that id (404, #523). */
+    const val CHART_TEMPLATE_NOT_FOUND = "accounting.chart_template_not_found"
+
+    /** The template is of another regulatory pack (422, #523). */
+    const val CHART_TEMPLATE_NOT_IN_PACK = "accounting.chart_template_not_in_pack"
+
+    /** The template is retired or not yet effective (409, #523). */
+    const val CHART_TEMPLATE_NOT_ACTIVE = "accounting.chart_template_not_active"
+
+    /** The pack or an account lacks the language asked for (422, #523). */
+    const val CHART_TEMPLATE_LANGUAGE_UNAVAILABLE = "accounting.chart_template_language_unavailable"
+
+    /** A template of no accounts or more than 500 (409, #523). */
+    const val CHART_TEMPLATE_TOO_LARGE = "accounting.chart_template_too_large"
+
+    /** The chart already has an account (409, #523). */
+    const val CHART_NOT_EMPTY = "accounting.chart_not_empty"
+
+    /** A template account names a line the pack lacks in force (409, #523). */
+    const val CHART_TEMPLATE_LINE_MISSING = "accounting.chart_template_line_missing"
+
+    /** The tenant has an open or approved adoption (409, #523). */
+    const val CHART_TEMPLATE_ADOPTION_EXISTS = "accounting.chart_template_adoption_exists"
+
+    /** The tenant has no adoption of that id (404, #523). */
+    const val CHART_TEMPLATE_ADOPTION_NOT_FOUND = "accounting.chart_template_adoption_not_found"
+
+    /** The adoption was already decided or withdrawn (409, #523). */
+    const val CHART_TEMPLATE_ADOPTION_NOT_PENDING = "accounting.chart_template_adoption_not_pending"
+
+    /** The requester cannot decide their own adoption (403, #523). */
+    const val CHART_TEMPLATE_ADOPTION_SELF_APPROVAL =
+        "accounting.chart_template_adoption_self_approval"
+
+    /** Only the requester may withdraw an adoption (403, #523). */
+    const val CHART_TEMPLATE_ADOPTION_NOT_THE_MAKER =
+        "accounting.chart_template_adoption_not_the_maker"
+
+    /** Rejecting an adoption needs a reason (422, #523). */
+    const val CHART_TEMPLATE_ADOPTION_REASON_REQUIRED =
+        "accounting.chart_template_adoption_reason_required"
 }

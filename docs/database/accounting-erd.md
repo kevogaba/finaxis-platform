@@ -4102,6 +4102,9 @@ added.
 - **Privileges:** `SELECT` only.
 - A test adopts every seeded template, which proves the shapes. The CHECKs of `gl_account` are not
   copied here.
+- **`classifications` shape:** `scheme -> statement code -> line code`, for example
+  `{"RETURN_LINE": {"FORM_A": "1.2"}}`. The line code is resolved to the line of the pack in force
+  on the tenant's business date when the adoption is approved; a missing one refuses the approval.
 
 ### `chart_template_adoption` (#523, new)
 
@@ -4120,6 +4123,10 @@ added.
 - **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on the lifecycle columns and on
   `account_count`.
 - **Transition log:** `chart_template_adoption_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
+- **As built (`V73`, #523):** the four tables as above, with the audit columns and `row_version`.
+  `submitted_by` and `submitted_at` are set when the request is inserted, since a request has no
+  draft state. No template is seeded yet (#525). The adoption writes no `configuration_change` row
+  of its own; the accounts and their classifications write theirs, as hand-made ones do.
 
 ### `surplus_appropriation` (#524, new)
 

@@ -245,6 +245,8 @@ class SegregationSeederIntegrationTests(
                     Locator("fx_revaluation_run", "id", "organisation_id"),
                 ResourceKind.OPENING_BATCH to
                     Locator("opening_balance_batch", "id", "organisation_id"),
+                ResourceKind.CHART_TEMPLATE_ADOPTION to
+                    Locator("chart_template_adoption", "id", "organisation_id"),
                 ResourceKind.ACCOUNT_MAPPING_SET to
                     Locator("gl_account_mapping_set", "id", "organisation_id"),
                 ResourceKind.APPROVED_ACCOUNT_MAPPING_SET to

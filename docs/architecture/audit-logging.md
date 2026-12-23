@@ -101,6 +101,11 @@ The rule:
   balance rebuilds).
 - **A subject that is not a UUID is stored as `NULL`**, like a non-UUID branch or entity id.
 
+**The actor's external subject is the authenticated caller's.** It is stored only when the row's
+user actor is that caller. A row written for another user in their request, as the maker's rows of
+a chart-template approval are (#523), has a `NULL` subject, while its IP address, user agent and
+request id are those of the request.
+
 **Subject and actor are different questions.** The actor (`actor_user_id`, and
 `actor_external_subject`, which the `actor_subject` search filter matches) answers "who did it".
 The subject answers "who is it about". A user's own manual-journal activity (create, amend,
@@ -205,7 +210,7 @@ pinning test and to this table):
 | `status`, `from`, `to`, `toleranceSource`, `layout` | an enumeration name (`layout`: the fiscal-year layout a year was built from, `CALENDAR_MONTHS`, `FOUR_FOUR_FIVE`, `THIRTEEN_FOUR_WEEK` or `EXPLICIT`, #394) | `ENUMERATION_NAME`: `^[A-Z][A-Z0-9_]{0,63}$` |
 | `periodEndOverridden` | a flag: a fiscal period was closed before its last day, on an explicit override (#363). Two values, so an enumeration; never an amount or a reason | `FLAG`: a boolean |
 | `asOfDate`, `postingDate`, `businessDate`, `fromDate`, `builtForBusinessDate`, `effectiveFrom`, `startDate`, `endDate` | an ISO date | `ISO_DATE`: `yyyy-MM-dd`, a real date |
-| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `periodNumber`, `linesConsidered`, `linesAdjusted`, `journalsPosted` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
+| `amendedFromRowVersion`, `lineCount`, `seriesRebuilt`, `versionNumber`, `periodCount`, `accountCount`, `periodNumber`, `linesConsidered`, `linesAdjusted`, `journalsPosted` | a count | `COUNT`: a whole number 0 to 2^31-1, or a string of 1-18 decimal digits (`seriesRebuilt` is stored as `"3"`) |
 | `reasonLength`, `narrativeLength`, `externalReferenceLength`, `nameLength` | the length of typed text in characters, present only when the text was | `LENGTH`: as `COUNT` |
 | `changedFields` | a list of field names from a closed vocabulary (`GlAccountField`: `CODE`, `NAME`, `DESCRIPTION`, `USAGE`, `PARENT`, `MANUAL_POSTING`, `CONTROL_CLASSIFICATION`, `CURRENCY`, `DESIGNATION`, `MONETARY`): which fields an amendment changed, never what they held (#368) | `ENUMERATION_NAMES`: a list of at most 64 enumeration names |
 | `currencyCode` | the foreign currency of a reference rate or tolerance (#444), three capitals; a code, never a rate | `ENUMERATION_NAME` |
@@ -265,6 +270,10 @@ A null value fits every shape (a reversal with no explicit posting date writes `
 | `opening_balance.reverse` (`CRITICAL`; #520: break-glass, before trading) | `OPENING_BALANCE_BATCH` | `status`, `postingDate`, `reversalJournalEntryId` (the primary reversal), `journalsPosted`, `reasonLength` |
 | `exchange_rate_tolerance.retire` (`HIGH`; #444: the band is switched off) | `EXCHANGE_RATE_TOLERANCE` | `currencyCode`, `status` |
 | `fx_revaluation.run` (`MEDIUM`; #445, ADR 0055: one row per run, written in the run's transaction, so a rolled-back run leaves none. The balances, the closing rate and every adjustment stay on `fx_revaluation_line`) | `FX_REVALUATION_RUN` | `fiscalPeriodId`, `endDate` (the revaluation date), `linesConsidered`, `linesAdjusted`, `journalsPosted` |
+| `chart_template.adopt` (`MEDIUM`; #523) | `CHART_TEMPLATE_ADOPTION` | `status` |
+| `chart_template.approve` (`HIGH`; #523: the approval creates the chart) | `CHART_TEMPLATE_ADOPTION` | `status`, `accountCount` |
+| `chart_template.reject` (`MEDIUM`; #523) | `CHART_TEMPLATE_ADOPTION` | `status`, `reasonLength` |
+| `chart_template.withdraw` (`MEDIUM`; #523) | `CHART_TEMPLATE_ADOPTION` | `status` |
 | `fiscal_year.materialise` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength`, `periodCount`, `layout` |
 | `fiscal_year.create` (`MEDIUM`; #394) | `FISCAL_YEAR` | `startDate`, `endDate`, `nameLength` |
 | `fiscal_period.add` (`MEDIUM`; #394) | `FISCAL_PERIOD` (the new period) | `fiscalYearId`, `periodNumber`, `startDate`, `endDate`, `nameLength` |

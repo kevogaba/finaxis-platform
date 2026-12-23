@@ -269,6 +269,18 @@ object AccountingPermissions {
             OPENING_BALANCE_REVERSE,
         )
 
+    /** Request or withdraw the adoption of a pack's chart template (`V73`, #523). */
+    const val CHART_TEMPLATE_ADOPT = "chart_template.adopt"
+
+    /**
+     * Approve or reject another person's chart-template adoption; the approval creates and
+     * approves every account of the template (`V73`, #523, ADR 0061 B8).
+     */
+    const val CHART_TEMPLATE_APPROVE = "chart_template.approve"
+
+    /** The chart-template adoption codes (#523). */
+    val CHART_TEMPLATE: Set<String> = setOf(CHART_TEMPLATE_ADOPT, CHART_TEMPLATE_APPROVE)
+
     /** The account-role mapping set codes (#518). */
     val ACCOUNT_MAPPING: Set<String> =
         setOf(ACCOUNT_MAPPING_VIEW, ACCOUNT_MAPPING_PROPOSE, ACCOUNT_MAPPING_APPROVE)
@@ -305,5 +317,5 @@ object AccountingPermissions {
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
             DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION + BALANCE_WATCH_THRESHOLD +
-            ACCOUNT_MAPPING + OPENING_BALANCE
+            ACCOUNT_MAPPING + OPENING_BALANCE + CHART_TEMPLATE
 }

@@ -30,7 +30,7 @@ class ClassificationRequirementsTests {
     private val stored = mutableListOf<AccountClassification>()
     private var businessDate: LocalDate? = DAY
     private var pack: ReportingPack? =
-        ReportingPack(packId, setOf(ClassificationScheme.CASH_FLOW))
+        ReportingPack(packId, setOf(ClassificationScheme.CASH_FLOW), listOf("en"))
 
     private val requirements =
         ClassificationRequirements(
@@ -145,7 +145,7 @@ class ClassificationRequirementsTests {
 
     @Test
     fun `a return line scheme is complete with one line of any form`() {
-        pack = ReportingPack(packId, setOf(ClassificationScheme.RETURN_LINE))
+        pack = ReportingPack(packId, setOf(ClassificationScheme.RETURN_LINE), listOf("en"))
 
         requirements.requireComplete(
             account(AccountClass.EXPENSE),

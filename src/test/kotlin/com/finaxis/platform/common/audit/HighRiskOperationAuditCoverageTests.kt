@@ -347,6 +347,7 @@ class HighRiskOperationAuditCoverageTests(
                 // Deprecated by V21 (#208) and checked by no route, but still a HIGH row in the
                 // catalogue, so it stays mapped to the action the approval it used to gate emits.
                 "branch.activate" to "branch.activate",
+                "chart_template.approve" to "chart_template.approve",
                 "accounting_draft.cancel" to "gl_account.cancel_stranded",
                 "account_mapping.approve" to "account_mapping.approve",
                 "exchange_rate.approve" to "exchange_rate.approve",

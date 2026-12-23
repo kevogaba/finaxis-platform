@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 121 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 123 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty eight views, three context and ninety mutations`() {
+    fun `the catalogue holds twenty eight views, three context and ninety two mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -283,12 +283,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 121
+        const val CATALOGUE_SIZE = 123
         const val VIEW_COUNT = 28
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 90
+        const val MUTATION_COUNT = 92
         const val PLATFORM_SCOPE_COUNT = 23
-        const val TENANT_SCOPE_COUNT = 98
+        const val TENANT_SCOPE_COUNT = 100
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -381,6 +381,8 @@ class PermissionCatalogueMetadataTests(
                 "authority_limit.approve" to setOf("authority_limit.view"),
                 "regulatory_binding.request" to setOf("regulatory_pack.view"),
                 "regulatory_binding.approve" to setOf("regulatory_pack.view"),
+                "chart_template.adopt" to setOf("gl_account.view"),
+                "chart_template.approve" to setOf("gl_account.view"),
                 "opening_balance.prepare" to setOf("opening_balance.view", "gl_account.view"),
                 "opening_balance.approve" to setOf("opening_balance.view", "journal.view"),
                 "opening_balance.reverse" to setOf("opening_balance.view", "journal.view"),

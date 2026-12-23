@@ -13,6 +13,8 @@ import java.util.UUID
 data class ReportingPack(
     val packId: UUID,
     val requiredSchemes: Set<ClassificationScheme>,
+    /** The language codes the pack's version supports. */
+    val languages: List<String>,
 )
 
 /** The tenant's pack for reporting; null when it has no binding on [date] (ADR 0061 R6). */

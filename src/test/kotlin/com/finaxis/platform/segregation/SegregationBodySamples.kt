@@ -187,6 +187,10 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            // The template id is global reference data, so no tenant's id can stand in it.
+            "RequestChartTemplateAdoptionRequest" to """{"language_code": "en"}""",
+            "ChartTemplateAdoptionReasonRequest" to
+                """{"reason": "Segregation probe reason."}""",
             "CreateAccountMappingSetRequest" to
                 """
                 {

@@ -275,6 +275,15 @@ class JooqGlAccountStore(
                 .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name)),
         )
 
+    override fun hasLiveAccounts(organisationId: UUID): Boolean =
+        dsl.fetchExists(
+            DSL
+                .selectOne()
+                .from(GL_ACCOUNT)
+                .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+                .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name)),
+        )
+
     override fun hasLiveChildren(
         organisationId: UUID,
         accountId: UUID,

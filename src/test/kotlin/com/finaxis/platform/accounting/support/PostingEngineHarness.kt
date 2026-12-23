@@ -299,6 +299,8 @@ internal class FakeGlAccountStore(
     private val organisationId: UUID,
     private val journal: PostingLockJournal = PostingLockJournal(),
 ) : GlAccountStore {
+    override fun hasLiveAccounts(organisationId: UUID): Boolean = false
+
     override fun findByCodes(
         organisationId: UUID,
         codes: Set<String>,
