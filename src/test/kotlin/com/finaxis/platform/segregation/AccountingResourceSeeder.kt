@@ -12,6 +12,7 @@ import com.finaxis.platform.accounting.application.manual.ManualJournalDraftCont
 import com.finaxis.platform.accounting.application.manual.ManualJournalService
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetDecisionCommand
 import com.finaxis.platform.accounting.application.mapping.CreateAccountMappingSetCommand
+import com.finaxis.platform.accounting.application.opening.OpeningLineInput
 import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.accounting.application.rates.ExchangeRateService
@@ -61,6 +62,7 @@ import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
+import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_BATCH
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION
 import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
@@ -117,17 +119,15 @@ class AccountingResourceSeeder(
                 ControlSubledgerKind.SAVINGS_DEPOSITS,
             )
         val books = Books(organisation, admin, checker, branch, cash, expense)
+        // The opening batch is planted before the first journal: an opening is refused once any
+        // other journal exists (ADR 0061 A8). Its row version is the one the amend samples send.
+        val opening = openingBatch(books, marker)
         val journal = postJournal(books, marker)
         val draft = draftManualJournal(books, marker)
         // A DRAFT account the administrator created: its amendment reaches the parent check
         // (item 1c).
         val draftAccount = draftGlAccount(books, marker)
-        // The probed rule holds no version in progress: a create-version probe on a rule with a
-        // DRAFT answers `posting_rule_version_in_progress` before its legs are read (item 2).
-        val probedRule =
-            createRule(books, marker, "SAVINGS-DEPOSIT-PROBE", "SAVINGS_DEPOSIT_PROBE")
-        val rule = createRule(books, marker, "SAVINGS-DEPOSIT", "SAVINGS_DEPOSIT")
-        val version = createRuleVersion(books, rule, businessDate)
+        val rules = plantRules(books, marker, businessDate)
         val closeRequest = requestClose(books, period.periodId, marker)
         val rate = proposeRate(books, businessDate)
         val tolerance = proposeTolerance(books)
@@ -144,10 +144,10 @@ class AccountingResourceSeeder(
                 ResourceKind.CONTROL_ACCOUNT to control,
                 ResourceKind.JOURNAL to journal.journalEntryId,
                 ResourceKind.MANUAL_JOURNAL to draft,
-                ResourceKind.POSTING_RULE to rule,
-                ResourceKind.POSTING_RULE_WITHOUT_VERSION to probedRule,
+                ResourceKind.POSTING_RULE to rules.rule,
+                ResourceKind.POSTING_RULE_WITHOUT_VERSION to rules.probed,
                 ResourceKind.EXPENSE_ACCOUNT to expense,
-                ResourceKind.POSTING_RULE_VERSION to version,
+                ResourceKind.POSTING_RULE_VERSION to rules.version,
                 ResourceKind.CLOSE_REQUEST to closeRequest,
                 ResourceKind.EXCHANGE_RATE to rate,
                 ResourceKind.EXCHANGE_RATE_TOLERANCE to tolerance,
@@ -155,6 +155,7 @@ class AccountingResourceSeeder(
                 ResourceKind.RECONCILIATION_RUN to run,
                 ResourceKind.FX_REVALUATION_RUN to revaluation,
                 ResourceKind.ACCOUNT_MAPPING_SET to mappingSet,
+                ResourceKind.OPENING_BATCH to opening,
             ) + plantApprovals(books, marker, businessDate).ids()
         val values =
             mapOf(
@@ -165,10 +166,30 @@ class AccountingResourceSeeder(
                 BUSINESS_DATE_KEY to businessDate.format(BUSINESS_DATE_FORMAT),
                 // The seeded row versions the amend samples send (`ROW_VERSION_VALUES`).
                 "manual_journal_row_version" to rowVersionOf(draft).toString(),
-                "posting_rule_version_row_version" to rowVersionOf(version).toString(),
+                "posting_rule_version_row_version" to rowVersionOf(rules.version).toString(),
                 "account_mapping_set_row_version" to mappingSetRowVersionOf(mappingSet).toString(),
+                "opening_batch_row_version" to openingBatchRowVersionOf(opening).toString(),
             )
         return Seeded(ids = ids, values = values)
+    }
+
+    /** The rules the probes read: one with no version in progress, and one with a version. */
+    private data class Rules(
+        val probed: UUID,
+        val rule: UUID,
+        val version: UUID,
+    )
+
+    private fun plantRules(
+        books: Books,
+        marker: String,
+        businessDate: LocalDate,
+    ): Rules {
+        // The probed rule holds no version in progress: a create-version probe on a rule with a
+        // DRAFT answers `posting_rule_version_in_progress` before its legs are read (item 2).
+        val probed = createRule(books, marker, "SAVINGS-DEPOSIT-PROBE", "SAVINGS_DEPOSIT_PROBE")
+        val rule = createRule(books, marker, "SAVINGS-DEPOSIT", "SAVINGS_DEPOSIT")
+        return Rules(probed, rule, createRuleVersion(books, rule, businessDate))
     }
 
     /** The row version of the mapping set the seeder planted, as the amend sample sends it. */
@@ -315,6 +336,48 @@ class AccountingResourceSeeder(
                     ),
                 ).id
         }
+
+    /**
+     * A DRAFT opening batch of the administrator's, with one head-office line on the cash account:
+     * a batch is judged only when submitted, so the draft need not balance (#520).
+     */
+    private fun openingBatch(
+        books: Books,
+        marker: String,
+    ): UUID {
+        val context = AccountingContext(books.organisation, books.branch, books.admin)
+        return inAccountingContext(books.organisation, books.branch, books.admin) {
+            val draft = services.openings.create(context, null, "$marker opening")
+            services.openings
+                .replaceLines(
+                    context,
+                    draft.id,
+                    listOf(
+                        OpeningLineInput(
+                            lineNumber = 1,
+                            accountId = books.cash,
+                            branchId = null,
+                            branchUnresolved = false,
+                            side = PostingSide.DEBIT,
+                            amount = LINE,
+                            currencyCode = CURRENCY,
+                            exchangeRate = null,
+                            subledgerItemCount = null,
+                        ),
+                    ),
+                    draft.rowVersion,
+                ).id
+        }
+    }
+
+    private fun openingBatchRowVersionOf(id: UUID): Long =
+        checkNotNull(
+            dsl
+                .select(OPENING_BALANCE_BATCH.ROW_VERSION)
+                .from(OPENING_BALANCE_BATCH)
+                .where(OPENING_BALANCE_BATCH.ID.eq(id))
+                .fetchOne(OPENING_BALANCE_BATCH.ROW_VERSION),
+        )
 
     /** A `DRAFT` manual journal whose title and narrative carry the marker. */
     private fun draftManualJournal(

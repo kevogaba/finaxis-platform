@@ -75,7 +75,8 @@ object InterBranchSplit {
         val origin = request.context.branchId
         val named =
             request.financialFacts.mapNotNull { it.branchId } +
-                request.counterpartReversals.keys
+                request.counterpartReversals.keys +
+                request.counterpartBranchIds
         return named.filter { it != origin }.toSet()
     }
 

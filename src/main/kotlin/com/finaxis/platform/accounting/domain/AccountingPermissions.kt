@@ -242,6 +242,33 @@ object AccountingPermissions {
     val BALANCE_WATCH_THRESHOLD: Set<String> =
         setOf(BALANCE_WATCH_THRESHOLD_PROPOSE, BALANCE_WATCH_THRESHOLD_APPROVE)
 
+    /** View the opening-balance batches and their lines (`V71`, #520). */
+    const val OPENING_BALANCE_VIEW = "opening_balance.view"
+
+    /** Create, amend, submit and withdraw one's own opening-balance batch (`V71`, #520). */
+    const val OPENING_BALANCE_PREPARE = "opening_balance.prepare"
+
+    /**
+     * Approve or reject an opening-balance batch another person prepared; the approval posts its
+     * `OPENING` journals (`V71`, #520, ADR 0061 B4). No amount limit applies to an opening.
+     */
+    const val OPENING_BALANCE_APPROVE = "opening_balance.approve"
+
+    /**
+     * Reverse a posted opening-balance batch before the tenant trades (`V71`, #520). Break-glass:
+     * held by the administrators only, and checked through the break-glass path.
+     */
+    const val OPENING_BALANCE_REVERSE = "opening_balance.reverse"
+
+    /** The opening-balance codes (#520). */
+    val OPENING_BALANCE: Set<String> =
+        setOf(
+            OPENING_BALANCE_VIEW,
+            OPENING_BALANCE_PREPARE,
+            OPENING_BALANCE_APPROVE,
+            OPENING_BALANCE_REVERSE,
+        )
+
     /** The account-role mapping set codes (#518). */
     val ACCOUNT_MAPPING: Set<String> =
         setOf(ACCOUNT_MAPPING_VIEW, ACCOUNT_MAPPING_PROPOSE, ACCOUNT_MAPPING_APPROVE)
@@ -260,7 +287,7 @@ object AccountingPermissions {
      * granted deliberately per tenant rather than inherited by anyone who happens to hold an
      * accounting role; the lock is here because nothing reverses it (#364), and the cancellation
      * of another author's draft because it is the one act that overrides the author-only rule on a
-     * draft (#390). The administrator
+     * draft (#390), and the reversal of a posted opening balance (#520, `V71`). The administrator
      * roles (`TENANT_ADMIN`, the bootstrap `local-admin`, `PLATFORM_SUPER_ADMIN`) hold every
      * permission of their scope and so hold them; use stays audited and lock-checked where it is
      * enforced.
@@ -271,11 +298,12 @@ object AccountingPermissions {
             FISCAL_PERIOD_LOCK,
             JOURNAL_POST_PRIOR_PERIOD,
             ACCOUNTING_DRAFT_CANCEL,
+            OPENING_BALANCE_REVERSE,
         )
 
     /** Every accounting permission code. */
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
             DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION + BALANCE_WATCH_THRESHOLD +
-            ACCOUNT_MAPPING
+            ACCOUNT_MAPPING + OPENING_BALANCE
 }

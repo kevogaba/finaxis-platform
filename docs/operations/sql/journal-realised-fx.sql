@@ -5,7 +5,9 @@
 --
 -- A year-end CLOSING journal (ADR 0059) is not a settlement and is never listed: it may clear a
 -- non-zero realised balance and carries no market amount. (A REVERSAL of one is still checked
--- against it.)
+-- against it.) An OPENING journal (V71, #520, ADR 0061 B6) is not a settlement either: it may open
+-- the realised account with a balance no settlement produced, and is never listed. (A REVERSAL of
+-- one is still checked against it.)
 --
 -- A line that settles at carrying value keeps its market value in market_functional_amount (M) and
 -- is booked at the carried value, its functional_amount (C). The engine writes one realised line
@@ -16,8 +18,8 @@
 -- market amount, so only the realised line is listed there: a REVERSAL journal is checked against
 -- the journal it reverses instead (its net must be the exact opposite). A journal is listed when:
 --   * its net on the FX_REALISED account differs from the expectation above;
---   * a journal of any other type than REVERSAL has a line on the FX_REALISED account and no
---     restated line.
+--   * a journal of any other type than REVERSAL, CLOSING or OPENING has a line on the FX_REALISED
+--     account and no restated line.
 --
 -- Parameters, bound by name: :organisation_id, :from_date and :to_date (the posting date,
 -- inclusive). Run it per period, never unbounded. With psql, pass the values quoted:
@@ -68,5 +70,5 @@ LEFT JOIN LATERAL (
       AND ga.designation = 'FX_REALISED'
 ) AS orig ON n.entry_type = 'REVERSAL'
 WHERE (n.entry_type = 'REVERSAL' AND n.actual_net <> -COALESCE(orig.actual_net, 0))
-   OR (n.entry_type NOT IN ('REVERSAL', 'CLOSING') AND n.actual_net <> n.expected_net)
+   OR (n.entry_type NOT IN ('REVERSAL', 'CLOSING', 'OPENING') AND n.actual_net <> n.expected_net)
 ORDER BY n.posting_date, n.entry_number;

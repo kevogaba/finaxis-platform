@@ -260,9 +260,10 @@ class JooqJournalIntegrityStore(
      * its lines (the net it holds on the `FX_REALISED` account and the net its restated lines
      * require), and one is listed when they differ; a `REVERSAL` is judged against the net of the
      * journal it reverses instead, and a year-end `CLOSING` journal, which may clear a non-zero
-     * realised balance and carries no market amount, is not a settlement and is never listed. A
-     * range of `idx_journal_entry_posting_date`, the lines by
-     * `uq_journal_line_entry_number`.
+     * realised balance and carries no market amount, is not a settlement and is never listed. An
+     * `OPENING` journal (`V71`, #520, ADR 0061 B6) may open the realised account with a balance no
+     * settlement produced, so it is never listed either. A range of
+     * `idx_journal_entry_posting_date`, the lines by `uq_journal_line_entry_number`.
      */
     override fun realisedFxViolations(
         organisationId: UUID,
@@ -289,7 +290,7 @@ class JooqJournalIntegrityStore(
                     .and(actualNet.ne(originalNet.neg()))
                     .or(
                         type
-                            .notIn(REVERSAL, CLOSING)
+                            .notIn(REVERSAL, CLOSING, OPENING)
                             .and(actualNet.ne(expectedNet)),
                     ),
             ).orderBy(date, number)
@@ -601,6 +602,7 @@ class JooqJournalIntegrityStore(
         const val INTER_BRANCH = "INTER_BRANCH"
         const val REVERSAL = "REVERSAL"
         const val CLOSING = "CLOSING"
+        const val OPENING = "OPENING"
     }
 }
 

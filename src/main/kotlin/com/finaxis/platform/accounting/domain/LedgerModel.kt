@@ -32,6 +32,14 @@ enum class JournalEntryType {
      * the final period's close writes one, and `journal.reverse` refuses it.
      */
     CLOSING,
+
+    /**
+     * An opening balance (`V71`, #520, ADR 0061 D5): the approved batch that carries a tenant's
+     * balances into the ledger at go-live, one journal per branch scope, dated before the business
+     * date. Only accounting posts it; `journal.reverse` refuses it, and `opening_balance.reverse`
+     * reverses the whole batch.
+     */
+    OPENING,
 }
 
 /**

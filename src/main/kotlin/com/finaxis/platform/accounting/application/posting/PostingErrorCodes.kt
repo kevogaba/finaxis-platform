@@ -157,6 +157,85 @@ object PostingErrorCodes {
     const val CLOSING_JOURNAL_NOT_REVERSIBLE = "accounting.closing_journal_not_reversible"
 
     /**
+     * An opening journal (`V71`, #520, ADR 0061 D5) is reversed only as the whole batch it belongs
+     * to, through `opening_balance.reverse`; `journal.reverse` refuses one journal of it.
+     */
+    const val OPENING_JOURNAL_NOT_REVERSIBLE = "accounting.opening_journal_not_reversible"
+
+    /**
+     * An opening batch has a control-account line and no product module answers for that control
+     * class yet (`V71`, #520, ADR 0061 B5). The refusal names no account.
+     */
+    const val OPENING_SUBLEDGER_DETAIL_UNAVAILABLE =
+        "accounting.opening_subledger_detail_unavailable"
+
+    /**
+     * A control-account line of an opening batch does not agree with the owning module's detail
+     * for the batch, by account, branch, currency, amount or item count (`V71`, #520). The detail
+     * names the account code, never an amount.
+     */
+    const val OPENING_SUBLEDGER_DETAIL_MISMATCH = "accounting.opening_subledger_detail_mismatch"
+
+    /** An opening batch holds no line (`V71`, #520). */
+    const val OPENING_BATCH_EMPTY = "accounting.opening_batch_empty"
+
+    /** An opening batch holds more lines than the bound (`V71`, #520, ADR 0061 D4). */
+    const val OPENING_BATCH_TOO_LARGE = "accounting.opening_batch_too_large"
+
+    /** The opening batch was not found in the tenant (`V71`, #520). */
+    const val OPENING_BATCH_NOT_FOUND = "accounting.opening_batch_not_found"
+
+    /** Only the batch's maker may change it, submit it or withdraw it (`V71`, #520). */
+    const val OPENING_BATCH_NOT_THE_MAKER = "accounting.opening_batch_not_the_maker"
+
+    /** The batch is not a draft, so its lines and date may not change (`V71`, #520). */
+    const val OPENING_BATCH_NOT_EDITABLE = "accounting.opening_batch_not_editable"
+
+    /** The batch changed since the caller read it: the row version does not match (`V71`). */
+    const val OPENING_BATCH_STALE = "accounting.opening_batch_stale"
+
+    /** The tenant already holds an open batch: one per tenant at a time (`V71`, #520). */
+    const val OPENING_BATCH_EXISTS = "accounting.opening_batch_exists"
+
+    /** The opening date is not before the tenant's business date (`V71`, ADR 0061 A8). */
+    const val OPENING_DATE_NOT_BEFORE_BUSINESS_DATE =
+        "accounting.opening_date_not_before_business_date"
+
+    /** A journal other than an opening exists: the tenant has begun trading (`V71`, ADR 0061). */
+    const val OPENING_AFTER_FIRST_JOURNAL = "accounting.opening_after_first_journal"
+
+    /** A CSV file has a problem on at least one row; no row is kept (`V71`, #520). */
+    const val OPENING_IMPORT_INVALID = "accounting.opening_import_invalid"
+
+    /** A JSON line set has a problem on at least one line; nothing is kept (`V71`, #520). */
+    const val OPENING_LINES_INVALID = "accounting.opening_lines_invalid"
+
+    /** The functional currency changed since the batch was prepared (`V71`, #520). */
+    const val OPENING_CURRENCY_CHANGED = "accounting.opening_currency_changed"
+
+    /** The batch's debits and credits differ in functional currency (`V71`, #520). */
+    const val OPENING_BATCH_UNBALANCED = "accounting.opening_batch_unbalanced"
+
+    /** The person who prepared a batch may not approve it (`V71`, #520, ADR 0061 B4). */
+    const val OPENING_BATCH_SELF_APPROVAL = "accounting.opening_batch_self_approval"
+
+    /** Rejecting an opening batch needs a reason (`V71`, #520). */
+    const val OPENING_REJECT_REASON_REQUIRED = "accounting.opening_reject_reason_required"
+
+    /** Reversing an opening needs a reason (`V71`, #520, ADR 0061 D5). */
+    const val OPENING_REVERSAL_REASON_REQUIRED = "accounting.opening_reversal_reason_required"
+
+    /** The person who approved a batch may not reverse it (`V71`, #520). */
+    const val OPENING_BATCH_SELF_REVERSAL = "accounting.opening_batch_self_reversal"
+
+    /** The batch is not in a state the act applies to (`V71`, #520, ADR 0061 W3). */
+    const val OPENING_BATCH_TRANSITION_NOT_ALLOWED =
+        "accounting.opening_batch_transition_not_allowed"
+
+    /** The batch's description is over the bound of 500 characters (`V71`, #520). */
+    const val OPENING_DESCRIPTION_TOO_LONG = "accounting.opening_description_too_long"
+
+    /**
      * The year-end close of one branch scope would exceed the journal-size bound (ADR 0059 owner
      * question 5): nothing posts.
      */

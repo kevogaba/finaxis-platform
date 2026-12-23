@@ -768,6 +768,16 @@ private class ProvisioningWorkerStoreFake :
     FoundationLifecycleWriter,
     LifecyclePrerequisites,
     UserProvisioningStore {
+    override fun findBranchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> = branchIds.filterTo(HashSet()) { findBranch(organisationId, it) != null }
+
+    override fun findBranchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     val organisationStates = mutableMapOf<UUID, OrganisationLifecycleState>()
     val users = mutableMapOf<UUID, LifecycleAggregate<UserLifecycleState>>()
     val memberships = mutableMapOf<Pair<UUID, UUID>, LifecycleAggregate<MembershipLifecycleState>>()

@@ -269,6 +269,21 @@ class GlAccountDeactivationPolicyTests {
      * [asked] records every probe's tenant and account.
      */
     private class FakeStore : GlAccountStore {
+        override fun findByCodes(
+            organisationId: UUID,
+            codes: Set<String>,
+        ): Map<String, GlAccount> =
+            codes
+                .mapNotNull {
+                    findByCode(organisationId, AccountCode.of(it))
+                }.associateBy { it.code.value }
+
+        override fun findByIds(
+            organisationId: UUID,
+            ids: Set<UUID>,
+        ): Map<UUID, GlAccount> =
+            ids.mapNotNull { findById(organisationId, it) }.associateBy { it.id }
+
         var ruleLegs = false
         var liveChildren = false
         var anyChildren = false

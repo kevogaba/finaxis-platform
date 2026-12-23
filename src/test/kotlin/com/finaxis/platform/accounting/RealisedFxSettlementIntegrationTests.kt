@@ -269,6 +269,57 @@ class RealisedFxSettlementIntegrationTests(
     }
 
     @Test
+    fun `an opening journal that opens the realised account is not a finding`() {
+        val tenant = fx.provisionTenant("realised-fx-opening")
+        val realised = realisedAccount(tenant)
+        val day = tenant.businessDate
+        val ledger =
+            JournalSchemaFixture.Tenant(
+                tenant.organisationId,
+                tenant.branchId,
+                tenant.periodId,
+                tenant.debitAccountId,
+                tenant.creditAccountId,
+            )
+        // R5 (#520, ADR 0061 B6): an approved opening may open the realised account with a balance
+        // no settlement produced. It is an opening, not a realised line: the proof stays silent.
+        schema.inTransaction { journal ->
+            val opening =
+                journal.insertJournalEntry(
+                    ledger,
+                    entryType = "OPENING",
+                    totalDebit = BigDecimal("1000"),
+                    totalCredit = BigDecimal("1000"),
+                    businessDate = day,
+                )
+            journal.insertJournalLine(
+                ledger,
+                opening,
+                lineNumber = 1,
+                glAccountId = realised,
+                amount = BigDecimal("1000"),
+                postingDate = day,
+            )
+            journal.insertJournalLine(
+                ledger,
+                opening,
+                lineNumber = 2,
+                glAccountId = tenant.creditAccountId,
+                direction = "CREDIT",
+                amount = BigDecimal("1000"),
+                postingDate = day,
+            )
+        }
+
+        assertEquals(emptyList(), proofs.realisedFx(tenant.organisationId, day, day))
+        assertEquals(
+            emptyList(),
+            integrity.realisedFxViolations(tenant.organisationId, day, day, 100),
+            "an opening is never a realised line",
+        )
+    }
+
+    @Test
     fun `closing the position clears it exactly and a loss debits the realised account`() {
         val tenant = fx.provisionTenant("realised-fx-close")
         val usd = schema.insertAccount(tenant.organisationId, "1020", "ASSET", "USD", true)

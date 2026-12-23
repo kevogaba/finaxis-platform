@@ -140,12 +140,18 @@ class SettlementRulePolicyTests {
     }
 
     @Test
-    fun `only a reversal or a closing journal may name the realised account`() {
+    fun `only a reversal, a closing or an opening journal may name the realised account`() {
         val realised =
             account(uuidV7(), "KES", AccountClass.INCOME, GlAccountDesignation.FX_REALISED)
 
         JournalEntryType.entries.forEach { type ->
-            if (type == JournalEntryType.REVERSAL || type == JournalEntryType.CLOSING) {
+            val admitted =
+                setOf(
+                    JournalEntryType.REVERSAL,
+                    JournalEntryType.CLOSING,
+                    JournalEntryType.OPENING,
+                )
+            if (type in admitted) {
                 GlAccountPostingPolicy.requireAdmitsEntryType(realised, type)
             } else {
                 val refused =

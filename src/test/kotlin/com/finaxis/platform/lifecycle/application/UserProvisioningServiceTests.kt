@@ -2085,6 +2085,16 @@ private class UserProvisioningFake :
     UserProvisioningStore,
     BranchLifecycleStore,
     BranchAssignmentStore {
+    override fun findBranchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> = branchIds.filterTo(HashSet()) { findBranch(organisationId, it) != null }
+
+    override fun findBranchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     val organisationStates = mutableMapOf<UUID, OrganisationLifecycleState>()
     val branchStates = mutableMapOf<Pair<UUID, UUID>, BranchLifecycleState>()
     val users = mutableMapOf<UUID, LifecycleAggregate<UserLifecycleState>>()

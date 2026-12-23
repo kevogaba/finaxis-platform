@@ -263,6 +263,11 @@ class ControlAccountScheduledProofTests {
     )
 
     private class TenantLookup : AccountingTenantLookup {
+        override fun branchIdsByCode(
+            organisationId: UUID,
+            codes: Set<String>,
+        ): Map<String, UUID> = emptyMap()
+
         var postable = true
 
         override fun isOrganisationPostable(organisationId: UUID) = postable

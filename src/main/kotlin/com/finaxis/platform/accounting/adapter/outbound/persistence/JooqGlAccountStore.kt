@@ -162,6 +162,38 @@ class JooqGlAccountStore(
             .fetchOne()
             ?.let(::toAccount)
 
+    override fun findByCodes(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, GlAccount> {
+        if (codes.isEmpty()) {
+            return emptyMap()
+        }
+        return selectAccount()
+            .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(GL_ACCOUNT.ACCOUNT_CODE.`in`(codes))
+            .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
+            .fetch()
+            .map(::toAccount)
+            .associateBy { it.code.value }
+    }
+
+    override fun findByIds(
+        organisationId: UUID,
+        ids: Set<UUID>,
+    ): Map<UUID, GlAccount> {
+        if (ids.isEmpty()) {
+            return emptyMap()
+        }
+        return selectAccount()
+            .where(GL_ACCOUNT.ORGANISATION_ID.eq(organisationId))
+            .and(GL_ACCOUNT.ID.`in`(ids))
+            .and(GL_ACCOUNT.STATUS.ne(GlAccountStatus.CANCELLED.name))
+            .fetch()
+            .map(::toAccount)
+            .associateBy { it.id }
+    }
+
     /** Served by `uq_gl_account_control_kind`, which also guarantees the row is unique. */
     override fun findControlAccountFor(
         organisationId: UUID,

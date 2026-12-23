@@ -922,6 +922,20 @@ internal class RecordingProofProvider(
  * future revision that starts using one is caught here instead of being silently satisfied.
  */
 internal class FakeControlAccountStore : GlAccountStore {
+    override fun findByCodes(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, GlAccount> =
+        codes
+            .mapNotNull {
+                findByCode(organisationId, AccountCode.of(it))
+            }.associateBy { it.code.value }
+
+    override fun findByIds(
+        organisationId: UUID,
+        ids: Set<UUID>,
+    ): Map<UUID, GlAccount> = ids.mapNotNull { findById(organisationId, it) }.associateBy { it.id }
+
     private val accounts = mutableMapOf<UUID, GlAccount>()
 
     /** Every account id looked up, in call order. */
@@ -1022,6 +1036,11 @@ internal class FakeControlAccountStore : GlAccountStore {
 
 /** The lifecycle facts a proof asks for: branch existence, and the functional currency. */
 internal class FakeReconciliationTenantLookup : AccountingTenantLookup {
+    override fun branchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     var functionalCurrency: String? = "KES"
 
     /** Branches that exist within the organisation, whatever their state. */

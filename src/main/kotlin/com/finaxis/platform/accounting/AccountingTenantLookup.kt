@@ -55,6 +55,16 @@ interface AccountingTenantLookup {
     ): Boolean
 
     /**
+     * The members of [branchIds] that are branches of [organisationId] (#520). An adapter answers
+     * it in one read; this default asks [branchBelongsTo] once per id, for a fake that needs no
+     * more.
+     */
+    fun branchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> = branchIds.filterTo(HashSet()) { branchBelongsTo(organisationId, it) }
+
+    /**
      * Returns the organisation's functional currency - `organisation.base_currency_code` - or null
      * when the organisation does not exist.
      *
@@ -101,4 +111,14 @@ interface AccountingTenantLookup {
      * Requires an active transaction; the lock is held to its end.
      */
     fun functionalCurrencyForPosting(organisationId: UUID): String?
+
+    /**
+     * The branch ids of [organisationId] named by [codes], keyed by code, in one read (#520). A
+     * code that names no branch of the tenant is absent. Existence only, as [branchBelongsTo]:
+     * a branch's state is the posting path's question, not the batch's.
+     */
+    fun branchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID>
 }

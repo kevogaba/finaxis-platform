@@ -210,6 +210,11 @@ internal class NoTransitionEvents : TransitionEventPublisher {
 internal class FakePostableTenants(
     private val currencyCode: String,
 ) : AccountingTenantLookup {
+    override fun branchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     /** Branches [branchBelongsTo] denies. */
     val foreignBranches: MutableSet<UUID> = mutableSetOf()
 
@@ -294,6 +299,20 @@ internal class FakeGlAccountStore(
     private val organisationId: UUID,
     private val journal: PostingLockJournal = PostingLockJournal(),
 ) : GlAccountStore {
+    override fun findByCodes(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, GlAccount> =
+        codes
+            .mapNotNull {
+                findByCode(organisationId, AccountCode.of(it))
+            }.associateBy { it.code.value }
+
+    override fun findByIds(
+        organisationId: UUID,
+        ids: Set<UUID>,
+    ): Map<UUID, GlAccount> = ids.mapNotNull { findById(organisationId, it) }.associateBy { it.id }
+
     private val accounts = linkedMapOf<UUID, GlAccount>()
 
     /** Every [findById] argument, in call order: a distinct-account claim rests on it. */

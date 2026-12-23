@@ -388,13 +388,15 @@ class RouteInventoryRuleTests(
     fun `every own-id controlled lookup names a route with a body of that kind`() {
         val stale =
             SegregationRegistry.OWN_ID_CONTROLLED_LOOKUPS
-                .filterNot { (routeKey, kind) ->
-                    documentedRoutes.any { (route, _) ->
-                        route.key == routeKey &&
-                            RouteShape.allOf(index, route).any { shape ->
-                                val template = shape.template.orEmpty()
-                                ProbeRequestFactory.placeholdersOf(template).contains(kind)
-                            }
+                .filterNot { (routeKey, kinds) ->
+                    kinds.all { kind ->
+                        documentedRoutes.any { (route, _) ->
+                            route.key == routeKey &&
+                                RouteShape.allOf(index, route).any { shape ->
+                                    val template = shape.template.orEmpty()
+                                    ProbeRequestFactory.placeholdersOf(template).contains(kind)
+                                }
+                        }
                     }
                 }.keys
 

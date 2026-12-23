@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
+import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.JournalEntryType
@@ -28,6 +29,23 @@ class InterBranchGateTests {
     private val gate = InterBranchGate(PermissiveGuard(), accounts)
     private val branchB = uuidV7()
     private val amount = MonetaryAmount(BigDecimal("100.00"), "KES")
+
+    @Test
+    fun `an opening across branches is admitted from head office, with no origin check`() {
+        // ADR 0061 D5 and #520: the approval runs from head office, with no branch origin and no
+        // `journal.post_inter_branch`, so the gate admits it as it admits a reversal.
+        val headOffice = AccountingContext(organisationId, null, uuidV7(), "corr-open")
+        val opening =
+            LedgerPostingRequest(
+                context = headOffice,
+                source = PostingEngineTestFixture.OPENING_SOURCE,
+                eventCode = "OPENING_BALANCE",
+                entryType = JournalEntryType.OPENING,
+                counterpartBranchIds = setOf(branchB),
+            )
+
+        gate.admit(opening, headOffice, setOf(branchB))
+    }
 
     @Test
     fun `a reversal across branches needs no inter-branch account, and none is read`() {

@@ -201,7 +201,7 @@ class JournalReversalService(
         val lines = journals.findJournalLinesForEntries(organisationId, group.map { it.id })
         return group.flatMap { journal ->
             val branch = if (journal.id == primary.id) null else journal.branchId
-            lines[journal.id].orEmpty().map { mirror(it, branch) }
+            JournalMirror.legs(lines[journal.id].orEmpty(), branch)
         }
     }
 
@@ -403,6 +403,14 @@ class JournalReversalService(
                         "close it again to clear what moved.",
             )
         }
+        if (original.entryType == JournalEntryType.OPENING) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.OPENING_JOURNAL_NOT_REVERSIBLE,
+                safeDetail =
+                    "An opening journal is not reversed on its own; reverse the whole opening " +
+                        "batch, which holds its journals together.",
+            )
+        }
         return original
     }
 
@@ -492,43 +500,6 @@ class JournalReversalService(
     }
 
     /**
-     * The original line with its direction inverted, and with the module that owns its position.
-     *
-     * [PostingLeg.subledgerModule] is carried because a reversal is *requested* by accounting while
-     * its legs move a **product module's** positions, and `journal_line.source_module` names the
-     * owner of the position a line moved rather than the requester of the posting. Without it the
-     * reversal's lines take `accounting` as their module, and the two halves of a reversed position
-     * file under different keys of `idx_journal_line_subledger`: the sub-ledger drill-down returns
-     * the original debit and not the credit that cancels it, while the control account's total
-     * still agrees. That is the worse failure of the two, because it looks right in aggregate.
-     *
-     * The amount, the rate and the functional amount are all copied (ADR 0050 decision 9), so the
-     * reversal negates the original exactly in both currencies, at the rate the original was posted
-     * at rather than today's, and the engine settles it without recomputing the conversion.
-     *
-     * [branchId] is the journal's branch for a counterpart journal of a group, and null for the
-     * primary's lines: null is the origin (R1), so the primary's legs keep the origin's branch.
-     */
-    private fun mirror(
-        line: JournalLineView,
-        branchId: UUID?,
-    ) = PostingLeg(
-        accountId = line.accountId,
-        side =
-            when (line.side) {
-                PostingSide.DEBIT -> PostingSide.CREDIT
-                PostingSide.CREDIT -> PostingSide.DEBIT
-            },
-        amount = MonetaryAmount(line.amount, line.currencyCode),
-        narrative = line.narrative,
-        subledgerReference = line.subledgerReference,
-        subledgerModule = line.sourceModule.takeIf { line.subledgerReference != null },
-        functionalPerUnitRate = line.exchangeRate,
-        functionalAmount = line.functionalAmount,
-        branchId = branchId,
-    )
-
-    /**
      * Records the reversal in the same transaction as the journal, so the audit and the ledger
      * stand or fall together. The metadata carries both ids so an auditor can walk from either
      * journal to the other without joining the ledger.
@@ -609,7 +580,7 @@ class JournalReversalService(
         )
     }
 
-    private companion object {
+    internal companion object {
         const val RESOURCE_TYPE_JOURNAL_ENTRY = "JOURNAL_ENTRY"
         const val REVERSAL_EVENT = "JOURNAL_REVERSAL"
         const val REVERSAL_SOURCE_MODULE = AccountingSourceReference.ACCOUNTING_MODULE
@@ -635,7 +606,7 @@ class JournalReversalService(
  * engine's `counterpartReversals`, which names the journal each branch's journal reverses (R4 of
  * #519). A group is one journal per branch, so the keys are distinct; the primary comes first.
  */
-private fun counterpartReversalsOf(group: List<JournalEntryView>): Map<UUID, UUID> =
+internal fun counterpartReversalsOf(group: List<JournalEntryView>): Map<UUID, UUID> =
     group.drop(1).associate { journal ->
         checkNotNull(journal.branchId) { "a counterpart journal of a group has a branch" } to
             journal.id

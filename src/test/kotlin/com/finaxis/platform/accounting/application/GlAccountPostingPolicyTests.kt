@@ -124,6 +124,32 @@ class GlAccountPostingPolicyTests {
         }
     }
 
+    @Test
+    fun `the revaluation and realised accounts admit an opening journal and refuse a manual one`() {
+        // R5 (#520, ADR 0061 B4 and B6): a batch opens both accounts, while a manual journal and a
+        // posting rule stay refused for them, as before.
+        val restricted =
+            listOf(
+                GlAccountDesignation.FX_REVALUATION to
+                    PostingErrorCodes.FX_REVALUATION_ACCOUNT_RESTRICTED,
+                GlAccountDesignation.FX_REALISED to
+                    PostingErrorCodes.FX_REALISED_ACCOUNT_RESTRICTED,
+            )
+        for ((designation, code) in restricted) {
+            val designated = account().copy(designation = designation)
+
+            GlAccountPostingPolicy.requireAdmitsEntryType(designated, JournalEntryType.OPENING)
+            val failure =
+                assertFailsWith<InvalidOperationException>("$designation") {
+                    GlAccountPostingPolicy.requireAdmitsEntryType(
+                        designated,
+                        JournalEntryType.MANUAL,
+                    )
+                }
+            assertEquals(code, failure.code)
+        }
+    }
+
     private fun account() =
         GlAccount(
             id = UUID.randomUUID(),

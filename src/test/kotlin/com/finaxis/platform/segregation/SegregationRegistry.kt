@@ -45,6 +45,9 @@ enum class ResourceKind {
     BALANCE_WATCH_THRESHOLD,
     FX_REVALUATION_RUN,
 
+    /** A DRAFT opening-balance batch of its tenant's administrator, with one line (#520). */
+    OPENING_BATCH,
+
     /** A DRAFT account-role mapping set the administrator proposed (#518, ADR 0061 D2). */
     ACCOUNT_MAPPING_SET,
 
@@ -96,6 +99,7 @@ object SegregationRegistry {
             "exchange-rates/{id}" to resource(ResourceKind.EXCHANGE_RATE),
             "exchange-rate-tolerances/{id}" to resource(ResourceKind.EXCHANGE_RATE_TOLERANCE),
             "balance-watch-thresholds/{id}" to resource(ResourceKind.BALANCE_WATCH_THRESHOLD),
+            "opening-balances/{id}" to resource(ResourceKind.OPENING_BATCH),
             "account-mapping-sets/{id}" to resource(ResourceKind.ACCOUNT_MAPPING_SET),
             "fiscal-years/{id}" to resource(ResourceKind.FISCAL_YEAR),
             "fiscal-periods/{id}" to resource(ResourceKind.FISCAL_PERIOD),
@@ -217,6 +221,9 @@ object SegregationRegistry {
             "AmendManualJournalRequest" to "manual_journal_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
+            "AmendOpeningBatchRequest" to "opening_batch_row_version",
+            "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
+            "ImportOpeningCsvRequest" to "opening_batch_row_version",
         )
 
     /**
@@ -238,8 +245,11 @@ object SegregationRegistry {
 
     /**
      * Route key to the reason a probe pair is not exercised (decision L). Every other probe pair
-     * is exercised (review item 1). The map stays, with its stale check (`ProbeEngine`), so a route
-     * that a later change leaves unexercisable is listed with its reason and not silently passed.
+     * is exercised (review item 1). Empty since #520's review: the opening-balance lines route's
+     * account probe is now proven by sending every slot's foreign and unknown pairs first, which
+     * change nothing, and then one own-id control per request shape (`TenantRouteProbe`). The map
+     * stays, with its stale check (`ProbeEngine`), so a route that a later change leaves
+     * unexercisable is listed with its reason and not silently passed.
      */
     val NOT_EXERCISED: Map<String, String> = emptyMap()
 
@@ -250,16 +260,22 @@ object SegregationRegistry {
      * `2xx` first (`TenantRouteProbe.ownIdLookupProven`). A route whose control does not answer
      * `2xx` stays not exercised, and the report says so.
      */
-    val OWN_ID_CONTROLLED_LOOKUPS: Map<String, ResourceKind> =
+    val OWN_ID_CONTROLLED_LOOKUPS: Map<String, Set<ResourceKind>> =
         mapOf(
-            "PATCH /api/{version}/tenant/memberships/{membership_id}" to ResourceKind.BRANCH,
+            "PATCH /api/{version}/tenant/memberships/{membership_id}" to setOf(ResourceKind.BRANCH),
             // A branch-scoped assignment is refused with a generic conflict unless the user holds
             // an active assignment to the branch (`RoleManagementService.validateScope`).
-            "POST /api/{version}/tenant/role-assignments" to ResourceKind.BRANCH,
+            "POST /api/{version}/tenant/role-assignments" to setOf(ResourceKind.BRANCH),
             // A mapping's account is refused with a generic code unless it is the caller's own, so
             // the own-id control proves the account lookup of create and amend (`mappings[]`).
-            "POST /api/{version}/accounting/account-mapping-sets" to ResourceKind.GL_ACCOUNT,
-            "PATCH /api/{version}/accounting/account-mapping-sets/{id}" to ResourceKind.GL_ACCOUNT,
+            "POST /api/{version}/accounting/account-mapping-sets" to setOf(ResourceKind.GL_ACCOUNT),
+            "PATCH /api/{version}/accounting/account-mapping-sets/{id}" to
+                setOf(ResourceKind.GL_ACCOUNT),
+            // A line set is refused with one generic code per line (`opening_lines_invalid`) for
+            // an account or a branch that is not the caller's, so one own-id control proves both
+            // lookups: its whole body is A's own (#520).
+            "PUT /api/{version}/accounting/opening-balances/{id}/lines" to
+                setOf(ResourceKind.GL_ACCOUNT, ResourceKind.BRANCH),
         )
 
     /**
@@ -297,6 +313,9 @@ object SegregationRegistry {
                 "written by the GL account lifecycle; the seeder creates accounts directly",
             "manual_journal_transition_log" to
                 "written by the manual journal lifecycle; the seeder posts no manual journal",
+            "opening_balance_batch_transition_log" to
+                "written by the opening lifecycle's submit, decision and reversal; the seeder " +
+                "plants a DRAFT batch, which writes no transition row",
             "role_transition_log" to
                 "written by the role lifecycle; the seeder creates roles directly",
             "user_account_transition_log" to
@@ -342,6 +361,9 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/gl-accounts" to ResourceKind.GL_ACCOUNT,
             "GET /api/{version}/accounting/balance-watch-thresholds" to
                 ResourceKind.BALANCE_WATCH_THRESHOLD,
+            "GET /api/{version}/accounting/opening-balances" to ResourceKind.OPENING_BATCH,
+            // A batch's lines name the accounts they post to: the seeded line is on B's cash.
+            "GET /api/{version}/accounting/opening-balances/{id}/lines" to ResourceKind.GL_ACCOUNT,
             "GET /api/{version}/accounting/account-mapping-sets" to
                 ResourceKind.ACCOUNT_MAPPING_SET,
             "GET /api/{version}/accounting/exchange-rate-tolerances" to

@@ -15,6 +15,8 @@ import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_REVISION
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_BATCH
+import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_BATCH_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_INITIAL_ADMINISTRATOR_BOOTSTRAP
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_TRANSITION_LOG
@@ -306,6 +308,48 @@ object FoundationAtomicityProbes {
                 .fetchCount(
                     MANUAL_JOURNAL,
                     MANUAL_JOURNAL.ID.eq(journalId).and(MANUAL_JOURNAL.STATUS.eq("POSTED")),
+                ).toLong()
+        }
+
+    /** One opening-balance batch, counted once it is `POSTED` (#520, ADR 0061 D4). */
+    fun openingBatchPosted(batchId: UUID): AtomicityProbe =
+        AtomicityProbe("opening_balance_batch[posted]") { dsl ->
+            dsl
+                .fetchCount(
+                    OPENING_BALANCE_BATCH,
+                    OPENING_BALANCE_BATCH.ID
+                        .eq(
+                            batchId,
+                        ).and(OPENING_BALANCE_BATCH.STATUS.eq("POSTED")),
+                ).toLong()
+        }
+
+    /**
+     * One opening batch in [status]: 0 before the act that enters it and 1 after (#520). A reversal
+     * enters `REVERSED`, so the probe for it counts that state, not `POSTED`, which it leaves.
+     */
+    fun openingBatchInStatus(
+        batchId: UUID,
+        status: String,
+    ): AtomicityProbe =
+        AtomicityProbe("opening_balance_batch[$status]") { dsl ->
+            dsl
+                .fetchCount(
+                    OPENING_BALANCE_BATCH,
+                    OPENING_BALANCE_BATCH.ID
+                        .eq(
+                            batchId,
+                        ).and(OPENING_BALANCE_BATCH.STATUS.eq(status)),
+                ).toLong()
+        }
+
+    /** Opening-balance batch transition log rows for one organisation (#520). */
+    fun openingBatchTransitionLogRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("opening_balance_batch_transition_log") { dsl ->
+            dsl
+                .fetchCount(
+                    OPENING_BALANCE_BATCH_TRANSITION_LOG,
+                    OPENING_BALANCE_BATCH_TRANSITION_LOG.ORGANISATION_ID.eq(organisationId),
                 ).toLong()
         }
 

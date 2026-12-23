@@ -18,7 +18,8 @@ Two Kotlin constants objects name what the migration seeds:
 
 - `com.finaxis.platform.accounting.domain.AccountingPermissions` — the permission codes (26
   from `V5`, `fiscal_period.lock` from `V41`, `accounting_draft.cancel` from `V45`, the five
-  exchange-rate codes from `V53` and the two revaluation codes from `V54`), plus the
+  exchange-rate codes from `V53`, the two revaluation codes from `V54` and the four opening-balance
+  codes from `V71`), plus the
   grouped subsets (`CHART_OF_ACCOUNTS`, `FISCAL_PERIOD`, `JOURNAL`, `POSTING_RULE`,
   `RECONCILIATION`, `REPORTING`, `DRAFT_RECOVERY`, `BREAK_GLASS`, `ALL`). This is the repository's
   first central permission-code constants object; foundation code still uses inline string
@@ -98,6 +99,10 @@ the check, not the call site of each code.
 | `account_mapping.approve` | Approve, return, retire or cancel a mapping set; a person never approves one they created or submitted, and the approver never retires it (`V69`, #518) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000040` |
 | `fx_revaluation.view` | View foreign-currency revaluation (`V54`, #445) | `accounting` | LOW | `41000000-0000-0000-0000-000000000034` |
 | `fx_revaluation.run` | Run foreign-currency revaluation (`V54`, #445) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000035` |
+| `opening_balance.view` | Read the opening-balance batches and their lines (`V71`, #520) | `accounting` | LOW | `41000000-0000-0000-0000-000000000045` |
+| `opening_balance.prepare` | Create, amend, replace the lines of, import, submit or withdraw one's own opening batch (`V71`, #520) | `accounting` | MEDIUM | `41000000-0000-0000-0000-000000000043` |
+| `opening_balance.approve` | Approve or reject a batch another person prepared; the approval posts the `OPENING` journals (`V71`, #520) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000042` |
+| `opening_balance.reverse` | Reverse a posted opening batch before trading; break-glass, held by the administrators only (`V71`, #520) | `accounting` | HIGH | `41000000-0000-0000-0000-000000000044` |
 
 ### The Identifier Block Rule
 
@@ -423,6 +428,28 @@ permission of its own.
 - **A new guarded act** is an `AuthorityOperationClass` value and its adopter. It calls the port
   inside its own transaction under its own lock, and refuses through `AccountingControls` only.
 
+### Opening balances (#520)
+
+A tenant opens its books from one approved batch (ADR 0061 D4, W3). The batch's maker holds
+`opening_balance.prepare`, its checker `opening_balance.approve`, and the reverser
+`opening_balance.reverse`. The seeded `ACCOUNTING_OPERATOR` holds the view and prepare, the seeded
+`ACCOUNTING_APPROVER` the view and approve. The administrators hold all four, and no other
+default bundle holds any of them.
+
+- **Maker and checker are different people.** The approver may be neither the batch's creator nor
+  its submitter (`accounting.opening_batch_self_approval`, 403). The approval is also the only act
+  that posts, so the check and the posting run in one `SERIALIZABLE` transaction under the batch's
+  lock, and the lines are judged again at approval.
+- **Reversal is break-glass.** `opening_balance.reverse` takes a reason, and the approver may not
+  reverse (`accounting.opening_batch_self_reversal`, 403). The reversal posts as a `REVERSAL`
+  journal that the engine admits without the backdate break-glass or the session-branch match,
+  and only for the batch's own journals.
+- **No amount limit applies to an opening (#520 ruling 4).** An opening takes no amount limit:
+  `opening_balance.approve` alone authorises it. The authority limits of ADR 0060 (above) apply to
+  journals approved or reversed one at a time, and a batch is approved whole.
+- **Every refusal is recorded `DENIED`** through `AccountingControls`, with its code and never its
+  cells, reason or amounts.
+
 ## Default Role Bundles
 
 Organisation approval creates the organisation-local system roles in **Kotlin**, not in any
@@ -440,8 +467,8 @@ The accounting codes each default role receives:
   `posting_rule.*`, `reconciliation.view`/`run`, `accounting_report.view`/`export`) **and** the
   maker and checker codes `journal.create_manual`, `journal.submit`, `journal.approve`,
   `journal.reverse` and `reconciliation.resolve`, **and** the four break-glass codes
-  `fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period` and
-  `accounting_draft.cancel`. Holding both sides
+  `fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period`,
+  `accounting_draft.cancel` and `opening_balance.reverse`. Holding both sides
   of an approval is safe because separation of duties is enforced by actor identity at the
   transition, not by splitting permissions (see the class comment of
   `AccountingSeparationOfDutiesPolicyTests`): the administrator cannot approve what it prepared, and
@@ -580,6 +607,13 @@ each is checked through `requireBreakGlassPermission` (no cache, a lock, no syst
 short-circuit) and has an `AccountingAuditActions` entry, so every use lands in the audit trail, and
 since #364 every refusal does too (a `DENIED` row naming the missing code). An administrator who
 must not hold them narrows access with a direct `DENY` override or by not assigning the role.
+
+- `opening_balance.reverse` — reversing a posted opening batch before the tenant trades (`V71`,
+  #520). It is the only generic path back for an `OPENING` journal, which the generic reversal
+  route refuses (`accounting.opening_journal_not_reversible`). Checked by
+  `OpeningBatchPostingService.reverse` through `AccountingControls.requireBreakGlass` with a
+  reason of 1-500 characters, and the approver of the batch may not reverse it
+  (`accounting.opening_batch_self_reversal`).
 
 ## Bootstrap And Existing-Tenant Posture
 

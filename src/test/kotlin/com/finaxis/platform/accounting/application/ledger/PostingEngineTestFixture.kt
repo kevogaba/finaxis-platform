@@ -14,6 +14,7 @@ import com.finaxis.platform.accounting.domain.FiscalPeriodStatus
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
+import com.finaxis.platform.accounting.domain.PostingDateRequest
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingRequestStatus
 import com.finaxis.platform.accounting.domain.PostingSide
@@ -45,6 +46,7 @@ import kotlin.test.assertTrue
  */
 open class PostingEngineTestFixture {
     internal val context = AccountingContext(ORGANISATION_ID, BRANCH_ID, ACTOR_ID, "corr-1")
+    internal val breakGlass = PermissiveGuard()
     private val contextLookup = FakeContextLookup(context)
     internal var ambientRequestId: String? = REQUEST_ID
     private val metadata = PostingMetadataLookup { ambientRequestId }
@@ -73,7 +75,7 @@ open class PostingEngineTestFixture {
                 periods,
                 FakeBusinessDateLookup(),
                 AccountingControls(
-                    PermissiveGuard(),
+                    breakGlass,
                     NoAmbientContext,
                     AuditService(NoAuditRepository(), clock),
                 ),
@@ -130,6 +132,21 @@ open class PostingEngineTestFixture {
         correctsPostingRequestId = correctsPostingRequestId,
         financialFacts = financialFacts,
         productClass = productClass,
+    )
+
+    /** An OPENING journal, which only the accounting module may post (ADR 0061 D5, #520). */
+    @Suppress("LongParameterList") // Test helper; named arguments keep call sites readable.
+    internal fun openingRequest(
+        dates: PostingDateRequest = PostingDateRequest(),
+        counterpartBranchIds: Set<UUID> = emptySet(),
+        source: AccountingSourceReference = OPENING_SOURCE,
+    ) = LedgerPostingRequest(
+        context = context,
+        source = source,
+        eventCode = "OPENING_BALANCE",
+        entryType = JournalEntryType.OPENING,
+        dates = dates,
+        counterpartBranchIds = counterpartBranchIds,
     )
 
     internal fun fact(
@@ -206,5 +223,7 @@ open class PostingEngineTestFixture {
         const val REQUEST_ID = "req-7f3a"
         val SOURCE_1 = AccountingSourceReference("savings", "SAVINGS_DEPOSIT", SOURCE_ID, "dep-1")
         val SOURCE_2 = AccountingSourceReference("savings", "SAVINGS_DEPOSIT", SOURCE_ID, "dep-2")
+        val OPENING_SOURCE =
+            AccountingSourceReference("accounting", "OPENING_BALANCE", uuidV7(), "open-1")
     }
 }

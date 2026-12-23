@@ -3944,12 +3944,12 @@ defaults `is_monetary` to `false` for it, and an explicit `true` is refused by t
 (422 `accounting.gl_account_designation_invalid`). Deploy: create the tenant's `INTER_BRANCH`
 account only after every instance runs this release; an older instance cannot read the designation.
 
-### `opening_balance_batch` (#520, new)
+### `opening_balance_batch` (#520, as built in V71)
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `id`, `guid`, `organisation_id` | | no | as the conventions |
-| `opening_date` | `DATE` | no | supplied by the maker; strictly before the current business date (A8) |
+| `opening_date` | `DATE` | no | supplied by the maker; strictly before the current business date (A8), checked at submission and at approval |
 | `description` | `TEXT` | yes | |
 | `functional_currency_code` | `CHAR(3)` | no | |
 | `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `POSTED`, `CANCELLED`, `REVERSED` |
@@ -3960,15 +3960,20 @@ account only after every instance runs this release; an older instance cannot re
 
 - **Totals:** none are stored. They are computed from the lines, so they cannot disagree.
 - **CHECKs:** `POSTED` or `REVERSED` exactly when `posting_request_id` is set. `REVERSED` exactly
-  when the reversal fields are set. The reverser is not the decider.
+  when the reversal fields are set. A `POSTED` or `REVERSED` batch's decider is neither its creator
+  nor its submitter, and the reverser is not the decider. A submission is recorded whole
+  (`submitted_by` and `submitted_at` together) and is set for `PENDING_APPROVAL`, `POSTED` and
+  `REVERSED`.
 - **Keys:** a partial unique index on `(organisation_id)` `WHERE status IN ('DRAFT',
   'PENDING_APPROVAL', 'POSTED')`. One batch is open or posted per tenant.
-- **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on the lifecycle columns,
-  `opening_date`,
-  `description`, `posting_request_id`, and the reversal columns.
-- **Transition log:** `opening_balance_batch_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
+- **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on `status`, `status_reason`,
+  `submitted_by`, `submitted_at`, `decided_by`, `decided_at`, `opening_date`, `description`,
+  `posting_request_id`, `reversed_by`, `reversed_at`, `reversal_posting_request_id`, `updated_at`,
+  `updated_by` and `row_version`. Nothing is deleted, and `organisation_id`, `id`, `guid`, the
+  creator and the functional currency are never rewritten.
+- **Transition log:** `opening_balance_batch_transition_log`, in `V10`'s shape, `SELECT, INSERT`.
 
-### `opening_balance_line` (#520, new)
+### `opening_balance_line` (#520, as built in V71)
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -3986,13 +3991,16 @@ account only after every instance runs this release; an older instance cannot re
 
 - **Keys:** a foreign key `(organisation_id, gl_account_id, currency_code)` to
   `uq_gl_account_currency_key` (`V48`). `UNIQUE (batch_id, line_number)`. `UNIQUE NULLS NOT DISTINCT
-  (batch_id, branch_id, gl_account_id)`, so there is one line per account and branch.
+  (batch_id, branch_id, gl_account_id)` (`uq_opening_balance_line_account`), so there is one line
+  per account and branch, head office included. A composite foreign key pins the branch to the
+  tenant, and an index `idx_opening_balance_line_account` serves the account's lookups.
 - **Privileges:** `SELECT, INSERT, DELETE`. A draft's lines are replaced, so a delete is needed.
 
 ### `journal_entry` for `OPENING` (#520) and `APPROPRIATION` (#524)
 
-`main` admits `STANDARD`, `MANUAL`, `REVERSAL`, `REVALUATION` and `CLOSING`. #520 rebuilds
-`chk_journal_entry_type` to add `OPENING`. #524 rebuilds it again to add `APPROPRIATION`. Each
+`main` admits `STANDARD`, `MANUAL`, `REVERSAL`, `REVALUATION` and `CLOSING`. V71 (#520, as built)
+rebuilds `chk_journal_entry_type` to add `OPENING`, `NOT VALID` and then validated in the same
+transaction. #524 rebuilds it again to add `APPROPRIATION`. Each
 rebuild is `NOT VALID`, then validated, and lists every value on `main` at that time. No column is
 added.
 

@@ -282,6 +282,33 @@ object AccountingAuditActions {
     /** An approved account mapping set was retired (#518). `HIGH`: new postings stop resolving. */
     const val ACCOUNT_MAPPING_RETIRE = "account_mapping.retire"
 
+    /** An opening-balance batch was created in draft (`V71`, #520). `HIGH`. */
+    const val OPENING_BALANCE_CREATE = "opening_balance.create"
+
+    /** The maker amended a draft batch's date or description (#520). `HIGH`. */
+    const val OPENING_BALANCE_AMEND = "opening_balance.amend"
+
+    /** The maker replaced a draft batch's lines, by JSON or CSV (#520). `HIGH`. */
+    const val OPENING_BALANCE_REPLACE_LINES = "opening_balance.replace_lines"
+
+    /** The maker submitted a batch for approval (#520). `HIGH`. */
+    const val OPENING_BALANCE_SUBMIT = "opening_balance.submit"
+
+    /** A second person approved a batch, and its `OPENING` journals posted (#520). `CRITICAL`. */
+    const val OPENING_BALANCE_APPROVE = "opening_balance.approve"
+
+    /** A second person rejected a batch back to draft; the reason stays on its row (#520). */
+    const val OPENING_BALANCE_REJECT = "opening_balance.reject"
+
+    /** The maker withdrew a draft batch (#520). `HIGH`. */
+    const val OPENING_BALANCE_CANCEL = "opening_balance.cancel"
+
+    /** An administrator cancelled a stranded draft (#520, R3). `HIGH`. */
+    const val OPENING_BALANCE_CANCEL_STRANDED = "opening_balance.cancel_stranded"
+
+    /** A posted batch was reversed before trading, through break-glass (#520). `CRITICAL`. */
+    const val OPENING_BALANCE_REVERSE = "opening_balance.reverse"
+
     /** Every accounting audit action: the set the factory admits and the scan's source. */
     val ALL: Set<String> =
         setOf(
@@ -343,6 +370,15 @@ object AccountingAuditActions {
             ACCOUNT_MAPPING_RETURN,
             ACCOUNT_MAPPING_CANCEL,
             ACCOUNT_MAPPING_RETIRE,
+            OPENING_BALANCE_CREATE,
+            OPENING_BALANCE_AMEND,
+            OPENING_BALANCE_REPLACE_LINES,
+            OPENING_BALANCE_SUBMIT,
+            OPENING_BALANCE_APPROVE,
+            OPENING_BALANCE_REJECT,
+            OPENING_BALANCE_CANCEL,
+            OPENING_BALANCE_CANCEL_STRANDED,
+            OPENING_BALANCE_REVERSE,
         )
 
     /**

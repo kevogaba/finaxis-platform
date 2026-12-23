@@ -351,6 +351,36 @@ class YearEndCloseIntegrationTests(
     }
 
     @Test
+    fun `an opening journal on income is in the income statement, as a standard one is`() {
+        // ADR 0061 D5 and #520: an OPENING journal is an ordinary movement for the statements, not
+        // a closing one, so the statement reads its income beside a standard expense.
+        val s = scenario("ye-opening-report")
+        post(
+            s,
+            s.income,
+            PostingSide.CREDIT,
+            "5000",
+            branch = false,
+            entryType = JournalEntryType.OPENING,
+        )
+        post(s, s.expense, PostingSide.DEBIT, "2000")
+
+        val statement =
+            fx.atTenantLevel(s.tenant, s.admin) {
+                statements.incomeStatement(
+                    IncomeStatementQuery(
+                        s.organisationId,
+                        s.admin,
+                        fromDate = LocalDate.of(s.year, 1, 1),
+                        toDate = LocalDate.of(s.year, 12, 31),
+                    ),
+                )
+            }
+
+        assertEquals(0, BigDecimal("3000").compareTo(statement.netIncome))
+    }
+
+    @Test
     fun `the income statement excludes the closing journal and the trial balance can too`() {
         val s = scenario("ye-reports")
         post(s, s.income, PostingSide.CREDIT, "5000")
@@ -613,6 +643,7 @@ class YearEndCloseIntegrationTests(
         amount: String,
         branch: Boolean = true,
         day: LocalDate = s.tenant.businessDate,
+        entryType: JournalEntryType = JournalEntryType.STANDARD,
     ) {
         val other = if (side == PostingSide.DEBIT) PostingSide.CREDIT else PostingSide.DEBIT
         val session: (() -> Unit) -> Unit =
@@ -639,7 +670,7 @@ class YearEndCloseIntegrationTests(
                                 "ye-scenario-${uuidV7()}",
                             ),
                         eventCode = "YE_SCENARIO",
-                        entryType = JournalEntryType.STANDARD,
+                        entryType = entryType,
                         dates = PostingDateRequest(postingDate = day),
                     ),
                 ) {

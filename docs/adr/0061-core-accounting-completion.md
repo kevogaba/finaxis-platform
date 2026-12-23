@@ -112,7 +112,9 @@ changed. A proof checks that `INTER_BRANCH` nets to zero tenant-wide, per reques
 - A batch is refused once any other journal exists for the tenant. Only `OPENING` journals and
   their reversals do not count (B4).
 - The import is a CSV of at most 2,000 lines, parsed inside the request. There is **no JobRunr
-  import** (B4).
+  import** (B4). The CSV travels in a JSON field, `csv`, beside `row_version` (#520 ruling 2).
+- An opening takes **no amount limit**: `opening_balance.approve` alone authorises it (#520
+  ruling 4). The authority limits of ADR 0060 apply to journals, not to a batch approved whole.
 
 **Superseded:** the per-branch batch, the `APPROVED` state, the JobRunr import and the opening date
 taken from the first business date.
@@ -302,7 +304,8 @@ flowchart TD
 stateDiagram-v2
     [*] --> DRAFT: create batch (maker)
     DRAFT --> DRAFT: add or import lines
-    DRAFT --> CANCELLED: withdraw
+    DRAFT --> CANCELLED: withdraw (maker)
+    DRAFT --> CANCELLED: cancel stranded (administrator, break-glass, #520 ruling 3)
     DRAFT --> PENDING_APPROVAL: submit (balanced, accounts ACTIVE, rates, detail)
     PENDING_APPROVAL --> DRAFT: return (checker, reason)
     PENDING_APPROVAL --> POSTED: approve (checker is not maker; posts OPENING journals)
@@ -762,11 +765,11 @@ rules a set serves.
   still be `OPEN`, and every branch postable. Then a new batch can be made. After trading starts,
   corrections are manual journals. Retained earnings and reserves then have no correction path
   (A7), so the maker must get them right.
-- **Import:** a CSV of at most 2,000 lines, parsed inside the request. Any row error refuses the
-  file, with row numbers. There is no JobRunr job and no staging table. The engine has no line cap
-  of its own. 2,000 matches the year-end close's per-scope cap (`YearEndCloseService`'s
-  `MAX_ACCOUNTS_PER_SCOPE`). A manual journal is capped at 200, so openings need their own route
-  and bound.
+- **Import:** a CSV of at most 2,000 lines, parsed inside the request. It travels in a JSON field,
+  `csv`, beside `row_version` (#520 ruling 2). Any row error refuses the file, with row numbers.
+  There is no JobRunr job and no staging table. The engine has no line cap of its own. 2,000
+  matches the year-end close's per-scope cap (`YearEndCloseService`'s `MAX_ACCOUNTS_PER_SCOPE`). A
+  manual journal is capped at 200, so openings need their own route and bound.
 - **Rates:** each foreign line declares its rate, and the service computes the functional amount,
   as manual journals do. The reference-rate tolerance does not apply (`checksDeclaredRates` is
   `false`). A residue is an explicit `FX_ROUNDING` line under the existing bound.

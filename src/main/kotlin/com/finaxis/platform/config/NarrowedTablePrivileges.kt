@@ -118,6 +118,32 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V71 (#520): a batch's lifecycle columns only, so who prepared it, for which tenant
+            // and on what date are never rewritten; a draft's lines are replaced, so the role may
+            // delete them but never update one; the log is insert-only.
+            "opening_balance_batch" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "opening_date",
+                            "description",
+                            "status",
+                            "status_reason",
+                            "submitted_by",
+                            "submitted_at",
+                            "decided_by",
+                            "decided_at",
+                            "posting_request_id",
+                            "reversed_by",
+                            "reversed_at",
+                            "reversal_posting_request_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "opening_balance_line" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
+            "opening_balance_batch_transition_log" to appendOnly,
             // V69 (#518): a mapping set's lifecycle columns only, so who created it and what it is
             // for is never rewritten; its log is insert-only; a set's mapping rows are replaced
             // while it is a draft, so the role may delete them but never update one.

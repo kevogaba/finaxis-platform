@@ -350,6 +350,8 @@ class HighRiskOperationAuditCoverageTests(
                 "accounting_draft.cancel" to "gl_account.cancel_stranded",
                 "account_mapping.approve" to "account_mapping.approve",
                 "exchange_rate.approve" to "exchange_rate.approve",
+                "opening_balance.approve" to "opening_balance.approve",
+                "opening_balance.reverse" to "opening_balance.reverse",
                 "exchange_rate_tolerance.approve" to "exchange_rate_tolerance.approve",
                 "exchange_rate_tolerance.propose" to "exchange_rate_tolerance.propose",
                 "fiscal_period.close" to "fiscal_period.close",

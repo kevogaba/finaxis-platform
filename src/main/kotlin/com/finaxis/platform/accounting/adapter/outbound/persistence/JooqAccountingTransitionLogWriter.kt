@@ -13,6 +13,7 @@ import com.finaxis.platform.accounting.domain.GlAccountAggregate
 import com.finaxis.platform.accounting.domain.GlAccountTransition
 import com.finaxis.platform.accounting.domain.ManualJournalAggregate
 import com.finaxis.platform.accounting.domain.ManualJournalTransition
+import com.finaxis.platform.accounting.domain.OpeningBatchAggregate
 import com.finaxis.platform.accounting.domain.PostingRuleVersionAggregate
 import com.finaxis.platform.accounting.domain.PostingRuleVersionTransition
 import com.finaxis.platform.common.transitions.TransitionLog
@@ -22,6 +23,7 @@ import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_MAPPING_SET_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.OPENING_BALANCE_BATCH_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.POSTING_RULE_VERSION_TRANSITION_LOG
 import org.jooq.DSLContext
 import org.jooq.JSONB
@@ -82,6 +84,8 @@ class JooqAccountingTransitionLogWriter(
             ManualJournalAggregate.AGGREGATE_TYPE -> saveManualJournal(log, row)
 
             AccountMappingSetAggregate.AGGREGATE_TYPE -> saveAccountMappingSet(log, row)
+
+            OpeningBatchAggregate.AGGREGATE_TYPE -> saveOpeningBatch(log, row)
 
             // Unreachable while `supports` gates this, and kept so it stays unreachable: a type
             // added there without a branch here would otherwise write nothing and report success.
@@ -156,6 +160,26 @@ class JooqAccountingTransitionLogWriter(
             .set(MANUAL_JOURNAL_TRANSITION_LOG.UPDATED_AT, row.now)
             .set(MANUAL_JOURNAL_TRANSITION_LOG.UPDATED_BY, row.actorId)
             .set(MANUAL_JOURNAL_TRANSITION_LOG.METADATA_JSONB, row.metadata)
+            .execute()
+    }
+
+    private fun saveOpeningBatch(
+        log: TransitionLog,
+        row: LogRow,
+    ) {
+        dsl
+            .insertInto(OPENING_BALANCE_BATCH_TRANSITION_LOG)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.ORGANISATION_ID, row.organisationId)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.ENTITY_ID, row.entityId)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.TRANSITION_NAME, log.transition)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.STATUS_FROM, log.fromState)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.STATUS_TO, log.toState)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.REASON, log.reason)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.CREATED_AT, row.createdAt)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.CREATED_BY, row.actorId)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.UPDATED_AT, row.now)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.UPDATED_BY, row.actorId)
+            .set(OPENING_BALANCE_BATCH_TRANSITION_LOG.METADATA_JSONB, row.metadata)
             .execute()
     }
 
@@ -319,6 +343,7 @@ class JooqAccountingTransitionLogWriter(
                 PostingRuleVersionAggregate.AGGREGATE_TYPE,
                 ManualJournalAggregate.AGGREGATE_TYPE,
                 AccountMappingSetAggregate.AGGREGATE_TYPE,
+                OpeningBatchAggregate.AGGREGATE_TYPE,
             )
     }
 }

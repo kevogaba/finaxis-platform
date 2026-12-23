@@ -76,7 +76,25 @@ data class LedgerPostingRequest(
      * it.
      */
     val counterpartReversals: Map<UUID, UUID> = emptyMap(),
-)
+    /**
+     * The branches an accounting-owned posting writes to (`V71`, #520): the opening batch names the
+     * branches it opens, so the split can cut their journals although no fact names them. Not
+     * hashed: the legs are not hashed either, and the source is unique to the batch.
+     */
+    val counterpartBranchIds: Set<UUID> = emptySet(),
+    /**
+     * Whether this is the reversal of an opening (`V71`, #520). It waives, for a `REVERSAL` alone,
+     * the backdate break-glass and the session-branch match, as a revaluation's own reversal does;
+     * the service that reverses an opening batch checks `opening_balance.reverse` itself.
+     */
+    val reversesOpening: Boolean = false,
+) {
+    init {
+        require(!reversesOpening || entryType == JournalEntryType.REVERSAL) {
+            "only the reversal of an opening waives the session checks"
+        }
+    }
+}
 
 /**
  * Supplies the legs once the accounting dates are known.
@@ -205,7 +223,7 @@ class PostingEngine(
             val validated =
                 telemetry.stage(PostingStage.VALIDATE) {
                     val context = reconcileContext(request)
-                    requireClosingFromAccounting(request)
+                    requireAccountingOnlyType(request)
                     // Before the claim (PST-18): a value its column cannot store is a named 400
                     // here, where it used to fail the claim's insert or the header's as a 500.
                     // Pure, and a request that broke a bound never posted, so no replay can be
@@ -290,7 +308,7 @@ class PostingEngine(
                 // fx_revaluation.run authorises a revaluation journal into the period being
                 // revalued (ADR 0055 decision 6), and the final period's close authorises its
                 // year-end journals (ADR 0059 decision 4): neither needs journal.post_prior_period.
-                priorPeriodAuthorisedByCaller = request.entryType.postsOnItsOwnAuthority(),
+                priorPeriodAuthorisedByCaller = request.postsWithoutSessionChecks(),
             )
         val resolved = telemetry.stage(PostingStage.RESOLVE_RULES) { legs.legsFor(period.dates) }
         // Leg branches are normalised like the facts (R1), then held to the branches the request
@@ -540,7 +558,7 @@ class PostingEngine(
         val branchAgrees =
             claimed.branchId == null ||
                 claimed.branchId == ambient.branchId ||
-                request.entryType.postsOnItsOwnAuthority()
+                request.postsWithoutSessionChecks()
         if (claimed.organisationId != ambient.organisationId ||
             claimed.actorId != ambient.actorId ||
             !branchAgrees
@@ -558,13 +576,13 @@ class PostingEngine(
      * the final period's close, so a request of any other source module is refused. `journal_entry`
      * has no source-module column, so no CHECK can say it (`V58`); this is the rule.
      */
-    private fun requireClosingFromAccounting(request: LedgerPostingRequest) {
-        if (request.entryType == JournalEntryType.CLOSING &&
+    private fun requireAccountingOnlyType(request: LedgerPostingRequest) {
+        if (request.entryType.isAccountingOnly() &&
             request.source.sourceModule != AccountingSourceReference.ACCOUNTING_MODULE
         ) {
             throw ForbiddenOperationException(
                 code = PostingErrorCodes.CONTEXT_MISMATCH,
-                safeDetail = "Only accounting posts a year-end closing journal.",
+                safeDetail = "Only accounting posts a journal of this type.",
             )
         }
     }
@@ -595,7 +613,7 @@ class PostingEngine(
         for (branchId in UuidLockOrder.sorted(listOfNotNull(origin) + counterparts)) {
             val postable =
                 tenants.isBranchPostableForPosting(context.organisationId, branchId) ||
-                    (branchId == origin && entryType.postsOnItsOwnAuthority())
+                    (branchId == origin && entryType.waivesBranchPostability())
             if (!postable) {
                 throw ConflictException(
                     code = PostingErrorCodes.BRANCH_NOT_POSTABLE,
@@ -1122,7 +1140,7 @@ private fun settleLegs(
         }
 
         // A closing journal's lines are functional at par, which DECLARED recomputes and checks.
-        JournalEntryType.MANUAL, JournalEntryType.CLOSING -> {
+        JournalEntryType.MANUAL, JournalEntryType.CLOSING, JournalEntryType.OPENING -> {
             PostingLegsPolicy.settle(
                 legs,
                 functionalCurrency,
@@ -1162,17 +1180,40 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
         JournalEntryType.REVERSAL -> PostingEntryKind.REVERSAL
         JournalEntryType.REVALUATION -> PostingEntryKind.REVALUATION
         JournalEntryType.CLOSING -> PostingEntryKind.CLOSING
+        JournalEntryType.OPENING -> PostingEntryKind.OPENING
     }
 
 /**
  * Whether a journal of this type is posted by an internal act that has already been authorised by
  * a permission of its own, so the engine waives the caller-facing gates (the backdate break-glass,
  * the session-branch match and branch postability): a revaluation run (`fx_revaluation.run`, ADR
- * 0055) and the final period's close (`fiscal_period.close`, ADR 0059 decision 4). Both post a
- * journal per branch scope on a tenant-wide authority.
+ * 0055), the final period's close (`fiscal_period.close`, ADR 0059 decision 4) and an approved
+ * opening batch (`opening_balance.approve`, ADR 0061 D5). Each posts a journal per branch scope on
+ * a tenant-wide authority, except that an opening keeps the branch-postability check.
  */
 private fun JournalEntryType.postsOnItsOwnAuthority(): Boolean =
+    this == JournalEntryType.REVALUATION ||
+        this == JournalEntryType.CLOSING ||
+        this == JournalEntryType.OPENING
+
+/**
+ * Whether the journal waives the branch's postability for its origin (ADR 0049 and ADR 0055): a
+ * revaluation restates a position the branch holds and a close clears one. An opening is refused at
+ * a suspended branch, as an ordinary posting is, so it does not.
+ */
+private fun JournalEntryType.waivesBranchPostability(): Boolean =
     this == JournalEntryType.REVALUATION || this == JournalEntryType.CLOSING
+
+/** The types only accounting posts (a year-end close and an opening), `V58` and `V71`. */
+private fun JournalEntryType.isAccountingOnly(): Boolean =
+    this == JournalEntryType.CLOSING || this == JournalEntryType.OPENING
+
+/**
+ * Whether the engine waives the session checks for this request: the backdate break-glass and the
+ * session-branch match. An internal act of [postsOnItsOwnAuthority], or the reversal of an opening.
+ */
+private fun LedgerPostingRequest.postsWithoutSessionChecks(): Boolean =
+    entryType.postsOnItsOwnAuthority() || reversesOpening
 
 /**
  * The reader a posting engine built without one gets: a flagged settlement cannot be restated, so

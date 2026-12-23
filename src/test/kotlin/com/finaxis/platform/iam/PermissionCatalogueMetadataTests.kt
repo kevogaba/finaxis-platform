@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 117 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 121 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds twenty seven views, three context and eighty seven mutations`() {
+    fun `the catalogue holds twenty eight views, three context and ninety mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -124,7 +124,7 @@ class PermissionCatalogueMetadataTests(
     fun `the full pairing table is locked, so moving a pairing fails`() {
         assertEquals(EXPECTED_REQUIREMENTS.toSortedMap(), requirements.toSortedMap())
         assertEquals(MUTATION_COUNT, EXPECTED_REQUIREMENTS.size)
-        assertEquals(MUTATION_COUNT + 6, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
+        assertEquals(MUTATION_COUNT + 9, EXPECTED_REQUIREMENTS.values.sumOf { it.size })
     }
 
     @Test
@@ -149,11 +149,12 @@ class PermissionCatalogueMetadataTests(
             requirements["accounting_draft.cancel"],
         )
         assertEquals(
-            MUTATION_COUNT + 6,
+            MUTATION_COUNT + 9,
             requirements.values.sumOf { it.size },
             "one pairing per mutation, plus the second view of user.invite and of " +
-                "accounting_draft.cancel, the second and third of fx_revaluation.run, and the " +
-                "second view of each account-mapping mutation",
+                "accounting_draft.cancel, the second and third of fx_revaluation.run, the " +
+                "second view of each account-mapping mutation, and the second view of each " +
+                "opening-balance mutation that needs one (V71)",
         )
     }
 
@@ -282,12 +283,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 117
-        const val VIEW_COUNT = 27
+        const val CATALOGUE_SIZE = 121
+        const val VIEW_COUNT = 28
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 87
+        const val MUTATION_COUNT = 90
         const val PLATFORM_SCOPE_COUNT = 23
-        const val TENANT_SCOPE_COUNT = 94
+        const val TENANT_SCOPE_COUNT = 98
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -380,6 +381,9 @@ class PermissionCatalogueMetadataTests(
                 "authority_limit.approve" to setOf("authority_limit.view"),
                 "regulatory_binding.request" to setOf("regulatory_pack.view"),
                 "regulatory_binding.approve" to setOf("regulatory_pack.view"),
+                "opening_balance.prepare" to setOf("opening_balance.view", "gl_account.view"),
+                "opening_balance.approve" to setOf("opening_balance.view", "journal.view"),
+                "opening_balance.reverse" to setOf("opening_balance.view", "journal.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")
@@ -395,6 +399,7 @@ class PermissionCatalogueMetadataTests(
                 "fiscal_period.lock",
                 "journal.post_prior_period",
                 "accounting_draft.cancel",
+                "opening_balance.reverse",
             )
 
         val PLATFORM_CODES =

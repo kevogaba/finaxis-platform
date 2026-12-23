@@ -293,6 +293,10 @@ class AccountingLedgerTableAccessRuleTests {
                 "GlAccountMappingSet",
                 "GlAccountMapping",
                 "GlAccountMappingSetTransitionLog",
+                // Issue #520's opening-balance batch, its lines and their log (V71).
+                "OpeningBalanceBatch",
+                "OpeningBalanceLine",
+                "OpeningBalanceBatchTransitionLog",
             )
     }
 }
