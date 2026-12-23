@@ -3661,6 +3661,431 @@ indexes allow one `PENDING` and one `APPROVED` row per kind and tenant. The appl
 `SELECT, INSERT` and a column-level `UPDATE` on the decision columns (`NarrowedTablePrivileges`).
 There is no retire act: approving a successor supersedes the one in force.
 
+## E1 (ADR 0061): planned, not yet migrated
+
+[ADR 0061](../adr/0061-core-accounting-completion.md) is **Proposed**. Nothing below exists in the
+schema. It is the shape the E1 migrations transcribe, one migration per sub-issue, and each
+migration is numbered at merge: the next free number on `main` is `V69`. The sections name the
+sub-issue that owns each table, not a migration number.
+
+Where the epic's ERD diagram differs from the table definitions here, these definitions govern.
+This section also widens the settled question "`account_resolution` admits `FIXED_ACCOUNT` only"
+above: `ROLE` is admitted by #518 (ADR 0061 D2). The entry for `account_mapping` under "Tables
+deliberately not created" is not reversed. The mapping set is the one role indirection, not a
+second posting-rule mechanism.
+
+Conventions for each new tenant table, unless a table says otherwise: `id UUID PRIMARY KEY DEFAULT
+uuidv7()`, `guid` unique, the audit columns, `row_version >= 0`, `UNIQUE (organisation_id, id)` and
+tenant-composite foreign keys. Actor columns carry no foreign key. A reason is 1 to 500 characters
+and not only spaces. `CREATE TABLE` runs without `IF NOT EXISTS`. Grants follow a `REVOKE ALL`. Each
+new table is listed in `NarrowedTablePrivileges` and in `ApplicationRolePrivilegesTests`, and each
+tenant table also gets a `SegregationRegistry` entry. "Lifecycle columns" means `status`,
+`status_reason`, `submitted_by`, `submitted_at`, `decided_by`, `decided_at`, `updated_at`,
+`updated_by` and `row_version`. Every second-person CHECK requires that `decided_by` differs from
+`created_by` and from `submitted_by` whenever the status is approved or posted, or one that
+follows it (`RETIRED`, `REVERSED`).
+
+Global tables (`reporting_line`, `chart_template`, `chart_template_account`) have no
+`organisation_id`. Their rows are seeded by migration, and the application role reads them with
+`SELECT` only.
+
+No `posting_group` table or `posting_group_id` column exists in E1 (ADR 0061 D3, A1).
+
+### Account-role catalogue v1 (#518)
+
+`accounting/domain/AccountRole.kt` is a closed enum with its allowed account classes. The database
+holds only a pattern CHECK, `^[A-Z][A-Z0-9_]{1,63}$`, so a product epic adds a role without a
+migration. A role never names a product or a country. Control accounts are allowed for the roles
+marked as control.
+
+| Role | Meaning | Classes | Control |
+| --- | --- | --- | --- |
+| `CASH` | Notes and coin held by a till or vault | ASSET | no |
+| `SETTLEMENT` | Bank, mobile-money or switch balance a payment settles through | ASSET, LIABILITY | no |
+| `PRINCIPAL` | Principal owed by a borrower | ASSET | yes |
+| `INTEREST_RECEIVABLE` | Interest accrued and not yet received | ASSET | yes |
+| `INTEREST_INCOME` | Interest earned | INCOME | no |
+| `INTEREST_IN_SUSPENSE` | Interest accrued but not recognised as income | ASSET, LIABILITY | no |
+| `FEES` | Fee and commission income | INCOME | no |
+| `FEES_RECEIVABLE` | Fees charged and not yet received | ASSET | yes |
+| `PENALTY_INCOME` | Penalties for late payment | INCOME | no |
+| `MEMBER_DEPOSITS` | Withdrawable or term deposits owed to members | LIABILITY | yes |
+| `SHARE_CAPITAL` | Members' share capital | EQUITY, LIABILITY | yes |
+| `INTEREST_EXPENSE` | Interest payable on deposits, as a cost | EXPENSE | no |
+| `INTEREST_PAYABLE` | Interest accrued to depositors and not yet paid | LIABILITY | yes |
+| `TAX_PAYABLE` | Tax withheld or charged and owed to the authority | LIABILITY | no |
+| `LOSS_ALLOWANCE` | Expected credit loss allowance (contra asset) | ASSET, LIABILITY | no |
+| `IMPAIRMENT_EXPENSE` | Charge or release of the loss allowance | EXPENSE | no |
+| `RECOVERY_INCOME` | Recoveries on balances already written off | INCOME | no |
+| `CLEARING` | Items in transit between two steps of one process | ASSET, LIABILITY | no |
+
+- `SHARE_CAPITAL` admits `LIABILITY`, because redeemable member shares may be a liability under
+  IFRIC 2. The tenant's chart decides.
+- No role is given to a designated account (`FX_*`, `RETAINED_EARNINGS`, `STATUTORY_RESERVE`,
+  `INTER_BRANCH`). The engine, or its own service, finds those.
+
+### Entry types and designations (#519, #520, #524)
+
+Two entry types are new in E1: `OPENING` (#520) and `APPROPRIATION` (#524). `CLOSING` and
+`RETAINED_EARNINGS` have existed since `V58`.
+
+| Entry type | Issue | Source module | Own authority (backdate, session) | Branch postable | `boundsFxRoundingLine` | `checksDeclaredRates` | Multi-branch | Currency | Generic reversal |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `OPENING` | #520 | `accounting` only | yes | required | yes | no | yes | any, declared rate | refused |
+| `APPROPRIATION` | #524 | `accounting` only | no | not applicable (head office) | yes | no | no | functional only | refused |
+
+- `postsOnItsOwnAuthority` today also waives branch postability. It is split: a separate predicate
+  waives branch postability, and it is true for `REVALUATION` and `CLOSING` only.
+- `requireClosingFromAccounting` is extended to all three types that need `source_module =
+  'accounting'`.
+- Every exhaustive `when` (`PostingEngine.settleLegs`, `kindOf`, `LegConversionPolicy`,
+  `DeclaredRatePolicy`) must answer for both new types. An ArchUnit rule keeps each posting service
+  to one caller, as `YearEndCloseRuleTests` does.
+
+The designations of E1 and the entry types each one admits:
+
+| Designation | Issue | Shape CHECK | Service rules | Admits only |
+| --- | --- | --- | --- | --- |
+| `INTER_BRANCH` | #519 | class ASSET or LIABILITY, POSTABLE, not contra, not control, not `manual_posting_allowed`, not `is_monetary`, no `balance_watch` | functional currency; never deactivated (409 `accounting.inter_branch_account_in_use`) | the engine's derived line on `STANDARD` and `OPENING`, and `REVERSAL` |
+| `STATUTORY_RESERVE` | #524 | class EQUITY, POSTABLE, not contra, not control, not `manual_posting_allowed` | functional currency; never deactivated (409 `accounting.statutory_reserve_account_in_use`) | `APPROPRIATION`, `OPENING`, `REVERSAL` |
+| `RETAINED_EARNINGS` (existing, V58) | #524 restricts it | unchanged | unchanged | `CLOSING`, `APPROPRIATION`, `OPENING`, `REVERSAL` |
+| `FX_REVALUATION` (existing, V54) | #520 adds `OPENING` | unchanged | unchanged | `REVALUATION`, `CLOSING`, `OPENING`, `REVERSAL` |
+| `FX_REALISED` (existing, V57) | #520 adds `OPENING` | unchanged | the realised-FX proof leaves `OPENING` out | the engine's derived line, `CLOSING`, `OPENING`, `REVERSAL` |
+
+- One live holder per tenant comes from `uq_gl_account_designation` (`V48`).
+- The restriction is applied by `GlAccountPostingPolicy.requireAdmitsEntryType`. Refusals are 422
+  `accounting.inter_branch_account_restricted`, `accounting.statutory_reserve_account_restricted`
+  and `accounting.retained_earnings_account_restricted`. Manual-journal and rule submission and
+  approval refuse them too.
+- `is_monetary` defaults to true for ASSET and LIABILITY. The chart service sets it to false for
+  `INTER_BRANCH`. `chk_gl_account_monetary_class` (`V54`) already forces it false for equity.
+
+### Permissions (#518, #519, #520, #523, #524)
+
+Module `accounting`, scope `TENANT`, in the block `41000000-…`. `…037` is the last code on
+`main`. The codes are pre-assigned here so that stacked branches do not clash. Each branch
+re-checks `main`
+before it uses its number.
+
+| Id | Code | Kind | Risk | Requires | Operator | Approver | Issue |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `41000000-0000-0000-0000-000000000038` | `account_mapping.view` | VIEW | LOW | none | yes | yes | #518 |
+| `41000000-0000-0000-0000-000000000039` | `account_mapping.propose` | MUTATION | MEDIUM | `account_mapping.view`, `gl_account.view` | yes | no | #518 |
+| `41000000-0000-0000-0000-000000000040` | `account_mapping.approve` | MUTATION | HIGH | `account_mapping.view`, `gl_account.view` | no | yes | #518 |
+| `41000000-0000-0000-0000-000000000041` | `journal.post_inter_branch` | MUTATION | MEDIUM | `journal.view` | no | no | #519 |
+| `41000000-0000-0000-0000-000000000042` | `opening_balance.view` | VIEW | LOW | none | yes | yes | #520 |
+| `41000000-0000-0000-0000-000000000043` | `opening_balance.prepare` | MUTATION | MEDIUM | `opening_balance.view`, `gl_account.view` | yes | no | #520 |
+| `41000000-0000-0000-0000-000000000044` | `opening_balance.approve` | MUTATION | HIGH | `opening_balance.view`, `journal.view` | no | yes | #520 |
+| `41000000-0000-0000-0000-000000000045` | `opening_balance.reverse` | MUTATION | HIGH, break-glass | `opening_balance.view`, `journal.view` | no | no | #520 |
+| `41000000-0000-0000-0000-000000000046` | `chart_template.adopt` | MUTATION | MEDIUM | `gl_account.view` | yes | no | #523 |
+| `41000000-0000-0000-0000-000000000047` | `chart_template.approve` | MUTATION | HIGH | `gl_account.view` | no | yes | #523 |
+| `41000000-0000-0000-0000-000000000048` | `appropriation.view` | VIEW | LOW | none | yes | yes | #524 |
+| `41000000-0000-0000-0000-000000000049` | `appropriation.prepare` | MUTATION | MEDIUM | `appropriation.view`, `gl_account.view` | yes | no | #524 |
+| `41000000-0000-0000-0000-000000000050` | `appropriation.approve` | MUTATION | HIGH | `appropriation.view`, `journal.view` | no | yes | #524 |
+
+- "Operator" and "Approver" are the seeded `ACCOUNTING_OPERATOR` and `ACCOUNTING_APPROVER`. The
+  migration grants them to existing tenants' system roles, as `V53` does, and the codes are added to
+  `OrganisationBootstrapDefaults`.
+- Every code goes to `PLATFORM_SUPER_ADMIN`, every seeded `TENANT_ADMIN` and the bootstrap
+  `local-admin` (`V23`'s rule). `journal.post_inter_branch` goes to no default bundle except the
+  administrators. The product epics give it to their teller roles.
+- `opening_balance.reverse` joins `AccountingPermissions.BREAK_GLASS`.
+- Each HIGH code needs an audit call site in the same change
+  (`HighRiskOperationAuditCoverageTests`).
+- #521, #522, #525 and #526 add no permission. Classification uses `gl_account.view` and
+  `gl_account.update`. Statements use `accounting_report.view`. Platform reads of lines and
+  templates use `regulatory_pack.view`.
+
+### `gl_account_mapping_set` (#518, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | `UUID` | no | primary key, `DEFAULT uuidv7()` |
+| `guid` | `UUID` | no | unique, `DEFAULT uuidv7()` |
+| `organisation_id` | `UUID` | no | tenant foreign key |
+| `code` | `TEXT` | no | 1 to 64 characters, `^[A-Z0-9][A-Z0-9_.-]*$` |
+| `name` | `TEXT` | no | 1 to 200 characters |
+| `description` | `TEXT` | yes | |
+| `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `RETIRED`, `CANCELLED` |
+| lifecycle columns | | | as defined above |
+| `retired_by`, `retired_at` | `UUID`, `TIMESTAMPTZ` | yes | set on `RETIRED` |
+
+- **Keys:** `UNIQUE (organisation_id, id)`. A partial unique index on `(organisation_id, code)`
+  `WHERE status <> 'CANCELLED'`.
+- **CHECKs:** `status` in the five values. An approved or retired set has a submitter and a decider,
+  and the decider is a second person.
+- **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on the lifecycle columns, `retired_by`,
+  `retired_at`, `name` and `description`.
+- **Transition log:** `gl_account_mapping_set_transition_log`, in `V8`'s log shape,
+  `SELECT, INSERT`.
+
+### `gl_account_mapping` (#518, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | as above |
+| `organisation_id` | `UUID` | no | tenant foreign key |
+| `mapping_set_id` | `UUID` | no | foreign key to `gl_account_mapping_set`, tenant-composite |
+| `account_role` | `TEXT` | no | the catalogue above |
+| `gl_account_id` | `UUID` | no | foreign key to `gl_account`, tenant-composite |
+| audit and `row_version` columns | | | as the conventions |
+
+- **Keys:** `UNIQUE (mapping_set_id, account_role)`. Index `(organisation_id, gl_account_id)`.
+- **CHECK:** the role pattern `^[A-Z][A-Z0-9_]{1,63}$`. The constraint name is set by #518.
+- **Privileges:** `SELECT, INSERT, DELETE`, with no `UPDATE`. An amendment of a draft replaces its
+  lines. The database does not stop a delete under an approved set. Only the service does, under
+  the set's row lock.
+
+### `posting_rule_leg` (#518, changed)
+
+- `account_role TEXT NULL` is added. `gl_account_id` loses its `NOT NULL`.
+- `chk_posting_rule_leg_resolution` is replaced:
+
+  ```sql
+  CHECK ((account_resolution = 'FIXED_ACCOUNT' AND gl_account_id IS NOT NULL
+          AND account_role IS NULL)
+      OR (account_resolution = 'ROLE' AND gl_account_id IS NULL
+          AND account_role IS NOT NULL AND NOT is_rounding))
+  ```
+
+- A role CHECK on `account_role` is added, as the catalogue's pattern. Its name is set by #518.
+- No new grant.
+
+### `posting_request` (#518, changed)
+
+- `gl_account_mapping_set_id UUID NULL` is added, with a tenant-composite foreign key. The key is
+  added `NOT VALID`, then validated.
+- It is written in the claim `INSERT`, and has no new `UPDATE` grant.
+
+### `journal_entry` (#519, changed)
+
+- The unique key `uq_journal_entry_posting_request` (`V7`) is replaced by
+  `uq_journal_entry_posting_request_branch`, on `(organisation_id, posting_request_id, branch_key)`.
+  It is built `CONCURRENTLY` in a non-transactional migration, with a `.sql.conf` and an
+  invalid-index guard (the `V25` convention), then swapped in one statement.
+- No new column. `branch_key` (`V40`) is already stored and not null.
+- #519 does not change `chk_journal_entry_type`.
+
+### `gl_account` designation (#519 and #524, changed)
+
+- #519 rebuilds `chk_gl_account_designation` to add `INTER_BRANCH`. #524 rebuilds it again to add
+  `STATUTORY_RESERVE`. Both keep the values `V58` left (`FX_ROUNDING`, `FX_REVALUATION`,
+  `FX_REALISED`, `RETAINED_EARNINGS`). Each rebuild lists every value on `main` at that time.
+- Each new value has a shape CHECK, as in the designation table above. The names are set by the
+  migration that adds them, in the pattern of `V54`.
+
+### `opening_balance_batch` (#520, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid`, `organisation_id` | | no | as the conventions |
+| `opening_date` | `DATE` | no | supplied by the maker; strictly before the current business date (A8) |
+| `description` | `TEXT` | yes | |
+| `functional_currency_code` | `CHAR(3)` | no | |
+| `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `POSTED`, `CANCELLED`, `REVERSED` |
+| `posting_request_id` | `UUID` | yes | foreign key to `posting_request`; set on `POSTED` and `REVERSED` |
+| lifecycle columns | | | as defined above |
+| `reversed_by`, `reversed_at` | `UUID`, `TIMESTAMPTZ` | yes | set on `REVERSED` |
+| `reversal_posting_request_id` | `UUID` | yes | foreign key to `posting_request`; set on `REVERSED` |
+
+- **Totals:** none are stored. They are computed from the lines, so they cannot disagree.
+- **CHECKs:** `POSTED` or `REVERSED` exactly when `posting_request_id` is set. `REVERSED` exactly
+  when the reversal fields are set. The reverser is not the decider.
+- **Keys:** a partial unique index on `(organisation_id)` `WHERE status IN ('DRAFT',
+  'PENDING_APPROVAL', 'POSTED')`. One batch is open or posted per tenant.
+- **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on the lifecycle columns,
+  `opening_date`,
+  `description`, `posting_request_id`, and the reversal columns.
+- **Transition log:** `opening_balance_batch_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
+
+### `opening_balance_line` (#520, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid`, `organisation_id` | | no | as the conventions |
+| `batch_id` | `UUID` | no | foreign key to `opening_balance_batch` |
+| `line_number` | `INTEGER` | no | greater than 0 |
+| `branch_id` | `UUID` | yes | null is head office |
+| `gl_account_id` | `UUID` | no | |
+| `currency_code` | `CHAR(3)` | no | |
+| `direction` | `TEXT` | no | debit or credit |
+| `amount` | `NUMERIC(23, 6)` | no | greater than 0 |
+| `exchange_rate` | `NUMERIC(20, 10)` | no | greater than 0 |
+| `functional_amount` | `NUMERIC(23, 6)` | no | greater than 0 |
+| `subledger_item_count` | `INTEGER` | yes | greater than 0 when set |
+
+- **Keys:** a foreign key `(organisation_id, gl_account_id, currency_code)` to
+  `uq_gl_account_currency_key` (`V48`). `UNIQUE (batch_id, line_number)`. `UNIQUE NULLS NOT DISTINCT
+  (batch_id, branch_id, gl_account_id)`, so there is one line per account and branch.
+- **Privileges:** `SELECT, INSERT, DELETE`. A draft's lines are replaced, so a delete is needed.
+
+### `journal_entry` for `OPENING` (#520) and `APPROPRIATION` (#524)
+
+`main` admits `STANDARD`, `MANUAL`, `REVERSAL`, `REVALUATION` and `CLOSING`. #520 rebuilds
+`chk_journal_entry_type` to add `OPENING`. #524 rebuilds it again to add `APPROPRIATION`. Each
+rebuild is `NOT VALID`, then validated, and lists every value on `main` at that time. No column is
+added.
+
+### `reporting_line` (#521, new, global)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | as the conventions |
+| `pack_id` | `UUID` | no | foreign key to `regulatory_pack` (`V59`) |
+| `scheme` | `TEXT` | no | `CASH_FLOW`, `EQUITY_COMPONENT` or `RETURN_LINE` |
+| `statement_code` | `TEXT` | no | a return form for `RETURN_LINE`; equal to the scheme otherwise |
+| `section` | `TEXT` | yes | `CASH`, `OPERATING`, `INVESTING` or `FINANCING`, only for `CASH_FLOW` |
+| `line_code` | `TEXT` | no | |
+| `parent_line_id` | `UUID` | yes | self foreign key, see keys |
+| `sign` | `SMALLINT` | no | 1 or -1 |
+| `sort_order` | `INTEGER` | no | |
+| `labels` | `JSONB` | no | an object, one label per pack language |
+| `effective_from` | `DATE` | no | |
+| `effective_to` | `DATE` | yes | |
+
+- **CHECKs:** `scheme` in the three values. `section` is not null exactly for `CASH_FLOW`, and then
+  it is one of the four values. `statement_code = scheme` unless `scheme = 'RETURN_LINE'`. `labels`
+  is a JSON object and not empty. The window is valid. Labels in every pack language are a test over
+  the seeded rows, not a CHECK.
+- **Keys:** `UNIQUE (id, scheme, statement_code)`, which the classification key uses. The parent
+  foreign key is `(parent_line_id, scheme, statement_code)` to it. An exclusion constraint on
+  `(pack_id, scheme, statement_code, line_code)` with overlapping date ranges, using
+  `extensions.gist_uuid_ops` and the text operator class from schema `extensions`, as `V59` does.
+- **Privileges:** `SELECT` only.
+
+### `gl_account_classification` (#521, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | as the conventions |
+| `organisation_id` | `UUID` | no | tenant foreign key |
+| `gl_account_id` | `UUID` | no | tenant-composite foreign key to `gl_account` |
+| `scheme` | `TEXT` | no | as `reporting_line.scheme` |
+| `statement_code` | `TEXT` | no | as `reporting_line.statement_code` |
+| `reporting_line_id` | `UUID` | no | foreign key `(reporting_line_id, scheme, statement_code)` to `reporting_line` |
+
+- **Keys:** `UNIQUE (organisation_id, gl_account_id, scheme, statement_code)`. One current row per
+  account, scheme and return form. There are no effective dates (ADR 0061 B6).
+- **Applicability:** `CASH_FLOW` to ASSET, LIABILITY and EQUITY; `EQUITY_COMPONENT` to EQUITY;
+  `RETURN_LINE` to all five classes. Only `POSTABLE` accounts. The service enforces this, not a
+  CHECK.
+- **Privileges:** `SELECT, INSERT, DELETE`, and a column-level `UPDATE` on `reporting_line_id`,
+  `updated_at`, `updated_by` and `row_version`. Every write is recorded through
+  `ConfigurationChangeRecorder`.
+
+### `chart_template` (#523, new, global)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | as the conventions |
+| `pack_id` | `UUID` | no | foreign key to `regulatory_pack` |
+| `code` | `TEXT` | no | |
+| `version_number` | `INTEGER` | no | greater than 0 |
+| `name` | `TEXT` | no | |
+| `status` | `TEXT` | no | `ACTIVE` or `RETIRED` |
+| `effective_from` | `DATE` | no | |
+
+- **Keys:** `UNIQUE (pack_id, code, version_number)`. A partial unique index on `(pack_id, code)`
+  `WHERE status = 'ACTIVE'`.
+- **Privileges:** `SELECT` only.
+
+### `chart_template_account` (#523, new, global)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid` | `UUID` | no | as the conventions |
+| `chart_template_id` | `UUID` | no | foreign key to `chart_template` |
+| `account_code` | `TEXT` | no | |
+| `parent_code` | `TEXT` | yes | |
+| `account_class` | `TEXT` | no | the five classes |
+| `account_usage` | `TEXT` | no | replaces the ERD's `is_postable` (ADR 0061 B8) |
+| `is_contra_account` | `BOOLEAN` | no | |
+| `manual_posting_allowed` | `BOOLEAN` | no | |
+| `is_monetary` | `BOOLEAN` | no | |
+| `control_subledger_kind` | `TEXT` | yes | |
+| `designation` | `TEXT` | yes | |
+| `balance_watch` | `TEXT` | yes | `SUSPENSE` or `CLEARING` |
+| `names` | `JSONB` | no | one name per language |
+| `classifications` | `JSONB` | no | default `{}`; scheme to statement code and line |
+| `sort_order` | `INTEGER` | no | |
+
+- **Keys:** `UNIQUE (chart_template_id, account_code)`. A foreign key `(chart_template_id,
+  parent_code)` to it.
+- **Privileges:** `SELECT` only.
+- A test adopts every seeded template, which proves the shapes. The CHECKs of `gl_account` are not
+  copied here.
+
+### `chart_template_adoption` (#523, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid`, `organisation_id` | | no | as the conventions |
+| `chart_template_id` | `UUID` | no | foreign key to `chart_template` |
+| `language_code` | `TEXT` | no | one of the pack's languages |
+| `account_count` | `INTEGER` | yes | set on approval; at most 500 |
+| `status` | `TEXT` | no | `PENDING_APPROVAL`, `APPROVED`, `REJECTED` or `WITHDRAWN` |
+| lifecycle columns | | | as defined above |
+
+- **Keys:** a partial unique index on `(organisation_id)` `WHERE status IN ('PENDING_APPROVAL',
+  'APPROVED')`.
+- **Precondition, in the service:** no `gl_account` other than `CANCELLED` exists for the tenant.
+- **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on the lifecycle columns and on
+  `account_count`.
+- **Transition log:** `chart_template_adoption_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
+
+### `surplus_appropriation` (#524, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid`, `organisation_id` | | no | as the conventions |
+| `year_end_date` | `DATE` | no | the closed year's last day |
+| `fiscal_year_id` | `UUID` | yes | foreign key to `accounting_fiscal_year`; required for `LEDGER` |
+| `agm_date` | `DATE` | no | |
+| `posting_date` | `DATE` | no | |
+| `surplus_source` | `TEXT` | no | `LEDGER` or `DECLARED` |
+| `net_surplus` | `NUMERIC(23, 6)` | no | may be zero or negative |
+| `functional_currency_code` | `CHAR(3)` | no | |
+| `minimum_percent` | `NUMERIC` | yes | set when posted; the type is fixed by #524; the percentage read on the posting date |
+| `pack_version_id` | `UUID` | yes | foreign key to `regulatory_pack_version`; set when posted |
+| `narrative` | `TEXT` | yes | free text, kept on the aggregate only, never in an audit row |
+| `posting_request_id` | `UUID` | yes | foreign key to `posting_request`; set when posted |
+| `status` | `TEXT` | no | `DRAFT`, `PENDING_APPROVAL`, `POSTED`, `CANCELLED` or `REVERSED` |
+| lifecycle columns | | | as defined above |
+| `reversed_by`, `reversed_at`, `reversal_posting_request_id` | | yes | as `opening_balance_batch` |
+
+- **CHECKs:** `agm_date > year_end_date`. `posting_date >= agm_date`. `surplus_source = 'LEDGER'`
+  implies `fiscal_year_id` is not null. `POSTED` or `REVERSED` exactly when `posting_request_id`,
+  `pack_version_id` and `minimum_percent` are set. The decider is a second person.
+- **Keys:** a partial unique index on `(organisation_id, year_end_date)` `WHERE status = 'POSTED'`.
+  One posted appropriation per year.
+- **Privileges:** `SELECT, INSERT`. A column-level `UPDATE` on everything a draft may change and on
+  the lifecycle columns. Never `organisation_id` or the `created_*` columns.
+- **Transition log:** `surplus_appropriation_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
+
+### `surplus_appropriation_line` (#524, new)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id`, `guid`, `organisation_id` | | no | as the conventions |
+| `appropriation_id` | `UUID` | no | foreign key to `surplus_appropriation` |
+| `line_number` | `INTEGER` | no | |
+| `kind` | `TEXT` | no | `STATUTORY_RESERVE` or `RESERVE_TRANSFER`; E3 and E5 widen it |
+| `gl_account_id` | `UUID` | no | tenant-composite foreign key to `gl_account` |
+| `amount` | `NUMERIC(23, 6)` | no | greater than 0 |
+
+- **Keys:** `UNIQUE (appropriation_id, line_number)`. A partial unique index on `(appropriation_id)`
+  `WHERE kind = 'STATUTORY_RESERVE'`, so there is at most one such line. The service allows at most
+  20 `RESERVE_TRANSFER` lines.
+- **Privileges:** `SELECT, INSERT, DELETE`.
+
+### Not in E1's schema
+
+- **No `posting_group` table and no `posting_group_id` column** (ADR 0061 A1). The posting
+  request is the group.
+- **No year table.** A year's closure stays derived from its periods (ADR 0059 decision 1).
+- **No `opening_balance_batch` totals.** They are computed from the lines.
+- **No migration for #522 or #526.** #525 is data only.
+
 ## Cross-links to implementing issues
 
 | Issue | Implements |

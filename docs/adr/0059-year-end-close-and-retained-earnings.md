@@ -129,6 +129,9 @@ equity account could not carry it. Unlike `FX_REVALUATION` it keeps `manual_post
 dividends and appropriations are ordinary manual journals out of it (ADR 0049 owner decision 6).
 Moving retained earnings to another account stays deferred (owner decision 5).
 
+> **Dated note, 2026-12-22 (ADR 0061, A7).** From #524, manual journals may no longer post to
+> `RETAINED_EARNINGS`. Appropriations use the `APPROPRIATION` journal.
+
 ### 4. `CLOSING` enters the engine by the flags `REVALUATION` already uses
 
 `JournalEntryType` gains `CLOSING`. Everything ADR 0049 decision 3a asked for exists for

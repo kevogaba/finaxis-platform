@@ -300,6 +300,11 @@ One consequence of that state is worth stating plainly: `HexagonalArchitectureTe
 allow-list will need extending when the first accounting controller lands in #52 — there is no
 accounting web adapter today, so no edit was needed here.
 
+> **Dated note, 2026-12-22 (ADR 0061, A1, B1 and B2).** A posting may now span branches as
+> linked journals in one transaction, one journal per branch, balanced through `INTER_BRANCH`.
+> A fact names its branch, and `PostingReceipt` lists every journal of the request. The section
+> below describes the single-branch path, which is unchanged.
+
 ## The posting engine
 
 `PostingEngine` lives in `accounting.application.ledger`, which carries no `@NamedInterface` and is
@@ -379,6 +384,10 @@ calls `PostingService.reverseInTransaction`, which joins the lambda's transactio
 one of its own and is refused inside it. `PostingService.post` refuses
 `source_module = 'accounting'` (`accounting.source_module_reserved`): that namespace holds
 accounting's reversal and manual-journal keys.
+
+> **Dated note, 2026-12-22 (ADR 0061, D2 and A6).** A rule leg may name an account role. The
+> posting then names an approved mapping set, which resolves each role to one account. A
+> fixed-account leg works as described below.
 
 ## Posting rules
 
@@ -596,6 +605,10 @@ could record a verdict that means nothing:
   `accounting.branch_not_in_organisation` up front, through
   `AccountingTenantLookup.branchBelongsTo`. Existence, not postability: a proof is of a date that
   has happened, so a branch closed since then is a legitimate subject of one.
+
+> **Dated note, 2026-12-22 (ADR 0061, A7).** A manual journal may not post to `INTER_BRANCH`
+> (from #519), or to `RETAINED_EARNINGS` or `STATUTORY_RESERVE` (from #524). The restriction is
+> by entry type. A reversal of a manual journal posted earlier stays allowed.
 
 ## Manual journals
 

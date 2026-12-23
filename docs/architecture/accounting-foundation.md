@@ -549,6 +549,11 @@ that supersedes the ADR the invariant comes from, not a code review comment.
 | **INV-15** | Every accounting query is tenant-filtered and bounded — a mandatory date range, a capped window, and a page size ceiling. No unbounded collection is ever returned | The pagination contract below, API governance, query-plan tests |
 | **INV-16** | Accounting declares no foreign key into a module that does not exist. Cross-boundary references are soft and descriptive | Schema review; `source_module`/`subledger_reference` carry no foreign key |
 
+> **Dated note, 2026-12-22 (ADR 0061, A1 and B1).** One posting request may now write one
+> journal per branch. The unique key of `journal_entry` widens by `branch_key`, and the receipt
+> lists every journal of the request. The walkthrough below is a single-branch posting, which
+> is unchanged.
+
 ## Posting Lifecycle
 
 ### Representative Financial Transaction
@@ -1151,6 +1156,10 @@ the reasoning behind the three decisions that were open is
 
 No other projection is approved by this document. A second one needs its own arithmetic showing
 that the query it serves is infeasible without it — not that it would be faster.
+
+> **Dated note, 2026-12-22 (ADR 0061, D6).** The rule below no longer covers the cash flow,
+> equity and return-line schemes, which read `gl_account_classification` (#521). ADR 0061 does
+> not change how the income statement and balance sheet take their sections.
 
 ### Financial-Statement Classification
 

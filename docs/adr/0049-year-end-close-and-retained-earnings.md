@@ -27,6 +27,12 @@ Builds on:
 Trigger to implement (owner decision on #356, recorded on #370): start the implementation **no
 later than three months before the earliest fiscal year-end of any production tenant**.
 
+> **Dated note, 2026-12-22 (ADR 0061, A7).** Owner decision 6 under "Owner decisions" is
+> superseded in part. Manual journals may no longer post to `RETAINED_EARNINGS`: from #524 the
+> account admits only `CLOSING`, `APPROPRIATION`, `OPENING` and `REVERSAL`. Statutory
+> appropriations move through the `APPROPRIATION` journal. The heading "### 6. Reporting" is a
+> different decision and is unchanged.
+
 ## Context
 
 Income and expense accounts accumulate from a tenant's first posting and are never cleared.
