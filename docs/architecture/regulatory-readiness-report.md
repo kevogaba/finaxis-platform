@@ -40,7 +40,7 @@ made: **later amendments have not been checked**.
 - ADR 0060 open items A and B (option a), the Q13 amendment (B, C, G) and the Q15 amendment.
 - `V67` binds the bootstrap tenant in a production database too.
 
-**Not covered:** O13 (decided as a start-up setting, not built: #719); the decisions of #504, #505
+**Not covered:** O13 (decided as a start-up setting, built by #719); the decisions of #504, #505
 and #506 and the planning questions of #509 and #510, which follow-up 5 does not list.
 
 **The other conditions below.** 1 (the gate on `main`): met for `4aa8064a` by tree equality with the
@@ -435,6 +435,8 @@ Proposed issues; none is filed (the owner decides). Labels are suggestions.
    half-clean).
 17. **Platform administrator bootstrap (#514 O13).** *Labels:* `owner-decision`, `operations`.
     *Blocks:* the first production deployment.
+    Addressed by #719: a start-up setting (`docs/security/production-hardening.md`, "First platform
+    administrators").
 18. **Run the pack-content digest comparison on `main`.** After the merge, run the one-off
     comparison the ERD assigns to #515 against a migrated database. *Labels:* `verification`.
     *Blocks:* E1.

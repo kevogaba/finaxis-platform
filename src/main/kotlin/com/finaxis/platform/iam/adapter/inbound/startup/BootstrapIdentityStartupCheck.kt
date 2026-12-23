@@ -4,12 +4,12 @@ import com.finaxis.platform.iam.application.port.outbound.ActiveBootstrapMembers
 import com.finaxis.platform.iam.application.port.outbound.BootstrapIdentityStore
 import com.finaxis.platform.iam.config.BootstrapIdentityCheckProperties
 import com.finaxis.platform.iam.config.BootstrapIdentityCheckProperties.Mode
+import com.finaxis.platform.iam.domain.BootstrapIdentities
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.SmartInitializingSingleton
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
-import java.util.UUID
 import org.jooq.exception.DataAccessException as JooqDataAccessException
 
 /**
@@ -53,7 +53,7 @@ class BootstrapIdentityStartupCheck(
      */
     private fun read(mode: Mode): List<ActiveBootstrapMembership> =
         try {
-            store.activeMemberships(BOOTSTRAP_USER_IDS)
+            store.activeMemberships(BootstrapIdentities.USER_IDS)
         } catch (failure: DataAccessException) {
             unreadable(mode, failure)
             emptyList()
@@ -78,7 +78,9 @@ class BootstrapIdentityStartupCheck(
     private fun findingMessage(findings: List<ActiveBootstrapMembership>): String {
         val described =
             findings.joinToString(", ") {
-                "${HANDLES.getValue(it.userId)} in organisation ${it.organisationId}"
+                "${BootstrapIdentities.HANDLES.getValue(
+                    it.userId,
+                )} in organisation ${it.organisationId}"
             }
         return "${findings.size} bootstrap identity membership(s) are ACTIVE: $described. " +
             "These seeded identities are full tenant administrators; revoke the memberships or " +
@@ -90,13 +92,5 @@ class BootstrapIdentityStartupCheck(
     private companion object {
         val log: Logger = LoggerFactory.getLogger(BootstrapIdentityStartupCheck::class.java)
         const val PROPERTY = "finaxis.security.bootstrap-identity-check"
-
-        /** The seeded bootstrap users by `user_account.id` (V3, V4); the value is the handle. */
-        val HANDLES: Map<UUID, String> =
-            mapOf(
-                UUID.fromString("11111111-1111-1111-1111-111111111111") to "local.admin",
-                UUID.fromString("dddddddd-dddd-dddd-dddd-dddddddddd01") to "local.checker",
-            )
-        val BOOTSTRAP_USER_IDS: Set<UUID> = HANDLES.keys
     }
 }

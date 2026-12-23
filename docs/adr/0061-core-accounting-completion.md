@@ -1059,6 +1059,23 @@ platform administrator to deprovision them, and no migration creates one.
 **Outcome (owner, 2026-12-23): a start-up setting creates the first platform administrator. #719
 delivers it, last in E1; until then it is an open go-live condition.**
 
+**Built (#719).** `finaxis.security.first-platform-administrators.subjects` names one or two
+Keycloak subjects, with these rulings:
+
+- **R1.** Only the `sub` claim names a person.
+- **R2.** It runs after every start-up refusal and never refuses a start.
+- **R3.** An administrator exists only when settled: `ACTIVE` assignment, user and membership, and a
+  live identity link. A bootstrap identity never counts.
+- **R4.** It works again when no settled administrator remains, for new identities only.
+- **R5.** One refused identity stops the whole run.
+- **R6.** Subjects are lower-case UUIDs.
+- **R7.** The rows are inserted directly, not through the lifecycle FSMs: there is no transition-log
+  row for the creation, and the audit row is the record.
+- **R8.** The issuer is recorded in the audit row, not configured a second time.
+
+The limits are in [production hardening](../security/production-hardening.md), "First platform
+administrators". Replacing a second administrator is #748.
+
 **(c) Legal values are not verified.** The Kenyan financial year end (31 December, Sacco Societies
 Act s.39) and the statutory reserve minimum (at least 20% in Tanzania under GN 675 reg 21; one
 fifth of net surplus in Kenya under the Co-operative Societies Act s.47 and Rules r.37) were found

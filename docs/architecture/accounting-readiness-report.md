@@ -24,9 +24,9 @@ gate, so it asserts nothing about one.
 
 | # | Condition | State |
 | --- | --- | --- |
-| G1 | **The first platform administrator (#719).** A new database has none, so no tenant can be approved, no pack version published and `FINAXIS-LOCAL` not deprovisioned through the API. A start-up setting creates it (owner, 2026-12-23). It is the last item of E1, after this gate, and its own pull request closes this line | Open |
+| G1 | **The first platform administrator (#719).** A new database has none. A start-up setting creates it (owner, 2026-12-23; [production hardening](../security/production-hardening.md), "First platform administrators"). A new environment follows [the runbook](../operations/country-deployments.md), section 7, and its evidence is part of G2 | Closed by #719 (code) |
 | G2 | **Bootstrap identities (#477's evidence).** For each environment that will be exposed: a recorded query showing no `ACTIVE` membership of `local.admin` or `local.checker` and the state of both Keycloak accounts, or a signed waiver. #477 is closed with its start-up check built; this evidence was not recorded and stays required here | Open |
-| G3 | **A pack version with `required_classification_schemes` and a legally verified statutory reserve minimum**, for Tanzania and Kenya (#733). Two platform people publish it (so G1 first). It starts after 2027-01-01 and after each bound tenant's business date ([the runbook](../operations/publish-classification-schemes.md)). Go-live is about 2027-02-16. Until then no scheme is required at account approval and every appropriation is refused | Open |
+| G3 | **A pack version with `required_classification_schemes` and a legally verified statutory reserve minimum**, for Tanzania and Kenya (#733). The two first platform administrators publish it. It starts after 2027-01-01 and after each bound tenant's business date ([the runbook](../operations/publish-classification-schemes.md)). Go-live is about 2027-02-16. Until then no scheme is required at account approval and every appropriation is refused | Open |
 | G4 | **An `OpeningSubledgerDetail` provider for each control kind a tenant opens with a balance** (ADR 0061 D5, B5). E1 ships none | Open |
 | G5 | **The four chart templates** are approved as provisional only (owner, 2026-12-23): replace them with official charts, or accept them for go-live. A correction does not reach a tenant that has already adopted one (#735) | Open |
 | G6 | A product slice retries `409 accounting.posting_retries_exhausted` (condition 2 of #54) | Open until each slice does |
@@ -57,7 +57,7 @@ by hand against a deployed instance.
 | A product posts by role through a mapping set, without naming accounts | `AccountMappingPostingIntegrationTests` (with `assertDuplicateAppliesOnce`), `AccountMappingSetsIntegrationTests`, `AccountMappingCompatibilityIntegrationTests`, `AccountMappingSetLifecycleIntegrationTests`, `AccountMappingSetApiIntegrationTests`, `ProductPostingContractIntegrationTests`, `AccountingExposedSurfaceTests` | **Met.** No product exists yet, so `AccountMappingSets.requireCovers` has no production caller |
 | A cross-branch transaction posts as linked journals, and `INTER_BRANCH` is proven to net to zero | `InterBranchPosting`, `InterBranchReversal`, `InterBranchProof`, `InterBranchWindowProof`, `InterBranchCases` and `InterBranchSchema` integration tests; the `InterBranchCloseCheck`, `InterBranchGate`, `InterBranchSplit` and `InterBranchLockOrder` tests; [the query](../operations/sql/inter-branch-net-zero.sql) | **Met**, with the limit on old imbalances below |
 | A new tenant opens its books from an approved batch | The `OpeningBalancePosting`, `OpeningBalanceApprovalAtomicity`, `OpeningBalanceControlSubledger`, `OpeningBatchLifecycle`, `OpeningBalanceApi` and `OpeningBalanceSchema` integration tests; `OpeningBalancePostingRuleTests`; `ChartTemplateSeedPostingIntegrationTests` | **Met in code; blocked in production** for a tenant with a control-account balance: no `OpeningSubledgerDetail` exists in production code, so it cannot open until the owning product exists (G4) |
-| A tenant adopts its pack's chart, and every postable account is classified in every required scheme | `ChartTemplateSeedAdoptionIntegrationTests`, the `ChartTemplateSeed` definition, migration and documentation tests, `ChartTemplateAdoptionIntegrationTests`, `GlAccountClassificationIntegrationTests`, `ClassificationRequirementsTests` | **Met in code; blocked in production** for the requirement: no pack version requires a scheme yet, and publishing one needs two platform people (G1, G3). Statements refuse an unclassified account anyway. `RETURN_LINE` has no lines (E8). The charts are provisional (G5) |
+| A tenant adopts its pack's chart, and every postable account is classified in every required scheme | `ChartTemplateSeedAdoptionIntegrationTests`, the `ChartTemplateSeed` definition, migration and documentation tests, `ChartTemplateAdoptionIntegrationTests`, `GlAccountClassificationIntegrationTests`, `ClassificationRequirementsTests` | **Met in code; blocked in production** for the requirement: no pack version requires a scheme yet, and publishing one needs two platform people (G3). Statements refuse an unclassified account anyway. `RETURN_LINE` has no lines (E8). The charts are provisional (G5) |
 | A Tanzanian tenant cannot create a fiscal year outside January to December | `FiscalYearStatutoryStartIntegrationTests` (over HTTP on the seeded pack), `StatutoryFiscalYearPolicyTests`, `RegulatoryStatutoryFiscalYearTests` | **Met.** A Kenyan or unbound tenant may use any layout, existing years are not re-judged and a short transition year is allowed |
 | The final-period close posts closing journals, and the year-end proof passes | `YearEndCloseIntegrationTests`, `JournalIntegrityProofSweepTests`, `ChartTemplateSeedPostingIntegrationTests`; [the query](../operations/sql/fiscal-year-close-zero-pnl.sql) | **Met.** The sweep reads each tenant's newest closed year only |
 | An appropriation below the statutory minimum is refused | `SurplusAppropriationIntegrationTests` (one minor unit short is refused, the exact amount passes, judged again at approval) and its guard, atomicity, API and schema tests; `AppropriationPostingRuleTests` | **Met in code; blocked in production:** no pack version holds the percentage, so production refuses every appropriation, lawful ones included, with `regulatory.parameter_missing` (G3) |
@@ -67,8 +67,7 @@ by hand against a deployed instance.
 ## E1: epic #516 checklist
 
 **The owner closes #516 once #719 has merged and its boxes are ticked.** The boxes below are ticked where the
-work is merged; the rest are ticked as they merge. A new production database cannot approve a
-tenant until #719, so no criterion can be exercised there before it.
+work is merged; the rest are ticked as they merge.
 
 Sub-issues:
 
@@ -84,8 +83,8 @@ Sub-issues:
 - [x] #524 Surplus appropriation and statutory reserve: closed, #723
 - [x] #525 Seed chart templates and reporting lines: closed, #727
 - [x] #526 Cash flow and changes in equity: merged as `6dd99220` (#741)
-- [ ] #527 E1 readiness gate: open, the pull request that adds this part
-- [ ] #719 Provision the first platform administrator: open (added to the epic; done last)
+- [x] #527 E1 readiness gate: merged as `a8259573` (#744)
+- [x] #719 Provision the first platform administrators: built (added to the epic; done last)
 
 Completion criteria (evidence and limits in the matrix above):
 
@@ -94,7 +93,7 @@ Completion criteria (evidence and limits in the matrix above):
 - [x] Open the books from an approved batch: **met in code; blocked in production** with
       control-account balances (G4)
 - [x] Adopt the pack's chart, every postable account classified in every required scheme: **met in
-      code; blocked in production**, no pack version requires a scheme (G1, G3)
+      code; blocked in production**, no pack version requires a scheme (G3)
 - [x] No Tanzanian fiscal year outside January to December: **met**
 - [x] Final-period close posts closing journals and the year-end proof passes: **met**
 - [x] Appropriation below the statutory minimum refused: **met in code; blocked in production**,
@@ -139,11 +138,15 @@ One code gap was found and not fixed here: `TelemetryVocabulary` does not map
    not reviewed; inferred codes, monetary flags and cash-flow lines are not verified; eight unused
    accounts allow manual journals, with a risk of double counting.
 10. The limits of #54 below still hold, among them the cross-tenant posting conflicts.
+11. **First platform administrators** (#719): once the first is `ACTIVE`, neither the setting nor
+    the API can stop a wrong second subject from being used (owner SQL), no route replaces a departed administrator (#748), and the
+    accounts keep a placeholder email
+    ([production hardening](../security/production-hardening.md), "First platform administrators").
 
 ## E1: open items and follow-ups
 
-#719 (G1, stays in this epic), #733 pack values, #734 accumulated losses, #735 provisional charts
-and Swahili, #736 prior-period restatement, #737 telemetry mapping, #738 pre-deploy query, #739 the
+#748 replacing a departed platform administrator, #733 pack values, #734 accumulated losses,
+#735 provisional charts and Swahili, #736 prior-period restatement, #737 telemetry mapping, #738 pre-deploy query, #739 the
 scoped-test exception. Still open from before: #439 (sub-ledger statements over REST), #119 (the
 posting benchmark in CI) and #528 (export, outside E1). #444-#447 and #449-#451, listed under
 "Deferred" below, are closed.
@@ -155,8 +158,8 @@ limits, 1, 4, 6, 7 and 10 are recorded here only.
 ## E1: acceptance criteria of #527
 
 - [x] Every epic completion criterion is ticked with evidence (the matrix above, with each limit).
-- [ ] `./gradlew qualityGate` passes on `main`: shown for `6dd99220` by tree equality with the
-      head of #741; this change rests on its own CI runs.
+- [ ] `./gradlew qualityGate` passes on `main`: shown for `a8259573` by tree equality with the
+      head of #744; #719 rests on its own CI run.
 - [ ] The owner signs off the epic.
 
 ## The foundation gate (#54), 2026-12-14

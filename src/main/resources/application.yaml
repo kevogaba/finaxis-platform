@@ -759,6 +759,11 @@ finaxis:
     # holds an ACTIVE membership. The production profile sets FAIL; local and test run OFF.
     # docs/security/production-hardening.md, "Bootstrap identities".
     bootstrap-identity-check: ${FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK:OFF}
+    # #719: one or two Keycloak subjects (the `sub` of an access token), comma-separated, made
+    # platform administrators at start while no platform administrator exists. Empty: off, in every
+    # profile. Not a secret. docs/security/production-hardening.md, "First platform administrators".
+    first-platform-administrators:
+      subjects: ${FINAXIS_SECURITY_FIRST_PLATFORM_ADMINISTRATORS_SUBJECTS:}
     cors:
       enabled: false
     headers:

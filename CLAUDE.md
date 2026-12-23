@@ -60,7 +60,8 @@ exposed, and a product slice retries `accounting.posting_retries_exhausted`). Re
 before building a balance-bearing product on the posting path.
 The E1 gate (#527), in the same report, is **GO for product work** (E2 onward) on the completed
 accounting core (ADR 0061, `V69`-`V75`). **It is not a go-live approval**: the go-live conditions
-are listed there and open, among them the first platform administrator (#719), a published pack
+are listed there and open, among them evidence that each environment's bootstrap identities are
+dealt with (the first platform administrator it depends on is #719), a published pack
 version with the classification schemes and the reserve minimum, the opening sub-ledger detail
 providers and the four charts, approved as provisional only.
 
@@ -1895,6 +1896,10 @@ Do not invent accounting tables or columns outside those documents.
   (`finaxis.security.bootstrap-identity-check`, `FAIL` under `production`, #477; the runbook is
   `docs/security/production-hardening.md`, "Bootstrap identities"). Every new production database
   needs `WARN` for its first start.
+- **The first platform administrators come from a start-up setting** (#719,
+  `finaxis.security.first-platform-administrators.subjects`): new identities only, ignored once
+  one has signed in, never refuses a start. `FirstPlatformAdministratorService` has no permission
+  check and one caller. See `docs/security/production-hardening.md`.
 - Sentry is off for local development by default; enable it via environment config elsewhere.
 
 ## Testing

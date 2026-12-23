@@ -645,6 +645,20 @@ Configuration change rows (`configuration_change`, module `regulatory`, table
 `organisation_regulatory_binding`) hold the columns that changed and never the reason; see
 `docs/database/regulatory-erd.md` ("As built (#512)").
 
+## First platform administrators (#719)
+
+The start-up setting of `docs/security/production-hardening.md` writes `HIGH` rows under the
+`PLATFORM` organisation, actor type `SYSTEM`, resource and subject the user:
+
+- `platform_administrator.provision_first`: an account and its platform grant were created;
+- `platform_administrator.withdraw_unclaimed`: a grant nobody had signed in to was withdrawn. The
+  membership's own `membership.revoke` row is written too.
+
+Metadata is `membershipId`, `roleAssignmentId`, `source` (`startup_setting`) and `issuer`. A refused
+subject that the application already knows is a `DENIED`
+`platform_administrator.provision_first` row with reason `SUBJECT_ALREADY_KNOWN`, written through
+`AuditService.recordIndependently`. No row holds a subject, email, username or name.
+
 ## Current Adapter
 
 `AuditService` writes to an `AuditEventRepository` port. `JooqAuditEventRepository` is the durable

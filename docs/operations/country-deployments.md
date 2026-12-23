@@ -162,7 +162,7 @@ connection, or set the property to `WARN` or `OFF` to start without the check.
 - The check cannot see Keycloak. Zero rows from the query below prove the database side only; the
   Keycloak accounts must be disabled or removed by an operator, and the per-environment evidence
   records both facts (accounting readiness condition 1 stays open until then).
-- A new production database refuses its first start (section 7, step 3). An existing production
+- A new production database refuses its first start (section 7, step 4). An existing production
   deployment refuses on the upgrade until each identity is revoked, suspended or deprovisioned with
   its tenant, or it sets `WARN` with the owner's signed waiver.
 - A database error while reading refuses the start under `FAIL`, naming the exception class only.
@@ -193,7 +193,7 @@ below.
 | Warned tenant(s) outside the markets | A draft, rejected, deprovisioned or archived tenant of another country | Decide, with the owner, where its retained data lives. The start is not refused. |
 | Active or suspended tenant(s) with no binding in force | A tenant the operator has not bound, or whose binding has ended | Bind it (section 7), then a second person approves it. |
 | Could not read the tenants (`FAIL` refusal) | A database or connection error at start | Fix the connection; the message names the exception class only. |
-| N bootstrap identity membership(s) are ACTIVE (`FAIL` refusal) | `local.admin` or `local.checker` holds an `ACTIVE` membership | Revoke or suspend it, or deprovision the tenant (step 4); disable the Keycloak account. Do not set `OFF`. |
+| N bootstrap identity membership(s) are ACTIVE (`FAIL` refusal) | `local.admin` or `local.checker` holds an `ACTIVE` membership | Revoke or suspend it, or deprovision the tenant (step 7); disable the Keycloak account. Do not set `OFF`. |
 | Could not read the bootstrap identities' memberships | A database or connection error at start | Fix the connection; the message names the exception class only. |
 
 To list the tenants for your own eyes, run this as a read-only role (the application's role can
@@ -237,42 +237,64 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
    "Database roles" there), the Keycloak issuer, the ledger-cursor and active-organisation secrets,
    `FINAXIS_SMS_PROVIDER` (`NONE` until a provider adapter exists),
    `FINAXIS_API_IDEMPOTENCY_FINGERPRINT_SECRET` and the three check modes.
-3. **First start.** Every new production database holds `local.admin` and `local.checker` with
-   `ACTIVE` memberships (`V3`, `V4`), so the bootstrap identity check refuses the first start under
-   the `production` default `FAIL` (section 6). Set `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`
-   for this first start, in **every** new deployment. The bootstrap tenant `FINAXIS-LOCAL` (`V3`) is
-   a live `KE` tenant in every database. `V67` binds it to `KE-SASRA-NWDT` (ADR 0060 Q17), so the
-   binding check passes for it and the only open question is its market (decision G). In a
-   deployment that does **not** serve `KE`, it refuses the first start under the default `FAIL`, so
-   set `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` for the first start as well. Each line is logged at
-   `ERROR` and the application starts. **Keep the instance off public ingress until step 4 is done**:
-   until then `local.admin` is a full tenant administrator (`V23`) with a known bootstrap identity.
-4. **Deal with the bootstrap identities.** Deprovision `FINAXIS-LOCAL` through the platform route
-   `POST /api/v1/platform/tenants/{tenant_id}/deprovision`. The body is JSON with a non-blank
-   `reason`, and the route requires the `tenant.deprovision` permission in the platform
-   organisation. Deprovisioning ends in `DEPROVISIONED`, a warned status, so the market check then
-   only warns about it. Retire the bootstrap users `local.admin` and `local.checker`, which `V4` and
-   `V23` made full tenant administrators (disable or remove their Keycloak accounts;
-   rotating alone leaves the memberships `ACTIVE`), as the accounting readiness
-   report requires (`docs/architecture/accounting-readiness-report.md`).
-   **Owner open item O13 limits this step.** The deprovision route needs `tenant.deprovision` in the
-   platform organisation, and no migration gives anyone that role, so a new environment cannot yet
-   clear the check through the API. The owner decided on 2026-12-23 that a start-up setting creates
-   the first platform administrator; #719 delivers it. Until it is merged, disable both Keycloak
-   accounts first, keep `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`, and keep the instance off
-   public ingress.
-5. **Restart with the defaults.** Before you remove `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN`,
-   run the bootstrap identity query of section 6 and confirm that it returns no rows. Before you
-   remove `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` (a non-`KE` deployment only), confirm that
-   `FINAXIS-LOCAL` reads `DEPROVISIONED`: run the first query of section 6 and check its row. Then
-   remove each variable so that its check is `FAIL` again. Leave `FINAXIS_DEPLOYMENT_BINDING_CHECK`
-   at `WARN` until every tenant is bound.
-6. **Create and approve each tenant** as `docs/operations/tenant-provisioning.md` describes. A
+3. **Create the administrators' accounts.** In Keycloak, create two dedicated accounts for two
+   different people, with multi-factor authentication. Read each `sub` from that person's own access
+   token, not from an email address or username.
+4. **First start.** Keep the instance off public ingress until step 7 is done: until then
+   `local.admin` is a full tenant administrator (`V23`) with a known bootstrap identity. Every new
+   production database holds `local.admin` and `local.checker` with `ACTIVE` memberships (`V3`,
+   `V4`), so set `FINAXIS_SECURITY_BOOTSTRAP_IDENTITY_CHECK=WARN` for this first start, in **every**
+   new deployment. The bootstrap tenant `FINAXIS-LOCAL` (`V3`) is a live `KE` tenant in every
+   database. `V67` binds it to `KE-SASRA-NWDT` (ADR 0060 Q17), so the binding check passes for it
+   and the only open question is its market (decision G). In a deployment that does **not** serve
+   `KE`, set `FINAXIS_DEPLOYMENT_MARKET_CHECK=WARN` as well. In the same start set
+   `FINAXIS_SECURITY_FIRST_PLATFORM_ADMINISTRATORS_SUBJECTS` to the two subjects, comma-separated,
+   with the same value on every container
+   (`docs/security/production-hardening.md`, "First platform administrators"). Each check line is
+   logged at `ERROR`, the application starts, and a `WARN` line names the created user ids.
+5. **Compare the subjects.** Run this query and have a second person compare each subject with the
+   one in that person's token. **Nobody signs in before this.** If one is wrong, restart with only
+   the right subjects named. Clearing the setting withdraws nothing, and neither does a refused
+   value; with no right subject to name, the database owner ends the grant in SQL. A withdrawn
+   subject cannot be named again, so a person withdrawn by mistake needs a new Keycloak account.
+
+   ```sql
+   SELECT u.id, l.subject, u.status, m.membership_status
+   FROM public.user_role_assignment a
+   JOIN public.user_account u ON u.id = a.user_id
+   JOIN public.user_organisation_membership m
+     ON m.user_id = a.user_id AND m.organisation_id = a.organisation_id
+   LEFT JOIN public.keycloak_identity_link l
+     ON l.user_id = u.id AND l.unlinked_at IS NULL
+   WHERE a.role_id = '50000000-0000-0000-0000-000000000001' AND a.status = 'ACTIVE'
+   ORDER BY u.id;
+   ```
+
+6. **Both people sign in**, select the `PLATFORM` organisation and then make one request with the
+   returned context, for example `GET /api/v1/auth/me`. Selecting alone leaves the account
+   `INVITED`; the first request in the selected organisation makes it `ACTIVE`. Run the query again:
+   both read `ACTIVE`. **Do not change the setting before they do**, or an `INVITED` person is
+   withdrawn. Each then sets a display name (`PATCH /api/v1/platform/users/{id}`).
+7. **Retire the bootstrap identities.** Deprovision `FINAXIS-LOCAL` through
+   `POST /api/v1/platform/tenants/{tenant_id}/deprovision` (a non-blank `reason`; requires
+   `tenant.deprovision` in the platform organisation). It ends in `DEPROVISIONED`, a warned status,
+   so the market check then only warns about it. Then deactivate both bootstrap users
+   (`POST /api/v1/platform/users/{id}/deactivate` with a `reason`) and disable or remove their
+   Keycloak accounts.
+8. **Restart with the defaults.** Run the bootstrap identity query of section 6 and confirm that it
+   returns no rows. In a non-`KE` deployment, confirm that `FINAXIS-LOCAL` reads `DEPROVISIONED`
+   (first query of section 6). Then remove
+   `FINAXIS_SECURITY_FIRST_PLATFORM_ADMINISTRATORS_SUBJECTS` and the `WARN` overrides, restart, and
+   record the query result and the state of the two Keycloak accounts
+   (`docs/architecture/accounting-readiness-report.md`, G2). Leave
+   `FINAXIS_DEPLOYMENT_BINDING_CHECK` at `WARN` until every tenant is bound.
+
+9. **Create and approve each tenant** as `docs/operations/tenant-provisioning.md` describes. A
    tenant's draft names its regulatory pack, and that pack's binding is pending until the tenant is
    approved; approval then binds the tenant from its opening business date. A draft for a market the
    deployment does not serve is refused (`regulatory.market_not_deployed`, 422). Submission or
    approval with no pending binding is refused `regulatory.binding_required`.
-7. **Bind each tenant that is not yet bound.** A tenant created in step 6 is bound at its approval,
+10. **Bind each tenant that is not yet bound.** A tenant created in step 9 is bound at its approval,
    so this step applies only to a tenant that predates #512 or is otherwise unbound (the binding
    check of section 6 lists them). An initial binding has no date and starts on the tenant's
    business date at approval. Two distinct platform people are needed:
@@ -284,10 +306,15 @@ Ordered steps. Provisioning the in-country infrastructure (section 2) is out of 
      names the tenant and the binding). Requires `regulatory_binding.approve` and
      `regulatory_pack.view` in the platform organisation. The approver is never the requester, so
      the person who requested the binding cannot approve it.
-8. **Confirm.** Every live tenant is bound (the binding query of section 6 returns no rows), and
+11. **Confirm.** Every live tenant is bound (the binding query of section 6 returns no rows), and
    the start-up lines for the deployment name no out-of-market live tenant. The smoke checks to run
    against a deployment are **owner to confirm** (O9). The script `scripts/local-smoke.sh` is
    written for a local database, and this runbook does not define a production smoke set.
+
+**Recovery: no administrator can sign in.** If every platform administrator is suspended or
+deactivated in the application, set the variable to the subject of a **new** dedicated account and
+restart, then repeat steps 5 and 6. An account disabled only in Keycloak still counts; see the
+limits in `docs/security/production-hardening.md`, "First platform administrators".
 
 **Fiscal years (#522).** A new fiscal year follows the `financial_year_start` of the tenant's
 regulatory pack. Tanzanian tenants are January to December (a first or transition year may be
@@ -377,7 +404,7 @@ the full wording, options and recommendations are in `docs/database/regulatory-e
 - **O2. The binding check's default.** (A) `WARN` now, `FAIL` by a later dated amendment to ADR 0060
   Q13 (**recommended, built**; the amendment was confirmed on 2026-12-23). (B) `FAIL` now.
 - **O3. The bootstrap tenant in a non-`KE` deployment.** (A) No exemption; a first start under
-  `WARN`, then deprovision (**recommended, built**; section 7, steps 3 and 4). (B) Exempt
+  `WARN`, then deprovision (**recommended, built**; section 7, steps 4 and 7). (B) Exempt
   `FINAXIS-LOCAL` by id. (C) A migration that deprovisions it everywhere.
 - **O4. Ids in the start-up lines.** (A) Up to ten organisation ids (**recommended, built**).
   (B) Counts and codes only.
@@ -406,4 +433,4 @@ the full wording, options and recommendations are in `docs/database/regulatory-e
   `LocalPlatformSmokeMembershipSeeder` does under the `local` profile, extended to production.
   (C) Keycloak-first provisioning with a one-time, audited platform grant (recommended then; not
   built). **Decided by the owner on 2026-12-23: a start-up setting creates the first platform
-  administrator. #719 delivers it; it is not built yet.**
+  administrators. Built (#719): section 7, steps 3 to 8.**

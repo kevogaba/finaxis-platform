@@ -205,12 +205,82 @@ user ids, never a username or an email. Only `ACTIVE` counts: a `SUSPENDED`, `RE
 The check reads the database only and cannot see Keycloak, so disabling the Keycloak accounts is an
 operator step that the query does not prove; the runbook's evidence covers it. Every new production
 database refuses its first start, because `V3` and `V4` seed the memberships before the check runs:
-the first start is at `WARN` (`docs/operations/country-deployments.md`, section 7, step 3).
+the first start is at `WARN` (`docs/operations/country-deployments.md`, section 7, step 4).
 The query that lists the memberships is in `docs/operations/country-deployments.md`, section 6.
-Deprovisioning needs a platform administrator, which a new database does not have yet (open item
-O13 there). The owner decided on 2026-12-23 that a start-up setting creates the first one; #719
-delivers it, and until then it is an open go-live condition
-(`docs/architecture/accounting-readiness-report.md`).
+Deprovisioning needs a platform administrator, which a new database does not have. A start-up
+setting creates the first ones (#719, "First platform administrators" below).
+
+Once a platform administrator can sign in, also **deactivate both bootstrap users** after
+`FINAXIS-LOCAL` is deprovisioned: `POST /api/v1/platform/users/{id}/deactivate` with a `reason`,
+for `11111111-1111-1111-1111-111111111111` and `dddddddd-dddd-dddd-dddd-dddddddddd01`.
+
+## First platform administrators
+
+A new database holds no platform administrator, and every route that makes one needs one. The
+setting `finaxis.security.first-platform-administrators.subjects`
+(`FINAXIS_SECURITY_FIRST_PLATFORM_ADMINISTRATORS_SUBJECTS`) closes that gap (#719). It holds one or
+two Keycloak subjects (the `sub` claim, a lower-case UUID), comma-separated. Empty, the default, is
+off. The ordered steps are in `docs/operations/country-deployments.md`, section 7.
+
+At each start, after every start-up check that can refuse the start, the application creates for
+each subject that it does not know: a user account (`INVITED`, with a placeholder username, email
+and display name), its Keycloak identity link, an `ACTIVE` `PLATFORM` membership and the
+`PLATFORM_SUPER_ADMIN` assignment, with one `HIGH` audit row
+(`platform_administrator.provision_first`). The first request in a selected organisation makes the
+account `ACTIVE`; signing in and selecting `PLATFORM` alone leaves it `INVITED`. Only the `sub`
+claim is matched: an email or username claim is never read. Give every container the same value.
+
+**It does nothing while a platform administrator exists.** An administrator counts only with an
+`ACTIVE` `PLATFORM_SUPER_ADMIN` assignment, an `ACTIVE` user (so they have made that request), an
+`ACTIVE`
+`PLATFORM` membership and a live identity link. A bootstrap identity never counts.
+
+While none counts, the setting also corrects itself: a grant it made whose account is still
+`INVITED`, and whose subject it no longer names, is withdrawn
+(`platform_administrator.withdraw_unclaimed`). A withdrawn subject cannot be named again, so that
+person needs a new Keycloak account. Each container acts on its own value: one that still holds an
+older value withdraws whatever that value does not name.
+
+**Clearing the setting withdraws nothing, and neither does a refused value.** To withdraw a wrong
+grant, restart with only the right subjects named (one or two), before anyone signs in, and confirm
+with the query of `docs/operations/country-deployments.md`, section 7, step 5. With no right subject
+to name, the database owner ends the grant in SQL.
+
+It never adopts an account the application already knows. If any named subject is a bootstrap
+identity, a tenant's user, a suspended or deactivated account, or a withdrawn one, **nothing is
+written for any of them**, a `DENIED` audit row is recorded and an `ERROR` line names the outcome.
+The setting never refuses a start: a setting that is not one or two subjects, a missing or disabled
+role and a database error are all logged and the application starts.
+
+What the setting trusts:
+
+- **Whoever controls the container's environment** can set it. That person already controls the
+  database credentials, so this adds no power.
+- **The identity provider.** A person cannot choose their `sub` by self-registering, but a realm
+  administrator can import a user with a chosen one.
+- **One issuer.** The issuer is recorded in the audit row. Changing `FINAXIS_KEYCLOAK_ISSUER_URI`
+  re-points every identity link, as it did before this setting.
+- **A wrong subject.** A subject from another environment leaves an unused grant that nobody can
+  claim; correct the setting. A subject of the wrong real person holds the grant until it is
+  corrected or that person uses it, so **compare the subjects before anyone signs in**.
+- **A setting left behind** is ignored while an administrator counts. If every administrator is
+  suspended or deactivated, it works again, for a new identity only. That is the recovery path.
+- **Keycloak is not read.** An account disabled in Keycloak but `ACTIVE` in the database still
+  counts. Another administrator deactivates it in the application first, or the owner does so in
+  SQL.
+
+Known limits:
+
+1. Once one administrator is `ACTIVE`, the setting cannot correct a wrong second subject, and the
+   API cannot deactivate that account while it is `INVITED`. If the subject belongs to a wrong real
+   person, **they can still take full platform authority**, and neither the setting nor the API can
+   stop it. The database owner ends its role assignment and membership in SQL at once, and records
+   that.
+2. No route replaces a second administrator who has left (#748).
+3. A provisioned account keeps its placeholder email, because no route edits an email. An
+   invitation of the same Keycloak account to a tenant under its real email, and its approval,
+   succeed; the later Keycloak provisioning job fails ("linked to another user") and leaves the
+   invitee unprovisioned. So an administrator uses a dedicated account.
 
 ## Database roles
 

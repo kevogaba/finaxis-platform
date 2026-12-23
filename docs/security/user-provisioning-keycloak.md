@@ -57,6 +57,12 @@ login, `UserFirstLoginActivationService` transitions the user from `INVITED` to 
 `user.first_login_activation` audit, and updates `last_login_at`. Already-active users only get
 their last-login marker refreshed.
 
+**The one account not made by invitation** is a first platform administrator of a new database: a
+start-up setting names their Keycloak subject, and the account, its identity link and its platform
+grant are written directly, with no Keycloak call and no email (#719;
+`docs/security/production-hardening.md`, "First platform administrators"). The first request in a
+selected organisation makes the account `ACTIVE`.
+
 ## Durable outbox and idempotent worker
 
 There is no distributed transaction with Keycloak. The local approval transaction records local
