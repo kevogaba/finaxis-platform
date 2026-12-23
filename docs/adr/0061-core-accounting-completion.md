@@ -357,6 +357,19 @@ stateDiagram-v2
 6. A year has at most one posted appropriation. A correction is a reversal, through its own route,
    and a new appropriation (B7).
 
+B7 as built (#524): a `LEDGER` request for a year on or before the posted opening date with no
+close in the ledger is refused rather than read as zero (R3). Approval checks the
+`JOURNAL_APPROVE` limit and reversal the `JOURNAL_REVERSE` limit on the journal total (R5). If the
+surplus read at approval differs from the submitted one, approval is refused and the maker
+submits again (R6). A reversal needs `journal.reverse` and a reason, is by none of the maker,
+submitter or approver, is dated the business date unless given and is never before the original
+(R10). A `DECLARED` request is also refused when the ledger holds a close for the year, and a
+date the fiscal calendar covers must be the last day of a year whose final period is closed or
+locked; only a date outside every calendar year records no fiscal year. Such a date is refused
+while a `POSTED` appropriation has a year end less than twelve months from it
+(`accounting.appropriation_declared_year_overlaps`), so two pre-calendar 52-week year ends 364
+days apart are refused too: a known limit.
+
 ### W6. Statements
 
 1. A request names a period, a branch scope, an optional comparative year and one of the pack's

@@ -10,7 +10,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The eighteen definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The nineteen definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -213,6 +213,15 @@ internal object RegulatoryParameterEntries {
             allowedValues = listOf("CASH_FLOW", "EQUITY_COMPONENT", "RETURN_LINE"),
         )
 
+    private val reserveTransferMinOfSurplus =
+        percent(
+            key = RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS,
+            description =
+                "The minimum share of a year's surplus transferred to the statutory reserve.",
+            requiredFor = emptySet(),
+            owningEpic = "E1",
+        )
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -234,6 +243,7 @@ internal object RegulatoryParameterEntries {
             businessDayConvention,
             weekendDays,
             requiredClassificationSchemes,
+            reserveTransferMinOfSurplus,
         )
 
     /** A percentage in the closed range 0 to 100, cited to an instrument only. */
@@ -241,11 +251,12 @@ internal object RegulatoryParameterEntries {
         key: String,
         description: String,
         requiredFor: Set<String>,
+        owningEpic: String = EPIC,
     ) = RegulatoryParameterDefinition(
         key = key,
         valueType = RegulatoryParameterValueType.PERCENT,
         unit = "%",
-        owningEpic = EPIC,
+        owningEpic = owningEpic,
         description = description,
         citationForms = setOf(INSTRUMENT),
         requiredFor = requiredFor,

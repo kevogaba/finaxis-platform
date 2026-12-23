@@ -1140,7 +1140,11 @@ private fun settleLegs(
         }
 
         // A closing journal's lines are functional at par, which DECLARED recomputes and checks.
-        JournalEntryType.MANUAL, JournalEntryType.CLOSING, JournalEntryType.OPENING -> {
+        JournalEntryType.MANUAL,
+        JournalEntryType.CLOSING,
+        JournalEntryType.OPENING,
+        JournalEntryType.APPROPRIATION,
+        -> {
             PostingLegsPolicy.settle(
                 legs,
                 functionalCurrency,
@@ -1181,6 +1185,7 @@ private fun kindOf(type: JournalEntryType): PostingEntryKind =
         JournalEntryType.REVALUATION -> PostingEntryKind.REVALUATION
         JournalEntryType.CLOSING -> PostingEntryKind.CLOSING
         JournalEntryType.OPENING -> PostingEntryKind.OPENING
+        JournalEntryType.APPROPRIATION -> PostingEntryKind.APPROPRIATION
     }
 
 /**
@@ -1204,9 +1209,11 @@ private fun JournalEntryType.postsOnItsOwnAuthority(): Boolean =
 private fun JournalEntryType.waivesBranchPostability(): Boolean =
     this == JournalEntryType.REVALUATION || this == JournalEntryType.CLOSING
 
-/** The types only accounting posts (a year-end close and an opening), `V58` and `V71`. */
+/** The types only accounting posts: a close (`V58`), an opening and an appropriation (`V74`). */
 private fun JournalEntryType.isAccountingOnly(): Boolean =
-    this == JournalEntryType.CLOSING || this == JournalEntryType.OPENING
+    this == JournalEntryType.CLOSING ||
+        this == JournalEntryType.OPENING ||
+        this == JournalEntryType.APPROPRIATION
 
 /**
  * Whether the engine waives the session checks for this request: the backdate break-glass and the

@@ -528,7 +528,8 @@ object SegregationBodySamples {
                   ]
                 }
                 """.trimIndent(),
-        ) + PLATFORM_BODY_SAMPLES + OpeningBodySamples.SAMPLES
+        ) + PLATFORM_BODY_SAMPLES + OpeningBodySamples.SAMPLES +
+            AppropriationBodySamples.SAMPLES
 
     /**
      * A second request body for a route whose schema names more than one subject (review item 1):

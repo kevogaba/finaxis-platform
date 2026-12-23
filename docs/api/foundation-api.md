@@ -3401,12 +3401,18 @@ capital letters; omitted is the organisation's functional currency, an explicit 
 ISO 4217 settlement currency), `is_monetary` (an asset or a liability only; omitted takes the
 class default, `true` for an asset or a liability, and the period-end revaluation revalues only
 the accounts that carry it) and `designation` (`FX_ROUNDING`, `FX_REVALUATION`, `FX_REALISED`,
-`RETAINED_EARNINGS` or `INTER_BRANCH`; at most one live account holds each, and an
-`FX_REVALUATION` account is a functional income or expense account that takes no manual journal
+`RETAINED_EARNINGS`, `INTER_BRANCH` or `STATUTORY_RESERVE`; at most one live account holds each,
+and an `FX_REVALUATION` account is a functional income or expense account that takes no manual journal
 and no posting rule). An `INTER_BRANCH` account (`V70`, ADR 0061 A1) is an asset or liability
 account, postable, not manual, not monetary and not watched, in the functional currency. It carries
 the balancing line of a posting across branches and is never deactivated (409
-`accounting.inter_branch_account_in_use`). A PATCH carries any of `code`, `name`,
+`accounting.inter_branch_account_in_use`). A `STATUTORY_RESERVE` account (`V74`, ADR 0061 D11) is
+a postable, non-contra equity account in the functional currency that takes no manual journal; only
+a surplus appropriation, an opening and a reversal post to it (422
+`accounting.statutory_reserve_account_restricted`), and it is never deactivated (409
+`accounting.statutory_reserve_account_in_use`). The `RETAINED_EARNINGS` account likewise takes
+only a year-end close, an appropriation, an opening or a reversal (422
+`accounting.retained_earnings_account_restricted`). A PATCH carries any of `code`, `name`,
 `description`, `usage`, `parent_account_id`,
 `manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code`,
 `is_monetary` and `designation`: an absent field is unchanged and an explicit `null` clears
@@ -4137,6 +4143,58 @@ reversed_at, reversal_posting_request_id, row_version, total_debit, total_credit
 | 403 | `accounting.opening_batch_not_the_maker` | A maker act by another person |
 | 403 | `accounting.opening_batch_self_approval` | The maker or the submitter approves or rejects |
 | 403 | `accounting.opening_batch_self_reversal` | The approver reverses the batch |
+
+#### Surplus appropriations (#524)
+
+`/api/v1/accounting/surplus-appropriations` appropriates a closed year's surplus after the AGM
+(ADR 0061 D11, W5). A maker prepares and submits a request; another person approves it, which
+posts one head-office `APPROPRIATION` journal debiting retained earnings and crediting each line's
+account. Every mutation is `@IdempotentMutation(SERIALIZABLE)`.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/surplus-appropriations` | Offset page, filter `status`, without lines | `appropriation.view` |
+| GET | `/surplus-appropriations/{id}` | One, with its `lines` | `appropriation.view` |
+| POST | `/surplus-appropriations` | Prepare a `DRAFT`, 201 | `appropriation.prepare` |
+| PUT | `/surplus-appropriations/{id}` | Replace a `DRAFT` by its maker (`row_version`) | `appropriation.prepare` |
+| POST | `/surplus-appropriations/{id}/submit` | Submit a `DRAFT` by its maker | `appropriation.prepare` |
+| POST | `/surplus-appropriations/{id}/cancel` | Withdraw a `DRAFT`, `{"reason"?}` | `appropriation.prepare` |
+| POST | `/surplus-appropriations/{id}/approve` | Approve and post, `{"reason"?}` | `appropriation.approve` |
+| POST | `/surplus-appropriations/{id}/reject` | Back to `DRAFT`, `{"reason"}` | `appropriation.approve` |
+| POST | `/surplus-appropriations/{id}/reverse` | Reverse, `{"reason", "posting_date"?}` | `journal.reverse`, `appropriation.view` |
+
+The body of a draft is `{"year_end_date", "agm_date", "posting_date", "surplus_source",
+"declared_net_surplus"?, "statutory_reserve_amount"?, "transfers"?: [{"gl_account_id",
+"amount"}], "narrative"?}` (dates `dd-MM-yyyy`, amounts decimal strings, at most 20 transfers).
+`surplus_source` is `LEDGER` (read from the year-end close) or `DECLARED` (only for a year on or
+before the opening balances' date; `declared_net_surplus` may be negative). The answer adds
+`net_surplus`, `status`, `lines`, `minimum_percent` and `pack_version_id` (both null until
+posted), and `journal` on approve and reverse.
+
+**Errors.** Each refusal carries a stable `code` and a detail with no amount or reason text.
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `accounting.appropriation_not_found` | An unknown id, or another tenant's |
+| 409 | `accounting.appropriation_year_not_closed` | The year is not closed, or a date in the fiscal calendar is not a year's last day |
+| 409 | `accounting.appropriation_surplus_not_in_ledger` | `LEDGER` for a year the opening balances cover and the ledger posted no closing journal for |
+| 409 | `accounting.appropriation_surplus_changed` | The year's surplus changed since submission |
+| 409 | `accounting.appropriation_declared_year_overlaps` | A `DECLARED` year end outside the fiscal calendar is less than twelve months from a posted appropriation's |
+| 409 | `accounting.appropriation_exists` | The year already has a posted appropriation |
+| 409 | `accounting.appropriation_exceeds_retained_earnings` | The lines exceed retained earnings |
+| 409 | `accounting.appropriation_stale`, `accounting.appropriation_transition_not_allowed` | `row_version` or status does not fit |
+| 409 | `regulatory.binding_missing`, `regulatory.pack_version_missing`, `regulatory.parameter_missing`, `regulatory.pack_version_content_mismatch` | No verified pack value on the posting date |
+| 409 | `accounting.statutory_reserve_account_missing`, `accounting.retained_earnings_account_missing` | No account is designated |
+| 409 | `accounting.business_date_unavailable`, `accounting.functional_currency_unavailable` | The tenant is not set up |
+| 404 | `accounting.gl_account_not_found` | A transfer names no account of the tenant |
+| 422 | `accounting.reserve_transfer_below_minimum` | The statutory line is below the pack's minimum |
+| 422 | `accounting.appropriation_dates_invalid`, `_lines_invalid`, `_surplus_source_invalid`, `_declared_surplus_not_allowed`, `_narrative_too_long` | The request does not fit |
+| 422 | `accounting.appropriation_reject_reason_required`, `_reversal_reason_required`, `accounting.reason_too_long`, `accounting.reversal_date_before_original` | A reason is missing or too long, or the date precedes the journal |
+| 422 | `accounting.appropriation_journal_not_reversible` | The journal reversed through the generic route |
+| 403 | `accounting.appropriation_not_the_maker`, `_self_approval`, `_self_reversal`, `accounting.authority_limit_exceeded`, `accounting.system_actor_refused` | |
+
+A year with a posted appropriation cannot be reopened (409
+`accounting.fiscal_year_appropriated`).
 
 #### Reports
 

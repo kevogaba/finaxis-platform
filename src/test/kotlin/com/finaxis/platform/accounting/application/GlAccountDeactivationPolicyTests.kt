@@ -211,6 +211,21 @@ class GlAccountDeactivationPolicyTests {
         assertTrue(ledger.reads.isEmpty(), "and the balance is never read")
     }
 
+    @Test
+    fun `the statutory reserve account is refused before any probe is asked`() {
+        val failure =
+            assertFailsWith<ConflictException> {
+                policy().requireDeactivatable(
+                    account().copy(designation = GlAccountDesignation.STATUTORY_RESERVE),
+                )
+            }
+
+        assertEquals(PostingErrorCodes.STATUTORY_RESERVE_ACCOUNT_IN_USE, failure.code)
+        assertTrue("1010" in failure.safeDetail, failure.safeDetail)
+        assertTrue(accounts.asked.isEmpty(), "the designation is the first question")
+        assertTrue(ledger.reads.isEmpty(), "and the balance is never read")
+    }
+
     private fun account() =
         GlAccount(
             id = ACCOUNT,

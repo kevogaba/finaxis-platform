@@ -281,6 +281,22 @@ object AccountingPermissions {
     /** The chart-template adoption codes (#523). */
     val CHART_TEMPLATE: Set<String> = setOf(CHART_TEMPLATE_ADOPT, CHART_TEMPLATE_APPROVE)
 
+    /** View the surplus appropriations and their lines (`V74`, #524). */
+    const val APPROPRIATION_VIEW = "appropriation.view"
+
+    /** Create, amend, submit and withdraw one's own surplus appropriation (`V74`, #524). */
+    const val APPROPRIATION_PREPARE = "appropriation.prepare"
+
+    /**
+     * Approve or reject another person's surplus appropriation; the approval posts its
+     * `APPROPRIATION` journal (`V74`, #524, ADR 0061 D11). The amount limits apply.
+     */
+    const val APPROPRIATION_APPROVE = "appropriation.approve"
+
+    /** The surplus appropriation codes (#524). */
+    val APPROPRIATION: Set<String> =
+        setOf(APPROPRIATION_VIEW, APPROPRIATION_PREPARE, APPROPRIATION_APPROVE)
+
     /** The account-role mapping set codes (#518). */
     val ACCOUNT_MAPPING: Set<String> =
         setOf(ACCOUNT_MAPPING_VIEW, ACCOUNT_MAPPING_PROPOSE, ACCOUNT_MAPPING_APPROVE)
@@ -317,5 +333,5 @@ object AccountingPermissions {
     val ALL: Set<String> =
         CHART_OF_ACCOUNTS + FISCAL_PERIOD + JOURNAL + POSTING_RULE + RECONCILIATION + REPORTING +
             DRAFT_RECOVERY + EXCHANGE_RATE + FX_REVALUATION + BALANCE_WATCH_THRESHOLD +
-            ACCOUNT_MAPPING + OPENING_BALANCE + CHART_TEMPLATE
+            ACCOUNT_MAPPING + OPENING_BALANCE + CHART_TEMPLATE + APPROPRIATION
 }

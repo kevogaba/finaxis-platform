@@ -293,6 +293,10 @@ class AccountingLedgerTableAccessRuleTests {
                 "GlAccountMappingSet",
                 "GlAccountMapping",
                 "GlAccountMappingSetTransitionLog",
+                // Issue #524's surplus appropriation, its lines and their log (V74).
+                "SurplusAppropriation",
+                "SurplusAppropriationLine",
+                "SurplusAppropriationTransitionLog",
                 // Issue #520's opening-balance batch, its lines and their log (V71).
                 "OpeningBalanceBatch",
                 "OpeningBalanceLine",

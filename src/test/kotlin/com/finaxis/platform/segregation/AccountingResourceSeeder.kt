@@ -119,6 +119,7 @@ class AccountingResourceSeeder(
         val books = Books(organisation, admin, checker, branch, cash, expense).also(::classify)
         // Planted before the first journal: an opening is refused after any journal (ADR 0061 A8).
         val opening = openingBatch(books, marker)
+        val appropriation = seedDraftAppropriation(dsl, appropriationSeed(books, period))
         val journal = postJournal(books, marker)
         val draft = draftManualJournal(books, marker)
         // A DRAFT account of the administrator: an amendment of it reaches the parent check.
@@ -153,6 +154,7 @@ class AccountingResourceSeeder(
                 ResourceKind.FX_REVALUATION_RUN to revaluation,
                 ResourceKind.ACCOUNT_MAPPING_SET to mappingSet,
                 ResourceKind.OPENING_BATCH to opening,
+                ResourceKind.SURPLUS_APPROPRIATION to appropriation,
             ) + plantApprovals(books, marker, businessDate).ids() + chart.ids()
         val values =
             mapOf(
@@ -166,6 +168,7 @@ class AccountingResourceSeeder(
                 "posting_rule_version_row_version" to rowVersionOf(rules.version).toString(),
                 "account_mapping_set_row_version" to mappingSetRowVersionOf(mappingSet).toString(),
                 "opening_batch_row_version" to openingBatchRowVersionOf(opening).toString(),
+                "surplus_appropriation_row_version" to "0",
             ) + chart.values()
         return Seeded(ids = ids, values = values)
     }
@@ -383,6 +386,17 @@ class AccountingResourceSeeder(
                 .where(OPENING_BALANCE_BATCH.ID.eq(id))
                 .fetchOne(OPENING_BALANCE_BATCH.ROW_VERSION),
         )
+
+    private fun appropriationSeed(
+        books: Books,
+        period: OpenPeriod,
+    ) = AppropriationSeed(
+        books.organisation,
+        books.admin,
+        books.cash,
+        period.yearId,
+        period.endDate,
+    )
 
     /** A `DRAFT` manual journal whose title and narrative carry the marker. */
     private fun draftManualJournal(

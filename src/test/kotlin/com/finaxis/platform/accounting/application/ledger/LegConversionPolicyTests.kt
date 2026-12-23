@@ -16,6 +16,7 @@ class LegConversionPolicyTests {
     @Test
     fun `an opening journal is bounded by the FX-rounding rule, as a standard or manual one is`() {
         assertTrue(LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.OPENING))
+        assertTrue(LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.APPROPRIATION))
         assertTrue(LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.STANDARD))
         assertTrue(LegConversionPolicy.boundsFxRoundingLine(JournalEntryType.MANUAL))
     }

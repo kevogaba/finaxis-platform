@@ -285,6 +285,27 @@ object AccountingAuditActions {
     /** An approved account mapping set was retired (#518). `HIGH`: new postings stop resolving. */
     const val ACCOUNT_MAPPING_RETIRE = "account_mapping.retire"
 
+    /** A surplus appropriation was created in draft (`V74`, #524). `HIGH`. */
+    const val APPROPRIATION_CREATE = "appropriation.create"
+
+    /** The maker amended a draft appropriation (#524). `HIGH`. */
+    const val APPROPRIATION_AMEND = "appropriation.amend"
+
+    /** The maker submitted an appropriation for approval (#524). `HIGH`. */
+    const val APPROPRIATION_SUBMIT = "appropriation.submit"
+
+    /** The maker withdrew a draft appropriation (#524). `HIGH`. */
+    const val APPROPRIATION_CANCEL = "appropriation.cancel"
+
+    /** A second person approved an appropriation, and its journal posted (#524). `CRITICAL`. */
+    const val APPROPRIATION_APPROVE = "appropriation.approve"
+
+    /** A second person rejected an appropriation back to draft; the reason stays on its row. */
+    const val APPROPRIATION_REJECT = "appropriation.reject"
+
+    /** A posted appropriation was reversed (#524). `CRITICAL`. */
+    const val APPROPRIATION_REVERSE = "appropriation.reverse"
+
     /** An opening-balance batch was created in draft (`V71`, #520). `HIGH`. */
     const val OPENING_BALANCE_CREATE = "opening_balance.create"
 
@@ -386,6 +407,13 @@ object AccountingAuditActions {
             ACCOUNT_MAPPING_RETURN,
             ACCOUNT_MAPPING_CANCEL,
             ACCOUNT_MAPPING_RETIRE,
+            APPROPRIATION_CREATE,
+            APPROPRIATION_AMEND,
+            APPROPRIATION_SUBMIT,
+            APPROPRIATION_CANCEL,
+            APPROPRIATION_APPROVE,
+            APPROPRIATION_REJECT,
+            APPROPRIATION_REVERSE,
             OPENING_BALANCE_CREATE,
             OPENING_BALANCE_AMEND,
             OPENING_BALANCE_REPLACE_LINES,

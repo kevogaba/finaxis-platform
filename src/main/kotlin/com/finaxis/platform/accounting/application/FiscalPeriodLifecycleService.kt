@@ -487,25 +487,35 @@ class FiscalPeriodLifecycleService(
      * a year whose final period is `CLOSED` or `LOCKED` is not reopened until the final period is
      * (`accounting.fiscal_year_closed`), and a final period is not reopened while a later year has
      * a closed period (`accounting.fiscal_year_followed_by_closed_year`), because the later year's
-     * balances and close proof would be wrong until the re-close. Reopening reverses nothing.
+     * balances and close proof would be wrong until the re-close. A year whose surplus has a posted
+     * appropriation keeps its final period closed until the appropriation is reversed (#524).
+     * Reopening reverses nothing.
      */
     private fun requireYearAllowsReopen(locked: FiscalPeriodSnapshot) {
         val year = years.positionOf(locked) ?: return
-        if (!year.isFinalPeriod && year.finalPeriodClosed) {
-            throw ConflictException(
-                code = PostingErrorCodes.FISCAL_YEAR_CLOSED,
-                safeDetail =
-                    "The final period of this fiscal year is closed; reopen it before any " +
-                        "other period of the year.",
-            )
-        }
-        if (year.isFinalPeriod && year.laterYearClosedPeriods > 0) {
-            throw ConflictException(
-                code = PostingErrorCodes.FISCAL_YEAR_FOLLOWED_BY_CLOSED_YEAR,
-                safeDetail =
-                    "A later fiscal year has a closed period; reopen the later years first.",
-            )
-        }
+        val refusal =
+            when {
+                !year.isFinalPeriod && year.finalPeriodClosed -> {
+                    PostingErrorCodes.FISCAL_YEAR_CLOSED to
+                        "The final period of this fiscal year is closed; reopen it before any " +
+                        "other period of the year."
+                }
+
+                year.isFinalPeriod && year.appropriated -> {
+                    PostingErrorCodes.FISCAL_YEAR_APPROPRIATED to
+                        "Reverse the year's surplus appropriation first."
+                }
+
+                year.isFinalPeriod && year.laterYearClosedPeriods > 0 -> {
+                    PostingErrorCodes.FISCAL_YEAR_FOLLOWED_BY_CLOSED_YEAR to
+                        "A later fiscal year has a closed period; reopen the later years first."
+                }
+
+                else -> {
+                    return
+                }
+            }
+        throw ConflictException(code = refusal.first, safeDetail = refusal.second)
     }
 
     /**

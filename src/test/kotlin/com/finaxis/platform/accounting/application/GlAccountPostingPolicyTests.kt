@@ -150,6 +150,52 @@ class GlAccountPostingPolicyTests {
         }
     }
 
+    @Test
+    fun `retained earnings admits only a close, an appropriation, an opening or a reversal`() {
+        assertAdmitsOnly(
+            GlAccountDesignation.RETAINED_EARNINGS,
+            setOf(
+                JournalEntryType.CLOSING,
+                JournalEntryType.APPROPRIATION,
+                JournalEntryType.OPENING,
+                JournalEntryType.REVERSAL,
+            ),
+            PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_RESTRICTED,
+        )
+    }
+
+    @Test
+    fun `the statutory reserve admits only an appropriation, an opening or a reversal`() {
+        assertAdmitsOnly(
+            GlAccountDesignation.STATUTORY_RESERVE,
+            setOf(
+                JournalEntryType.APPROPRIATION,
+                JournalEntryType.OPENING,
+                JournalEntryType.REVERSAL,
+            ),
+            PostingErrorCodes.STATUTORY_RESERVE_ACCOUNT_RESTRICTED,
+        )
+    }
+
+    private fun assertAdmitsOnly(
+        designation: GlAccountDesignation,
+        admitted: Set<JournalEntryType>,
+        code: String,
+    ) {
+        val designated = account().copy(designation = designation)
+        for (entryType in JournalEntryType.entries) {
+            if (entryType in admitted) {
+                GlAccountPostingPolicy.requireAdmitsEntryType(designated, entryType)
+                continue
+            }
+            val failure =
+                assertFailsWith<InvalidOperationException>("$entryType") {
+                    GlAccountPostingPolicy.requireAdmitsEntryType(designated, entryType)
+                }
+            assertEquals(code, failure.code, "$entryType")
+        }
+    }
+
     private fun account() =
         GlAccount(
             id = UUID.randomUUID(),

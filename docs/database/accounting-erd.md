@@ -3144,8 +3144,8 @@ counts every designation.
 The designation is set on a `DRAFT`, approved with the account, and fixed once the account is
 `ACTIVE`. The designated account cannot be deactivated. It must be in the functional currency (the
 chart service's rule, because the functional currency is on the organisation, not the row), since
-the closing line is functional; it keeps `manual_posting_allowed`, because dividends and
-appropriations are manual journals out of it.
+the closing line is functional. It keeps the `manual_posting_allowed` flag, but since `V74` no
+manual journal or posting rule posts to it: a surplus is appropriated by its own journal (#524).
 
 ### `journal_entry` changes
 
@@ -4172,6 +4172,17 @@ added.
   `WHERE kind = 'STATUTORY_RESERVE'`, so there is at most one such line. The service allows at most
   20 `RESERVE_TRANSFER` lines.
 - **Privileges:** `SELECT, INSERT, DELETE`.
+
+**As built (V74).** The three tables as above, with these specifics. `minimum_percent` is
+`NUMERIC(7, 4)`, bounded 0 to 100. The lifecycle columns are `submitted_by`, `submitted_at`,
+`decided_by`, `decided_at` and `status_reason`. CHECKs hold that the decider of a `POSTED` or
+`REVERSED` row is neither creator nor submitter, and the reverser none of the three. The partial
+unique index `uq_surplus_appropriation_posted` allows one `POSTED` row per tenant and year end.
+The application role holds `SELECT, INSERT` and a column-level `UPDATE` on the mutable columns;
+on lines `SELECT, INSERT, DELETE`; on the transition log `SELECT, INSERT`
+(`NarrowedTablePrivileges`). `gl_account` gains the `STATUTORY_RESERVE` designation
+(`chk_gl_account_designation_statutory_reserve`: postable, non-contra, non-control, non-manual
+`EQUITY`) and `journal_entry.entry_type` admits `APPROPRIATION`.
 
 ### Not in E1's schema
 

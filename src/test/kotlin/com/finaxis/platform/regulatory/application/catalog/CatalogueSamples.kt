@@ -165,6 +165,10 @@ object CatalogueSamples {
                         "\"CASH_FLOW\"",
                     ),
             ),
+            percent(
+                RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS,
+                citation = "GN 675 of 2019, reg 21",
+            ),
         )
 
     /**

@@ -106,6 +106,12 @@ object RegulatoryParameterCatalog {
     /** The classification schemes every postable account must carry (ADR 0061 A5). */
     const val REQUIRED_CLASSIFICATION_SCHEMES = "required_classification_schemes"
 
+    /**
+     * The minimum share of a year's surplus that an appropriation transfers to the statutory
+     * reserve, as a percentage (#524, ADR 0061 D11, A9).
+     */
+    const val RESERVE_TRANSFER_MIN_OF_SURPLUS = "reserve_transfer_min_of_surplus"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

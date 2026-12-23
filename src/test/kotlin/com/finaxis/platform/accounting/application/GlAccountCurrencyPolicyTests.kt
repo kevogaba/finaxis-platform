@@ -166,6 +166,31 @@ class GlAccountCurrencyPolicyTests {
     }
 
     @Test
+    fun `the statutory reserve is a functional, non-manual, postable equity account`() {
+        val reserve =
+            rounding().copy(
+                designation = GlAccountDesignation.STATUTORY_RESERVE,
+                accountClass = AccountClass.EQUITY,
+                manualPostingAllowed = false,
+            )
+        listOf(
+            reserve.copy(accountClass = AccountClass.ASSET),
+            reserve.copy(usage = AccountUsage.HEADER),
+            reserve.copy(isContraAccount = true),
+            reserve.copy(manualPostingAllowed = true),
+            reserve.copy(currencyCode = "USD"),
+        ).forEach { candidate ->
+            val failure =
+                assertFailsWith<InvalidOperationException>(candidate.toString()) {
+                    policy.requireAdmissible(candidate, null)
+                }
+            assertEquals(PostingErrorCodes.GL_ACCOUNT_DESIGNATION_INVALID, failure.code)
+        }
+
+        policy.requireAdmissible(reserve, null)
+    }
+
+    @Test
     fun `a designation another live account holds is refused, naming it, but not its own`() {
         holder = rounding().copy(id = OTHER, code = AccountCode("5999"))
 

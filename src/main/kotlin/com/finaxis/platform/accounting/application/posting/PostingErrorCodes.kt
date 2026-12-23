@@ -1104,4 +1104,100 @@ object PostingErrorCodes {
     /** Rejecting an adoption needs a reason (422, #523). */
     const val CHART_TEMPLATE_ADOPTION_REASON_REQUIRED =
         "accounting.chart_template_adoption_reason_required"
+
+    /**
+     * A line that is not a year-end close, an appropriation, an opening or a reversal names the
+     * retained-earnings account (#524, ADR 0061 A7). A 422.
+     */
+    const val RETAINED_EARNINGS_ACCOUNT_RESTRICTED =
+        "accounting.retained_earnings_account_restricted"
+
+    /**
+     * A line that is not an appropriation, an opening or a reversal names the statutory reserve
+     * (#524, ADR 0061 A7). A 422.
+     */
+    const val STATUTORY_RESERVE_ACCOUNT_RESTRICTED =
+        "accounting.statutory_reserve_account_restricted"
+
+    /** The statutory-reserve account cannot be deactivated (#524): appropriations book there. */
+    const val STATUTORY_RESERVE_ACCOUNT_IN_USE = "accounting.statutory_reserve_account_in_use"
+
+    /** The appropriation transfers to the statutory reserve and no account is designated (409). */
+    const val STATUTORY_RESERVE_ACCOUNT_MISSING = "accounting.statutory_reserve_account_missing"
+
+    /**
+     * An `APPROPRIATION` journal is reversed only through its appropriation (#524);
+     * `journal.reverse` on the journal is refused. A 422.
+     */
+    const val APPROPRIATION_JOURNAL_NOT_REVERSIBLE =
+        "accounting.appropriation_journal_not_reversible"
+
+    /** The AGM is not after the year end, or the posting is before the AGM (422, #524). */
+    const val APPROPRIATION_DATES_INVALID = "accounting.appropriation_dates_invalid"
+
+    /** The lines are absent, too many, mis-shaped or name a wrong account (422, #524). */
+    const val APPROPRIATION_LINES_INVALID = "accounting.appropriation_lines_invalid"
+
+    /** A declared surplus is sent with `LEDGER`, or none with `DECLARED` (422, #524). */
+    const val APPROPRIATION_SURPLUS_SOURCE_INVALID =
+        "accounting.appropriation_surplus_source_invalid"
+
+    /** The year's final period is not closed (409, #524). */
+    const val APPROPRIATION_YEAR_NOT_CLOSED = "accounting.appropriation_year_not_closed"
+
+    /** The year ends on or before the opening date and the ledger holds no close of it (409). */
+    const val APPROPRIATION_SURPLUS_NOT_IN_LEDGER =
+        "accounting.appropriation_surplus_not_in_ledger"
+
+    /** A declared surplus is only for a year on or before the posted opening's date (422). */
+    const val APPROPRIATION_DECLARED_YEAR_OVERLAPS =
+        "accounting.appropriation_declared_year_overlaps"
+    const val APPROPRIATION_DECLARED_SURPLUS_NOT_ALLOWED =
+        "accounting.appropriation_declared_surplus_not_allowed"
+
+    /** The surplus the ledger holds changed since the appropriation was submitted (409). */
+    const val APPROPRIATION_SURPLUS_CHANGED = "accounting.appropriation_surplus_changed"
+
+    /** The year already has a posted appropriation (409, #524). */
+    const val APPROPRIATION_EXISTS = "accounting.appropriation_exists"
+
+    /** The statutory line is below the minimum the pack sets (422, #524). Names no figure. */
+    const val RESERVE_TRANSFER_BELOW_MINIMUM = "accounting.reserve_transfer_below_minimum"
+
+    /** The lines take more than retained earnings holds (409, #524). */
+    const val APPROPRIATION_EXCEEDS_RETAINED_EARNINGS =
+        "accounting.appropriation_exceeds_retained_earnings"
+
+    /** The appropriation was not found in the tenant (404, #524). */
+    const val APPROPRIATION_NOT_FOUND = "accounting.appropriation_not_found"
+
+    /** The appropriation changed since the caller read it (409, #524). */
+    const val APPROPRIATION_STALE = "accounting.appropriation_stale"
+
+    /** The appropriation's state does not allow the act (409, #524). */
+    const val APPROPRIATION_TRANSITION_NOT_ALLOWED =
+        "accounting.appropriation_transition_not_allowed"
+
+    /** Only the maker may change, submit or withdraw an appropriation (403, #524). */
+    const val APPROPRIATION_NOT_THE_MAKER = "accounting.appropriation_not_the_maker"
+
+    /** Neither the maker nor the submitter may approve or reject (403, #524). */
+    const val APPROPRIATION_SELF_APPROVAL = "accounting.appropriation_self_approval"
+
+    /** The maker, submitter and approver may not reverse (403, #524). */
+    const val APPROPRIATION_SELF_REVERSAL = "accounting.appropriation_self_reversal"
+
+    /** Rejecting an appropriation needs a reason (422, #524). */
+    const val APPROPRIATION_REJECT_REASON_REQUIRED =
+        "accounting.appropriation_reject_reason_required"
+
+    /** Reversing an appropriation needs a reason (422, #524). */
+    const val APPROPRIATION_REVERSAL_REASON_REQUIRED =
+        "accounting.appropriation_reversal_reason_required"
+
+    /** The narrative is over the bound of 500 characters (422, #524). */
+    const val APPROPRIATION_NARRATIVE_TOO_LONG = "accounting.appropriation_narrative_too_long"
+
+    /** The year's final period cannot reopen while its appropriation is posted (409, #524). */
+    const val FISCAL_YEAR_APPROPRIATED = "accounting.fiscal_year_appropriated"
 }

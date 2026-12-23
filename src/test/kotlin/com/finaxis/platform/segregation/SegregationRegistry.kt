@@ -48,6 +48,9 @@ enum class ResourceKind {
     /** A DRAFT opening-balance batch of its tenant's administrator, with one line (#520). */
     OPENING_BATCH,
 
+    /** A DRAFT surplus appropriation of its tenant, with one line (#524). */
+    SURPLUS_APPROPRIATION,
+
     /** A DRAFT account-role mapping set the administrator proposed (#518, ADR 0061 D2). */
     ACCOUNT_MAPPING_SET,
 
@@ -103,6 +106,7 @@ object SegregationRegistry {
             "exchange-rate-tolerances/{id}" to resource(ResourceKind.EXCHANGE_RATE_TOLERANCE),
             "balance-watch-thresholds/{id}" to resource(ResourceKind.BALANCE_WATCH_THRESHOLD),
             "opening-balances/{id}" to resource(ResourceKind.OPENING_BATCH),
+            "surplus-appropriations/{id}" to resource(ResourceKind.SURPLUS_APPROPRIATION),
             "account-mapping-sets/{id}" to resource(ResourceKind.ACCOUNT_MAPPING_SET),
             "chart-template-adoptions/{id}" to resource(ResourceKind.CHART_TEMPLATE_ADOPTION),
             "chart-templates/{id}" to
@@ -231,6 +235,7 @@ object SegregationRegistry {
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
             "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
             "ImportOpeningCsvRequest" to "opening_batch_row_version",
+            "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
         )
 
     /**
@@ -335,6 +340,9 @@ object SegregationRegistry {
             "opening_balance_batch_transition_log" to
                 "written by the opening lifecycle's submit, decision and reversal; the seeder " +
                 "plants a DRAFT batch, which writes no transition row",
+            "surplus_appropriation_transition_log" to
+                "written by the appropriation's submit, decision and reversal; the seeder " +
+                "plants a DRAFT, which writes no transition row",
             "role_transition_log" to
                 "written by the role lifecycle; the seeder creates roles directly",
             "user_account_transition_log" to
@@ -381,6 +389,8 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/balance-watch-thresholds" to
                 ResourceKind.BALANCE_WATCH_THRESHOLD,
             "GET /api/{version}/accounting/opening-balances" to ResourceKind.OPENING_BATCH,
+            "GET /api/{version}/accounting/surplus-appropriations" to
+                ResourceKind.SURPLUS_APPROPRIATION,
             "GET /api/{version}/accounting/chart-template-adoptions" to
                 ResourceKind.CHART_TEMPLATE_ADOPTION,
             // A batch's lines name the accounts they post to: the seeded line is on B's cash.

@@ -38,6 +38,7 @@ object DeclaredRatePolicy {
             JournalEntryType.REVALUATION,
             JournalEntryType.CLOSING,
             JournalEntryType.OPENING,
+            JournalEntryType.APPROPRIATION,
             -> false
         }
 

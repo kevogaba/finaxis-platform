@@ -34,6 +34,29 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 import java.util.UUID
 
+/** The entry types only their own act undoes, each with its refusal. */
+private val UNREVERSIBLE_ON_ITS_OWN: Map<JournalEntryType, Pair<String, String>> =
+    mapOf(
+        JournalEntryType.CLOSING to
+            (
+                PostingErrorCodes.CLOSING_JOURNAL_NOT_REVERSIBLE to
+                    "A year-end closing journal is not reversed; reopen the final period and " +
+                    "close it again to clear what moved."
+            ),
+        JournalEntryType.APPROPRIATION to
+            (
+                PostingErrorCodes.APPROPRIATION_JOURNAL_NOT_REVERSIBLE to
+                    "An appropriation journal is not reversed on its own; reverse the year's " +
+                    "surplus appropriation, which records who corrected it."
+            ),
+        JournalEntryType.OPENING to
+            (
+                PostingErrorCodes.OPENING_JOURNAL_NOT_REVERSIBLE to
+                    "An opening journal is not reversed on its own; reverse the whole opening " +
+                    "batch, which holds its journals together."
+            ),
+    )
+
 /**
  * Reversal: the only correction of posted financial history (ADR 0020, `INV-6`).
  *
@@ -395,21 +418,8 @@ class JournalReversalService(
     ): JournalEntryView {
         val original = requireJournal(organisationId, primaryJournalEntryId)
         requireNotAReversal(original)
-        if (original.entryType == JournalEntryType.CLOSING) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.CLOSING_JOURNAL_NOT_REVERSIBLE,
-                safeDetail =
-                    "A year-end closing journal is not reversed; reopen the final period and " +
-                        "close it again to clear what moved.",
-            )
-        }
-        if (original.entryType == JournalEntryType.OPENING) {
-            throw InvalidOperationException(
-                code = PostingErrorCodes.OPENING_JOURNAL_NOT_REVERSIBLE,
-                safeDetail =
-                    "An opening journal is not reversed on its own; reverse the whole opening " +
-                        "batch, which holds its journals together.",
-            )
+        UNREVERSIBLE_ON_ITS_OWN[original.entryType]?.let { (code, detail) ->
+            throw InvalidOperationException(code = code, safeDetail = detail)
         }
         return original
     }

@@ -19,6 +19,7 @@ import java.util.UUID
  *   one ends.
  * @property priorCloses how many times this period has been closed before, counted from its
  *   transition log: the year-end source reference's counter, so a re-close is a new posting.
+ * @property appropriated whether a `POSTED` surplus appropriation exists for the year end (#524).
  */
 data class FiscalYearPosition(
     val fiscalYearId: UUID,
@@ -29,6 +30,7 @@ data class FiscalYearPosition(
     val finalPeriodClosed: Boolean,
     val laterYearClosedPeriods: Long,
     val priorCloses: Long = 0,
+    val appropriated: Boolean = false,
 )
 
 /**

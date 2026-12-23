@@ -22,6 +22,8 @@ import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_TRANSITION_LOG
 import com.finaxis.platform.jooq.tables.references.POSTING_REQUEST
 import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
+import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION
+import com.finaxis.platform.jooq.tables.references.SURPLUS_APPROPRIATION_TRANSITION_LOG
 import org.jooq.DSLContext
 import java.time.LocalDate
 import java.util.UUID
@@ -321,6 +323,31 @@ object FoundationAtomicityProbes {
                         .eq(
                             batchId,
                         ).and(OPENING_BALANCE_BATCH.STATUS.eq("POSTED")),
+                ).toLong()
+        }
+
+    /** Whether the appropriation stands in [status] (#524). */
+    fun appropriationInStatus(
+        appropriationId: UUID,
+        status: String,
+    ): AtomicityProbe =
+        AtomicityProbe("surplus_appropriation[$status]") { dsl ->
+            dsl
+                .fetchCount(
+                    SURPLUS_APPROPRIATION,
+                    SURPLUS_APPROPRIATION.ID
+                        .eq(appropriationId)
+                        .and(SURPLUS_APPROPRIATION.STATUS.eq(status)),
+                ).toLong()
+        }
+
+    /** The appropriation transitions of one organisation (#524). */
+    fun appropriationTransitionLogRows(organisationId: UUID): AtomicityProbe =
+        AtomicityProbe("surplus_appropriation_transition_log") { dsl ->
+            dsl
+                .fetchCount(
+                    SURPLUS_APPROPRIATION_TRANSITION_LOG,
+                    SURPLUS_APPROPRIATION_TRANSITION_LOG.ORGANISATION_ID.eq(organisationId),
                 ).toLong()
         }
 

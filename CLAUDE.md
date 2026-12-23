@@ -74,11 +74,13 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 18 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 19 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version and is not published until its
-scheme has lines (#525). #507 built `V62` (the
+scheme has lines (#525). The nineteenth, `reserve_transfer_min_of_surplus` (#524), is in no pack
+version either, so no tenant can appropriate a surplus until a verified value is published. #507
+built `V62` (the
 business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
 `BusinessCalendar` port; see "Database and identifiers"). #508 built `V63` (the authority limits:
 `authority_limit`, the `AuthorityLimits` port in `common::authority`, and its first adopters,
@@ -1323,6 +1325,22 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   in-file; not idempotent except its permission section. **The approval creates the accounts
   through `createForAdoption`, `submitForAdoption` and `approveForAdoption`, which check no
   permission: only `ChartTemplateAdoptionService` calls them** (`ChartTemplateAdoptionRuleTests`).
+- `V74__accounting_surplus_appropriation.sql` — **three tables, three permissions, one
+  designation, the `APPROPRIATION` entry type, no data, no trigger** (#524, ADR 0061 D11, W5, B7;
+  `docs/database/accounting-erd.md`, "As built (V74)"; `docs/operations/surplus-appropriation.md`).
+  `surplus_appropriation` (`DRAFT`, `PENDING_APPROVAL`, `POSTED`, `CANCELLED`, `REVERSED`; one
+  `POSTED` per tenant and year end; maker, checker and reverser rules as CHECKs),
+  `surplus_appropriation_line` (at most one `STATUTORY_RESERVE`) and the append-only transition
+  log. The application role updates the header's mutable columns only and deletes a draft's lines
+  (`NarrowedTablePrivileges`). `chk_gl_account_designation` admits `STATUTORY_RESERVE` (postable,
+  non-contra, non-control, non-manual `EQUITY`), and `journal_entry.entry_type` admits
+  `APPROPRIATION` (rebuilt `NOT VALID`, then `VALIDATE`). Retained earnings and the statutory
+  reserve take no manual journal or rule posting. The permissions `appropriation.view`,
+  `.prepare` and `.approve` (`…048`-`…050`) go to the administrators, `ACCOUNTING_OPERATOR` (view,
+  prepare) and `ACCOUNTING_APPROVER` (view, approve). The catalogue is 126 codes, 125 `ACTIVE`,
+  94 mutations and 103 `TENANT`-scope codes; the accounting block is `…01`-`…50`. **The minimum
+  transfer is the pack's `reserve_transfer_min_of_surplus` read on the posting date; without the
+  value the act is refused, and no code invents one.** One transaction, `lock_timeout` 5 s.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1406,6 +1424,7 @@ on a line, two settlement flags).
 `V70` is the inter-branch journals (a designation, a per-branch journal key, one permission).
 `V72` is the reporting lines and account classifications (two tables).
 `V73` is the chart-of-accounts templates and their adoption (four tables, two permissions).
+`V74` is the surplus appropriation (three tables, three permissions, the `APPROPRIATION` type).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

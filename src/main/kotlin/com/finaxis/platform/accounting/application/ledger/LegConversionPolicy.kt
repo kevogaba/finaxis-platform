@@ -143,7 +143,11 @@ object LegConversionPolicy {
      */
     fun boundsFxRoundingLine(entryType: JournalEntryType): Boolean =
         when (entryType) {
-            JournalEntryType.STANDARD, JournalEntryType.MANUAL, JournalEntryType.OPENING -> true
+            JournalEntryType.STANDARD,
+            JournalEntryType.MANUAL,
+            JournalEntryType.OPENING,
+            JournalEntryType.APPROPRIATION,
+            -> true
 
             JournalEntryType.REVERSAL,
             JournalEntryType.REVALUATION,

@@ -48,6 +48,7 @@ object GlAccountPostingPolicy {
         entryType: JournalEntryType,
     ) {
         requireInterBranchAdmits(account, entryType)
+        requireReservesAdmit(account, entryType)
         if (account.designation == GlAccountDesignation.FX_REVALUATION &&
             entryType !in REVALUATION_ACCOUNT_ENTRY_TYPES
         ) {
@@ -70,6 +71,38 @@ object GlAccountPostingPolicy {
                     "Account ${account.code} is the FX-realised account: only the engine's " +
                         "derived settlement line, its reversal, a year-end close or an opening " +
                         "may post to it.",
+            )
+        }
+    }
+
+    /**
+     * Rejects a line on retained earnings or on the statutory reserve from anything but the acts
+     * that may move them (#524, ADR 0061 A7): a manual journal or a posting rule could otherwise
+     * take the surplus out before the statutory minimum is applied. A reversal is admitted, since
+     * it mirrors lines that were admitted when they were posted.
+     */
+    private fun requireReservesAdmit(
+        account: GlAccount,
+        entryType: JournalEntryType,
+    ) {
+        if (account.designation == GlAccountDesignation.RETAINED_EARNINGS &&
+            entryType !in RETAINED_EARNINGS_ENTRY_TYPES
+        ) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.RETAINED_EARNINGS_ACCOUNT_RESTRICTED,
+                safeDetail =
+                    "Account ${account.code} is the retained-earnings account: only a year-end " +
+                        "close, a surplus appropriation, an opening or a reversal may post to it.",
+            )
+        }
+        if (account.designation == GlAccountDesignation.STATUTORY_RESERVE &&
+            entryType !in STATUTORY_RESERVE_ENTRY_TYPES
+        ) {
+            throw InvalidOperationException(
+                code = PostingErrorCodes.STATUTORY_RESERVE_ACCOUNT_RESTRICTED,
+                safeDetail =
+                    "Account ${account.code} is the statutory reserve: only a surplus " +
+                        "appropriation, an opening or a reversal may post to it.",
             )
         }
     }
@@ -136,6 +169,18 @@ object GlAccountPostingPolicy {
             throw notPostable("Account ${account.code} does not accept manual journal entries.")
         }
     }
+
+    /** The journals that may carry a line on the statutory reserve (#524). */
+    private val STATUTORY_RESERVE_ENTRY_TYPES =
+        setOf(
+            JournalEntryType.APPROPRIATION,
+            JournalEntryType.OPENING,
+            JournalEntryType.REVERSAL,
+        )
+
+    /** The journals that may carry a line on retained earnings: the reserve's, and the close. */
+    private val RETAINED_EARNINGS_ENTRY_TYPES =
+        STATUTORY_RESERVE_ENTRY_TYPES + JournalEntryType.CLOSING
 
     /** The entry types the FX-realised account admits (ADR 0058, #520 R5). */
     private val REALISED_ACCOUNT_ENTRY_TYPES =
