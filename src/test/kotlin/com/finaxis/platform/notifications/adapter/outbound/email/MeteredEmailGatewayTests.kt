@@ -1,11 +1,11 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryReceipt
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
-import com.finaxis.platform.notifications.application.port.outbound.email.RetryableEmailDeliveryException
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,33 +31,37 @@ class MeteredEmailGatewayTests {
     }
 
     @Test
-    fun `permanent failure records outcome permanent_failure and rethrows`() {
+    fun `a rejection records outcome rejected and rethrows`() {
         val delegate =
-            EmailGateway { throw PermanentEmailDeliveryException("bad address") }
+            EmailGateway {
+                throw EmailDeliveryException(IntegrationFailureKind.REJECTED, "bad address")
+            }
         val gateway = MeteredEmailGateway(delegate, registry)
 
-        assertFailsWith<PermanentEmailDeliveryException> { gateway.send(sampleWelcomeMessage()) }
+        assertFailsWith<EmailDeliveryException> { gateway.send(sampleWelcomeMessage()) }
 
         val counter =
             registry
                 .find("finaxis.email.delivery.attempts.total")
-                .tags("category", "WELCOME", "outcome", "permanent_failure")
+                .tags("category", "WELCOME", "outcome", "rejected")
                 .counter()
         assertEquals(1.0, counter?.count())
     }
 
     @Test
-    fun `retryable failure records outcome retryable_failure and rethrows`() {
+    fun `an outage records outcome unavailable and rethrows`() {
         val delegate =
-            EmailGateway { throw RetryableEmailDeliveryException("transient") }
+            EmailGateway {
+                throw EmailDeliveryException(IntegrationFailureKind.UNAVAILABLE, "transient")
+            }
         val gateway = MeteredEmailGateway(delegate, registry)
 
-        assertFailsWith<RetryableEmailDeliveryException> { gateway.send(sampleWelcomeMessage()) }
+        assertFailsWith<EmailDeliveryException> { gateway.send(sampleWelcomeMessage()) }
 
         val counter =
             registry
                 .find("finaxis.email.delivery.attempts.total")
-                .tags("category", "WELCOME", "outcome", "retryable_failure")
+                .tags("category", "WELCOME", "outcome", "unavailable")
                 .counter()
         assertEquals(1.0, counter?.count())
     }

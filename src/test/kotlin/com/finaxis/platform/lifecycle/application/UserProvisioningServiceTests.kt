@@ -2344,8 +2344,9 @@ private class UserProvisioningFake :
         subject: String,
         realm: String,
         actorId: UUID,
-    ) {
+    ): Boolean {
         identityLinks += userId
+        return true
     }
 
     override fun markDispatchSucceeded(
@@ -2353,6 +2354,13 @@ private class UserProvisioningFake :
         externalRef: String,
     ) {
         dispatchStatuses[dispatchKey] = "SUCCEEDED"
+    }
+
+    override fun markDispatchRetrying(
+        dispatchKey: String,
+        error: String,
+    ) {
+        dispatchStatuses[dispatchKey] = "PENDING"
     }
 
     override fun markDispatchFailed(

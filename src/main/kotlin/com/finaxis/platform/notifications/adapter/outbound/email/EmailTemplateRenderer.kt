@@ -1,6 +1,7 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
+import com.finaxis.platform.common.integration.IntegrationFailureKind
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import freemarker.template.Configuration
 import freemarker.template.TemplateException
 import org.springframework.stereotype.Component
@@ -15,7 +16,7 @@ class EmailTemplateRenderer(
     /**
      * Renders [templateName] (a classpath-relative path under `templates/`) with [model].
      *
-     * @throws PermanentEmailDeliveryException if the template cannot be loaded or rendered
+     * @throws EmailDeliveryException (`REJECTED`) if the template cannot be loaded or rendered
      */
     fun render(
         templateName: String,
@@ -25,11 +26,18 @@ class EmailTemplateRenderer(
             val template = freemarkerConfig.getTemplate(templateName)
             FreeMarkerTemplateUtils.processTemplateIntoString(template, model)
         } catch (ex: IOException) {
-            throw PermanentEmailDeliveryException("Failed to load email template $templateName", ex)
+            throw failed("load", templateName, ex)
         } catch (ex: TemplateException) {
-            throw PermanentEmailDeliveryException(
-                "Failed to render email template $templateName",
-                ex,
-            )
+            throw failed("render", templateName, ex)
         }
+
+    private fun failed(
+        action: String,
+        templateName: String,
+        cause: Exception,
+    ) = EmailDeliveryException(
+        IntegrationFailureKind.REJECTED,
+        "Failed to $action email template $templateName",
+        cause,
+    )
 }

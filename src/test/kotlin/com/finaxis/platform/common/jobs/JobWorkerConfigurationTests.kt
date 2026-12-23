@@ -81,6 +81,7 @@ class JobWorkerConfigurationTests {
             dashboard.password = password
         },
         JobDashboardProperties(loginRequired),
+        JobRetryProperties(),
     )
 
     private fun published(

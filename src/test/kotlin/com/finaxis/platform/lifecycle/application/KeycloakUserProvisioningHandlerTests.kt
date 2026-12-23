@@ -8,8 +8,10 @@ import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.FailedJobRequeuer
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
+import com.finaxis.platform.common.jobs.ThreadLocalJobAttempts
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
@@ -60,7 +62,8 @@ class KeycloakUserProvisioningHandlerTests {
             store,
             auditService,
         )
-    private val dispatchOutcomeAuditor = DispatchOutcomeAuditor(store, auditService)
+    private val dispatchOutcomeAuditor =
+        DispatchOutcomeAuditor(store, auditService, ThreadLocalJobAttempts())
     private val failedJobRequeuer = FailedJobRequeuer { JobRequeueOutcome.NOT_FAILED }
     private val deactivationAssignmentRevoker = mock(UserDeactivationAssignmentRevoker::class.java)
     private val branchProvisioningService = mock(BranchProvisioningService::class.java)
@@ -182,6 +185,11 @@ class KeycloakUserProvisioningHandlerTests {
             clock,
             failedJobRequeuer,
         )
+    private val completion =
+        KeycloakProvisioningCompletion(
+            dispatchOutcomeAuditor,
+            KeycloakInvitationEmailRequests(events, clock),
+        )
     private val activation = ProvisionedMembershipActivation(store, lifecycle)
     private val handler =
         KeycloakUserProvisioningJobRequestHandler(
@@ -192,6 +200,7 @@ class KeycloakUserProvisioningHandlerTests {
             bootstrapService,
             failureRecorder,
             activation,
+            completion,
         )
 
     @Test
@@ -208,7 +217,11 @@ class KeycloakUserProvisioningHandlerTests {
         )
 
         assertEquals(1, gateway.findOrCreateCalls)
-        assertEquals(1, gateway.requiredActionsCalls)
+        assertEquals(0, gateway.requiredActionsCalls, "the email is a job of its own")
+        val email = events.externalized("INVITATION_RESEND_REQUESTED").single()
+        assertEquals("finaxis.lifecycle.user.invitation-resend-requested", email.target)
+        assertEquals("0", email.metadata["attempt"])
+        assertEquals(context.dispatchKey, email.metadata["dispatchKey"])
         assertEquals(context.subject, store.linkedSubjects[context.userId])
         assertEquals(UserLifecycleState.INVITED, store.users.getValue(context.userId).state)
         assertEquals(
@@ -221,6 +234,24 @@ class KeycloakUserProvisioningHandlerTests {
         assertEquals(com.finaxis.platform.common.audit.AuditOutcome.SUCCESS, dispatchAudit.outcome)
         assertEquals("KEYCLOAK", dispatchAudit.metadata["externalSystemReference"])
         assertEquals(context.userId.toString(), dispatchAudit.subjectUserId)
+    }
+
+    @Test
+    fun `an identity linked to another user is refused and activates nobody`() {
+        val context = store.activePendingProvisioningContext()
+        store.linkedSubjects[uuidV7()] = context.subject
+
+        assertFailsWith<SanitisedJobFailureException> {
+            handler.run(keycloakRequest(context, email = "m@example.test", username = "member"))
+        }
+
+        val dispatch = store.dispatches.getValue(context.dispatchKey)
+        assertEquals("FAILED", dispatch.status)
+        assertEquals("IDENTITY_PROVIDER_FAILED:REJECTED", dispatch.lastError)
+        assertEquals(
+            MembershipLifecycleState.PENDING_APPROVAL,
+            store.memberships.getValue(context.organisationId to context.membershipId).state,
+        )
     }
 
     @Test
@@ -307,6 +338,7 @@ class KeycloakUserProvisioningHandlerTests {
                 untouchedBootstrap,
                 failureRecorder,
                 activation,
+                completion,
             )
 
         sameHandler.run(keycloakRequest(context, "member@example.test", "member"))
@@ -418,14 +450,18 @@ class KeycloakUserProvisioningHandlerTests {
     fun `dispatch failure detail keeps the closed code and class name but never the message`() {
         val context = store.activePendingProvisioningContext()
         fakeBootstrapStore.records[context.organisationId] = bootstrapRecord(context)
-        gateway.failure = IdentityProvisioningException("keycloak rejected jane.doe@acme.test")
+        gateway.failure =
+            IdentityProvisioningException(
+                IntegrationFailureKind.UNAVAILABLE,
+                "keycloak rejected jane.doe@acme.test",
+            )
 
         assertFailsWith<SanitisedJobFailureException> {
             handler.run(keycloakRequest(context, "member@example.test", "member"))
         }
 
         val lastError = requireNotNull(store.dispatches.getValue(context.dispatchKey).lastError)
-        assertEquals("IDENTITY_PROVIDER_FAILED:IdentityProvisioningException", lastError)
+        assertEquals("IDENTITY_PROVIDER_FAILED:UNAVAILABLE", lastError)
         assertFalse(lastError.contains("jane.doe@acme.test"))
     }
 
@@ -488,7 +524,11 @@ class KeycloakUserProvisioningHandlerTests {
         val context = store.activePendingProvisioningContext()
         fakeBootstrapStore.records[context.organisationId] =
             bootstrapRecord(context, InitialAdministratorBootstrapStatus.QUEUED)
-        gateway.failure = IdentityProvisioningException("keycloak unavailable")
+        gateway.failure =
+            IdentityProvisioningException(
+                IntegrationFailureKind.UNAVAILABLE,
+                "keycloak unavailable",
+            )
         val appender = captureSanitisedLog()
 
         val failure =
@@ -516,7 +556,11 @@ class KeycloakUserProvisioningHandlerTests {
         fakeBootstrapStore.records[context.organisationId] =
             bootstrapRecord(context, InitialAdministratorBootstrapStatus.COMPLETED)
                 .copy(lastFailureCode = null)
-        gateway.failure = IdentityProvisioningException("keycloak unavailable")
+        gateway.failure =
+            IdentityProvisioningException(
+                IntegrationFailureKind.UNAVAILABLE,
+                "keycloak unavailable",
+            )
         val recorderLog = captureRecorderLog()
 
         assertFailsWith<SanitisedJobFailureException> {
@@ -636,6 +680,7 @@ class KeycloakUserProvisioningHandlerTests {
                 throwingBootstrap,
                 failureRecorder,
                 activation,
+                completion,
             )
         val appender = captureSanitisedLog()
 
@@ -815,8 +860,10 @@ private class ProvisioningWorkerStoreFake :
         subject: String,
         realm: String,
         actorId: UUID,
-    ) {
+    ): Boolean {
+        if (linkedSubjects.any { it.value == subject && it.key != userId }) return false
         linkedSubjects.putIfAbsent(userId, subject)
+        return true
     }
 
     override fun markDispatchSucceeded(
@@ -830,6 +877,15 @@ private class ProvisioningWorkerStoreFake :
                 attempts = current.attempts + 1,
                 externalRef = externalRef,
             )
+    }
+
+    override fun markDispatchRetrying(
+        dispatchKey: String,
+        error: String,
+    ) {
+        val current = dispatches.getValue(dispatchKey)
+        dispatches[dispatchKey] =
+            current.copy(status = "PENDING", attempts = current.attempts + 1, lastError = error)
     }
 
     override fun markDispatchFailed(
@@ -1052,7 +1108,16 @@ private class ProvisioningWorkerStoreFake :
 }
 
 private class WorkerTransitionEventCapture : TransitionEventPublisher {
-    override fun publish(event: TransitionEvent) = Unit
+    private val published = mutableListOf<TransitionEvent>()
+
+    override fun publish(event: TransitionEvent) {
+        published += event
+    }
+
+    fun externalized(transition: String): List<ExternalizedTransitionEvent> =
+        published
+            .filterIsInstance<ExternalizedTransitionEvent>()
+            .filter { it.transition == transition }
 }
 
 private class WorkerAuditCapture : AuditEventRepository {

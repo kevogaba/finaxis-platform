@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle
 import com.finaxis.platform.TestcontainersConfiguration
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.InvitationRecoveryService
@@ -25,7 +26,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.kotlin.any
 import org.mockito.kotlin.argThat
 import org.mockito.kotlin.never
-import org.mockito.kotlin.times
+import org.mockito.kotlin.timeout
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.boot.test.context.SpringBootTest
@@ -49,7 +50,7 @@ import kotlin.test.assertFailsWith
         "jobrunr.background-job-server.enabled=true",
         "jobrunr.background-job-server.poll-interval-in-seconds=5",
         "jobrunr.dashboard.enabled=false",
-        "jobrunr.jobs.default-number-of-retries=0",
+        "finaxis.jobs.retry.max-retries=0",
         "finaxis.invitation.resend-cooldown=0s",
     ],
 )
@@ -124,8 +125,9 @@ class InvitationRecoveryIntegrationTests(
         val resendJob =
             deterministicJobId("${dispatchKey(invite)}:resend:${status(invite).attempts}")
         awaitJob(resendJob, StateName.SUCCEEDED)
-        // Once at provisioning (the invite asked for the email) and once for the resend.
-        verify(gateway, times(2)).sendRequiredActionsEmail(subjectOf(email))
+        // Once after provisioning, in a job of its own, and once for the resend.
+        verify(gateway, timeout(EMAIL_WAIT_MILLIS).times(2))
+            .sendRequiredActionsEmail(subjectOf(email))
         assertEquals(3, status(invite).attempts, "the failure, the success and the resend")
     }
 
@@ -166,8 +168,12 @@ class InvitationRecoveryIntegrationTests(
         whenever(gateway.findOrCreateUser(any()))
             .thenReturn(KeycloakUserRef(subject = uuidV7().toString(), created = true))
         whenever(gateway.findOrCreateUser(requestFor(email)))
-            .thenThrow(IdentityProvisioningException("Keycloak is unreachable"))
-            .thenReturn(KeycloakUserRef(subject = subjectOf(email), created = true))
+            .thenThrow(
+                IdentityProvisioningException(
+                    IntegrationFailureKind.UNAVAILABLE,
+                    "Keycloak is unreachable",
+                ),
+            ).thenReturn(KeycloakUserRef(subject = subjectOf(email), created = true))
     }
 
     private fun requestFor(email: String): KeycloakUserProvisioningRequest =
@@ -182,5 +188,9 @@ class InvitationRecoveryIntegrationTests(
             .atMost(Duration.ofSeconds(90))
             .pollInterval(Duration.ofMillis(500))
             .until { storageProvider.getJobById(jobId).state == state }
+    }
+
+    private companion object {
+        const val EMAIL_WAIT_MILLIS = 60_000L
     }
 }

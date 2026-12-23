@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.TestcontainersConfiguration
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
@@ -33,13 +34,13 @@ import kotlin.test.assertTrue
 /**
  * A repeated approval while JobRunr has the failed provisioning job SCHEDULED for its own retry
  * changes nothing: no second job, no second publish, and the one retry JobRunr already scheduled
- * is the run that provisions the user. Retries stay at JobRunr's default, so the job is SCHEDULED
+ * is the run that provisions the user. Retries stay on, so the job is SCHEDULED
  * after its first failure.
  *
- * JobRunr's first retry is due `seed ^ failureCount` seconds after the failure (`RetryFilter`), and
- * the default seed of 3 gives 3 s. The background server enqueues a scheduled job as soon as it is
- * due within its 5 s poll, so with that default the SCHEDULED state lasts 0 to 5 s, and the test's
- * 500 ms poll misses it. The seed of 30 keeps the job SCHEDULED for 30 s after the failure: the
+ * The first retry is due 3 s after the failure by default (`JobRetryFilter`). The background server
+ * enqueues a scheduled job as soon as it is due within its 5 s poll, so with that default the
+ * SCHEDULED state lasts 0 to 5 s, and the test's 500 ms poll misses it. A first delay of 30 s keeps
+ * the job SCHEDULED that long after the failure: the
  * test sees it, repeats the approval inside that window, and the retry then runs well inside the
  * await.
  *
@@ -53,7 +54,7 @@ import kotlin.test.assertTrue
         "jobrunr.background-job-server.enabled=true",
         "jobrunr.background-job-server.poll-interval-in-seconds=5",
         "jobrunr.dashboard.enabled=false",
-        "jobrunr.jobs.retry-back-off-time-seed=30",
+        "finaxis.jobs.retry.first-delay=30s",
     ],
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
@@ -106,8 +107,12 @@ class KeycloakProvisioningScheduledRetryIntegrationTests(
         whenever(identityProvisioningGateway.findOrCreateUser(any()))
             .thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
         whenever(identityProvisioningGateway.findOrCreateUser(requestFor(email)))
-            .thenThrow(IdentityProvisioningException("Keycloak is unreachable"))
-            .thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
+            .thenThrow(
+                IdentityProvisioningException(
+                    IntegrationFailureKind.UNAVAILABLE,
+                    "Keycloak is unreachable",
+                ),
+            ).thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
     }
 
     private fun requestFor(email: String): KeycloakUserProvisioningRequest =

@@ -96,7 +96,8 @@ class PlatformCheckedOnboardingIntegrationTests
         @Test
         fun `a bootstrapped tenant onboards a second approver through the platform checker`() {
             whenever(identityProvisioningGateway.findOrCreateUser(any()))
-                .thenReturn(KeycloakUserRef(subject = "kc-${uuidV7()}", created = true))
+                // Each person has an account of their own; one account never serves two users.
+                .thenAnswer { KeycloakUserRef(subject = "kc-${uuidV7()}", created = true) }
             val maker = platformAdministrator("onboard-maker")
             val approver = platformAdministrator("onboard-approver")
             val checker = platformAdministrator("onboard-checker")

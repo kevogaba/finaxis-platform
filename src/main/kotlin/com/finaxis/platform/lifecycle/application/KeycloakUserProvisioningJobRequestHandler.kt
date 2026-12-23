@@ -2,7 +2,7 @@ package com.finaxis.platform.lifecycle.application
 
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ResourceNotFoundException
-import com.finaxis.platform.common.audit.toAuditFailureReason
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningException
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningGateway
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
@@ -29,6 +29,7 @@ class KeycloakUserProvisioningJobRequestHandler(
     private val bootstrapService: InitialAdministratorBootstrapService,
     private val failureRecorder: InitialAdministratorBootstrapFailureRecorder,
     private val membershipActivation: ProvisionedMembershipActivation,
+    private val completion: KeycloakProvisioningCompletion,
     @Value($$"""${finaxis.keycloak.admin.realm:finaxis}""") private val realm: String = "finaxis",
 ) : JobRequestHandler<KeycloakUserProvisioningJobRequest> {
     /**
@@ -36,6 +37,9 @@ class KeycloakUserProvisioningJobRequestHandler(
      * A job of an earlier life of a re-invited membership (its generation is not the membership's
      * current one) is cancelled without provisioning or activating anything, wherever it is found:
      * on entry, or after the Keycloak call if the re-invitation landed while it ran (ADR 0037).
+     * Each step can run again: the account is found before it is created, and the link and both
+     * state changes are skipped when done. The invitation email is a job of its own (ADR 0063,
+     * decision 11), so a mail failure neither holds back the activation nor repeats these steps.
      * A failure the handler records leaves as a [SanitisedJobFailureException] carrying the closed
      * code; any other failure (a type not caught below, or one on the already-succeeded branch) is
      * logged without its message and sanitised the same way, without being recorded, so JobRunr
@@ -125,14 +129,18 @@ class KeycloakUserProvisioningJobRequestHandler(
                     displayName = jobRequest.displayName,
                 ),
             )
-        store.linkKeycloakIdentity(
-            userId = jobRequest.userId,
-            subject = keycloakUser.subject,
-            realm = realm,
-            actorId = jobRequest.actorId,
-        )
-        if (jobRequest.sendKeycloakInvite) {
-            gateway.sendRequiredActionsEmail(keycloakUser.subject)
+        val linked =
+            store.linkKeycloakIdentity(
+                userId = jobRequest.userId,
+                subject = keycloakUser.subject,
+                realm = realm,
+                actorId = jobRequest.actorId,
+            )
+        if (!linked) {
+            throw IdentityProvisioningException(
+                IntegrationFailureKind.REJECTED,
+                "The Keycloak account is linked to another user.",
+            )
         }
         return keycloakUser
     }
@@ -145,34 +153,23 @@ class KeycloakUserProvisioningJobRequestHandler(
             jobRequest.organisationId,
             jobRequest.userId,
         )
-        dispatchOutcomeAuditor.recordSuccess(
-            dispatchKey = jobRequest.dispatchKey,
-            dispatchRef = subject,
-            externalSystemRef = KEYCLOAK,
-            actorId = jobRequest.actorId,
-            tenantId = jobRequest.organisationId,
-            action = KEYCLOAK_PROVISIONING_ACTION,
-            resourceId = jobRequest.userId.toString(),
-            subjectUserId = jobRequest.userId,
-            metadata = mapOf("dispatchKey" to jobRequest.dispatchKey),
-        )
+        completion.complete(jobRequest, subject)
     }
 
     private fun recordFailure(
         jobRequest: KeycloakUserProvisioningJobRequest,
         ex: RuntimeException,
     ): Nothing {
-        dispatchOutcomeAuditor.recordFailure(
-            dispatchKey = jobRequest.dispatchKey,
-            externalSystemRef = KEYCLOAK,
-            actorId = jobRequest.actorId,
-            tenantId = jobRequest.organisationId,
-            action = KEYCLOAK_PROVISIONING_ACTION,
-            resourceId = jobRequest.userId.toString(),
-            subjectUserId = jobRequest.userId,
-            reason = ex.toAuditFailureReason(),
-            detail = ex.toDispatchFailureDetail(),
-            metadata = mapOf("dispatchKey" to jobRequest.dispatchKey),
+        dispatchOutcomeAuditor.recordAttemptFailure(
+            DispatchReference(
+                dispatchKey = jobRequest.dispatchKey,
+                externalSystemRef = KEYCLOAK,
+                action = KEYCLOAK_PROVISIONING_ACTION,
+                organisationId = jobRequest.organisationId,
+                userId = jobRequest.userId,
+                actorId = jobRequest.actorId,
+            ),
+            ex,
         )
         // Only the bootstrap administrator's own job can fail the bootstrap, as only its success
         // can complete it: another invitee's failure belongs to that user's dispatch alone.
@@ -270,7 +267,5 @@ class KeycloakUserProvisioningJobRequestHandler(
     private companion object {
         const val SUCCEEDED = "SUCCEEDED"
         const val PENDING = "PENDING"
-        const val KEYCLOAK = "KEYCLOAK"
-        const val KEYCLOAK_PROVISIONING_ACTION = "user.keycloak_provisioning"
     }
 }

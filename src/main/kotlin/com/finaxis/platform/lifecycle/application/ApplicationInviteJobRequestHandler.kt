@@ -5,11 +5,9 @@ import com.finaxis.platform.common.jobs.JobStepGuard
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.lifecycle.application.port.outbound.UserProvisioningStore
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
-import com.finaxis.platform.notifications.application.port.outbound.email.RetryableEmailDeliveryException
-import org.jobrunr.JobRunrException
 import org.jobrunr.jobs.lambdas.JobRequestHandler
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Component
@@ -24,10 +22,10 @@ class ApplicationInviteJobRequestHandler(
 ) : JobRequestHandler<ApplicationInviteJobRequest> {
     /**
      * Resolves the membership and organisation, sends the organisation-invite email at most once
-     * per job, and audits the outcome. Permanent delivery failures stop further JobRunr retries;
-     * a missing membership/organisation, a persistence failure, or a retryable delivery failure
-     * all rethrow so JobRunr retries the job. A job of an earlier life of a re-invited membership
-     * (its generation is not the membership's current one) sends nothing and ends (ADR 0037).
+     * per job, and records the outcome. A failure is rethrown with its kind, which decides whether
+     * the job runs again: a refused address does not, everything else does. A job of an earlier
+     * life of a re-invited membership (its generation is not the membership's current one) sends
+     * nothing and ends (ADR 0037).
      *
      * @param jobRequest the application-invite job details
      */
@@ -71,9 +69,7 @@ class ApplicationInviteJobRequestHandler(
             recordFailure(jobRequest, ex)
         } catch (ex: DataAccessException) {
             recordFailure(jobRequest, ex)
-        } catch (ex: PermanentEmailDeliveryException) {
-            recordFailureAndFailPermanently(jobRequest, ex)
-        } catch (ex: RetryableEmailDeliveryException) {
+        } catch (ex: EmailDeliveryException) {
             recordFailure(jobRequest, ex)
         }
     }
@@ -104,41 +100,21 @@ class ApplicationInviteJobRequestHandler(
         jobRequest: ApplicationInviteJobRequest,
         ex: RuntimeException,
     ): Nothing {
-        auditFailure(jobRequest, ex)
+        dispatchOutcomeAuditor.recordAttemptFailure(
+            DispatchReference(
+                dispatchKey = jobRequest.dispatchKey,
+                externalSystemRef = APPLICATION_INVITE,
+                action = APPLICATION_INVITE_ACTION,
+                organisationId = jobRequest.organisationId,
+                userId = jobRequest.userId,
+                actorId = SystemActor.ID,
+            ),
+            ex,
+        )
         throw SanitisedJobFailureException.logged(
             ex,
             "Application invite job ${jobRequest.dispatchKey}",
             ex.toAuditFailureReason(),
-        )
-    }
-
-    private fun recordFailureAndFailPermanently(
-        jobRequest: ApplicationInviteJobRequest,
-        ex: RuntimeException,
-    ): Nothing {
-        auditFailure(jobRequest, ex)
-        SanitisedJobFailureException.logFailure(
-            ex,
-            "Application invite job ${jobRequest.dispatchKey}",
-        )
-        throw JobRunrException(ex.toAuditFailureReason(), true)
-    }
-
-    private fun auditFailure(
-        jobRequest: ApplicationInviteJobRequest,
-        ex: RuntimeException,
-    ) {
-        dispatchOutcomeAuditor.recordFailure(
-            dispatchKey = jobRequest.dispatchKey,
-            externalSystemRef = APPLICATION_INVITE,
-            actorId = SystemActor.ID,
-            tenantId = jobRequest.organisationId,
-            action = APPLICATION_INVITE_ACTION,
-            resourceId = jobRequest.userId.toString(),
-            subjectUserId = jobRequest.userId,
-            reason = ex.toAuditFailureReason(),
-            detail = ex.toDispatchFailureDetail(),
-            metadata = mapOf("dispatchKey" to jobRequest.dispatchKey),
         )
     }
 

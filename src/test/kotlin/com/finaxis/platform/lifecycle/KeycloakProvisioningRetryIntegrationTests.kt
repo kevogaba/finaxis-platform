@@ -1,6 +1,7 @@
 package com.finaxis.platform.lifecycle
 
 import com.finaxis.platform.TestcontainersConfiguration
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
@@ -46,7 +47,7 @@ import kotlin.test.assertTrue
         "jobrunr.background-job-server.enabled=true",
         "jobrunr.background-job-server.poll-interval-in-seconds=5",
         "jobrunr.dashboard.enabled=false",
-        "jobrunr.jobs.default-number-of-retries=0",
+        "finaxis.jobs.retry.max-retries=0",
     ],
 )
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
@@ -98,8 +99,12 @@ class KeycloakProvisioningRetryIntegrationTests(
         whenever(identityProvisioningGateway.findOrCreateUser(any()))
             .thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
         whenever(identityProvisioningGateway.findOrCreateUser(requestFor(email)))
-            .thenThrow(IdentityProvisioningException("Keycloak is unreachable"))
-            .thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
+            .thenThrow(
+                IdentityProvisioningException(
+                    IntegrationFailureKind.UNAVAILABLE,
+                    "Keycloak is unreachable",
+                ),
+            ).thenReturn(KeycloakUserRef(subject = UUID.randomUUID().toString(), created = true))
     }
 
     private fun requestFor(email: String): KeycloakUserProvisioningRequest =

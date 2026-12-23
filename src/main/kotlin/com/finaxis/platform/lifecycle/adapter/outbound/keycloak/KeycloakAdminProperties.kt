@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.keycloak
 
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningException
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningGateway
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
@@ -25,7 +26,7 @@ data class KeycloakAdminProperties(
     val clientId: String,
     val clientSecret: String,
     val enabled: Boolean = false,
-    val connectTimeoutMillis: Long = 5_000,
+    val connectTimeoutMillis: Long = 3_000,
     val readTimeoutMillis: Long = 10_000,
     /**
      * The required actions the invitation email asks the user to complete. A user is created with
@@ -78,10 +79,12 @@ class KeycloakAdminConfiguration {
 
 private class DisabledIdentityProvisioningGateway : IdentityProvisioningGateway {
     override fun findOrCreateUser(request: KeycloakUserProvisioningRequest): KeycloakUserRef =
-        throw IdentityProvisioningException(DISABLED_MESSAGE)
+        throw disabled()
 
-    override fun sendRequiredActionsEmail(subject: String): Unit =
-        throw IdentityProvisioningException(DISABLED_MESSAGE)
+    override fun sendRequiredActionsEmail(subject: String): Unit = throw disabled()
+
+    private fun disabled() =
+        IdentityProvisioningException(IntegrationFailureKind.MISCONFIGURED, DISABLED_MESSAGE)
 
     private companion object {
         const val DISABLED_MESSAGE = "Keycloak admin provisioning is disabled."

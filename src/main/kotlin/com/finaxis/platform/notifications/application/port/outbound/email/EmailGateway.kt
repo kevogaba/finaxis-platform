@@ -1,5 +1,8 @@
 package com.finaxis.platform.notifications.application.port.outbound.email
 
+import com.finaxis.platform.common.integration.IntegrationException
+import com.finaxis.platform.common.integration.IntegrationFailureKind
+
 /** Categorizes a Finaxis application email for template selection and metric tagging. */
 enum class EmailCategory {
     WELCOME,
@@ -22,23 +25,12 @@ data class EmailDeliveryReceipt(
     val messageId: String?,
 )
 
-/** Base type for email rendering/delivery failures, owned by the notifications module. */
-sealed class EmailDeliveryException(
+/** A failed attempt to render or deliver an email. */
+class EmailDeliveryException(
+    kind: IntegrationFailureKind,
     message: String,
     cause: Throwable? = null,
-) : RuntimeException(message, cause)
-
-/** A failure a JobRunr retry may resolve (transient connectivity, transient SMTP failure). */
-class RetryableEmailDeliveryException(
-    message: String,
-    cause: Throwable? = null,
-) : EmailDeliveryException(message, cause)
-
-/** A failure no retry will fix (bad address, template error, bad auth configuration). */
-class PermanentEmailDeliveryException(
-    message: String,
-    cause: Throwable? = null,
-) : EmailDeliveryException(message, cause)
+) : IntegrationException(kind, message, cause)
 
 /**
  * Outbound port for rendering and delivering Finaxis application emails, owned by the
@@ -48,8 +40,7 @@ class PermanentEmailDeliveryException(
  */
 fun interface EmailGateway {
     /**
-     * @throws RetryableEmailDeliveryException for failures a retry may resolve
-     * @throws PermanentEmailDeliveryException for failures no retry will fix
+     * @throws EmailDeliveryException for every failure; its kind says whether a retry can help
      */
     fun send(message: EmailMessage): EmailDeliveryReceipt
 }

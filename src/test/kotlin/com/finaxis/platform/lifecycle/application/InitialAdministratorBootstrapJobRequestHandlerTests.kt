@@ -4,7 +4,13 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.jobs.JobRetryFilter
+import com.finaxis.platform.common.jobs.JobRetryProperties
+import org.jobrunr.jobs.Job
+import org.jobrunr.jobs.JobDetails
+import org.jobrunr.jobs.states.EnqueuedState
 import org.jobrunr.jobs.states.FailedState
+import org.jobrunr.jobs.states.StateName
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
@@ -16,6 +22,7 @@ import java.io.StringWriter
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -109,18 +116,20 @@ class InitialAdministratorBootstrapJobRequestHandlerTests {
     }
 
     @Test
-    fun `JobRunr retries the sanitised failure exactly as it retried the original`() {
-        val original = IllegalStateException("provider said $EMAIL")
-        val sanitised = SanitisedJobFailureException.forFailure(original)
+    fun `JobRunr runs the job again after the sanitised failure and stores no text of it`() {
+        val sanitised =
+            SanitisedJobFailureException.forFailure(IllegalStateException("provider said $EMAIL"))
+        val job =
+            Job(JobDetails(InitialAdministratorBootstrapJobRequest(uuidV7())), EnqueuedState())
 
-        val before = FailedState("Job processing failed", original)
-        val after = FailedState("Job processing failed", sanitised)
+        job.failed("Job processing failed", sanitised)
+        val failed = assertIs<FailedState>(job.jobStates.last())
+        JobRetryFilter(JobRetryProperties()).onStateElection(job, failed)
 
-        assertEquals(false, before.mustNotRetry())
-        assertEquals(before.mustNotRetry(), after.mustNotRetry())
-        assertEquals("INVALID_STATE", after.exceptionMessage)
-        assertNull(after.exceptionCauseMessage)
-        assertFalse(after.stackTrace.contains(EMAIL))
+        assertEquals(StateName.SCHEDULED, job.state)
+        assertEquals("INVALID_STATE", failed.exceptionMessage)
+        assertNull(failed.exceptionCauseMessage)
+        assertFalse(failed.stackTrace.contains(EMAIL))
     }
 
     private companion object {

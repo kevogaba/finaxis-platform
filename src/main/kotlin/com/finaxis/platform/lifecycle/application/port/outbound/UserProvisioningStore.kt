@@ -200,8 +200,25 @@ interface UserProvisioningAccessStore {
     ): Int
 }
 
+/** Persistence contract for the link between a local account and its Keycloak user. */
+interface KeycloakIdentityLinkStore {
+    /**
+     * Links a local user account to a Keycloak subject, idempotently by provider and subject.
+     * Answers false, having changed nothing, when the subject is linked to another user.
+     */
+    fun linkKeycloakIdentity(
+        userId: UUID,
+        subject: String,
+        realm: String,
+        actorId: UUID,
+    ): Boolean
+
+    /** The Keycloak subject the user is linked to, or null when there is no active link. */
+    fun linkedKeycloakSubject(userId: UUID): String? = null
+}
+
 /** Persistence contract for downstream identity dispatch coordination. */
-interface UserProvisioningDispatchStore {
+interface UserProvisioningDispatchStore : KeycloakIdentityLinkStore {
     /** Records an idempotent pending dispatch row for downstream identity workers. */
     fun recordDispatch(
         organisationId: UUID,
@@ -211,21 +228,22 @@ interface UserProvisioningDispatchStore {
         actorId: UUID,
     )
 
-    /** Links a local user account to a Keycloak subject, idempotently by provider and subject. */
-    fun linkKeycloakIdentity(
-        userId: UUID,
-        subject: String,
-        realm: String,
-        actorId: UUID,
-    )
-
     /** Marks a dispatch as succeeded after downstream delivery and local workflow completion. */
     fun markDispatchSucceeded(
         dispatchKey: String,
         externalRef: String,
     )
 
-    /** Marks a dispatch attempt as failed while preserving retry visibility. */
+    /**
+     * Records a failed attempt that will be retried: the dispatch stays PENDING, with one more
+     * attempt and [error] as its last failure.
+     */
+    fun markDispatchRetrying(
+        dispatchKey: String,
+        error: String,
+    )
+
+    /** Marks a dispatch FAILED because no automatic retry follows. */
     fun markDispatchFailed(
         dispatchKey: String,
         error: String,
@@ -253,9 +271,6 @@ interface UserProvisioningDispatchStore {
         userId: UUID,
         cooldown: java.time.Duration,
     ): ResendTouch = ResendTouch.NoDispatch
-
-    /** The Keycloak subject the user is linked to, or null when there is no active link. */
-    fun linkedKeycloakSubject(userId: UUID): String? = null
 }
 
 /** What recording an invitation resend against the user's dispatch came to. */

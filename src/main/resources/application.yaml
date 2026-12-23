@@ -191,7 +191,7 @@ spring:
           auth: ${FINAXIS_SMTP_AUTH:false}
           starttls:
             enable: ${FINAXIS_SMTP_STARTTLS:false}
-          connectiontimeout: 5000
+          connectiontimeout: 3000
           timeout: 10000
           writetimeout: 10000
   security:
@@ -266,21 +266,39 @@ jobrunr:
     # The dashboard would otherwise report the number of succeeded jobs to jobrunr.io.
     allow-anonymous-data-usage: false
 
+# One circuit breaker and time limiter per external service, used by ExternalIntegration (ADR 0063,
+# decisions 9 and 10). The time limit is above connect plus read, so it is only a backstop. A
+# circuit opens when half the recent calls failed or took over 5 s. A rejected request is
+# no failure (OpensCircuitPredicate), but a service that takes over 5 s to reject one is slow.
 resilience4j:
   circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: count_based
+        sliding-window-size: 20
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        slow-call-duration-threshold: 5s
+        slow-call-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        record-failure-predicate: com.finaxis.platform.common.integration.OpensCircuitPredicate
     instances:
       keycloakAdmin:
-        sliding-window-type: count_based
+        base-config: default
         sliding-window-size: ${FINAXIS_KEYCLOAK_ADMIN_CB_SLIDING_WINDOW_SIZE:20}
         minimum-number-of-calls: ${FINAXIS_KEYCLOAK_ADMIN_CB_MINIMUM_CALLS:5}
         failure-rate-threshold: ${FINAXIS_KEYCLOAK_ADMIN_CB_FAILURE_RATE_THRESHOLD:50}
         wait-duration-in-open-state: ${FINAXIS_KEYCLOAK_ADMIN_CB_WAIT_DURATION:30s}
-        permitted-number-of-calls-in-half-open-state: 3
-        automatic-transition-from-open-to-half-open-enabled: true
+      smtp:
+        base-config: default
   timelimiter:
     instances:
       keycloakAdmin:
-        timeout-duration: ${FINAXIS_KEYCLOAK_ADMIN_TIMEOUT:10s}
+        timeout-duration: ${FINAXIS_KEYCLOAK_ADMIN_TIMEOUT:20s}
+      smtp:
+        timeout-duration: 20s
 
 management:
   endpoints:
@@ -454,6 +472,12 @@ sentry:
 
 finaxis:
   jobs:
+    retry:
+      # How JobRetryFilter repeats a failed job: three times longer each time, up to the longest
+      # delay. The defaults cover about three days, a weekend outage included.
+      max-retries: ${FINAXIS_JOBS_RETRY_MAX:20}
+      first-delay: ${FINAXIS_JOBS_RETRY_FIRST_DELAY:3s}
+      max-delay: ${FINAXIS_JOBS_RETRY_MAX_DELAY:6h}
     worker-supervisor:
       # How often JobRunrWorkerSupervisor checks that this instance's JobRunr worker is running,
       # and starts it again when it stopped itself after a database outage.
@@ -720,7 +744,7 @@ finaxis:
       realm: ${FINAXIS_KEYCLOAK_ADMIN_REALM:finaxis}
       client-id: ${FINAXIS_KEYCLOAK_ADMIN_CLIENT_ID:finaxis-platform-admin}
       client-secret: ${FINAXIS_KEYCLOAK_ADMIN_CLIENT_SECRET:}
-      connect-timeout-millis: ${FINAXIS_KEYCLOAK_ADMIN_CONNECT_TIMEOUT_MILLIS:5000}
+      connect-timeout-millis: ${FINAXIS_KEYCLOAK_ADMIN_CONNECT_TIMEOUT_MILLIS:3000}
       read-timeout-millis: ${FINAXIS_KEYCLOAK_ADMIN_READ_TIMEOUT_MILLIS:10000}
       # The invitation email: the actions the user completes, how long the link lives, and an
       # optional landing page (needs both the client that owns it and a redirect it allows).

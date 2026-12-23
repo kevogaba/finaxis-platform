@@ -8,10 +8,11 @@ import org.springframework.stereotype.Component
  * Logs one `WARN` at startup while `finaxis.email.enabled=false`, the default in every profile.
  *
  * With email off, [DisabledEmailGateway] fails every welcome and application-invite email
- * permanently, so an operator who forgot the flag would otherwise find out only from failed
- * `jobrunr_jobs` rows. The line names the property and its environment variable and carries no
- * address, recipient or secret. The property is read from the running environment here, not at
- * image-build time, so the warning follows a `FINAXIS_EMAIL_ENABLED` change on restart.
+ * as a configuration problem: they are retried for about three days and then stay failed. The
+ * operator who forgot the flag would otherwise find out only from the job's failures. The line
+ * names the property and its environment variable and carries no address, recipient or secret. The
+ * property is read from the running environment here, not at image-build time, so the warning
+ * follows a `FINAXIS_EMAIL_ENABLED` change on restart.
  */
 @Component
 class EmailDisabledStartupWarning(
@@ -24,7 +25,7 @@ class EmailDisabledStartupWarning(
         }
         logger.warn(
             "Email delivery is disabled (finaxis.email.enabled=false): welcome and " +
-                "application-invite emails will fail permanently until it is enabled " +
+                "application-invite emails keep failing until it is enabled " +
                 "(set FINAXIS_EMAIL_ENABLED=true).",
         )
     }

@@ -8,6 +8,7 @@
     displayName = "Notifications",
     allowedDependencies = {
       "common::audit",
+      "common::integration",
       "common::jobs",
       "common::persistence",
       "common::transitions",

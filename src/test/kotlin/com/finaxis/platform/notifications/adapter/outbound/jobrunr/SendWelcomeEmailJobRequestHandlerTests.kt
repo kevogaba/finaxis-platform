@@ -5,21 +5,21 @@ import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
+import com.finaxis.platform.common.jobs.JobFailureException
 import com.finaxis.platform.common.jobs.JobStepGuard
+import com.finaxis.platform.common.jobs.ThreadLocalJobAttempts
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.notifications.application.port.outbound.WelcomeEmailRecipient
 import com.finaxis.platform.notifications.application.port.outbound.WelcomeEmailRecipientDirectory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryReceipt
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
-import com.finaxis.platform.notifications.application.port.outbound.email.RetryableEmailDeliveryException
-import org.jobrunr.JobRunrException
 import org.springframework.dao.DataAccessResourceFailureException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
-import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -38,10 +38,18 @@ class SendWelcomeEmailJobRequestHandlerTests {
             WelcomeEmailRecipient("member@example.test", "Ada Lovelace", "Acme Bank")
         }
 
+    private val attempts = ThreadLocalJobAttempts()
+
     private fun handler(
         gateway: EmailGateway,
         stepGuard: JobStepGuard = InMemoryJobStepGuard(),
-    ) = SendWelcomeEmailJobRequestHandler(recipientDirectory, gateway, stepGuard, auditService)
+    ) = SendWelcomeEmailJobRequestHandler(
+        recipientDirectory,
+        gateway,
+        stepGuard,
+        auditService,
+        attempts,
+    )
 
     private fun request() = SendWelcomeEmailJobRequest(uuidV7(), userId, organisationId)
 
@@ -66,18 +74,19 @@ class SendWelcomeEmailJobRequestHandlerTests {
     }
 
     @Test
-    fun `permanent failure audits failure and throws a message-free do-not-retry exception`() {
+    fun `permanent failure audits failure and throws a message-free rejection`() {
         val gateway =
             EmailGateway {
-                throw PermanentEmailDeliveryException(
+                throw EmailDeliveryException(
+                    IntegrationFailureKind.REJECTED,
                     "bad address $SENTINEL",
                     IllegalStateException("smtp rejected $SENTINEL"),
                 )
             }
 
-        val exception = assertFailsWith<JobRunrException> { handler(gateway).run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler(gateway).run(request()) }
 
-        assertEquals(true, exception.isProblematicAndDoNotRetry())
+        assertEquals(IntegrationFailureKind.REJECTED, exception.kind)
         assertNoSentinel(exception)
         assertNull(exception.cause)
         assertEquals(AuditOutcome.FAILURE, audits.items.single().outcome)
@@ -88,15 +97,16 @@ class SendWelcomeEmailJobRequestHandlerTests {
     fun `retryable failure audits failure and throws a message-free retryable exception`() {
         val gateway =
             EmailGateway {
-                throw RetryableEmailDeliveryException(
+                throw EmailDeliveryException(
+                    IntegrationFailureKind.UNAVAILABLE,
                     "smtp timeout for $SENTINEL",
                     IllegalStateException("connect $SENTINEL"),
                 )
             }
 
-        val exception = assertFailsWith<RuntimeException> { handler(gateway).run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler(gateway).run(request()) }
 
-        assertFalse(exception is JobRunrException && exception.isProblematicAndDoNotRetry())
+        assertTrue(exception.kind.retryable)
         assertNoSentinel(exception)
         assertNull(exception.cause)
         assertEquals(AuditOutcome.FAILURE, audits.items.single().outcome)
@@ -107,7 +117,8 @@ class SendWelcomeEmailJobRequestHandlerTests {
     fun `retryable failure that holds an interruption keeps a message-free interruption cause`() {
         val gateway =
             EmailGateway {
-                throw RetryableEmailDeliveryException(
+                throw EmailDeliveryException(
+                    IntegrationFailureKind.UNAVAILABLE,
                     "smtp interrupted for $SENTINEL",
                     IllegalStateException(
                         "wrapped $SENTINEL",
@@ -116,9 +127,9 @@ class SendWelcomeEmailJobRequestHandlerTests {
                 )
             }
 
-        val exception = assertFailsWith<RuntimeException> { handler(gateway).run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler(gateway).run(request()) }
 
-        assertFalse(exception is JobRunrException && exception.isProblematicAndDoNotRetry())
+        assertTrue(exception.kind.retryable)
         assertNoSentinel(exception)
         val cause = exception.cause
         assertTrue(cause is InterruptedException, "JobRunr must still see the interruption")
@@ -127,7 +138,7 @@ class SendWelcomeEmailJobRequestHandlerTests {
     }
 
     @Test
-    fun `missing recipient audits failure and throws a do-not-retry JobRunrException`() {
+    fun `missing recipient audits failure and is rejected`() {
         val missingRecipientDirectory = WelcomeEmailRecipientDirectory { _, _ -> null }
         val gateway = EmailGateway { EmailDeliveryReceipt("msg-1") }
         val handler =
@@ -136,11 +147,12 @@ class SendWelcomeEmailJobRequestHandlerTests {
                 gateway,
                 InMemoryJobStepGuard(),
                 auditService,
+                attempts,
             )
 
-        val exception = assertFailsWith<JobRunrException> { handler.run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler.run(request()) }
 
-        assertEquals(true, exception.isProblematicAndDoNotRetry())
+        assertEquals(IntegrationFailureKind.REJECTED, exception.kind)
         assertEquals(AuditOutcome.FAILURE, audits.items.single().outcome)
     }
 
@@ -159,11 +171,12 @@ class SendWelcomeEmailJobRequestHandlerTests {
                 EmailGateway { EmailDeliveryReceipt("msg-1") },
                 InMemoryJobStepGuard(),
                 auditService,
+                attempts,
             )
 
-        val exception = assertFailsWith<RuntimeException> { handler.run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler.run(request()) }
 
-        assertFalse(exception is JobRunrException && exception.isProblematicAndDoNotRetry())
+        assertTrue(exception.kind.retryable)
         assertEquals("DataAccessResourceFailureException", exception.message)
         assertNoSentinel(exception)
         assertNull(exception.cause)
@@ -179,11 +192,12 @@ class SendWelcomeEmailJobRequestHandlerTests {
                 EmailGateway { EmailDeliveryReceipt("msg-1") },
                 InMemoryJobStepGuard(),
                 auditService,
+                attempts,
             )
 
-        val exception = assertFailsWith<RuntimeException> { handler.run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler.run(request()) }
 
-        assertFalse(exception is JobRunrException && exception.isProblematicAndDoNotRetry())
+        assertTrue(exception.kind.retryable)
         assertEquals("IllegalStateException", exception.message)
         assertNoSentinel(exception)
         assertNull(exception.cause)
@@ -210,12 +224,13 @@ class SendWelcomeEmailJobRequestHandlerTests {
                 gateway,
                 stepGuard,
                 AuditService(failingAudits, clock),
+                attempts,
             )
 
-        val exception = assertFailsWith<RuntimeException> { handler.run(request()) }
-        assertFailsWith<RuntimeException> { handler.run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler.run(request()) }
+        assertFailsWith<JobFailureException> { handler.run(request()) }
 
-        assertFalse(exception is JobRunrException && exception.isProblematicAndDoNotRetry())
+        assertTrue(exception.kind.retryable)
         assertEquals("DataAccessResourceFailureException", exception.message)
         assertNoSentinel(exception)
         assertNull(exception.cause)
@@ -226,9 +241,9 @@ class SendWelcomeEmailJobRequestHandlerTests {
     fun `an unclassified gateway failure is retried without its message`() {
         val gateway = EmailGateway { throw IllegalArgumentException("template for $SENTINEL") }
 
-        val exception = assertFailsWith<RuntimeException> { handler(gateway).run(request()) }
+        val exception = assertFailsWith<JobFailureException> { handler(gateway).run(request()) }
 
-        assertFalse(exception is JobRunrException && exception.isProblematicAndDoNotRetry())
+        assertTrue(exception.kind.retryable)
         assertEquals("IllegalArgumentException", exception.message)
         assertNoSentinel(exception)
         assertNull(exception.cause)
@@ -270,7 +285,10 @@ private class InMemoryJobStepGuard : JobStepGuard {
         step: String,
         action: () -> Unit,
     ) {
-        if (completedSteps.add(step)) action()
+        if (step in completedSteps) return
+        // As JobRunr's: a step that failed runs again.
+        action()
+        completedSteps += step
     }
 }
 

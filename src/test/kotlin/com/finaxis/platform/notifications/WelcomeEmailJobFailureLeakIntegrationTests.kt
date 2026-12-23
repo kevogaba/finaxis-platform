@@ -6,15 +6,16 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.ignoringFailure
 import com.finaxis.platform.notifications.adapter.outbound.jobrunr.SendWelcomeEmailJobRequest
 import com.finaxis.platform.notifications.adapter.outbound.jobrunr.SendWelcomeEmailJobRequestHandler
 import com.finaxis.platform.notifications.application.port.outbound.WelcomeEmailRecipientDirectory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
-import com.finaxis.platform.notifications.application.port.outbound.email.RetryableEmailDeliveryException
 import org.awaitility.Awaitility.await
 import org.jobrunr.jobs.states.FailedState
+import org.jobrunr.jobs.states.ScheduledState
 import org.jobrunr.scheduling.JobRequestScheduler
 import org.jobrunr.storage.StorageProvider
 import org.jooq.DSLContext
@@ -69,7 +70,8 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
     @Test
     fun `a retryable welcome email failure stores and logs no exception text`() {
         whenever(emailGateway.send(any())).thenThrow(
-            RetryableEmailDeliveryException(
+            EmailDeliveryException(
+                IntegrationFailureKind.UNAVAILABLE,
                 "smtp timeout for $SENTINEL",
                 IllegalStateException("connect $SENTINEL"),
             ),
@@ -77,18 +79,19 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
 
         val captured = runWelcomeEmailJob()
 
-        assertFalse(captured.failed.mustNotRetry(), "a transient failure must stay retryable")
-        assertEquals("RetryableEmailDeliveryException", captured.failed.exceptionMessage)
+        assertTrue(captured.retried, "a transient failure must be retried")
+        assertEquals("EmailDeliveryException", captured.failed.exceptionMessage)
         verify(emailGateway, atLeastOnce()).send(any())
         assertNoSentinel(captured)
         assertNull(captured.failed.exceptionCauseMessage)
-        assertHandlerWarning(captured, RETRYABLE_CLASS)
+        assertHandlerWarning(captured, DELIVERY_CLASS)
     }
 
     @Test
     fun `a permanent welcome email failure stores and logs no exception text`() {
         whenever(emailGateway.send(any())).thenThrow(
-            PermanentEmailDeliveryException(
+            EmailDeliveryException(
+                IntegrationFailureKind.REJECTED,
                 "bad address $SENTINEL",
                 IllegalStateException("smtp rejected $SENTINEL"),
             ),
@@ -96,12 +99,12 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
 
         val captured = runWelcomeEmailJob()
 
-        assertTrue(captured.failed.mustNotRetry(), "a permanent failure must not be retried")
-        assertEquals("PermanentEmailDeliveryException", captured.failed.exceptionMessage)
+        assertFalse(captured.retried, "a permanent failure must not be retried")
+        assertEquals("EmailDeliveryException", captured.failed.exceptionMessage)
         verify(emailGateway, times(1)).send(any())
         assertNoSentinel(captured)
         assertNull(captured.failed.exceptionCauseMessage)
-        assertHandlerWarning(captured, PERMANENT_CLASS)
+        assertHandlerWarning(captured, DELIVERY_CLASS)
     }
 
     @Test
@@ -115,7 +118,7 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
 
         val captured = runWelcomeEmailJob()
 
-        assertFalse(captured.failed.mustNotRetry(), "a transient failure must stay retryable")
+        assertTrue(captured.retried, "a transient failure must be retried")
         assertEquals("DataAccessResourceFailureException", captured.failed.exceptionMessage)
         assertNoSentinel(captured)
         assertNull(captured.failed.exceptionCauseMessage)
@@ -162,6 +165,8 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
                     .get(0, String::class.java)
             return CapturedFailure(
                 failed = failed,
+                retried =
+                    storageProvider.getJobById(jobId).jobStates.any { it is ScheduledState },
                 jobRow = jobRow,
                 logLines = appender.snapshot().map { render(it) },
                 handlerWarnings =
@@ -221,6 +226,7 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
 
     private class CapturedFailure(
         val failed: FailedState,
+        val retried: Boolean,
         val jobRow: String,
         val logLines: List<String>,
         val handlerWarnings: List<ILoggingEvent>,
@@ -229,8 +235,7 @@ class WelcomeEmailJobFailureLeakIntegrationTests(
     private companion object {
         const val SENTINEL = "leak-victim@example.test"
         val HANDLER_LOGGER: String = SendWelcomeEmailJobRequestHandler::class.java.name
-        val RETRYABLE_CLASS: String = RetryableEmailDeliveryException::class.java.name
-        val PERMANENT_CLASS: String = PermanentEmailDeliveryException::class.java.name
+        val DELIVERY_CLASS: String = EmailDeliveryException::class.java.name
         val LOOKUP_CLASS: String = DataAccessResourceFailureException::class.java.name
 
         // Seeded by V3__bootstrap_tenant_and_administrator.sql: the local administrator and the

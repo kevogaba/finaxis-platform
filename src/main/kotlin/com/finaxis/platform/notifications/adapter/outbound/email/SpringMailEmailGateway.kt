@@ -1,30 +1,27 @@
 package com.finaxis.platform.notifications.adapter.outbound.email
 
+import com.finaxis.platform.common.integration.ExternalIntegration
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryReceipt
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
-import com.finaxis.platform.notifications.application.port.outbound.email.PermanentEmailDeliveryException
-import com.finaxis.platform.notifications.application.port.outbound.email.RetryableEmailDeliveryException
 import jakarta.mail.MessagingException
-import jakarta.mail.SendFailedException
-import jakarta.mail.internet.AddressException
 import jakarta.mail.internet.MimeMessage
-import org.springframework.mail.MailAuthenticationException
-import org.springframework.mail.MailException
-import org.springframework.mail.MailParseException
-import org.springframework.mail.MailPreparationException
-import org.springframework.mail.MailSendException
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.mail.javamail.MimeMessageHelper
 import java.io.UnsupportedEncodingException
 
-/** Sends multipart (HTML + plain-text) Finaxis application emails over SMTP via Spring Mail. */
+/**
+ * Sends multipart (HTML + plain-text) Finaxis application emails over SMTP via Spring Mail. Each
+ * send is one attempt through [integration], which classifies its failure with [SmtpFailures].
+ */
 class SpringMailEmailGateway(
     private val mailSender: JavaMailSender,
     private val renderer: EmailTemplateRenderer,
     private val properties: EmailProperties,
+    private val integration: ExternalIntegration,
 ) : EmailGateway {
     override fun send(message: EmailMessage): EmailDeliveryReceipt {
         val spec = TEMPLATES.getValue(message.category)
@@ -38,11 +35,9 @@ class SpringMailEmailGateway(
         val text = renderer.render(spec.textTemplate, model)
         val mimeMessage = mailSender.createMimeMessage()
         prepareMessage(mimeMessage, spec, message, text, html)
-        return try {
+        return integration.call {
             mailSender.send(mimeMessage)
             EmailDeliveryReceipt(mimeMessage.messageID)
-        } catch (ex: MailException) {
-            throw ex.toDeliveryException()
         }
     }
 
@@ -65,52 +60,18 @@ class SpringMailEmailGateway(
             helper.setSubject(spec.subject(message.organisationDisplayName))
             helper.setText(text, html)
         } catch (ex: MessagingException) {
-            throw PermanentEmailDeliveryException("Failed to prepare email message", ex)
+            throw ex.toPreparationFailure()
         } catch (ex: UnsupportedEncodingException) {
-            throw PermanentEmailDeliveryException("Failed to prepare email message", ex)
+            throw ex.toPreparationFailure()
         }
     }
 
-    /**
-     * Classifies a Spring Mail send failure into the permanent/retryable distinction JobRunr
-     * retry policy depends on, without adding another throw statement to [send].
-     */
-    private fun MailException.toDeliveryException(): EmailDeliveryException =
-        when (this) {
-            is MailAuthenticationException -> {
-                PermanentEmailDeliveryException("SMTP authentication failed", this)
-            }
-
-            is MailParseException -> {
-                PermanentEmailDeliveryException("Malformed recipient or message content", this)
-            }
-
-            is MailPreparationException -> {
-                PermanentEmailDeliveryException("Failed to prepare email message", this)
-            }
-
-            is MailSendException -> {
-                if (isPermanentAddressFailure()) {
-                    PermanentEmailDeliveryException("SMTP rejected recipient permanently", this)
-                } else {
-                    RetryableEmailDeliveryException("SMTP send failed transiently", this)
-                }
-            }
-
-            else -> {
-                RetryableEmailDeliveryException("Unclassified transient mail failure", this)
-            }
-        }
-
-    private fun MailSendException.isPermanentAddressFailure(): Boolean =
-        failedMessages.values.any { failure -> failure.hasPermanentAddressCause() }
-
-    private fun Throwable.hasPermanentAddressCause(): Boolean =
-        generateSequence(this) { it.cause }
-            .any {
-                it is AddressException ||
-                    (it is SendFailedException && it.invalidAddresses?.isNotEmpty() == true)
-            }
+    private fun Exception.toPreparationFailure() =
+        EmailDeliveryException(
+            IntegrationFailureKind.REJECTED,
+            "Failed to prepare email message",
+            this,
+        )
 
     private companion object {
         val TEMPLATES =

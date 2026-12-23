@@ -1,8 +1,10 @@
 # Email Delivery
 
-> **Architecture overview.** For the "why", including the retry/permanent classification rules and
+> **Architecture overview.** For the "why", including the original retry classification and
 > the alternatives considered, see
-> [ADR 0016](../adr/0016-email-delivery-transport-and-retry-classification.md).
+> [ADR 0016](../adr/0016-email-delivery-transport-and-retry-classification.md). What a failure means
+> and when it is retried is now
+> [ADR 0063](../adr/0063-in-process-outbox-dispatch-and-failure-model.md) (decisions 6 to 13).
 
 The platform sends two application emails today: a welcome email after membership activation, and
 an organisation-invite email after a local invitation is approved. Both flow through the
@@ -24,7 +26,7 @@ and sends.
 ```
 EmailGateway (port, notifications::email named interface)
   ├─ SpringMailEmailGateway   — real SMTP send via JavaMailSender + FreeMarker
-  └─ DisabledEmailGateway     — always throws PermanentEmailDeliveryException
+  └─ DisabledEmailGateway     — always fails as MISCONFIGURED
 
 Both are always wrapped by:
   MeteredEmailGateway (decorator) — records delivery metrics regardless of which is active
@@ -70,8 +72,8 @@ Finaxis-specific settings live under `finaxis.email.*` (`EmailProperties`):
 | `finaxis.email.app-base-url`     | `FINAXIS_EMAIL_APP_BASE_URL`      | `http://localhost:5173`         |
 
 While `finaxis.email.enabled` is `false`, the application logs one `WARN` at startup
-(`EmailDisabledStartupWarning`): welcome and application-invite emails fail permanently until the
-flag is set. The line carries no address or secret.
+(`EmailDisabledStartupWarning`): welcome and application-invite emails wait and are retried until the
+flag is set, for about three days. The line carries no address or secret.
 
 Production (`application-production.yaml`) gives `FINAXIS_SMTP_HOST`/`PORT`/`USERNAME`/`PASSWORD`
 and `FINAXIS_EMAIL_FROM_ADDRESS`/`APP_BASE_URL` the same defaults as the base file, so a deployment
@@ -89,11 +91,24 @@ see [production-hardening.md](../security/production-hardening.md).
 | `finaxis.email.delivery.attempts.total` | Counter | `category`, `outcome` |
 | `finaxis.email.delivery.duration` | Timer | `category`, `outcome` |
 
-`outcome` is one of `success`, `permanent_failure`, `retryable_failure`. Neither meter is ever
+`outcome` is `success` or the failure kind in lower case (`unavailable`, `rejected`, ...). Neither meter is ever
 tagged with a recipient address or any rendered body content. There is no dedicated retry counter;
 retry volume per category is derived as
 `sum(attempts.total) - count(attempts.total{outcome="success"})`, since the gateway layer has no
 visibility into JobRunr's own retry attempt number — that lives on the job record itself.
+
+## Failures
+
+`SmtpFailures` turns each failure into a kind, by the server's reply code or the exception's type.
+
+| What happened | Kind | Then |
+| --- | --- | --- |
+| Refused, unknown host, `4xx` reply, open circuit | `UNAVAILABLE` | retried |
+| Connection lost or timed out after connecting | `OUTCOME_UNKNOWN` | retried: a second email is better than none |
+| Login refused, our sender address refused, email switched off | `MISCONFIGURED` | retried, so fixing the setting is enough |
+| Recipient or content refused (`5xx`), malformed address, broken template | `REJECTED` | stops at once |
+
+The timing of retries, for every job, is in [background-jobs.md](../operations/background-jobs.md).
 
 ## Local Development
 

@@ -32,6 +32,9 @@ All are read when the container starts, so they can differ between containers of
 | `FINAXIS_JOBS_WORKER_POLL_INTERVAL_SECONDS` | `15` | How often it looks for work; at least 5 |
 | `FINAXIS_JOBS_WORKER_STOP_WAIT` | `10s` | How long running jobs may finish when it stops |
 | `FINAXIS_JOBS_WORKER_CHECK_INTERVAL` | `10s` | How often the supervisor checks it |
+| `FINAXIS_JOBS_RETRY_MAX` | `20` | Retries of a failed job before a person must look at it |
+| `FINAXIS_JOBS_RETRY_FIRST_DELAY` | `3s` | The wait before the first retry; each later one is three times longer |
+| `FINAXIS_JOBS_RETRY_MAX_DELAY` | `6h` | The longest wait, also when a service asks for more |
 | `FINAXIS_JOBS_WORKER_METRICS_ENABLED` | `true` | Publishes that worker's own metrics |
 | `FINAXIS_JOBS_STATE_METRICS_ENABLED` | `false` | Publishes the job counts by state. They come from the shared database, so switch it on in one container only |
 | `FINAXIS_JOBS_DELETE_SUCCEEDED_AFTER` | `36h` | Moves succeeded jobs to deleted after this. Read by the containers that run a worker |
@@ -45,8 +48,7 @@ JobRunr's own `*.enabled` properties are bean conditions, frozen when the image 
 one, `jobrunr.job-scheduler.enabled`, cannot be changed per container and must stay on: every
 container queues jobs.
 
-Failed jobs are never deleted automatically. How often a failing job is retried is ADR 0063's
-decision, in code, and not a setting.
+Failed jobs are never deleted automatically.
 
 ### The dashboard
 
@@ -65,6 +67,35 @@ again by itself.
 stopped and the database answers, it starts it again. Work queued during the outage was committed
 with the change that asked for it, and runs then. A job that was running when the worker died is
 found by JobRunr and run again.
+
+## When a job fails
+
+A failed job runs again after 3 s, 9 s, 27 s and so on, up to every 6 hours, each with up to 20%
+added at random. The defaults end after 20 retries, about three days. Only this schedule retries:
+neither the Keycloak nor the mail client repeats a call.
+
+A call to another service fails as one of six kinds
+([ADR 0063](../adr/0063-in-process-outbox-dispatch-and-failure-model.md), decision 7):
+
+| Kind | Meaning | Then |
+| --- | --- | --- |
+| `UNAVAILABLE` | It is down, or answered with a server error | retried |
+| `RATE_LIMITED` | It asked us to slow down | retried, no sooner than it asked |
+| `OUTCOME_UNKNOWN` | The answer was lost after we sent something | retried; the job looks first at what happened |
+| `MISCONFIGURED` | Our credentials or settings are refused, or the integration is off | retried; fix it and the jobs succeed by themselves |
+| `CONFLICT` | It already has what we asked for | retried after reading it again |
+| `REJECTED` | It will never accept this request | not retried; a person decides |
+
+A job whose code no longer exists, and a recurring job's own failure, are not retried either: the
+recurring job runs again at its next time. Running a failed job again by hand gives it all its
+retries again.
+
+At most four calls to one service run at once in a container. When half of the recent calls fail or
+take over 5 s, its circuit opens and calls fail at once as `UNAVAILABLE` for 30 s. `REJECTED`,
+`RATE_LIMITED` and `MISCONFIGURED` answers are no failure to it, but slow ones still count as slow.
+
+**If a server dies during a job's very last attempt**, the job ends `FAILED` in JobRunr while its
+`identity_dispatch_log` row still says `PENDING`. Run it again as any failed job.
 
 ## Health checks
 
@@ -110,6 +141,7 @@ heartbeats, the pool size, memory and CPU. Containers with the worker switched o
 | `jobrunr.jobs.by-state` with state `ENQUEUED` keeps growing | Work arrives faster than it runs, or nothing runs it. Needs `FINAXIS_JOBS_STATE_METRICS_ENABLED` |
 | `finaxis.jobs.worker.restarts` rises | The worker stopped and was started again. Look for a database interruption |
 | `ERROR` "The JobRunr worker is stopped: ..." | The database does not answer, or the start failed; the line says which, and repeats at every check |
+| `finaxis.integration.calls` by `integration` and `outcome` | Calls to Keycloak (`keycloakAdmin`) and the mail server (`smtp`), with their duration. Any `misconfigured` needs a person now |
 | `WARN` "The JobRunr worker had stopped and was started again" | Recovered; no action |
 
 While a worker runs, JobRunr 9.1.1 reports `last-heartbeat` as the current time, so it does not

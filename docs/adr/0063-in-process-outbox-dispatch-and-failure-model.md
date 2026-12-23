@@ -160,9 +160,9 @@ An unrecognised failure is `UNAVAILABLE`: retrying is safe under D6 and dropping
 **D8. Only the job engine retries.** Adapters and HTTP clients make one attempt. Nested retries
 multiply load on a service that is already struggling. The delay is `min(3^n seconds, 6 h)` with
 20% jitter and 20 retries, about three days, so work survives a weekend outage. `RATE_LIMITED`
-uses the larger of that delay and `Retry-After`. JobRunr's `RetryFilter` lets a subclass override
-the delay; registering one through the Spring starter is unproven and is the first thing slice 3
-tests.
+uses the larger of that delay and `Retry-After`. JobRunr's own `RetryFilter`
+has no longest delay, so `JobRetryFilter` schedules the retry instead: handlers throw a
+do-not-retry `JobFailureException`, which JobRunr's filter leaves alone and ours reads.
 
 **D9. Deadlines nest.** Connect 3 s and read 10 s; the total limit is 20 s, above their sum, so the
 limiter is a backstop and not the usual cause of failure.
@@ -254,7 +254,7 @@ data in job inputs, because the payloads are being rewritten anyway.
 | Any `FAILED` outbox record or job | immediately |
 | Circuit open | 10 minutes |
 
-Metric labels are the integration, the operation and the kind: never an email or an identifier.
+Metric labels are the integration and the outcome (success or the kind): never an email or an identifier.
 
 ## Delivery
 
@@ -264,9 +264,9 @@ One release, as stacked pull requests, each passing `./gradlew qualityGate` on i
 | --- | --- |
 | 1 | Permission cache: evict after commit, across instances (item 12). Independent. |
 | 2 | JobRunr supervisor (D14, item 1). Independent and the most urgent. |
-| 3 | Failure kinds, retry policy, Keycloak and SMTP adapters (D7-D13) |
+| 3 | Failure kinds, retry policy, Keycloak and SMTP adapters (D7-D13, without the re-run routes) |
 | 4 | Typed events and outbox handlers; RabbitMQ and unused events removed (D1-D4, D16) |
-| 5 | Daily-balance, re-key and re-run requests move onto the outbox |
+| 5 | Daily-balance and re-key requests move onto the outbox; the re-run routes (D13) |
 | 6 | Redis and signing-key behaviour (D15) |
 | 7 | Alerts, runbooks, `CLAUDE.md` and the amended ADRs |
 
@@ -276,7 +276,7 @@ holds a message and no Keycloak or invite job is waiting, deal with `FAILED` rec
 The new release refuses to start while a `NEW` record names a handler it does not have.
 
 **Proving it.** Each kind in D7 has a test against a stub server for both Keycloak and SMTP. Network
-faults (refused, slow, reset after sending) use a fault-injecting proxy container. A test stops and
+faults (refused, slow, reset after sending) come from the same local stub servers. A test stops and
 starts PostgreSQL under a running worker. Each arrow in D2 has a crash test that repeats the step.
 
 ## Consequences

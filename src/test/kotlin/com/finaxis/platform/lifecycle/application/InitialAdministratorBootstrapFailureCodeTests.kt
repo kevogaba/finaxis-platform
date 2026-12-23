@@ -8,6 +8,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.transitions.InvalidTransitionException
 import com.finaxis.platform.common.transitions.TransitionGuardException
 import com.finaxis.platform.common.transitions.TransitionNotAllowedException
@@ -65,7 +66,10 @@ class InitialAdministratorBootstrapFailureCodeTests {
 
     @Test
     fun `every failure the bootstrap flow raises maps to exactly one code by type`() {
-        assertEquals(IDENTITY_PROVIDER_FAILED, codeOf(IdentityProvisioningException(leaky)))
+        assertEquals(
+            IDENTITY_PROVIDER_FAILED,
+            codeOf(IdentityProvisioningException(IntegrationFailureKind.UNAVAILABLE, leaky)),
+        )
         assertEquals(CONFLICT, codeOf(ConflictException(safeDetail = leaky)))
         assertEquals(NOT_FOUND, codeOf(ResourceNotFoundException(safeDetail = leaky)))
         assertEquals(INVALID_STATE, codeOf(IllegalStateException(leaky)))
@@ -97,7 +101,10 @@ class InitialAdministratorBootstrapFailureCodeTests {
     fun `the recorder stores only the code and logs the classes and frames, no message`() {
         val organisationId = uuidV7()
         val failure =
-            IllegalStateException("outer $leaky", IdentityProvisioningException("cause $leaky"))
+            IllegalStateException(
+                "outer $leaky",
+                IdentityProvisioningException(IntegrationFailureKind.UNAVAILABLE, "cause $leaky"),
+            )
 
         recorder.recordFailure(organisationId, failure)
 

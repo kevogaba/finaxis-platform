@@ -197,26 +197,21 @@ Where to look for the cause, in order:
      Keycloak handler for a failure it does not record (another invitee's, which never touches
      the bootstrap record), log a `WARN` "<job> failed:
      exceptionClass=... rootCauseClass=..." with the message-free frames (after the recorder's
-     `ERROR` line when it wrote one), so the location is never lost. Retry counts and backoff are
-     unchanged. The synchronous `bootstrap/retry` route calls the service directly and still raises
+     `ERROR` line when it wrote one), so the location is never lost. The
+     failure's kind decides the retry ([background-jobs.md](background-jobs.md)). The synchronous `bootstrap/retry` route calls the service directly and still raises
      the original exception to the API error handler, which maps it to the HTTP status.
    - **The API error handler.** `ApiExceptionHandler` logs an unexpected failure at `ERROR` (and
      a handled one at `DEBUG`) as the request path, `exceptionClass=` and the message-free
      frames, never the throwable.
    - **The dispatch table.** For a Keycloak (and an application-invite) job
-     `identity_dispatch_log.last_error` holds the closed code and the exception class name
-     (for example `INVALID_STATE:IllegalStateException`), never the message, and no API returns
+     `identity_dispatch_log.last_error` holds the closed code and the failure kind or the exception class name
+     (for example `IDENTITY_PROVIDER_FAILED:RATE_LIMITED` or `INVALID_STATE:IllegalStateException`), never the message, and no API returns
      it. Rows written before that change keep the raw message and are not rewritten, so an
      operator reading the database may still see one: treat that table as sensitive.
    - **The welcome-email handler.** `SendWelcomeEmailJobRequestHandler` follows the same rule with
-     its own exceptions: a permanent failure throws `JobRunrException` (do-not-retry) with the
-     simple class name as its message and no cause; a retryable failure throws a message-free
-     exception named by the failure's class, with no cause, so JobRunr retries it as before. Both
-     log a message-free `WARN` with the exception and root-cause classes and the frames before they
-     throw, and both write the `user.welcome_email` failure audit row after that log line (so a
-     failing audit write cannot swallow it). Any other exception (the recipient lookup, the audit
-     write, an unclassified gateway error) is logged the same way and rethrown as the message-free
-     retryable exception, so JobRunr retries it and stores only the class name.
+     a `JobFailureException` whose message is the failure's class name. It logs the message-free
+     `WARN` first, then writes the `user.welcome_email` failure audit row for the first and the final
+     failure, so a failing audit write cannot swallow the log line.
    - **Not covered.** `jobrunr_jobs` keeps the job request's input (for the Keycloak job the
      administrator's email and username). An exception type the invite handler does not catch
      reaches JobRunr as raised. The Keycloak handler's uncaught types and its already-succeeded
@@ -229,8 +224,8 @@ Where to look for the cause, in order:
    `tenant.bootstrap_retry` whose `reason` is the exception class name and whose metadata carries
    `bootstrapFailureCode`. A failed Keycloak provisioning job also records a `FAILURE` audit event
    (`user.keycloak_provisioning`, reason is the exception class, no code) and records in the
-   dispatch-tracking table (`identity_dispatch_log.last_error`) the closed code and the exception
-   class name (`<CODE>:<ExceptionClass>`), never the message; rows written before that change keep
+   dispatch-tracking table (`identity_dispatch_log.last_error`) the closed code and the failure
+   kind or exception class name (`<CODE>:<KIND>` or `<CODE>:<ExceptionClass>`), never the message; rows written before that change keep
    the raw message. No API returns that table.
 3. **Retry.** `POST /api/v1/platform/tenants/{tenant_id}/bootstrap/retry`
    (`tenant.bootstrap_retry`) clears the code and runs the bootstrap again; a failure records a
@@ -246,9 +241,11 @@ one-way, so the cause of a failure from before `V24` is only in the logs of the 
 Approving a pending membership whose user has no Keycloak identity queues one Keycloak provisioning
 job. Its dispatch key is `<organisation>:<user>:KEYCLOAK_PROVISIONING` and its JobRunr id is that
 key's name-based UUID, so every enqueue and requeue of the job uses the same id. The user is
-`PROVISIONING_IDP` and the membership stays `PENDING_APPROVAL` until the job succeeds. When the job
-fails (for example, Keycloak is unreachable), the job's dispatch row in `identity_dispatch_log`
-becomes `FAILED`, and the user stays `PROVISIONING_IDP`. The job's failure detail is the closed
+`PROVISIONING_IDP` and the membership stays `PENDING_APPROVAL` until the job succeeds. While
+the job fails and will be retried (for example, Keycloak is unreachable), its dispatch row in
+`identity_dispatch_log` stays `PENDING` and shows the last failure. When the retries end, after about
+three days, or at once for a `REJECTED` request, the row becomes `FAILED`. The user stays
+`PROVISIONING_IDP`. Only the first and the final failure are audited. The job's failure detail is the closed
 code and the exception class name, never the message (see the section above).
 
 **Recovery.** Approve the membership again on the same route as the first approval (tenant
@@ -262,15 +259,16 @@ answers `202 Accepted` and does one of the following, according to the job's Job
 | Deleted in JobRunr (kept for 72 hours by default, then permanently deleted) | Leaves it alone, as for a scheduled job: nothing is published, no second job is made, and the repeat answers `202`. A job deleted on purpose is not run again by a repeat; once it is permanently deleted, the next repeat falls under `Gone`. |
 | Gone | Records the dispatch again (a no-op on the existing row), sets it to `PENDING` and publishes the provisioning request under the same key. |
 
-**One attempt per repeat.** A requeued job gets exactly one attempt. JobRunr counts every failed
-attempt in the job's history against its retry limit, so when the retries are already used up, a
-failure of the requeued run goes straight to `FAILED`, with no backoff retry. Each repeat approval
-therefore buys one run.
+**A repeat starts the retries again.** A requeued job gets all its retries, as a new one does.
 
-**A scheduled retry can be far away.** After a failure, JobRunr schedules the next attempt
-`3^n` seconds later (3 s, 9 s, 27 s and so on, about 16 hours at the tenth retry). Until that
+**A scheduled retry can be up to about 7 hours away.** The waits triple from 3 s to 6 h. Until the
 attempt runs, the job is `SCHEDULED`, and re-approving does nothing: the repeat answers `202` and
 publishes nothing. Wait for the scheduled attempt, or re-approve once the job is `FAILED`.
+
+**Refused identities.** `IDENTITY_PROVIDER_FAILED:REJECTED` means that Keycloak will not accept the
+request as it is: most often the username belongs to a Keycloak user with another email address, or
+the Keycloak account is already linked to another user here. The platform never takes such an account
+over. Correct one side, then approve again.
 
 **Use a fresh `Idempotency-Key`.** A repeat sent with the same `Idempotency-Key` as an earlier
 approval replays that stored `202` and requeues nothing. Send a new key, or omit the header so one

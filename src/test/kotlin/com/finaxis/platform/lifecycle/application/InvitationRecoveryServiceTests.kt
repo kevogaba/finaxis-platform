@@ -10,7 +10,6 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.JobRequeueOutcome
 import com.finaxis.platform.common.transitions.ExternalizedTransitionEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
-import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.lifecycle.PermissionGuard
 import com.finaxis.platform.lifecycle.application.port.outbound.MembershipProvisioningSnapshot
 import com.finaxis.platform.lifecycle.application.port.outbound.ResendTouch
@@ -48,9 +47,8 @@ class InvitationRecoveryServiceTests {
             store,
             provisioning,
             guard,
-            TransitionEventPublisher { published += it },
+            KeycloakInvitationEmailRequests({ published += it }, clock),
             AuditService(AuditEventRepository { audits += it }, clock),
-            clock,
             Duration.ofMinutes(5),
         )
     private val tenant = uuidV7()
