@@ -211,7 +211,7 @@ class RoleManagementServiceTests {
             fixture.persistence.statusChanges.single(),
         )
         assertEquals(3, fixture.persistence.statusRowVersions.single())
-        assertNull(fixture.permissionCache.get(fixture.membershipId.toString() + ":none"))
+        assertNull(fixture.permissionCache.get(fixture.membershipId.toString()))
         assertEquals("role.activate", audit.action)
         assertEquals("req-active", audit.requestId)
     }
@@ -233,7 +233,7 @@ class RoleManagementServiceTests {
             fixture.persistence.statusChanges.single(),
         )
         assertEquals(5, fixture.persistence.statusRowVersions.single())
-        assertNull(fixture.permissionCache.get(fixture.membershipId.toString() + ":none"))
+        assertNull(fixture.permissionCache.get(fixture.membershipId.toString()))
         assertEquals("role.deactivate", audit.action)
     }
 
@@ -336,7 +336,7 @@ class RoleManagementServiceTests {
         assertEquals("role.archive", audit.action)
         assertEquals("req-archive", audit.requestId)
         assertEquals(fixture.roleId.toString(), audit.resourceId)
-        assertNull(fixture.permissionCache.get(fixture.membershipId.toString() + ":none"))
+        assertNull(fixture.permissionCache.get(fixture.membershipId.toString()))
     }
 
     /** A DISABLED role takes its own edge, and every archive is still the one audit action. */
@@ -524,7 +524,7 @@ class RoleManagementServiceTests {
             mapOf("permissionCode" to "tenant.approve", "riskLevel" to "CRITICAL"),
             audit.metadata,
         )
-        assertNull(fixture.permissionCache.get(fixture.membershipId.toString() + ":none"))
+        assertNull(fixture.permissionCache.get(fixture.membershipId.toString()))
     }
 
     /** Uses UNKNOWN risk metadata when the permission catalogue lacks an explicit risk level. */
@@ -586,7 +586,7 @@ class RoleManagementServiceTests {
         val audit = fixture.audits.events.single()
 
         assertEquals(fixture.permissionId, fixture.persistence.removedPermissions.single())
-        assertNull(fixture.permissionCache.get(fixture.membershipId.toString() + ":none"))
+        assertNull(fixture.permissionCache.get(fixture.membershipId.toString()))
         assertEquals("role.remove_permission", audit.action)
         assertEquals(
             mapOf("permissionCode" to "tenant.approve"),
@@ -1127,7 +1127,7 @@ class RoleManagementServiceTests {
 
         assertEquals(RoleAssignmentResult(fixture.assignmentId, "ACTIVE"), result)
         assertEquals(RoleScopeType.TENANT to null, fixture.persistence.assignedScopes.single())
-        assertNull(fixture.permissionCache.get(fixture.membershipId.toString() + ":none"))
+        assertNull(fixture.permissionCache.get(fixture.membershipId.toString()))
         assertEquals("user.assign_role", audit.action)
         assertEquals(
             mapOf(
@@ -1418,7 +1418,7 @@ class RoleManagementServiceTests {
         val permissionCache =
             requireNotNull(cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME))
         val resolver = EffectivePermissionResolver(PermissionQueriesFake(), cacheManager)
-        val invalidator = PermissionCacheInvalidator(cacheManager, resolver)
+        val invalidator = PermissionCacheInvalidator(cacheManager)
         val permissionGuard: PermissionGuard = mock(PermissionGuard::class.java)
         val service =
             RoleManagementService(

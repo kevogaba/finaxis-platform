@@ -1167,12 +1167,19 @@ single-row one that the non-cascading foreign keys already refuse.
 request and selected `(membershipId, branchId)`.
 
 `EffectivePermissionResolver` also uses the application cache named `iam.effective-permissions`.
-The cache key includes membership id and selected branch id, so branch switches do not reuse
-another branch's permissions.
+The cache key includes the membership id, the membership's generation and the selected branch id,
+so branch switches do not reuse another branch's permissions.
 
-`PermissionCacheInvalidator` evicts cached selections when role grants or role assignments change,
-and, after commit, when a membership is invited again or activated (a re-invited member keeps the
-membership id, ADR 0037).
+**Eviction works across instances.** The generation is a random value kept in the same cache under
+the membership id. `PermissionCacheInvalidator` evicts a membership by removing it: every entry of
+that membership becomes unreachable at once, whichever instance wrote it and whichever branch it is
+for. The next resolve starts a new generation; the unreachable entries expire by their TTL.
+
+**Eviction waits for the transaction to complete.** A change of role grants or role assignments,
+and a membership invited again or activated (a re-invited member keeps the membership id, ADR
+0037), evicts through `evictMembershipAfterCompletion`. Evicting before the commit would let a
+request on another connection read the old grants and cache them again. A rollback evicts too,
+because the transaction may have cached grants that were then undone.
 It can also clear the entire effective-permission cache (with `invalidate()`, which deletes in one
 synchronous pass). On Redis both act on the running instance's own schema-version namespace (below)
 through the Spring cache API.
@@ -1182,12 +1189,15 @@ asynchronously by default, so `put` could return before the entry landed and a r
 the cache could be undone by the write of an earlier resolve still in flight, leaving the revoked
 set readable (a probe measured about a third of such writes landing after an immediate
 `invalidate()`). `EffectivePermissionCacheConfiguration` therefore makes the writes immediate, which
-orders every write before the call that follows it. The race no write ordering closes (a resolve
-that read the database before a revoke and writes after the eviction) is bounded in time instead:
-entries expire after `spring.cache.redis.time-to-live` (5 minutes by default; a deployment can set
-it with `SPRING_CACHE_REDIS_TIME_TO_LIVE`). The TTL is a backstop for that one race, not the
-invalidation: a role or assignment change still evicts at once, and a shorter TTL only trades a
-smaller stale window for more database resolves.
+orders every write before the call that follows it. A resolve that read the database before a
+revoke and writes after the eviction is harmless: it read the generation before the database, so it
+writes under the removed one, which nothing reads.
+
+Entries expire after `spring.cache.redis.time-to-live` (5 minutes by default; a deployment can set
+it with `SPRING_CACHE_REDIS_TIME_TO_LIVE`). The TTL is a backstop, not the invalidation. A revoked
+permission can still be served for up to that long only when the eviction itself does not happen:
+Redis refuses it (logged as a `WARN`, never rethrown, because the change has committed), or the
+instance dies between the commit and the eviction.
 
 **The Redis keys are namespaced by the applied schema version.** The cache lives in Redis, so it
 outlives a deployment (its entries expire only after the TTL above), and a Flyway migration that
@@ -1222,9 +1232,8 @@ What this protects, and what it does not:
   are replaced; their entries are removed by the next start-up sweep.
 - **A role or assignment change handled by a new instance evicts its own namespace only.** An old
   instance still running during a rolling deploy can serve a revoked grant from its namespace
-  until it is replaced or the entry's TTL runs out; this adds nothing to the per-instance eviction
-  limit that already exists
-  (the set of cached branch selections per membership is held in each instance's memory).
+  until it is replaced or the entry's TTL runs out. The same holds, in both directions, for the one
+  rollout that introduces generations, whose old instances use keys without one.
 - **SQL run outside Flyway while instances stay up is not covered.** The schema version does not
   change and nothing evicts, so a manual `INSERT`/`UPDATE` of `role_permission`,
   `membership_permission` or `permission` needs the cache flushed: restart the instances (the

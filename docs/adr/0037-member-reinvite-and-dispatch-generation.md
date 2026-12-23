@@ -191,6 +191,10 @@ invitation per user and organisation, and each fails silently when the row is re
   `RoleManagementService`'s evictions do; an entry another instance wrote to the shared Redis cache
   is bounded by the time-to-live as before. A Redis failure at eviction is logged and not rethrown:
   the commit has happened.
+  **Superseded, 2026-12-23** ([ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md),
+  slice 1): role edits and this listener now evict through one path once the transaction
+  completes, and the eviction reaches the entries of every instance. See "Caching and
+  invalidation" in `docs/security/authorization-model.md`.
 - **`user.invite` is a first-invitation action only.** Counting invitations from audit rows reads
   `action = user.invite` for first invitations and `action = membership.reinvite` for
   re-invitations.

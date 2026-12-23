@@ -1,24 +1,33 @@
 package com.finaxis.platform.iam.application.authorization
 
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.iam.application.port.outbound.PermissionResolutionQueries
 import com.finaxis.platform.iam.domain.MembershipStatus
 import com.finaxis.platform.iam.domain.PermissionEffect
+import org.slf4j.LoggerFactory
+import org.springframework.cache.Cache
 import org.springframework.cache.CacheManager
+import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Resolves effective membership permissions from role bundles and direct grants.
+ *
+ * The cache is shared by every instance, so an entry's key carries the membership's **generation**:
+ * a random value kept in the same cache under the membership id. Removing the generation makes
+ * every entry of the membership unreachable at once, whichever instance wrote it and whichever
+ * branch it is for. The generation is read before the database is, so a resolve that read the
+ * grants before a revocation and writes after the eviction writes under the old generation, where
+ * nothing reads it.
  */
 @Service
 class EffectivePermissionResolver(
     private val queries: PermissionResolutionQueries,
     private val cacheManager: CacheManager,
 ) {
-    private val cachedBranchesByMembership = ConcurrentHashMap<UUID, MutableSet<UUID?>>()
-
     /**
      * Resolves and caches effective permission codes for a membership in [branchId]'s context.
      * Branch-scoped role grants only apply while that branch is selected, so the cache key must
@@ -28,27 +37,28 @@ class EffectivePermissionResolver(
         membershipId: UUID,
         branchId: UUID? = null,
     ): Set<String> {
-        val cache = cacheManager.getCache(CACHE_NAME)
-        val cacheKey = cacheKey(membershipId, branchId)
-        val cached = cache?.get(cacheKey)?.get()
+        val cache = cacheManager.getCache(CACHE_NAME) ?: return resolve(membershipId, branchId)
+        val cacheKey = cacheKey(membershipId, generation(cache, membershipId), branchId)
+        val cached = cache.get(cacheKey)?.get()
         if (cached is Set<*> && cached.all { permission -> permission is String }) {
             return cached.filterIsInstance<String>().toSet()
         }
 
         val resolved = resolve(membershipId, branchId)
-        cache?.put(cacheKey, resolved)
-        cachedBranchesByMembership
-            .computeIfAbsent(membershipId) {
-                CopyOnWriteArraySet()
-            }.add(branchId)
+        cache.put(cacheKey, resolved)
         return resolved
     }
 
-    /**
-     * Returns the branch selections previously cached for [membershipId], for eviction.
-     */
-    internal fun cachedBranchSelections(membershipId: UUID): Set<UUID?> =
-        cachedBranchesByMembership.remove(membershipId).orEmpty()
+    /** The membership's current generation, started here when it has none. */
+    private fun generation(
+        cache: Cache,
+        membershipId: UUID,
+    ): String {
+        val key = generationKey(membershipId)
+        (cache.get(key)?.get() as? String)?.let { return it }
+        val started = uuidV7().toString()
+        return cache.putIfAbsent(key, started)?.get() as? String ?: started
+    }
 
     private fun resolve(
         membershipId: UUID,
@@ -77,10 +87,13 @@ class EffectivePermissionResolver(
     companion object {
         const val CACHE_NAME = "iam.effective-permissions"
 
+        internal fun generationKey(membershipId: UUID): String = membershipId.toString()
+
         internal fun cacheKey(
             membershipId: UUID,
+            generation: String,
             branchId: UUID?,
-        ): String = "$membershipId:${branchId ?: "none"}"
+        ): String = "$membershipId:$generation:${branchId ?: "none"}"
     }
 }
 
@@ -90,17 +103,48 @@ class EffectivePermissionResolver(
 @Service
 class PermissionCacheInvalidator(
     private val cacheManager: CacheManager,
-    private val resolver: EffectivePermissionResolver,
 ) {
     /**
-     * Evicts every branch-scoped cache entry previously resolved for [membershipId]. Entries are
-     * keyed by membership and selected branch, so each cached branch selection is evicted in
-     * turn instead of only the no-branch entry.
+     * Makes every cached selection of [membershipId] unreachable, on every instance, by removing
+     * the generation its entries are keyed by. Inside a transaction that changes grants, use
+     * [evictMembershipAfterCompletion].
      */
     fun evictMembership(membershipId: UUID) {
-        val cache = cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME) ?: return
-        resolver.cachedBranchSelections(membershipId).forEach { branchId ->
-            cache.evict(EffectivePermissionResolver.cacheKey(membershipId, branchId))
+        cacheManager
+            .getCache(EffectivePermissionResolver.CACHE_NAME)
+            ?.evictIfPresent(EffectivePermissionResolver.generationKey(membershipId))
+    }
+
+    /**
+     * Evicts [membershipId] once the current transaction has completed, or at once when there is
+     * none. Evicting earlier would let a request on another connection read the grants as they
+     * were before the commit and cache them again. It also evicts after a rollback, because the
+     * transaction may have resolved, and cached, grants that were then undone.
+     *
+     * A Redis failure is logged and not rethrown: the change has already committed, and the
+     * entry's time-to-live bounds how long the old grants can still be served.
+     */
+    fun evictMembershipAfterCompletion(membershipId: UUID) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            evictOrWarn(membershipId)
+            return
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+            object : TransactionSynchronization {
+                override fun afterCompletion(status: Int) = evictOrWarn(membershipId)
+            },
+        )
+    }
+
+    private fun evictOrWarn(membershipId: UUID) {
+        try {
+            evictMembership(membershipId)
+        } catch (failure: DataAccessException) {
+            logger.warn(
+                "Could not evict the cached permissions of membership {}: {}",
+                membershipId,
+                failure.javaClass.simpleName,
+            )
         }
     }
 
@@ -113,5 +157,9 @@ class PermissionCacheInvalidator(
      */
     fun clearAll() {
         cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)?.invalidate()
+    }
+
+    private companion object {
+        private val logger = LoggerFactory.getLogger(PermissionCacheInvalidator::class.java)
     }
 }
