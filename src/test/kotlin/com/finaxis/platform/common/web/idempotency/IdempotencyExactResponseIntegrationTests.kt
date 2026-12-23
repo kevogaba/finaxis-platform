@@ -92,6 +92,36 @@ class IdempotencyExactResponseIntegrationTests(
     }
 
     @Test
+    fun `a stored body with a property this release does not know still replays`() {
+        listOf("dto" to "created", "entity" to "entity").forEach { (endpoint, value) ->
+            val key = UUID.randomUUID()
+            val send = {
+                mockMvc.post("/api/v1/idempotency-test/$endpoint") {
+                    with(allowedJwt())
+                    header("Idempotency-Key", key)
+                    contentType = org.springframework.http.MediaType.APPLICATION_JSON
+                    content = body()
+                }
+            }
+            send().andExpect { status { is2xxSuccessful() } }
+            val rewritten =
+                dsl
+                    .update(API_IDEMPOTENCY_RECORD)
+                    .set(
+                        API_IDEMPOTENCY_RECORD.RESPONSE_BODY,
+                        """{"value":"$value","added_later":1}""",
+                    ).where(API_IDEMPOTENCY_RECORD.IDEMPOTENCY_KEY.eq(key))
+                    .execute()
+            assertThat(rewritten).isEqualTo(1)
+
+            send().andExpect {
+                status { is2xxSuccessful() }
+                jsonPath("$.value") { value(value) }
+            }
+        }
+    }
+
+    @Test
     fun `no content unit response replays without a body`() {
         val key = UUID.randomUUID()
 

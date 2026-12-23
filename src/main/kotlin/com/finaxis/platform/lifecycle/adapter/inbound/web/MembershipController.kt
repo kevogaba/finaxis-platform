@@ -1,5 +1,6 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.web
 
+import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.ApiProblem
@@ -88,7 +89,14 @@ class MembershipController(
         @RequestParam(required = false, name = "membership_status") membershipStatus: String?,
         @RequestParam(required = false, name = "membership_type") membershipType: String?,
         @RequestParam(required = false, name = "user_id") userId: UUID?,
-        @Parameter(description = "An exact member number (#287).")
+        @Parameter(description = "An exact staff number (#287).")
+        @RequestParam(required = false, name = "staff_number")
+        @Min(1)
+        staffNumber: Long?,
+        @Parameter(
+            deprecated = true,
+            description = "Deprecated: the former name of `staff_number` (#533), for one release.",
+        )
         @RequestParam(required = false, name = "member_number")
         @Min(1)
         memberNumber: Long?,
@@ -114,7 +122,7 @@ class MembershipController(
                     sortBy = sortBy,
                     sortDir = sortDir,
                     userId = userId,
-                    memberNumber = memberNumber,
+                    memberNumber = requireOneStaffNumber(staffNumber, memberNumber),
                 ),
                 caller,
             )
@@ -394,6 +402,19 @@ class MembershipController(
                 membershipId,
                 caller,
             ).toResponse()
+    }
+
+    private fun requireOneStaffNumber(
+        staffNumber: Long?,
+        memberNumber: Long?,
+    ): Long? {
+        if (staffNumber != null && memberNumber != null && staffNumber != memberNumber) {
+            throw InvalidRequestException(
+                "invalid_parameter",
+                "The staff_number and member_number parameters must not differ.",
+            )
+        }
+        return staffNumber ?: memberNumber
     }
 
     private fun LifecycleMembershipSummary.toResponse() =
