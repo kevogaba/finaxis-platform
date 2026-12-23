@@ -19,7 +19,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 
 class CanonicalRequestHasherTests {
-    private val hasher = CanonicalRequestHasher(ApiJsonCodec(), IdempotencyProperties())
+    private val hasher =
+        CanonicalRequestHasher(ApiJsonCodec(), IdempotencyProperties(), RawBodyRoutes(emptyList()))
 
     @AfterEach
     fun clearSecurity() {
@@ -122,6 +123,7 @@ class CanonicalRequestHasherTests {
             CanonicalRequestHasher(
                 ApiJsonCodec(),
                 IdempotencyProperties(maxRequestBodyBytes = 8),
+                RawBodyRoutes(emptyList()),
             )
         assertFailsWith<RequestTooLargeException> {
             smallHasher.fingerprint(

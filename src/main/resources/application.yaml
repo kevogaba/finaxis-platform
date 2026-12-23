@@ -56,6 +56,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+    # No endpoint takes a form body, and the filter would consume a form-typed PUT, PATCH or
+    # DELETE before the idempotency filter captures it, losing a raw route's bytes.
+    formcontent:
+      filter:
+        enabled: false
     # Spring Framework's native API versioning, path-segment strategy: the version is segment 1 of
     # /api/v1/..., so the public URLs are unchanged. The resolver (limited to /api/ paths), the strict
     # `v<N>` parser and the /api/{version} controller prefix are code, see
