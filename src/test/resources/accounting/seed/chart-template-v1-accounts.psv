@@ -1,0 +1,345 @@
+# market|code|parent|name_en|name_sw|class|usage|contra|manual|monetary|control|designation|watch|cash_flow|equity_component|source
+TZ|1||Assets|Mali|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.1|1|Cash and balances|Fedha taslimu na salio|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.1.1|1.1|Cash|Fedha taslimu|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.1.1.1|1.1.1|Cash on hand|Fedha taslimu mkononi|ASSET|HEADER|no|no|no||||||inferred
+TZ|100000|1.1.1.1|Physical cash (vault)|Fedha taslimu kasikini|ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||TCDC list
+TZ|100901|1.1.1.1|Cash held by tellers|Fedha taslimu kwa watunza fedha|ASSET|POSTABLE|no|no|yes|TELLER_CASH|||CASH_EQUIVALENTS||inferred
+TZ|1.1.2|1.1|Balances held outside the society|Salio lililo nje ya chama|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.1.2.1|1.1.2|Bank balances|Salio benki|ASSET|HEADER|no|no|no||||||inferred
+TZ|100007|1.1.2.1|Current bank balances|Salio la akaunti za hundi benki|ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||TCDC list
+TZ|100014|1.1.2.1|Non-interest-earning institutional deposits|Amana zisizo na riba katika taasisi|ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||TCDC list
+TZ|1.1.2.2|1.1.2|Mobile and agent balances|Salio la simu na mawakala|ASSET|HEADER|no|no|no||||||inferred
+TZ|100008|1.1.2.2|Mobile wallet balances|Salio la pochi za simu|ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||TCDC list
+TZ|100015|1.1.2.2|Agent banking balances|Salio la uwakala wa benki|ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||TCDC list
+TZ|1.2|1|Loans to members|Mikopo kwa wanachama|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.2.1|1.2|Loan portfolio|Jalada la mikopo|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.2.1.1|1.2.1|Loan principal|Mtaji wa mikopo|ASSET|HEADER|no|no|no||||||inferred
+TZ|100902|1.2.1.1|Member loan principal (control)|Mtaji wa mikopo ya wanachama (udhibiti)|ASSET|POSTABLE|no|no|yes|LOAN_PRINCIPAL|||LOANS_TO_MEMBERS||inferred
+TZ|100010|1.2.1.1|Short-term lending (up to one year)|Mikopo ya muda mfupi (hadi mwaka mmoja)|ASSET|POSTABLE|no|yes|yes||||LOANS_TO_MEMBERS||TCDC list
+TZ|100011|1.2.1.1|Medium-term lending (between one and three years)|Mikopo ya muda wa kati (kati ya mwaka mmoja na mitatu)|ASSET|POSTABLE|no|yes|yes||||LOANS_TO_MEMBERS||TCDC list
+TZ|100012|1.2.1.1|Long-term lending (over three years)|Mikopo ya muda mrefu (zaidi ya miaka mitatu)|ASSET|POSTABLE|no|yes|yes||||LOANS_TO_MEMBERS||TCDC list
+TZ|100013|1.2.1.1|Loan participation exposures|Ushiriki katika mikopo ya pamoja|ASSET|POSTABLE|no|yes|yes||||LOANS_TO_MEMBERS||TCDC list
+TZ|1.2.1.2|1.2.1|Loan allowances and suspended interest|Tengo la mikopo na riba iliyositishwa|ASSET|HEADER|no|no|no||||||inferred
+TZ|100003|1.2.1.2|Allowance for impaired loans|Tengo la mikopo chechefu|ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||TCDC list
+TZ|100903|1.2.1.2|Loan interest in suspense|Riba ya mikopo iliyositishwa|ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||inferred
+TZ|1.3|1|Investments|Uwekezaji|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.3.1|1.3|Financial investments|Uwekezaji wa kifedha|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.3.1.1|1.3.1|Government securities|Dhamana za Serikali|ASSET|HEADER|no|no|no||||||inferred
+TZ|102003|1.3.1.1|Government securities maturing within 30 days|Dhamana za Serikali zinazoiva ndani ya siku 30|ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||TCDC list
+TZ|102004|1.3.1.1|Government securities maturing after 30 days|Dhamana za Serikali zinazoiva baada ya siku 30|ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||TCDC list
+TZ|1.3.1.2|1.3.1|Placements with financial institutions|Uwekezaji katika taasisi za fedha|ASSET|HEADER|no|no|no||||||inferred
+TZ|102005|1.3.1.2|Financial institution investments maturing within 30 days|Uwekezaji katika taasisi za fedha unaoiva ndani ya siku 30|ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||TCDC list
+TZ|102006|1.3.1.2|Financial institution investments maturing after 30 days|Uwekezaji katika taasisi za fedha unaoiva baada ya siku 30|ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||TCDC list
+TZ|1.3.1.3|1.3.1|Cooperative and other investments|Uwekezaji katika ushirika na mwingine|ASSET|HEADER|no|no|no||||||inferred
+TZ|102007|1.3.1.3|Investments in other cooperatives / second-tier institutions|Uwekezaji katika vyama vingine vya ushirika / taasisi za ngazi ya pili|ASSET|POSTABLE|no|yes|no||||INVESTMENTS||TCDC list
+TZ|102002|1.3.1.3|Miscellaneous investments|Uwekezaji mwinginewo|ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||TCDC list
+TZ|1.3.1.4|1.3.1|Investment allowances|Tengo la uwekezaji|ASSET|HEADER|no|no|no||||||inferred
+TZ|102008|1.3.1.4|Allowance for investment impairment|Tengo la upungufu wa thamani ya uwekezaji|ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||TCDC list
+TZ|1.3.2|1.3|Non-financial investments|Uwekezaji usio wa kifedha|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.3.2.1|1.3.2|Non-financial investment assets|Mali za uwekezaji usio wa kifedha|ASSET|HEADER|no|no|no||||||inferred
+TZ|102009|1.3.2.1|Non-financial investments|Uwekezaji usio wa kifedha|ASSET|POSTABLE|no|yes|no||||INVESTMENTS||TCDC list
+TZ|1.4|1|Property and equipment|Mali za kudumu|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.4.1|1.4|Property and equipment at cost|Mali za kudumu kwa gharama|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.4.1.1|1.4.1|Land and buildings|Ardhi na majengo|ASSET|HEADER|no|no|no||||||inferred
+TZ|101001|1.4.1.1|Land at cost|Ardhi kwa gharama|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||TCDC list
+TZ|101002|1.4.1.1|Buildings at cost|Majengo kwa gharama|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||TCDC list
+TZ|101008|1.4.1.1|Leasehold improvements at cost|Maboresho ya majengo ya kupanga kwa gharama|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||TCDC list
+TZ|1.4.1.2|1.4.1|Equipment and furniture|Vifaa na samani|ASSET|HEADER|no|no|no||||||inferred
+TZ|101003|1.4.1.2|Equipment|Vifaa|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||TCDC list
+TZ|101005|1.4.1.2|Furniture and fittings|Samani na viambatisho|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||TCDC list
+TZ|101007|1.4.1.2|Other tangible fixed assets|Mali nyingine za kudumu zinazoshikika|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||TCDC list
+TZ|1.4.2|1.4|Revaluation and depreciation|Uthamini upya na uchakavu|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.4.2.1|1.4.2|Revaluation of property|Uthamini upya wa mali|ASSET|HEADER|no|no|no||||||inferred
+TZ|101009|1.4.2.1|Fixed asset revaluation|Uthamini upya wa mali za kudumu|ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||inferred code (owner), listed label
+TZ|1.4.2.2|1.4.2|Accumulated depreciation|Malimbikizo ya uchakavu|ASSET|HEADER|no|no|no||||||inferred
+TZ|101006|1.4.2.2|Accumulated depreciation|Malimbikizo ya uchakavu|ASSET|POSTABLE|yes|yes|no||||DEPRECIATION||TCDC list
+TZ|1.5|1|Receivables and other assets|Wadaiwa na mali nyingine|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.5.1|1.5|Receivables|Wadaiwa|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.5.1.1|1.5.1|General receivables|Wadaiwa wa jumla|ASSET|HEADER|no|no|no||||||inferred
+TZ|100016|1.5.1.1|Receivables due within 30 days|Madai yanayolipwa ndani ya siku 30|ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||TCDC list
+TZ|100017|1.5.1.1|Receivables due after 30 days|Madai yanayolipwa baada ya siku 30|ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||TCDC list
+TZ|1.5.1.2|1.5.1|Accrued income|Mapato yaliyolimbikizwa|ASSET|HEADER|no|no|no||||||inferred
+TZ|100018|1.5.1.2|Accrued lending revenue|Riba ya mikopo iliyolimbikizwa|ASSET|POSTABLE|no|no|yes|ACCRUED_INTEREST_RECEIVABLE|||OTHER_ASSETS||TCDC list
+TZ|100019|1.5.1.2|Accrued investment revenue|Mapato ya uwekezaji yaliyolimbikizwa|ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||TCDC list
+TZ|100004|1.5.1.2|Other income accrued|Mapato mengine yaliyolimbikizwa|ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||TCDC list
+TZ|1.5.1.3|1.5.1|Internal receivables|Madai ya ndani|ASSET|HEADER|no|no|no||||||inferred
+TZ|100001|1.5.1.3|Receivables within the institution|Madai ya ndani ya chama|ASSET|POSTABLE|no|no|no||INTER_BRANCH||INTER_BRANCH||TCDC list
+TZ|1.5.2|1.5|Other assets|Mali nyingine|ASSET|HEADER|no|no|no||||||inferred
+TZ|1.5.2.1|1.5.2|Prepayments and miscellaneous assets|Malipo ya awali na mali nyinginezo|ASSET|HEADER|no|no|no||||||inferred
+TZ|100005|1.5.2.1|Prepayments|Malipo ya awali|ASSET|POSTABLE|no|yes|no||||OTHER_ASSETS||TCDC list
+TZ|100020|1.5.2.1|Assets under liquidation|Mali zinazofilisiwa|ASSET|POSTABLE|no|yes|no||||OTHER_ASSETS||TCDC list
+TZ|100021|1.5.2.1|Miscellaneous assets|Mali nyinginezo|ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||TCDC list
+TZ|1.5.2.2|1.5.2|Suspense and clearing|Akaunti za muda na za upatanisho|ASSET|HEADER|no|no|no||||||inferred
+TZ|100022|1.5.2.2|Asset suspense|Akaunti ya muda ya mali|ASSET|POSTABLE|no|yes|yes|||SUSPENSE|OTHER_ASSETS||TCDC list
+TZ|100904|1.5.2.2|Payments clearing|Upatanisho wa malipo|ASSET|POSTABLE|no|yes|yes|||CLEARING|OTHER_ASSETS||inferred
+TZ|1.5.2.3|1.5.2|Other asset allowances|Tengo la mali nyingine|ASSET|HEADER|no|no|no||||||inferred
+TZ|100023|1.5.2.3|Allowance for other asset impairment|Tengo la upungufu wa thamani ya mali nyingine|ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||TCDC list
+TZ|2||Liabilities|Dhima|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.1|2|Members' savings and deposits|Akiba na amana za wanachama|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.1.1|2.1|Savings and deposits|Akiba na amana|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.1.1.1|2.1.1|Savings and deposit balances|Salio la akiba na amana|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200901|2.1.1.1|Member savings and deposits (control)|Akiba na amana za wanachama (udhibiti)|LIABILITY|POSTABLE|no|no|yes|SAVINGS_DEPOSITS|||MEMBER_DEPOSITS||inferred
+TZ|200016|2.1.1.1|Savings balances|Akiba|LIABILITY|POSTABLE|no|yes|yes||||MEMBER_DEPOSITS||TCDC list
+TZ|200017|2.1.1.1|Time deposits|Amana za muda maalum|LIABILITY|POSTABLE|no|yes|yes||||MEMBER_DEPOSITS||TCDC list
+TZ|200018|2.1.1.1|Special-purpose savings|Akiba za malengo maalum|LIABILITY|POSTABLE|no|yes|yes||||MEMBER_DEPOSITS||TCDC list
+TZ|200019|2.1.1.1|Miscellaneous savings|Akiba nyinginezo|LIABILITY|POSTABLE|no|yes|yes||||MEMBER_DEPOSITS||TCDC list
+TZ|2.1.1.2|2.1.1|Interest due to members|Riba inayodaiwa na wanachama|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200021|2.1.1.2|Interest payable on savings|Riba ya akiba inayopaswa kulipwa|LIABILITY|POSTABLE|no|no|yes|ACCRUED_INTEREST_PAYABLE|||OTHER_LIABILITIES||TCDC list
+TZ|2.2|2|External borrowing|Mikopo kutoka nje|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.2.1|2.2|Near-term borrowing|Mikopo ya muda wa karibu|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.2.1.1|2.2.1|Near-term lenders|Wakopeshaji wa muda wa karibu|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200014|2.2.1.1|Near-term borrowing from cooperatives / second-tier institutions|Mikopo ya muda wa karibu kutoka vyama vya ushirika / taasisi za ngazi ya pili|LIABILITY|POSTABLE|no|yes|yes||||BORROWINGS||TCDC list
+TZ|200015|2.2.1.1|Near-term borrowing from banks and financial institutions|Mikopo ya muda wa karibu kutoka benki na taasisi za fedha|LIABILITY|POSTABLE|no|yes|yes||||BORROWINGS||TCDC list
+TZ|2.2.2|2.2|Longer-term borrowing|Mikopo ya muda mrefu zaidi|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.2.2.1|2.2.2|Longer-term lenders|Wakopeshaji wa muda mrefu zaidi|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|201012|2.2.2.1|Longer-term borrowing from cooperatives / second-tier institutions|Mikopo ya muda mrefu zaidi kutoka vyama vya ushirika / taasisi za ngazi ya pili|LIABILITY|POSTABLE|no|yes|yes||||BORROWINGS||TCDC list
+TZ|201013|2.2.2.1|Longer-term borrowing from banks and financial institutions|Mikopo ya muda mrefu zaidi kutoka benki na taasisi za fedha|LIABILITY|POSTABLE|no|yes|yes||||BORROWINGS||TCDC list
+TZ|2.2.3|2.2|Interest on borrowing|Riba ya mikopo kutoka nje|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.2.3.1|2.2.3|Interest due to lenders|Riba inayodaiwa na wakopeshaji|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200022|2.2.3.1|Interest payable on external debt|Riba ya mikopo kutoka nje inayopaswa kulipwa|LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||TCDC list
+TZ|2.3|2|Payables and other liabilities|Wadai na dhima nyingine|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.3.1|2.3|Payables|Wadai|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.3.1.1|2.3.1|Trade and other payables|Wadai wa biashara na wengine|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200020|2.3.1.1|Trade and other payables due within 30 days|Wadai wa biashara na wengine wa ndani ya siku 30|LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||TCDC list
+TZ|200000|2.3.1.1|Miscellaneous payables|Wadai wengineo|LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||TCDC list
+TZ|2.3.1.2|2.3.1|Taxes|Kodi|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200006|2.3.1.2|Outstanding tax liabilities|Kodi inayodaiwa|LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||TCDC list
+TZ|2.3.2|2.3|Internal and other liabilities|Dhima za ndani na nyingine|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|2.3.2.1|2.3.2|Internal payables|Madeni ya ndani|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200023|2.3.2.1|Internal payables|Madeni ya ndani ya chama|LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||TCDC list
+TZ|2.3.2.2|2.3.2|Suspense and other liabilities|Dhima za muda na nyinginezo|LIABILITY|HEADER|no|no|no||||||inferred
+TZ|200024|2.3.2.2|Liability suspense|Akaunti ya muda ya dhima|LIABILITY|POSTABLE|no|yes|yes|||SUSPENSE|OTHER_LIABILITIES||TCDC list
+TZ|200025|2.3.2.2|Miscellaneous liabilities|Dhima nyinginezo|LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||TCDC list
+TZ|3||Equity|Mtaji|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.1|3|Capital|Mtaji uliochangwa|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.1.1|3.1|Share capital|Mtaji wa hisa|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.1.1.1|3.1.1|Shares|Hisa|EQUITY|HEADER|no|no|no||||||inferred
+TZ|300005|3.1.1.1|Members' share capital|Mtaji wa hisa za wanachama|EQUITY|POSTABLE|no|no|no|SHARE_CAPITAL|||SHARE_CAPITAL|SHARE_CAPITAL|TCDC list
+TZ|300006|3.1.1.1|Voluntary share capital|Mtaji wa hisa za hiari|EQUITY|POSTABLE|no|yes|no||||SHARE_CAPITAL|SHARE_CAPITAL|TCDC list
+TZ|300007|3.1.1.1|Other share capital|Mtaji mwingine wa hisa|EQUITY|POSTABLE|no|yes|no||||SHARE_CAPITAL|SHARE_CAPITAL|TCDC list
+TZ|3.1.2|3.1|Other capital|Mtaji mwingine|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.1.2.1|3.1.2|Temporary capital and grants|Mtaji wa muda na ruzuku|EQUITY|HEADER|no|no|no||||||inferred
+TZ|300009|3.1.2.1|Temporary capital|Mtaji wa muda|EQUITY|POSTABLE|no|yes|no||||GRANTS_OTHER_CAPITAL|OTHER_RESERVES|TCDC list
+TZ|300010|3.1.2.1|Donations and grants recorded in capital|Misaada na ruzuku iliyowekwa kwenye mtaji|EQUITY|POSTABLE|no|yes|no||||GRANTS_OTHER_CAPITAL|GRANTS_DONATIONS|TCDC list
+TZ|3.2|3|Reserves and surplus|Matengo na ziada|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.2.1|3.2|Reserves|Matengo|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.2.1.1|3.2.1|Statutory reserves|Matengo ya kisheria|EQUITY|HEADER|no|no|no||||||inferred
+TZ|300011|3.2.1.1|Reserve funds|Fedha za matengo|EQUITY|POSTABLE|no|no|no||STATUTORY_RESERVE||RESERVES_RETAINED|STATUTORY_RESERVE|TCDC list
+TZ|3.2.1.2|3.2.1|Revaluation reserves|Matengo ya uthamini upya|EQUITY|HEADER|no|no|no||||||inferred
+TZ|300008|3.2.1.2|Fixed asset revaluation reserve|Tengo la uthamini upya wa mali za kudumu|EQUITY|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT|REVALUATION_RESERVE|TCDC list
+TZ|3.2.1.3|3.2.1|Other reserves and funds|Matengo na mifuko mingine|EQUITY|HEADER|no|no|no||||||inferred
+TZ|300901|3.2.1.3|Other reserves|Matengo mengine|EQUITY|POSTABLE|no|yes|no||||RESERVES_RETAINED|OTHER_RESERVES|inferred
+TZ|300902|3.2.1.3|Share transfer fund|Mfuko wa uhamisho wa hisa|EQUITY|POSTABLE|no|yes|no||||RESERVES_RETAINED|OTHER_RESERVES|inferred code; name from GN 675 reg 22(2)(c)
+TZ|3.2.2|3.2|Accumulated surplus|Ziada iliyolimbikizwa|EQUITY|HEADER|no|no|no||||||inferred
+TZ|3.2.2.1|3.2.2|Prior-year surplus|Ziada ya miaka iliyopita|EQUITY|HEADER|no|no|no||||||inferred
+TZ|300012|3.2.2.1|Accumulated prior-year surplus or loss|Malimbikizo ya faida au hasara ya miaka iliyopita|EQUITY|POSTABLE|no|no|no||RETAINED_EARNINGS||RESERVES_RETAINED|RETAINED_EARNINGS|TCDC list
+TZ|4||Income|Mapato|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.1|4|Financial income|Mapato ya kifedha|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.1.1|4.1|Income from members|Mapato kutoka kwa wanachama|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.1.1.1|4.1.1|Interest from members|Riba kutoka kwa wanachama|INCOME|HEADER|no|no|no||||||inferred
+TZ|400004|4.1.1.1|Interest earned on lending|Riba ya mikopo|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|4.1.1.2|4.1.1|Fees and penalties|Ada na adhabu|INCOME|HEADER|no|no|no||||||inferred
+TZ|400003|4.1.1.2|Fee and commission revenue|Mapato ya ada na kamisheni|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|400009|4.1.1.2|Penalty revenue|Mapato ya adhabu|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|4.1.2|4.1|Income from investments|Mapato ya uwekezaji|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.1.2.1|4.1.2|Interest from investments|Riba ya uwekezaji|INCOME|HEADER|no|no|no||||||inferred
+TZ|400005|4.1.2.1|Interest earned on public securities|Riba ya dhamana za Serikali|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|400006|4.1.2.1|Interest earned on institutional deposits|Riba ya amana katika taasisi|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|400007|4.1.2.1|Interest earned from cooperatives / second-tier institutions|Riba kutoka vyama vya ushirika / taasisi za ngazi ya pili|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|400008|4.1.2.1|Interest earned on miscellaneous investments|Riba ya uwekezaji mwingine|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|4.2|4|Other income|Mapato mengine|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.2.1|4.2|Grants, recoveries and exceptional income|Ruzuku, marejesho na mapato yasiyo ya kawaida|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.2.1.1|4.2.1|Miscellaneous income|Mapato mengineyo|INCOME|HEADER|no|no|no||||||inferred
+TZ|400011|4.2.1.1|Exceptional revenue|Mapato yasiyo ya kawaida|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|402001|4.2.1.1|Donations and grants recorded as income|Misaada na ruzuku iliyowekwa kwenye mapato|INCOME|POSTABLE|no|yes|no||||||TCDC list
+TZ|400901|4.2.1.1|Recoveries on loans written off|Marejesho ya mikopo iliyofutwa|INCOME|POSTABLE|no|yes|no||||||inferred
+TZ|4.2.2|4.2|Foreign exchange|Fedha za kigeni|INCOME|HEADER|no|no|no||||||inferred
+TZ|4.2.2.1|4.2.2|Foreign exchange gains and losses|Faida na hasara za fedha za kigeni|INCOME|HEADER|no|no|no||||||inferred
+TZ|400902|4.2.2.1|Realised foreign exchange gain or loss|Faida au hasara halisi ya fedha za kigeni|INCOME|POSTABLE|no|no|no||FX_REALISED||||inferred
+TZ|400903|4.2.2.1|Foreign exchange revaluation gain or loss|Faida au hasara ya uthamini wa fedha za kigeni|INCOME|POSTABLE|no|no|no||FX_REVALUATION||||inferred
+TZ|400904|4.2.2.1|Foreign exchange rounding|Tofauti za kuzungusha fedha za kigeni|INCOME|POSTABLE|no|yes|no||FX_ROUNDING||||inferred
+TZ|5||Expenses|Matumizi|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.1|5|Financial expenses|Matumizi ya kifedha|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.1.1|5.1|Interest expense|Gharama za riba|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.1.1.1|5.1.1|Interest costs|Gharama za riba kwa aina|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|500007|5.1.1.1|Interest cost of borrowing|Gharama za riba ya mikopo kutoka nje|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500008|5.1.1.1|Interest cost on member deposits and savings|Gharama za riba ya amana na akiba za wanachama|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500009|5.1.1.1|Miscellaneous interest cost|Gharama nyinginezo za riba|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|5.2|5|Operating expenses|Matumizi ya uendeshaji|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.2.1|5.2|Staff costs|Gharama za watumishi|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.2.1.1|5.2.1|Salaries and benefits|Mishahara na stahiki|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|500000|5.2.1.1|Employee wages and salaries|Mishahara na ujira wa watumishi|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500010|5.2.1.1|Other employee costs and benefits|Gharama nyingine na stahiki za watumishi|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|5.2.2|5.2|Premises and administration|Majengo na utawala|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.2.2.1|5.2.2|Premises and equipment|Majengo na vifaa|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|500011|5.2.2.1|Premises rental|Kodi ya pango|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|501003|5.2.2.1|Repairs and upkeep|Matengenezo na ukarabati|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|502000|5.2.2.1|Depreciation charge|Gharama ya uchakavu|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|5.2.2.2|5.2.2|Administration|Utawala|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|500012|5.2.2.2|General operating costs|Gharama za jumla za uendeshaji|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500013|5.2.2.2|Professional service costs|Gharama za huduma za kitaalamu|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500014|5.2.2.2|Miscellaneous operating costs|Gharama nyinginezo za uendeshaji|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|5.3|5|Impairment, tax and exceptional costs|Upungufu wa thamani, kodi na gharama zisizo za kawaida|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.3.1|5.3|Impairment|Upungufu wa thamani|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.3.1.1|5.3.1|Impairment charges|Gharama za upungufu wa thamani|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|500015|5.3.1.1|Loan impairment expense|Gharama ya upungufu wa thamani ya mikopo|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500016|5.3.1.1|Investment and other impairment expense|Gharama ya upungufu wa thamani ya uwekezaji na mali nyingine|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|5.3.2|5.3|Tax and exceptional costs|Kodi na gharama zisizo za kawaida|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|5.3.2.1|5.3.2|Tax and exceptional expenditure|Kodi na matumizi yasiyo ya kawaida|EXPENSE|HEADER|no|no|no||||||inferred
+TZ|500017|5.3.2.1|Exceptional expenditure|Matumizi yasiyo ya kawaida|EXPENSE|POSTABLE|no|yes|no||||||TCDC list
+TZ|500901|5.3.2.1|Income tax expense|Gharama ya kodi ya mapato|EXPENSE|POSTABLE|no|yes|no||||||inferred
+KE|1||Assets||ASSET|HEADER|no|no|no||||||inferred
+KE|1.1|1|Cash and cash equivalents||ASSET|HEADER|no|no|no||||||inferred
+KE|1.1.1|1.1|Cash||ASSET|HEADER|no|no|no||||||inferred
+KE|1.1.1.1|1.1.1|Cash in hand||ASSET|HEADER|no|no|no||||||inferred
+KE|1.1.1.1.01|1.1.1.1|Cash in hand (vault)||ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||2G 1.1; 6 1.1
+KE|1.1.1.1.02|1.1.1.1|Cash held by tellers||ASSET|POSTABLE|no|no|yes|TELLER_CASH|||CASH_EQUIVALENTS||2G 1.1; 6 1.1
+KE|1.1.2|1.1|Balances with institutions||ASSET|HEADER|no|no|no||||||inferred
+KE|1.1.2.1|1.1.2|Cash at bank||ASSET|HEADER|no|no|no||||||inferred
+KE|1.1.2.1.01|1.1.2.1|Current accounts with banks||ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||2G 1.2; 6 1.2
+KE|1.1.2.1.02|1.1.2.1|Mobile money balances||ASSET|POSTABLE|no|yes|yes||||CASH_EQUIVALENTS||inferred
+KE|1.2|1|Loans to members||ASSET|HEADER|no|no|no||||||inferred
+KE|1.2.1|1.2|Loan portfolio||ASSET|HEADER|no|no|no||||||inferred
+KE|1.2.1.1|1.2.1|Gross loan portfolio||ASSET|HEADER|no|no|no||||||inferred
+KE|1.2.1.1.01|1.2.1.1|Member loan principal||ASSET|POSTABLE|no|no|yes|LOAN_PRINCIPAL|||LOANS_TO_MEMBERS||2G 4.1; 6 4.1
+KE|1.2.1.2|1.2.1|Loan allowances and suspended interest||ASSET|HEADER|no|no|no||||||inferred
+KE|1.2.1.2.01|1.2.1.2|Allowance for loan loss||ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||2G 4.2; 6 4.2
+KE|1.2.1.2.02|1.2.1.2|Loan interest in suspense||ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||2H 1.2; 8 1.2
+KE|1.3|1|Financial investments||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.1|1.3|Debt and placements||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.1.1|1.3.1|Securities and placements||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.1.1.01|1.3.1.1|Government securities||ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||2G 3.1; 6 3.1
+KE|1.3.1.1.02|1.3.1.1|Placements with banks, SACCOs and similar institutions||ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||2G 3.2; 6 3.3
+KE|1.3.1.1.03|1.3.1.1|Commercial papers, notes and bonds||ASSET|POSTABLE|no|yes|yes||||INVESTMENTS||2G 3.3; 6 3.2
+KE|1.3.2|1.3|Equity and funds||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.2.1|1.3.2|Funds and shares||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.2.1.01|1.3.2.1|Collective investment schemes||ASSET|POSTABLE|no|yes|no||||INVESTMENTS||2G 3.4; 6 3.3
+KE|1.3.2.1.02|1.3.2.1|Equity investments in subsidiaries and related entities||ASSET|POSTABLE|no|yes|no||||INVESTMENTS||2G 3.6; 6 3.3
+KE|1.3.2.1.03|1.3.2.1|Investments in companies||ASSET|POSTABLE|no|yes|no||||INVESTMENTS||2G 3.7; 6 3.3
+KE|1.3.3|1.3|Investment allowances||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.3.1|1.3.3|Allowances on investments||ASSET|HEADER|no|no|no||||||inferred
+KE|1.3.3.1.01|1.3.3.1|Allowance for investment impairment||ASSET|POSTABLE|yes|yes|yes||||IMPAIRMENT||inferred
+KE|1.4|1|Property and equipment||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.1|1.4|Property||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.1.1|1.4.1|Land, buildings and leases||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.1.1.01|1.4.1.1|Investment properties||ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||2G 6.1; 6 6.1
+KE|1.4.1.1.02|1.4.1.1|Land and buildings||ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||2G 6.2; 6 6.2
+KE|1.4.1.1.03|1.4.1.1|Prepaid lease rentals||ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||2G 6.3; 6 6.3
+KE|1.4.2|1.4|Equipment and intangibles||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.2.1|1.4.2|Equipment and intangible assets||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.2.1.01|1.4.2.1|Furniture, equipment and vehicles||ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||2G 6.2; 6 6.2
+KE|1.4.2.1.02|1.4.2.1|Intangible assets||ASSET|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT||2G 6.4; 6 6.4
+KE|1.4.3|1.4|Depreciation and amortisation||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.3.1|1.4.3|Accumulated depreciation and amortisation||ASSET|HEADER|no|no|no||||||inferred
+KE|1.4.3.1.01|1.4.3.1|Accumulated depreciation and amortisation||ASSET|POSTABLE|yes|yes|no||||DEPRECIATION||inferred
+KE|1.5|1|Receivables and other assets||ASSET|HEADER|no|no|no||||||inferred
+KE|1.5.1|1.5|Receivables||ASSET|HEADER|no|no|no||||||inferred
+KE|1.5.1.1|1.5.1|Prepayments and sundry receivables||ASSET|HEADER|no|no|no||||||inferred
+KE|1.5.1.1.01|1.5.1.1|Prepayments||ASSET|POSTABLE|no|yes|no||||OTHER_ASSETS||2G 2; 6 2
+KE|1.5.1.1.02|1.5.1.1|Sundry receivables||ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||2G 2; 6 2
+KE|1.5.1.1.03|1.5.1.1|Accrued interest on loans||ASSET|POSTABLE|no|no|yes|ACCRUED_INTEREST_RECEIVABLE|||OTHER_ASSETS||inferred
+KE|1.5.1.1.04|1.5.1.1|Accrued investment income||ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||inferred
+KE|1.5.1.2|1.5.1|Tax and retirement benefit receivables||ASSET|HEADER|no|no|no||||||inferred
+KE|1.5.1.2.01|1.5.1.2|Tax recoverable||ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||2G 5.1; 6 5.1
+KE|1.5.1.2.02|1.5.1.2|Deferred tax assets||ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||2G 5.2; 6 5.2
+KE|1.5.1.2.03|1.5.1.2|Retirement benefit assets||ASSET|POSTABLE|no|yes|no||||OTHER_ASSETS||2G 5.3; 6 5.3
+KE|1.5.2|1.5|Other assets||ASSET|HEADER|no|no|no||||||inferred
+KE|1.5.2.1|1.5.2|Internal, suspense and other assets||ASSET|HEADER|no|no|no||||||inferred
+KE|1.5.2.1.01|1.5.2.1|Inter-branch account||ASSET|POSTABLE|no|no|no||INTER_BRANCH||INTER_BRANCH||inferred
+KE|1.5.2.1.02|1.5.2.1|Asset suspense||ASSET|POSTABLE|no|yes|yes|||SUSPENSE|OTHER_ASSETS||inferred
+KE|1.5.2.1.03|1.5.2.1|Payments clearing||ASSET|POSTABLE|no|yes|yes|||CLEARING|OTHER_ASSETS||inferred
+KE|1.5.2.1.04|1.5.2.1|Other assets||ASSET|POSTABLE|no|yes|yes||||OTHER_ASSETS||2G 6.5; 6 6.5
+KE|2||Liabilities||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.1|2|Members' deposits||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.1.1|2.1|Deposits||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.1.1.1|2.1.1|Deposit balances||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.1.1.1.01|2.1.1.1|Members' deposits||LIABILITY|POSTABLE|no|no|yes|SAVINGS_DEPOSITS|||MEMBER_DEPOSITS||2G 7; 6 7-9
+KE|2.1.1.2|2.1.1|Interest due to members||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.1.1.2.01|2.1.1.2|Interest payable on deposits||LIABILITY|POSTABLE|no|no|yes|ACCRUED_INTEREST_PAYABLE|||OTHER_LIABILITIES||inferred
+KE|2.2|2|External borrowings||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.2.1|2.2|Borrowings||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.2.1.1|2.2.1|Lenders||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.2.1.1.01|2.2.1.1|External borrowings||LIABILITY|POSTABLE|no|yes|yes||||BORROWINGS||2G 8.6; 6 10.6
+KE|2.2.1.1.02|2.2.1.1|Interest payable on borrowings||LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||inferred
+KE|2.3|2|Payables and other liabilities||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.3.1|2.3|Payables||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.3.1.1|2.3.1|Tax and dividends||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.3.1.1.01|2.3.1.1|Tax payable||LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||2G 8.1; 6 10.1
+KE|2.3.1.1.02|2.3.1.1|Dividends payable||LIABILITY|POSTABLE|no|yes|yes||||RESERVES_RETAINED||2G 8.2; 6 10.2
+KE|2.3.1.2|2.3.1|Accounts payable||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.3.1.2.01|2.3.1.2|Accounts payable||LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||2G 8; 6 10
+KE|2.3.2|2.3|Other liabilities||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.3.2.1|2.3.2|Deferred, suspense and other liabilities||LIABILITY|HEADER|no|no|no||||||inferred
+KE|2.3.2.1.01|2.3.2.1|Deferred tax liability||LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||2G 8.3; 6 10.3
+KE|2.3.2.1.02|2.3.2.1|Retirement benefits liability||LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||2G 8.4; 6 10.4
+KE|2.3.2.1.03|2.3.2.1|Liability suspense||LIABILITY|POSTABLE|no|yes|yes|||SUSPENSE|OTHER_LIABILITIES||inferred
+KE|2.3.2.1.04|2.3.2.1|Other liabilities||LIABILITY|POSTABLE|no|yes|yes||||OTHER_LIABILITIES||2G 8.5; 6 10.5
+KE|3||Equity||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.1|3|Capital||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.1.1|3.1|Share capital||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.1.1.1|3.1.1|Shares||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.1.1.1.01|3.1.1.1|Members' share capital||EQUITY|POSTABLE|no|no|no|SHARE_CAPITAL|||SHARE_CAPITAL|SHARE_CAPITAL|2G 9; 6 11
+KE|3.1.2|3.1|Grants and donations||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.1.2.1|3.1.2|Grants and donations in equity||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.1.2.1.01|3.1.2.1|Grants and donations||EQUITY|POSTABLE|no|yes|no||||GRANTS_OTHER_CAPITAL|GRANTS_DONATIONS|2G 10; 6 12
+KE|3.2|3|Reserves and surplus||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.2.1|3.2|Reserves||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.2.1.1|3.2.1|Statutory and other reserves||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.2.1.1.01|3.2.1.1|Statutory reserve||EQUITY|POSTABLE|no|no|no||STATUTORY_RESERVE||RESERVES_RETAINED|STATUTORY_RESERVE|2G 12.1; 6 14.1
+KE|3.2.1.1.02|3.2.1.1|Other reserves||EQUITY|POSTABLE|no|yes|no||||RESERVES_RETAINED|OTHER_RESERVES|2G 12.2; 6 14.2
+KE|3.2.1.1.03|3.2.1.1|Revaluation reserve||EQUITY|POSTABLE|no|yes|no||||PROPERTY_EQUIPMENT|REVALUATION_RESERVE|2G 12.3; 6 14.3
+KE|3.2.2|3.2|Retained earnings||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.2.2.1|3.2.2|Prior years' retained earnings||EQUITY|HEADER|no|no|no||||||inferred
+KE|3.2.2.1.01|3.2.2.1|Retained earnings||EQUITY|POSTABLE|no|no|no||RETAINED_EARNINGS||RESERVES_RETAINED|RETAINED_EARNINGS|2G 11.1; 6 13.1
+KE|4||Income||INCOME|HEADER|no|no|no||||||inferred
+KE|4.1|4|Financial income||INCOME|HEADER|no|no|no||||||inferred
+KE|4.1.1|4.1|Income from the loan portfolio||INCOME|HEADER|no|no|no||||||inferred
+KE|4.1.1.1|4.1.1|Interest, fees and penalties||INCOME|HEADER|no|no|no||||||inferred
+KE|4.1.1.1.01|4.1.1.1|Interest on loans||INCOME|POSTABLE|no|yes|no||||||2F 2.1; 7 2.1
+KE|4.1.1.1.02|4.1.1.1|Fees and commissions on loans||INCOME|POSTABLE|no|yes|no||||||2F 2.2; 7 2.2
+KE|4.1.1.1.03|4.1.1.1|Penalties on loans||INCOME|POSTABLE|no|yes|no||||||inferred
+KE|4.1.2|4.1|Income from investments||INCOME|HEADER|no|no|no||||||inferred
+KE|4.1.2.1|4.1.2|Investment income||INCOME|HEADER|no|no|no||||||inferred
+KE|4.1.2.1.01|4.1.2.1|Income from government securities||INCOME|POSTABLE|no|yes|no||||||2F 3.1; 7 "Government Securities"
+KE|4.1.2.1.02|4.1.2.1|Income from placements with institutions||INCOME|POSTABLE|no|yes|no||||||2F 3.2; 7 "Deposit and Balances"
+KE|4.1.2.1.03|4.1.2.1|Income from other investments||INCOME|POSTABLE|no|yes|no||||||2F 3.4-3.8; 7 3.3
+KE|4.2|4|Other income||INCOME|HEADER|no|no|no||||||inferred
+KE|4.2.1|4.2|Other operating and non-operating income||INCOME|HEADER|no|no|no||||||inferred
+KE|4.2.1.1|4.2.1|Recoveries, other income and donations||INCOME|HEADER|no|no|no||||||inferred
+KE|4.2.1.1.01|4.2.1.1|Recoveries on loans written off||INCOME|POSTABLE|no|yes|no||||||2F 6.2; 7 6.2
+KE|4.2.1.1.02|4.2.1.1|Other operating income||INCOME|POSTABLE|no|yes|no||||||7 3.4 (2F note 3.4)
+KE|4.2.1.1.03|4.2.1.1|Non-operating income||INCOME|POSTABLE|no|yes|no||||||2F 9.1; 7 9.1
+KE|4.2.1.1.04|4.2.1.1|Donations recorded as income||INCOME|POSTABLE|no|yes|no||||||2F 13; 7 13
+KE|4.2.2|4.2|Foreign exchange||INCOME|HEADER|no|no|no||||||inferred
+KE|4.2.2.1|4.2.2|Foreign exchange gains and losses||INCOME|HEADER|no|no|no||||||inferred
+KE|4.2.2.1.01|4.2.2.1|Realised foreign exchange gain or loss||INCOME|POSTABLE|no|no|no||FX_REALISED||||inferred
+KE|4.2.2.1.02|4.2.2.1|Foreign exchange revaluation gain or loss||INCOME|POSTABLE|no|no|no||FX_REVALUATION||||inferred
+KE|4.2.2.1.03|4.2.2.1|Foreign exchange rounding||INCOME|POSTABLE|no|yes|no||FX_ROUNDING||||inferred
+KE|5||Expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.1|5|Financial expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.1.1|5.1|Interest and charges||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.1.1.1|5.1.1|Interest, fees and other financial expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.1.1.1.01|5.1.1.1|Interest expense on deposits||EXPENSE|POSTABLE|no|yes|no||||||2F 4.2; 7 4.2
+KE|5.1.1.1.02|5.1.1.1|Cost of external borrowings||EXPENSE|POSTABLE|no|yes|no||||||2F 4.3; 7 4.3
+KE|5.1.1.1.03|5.1.1.1|Fees and commissions expense||EXPENSE|POSTABLE|no|yes|no||||||2F 4.6; 7 4.6
+KE|5.1.1.1.04|5.1.1.1|Other financial expense||EXPENSE|POSTABLE|no|yes|no||||||2F 4.7; 7 4.7
+KE|5.2|5|Operating expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.2.1|5.2|People||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.2.1.1|5.2.1|Personnel and governance||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.2.1.1.01|5.2.1.1|Personnel expenses||EXPENSE|POSTABLE|no|yes|no||||||2F 7.1; 7 7.1
+KE|5.2.1.1.02|5.2.1.1|Governance expenses||EXPENSE|POSTABLE|no|yes|no||||||2F 7.2; 7 7.2
+KE|5.2.2|5.2|Administration||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.2.2.1|5.2.2|Administration and marketing||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.2.2.1.01|5.2.2.1|Marketing expenses||EXPENSE|POSTABLE|no|yes|no||||||2F 7.3; 7 7.3
+KE|5.2.2.1.02|5.2.2.1|Depreciation and amortisation||EXPENSE|POSTABLE|no|yes|no||||||2F 7.4; 7 7.4
+KE|5.2.2.1.03|5.2.2.1|Administrative expenses||EXPENSE|POSTABLE|no|yes|no||||||2F 7.5; 7 7.5
+KE|5.3|5|Impairment, tax and non-operating expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.3.1|5.3|Impairment||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.3.1.1|5.3.1|Provisions||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.3.1.1.01|5.3.1.1|Provision for loan losses||EXPENSE|POSTABLE|no|yes|no||||||2F 6.1; 7 6.1
+KE|5.3.1.1.02|5.3.1.1|Impairment of investments and other assets||EXPENSE|POSTABLE|no|yes|no||||||inferred
+KE|5.3.2|5.3|Tax and non-operating expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.3.2.1|5.3.2|Taxes and other expenses||EXPENSE|HEADER|no|no|no||||||inferred
+KE|5.3.2.1.01|5.3.2.1|Income tax||EXPENSE|POSTABLE|no|yes|no||||||2F 11; 7 11
+KE|5.3.2.1.02|5.3.2.1|Non-operating expense||EXPENSE|POSTABLE|no|yes|no||||||2F 9.2; 7 9.2

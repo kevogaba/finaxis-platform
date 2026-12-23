@@ -299,6 +299,14 @@ jooq {
                             pathMethodNameInverse { expression = "correctingPostingRequests" }
                         }
                         foreignKey {
+                            expression = "fk_reporting_line_parent"
+                            pathMethodNameInverse { expression = "childReportingLines" }
+                        }
+                        foreignKey {
+                            expression = "fk_chart_template_account_parent"
+                            pathMethodNameInverse { expression = "childChartTemplateAccounts" }
+                        }
+                        foreignKey {
                             expression = "permission_view_requirement_permission_id_fkey"
                             pathMethodNameInverse { expression = "viewRequirements" }
                         }

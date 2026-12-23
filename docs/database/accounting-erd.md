@@ -4125,7 +4125,7 @@ added.
 - **Transition log:** `chart_template_adoption_transition_log`, in `V8`'s shape, `SELECT, INSERT`.
 - **As built (`V73`, #523):** the four tables as above, with the audit columns and `row_version`.
   `submitted_by` and `submitted_at` are set when the request is inserted, since a request has no
-  draft state. No template is seeded yet (#525). The adoption writes no `configuration_change` row
+  draft state. `V75` seeds the templates (#525). The adoption writes no `configuration_change` row
   of its own; the accounts and their classifications write theirs, as hand-made ones do.
 
 ### `surplus_appropriation` (#524, new)
@@ -4192,6 +4192,458 @@ on lines `SELECT, INSERT, DELETE`; on the transition log `SELECT, INSERT`
 - **No `opening_balance_batch` totals.** They are computed from the lines.
 - **No migration for #522 or #526.** #525 is data only. #522 is built, with no migration: the
   check is application code (`StatutoryFiscalYearPolicy`) and adds no table or column.
+
+### As built (#525): the seeded reporting lines and chart templates
+
+`V75` is data only. It seeds 20 reporting lines and one template, `SACCO-GENERIC` version 1
+("Generic SACCO chart (provisional)", `ACTIVE`, from 2026-01-01), for each of the four packs.
+`ChartTemplateSeedDocumentationTests` holds the tables below to the seeded definition.
+
+**Provenance.** The six-digit TCDC codes come from an UNOFFICIAL reference copy of Appendix 6 of
+"A Risk Based Supervision Manual for SACCOS" (April 2022), with paraphrased labels. It is a list of
+codes and is not a hierarchy. The hierarchy, the header codes, the classes and flags, and every
+code marked "inferred" are ours. No official TCDC default chart was available. The Kenyan codes are
+placeholders, not SASRA codes. All of it is provisional and will be corrected when official
+documents arrive. The Kiswahili names and labels are unreviewed drafts: the owner decided that
+they merge as drafts and are corrected later.
+
+The five-level minimum and the default chart come from TCDC, "Guidelines on Acquisition or
+Developing a Core SACCOS System in Tanzania" (31 October 2024), section 4(i).
+
+**How the rows were shaped.**
+
+- Header codes are dotted, and posting accounts sit at level 5 only, because `100000`, `200000` and
+  `500000` are listed posting codes. Thirteen Tanzanian posting codes are inferred.
+- The list assigns `101008` twice. It is leasehold improvements here, and the revaluation is the
+  inferred `101009`.
+- One control account per kind is allowed, so loan principal (`100902`) and member savings
+  (`200901`) are inferred control accounts. The listed maturity and type codes (`100010` to
+  `100012`, `200016` to `200019`) are seeded beside them and are not what a product posts to. **A balance therefore sits on an inferred code**: a report by listed code needs
+  a split from the sub-ledger. The owner decided for one inferred control account each.
+- **Opening balances must not be put on `100010` to `100012`, `200016` to `200019` or `300006`.**
+  A balance there is counted twice once products post to the control account (`100902`, `200901`,
+  `300005`). Nothing in code refuses it. These eight accounts allow manual journals (owner
+  decision), so a mistaken opening balance can be moved off them. A manual journal cannot post to a
+  control account, so it moves the balance elsewhere, not onto the control account. No Kenyan
+  account is in this position: its chart has no listed account beside a control.
+- `100000` is vault cash only; teller cash is on the control account `100901`.
+- `100001` carries `INTER_BRANCH`, so inter-branch balances in both directions net on it alone.
+  `200023` (internal payables) is an ordinary account that the engine never uses for them.
+- The list has no ordinary reserve. `300901` (other reserves) and `300902` (share transfer fund) are
+  inferred; GN 675 of 2019 reg 22(2)(c) names the share transfer fund beside the statutory reserve
+  fund. `500901` (income tax expense) is inferred too.
+- Investments are not cash, whatever their maturity (owner decision): `102003` and `102005`,
+  maturing within 30 days, are on the `INVESTMENTS` cash-flow line like the longer ones.
+- **The monetary flags are unverified.** They are our reading of each account's nature, not taken
+  from an instrument or an accounting standard.
+- **Kenyan form items with no account:** derivatives (LN 82 Form 2G item 3.5 and Form 2H item 3.6),
+  proposed dividends (2G 12.4, Form 6 item 14.4) and adjustments to equity (2G 12.5, Form 6 item
+  14.5). A tenant that needs one adds it.
+- **Deposit-taking deposits are collapsed.** LN 95 Form 6 shows savings (7), short-term (8) and
+  non-withdrawable deposits (9) separately; the chart has one control account, `2.1.1.1.01`, so
+  that split comes from the sub-ledger.
+- Retained earnings is closed to manual journals and posting rules (#524), so its account allows no
+  manual posting; neither does the statutory reserve.
+- Both Tanzanian classes share one chart, and so do both Kenyan ones: nothing read tells them
+  apart.
+
+**Reporting lines.** Every line has `sign` 1, `sort_order` as "#", no parent and no end; the
+`statement_code` is the scheme. `reporting_line` has no citation column, so the citations are here
+and in the migration header. "(caption)" means that the caption is taken from that item, and the
+cash-flow line and its section are inferred: none of the instruments read prescribes cash-flow
+lines. A cell with no "(caption)" and no "inferred" is a component that the instrument names. The
+duty to produce the statements is in GN 675 of 2019 reg 5(3)(b)(vi) (projected statements,
+category B licence applications only), LN 82 of 2020 reg 56(2)(e) and (f), LN 95 of 2010 as made
+reg 55(2)(e) and (f) (its 2022 revision was not checked) and section B of the TCDC core-system
+guidelines. The operating, investing and financing sections follow IAS 7 from general knowledge;
+**IAS 7 and IAS 1 were not read (UNVERIFIED)**.
+
+| # | Scheme | Section | Line code | Label (en) | Label (sw, TZ only) | TZ packs | KE-SASRA-NWDT | KE-SASRA-DT |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | CASH_FLOW | CASH | `CASH_EQUIVALENTS` | Cash and cash equivalents | Fedha taslimu na mali zinazolingana nazo | inferred | LN 82 Form 2G item 1 (caption) | LN 95 Form 6 item 1 (caption) |
+| 20 | CASH_FLOW | OPERATING | `DEPRECIATION` | Depreciation and amortisation | Uchakavu na upunguzaji wa thamani | inferred | LN 82 Form 2F item 7.4 (caption) | LN 95 Form 7 item 7.4 (caption) |
+| 30 | CASH_FLOW | OPERATING | `IMPAIRMENT` | Impairment allowances and suspended interest | Matengo ya upungufu wa thamani na riba iliyositishwa | inferred | LN 82 Form 2G item 4.2; reg 40(7) (caption) | LN 95 Form 6 item 4.2; reg 42(1) (caption) |
+| 40 | CASH_FLOW | OPERATING | `LOANS_TO_MEMBERS` | Change in loans to members | Mabadiliko ya mikopo kwa wanachama | inferred | LN 82 Form 2G item 4.1 (caption) | LN 95 Form 6 item 4.1 (caption) |
+| 50 | CASH_FLOW | OPERATING | `MEMBER_DEPOSITS` | Change in members' savings and deposits | Mabadiliko ya akiba na amana za wanachama | inferred | LN 82 Form 2G item 7 (caption) | LN 95 Form 6 items 7-9 (caption) |
+| 60 | CASH_FLOW | OPERATING | `OTHER_ASSETS` | Change in receivables and other assets | Mabadiliko ya wadaiwa na mali nyingine | inferred | LN 82 Form 2G items 2, 5, 6.5 (caption) | LN 95 Form 6 items 2, 5, 6.5 (caption) |
+| 70 | CASH_FLOW | OPERATING | `OTHER_LIABILITIES` | Change in payables and other liabilities | Mabadiliko ya wadai na dhima nyingine | inferred | LN 82 Form 2G item 8 (caption) | LN 95 Form 6 item 10 (caption) |
+| 80 | CASH_FLOW | OPERATING | `INTER_BRANCH` | Inter-branch balances | Salio baina ya matawi | inferred (engine need) | inferred (engine need) | inferred (engine need) |
+| 90 | CASH_FLOW | INVESTING | `INVESTMENTS` | Investments | Uwekezaji | inferred | LN 82 Form 2G item 3 (caption) | LN 95 Form 6 item 3 (caption) |
+| 100 | CASH_FLOW | INVESTING | `PROPERTY_EQUIPMENT` | Property and equipment | Mali za kudumu | inferred | LN 82 Form 2G item 6 (caption) | LN 95 Form 6 item 6 (caption) |
+| 110 | CASH_FLOW | FINANCING | `BORROWINGS` | External borrowing | Mikopo kutoka nje | inferred | LN 82 Form 2G item 8.6 (caption) | LN 95 Form 6 item 10.6 (caption) |
+| 120 | CASH_FLOW | FINANCING | `SHARE_CAPITAL` | Share capital | Mtaji wa hisa | GN 675 reg 3 "core capital" (fully paid up membership shares) (caption) | LN 82 Form 2G item 9 (caption) | LN 95 Form 6 item 11 (caption) |
+| 130 | CASH_FLOW | FINANCING | `GRANTS_OTHER_CAPITAL` | Grants and other capital | Ruzuku na mtaji mwingine | GN 675 reg 3 (capital grants and donations) (caption) | LN 82 Form 2G item 10 (caption) | LN 95 Form 6 item 12 (caption) |
+| 140 | CASH_FLOW | FINANCING | `RESERVES_RETAINED` | Distributions and reserve movements | Mgawanyo wa ziada na mabadiliko ya matengo | GN 675 reg 3 (statutory reserve fund, retained earnings) (caption) | LN 82 Form 2G items 11, 12 (caption) | LN 95 Form 6 items 13, 14 (caption) |
+| 150 | EQUITY_COMPONENT | - | `SHARE_CAPITAL` | Share capital | Mtaji wa hisa | GN 675 reg 3 "core capital" (fully paid up membership shares) | LN 82 Form 2G item 9 | LN 95 Form 6 item 11 |
+| 160 | EQUITY_COMPONENT | - | `GRANTS_DONATIONS` | Grants and donations | Ruzuku na misaada | GN 675 reg 3 (capital grants and donations) | LN 82 Form 2G item 10 | LN 95 Form 6 item 12 |
+| 170 | EQUITY_COMPONENT | - | `STATUTORY_RESERVE` | Statutory reserve | Tengo la kisheria | GN 675 reg 3 and reg 22(2)(b) (statutory reserve fund) | LN 82 Form 2G item 12.1 | LN 95 Form 6 item 14.1 |
+| 180 | EQUITY_COMPONENT | - | `REVALUATION_RESERVE` | Revaluation reserve | Tengo la uthamini upya | inferred; label from unofficial list, code 300008 | LN 82 Form 2G item 12.3 | LN 95 Form 6 item 14.3 |
+| 190 | EQUITY_COMPONENT | - | `OTHER_RESERVES` | Other capital and reserves | Mtaji na matengo mengine | inferred; code 300009 of the unofficial list | LN 82 Form 2G item 12.2 | LN 95 Form 6 item 14.2 |
+| 200 | EQUITY_COMPONENT | - | `RETAINED_EARNINGS` | Retained earnings | Malimbikizo ya faida | GN 675 reg 3 (retained earnings) | LN 82 Form 2G item 11 | LN 95 Form 6 item 13 |
+
+**Tanzanian chart** (`TZ-TCDC-TIER3A` and `TZ-TCDC-TIER3B`): 94 headers and 96 posting accounts.
+"TCDC list" is a code of the unofficial reference; "Manual" is `manual_posting_allowed`.
+
+| Code | Lvl | Parent | Name (en) | Name (sw) | Class | Type | Contra | Manual | Monetary | Control / designation / watch | CASH_FLOW | EQUITY_COMPONENT | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `1` | 1 | - | Assets | Mali | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1` | 2 | `1` | Cash and balances | Fedha taslimu na salio | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.1` | 3 | `1.1` | Cash | Fedha taslimu | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.1.1` | 4 | `1.1.1` | Cash on hand | Fedha taslimu mkononi | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100000` | 5 | `1.1.1.1` | Physical cash (vault) | Fedha taslimu kasikini | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | TCDC list |
+| `100901` | 5 | `1.1.1.1` | Cash held by tellers | Fedha taslimu kwa watunza fedha | ASSET | POSTABLE | no | no | yes | control `TELLER_CASH` | CASH_EQUIVALENTS |  | inferred |
+| `1.1.2` | 3 | `1.1` | Balances held outside the society | Salio lililo nje ya chama | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.2.1` | 4 | `1.1.2` | Bank balances | Salio benki | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100007` | 5 | `1.1.2.1` | Current bank balances | Salio la akaunti za hundi benki | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | TCDC list |
+| `100014` | 5 | `1.1.2.1` | Non-interest-earning institutional deposits | Amana zisizo na riba katika taasisi | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | TCDC list |
+| `1.1.2.2` | 4 | `1.1.2` | Mobile and agent balances | Salio la simu na mawakala | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100008` | 5 | `1.1.2.2` | Mobile wallet balances | Salio la pochi za simu | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | TCDC list |
+| `100015` | 5 | `1.1.2.2` | Agent banking balances | Salio la uwakala wa benki | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | TCDC list |
+| `1.2` | 2 | `1` | Loans to members | Mikopo kwa wanachama | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.2.1` | 3 | `1.2` | Loan portfolio | Jalada la mikopo | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.2.1.1` | 4 | `1.2.1` | Loan principal | Mtaji wa mikopo | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100902` | 5 | `1.2.1.1` | Member loan principal (control) | Mtaji wa mikopo ya wanachama (udhibiti) | ASSET | POSTABLE | no | no | yes | control `LOAN_PRINCIPAL` | LOANS_TO_MEMBERS |  | inferred |
+| `100010` | 5 | `1.2.1.1` | Short-term lending (up to one year) | Mikopo ya muda mfupi (hadi mwaka mmoja) | ASSET | POSTABLE | no | yes | yes |  | LOANS_TO_MEMBERS |  | TCDC list |
+| `100011` | 5 | `1.2.1.1` | Medium-term lending (between one and three years) | Mikopo ya muda wa kati (kati ya mwaka mmoja na mitatu) | ASSET | POSTABLE | no | yes | yes |  | LOANS_TO_MEMBERS |  | TCDC list |
+| `100012` | 5 | `1.2.1.1` | Long-term lending (over three years) | Mikopo ya muda mrefu (zaidi ya miaka mitatu) | ASSET | POSTABLE | no | yes | yes |  | LOANS_TO_MEMBERS |  | TCDC list |
+| `100013` | 5 | `1.2.1.1` | Loan participation exposures | Ushiriki katika mikopo ya pamoja | ASSET | POSTABLE | no | yes | yes |  | LOANS_TO_MEMBERS |  | TCDC list |
+| `1.2.1.2` | 4 | `1.2.1` | Loan allowances and suspended interest | Tengo la mikopo na riba iliyositishwa | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100003` | 5 | `1.2.1.2` | Allowance for impaired loans | Tengo la mikopo chechefu | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | TCDC list |
+| `100903` | 5 | `1.2.1.2` | Loan interest in suspense | Riba ya mikopo iliyositishwa | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | inferred |
+| `1.3` | 2 | `1` | Investments | Uwekezaji | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.1` | 3 | `1.3` | Financial investments | Uwekezaji wa kifedha | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.1.1` | 4 | `1.3.1` | Government securities | Dhamana za Serikali | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `102003` | 5 | `1.3.1.1` | Government securities maturing within 30 days | Dhamana za Serikali zinazoiva ndani ya siku 30 | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | TCDC list |
+| `102004` | 5 | `1.3.1.1` | Government securities maturing after 30 days | Dhamana za Serikali zinazoiva baada ya siku 30 | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | TCDC list |
+| `1.3.1.2` | 4 | `1.3.1` | Placements with financial institutions | Uwekezaji katika taasisi za fedha | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `102005` | 5 | `1.3.1.2` | Financial institution investments maturing within 30 days | Uwekezaji katika taasisi za fedha unaoiva ndani ya siku 30 | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | TCDC list |
+| `102006` | 5 | `1.3.1.2` | Financial institution investments maturing after 30 days | Uwekezaji katika taasisi za fedha unaoiva baada ya siku 30 | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | TCDC list |
+| `1.3.1.3` | 4 | `1.3.1` | Cooperative and other investments | Uwekezaji katika ushirika na mwingine | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `102007` | 5 | `1.3.1.3` | Investments in other cooperatives / second-tier institutions | Uwekezaji katika vyama vingine vya ushirika / taasisi za ngazi ya pili | ASSET | POSTABLE | no | yes | no |  | INVESTMENTS |  | TCDC list |
+| `102002` | 5 | `1.3.1.3` | Miscellaneous investments | Uwekezaji mwinginewo | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | TCDC list |
+| `1.3.1.4` | 4 | `1.3.1` | Investment allowances | Tengo la uwekezaji | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `102008` | 5 | `1.3.1.4` | Allowance for investment impairment | Tengo la upungufu wa thamani ya uwekezaji | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | TCDC list |
+| `1.3.2` | 3 | `1.3` | Non-financial investments | Uwekezaji usio wa kifedha | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.2.1` | 4 | `1.3.2` | Non-financial investment assets | Mali za uwekezaji usio wa kifedha | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `102009` | 5 | `1.3.2.1` | Non-financial investments | Uwekezaji usio wa kifedha | ASSET | POSTABLE | no | yes | no |  | INVESTMENTS |  | TCDC list |
+| `1.4` | 2 | `1` | Property and equipment | Mali za kudumu | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.1` | 3 | `1.4` | Property and equipment at cost | Mali za kudumu kwa gharama | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.1.1` | 4 | `1.4.1` | Land and buildings | Ardhi na majengo | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `101001` | 5 | `1.4.1.1` | Land at cost | Ardhi kwa gharama | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | TCDC list |
+| `101002` | 5 | `1.4.1.1` | Buildings at cost | Majengo kwa gharama | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | TCDC list |
+| `101008` | 5 | `1.4.1.1` | Leasehold improvements at cost | Maboresho ya majengo ya kupanga kwa gharama | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | TCDC list |
+| `1.4.1.2` | 4 | `1.4.1` | Equipment and furniture | Vifaa na samani | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `101003` | 5 | `1.4.1.2` | Equipment | Vifaa | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | TCDC list |
+| `101005` | 5 | `1.4.1.2` | Furniture and fittings | Samani na viambatisho | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | TCDC list |
+| `101007` | 5 | `1.4.1.2` | Other tangible fixed assets | Mali nyingine za kudumu zinazoshikika | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | TCDC list |
+| `1.4.2` | 3 | `1.4` | Revaluation and depreciation | Uthamini upya na uchakavu | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.2.1` | 4 | `1.4.2` | Revaluation of property | Uthamini upya wa mali | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `101009` | 5 | `1.4.2.1` | Fixed asset revaluation | Uthamini upya wa mali za kudumu | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | inferred code (owner), listed label |
+| `1.4.2.2` | 4 | `1.4.2` | Accumulated depreciation | Malimbikizo ya uchakavu | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `101006` | 5 | `1.4.2.2` | Accumulated depreciation | Malimbikizo ya uchakavu | ASSET | POSTABLE | **yes** | yes | no |  | DEPRECIATION |  | TCDC list |
+| `1.5` | 2 | `1` | Receivables and other assets | Wadaiwa na mali nyingine | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.1` | 3 | `1.5` | Receivables | Wadaiwa | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.1.1` | 4 | `1.5.1` | General receivables | Wadaiwa wa jumla | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100016` | 5 | `1.5.1.1` | Receivables due within 30 days | Madai yanayolipwa ndani ya siku 30 | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | TCDC list |
+| `100017` | 5 | `1.5.1.1` | Receivables due after 30 days | Madai yanayolipwa baada ya siku 30 | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | TCDC list |
+| `1.5.1.2` | 4 | `1.5.1` | Accrued income | Mapato yaliyolimbikizwa | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100018` | 5 | `1.5.1.2` | Accrued lending revenue | Riba ya mikopo iliyolimbikizwa | ASSET | POSTABLE | no | no | yes | control `ACCRUED_INTEREST_RECEIVABLE` | OTHER_ASSETS |  | TCDC list |
+| `100019` | 5 | `1.5.1.2` | Accrued investment revenue | Mapato ya uwekezaji yaliyolimbikizwa | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | TCDC list |
+| `100004` | 5 | `1.5.1.2` | Other income accrued | Mapato mengine yaliyolimbikizwa | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | TCDC list |
+| `1.5.1.3` | 4 | `1.5.1` | Internal receivables | Madai ya ndani | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100001` | 5 | `1.5.1.3` | Receivables within the institution | Madai ya ndani ya chama | ASSET | POSTABLE | no | no | no | `INTER_BRANCH` | INTER_BRANCH |  | TCDC list |
+| `1.5.2` | 3 | `1.5` | Other assets | Mali nyingine | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.2.1` | 4 | `1.5.2` | Prepayments and miscellaneous assets | Malipo ya awali na mali nyinginezo | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100005` | 5 | `1.5.2.1` | Prepayments | Malipo ya awali | ASSET | POSTABLE | no | yes | no |  | OTHER_ASSETS |  | TCDC list |
+| `100020` | 5 | `1.5.2.1` | Assets under liquidation | Mali zinazofilisiwa | ASSET | POSTABLE | no | yes | no |  | OTHER_ASSETS |  | TCDC list |
+| `100021` | 5 | `1.5.2.1` | Miscellaneous assets | Mali nyinginezo | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | TCDC list |
+| `1.5.2.2` | 4 | `1.5.2` | Suspense and clearing | Akaunti za muda na za upatanisho | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100022` | 5 | `1.5.2.2` | Asset suspense | Akaunti ya muda ya mali | ASSET | POSTABLE | no | yes | yes | watch `SUSPENSE` | OTHER_ASSETS |  | TCDC list |
+| `100904` | 5 | `1.5.2.2` | Payments clearing | Upatanisho wa malipo | ASSET | POSTABLE | no | yes | yes | watch `CLEARING` | OTHER_ASSETS |  | inferred |
+| `1.5.2.3` | 4 | `1.5.2` | Other asset allowances | Tengo la mali nyingine | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `100023` | 5 | `1.5.2.3` | Allowance for other asset impairment | Tengo la upungufu wa thamani ya mali nyingine | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | TCDC list |
+| `2` | 1 | - | Liabilities | Dhima | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1` | 2 | `2` | Members' savings and deposits | Akiba na amana za wanachama | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1.1` | 3 | `2.1` | Savings and deposits | Akiba na amana | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1.1.1` | 4 | `2.1.1` | Savings and deposit balances | Salio la akiba na amana | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200901` | 5 | `2.1.1.1` | Member savings and deposits (control) | Akiba na amana za wanachama (udhibiti) | LIABILITY | POSTABLE | no | no | yes | control `SAVINGS_DEPOSITS` | MEMBER_DEPOSITS |  | inferred |
+| `200016` | 5 | `2.1.1.1` | Savings balances | Akiba | LIABILITY | POSTABLE | no | yes | yes |  | MEMBER_DEPOSITS |  | TCDC list |
+| `200017` | 5 | `2.1.1.1` | Time deposits | Amana za muda maalum | LIABILITY | POSTABLE | no | yes | yes |  | MEMBER_DEPOSITS |  | TCDC list |
+| `200018` | 5 | `2.1.1.1` | Special-purpose savings | Akiba za malengo maalum | LIABILITY | POSTABLE | no | yes | yes |  | MEMBER_DEPOSITS |  | TCDC list |
+| `200019` | 5 | `2.1.1.1` | Miscellaneous savings | Akiba nyinginezo | LIABILITY | POSTABLE | no | yes | yes |  | MEMBER_DEPOSITS |  | TCDC list |
+| `2.1.1.2` | 4 | `2.1.1` | Interest due to members | Riba inayodaiwa na wanachama | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200021` | 5 | `2.1.1.2` | Interest payable on savings | Riba ya akiba inayopaswa kulipwa | LIABILITY | POSTABLE | no | no | yes | control `ACCRUED_INTEREST_PAYABLE` | OTHER_LIABILITIES |  | TCDC list |
+| `2.2` | 2 | `2` | External borrowing | Mikopo kutoka nje | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.1` | 3 | `2.2` | Near-term borrowing | Mikopo ya muda wa karibu | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.1.1` | 4 | `2.2.1` | Near-term lenders | Wakopeshaji wa muda wa karibu | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200014` | 5 | `2.2.1.1` | Near-term borrowing from cooperatives / second-tier institutions | Mikopo ya muda wa karibu kutoka vyama vya ushirika / taasisi za ngazi ya pili | LIABILITY | POSTABLE | no | yes | yes |  | BORROWINGS |  | TCDC list |
+| `200015` | 5 | `2.2.1.1` | Near-term borrowing from banks and financial institutions | Mikopo ya muda wa karibu kutoka benki na taasisi za fedha | LIABILITY | POSTABLE | no | yes | yes |  | BORROWINGS |  | TCDC list |
+| `2.2.2` | 3 | `2.2` | Longer-term borrowing | Mikopo ya muda mrefu zaidi | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.2.1` | 4 | `2.2.2` | Longer-term lenders | Wakopeshaji wa muda mrefu zaidi | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `201012` | 5 | `2.2.2.1` | Longer-term borrowing from cooperatives / second-tier institutions | Mikopo ya muda mrefu zaidi kutoka vyama vya ushirika / taasisi za ngazi ya pili | LIABILITY | POSTABLE | no | yes | yes |  | BORROWINGS |  | TCDC list |
+| `201013` | 5 | `2.2.2.1` | Longer-term borrowing from banks and financial institutions | Mikopo ya muda mrefu zaidi kutoka benki na taasisi za fedha | LIABILITY | POSTABLE | no | yes | yes |  | BORROWINGS |  | TCDC list |
+| `2.2.3` | 3 | `2.2` | Interest on borrowing | Riba ya mikopo kutoka nje | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.3.1` | 4 | `2.2.3` | Interest due to lenders | Riba inayodaiwa na wakopeshaji | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200022` | 5 | `2.2.3.1` | Interest payable on external debt | Riba ya mikopo kutoka nje inayopaswa kulipwa | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | TCDC list |
+| `2.3` | 2 | `2` | Payables and other liabilities | Wadai na dhima nyingine | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.1` | 3 | `2.3` | Payables | Wadai | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.1.1` | 4 | `2.3.1` | Trade and other payables | Wadai wa biashara na wengine | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200020` | 5 | `2.3.1.1` | Trade and other payables due within 30 days | Wadai wa biashara na wengine wa ndani ya siku 30 | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | TCDC list |
+| `200000` | 5 | `2.3.1.1` | Miscellaneous payables | Wadai wengineo | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | TCDC list |
+| `2.3.1.2` | 4 | `2.3.1` | Taxes | Kodi | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200006` | 5 | `2.3.1.2` | Outstanding tax liabilities | Kodi inayodaiwa | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | TCDC list |
+| `2.3.2` | 3 | `2.3` | Internal and other liabilities | Dhima za ndani na nyingine | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.2.1` | 4 | `2.3.2` | Internal payables | Madeni ya ndani | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200023` | 5 | `2.3.2.1` | Internal payables | Madeni ya ndani ya chama | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | TCDC list |
+| `2.3.2.2` | 4 | `2.3.2` | Suspense and other liabilities | Dhima za muda na nyinginezo | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `200024` | 5 | `2.3.2.2` | Liability suspense | Akaunti ya muda ya dhima | LIABILITY | POSTABLE | no | yes | yes | watch `SUSPENSE` | OTHER_LIABILITIES |  | TCDC list |
+| `200025` | 5 | `2.3.2.2` | Miscellaneous liabilities | Dhima nyinginezo | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | TCDC list |
+| `3` | 1 | - | Equity | Mtaji | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1` | 2 | `3` | Capital | Mtaji uliochangwa | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.1` | 3 | `3.1` | Share capital | Mtaji wa hisa | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.1.1` | 4 | `3.1.1` | Shares | Hisa | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `300005` | 5 | `3.1.1.1` | Members' share capital | Mtaji wa hisa za wanachama | EQUITY | POSTABLE | no | no | no | control `SHARE_CAPITAL` | SHARE_CAPITAL | SHARE_CAPITAL | TCDC list |
+| `300006` | 5 | `3.1.1.1` | Voluntary share capital | Mtaji wa hisa za hiari | EQUITY | POSTABLE | no | yes | no |  | SHARE_CAPITAL | SHARE_CAPITAL | TCDC list |
+| `300007` | 5 | `3.1.1.1` | Other share capital | Mtaji mwingine wa hisa | EQUITY | POSTABLE | no | yes | no |  | SHARE_CAPITAL | SHARE_CAPITAL | TCDC list |
+| `3.1.2` | 3 | `3.1` | Other capital | Mtaji mwingine | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.2.1` | 4 | `3.1.2` | Temporary capital and grants | Mtaji wa muda na ruzuku | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `300009` | 5 | `3.1.2.1` | Temporary capital | Mtaji wa muda | EQUITY | POSTABLE | no | yes | no |  | GRANTS_OTHER_CAPITAL | OTHER_RESERVES | TCDC list |
+| `300010` | 5 | `3.1.2.1` | Donations and grants recorded in capital | Misaada na ruzuku iliyowekwa kwenye mtaji | EQUITY | POSTABLE | no | yes | no |  | GRANTS_OTHER_CAPITAL | GRANTS_DONATIONS | TCDC list |
+| `3.2` | 2 | `3` | Reserves and surplus | Matengo na ziada | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.1` | 3 | `3.2` | Reserves | Matengo | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.1.1` | 4 | `3.2.1` | Statutory reserves | Matengo ya kisheria | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `300011` | 5 | `3.2.1.1` | Reserve funds | Fedha za matengo | EQUITY | POSTABLE | no | no | no | `STATUTORY_RESERVE` | RESERVES_RETAINED | STATUTORY_RESERVE | TCDC list |
+| `3.2.1.2` | 4 | `3.2.1` | Revaluation reserves | Matengo ya uthamini upya | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `300008` | 5 | `3.2.1.2` | Fixed asset revaluation reserve | Tengo la uthamini upya wa mali za kudumu | EQUITY | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT | REVALUATION_RESERVE | TCDC list |
+| `3.2.1.3` | 4 | `3.2.1` | Other reserves and funds | Matengo na mifuko mingine | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `300901` | 5 | `3.2.1.3` | Other reserves | Matengo mengine | EQUITY | POSTABLE | no | yes | no |  | RESERVES_RETAINED | OTHER_RESERVES | inferred |
+| `300902` | 5 | `3.2.1.3` | Share transfer fund | Mfuko wa uhamisho wa hisa | EQUITY | POSTABLE | no | yes | no |  | RESERVES_RETAINED | OTHER_RESERVES | inferred code; name from GN 675 reg 22(2)(c) |
+| `3.2.2` | 3 | `3.2` | Accumulated surplus | Ziada iliyolimbikizwa | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.2.1` | 4 | `3.2.2` | Prior-year surplus | Ziada ya miaka iliyopita | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `300012` | 5 | `3.2.2.1` | Accumulated prior-year surplus or loss | Malimbikizo ya faida au hasara ya miaka iliyopita | EQUITY | POSTABLE | no | no | no | `RETAINED_EARNINGS` | RESERVES_RETAINED | RETAINED_EARNINGS | TCDC list |
+| `4` | 1 | - | Income | Mapato | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1` | 2 | `4` | Financial income | Mapato ya kifedha | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.1` | 3 | `4.1` | Income from members | Mapato kutoka kwa wanachama | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.1.1` | 4 | `4.1.1` | Interest from members | Riba kutoka kwa wanachama | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `400004` | 5 | `4.1.1.1` | Interest earned on lending | Riba ya mikopo | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `4.1.1.2` | 4 | `4.1.1` | Fees and penalties | Ada na adhabu | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `400003` | 5 | `4.1.1.2` | Fee and commission revenue | Mapato ya ada na kamisheni | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `400009` | 5 | `4.1.1.2` | Penalty revenue | Mapato ya adhabu | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `4.1.2` | 3 | `4.1` | Income from investments | Mapato ya uwekezaji | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.2.1` | 4 | `4.1.2` | Interest from investments | Riba ya uwekezaji | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `400005` | 5 | `4.1.2.1` | Interest earned on public securities | Riba ya dhamana za Serikali | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `400006` | 5 | `4.1.2.1` | Interest earned on institutional deposits | Riba ya amana katika taasisi | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `400007` | 5 | `4.1.2.1` | Interest earned from cooperatives / second-tier institutions | Riba kutoka vyama vya ushirika / taasisi za ngazi ya pili | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `400008` | 5 | `4.1.2.1` | Interest earned on miscellaneous investments | Riba ya uwekezaji mwingine | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `4.2` | 2 | `4` | Other income | Mapato mengine | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.1` | 3 | `4.2` | Grants, recoveries and exceptional income | Ruzuku, marejesho na mapato yasiyo ya kawaida | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.1.1` | 4 | `4.2.1` | Miscellaneous income | Mapato mengineyo | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `400011` | 5 | `4.2.1.1` | Exceptional revenue | Mapato yasiyo ya kawaida | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `402001` | 5 | `4.2.1.1` | Donations and grants recorded as income | Misaada na ruzuku iliyowekwa kwenye mapato | INCOME | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `400901` | 5 | `4.2.1.1` | Recoveries on loans written off | Marejesho ya mikopo iliyofutwa | INCOME | POSTABLE | no | yes | no |  |  |  | inferred |
+| `4.2.2` | 3 | `4.2` | Foreign exchange | Fedha za kigeni | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.2.1` | 4 | `4.2.2` | Foreign exchange gains and losses | Faida na hasara za fedha za kigeni | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `400902` | 5 | `4.2.2.1` | Realised foreign exchange gain or loss | Faida au hasara halisi ya fedha za kigeni | INCOME | POSTABLE | no | no | no | `FX_REALISED` |  |  | inferred |
+| `400903` | 5 | `4.2.2.1` | Foreign exchange revaluation gain or loss | Faida au hasara ya uthamini wa fedha za kigeni | INCOME | POSTABLE | no | no | no | `FX_REVALUATION` |  |  | inferred |
+| `400904` | 5 | `4.2.2.1` | Foreign exchange rounding | Tofauti za kuzungusha fedha za kigeni | INCOME | POSTABLE | no | yes | no | `FX_ROUNDING` |  |  | inferred |
+| `5` | 1 | - | Expenses | Matumizi | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1` | 2 | `5` | Financial expenses | Matumizi ya kifedha | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1.1` | 3 | `5.1` | Interest expense | Gharama za riba | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1.1.1` | 4 | `5.1.1` | Interest costs | Gharama za riba kwa aina | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `500007` | 5 | `5.1.1.1` | Interest cost of borrowing | Gharama za riba ya mikopo kutoka nje | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500008` | 5 | `5.1.1.1` | Interest cost on member deposits and savings | Gharama za riba ya amana na akiba za wanachama | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500009` | 5 | `5.1.1.1` | Miscellaneous interest cost | Gharama nyinginezo za riba | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `5.2` | 2 | `5` | Operating expenses | Matumizi ya uendeshaji | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.1` | 3 | `5.2` | Staff costs | Gharama za watumishi | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.1.1` | 4 | `5.2.1` | Salaries and benefits | Mishahara na stahiki | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `500000` | 5 | `5.2.1.1` | Employee wages and salaries | Mishahara na ujira wa watumishi | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500010` | 5 | `5.2.1.1` | Other employee costs and benefits | Gharama nyingine na stahiki za watumishi | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `5.2.2` | 3 | `5.2` | Premises and administration | Majengo na utawala | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.2.1` | 4 | `5.2.2` | Premises and equipment | Majengo na vifaa | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `500011` | 5 | `5.2.2.1` | Premises rental | Kodi ya pango | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `501003` | 5 | `5.2.2.1` | Repairs and upkeep | Matengenezo na ukarabati | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `502000` | 5 | `5.2.2.1` | Depreciation charge | Gharama ya uchakavu | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `5.2.2.2` | 4 | `5.2.2` | Administration | Utawala | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `500012` | 5 | `5.2.2.2` | General operating costs | Gharama za jumla za uendeshaji | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500013` | 5 | `5.2.2.2` | Professional service costs | Gharama za huduma za kitaalamu | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500014` | 5 | `5.2.2.2` | Miscellaneous operating costs | Gharama nyinginezo za uendeshaji | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `5.3` | 2 | `5` | Impairment, tax and exceptional costs | Upungufu wa thamani, kodi na gharama zisizo za kawaida | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.1` | 3 | `5.3` | Impairment | Upungufu wa thamani | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.1.1` | 4 | `5.3.1` | Impairment charges | Gharama za upungufu wa thamani | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `500015` | 5 | `5.3.1.1` | Loan impairment expense | Gharama ya upungufu wa thamani ya mikopo | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500016` | 5 | `5.3.1.1` | Investment and other impairment expense | Gharama ya upungufu wa thamani ya uwekezaji na mali nyingine | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `5.3.2` | 3 | `5.3` | Tax and exceptional costs | Kodi na gharama zisizo za kawaida | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.2.1` | 4 | `5.3.2` | Tax and exceptional expenditure | Kodi na matumizi yasiyo ya kawaida | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `500017` | 5 | `5.3.2.1` | Exceptional expenditure | Matumizi yasiyo ya kawaida | EXPENSE | POSTABLE | no | yes | no |  |  |  | TCDC list |
+| `500901` | 5 | `5.3.2.1` | Income tax expense | Gharama ya kodi ya mapato | EXPENSE | POSTABLE | no | yes | no |  |  |  | inferred |
+
+**Kenyan chart** (`KE-SASRA-DT` and `KE-SASRA-NWDT`): 80 headers and 74 posting accounts, English
+only. In "Source", `2F`, `2G` and `2H` are the forms of LN 82 of 2020 (non-deposit-taking) and `6`,
+`7` and `8` the forms of LN 95 of 2010 as made (deposit-taking). The source is for the caption
+only; the codes are ours.
+
+| Code | Lvl | Parent | Name (en) | Class | Type | Contra | Manual | Monetary | Control / designation / watch | CASH_FLOW | EQUITY_COMPONENT | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `1` | 1 | - | Assets | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1` | 2 | `1` | Cash and cash equivalents | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.1` | 3 | `1.1` | Cash | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.1.1` | 4 | `1.1.1` | Cash in hand | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.1.1.01` | 5 | `1.1.1.1` | Cash in hand (vault) | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | 2G 1.1; 6 1.1 |
+| `1.1.1.1.02` | 5 | `1.1.1.1` | Cash held by tellers | ASSET | POSTABLE | no | no | yes | control `TELLER_CASH` | CASH_EQUIVALENTS |  | 2G 1.1; 6 1.1 |
+| `1.1.2` | 3 | `1.1` | Balances with institutions | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.2.1` | 4 | `1.1.2` | Cash at bank | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.1.2.1.01` | 5 | `1.1.2.1` | Current accounts with banks | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | 2G 1.2; 6 1.2 |
+| `1.1.2.1.02` | 5 | `1.1.2.1` | Mobile money balances | ASSET | POSTABLE | no | yes | yes |  | CASH_EQUIVALENTS |  | inferred |
+| `1.2` | 2 | `1` | Loans to members | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.2.1` | 3 | `1.2` | Loan portfolio | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.2.1.1` | 4 | `1.2.1` | Gross loan portfolio | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.2.1.1.01` | 5 | `1.2.1.1` | Member loan principal | ASSET | POSTABLE | no | no | yes | control `LOAN_PRINCIPAL` | LOANS_TO_MEMBERS |  | 2G 4.1; 6 4.1 |
+| `1.2.1.2` | 4 | `1.2.1` | Loan allowances and suspended interest | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.2.1.2.01` | 5 | `1.2.1.2` | Allowance for loan loss | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | 2G 4.2; 6 4.2 |
+| `1.2.1.2.02` | 5 | `1.2.1.2` | Loan interest in suspense | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | 2H 1.2; 8 1.2 |
+| `1.3` | 2 | `1` | Financial investments | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.1` | 3 | `1.3` | Debt and placements | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.1.1` | 4 | `1.3.1` | Securities and placements | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.1.1.01` | 5 | `1.3.1.1` | Government securities | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | 2G 3.1; 6 3.1 |
+| `1.3.1.1.02` | 5 | `1.3.1.1` | Placements with banks, SACCOs and similar institutions | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | 2G 3.2; 6 3.3 |
+| `1.3.1.1.03` | 5 | `1.3.1.1` | Commercial papers, notes and bonds | ASSET | POSTABLE | no | yes | yes |  | INVESTMENTS |  | 2G 3.3; 6 3.2 |
+| `1.3.2` | 3 | `1.3` | Equity and funds | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.2.1` | 4 | `1.3.2` | Funds and shares | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.2.1.01` | 5 | `1.3.2.1` | Collective investment schemes | ASSET | POSTABLE | no | yes | no |  | INVESTMENTS |  | 2G 3.4; 6 3.3 |
+| `1.3.2.1.02` | 5 | `1.3.2.1` | Equity investments in subsidiaries and related entities | ASSET | POSTABLE | no | yes | no |  | INVESTMENTS |  | 2G 3.6; 6 3.3 |
+| `1.3.2.1.03` | 5 | `1.3.2.1` | Investments in companies | ASSET | POSTABLE | no | yes | no |  | INVESTMENTS |  | 2G 3.7; 6 3.3 |
+| `1.3.3` | 3 | `1.3` | Investment allowances | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.3.1` | 4 | `1.3.3` | Allowances on investments | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.3.3.1.01` | 5 | `1.3.3.1` | Allowance for investment impairment | ASSET | POSTABLE | **yes** | yes | yes |  | IMPAIRMENT |  | inferred |
+| `1.4` | 2 | `1` | Property and equipment | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.1` | 3 | `1.4` | Property | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.1.1` | 4 | `1.4.1` | Land, buildings and leases | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.1.1.01` | 5 | `1.4.1.1` | Investment properties | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | 2G 6.1; 6 6.1 |
+| `1.4.1.1.02` | 5 | `1.4.1.1` | Land and buildings | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | 2G 6.2; 6 6.2 |
+| `1.4.1.1.03` | 5 | `1.4.1.1` | Prepaid lease rentals | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | 2G 6.3; 6 6.3 |
+| `1.4.2` | 3 | `1.4` | Equipment and intangibles | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.2.1` | 4 | `1.4.2` | Equipment and intangible assets | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.2.1.01` | 5 | `1.4.2.1` | Furniture, equipment and vehicles | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | 2G 6.2; 6 6.2 |
+| `1.4.2.1.02` | 5 | `1.4.2.1` | Intangible assets | ASSET | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT |  | 2G 6.4; 6 6.4 |
+| `1.4.3` | 3 | `1.4` | Depreciation and amortisation | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.3.1` | 4 | `1.4.3` | Accumulated depreciation and amortisation | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.4.3.1.01` | 5 | `1.4.3.1` | Accumulated depreciation and amortisation | ASSET | POSTABLE | **yes** | yes | no |  | DEPRECIATION |  | inferred |
+| `1.5` | 2 | `1` | Receivables and other assets | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.1` | 3 | `1.5` | Receivables | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.1.1` | 4 | `1.5.1` | Prepayments and sundry receivables | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.1.1.01` | 5 | `1.5.1.1` | Prepayments | ASSET | POSTABLE | no | yes | no |  | OTHER_ASSETS |  | 2G 2; 6 2 |
+| `1.5.1.1.02` | 5 | `1.5.1.1` | Sundry receivables | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | 2G 2; 6 2 |
+| `1.5.1.1.03` | 5 | `1.5.1.1` | Accrued interest on loans | ASSET | POSTABLE | no | no | yes | control `ACCRUED_INTEREST_RECEIVABLE` | OTHER_ASSETS |  | inferred |
+| `1.5.1.1.04` | 5 | `1.5.1.1` | Accrued investment income | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | inferred |
+| `1.5.1.2` | 4 | `1.5.1` | Tax and retirement benefit receivables | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.1.2.01` | 5 | `1.5.1.2` | Tax recoverable | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | 2G 5.1; 6 5.1 |
+| `1.5.1.2.02` | 5 | `1.5.1.2` | Deferred tax assets | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | 2G 5.2; 6 5.2 |
+| `1.5.1.2.03` | 5 | `1.5.1.2` | Retirement benefit assets | ASSET | POSTABLE | no | yes | no |  | OTHER_ASSETS |  | 2G 5.3; 6 5.3 |
+| `1.5.2` | 3 | `1.5` | Other assets | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.2.1` | 4 | `1.5.2` | Internal, suspense and other assets | ASSET | HEADER | no | no | no |  |  |  | inferred |
+| `1.5.2.1.01` | 5 | `1.5.2.1` | Inter-branch account | ASSET | POSTABLE | no | no | no | `INTER_BRANCH` | INTER_BRANCH |  | inferred |
+| `1.5.2.1.02` | 5 | `1.5.2.1` | Asset suspense | ASSET | POSTABLE | no | yes | yes | watch `SUSPENSE` | OTHER_ASSETS |  | inferred |
+| `1.5.2.1.03` | 5 | `1.5.2.1` | Payments clearing | ASSET | POSTABLE | no | yes | yes | watch `CLEARING` | OTHER_ASSETS |  | inferred |
+| `1.5.2.1.04` | 5 | `1.5.2.1` | Other assets | ASSET | POSTABLE | no | yes | yes |  | OTHER_ASSETS |  | 2G 6.5; 6 6.5 |
+| `2` | 1 | - | Liabilities | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1` | 2 | `2` | Members' deposits | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1.1` | 3 | `2.1` | Deposits | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1.1.1` | 4 | `2.1.1` | Deposit balances | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1.1.1.01` | 5 | `2.1.1.1` | Members' deposits | LIABILITY | POSTABLE | no | no | yes | control `SAVINGS_DEPOSITS` | MEMBER_DEPOSITS |  | 2G 7; 6 7-9 |
+| `2.1.1.2` | 4 | `2.1.1` | Interest due to members | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.1.1.2.01` | 5 | `2.1.1.2` | Interest payable on deposits | LIABILITY | POSTABLE | no | no | yes | control `ACCRUED_INTEREST_PAYABLE` | OTHER_LIABILITIES |  | inferred |
+| `2.2` | 2 | `2` | External borrowings | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.1` | 3 | `2.2` | Borrowings | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.1.1` | 4 | `2.2.1` | Lenders | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.2.1.1.01` | 5 | `2.2.1.1` | External borrowings | LIABILITY | POSTABLE | no | yes | yes |  | BORROWINGS |  | 2G 8.6; 6 10.6 |
+| `2.2.1.1.02` | 5 | `2.2.1.1` | Interest payable on borrowings | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | inferred |
+| `2.3` | 2 | `2` | Payables and other liabilities | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.1` | 3 | `2.3` | Payables | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.1.1` | 4 | `2.3.1` | Tax and dividends | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.1.1.01` | 5 | `2.3.1.1` | Tax payable | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | 2G 8.1; 6 10.1 |
+| `2.3.1.1.02` | 5 | `2.3.1.1` | Dividends payable | LIABILITY | POSTABLE | no | yes | yes |  | RESERVES_RETAINED |  | 2G 8.2; 6 10.2 |
+| `2.3.1.2` | 4 | `2.3.1` | Accounts payable | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.1.2.01` | 5 | `2.3.1.2` | Accounts payable | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | 2G 8; 6 10 |
+| `2.3.2` | 3 | `2.3` | Other liabilities | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.2.1` | 4 | `2.3.2` | Deferred, suspense and other liabilities | LIABILITY | HEADER | no | no | no |  |  |  | inferred |
+| `2.3.2.1.01` | 5 | `2.3.2.1` | Deferred tax liability | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | 2G 8.3; 6 10.3 |
+| `2.3.2.1.02` | 5 | `2.3.2.1` | Retirement benefits liability | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | 2G 8.4; 6 10.4 |
+| `2.3.2.1.03` | 5 | `2.3.2.1` | Liability suspense | LIABILITY | POSTABLE | no | yes | yes | watch `SUSPENSE` | OTHER_LIABILITIES |  | inferred |
+| `2.3.2.1.04` | 5 | `2.3.2.1` | Other liabilities | LIABILITY | POSTABLE | no | yes | yes |  | OTHER_LIABILITIES |  | 2G 8.5; 6 10.5 |
+| `3` | 1 | - | Equity | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1` | 2 | `3` | Capital | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.1` | 3 | `3.1` | Share capital | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.1.1` | 4 | `3.1.1` | Shares | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.1.1.01` | 5 | `3.1.1.1` | Members' share capital | EQUITY | POSTABLE | no | no | no | control `SHARE_CAPITAL` | SHARE_CAPITAL | SHARE_CAPITAL | 2G 9; 6 11 |
+| `3.1.2` | 3 | `3.1` | Grants and donations | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.2.1` | 4 | `3.1.2` | Grants and donations in equity | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.1.2.1.01` | 5 | `3.1.2.1` | Grants and donations | EQUITY | POSTABLE | no | yes | no |  | GRANTS_OTHER_CAPITAL | GRANTS_DONATIONS | 2G 10; 6 12 |
+| `3.2` | 2 | `3` | Reserves and surplus | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.1` | 3 | `3.2` | Reserves | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.1.1` | 4 | `3.2.1` | Statutory and other reserves | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.1.1.01` | 5 | `3.2.1.1` | Statutory reserve | EQUITY | POSTABLE | no | no | no | `STATUTORY_RESERVE` | RESERVES_RETAINED | STATUTORY_RESERVE | 2G 12.1; 6 14.1 |
+| `3.2.1.1.02` | 5 | `3.2.1.1` | Other reserves | EQUITY | POSTABLE | no | yes | no |  | RESERVES_RETAINED | OTHER_RESERVES | 2G 12.2; 6 14.2 |
+| `3.2.1.1.03` | 5 | `3.2.1.1` | Revaluation reserve | EQUITY | POSTABLE | no | yes | no |  | PROPERTY_EQUIPMENT | REVALUATION_RESERVE | 2G 12.3; 6 14.3 |
+| `3.2.2` | 3 | `3.2` | Retained earnings | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.2.1` | 4 | `3.2.2` | Prior years' retained earnings | EQUITY | HEADER | no | no | no |  |  |  | inferred |
+| `3.2.2.1.01` | 5 | `3.2.2.1` | Retained earnings | EQUITY | POSTABLE | no | no | no | `RETAINED_EARNINGS` | RESERVES_RETAINED | RETAINED_EARNINGS | 2G 11.1; 6 13.1 |
+| `4` | 1 | - | Income | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1` | 2 | `4` | Financial income | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.1` | 3 | `4.1` | Income from the loan portfolio | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.1.1` | 4 | `4.1.1` | Interest, fees and penalties | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.1.1.01` | 5 | `4.1.1.1` | Interest on loans | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 2.1; 7 2.1 |
+| `4.1.1.1.02` | 5 | `4.1.1.1` | Fees and commissions on loans | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 2.2; 7 2.2 |
+| `4.1.1.1.03` | 5 | `4.1.1.1` | Penalties on loans | INCOME | POSTABLE | no | yes | no |  |  |  | inferred |
+| `4.1.2` | 3 | `4.1` | Income from investments | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.2.1` | 4 | `4.1.2` | Investment income | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.1.2.1.01` | 5 | `4.1.2.1` | Income from government securities | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 3.1; 7 "Government Securities" |
+| `4.1.2.1.02` | 5 | `4.1.2.1` | Income from placements with institutions | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 3.2; 7 "Deposit and Balances" |
+| `4.1.2.1.03` | 5 | `4.1.2.1` | Income from other investments | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 3.4-3.8; 7 3.3 |
+| `4.2` | 2 | `4` | Other income | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.1` | 3 | `4.2` | Other operating and non-operating income | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.1.1` | 4 | `4.2.1` | Recoveries, other income and donations | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.1.1.01` | 5 | `4.2.1.1` | Recoveries on loans written off | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 6.2; 7 6.2 |
+| `4.2.1.1.02` | 5 | `4.2.1.1` | Other operating income | INCOME | POSTABLE | no | yes | no |  |  |  | 7 3.4 (2F note 3.4) |
+| `4.2.1.1.03` | 5 | `4.2.1.1` | Non-operating income | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 9.1; 7 9.1 |
+| `4.2.1.1.04` | 5 | `4.2.1.1` | Donations recorded as income | INCOME | POSTABLE | no | yes | no |  |  |  | 2F 13; 7 13 |
+| `4.2.2` | 3 | `4.2` | Foreign exchange | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.2.1` | 4 | `4.2.2` | Foreign exchange gains and losses | INCOME | HEADER | no | no | no |  |  |  | inferred |
+| `4.2.2.1.01` | 5 | `4.2.2.1` | Realised foreign exchange gain or loss | INCOME | POSTABLE | no | no | no | `FX_REALISED` |  |  | inferred |
+| `4.2.2.1.02` | 5 | `4.2.2.1` | Foreign exchange revaluation gain or loss | INCOME | POSTABLE | no | no | no | `FX_REVALUATION` |  |  | inferred |
+| `4.2.2.1.03` | 5 | `4.2.2.1` | Foreign exchange rounding | INCOME | POSTABLE | no | yes | no | `FX_ROUNDING` |  |  | inferred |
+| `5` | 1 | - | Expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1` | 2 | `5` | Financial expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1.1` | 3 | `5.1` | Interest and charges | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1.1.1` | 4 | `5.1.1` | Interest, fees and other financial expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.1.1.1.01` | 5 | `5.1.1.1` | Interest expense on deposits | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 4.2; 7 4.2 |
+| `5.1.1.1.02` | 5 | `5.1.1.1` | Cost of external borrowings | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 4.3; 7 4.3 |
+| `5.1.1.1.03` | 5 | `5.1.1.1` | Fees and commissions expense | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 4.6; 7 4.6 |
+| `5.1.1.1.04` | 5 | `5.1.1.1` | Other financial expense | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 4.7; 7 4.7 |
+| `5.2` | 2 | `5` | Operating expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.1` | 3 | `5.2` | People | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.1.1` | 4 | `5.2.1` | Personnel and governance | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.1.1.01` | 5 | `5.2.1.1` | Personnel expenses | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 7.1; 7 7.1 |
+| `5.2.1.1.02` | 5 | `5.2.1.1` | Governance expenses | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 7.2; 7 7.2 |
+| `5.2.2` | 3 | `5.2` | Administration | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.2.1` | 4 | `5.2.2` | Administration and marketing | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.2.2.1.01` | 5 | `5.2.2.1` | Marketing expenses | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 7.3; 7 7.3 |
+| `5.2.2.1.02` | 5 | `5.2.2.1` | Depreciation and amortisation | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 7.4; 7 7.4 |
+| `5.2.2.1.03` | 5 | `5.2.2.1` | Administrative expenses | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 7.5; 7 7.5 |
+| `5.3` | 2 | `5` | Impairment, tax and non-operating expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.1` | 3 | `5.3` | Impairment | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.1.1` | 4 | `5.3.1` | Provisions | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.1.1.01` | 5 | `5.3.1.1` | Provision for loan losses | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 6.1; 7 6.1 |
+| `5.3.1.1.02` | 5 | `5.3.1.1` | Impairment of investments and other assets | EXPENSE | POSTABLE | no | yes | no |  |  |  | inferred |
+| `5.3.2` | 3 | `5.3` | Tax and non-operating expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.2.1` | 4 | `5.3.2` | Taxes and other expenses | EXPENSE | HEADER | no | no | no |  |  |  | inferred |
+| `5.3.2.1.01` | 5 | `5.3.2.1` | Income tax | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 11; 7 11 |
+| `5.3.2.1.02` | 5 | `5.3.2.1` | Non-operating expense | EXPENSE | POSTABLE | no | yes | no |  |  |  | 2F 9.2; 7 9.2 |
+
+**Seeding rule.** A migration that adds a pack seeds its lines, and one that ends a line leaves a
+replacement of the same code. One that changes or merges line codes repoints the affected
+classifications itself **and rewrites `chart_template_account.classifications` of the pack's
+templates**, which the application role cannot do
+(`docs/operations/publish-classification-schemes.md`).
 
 ## Cross-links to implementing issues
 

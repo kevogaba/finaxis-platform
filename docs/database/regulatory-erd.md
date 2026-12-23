@@ -2613,8 +2613,11 @@ which are E1's (D7). The two Tanzanian columns differ only in `min_core_capital_
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
-published for a pack until that scheme has reporting lines** (#525): with no line, every account
-approval would be refused.
+published for a pack until that scheme has reporting lines**: with no line, every account approval
+would be refused. It admits `CASH_FLOW` and `EQUITY_COMPONENT` (#525): `RETURN_LINE` is added with
+the first return line (E8). `V75` seeds the lines, and a platform pair publishes the key
+(`docs/operations/publish-classification-schemes.md`). A migration that adds a pack seeds its
+lines, and one that ends a line leaves a replacement of the same code.
 
 `reserve_transfer_min_of_surplus` (#524, ADR 0061 D11, A9) is the minimum share of a closed year's
 surplus that an appropriation transfers to the statutory reserve. It is cited to an instrument, is

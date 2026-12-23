@@ -161,6 +161,8 @@ object CatalogueSamples {
                 refused =
                     listOf(
                         """["NOTES"]""",
+                        // No pack has a return line yet (#525): E8 admits it with the lines.
+                        """["RETURN_LINE"]""",
                         """["CASH_FLOW","CASH_FLOW"]""",
                         "\"CASH_FLOW\"",
                     ),

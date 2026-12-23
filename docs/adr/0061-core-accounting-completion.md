@@ -470,6 +470,8 @@ Each entry gives the options considered, the choice, and the cost if the choice 
   missing key gives the empty set in the accounting adapter, not in the snapshot.
 - **Ordering:** the key is not published before the pack has lines for that scheme (#525). Otherwise
   every account approval would be refused.
+- **As built (#525):** the catalogue admits `CASH_FLOW` and `EQUITY_COMPONENT` only. No pack has a
+  return line, so `RETURN_LINE` is added with the first one (E8).
 - **Cost if wrong: low.**
 
 ### A6. Role legs (#518)
@@ -1007,10 +1009,15 @@ A migration that **changes or merges line codes** therefore repoints the affecte
 classifications itself, with their change rows: resolution follows the code and nothing else. A
 change of pack is not covered: the accounts are unclassified against the new pack.
 
-**Open, for #525 before it seeds a line.** Nothing in code orders the lines before the key. A pack
-version that publishes `required_classification_schemes` for a scheme with no lines refuses every
-submission and approval of a postable account of its tenants, and only a later version recovers.
-Until a guard exists, #525's runbook checks the lines before the key is proposed (A5).
+**Closed by #525.** `V75` seeds the lines of the four packs, `RETURN_LINE` is not an allowed value
+until a return line exists, and the runbook (`docs/operations/publish-classification-schemes.md`)
+checks the lines before the key is proposed (A5). A migration that adds a pack seeds its lines, and
+one that ends a line leaves a replacement of the same code. One that changes or merges line codes
+also rewrites `chart_template_account.classifications` of the pack's templates.
+
+**Manual journals beside a control (owner decision, #525).** The listed Tanzanian accounts seeded
+beside a control account (`100010` to `100012`, `200016` to `200019`, `300006`) allow manual
+journals, so that an opening balance put there by mistake can be moved off.
 
 ## Open for the owner
 

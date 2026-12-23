@@ -32,6 +32,15 @@ authorization.md`
    batch's `FX_ROUNDING` line against its other lines, so only a residue under half a minor unit
    passes. Open each balance on the account it belongs to.
 
+**Accounts that must stay empty on the seeded Tanzanian chart (#525).** Put no opening balance on
+`100010`, `100011`, `100012` (loans by term), `200016`, `200017`, `200018`, `200019` (savings by
+type) or `300006` (voluntary share capital). The loans, savings or shares such a balance stands for
+belong on the control accounts `100902`, `200901` and `300005`, and would be counted twice once
+products post there. Nothing in code refuses it. If it happens before any other journal is posted,
+reverse the batch (below) and prepare a correct one. After that, move the balance off by manual
+journal: these eight accounts allow it. A manual journal cannot post to a control account, so it
+cannot move the balance onto one.
+
 ## The roles
 
 | Act | Who | Permission |
