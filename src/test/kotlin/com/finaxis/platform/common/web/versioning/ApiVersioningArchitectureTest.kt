@@ -1,5 +1,8 @@
 package com.finaxis.platform.common.web.versioning
 
+import com.finaxis.platform.common.web.PINNED_BODY_CARRIED_READS
+import com.finaxis.platform.common.web.handlerKey
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.scanRestControllers
 import org.junit.jupiter.api.Test
@@ -84,6 +87,35 @@ class ApiVersioningArchitectureTest {
     }
 
     @Test
+    fun `the pinned body-carried reads are the ones production declares`() {
+        val declared =
+            scanRestControllers()
+                .flatMap { type ->
+                    type.methods
+                        .filter {
+                            AnnotatedElementUtils.hasAnnotation(it, BodyCarriedRead::class.java)
+                        }.map { handlerKey(type, it) }
+                }.toSet()
+
+        assertEquals(PINNED_BODY_CARRIED_READS, declared)
+    }
+
+    @Test
+    fun `a body-carried read is accepted only when pinned, on a post and alone`() {
+        val fixture = BodyCarriedReadController::class.java
+        val search = "${fixture.name}#search()"
+        val others =
+            setOf("put()", "both()", "unpinned()", "search(java.lang.String)")
+                .map { "${fixture.name}#$it" }
+                .toSet()
+        val pinned =
+            setOf("search()", "put()", "both()").map { "${fixture.name}#$it" }.toSet()
+
+        assertEquals(others + search, violatingReads(fixture, emptySet()))
+        assertEquals(others, violatingReads(fixture, pinned))
+    }
+
+    @Test
     fun `local smoke script uses versioned api paths`() {
         val script = Path.of("scripts/local-smoke.sh").readText()
 
@@ -121,7 +153,15 @@ class ApiVersioningArchitectureTest {
         assertFalse(isUnversionedApiExample("Call /api/v1/auth/me after login."))
     }
 
-    private fun mutationViolations(types: List<Class<*>>): List<String> =
+    private fun violatingReads(
+        type: Class<*>,
+        pinned: Set<String>,
+    ): Set<String> = mutationViolations(listOf(type), pinned).toSet()
+
+    private fun mutationViolations(
+        types: List<Class<*>>,
+        pinnedReads: Set<String> = PINNED_BODY_CARRIED_READS,
+    ): List<String> =
         types.flatMap { type ->
             type.methods.mapNotNull { method ->
                 val mapping =
@@ -129,14 +169,24 @@ class ApiVersioningArchitectureTest {
                 val mutates =
                     mapping != null &&
                         (mapping.method.isEmpty() || mapping.method.any(MUTATION_METHODS::contains))
-                method
-                    .takeIf {
-                        mutates &&
-                            !AnnotatedElementUtils.hasAnnotation(
-                                it,
-                                DurableIdempotentMutation::class.java,
-                            )
-                    }?.let { "${type.name}#${it.name}" }
+                val name = "${type.name}#${method.name}"
+                val key = handlerKey(type, method)
+                val durable =
+                    AnnotatedElementUtils.hasAnnotation(
+                        method,
+                        DurableIdempotentMutation::class.java,
+                    )
+                val read =
+                    AnnotatedElementUtils.hasAnnotation(method, BodyCarriedRead::class.java)
+                val accepted =
+                    if (read) {
+                        !durable &&
+                            key in pinnedReads &&
+                            mapping?.method?.toList() == listOf(RequestMethod.POST)
+                    } else {
+                        durable
+                    }
+                (if (read) key else name).takeIf { mutates && !accepted }
             }
         }
 
@@ -200,4 +250,27 @@ private class UnrestrictedController {
 private class ClassPostUnrestrictedController {
     @RequestMapping
     fun handle() = Unit
+}
+
+private class BodyCarriedReadController {
+    @RequestMapping(method = [RequestMethod.POST])
+    @BodyCarriedRead
+    fun search() = Unit
+
+    @RequestMapping(method = [RequestMethod.POST])
+    @BodyCarriedRead
+    fun search(term: String) = term
+
+    @RequestMapping(method = [RequestMethod.POST])
+    @BodyCarriedRead
+    fun unpinned() = Unit
+
+    @RequestMapping(method = [RequestMethod.PUT])
+    @BodyCarriedRead
+    fun put() = Unit
+
+    @RequestMapping(method = [RequestMethod.POST])
+    @BodyCarriedRead
+    @DurableIdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    fun both() = Unit
 }

@@ -14,13 +14,15 @@ import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken
 import java.util.UUID
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 
 class CanonicalRequestHasherTests {
     private val hasher =
-        CanonicalRequestHasher(ApiJsonCodec(), IdempotencyProperties(), RawBodyRoutes(emptyList()))
+        hasherWith(IdempotencyProperties())
 
     @AfterEach
     fun clearSecurity() {
@@ -34,6 +36,25 @@ class CanonicalRequestHasherTests {
         val reordered = request("a=1&b=2", """{"a":{"a":0,"b":1},"z":2}""")
 
         assertEquals(hasher.fingerprint(first), hasher.fingerprint(reordered))
+    }
+
+    @Test
+    fun `the request hash is keyed by the deployment secret`() {
+        authenticate("actor-a")
+        val otherSecret = hasherWith(IdempotencyProperties(), "another-$SECRET")
+        val canonical = "actor-a\nPOST\n/api/v1/widgets\n\n{\"value\":1}"
+        val keyed = hasher.fingerprint(request(null, """{"value":1}""")).requestHash
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(SECRET.toByteArray(), "HmacSHA256"))
+
+        assertEquals(
+            mac.doFinal(canonical.toByteArray()).joinToString("") { "%02x".format(it) },
+            keyed,
+        )
+        assertNotEquals(
+            keyed,
+            otherSecret.fingerprint(request(null, """{"value":1}""")).requestHash,
+        )
     }
 
     @Test
@@ -120,11 +141,7 @@ class CanonicalRequestHasherTests {
     fun `cache overflow fails safely before producing a partial hash`() {
         authenticate("actor-a")
         val smallHasher =
-            CanonicalRequestHasher(
-                ApiJsonCodec(),
-                IdempotencyProperties(maxRequestBodyBytes = 8),
-                RawBodyRoutes(emptyList()),
-            )
+            hasherWith(IdempotencyProperties(maxRequestBodyBytes = 8))
         assertFailsWith<RequestTooLargeException> {
             smallHasher.fingerprint(
                 request(null, """{"value":123456}""", cacheLimit = 9),
@@ -150,6 +167,16 @@ class CanonicalRequestHasherTests {
         }
     }
 
+    private fun hasherWith(
+        properties: IdempotencyProperties,
+        secret: String = SECRET,
+    ) = CanonicalRequestHasher(
+        ApiJsonCodec(),
+        properties,
+        RawBodyRoutes(emptyList()),
+        IdempotencyFingerprintProperties(secret),
+    )
+
     private fun request(
         query: String?,
         body: String,
@@ -174,6 +201,8 @@ class CanonicalRequestHasherTests {
         SecurityContextHolder.getContext().authentication = JwtAuthenticationToken(jwt)
     }
 }
+
+private const val SECRET = "unit-test-idempotency-fingerprint-secret"
 
 private class CountingRequest(
     private val bytes: ByteArray,

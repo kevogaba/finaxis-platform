@@ -435,6 +435,17 @@ the `key` field of a response that is exactly the tenant-setting shape (`key`, `
 `value_type`, `sensitive`, `platform_admin_only`) returned by `PUT /api/v1/tenant/settings/{key}`,
 where it names the setting rather than carrying a credential.
 
+The request fingerprint is an HMAC-SHA256 under the deployment's
+`finaxis.api.idempotency.fingerprint-secret` (ADR 0062 P11). A retry whose first request ran under
+another key, or before the release that introduced the key, is a mismatch: `409
+idempotency_key_reused`, until the record expires. Read the resource before sending the mutation
+again under a new key.
+
+A `POST` marked `@BodyCarriedRead` is a search whose criteria travel in the body. It is a read: it
+keeps no record and no response, takes no `Idempotency-Key` and publishes no `409`. No route is
+marked yet. The servlet filters act by method, so it still echoes an `Idempotency-Key` header and
+refuses a malformed one with `400 invalid_idempotency_key`, with no other effect.
+
 ### Rate Limiting And Correlation
 
 Every response includes:

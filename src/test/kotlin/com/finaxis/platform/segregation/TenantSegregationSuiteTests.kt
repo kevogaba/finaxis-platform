@@ -87,8 +87,10 @@ class TenantSegregationSuiteTests(
         val detail = keyOf(routes, HttpMethod.GET, PLANTED_DETAIL)
         val boom = keyOf(routes, HttpMethod.GET, PLANTED_BOOM)
         val assignments = keyOf(routes, HttpMethod.GET, PLANTED_ASSIGNMENTS)
+        val search = keyOf(routes, HttpMethod.POST, PLANTED_SEARCH)
         val expected =
             listOf(
+                Triple(FindingType.FOREIGN_DATA, search, FindingDetail.NAMES_B),
                 Triple(FindingType.DIFFERENTIAL_MISMATCH, read, FindingDetail.DIFFERS),
                 Triple(FindingType.FOREIGN_DATA, read, FindingDetail.NAMES_B),
                 Triple(FindingType.FOREIGN_DATA, list, FindingDetail.NAMES_B),
@@ -357,9 +359,10 @@ class TenantSegregationSuiteTests(
         const val PLANTED_LIST = "/segregation-probe/branches"
         const val PLANTED_RENAME = "/segregation-probe/branches/{branch_id}/rename"
         const val PLANTED_DETAIL = "/segregation-probe/branches/{branch_id}/detail"
+        const val PLANTED_SEARCH = "/segregation-probe/branches/search"
         const val PLANTED_BOOM = "/segregation-probe/branches/{branch_id}/boom"
         const val PLANTED_ASSIGNMENTS = "/segregation-probe/branch-assignments"
-        const val PLANTED_TOTAL = 12
+        const val PLANTED_TOTAL = 13
         val REPORT_DIR: Path = Paths.get("build", "reports", "tenant-segregation")
         val REPORT_FILES = listOf("segregation-report.json", "segregation-report.md")
         val UUID_PATTERN =

@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /** Creates stable request fingerprints without persisting raw request bodies. */
 @Component
@@ -15,10 +17,18 @@ class CanonicalRequestHasher(
     private val apiJsonCodec: ApiJsonCodec,
     private val properties: IdempotencyProperties,
     private val rawBodyRoutes: RawBodyRoutes,
+    fingerprintProperties: IdempotencyFingerprintProperties,
 ) {
+    private val key =
+        SecretKeySpec(
+            fingerprintProperties.fingerprintSecret.toByteArray(StandardCharsets.UTF_8),
+            HMAC_ALGORITHM,
+        )
+
     /**
      * Hashes authenticated actor, method, normalized path, sorted query, and the body: canonical
-     * JSON, or on a [RawBodyRoute] the content type and the SHA-256 of the bytes.
+     * JSON, or on a [RawBodyRoute] the content type and the SHA-256 of the bytes. The request
+     * hash is an HMAC-SHA256 under the deployment's [IdempotencyFingerprintProperties] secret.
      */
     fun fingerprint(request: HttpServletRequest): IdempotencyRequestFingerprint {
         val authentication =
@@ -44,7 +54,7 @@ class CanonicalRequestHasher(
             actorFingerprint = sha256(actorIdentity),
             method = method,
             normalizedPath = normalizedPath,
-            requestHash = sha256(canonical),
+            requestHash = hmac(canonical),
         )
     }
 
@@ -112,15 +122,25 @@ class CanonicalRequestHasher(
 
     private fun decode(value: String): String = URLDecoder.decode(value, StandardCharsets.UTF_8)
 
+    private fun hmac(value: String): String =
+        Mac
+            .getInstance(HMAC_ALGORITHM)
+            .apply { init(key) }
+            .doFinal(value.toByteArray(StandardCharsets.UTF_8))
+            .toHex()
+
     private fun sha256(value: String): String = sha256(value.toByteArray(StandardCharsets.UTF_8))
 
     private fun sha256(bytes: ByteArray): String =
         MessageDigest
             .getInstance("SHA-256")
             .digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+            .toHex()
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     private companion object {
+        const val HMAC_ALGORITHM = "HmacSHA256"
         val REPEATED_SLASHES = Regex("/{2,}")
     }
 }

@@ -476,6 +476,10 @@ finaxis:
       cleanup-batch-size: ${FINAXIS_API_IDEMPOTENCY_CLEANUP_BATCH_SIZE:500}
       max-request-body-bytes: ${FINAXIS_API_IDEMPOTENCY_MAX_REQUEST_BODY_BYTES:1048576}
       max-response-body-bytes: ${FINAXIS_API_IDEMPOTENCY_MAX_RESPONSE_BODY_BYTES:1048576}
+      # Keys the stored request fingerprint (HMAC-SHA256, ADR 0062 P11). No default in the
+      # production profile; the value below is for local development and tests only. At least
+      # 32 characters. Changing it makes a retry of a request already stored a mismatch.
+      fingerprint-secret: ${FINAXIS_API_IDEMPOTENCY_FINGERPRINT_SECRET:local-development-change-me-idempotency-fingerprint-secret}
       safe-domain-headers:
         - X-Domain-Reference
   accounting:

@@ -63,6 +63,7 @@ deployment and are not provisioned by it:
 | `FINAXIS_KEYCLOAK_ISSUER_URI` | **Must be the public URL** [^issuer] |
 | `FINAXIS_KEYCLOAK_AUDIENCE` | |
 | `FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET` | No default — startup fails fast without it |
+| `FINAXIS_API_IDEMPOTENCY_FINGERPRINT_SECRET` | No default: startup fails fast without it. At least 32 characters; keys the stored idempotency request fingerprint (HMAC-SHA256, ADR 0062 P11). The same on every instance. A retry of a request stored under another key, or by a release before the fingerprint was keyed, is refused `409 idempotency_key_reused` for the record's retention (24 hours by default), so deploy and rotate when no retry is in flight |
 | `FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET` | No default — startup fails fast without it. At least 32 characters; seals the general-ledger page cursor (an HMAC key, distinct from the one above). Rotating it only invalidates cursors in flight (they live 30 minutes) |
 | `FINAXIS_DATA_KEYS_KEK_ID` | No default — startup fails fast without it. Lower-case letters and digits, 1 to 32 characters; names the key-encryption key (KEK) that wraps every tenant data key (#505) |
 | `FINAXIS_DATA_KEYS_KEK` | No default — startup fails fast without it. Base64 of exactly 32 bytes (`openssl rand -base64 32`). Losing it makes every tenant's encrypted data unreadable; rotate it by the runbook, `docs/operations/tenant-data-keys.md` |

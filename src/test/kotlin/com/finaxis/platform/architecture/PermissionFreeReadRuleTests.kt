@@ -4,6 +4,7 @@ import com.finaxis.platform.accounting.application.reporting.FinancialStatementS
 import com.finaxis.platform.accounting.application.reporting.LedgerReportingService
 import com.finaxis.platform.architecture.fixtures.helper.ReadBackHelperFixture
 import com.finaxis.platform.architecture.fixtures.readgate.adapter.inbound.web.BeanReachingFixtureController
+import com.finaxis.platform.architecture.fixtures.readgate.adapter.inbound.web.BodyCarriedUnmarkedReadFixtureController
 import com.finaxis.platform.architecture.fixtures.readgate.adapter.inbound.web.BootstrapStartingFixtureController
 import com.finaxis.platform.architecture.fixtures.readgate.adapter.inbound.web.CallerBuildingFixtureController
 import com.finaxis.platform.architecture.fixtures.readgate.adapter.inbound.web.CallerCopyingFixtureController
@@ -372,6 +373,16 @@ class PermissionFreeReadRuleTests {
             ReadGateRules.getHandlersCallOnlyGatedApplicationMethods(),
             "GetViaBareRequestMappingFixtureController.read() calls",
             GetViaBareRequestMappingFixtureController::class.java,
+            UnmarkedApplicationFixtureService::class.java,
+        )
+    }
+
+    @Test
+    fun `a body-carried read is held to the rule of a GET`() {
+        assertViolation(
+            ReadGateRules.getHandlersCallOnlyGatedApplicationMethods(),
+            "BodyCarriedUnmarkedReadFixtureController.search() calls",
+            BodyCarriedUnmarkedReadFixtureController::class.java,
             UnmarkedApplicationFixtureService::class.java,
         )
     }

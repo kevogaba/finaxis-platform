@@ -185,7 +185,16 @@ The landscape map follows D15, replacing its planned "Customer Relationship Mana
   together in the encrypted, erasable `member_revision` payload, which still meets D9.
 - **Idempotency store:** it keeps response bodies for 24 hours, so member mutations answer with
   id, status and `row_version` only.
-- **URLs:** identifier search is a `POST` with a body, never a query string.
+- **URLs:** identifier search is a `POST` with a body, never a query string. That `POST` is a read,
+  marked `@BodyCarriedRead` (#537): it keeps no idempotency record or response, and every rule for a
+  read applies to it.
+- **Request fingerprint** (owner decision, #537): the stored idempotency request hash is an
+  HMAC-SHA256 under the deployment secret `finaxis.api.idempotency.fingerprint-secret`, on every
+  idempotent route, so a body holding a phone or ID number cannot be searched in the table. There is
+  no default in production. A retry spanning the deployment, or a key change, is a `409`
+  `idempotency_key_reused` until the record expires. The actor fingerprint is unchanged.
+- **Identifier formats** (owner decision, #537): checked for general shape only; no pack key
+  defines a country's format.
 - **Accepted residual:** names, addresses, place of birth, occupation and related-party names are
   stored in plaintext; name search needs them, and D4 does not list them.
 

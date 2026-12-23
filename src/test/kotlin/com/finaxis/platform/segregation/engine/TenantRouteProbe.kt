@@ -6,7 +6,6 @@ import com.finaxis.platform.segregation.OpenApiIndex
 import com.finaxis.platform.segregation.PathKind
 import com.finaxis.platform.segregation.RouteInfo
 import com.finaxis.platform.segregation.SegregationRegistry
-import org.springframework.http.HttpMethod
 import java.util.UUID
 
 /** A route's result and the findings its probes raised. */
@@ -118,7 +117,8 @@ internal object CollectionRule {
  * The probes of one tenant route (#514, decisions L and M): a path, query and body probe per
  * identifier (B's id in that slot, A's own elsewhere, against the same request with an unknown
  * id), a probe per value-only path variable (the foreign-data oracle alone, decision M), a
- * collection probe of every GET with A's own ids, and B's positive control on every GET.
+ * collection probe of every read with A's own ids, and B's positive control on every read. A read
+ * is a `GET` or a `@BodyCarriedRead` `POST`.
  *
  * The positive control runs **after** [probe]'s `afterTenantA` callback: B's own GET may write
  * rows of B (the audit export records an `audit.export` row), and a change it makes must not be
@@ -147,15 +147,15 @@ class TenantRouteProbe(
             shapes.flatMapIndexed { index, each ->
                 slotsOf(each, primary = index == 0).map { each to it }
             }
-        if (slots.isEmpty() && route.method != HttpMethod.GET) {
+        if (slots.isEmpty() && !route.isRead) {
             return Probed(RouteResult(route, CONTEXT_ONLY, emptyList()), emptyList())
         }
-        val isGet = route.method == HttpMethod.GET
+        val isRead = route.isRead
         val pairs = slots.map { (each, slot) -> send(each, slot) }
         val controls = HashMap<RouteShape, Exchange>()
         val identifier = pairs.map { idProbe(it, controls) }
         val values =
-            if (isGet) {
+            if (isRead) {
                 valueVariablesOf(
                     shape,
                 ).map { valueProbe(shape, it) }
@@ -163,13 +163,13 @@ class TenantRouteProbe(
                 emptyList()
             }
         val collection =
-            if (isGet) {
+            if (isRead) {
                 listOf(collectionProbe(shape)) + unfilteredProbes(shape)
             } else {
                 emptyList()
             }
         afterTenantA()
-        val control = if (isGet) listOf(positiveControl(shape)) else emptyList()
+        val control = if (isRead) listOf(positiveControl(shape)) else emptyList()
         val checks = identifier + values + collection + control
         val probes = checks.mapNotNull { it.result }
         val findings = checks.flatMap { it.findings }

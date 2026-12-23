@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.web.api
 
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import io.swagger.v3.oas.models.Components
 import io.swagger.v3.oas.models.OpenAPI
@@ -15,6 +16,7 @@ import io.swagger.v3.oas.models.parameters.Parameter
 import io.swagger.v3.oas.models.responses.ApiResponse
 import io.swagger.v3.oas.models.responses.ApiResponses
 import org.springdoc.core.customizers.OpenApiCustomizer
+import org.springdoc.core.customizers.OperationCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
@@ -26,6 +28,7 @@ import org.springframework.context.annotation.Configuration
  * problem media type and
  * schema of every error body. A route declares an error only to say what is its own, and without
  * a body. Conditional requests (`304`, `412`, `428`) are opt-in: see [ConditionalGet].
+ * A [BodyCarriedRead] `POST` is published as a read.
  * No `504` is published because nothing emits one; add it with the code that does.
  *
  * Properties first: `springdoc.default-produces-media-type` (set in `application.yaml`) replaces
@@ -38,6 +41,19 @@ import org.springframework.context.annotation.Configuration
  */
 @Configuration(proxyBeanMethods = false)
 class OpenApiSharedContractConfiguration {
+    /**
+     * Marks a [BodyCarriedRead] operation for [sharedContractOpenApiCustomizer], which sees no
+     * handler method. The marker is removed there and never published.
+     */
+    @Bean
+    fun bodyCarriedReadOperationCustomizer(): OperationCustomizer =
+        OperationCustomizer { operation, handlerMethod ->
+            if (handlerMethod.hasMethodAnnotation(BodyCarriedRead::class.java)) {
+                operation.addExtension(BODY_CARRIED_READ, true)
+            }
+            operation
+        }
+
     /** Completes every operation with the shared parameters, responses and media types. */
     @Bean
     fun sharedContractOpenApiCustomizer(): OpenApiCustomizer =
@@ -50,8 +66,10 @@ class OpenApiSharedContractConfiguration {
                 .values
                 .forEach { it.requiredPropertiesAreNotNull() }
             openApi.operations().forEach { (path, method, operation) ->
-                operation.addSharedParameters(method)
-                operation.addSharedResponses(method, path)
+                val bodyCarriedRead = operation.extensions?.remove(BODY_CARRIED_READ) == true
+                val mutation = method != PathItem.HttpMethod.GET && !bodyCarriedRead
+                operation.addSharedParameters(mutation)
+                operation.addSharedResponses(mutation, path)
                 operation.useProblemMediaType()
             }
         }
@@ -63,12 +81,12 @@ class OpenApiSharedContractConfiguration {
                 item.readOperationsMap().map { Triple(path, it.key, it.value) }
             }
 
-    private fun Operation.addSharedParameters(method: PathItem.HttpMethod) {
+    private fun Operation.addSharedParameters(mutation: Boolean) {
         val list = parameters ?: mutableListOf<Parameter>().also { parameters = it }
         SHARED_REQUEST_PARAMETERS.forEach { ref ->
             if (list.none { it.`$ref` == ref }) list.add(Parameter().`$ref`(ref))
         }
-        if (method != PathItem.HttpMethod.GET) {
+        if (mutation) {
             val position =
                 list.indexOfFirst { it.name == IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER }
             val reference = Parameter().`$ref`(IDEMPOTENCY_KEY_REF)
@@ -77,11 +95,10 @@ class OpenApiSharedContractConfiguration {
     }
 
     private fun Operation.addSharedResponses(
-        method: PathItem.HttpMethod,
+        mutation: Boolean,
         path: String,
     ) {
         val all = responses ?: ApiResponses().also { responses = it }
-        val mutation = method != PathItem.HttpMethod.GET
         listOfNotNull(
             UNAUTHENTICATED to SharedErrorDescriptions.UNAUTHENTICATED,
             FORBIDDEN to SharedErrorDescriptions.FORBIDDEN,
@@ -229,6 +246,7 @@ class OpenApiSharedContractConfiguration {
 
     private companion object {
         const val REQUEST_SUFFIX = "Request"
+        const val BODY_CARRIED_READ = "x-body-carried-read"
         const val NULL_TYPE = "null"
         const val UNAUTHENTICATED = "401"
         const val FORBIDDEN = "403"

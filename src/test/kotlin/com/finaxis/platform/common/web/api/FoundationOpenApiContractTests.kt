@@ -1,6 +1,8 @@
 package com.finaxis.platform.common.web.api
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.web.PINNED_BODY_CARRIED_READS
+import com.finaxis.platform.common.web.handlerKey
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.publishedPath
 import com.finaxis.platform.common.web.scanRestControllers
@@ -105,7 +107,16 @@ class FoundationOpenApiContractTests
             handler: HandlerMethod,
         ) {
             val (path, method) = route
-            if (method in MUTATION_METHODS) {
+            val bodyCarriedRead =
+                handlerKey(handler.beanType, handler.method) in PINNED_BODY_CARRIED_READS
+            if (bodyCarriedRead) {
+                assertThat(operation.hasHeaderParameter(pathItem, components, "Idempotency-Key"))
+                    .withFailMessage("%s %s must publish no Idempotency-Key", method, path)
+                    .isFalse
+                assertThat(operation.path("responses").has("409"))
+                    .withFailMessage("%s %s must publish no 409", method, path)
+                    .isFalse
+            } else if (method in MUTATION_METHODS) {
                 assertThat(handler.hasMethodAnnotation(IdempotentMutation::class.java))
                     .withFailMessage("%s %s IdempotentMutation annotation", method, path)
                     .isTrue
@@ -135,7 +146,9 @@ class FoundationOpenApiContractTests
                     path,
                 ).isFalse
             }
-            if (method == HttpMethod.GET && handler.method.returnType == ApiPage::class.java) {
+            if ((method == HttpMethod.GET || bodyCarriedRead) &&
+                handler.method.returnType == ApiPage::class.java
+            ) {
                 assertThat(operation.hasPaginationResponse(components))
                     .withFailMessage("%s %s ApiPage response", method, path)
                     .isTrue

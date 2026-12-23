@@ -11,6 +11,7 @@ import com.finaxis.platform.architecture.fixtures.readgate.application.query.Ung
 import com.finaxis.platform.architecture.fixtures.readgate.domain.FixtureDomainPort
 import com.finaxis.platform.architecture.fixtures.readgate.other.FixtureEventReader
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.lifecycle.FoundationCaller
 import com.finaxis.platform.lifecycle.TenantCaller
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapService
@@ -18,6 +19,7 @@ import com.finaxis.platform.lifecycle.application.InviteUserCommand
 import com.finaxis.platform.lifecycle.application.UserInvitationResult
 import com.finaxis.platform.lifecycle.application.UserProvisioningService
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestMethod
 import java.util.UUID
@@ -159,6 +161,16 @@ class GetViaBareRequestMappingFixtureController(
     /** The violation: no `method` on the mapping or on the class. */
     @RequestMapping("/bare")
     fun read(): String = service.peek()
+}
+
+/** A body-carried read `POST` that reads through an unmarked application service. */
+class BodyCarriedUnmarkedReadFixtureController(
+    private val service: UnmarkedApplicationFixtureService,
+) {
+    /** The violation: the marker makes this a read, so the read must be gated. */
+    @PostMapping("/search")
+    @BodyCarriedRead
+    fun search(): String = service.peek()
 }
 
 /** Depends on a `*Service` that has no guard and no marked method. */

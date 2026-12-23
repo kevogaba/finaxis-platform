@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.application.posting.PostingService
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayHandler
 import com.finaxis.platform.common.web.idempotency.IdempotencyReplayResponse
 import com.finaxis.platform.iam.application.context.ActiveOrganisationContextService
@@ -152,7 +153,8 @@ internal object ReadGateRules {
             ).because("a web adapter may read only through a method that authorises its caller")
 
     /**
-     * Every GET handler (`@GetMapping`, or `@RequestMapping` for GET on the method or its class),
+     * Every GET handler (`@GetMapping`, or `@RequestMapping` for GET on the method or its class)
+     * and every `@BodyCarriedRead` handler,
      * with the helpers and callable references of its own class, calls an application service or
      * bean only through a marked method, or one named in [UNMARKED_GET_ALLOWLIST].
      */
@@ -493,7 +495,8 @@ internal object ReadGateRules {
         val own = method.tryGetAnnotationOfType(RequestMapping::class.java).orElse(null)
         val onClass = method.owner.tryGetAnnotationOfType(RequestMapping::class.java).orElse(null)
         return when {
-            method.isAnnotatedWith(GetMapping::class.java) -> {
+            method.isAnnotatedWith(GetMapping::class.java) ||
+                method.isAnnotatedWith(BodyCarriedRead::class.java) -> {
                 true
             }
 

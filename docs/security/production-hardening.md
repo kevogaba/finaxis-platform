@@ -284,7 +284,10 @@ The active-organisation HMAC secret has no production default. Startup fails fas
 key (`finaxis.accounting.ledger-cursor.secret`, BAL-04) has none either: startup fails fast unless
 `FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET` is configured, at least 32 characters. It is a key of its
 own, so rotating either secret does not touch the other, and a token of one kind can never verify
-as the other. The per-tenant data-key KEK (`FINAXIS_DATA_KEYS_KEK_ID` and `FINAXIS_DATA_KEYS_KEK`,
+as the other. The idempotency request fingerprint's HMAC key
+(`finaxis.api.idempotency.fingerprint-secret`, ADR 0062 P11) has none either: startup fails fast
+unless `FINAXIS_API_IDEMPOTENCY_FINGERPRINT_SECRET` is configured, at least 32 characters. The
+per-tenant data-key KEK (`FINAXIS_DATA_KEYS_KEK_ID` and `FINAXIS_DATA_KEYS_KEK`,
 #505) has none either: startup fails fast unless both are configured. The deployment's markets
 (`FINAXIS_DEPLOYMENT_MARKETS`, ADR 0060 D8, #512) have none either: `finaxis.deployment.markets` is
 bound from `${FINAXIS_DEPLOYMENT_MARKETS}` with no default in `application-production.yaml`, so an

@@ -228,6 +228,9 @@ Owner `member`. #537. STD, TENANT.
 | `idx_member_identifier_index` | `(organisation_id, identifier_type, blind_index)` for search |
 | `idx_member_identifier_member` | `(organisation_id, member_id)` |
 
+A value is checked for its general shape only (owner decision, #537): no pack key defines a
+country's identifier format.
+
 Phone is unique among live identifiers; email is not (P4). A joint member holds no phone or tax
 number of its own (service rule). A changed value is a new row; the old row is superseded.
 `value_enc` is rewritten only by re-key and erasure.
