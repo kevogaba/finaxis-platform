@@ -1,0 +1,63 @@
+name: Dependency Cache
+
+# Downloads the build's dependencies once per set of versions; every other job only restores them
+# (docs/development/ci-dependency-cache.md). Maven Central rate-limits by IP address and answers a
+# burst of downloads with 429, which Gradle may report as "Plugin ... was not found".
+#
+# A branch can read the entries of its own runs and of `main`, never a sibling's, so `main` has to
+# fill its own, which dependency-submission.yml calls this for. A branch that changes no dependency
+# then hits main's entry and saves nothing.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fill:
+    name: Fill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Look for this set of dependencies
+        id: lookup
+        uses: ./.github/actions/gradle-dependencies
+        with:
+          lookup-only: true
+
+      - name: Restore the closest set
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/gradle-dependencies
+
+      - name: Set up Java
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: graalvm
+          java-version-file: '.sdkmanrc'
+
+      # The two Spotless tasks resolve the formatters, which no configuration of the project names.
+      # Each attempt keeps what the last one downloaded, so a rate-limited fill makes progress.
+      - name: Download the dependencies
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if ./gradlew --no-daemon resolveDependencies spotlessKotlinGradle spotlessJava; then
+              exit 0
+            fi
+            echo "::warning::Attempt $attempt to download the dependencies failed."
+            sleep $((attempt * 30))
+          done
+          exit 1
+
+      - name: Save the dependencies
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ steps.lookup.outputs.path }}
+          key: ${{ steps.lookup.outputs.key }}

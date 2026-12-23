@@ -1,0 +1,51 @@
+name: Gradle dependencies
+description: >-
+  Restores the dependency cache that dependency-cache.yml fills. The one definition of its key and
+  paths: actions/cache matches an entry on both, so every job must use the same ones.
+
+inputs:
+  lookup-only:
+    description: Only report whether this exact set of dependencies is cached; download nothing.
+    default: 'false'
+
+outputs:
+  cache-hit:
+    description: "'true' only when this exact set of dependencies is cached."
+    value: ${{ steps.restore.outputs.cache-hit }}
+  key:
+    description: The key of this exact set of dependencies.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  path:
+    description: The cached paths.
+    value: ${{ steps.paths.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    # Downloads only: resolved modules and the Gradle distribution. Gradle's lock file is not
+    # portable between machines, and what Gradle derives from the modules is cheap to redo.
+    - name: Name the cached paths
+      id: paths
+      shell: bash
+      run: |
+        {
+          echo 'path<<EOF'
+          echo '~/.gradle/caches/modules-2/files-*'
+          echo '~/.gradle/caches/modules-2/metadata-*'
+          echo '~/.gradle/wrapper/dists'
+          echo 'EOF'
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore the Gradle dependencies
+      id: restore
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ${{ steps.paths.outputs.path }}
+        # Every file that can change what is downloaded. Bump `v1` to discard all entries.
+        key: >-
+          gradle-dependencies-v1-${{ runner.os }}-${{
+          hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle/libs.versions.toml',
+          'build.gradle.kts', 'settings.gradle.kts') }}
+        # The latest other set, so a version bump downloads only what it changed.
+        restore-keys: gradle-dependencies-v1-${{ runner.os }}-
+        lookup-only: ${{ inputs.lookup-only }}

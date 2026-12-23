@@ -198,7 +198,8 @@ Run the complete local gate with:
 
 It runs static analysis, checks, JaCoCo verification (`iam` and `accounting`, each with its own
 95% task), and `bootJar`. CI also runs a Qodana job in
-`.github/workflows/static-analysis-and-tests.yml`.
+`.github/workflows/static-analysis-and-tests.yml`. The jobs share one dependency cache;
+see [CI Dependency Cache](docs/development/ci-dependency-cache.md).
 
 ## Contributing changes
 
