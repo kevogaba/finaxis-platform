@@ -504,6 +504,16 @@ private class FakeLifecyclePersistence :
     FoundationLifecycleWriter,
     FirstLoginActivationStore,
     com.finaxis.platform.lifecycle.domain.LifecyclePrerequisites {
+    override fun findBranchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> = branchIds.filterTo(HashSet()) { findBranch(organisationId, it) != null }
+
+    override fun findBranchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     val organisations = mutableMapOf<UUID, LifecycleAggregate<OrganisationLifecycleState>>()
     val branches = mutableMapOf<Pair<UUID, UUID>, LifecycleAggregate<BranchLifecycleState>>()
     val users = mutableMapOf<UUID, LifecycleAggregate<UserLifecycleState>>()

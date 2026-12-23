@@ -1248,6 +1248,17 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   task 11.6 is not built). ADR 0024 governs triggers and does not forbid a definer function. **A new
   rule: a lifecycle write goes only through `regulatory_lifecycle.*`**; a test that re-points a
   version does it as the owner through `PolicyTamper` and restores the row in `@AfterEach`.
+- `V71__accounting_opening_balances.sql` — **three tables, four permissions, the `OPENING` entry
+  type, no trigger** (#520, ADR 0061 D4, D5, W3, B4, B6; `docs/database/accounting-erd.md`,
+  "opening_balance_batch" and "opening_balance_line"): `opening_balance_batch` (one open batch per
+  tenant; `DRAFT`, `PENDING_APPROVAL`, `POSTED`, `CANCELLED`, `REVERSED`, with the maker, checker and
+  reverser rules as CHECKs), `opening_balance_line` (one line per account and branch, in the
+  account's currency through `uq_gl_account_currency_key`) and the batch's append-only transition
+  log. The application role updates the batch's mutable columns only (never its organisation,
+  identifier or creator) and deletes a draft's lines. The permissions `opening_balance.view`,
+  `.prepare`, `.approve` and `.reverse` (`…042`-`…045`); `.reverse` is break-glass, held by the
+  administrators only. `journal_entry.entry_type` admits
+  `OPENING` (rebuilt `NOT VALID`, then `VALIDATE`). An opening takes no amount limit (ADR 0061 B4).
 - `V69__accounting_account_mapping_sets.sql` — **three tables, one column pair, two CHECKs and three
   permissions, no trigger** (#518, ADR 0061 D2, A6, B3, R1–R8; `docs/database/accounting-erd.md`,
   "E1 (ADR 0061)"): `gl_account_mapping_set` (a named set, `DRAFT` to `APPROVED` to `RETIRED`,
@@ -1354,6 +1365,7 @@ on a line, two settlement flags).
 `V66` is the weekend-days version 2 of the four packs (data only, fail-safe skip, no table).
 `V67` is the bootstrap tenant's binding to `KE-SASRA-NWDT` (data only, idempotent).
 `V68` is the lifecycle write path of pack versions (a schema, two definer functions, grants).
+`V71` is the opening-balance batch (three tables, four permissions, the `OPENING` entry type).
 `V69` is the account-role mapping sets (three tables, a column pair, two CHECKs, three permissions).
 `V70` is the inter-branch journals (a designation, a per-branch journal key, one permission).
 Do not invent accounting tables or columns outside those documents.
@@ -1387,7 +1399,7 @@ Do not invent accounting tables or columns outside those documents.
   `PLATFORM_SUPER_ADMIN` is every `ACTIVE` code. The non-admin bundles stay purpose-built lists in
   `OrganisationBootstrapDefaults`. No NON-admin default bundle may hold a break-glass code
   (`fiscal_period.reopen`, `fiscal_period.lock`, `journal.post_prior_period`,
-  `accounting_draft.cancel`); the administrators
+  `accounting_draft.cancel`, `opening_balance.reverse`); the administrators
   do, and use stays audited and lock-checked. `V23` applied this to existing tenants.
 - **Role status is an FSM and `ARCHIVED` is terminal** (ADR 0035). Activate, deactivate and archive
   run through `RoleLifecycle` and the shared executor (one `role_transition_log` row and one audit

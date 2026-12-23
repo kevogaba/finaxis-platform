@@ -52,6 +52,25 @@ interface GlAccountStore {
     ): GlAccount?
 
     /**
+     * Finds the live accounts the codes name, keyed by code, in **one** statement (#520). A code
+     * that names no live account is absent; a `CANCELLED` draft is never an answer (#390). Bounded
+     * by the caller: an opening batch carries at most 2,000 lines.
+     */
+    fun findByCodes(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, GlAccount>
+
+    /**
+     * Finds the live accounts the ids name, keyed by id, in **one** statement (#520). An id that
+     * names no account of the tenant, or a `CANCELLED` one, is absent.
+     */
+    fun findByIds(
+        organisationId: UUID,
+        ids: Set<UUID>,
+    ): Map<UUID, GlAccount>
+
+    /**
      * Finds the tenant's control account for one subsidiary-ledger class **in one currency**, or
      * null.
      *

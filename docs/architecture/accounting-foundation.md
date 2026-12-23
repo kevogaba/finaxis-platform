@@ -697,6 +697,27 @@ The threshold to revisit is measured, not argued: **posting p99 above 20 ms *and
 the `reference_sequence` row lock above 10% of it.** Both, from production metrics, not one from a
 benchmark.
 
+### Journal Entry Types
+
+Every journal carries one of six entry types, and `chk_journal_entry_type` admits exactly these. The
+engine decides from the type which checks a posting waives and which it still runs (see
+`PostingEngine`, and `DeclaredRatePolicy` for the rates).
+
+| Entry type | Written by | Posts on its own authority | Waives branch postability | Checks declared rates | Undone by |
+| --- | --- | --- | --- | --- | --- |
+| `STANDARD` | Posting rules, through the public posting port | No | No | Yes | `REVERSAL` |
+| `MANUAL` | Approval of a manual journal | No | No | Yes | `REVERSAL` (`journal.reverse`, never its maker) |
+| `REVERSAL` | A reversal, the mirror of its original | No | No | No | Refused: `accounting.reversal_not_reversible` |
+| `REVALUATION` | Period-end FX revaluation (`fx_revaluation.run`, ADR 0055) | Yes | Yes | No | `REVERSAL` of the revaluation |
+| `CLOSING` | The year-end close (ADR 0059), only from `YearEndCloseService` | Yes | Yes | No | Refused: `accounting.closing_journal_not_reversible` |
+| `OPENING` | Approval of an opening batch (`OpeningBatchPostingService`, ADR 0061 D5) | Yes | No | No | Refused on its own: `accounting.opening_journal_not_reversible`; undone with its batch, by `REVERSAL` |
+
+**Posts on its own authority** means the entry type's own permission is the authority: no backdate
+break-glass and no session-branch match. `OPENING` keeps the branch-postability check, because a
+batch's branches must be open to receive lines (ADR 0061 A8). A reversal of an `OPENING` batch takes
+the same waiver as the batch's own posting, and only the batch reversal may use it. No other caller
+can post an `OPENING` or a `CLOSING` journal.
+
 ### Reversal
 
 A reversal is a **new journal**, never a mutation.

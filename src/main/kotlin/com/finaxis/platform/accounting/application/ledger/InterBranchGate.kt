@@ -60,8 +60,9 @@ class InterBranchGate(
 
     /**
      * Refuses a request that spans branches in a shape it can never post: a type other than a
-     * standard posting or a reversal, or a standard posting whose origin is the head office. A
-     * request with no counterpart passes untouched, so a single-branch posting is never affected.
+     * standard posting, a reversal or an opening (#520), or a standard posting whose origin is the
+     * head office. A request with no counterpart passes untouched, so a single-branch posting is
+     * never affected.
      */
     fun admit(
         request: LedgerPostingRequest,
@@ -78,12 +79,16 @@ class InterBranchGate(
                 }
             }
 
-            JournalEntryType.REVERSAL -> {}
+            // An opening is approved from head office under opening_balance.approve, which names
+            // the branches it opens (ADR 0061 B4); it needs no origin branch and no inter-branch
+            // permission of its own.
+            JournalEntryType.REVERSAL, JournalEntryType.OPENING -> {}
 
             else -> {
                 throw InvalidOperationException(
                     code = PostingErrorCodes.INTER_BRANCH_ENTRY_TYPE_NOT_SUPPORTED,
-                    safeDetail = "Only a standard posting or a reversal may span branches.",
+                    safeDetail =
+                        "Only a standard posting, a reversal or an opening may span branches.",
                 )
             }
         }

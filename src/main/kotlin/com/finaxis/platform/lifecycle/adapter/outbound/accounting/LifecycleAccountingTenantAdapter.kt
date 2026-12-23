@@ -52,6 +52,26 @@ class LifecycleAccountingTenantAdapter(
         branchId: UUID,
     ): Boolean = lifecycleReader.findBranch(organisationId, branchId) != null
 
+    /** The branches among [branchIds] in one read; existence only, as [branchBelongsTo]. */
+    override fun branchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> = lifecycleReader.findBranchIdsWithin(organisationId, branchIds)
+
+    /** Branch ids by code, from the lifecycle reader; existence only, as [branchBelongsTo]. */
+    override fun branchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> =
+        if (codes.isEmpty()) {
+            emptyMap()
+        } else {
+            lifecycleReader.findBranchIdsByCode(
+                organisationId,
+                codes,
+            )
+        }
+
     override fun functionalCurrencyOf(organisationId: UUID): String? =
         bootstrapStore.baseCurrencyCode(organisationId)
 

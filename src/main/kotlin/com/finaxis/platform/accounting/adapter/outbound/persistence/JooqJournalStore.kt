@@ -640,6 +640,26 @@ class JooqJournalStore(
     }
 
     /** The same shape over `uq_journal_entry_reversal_once`. */
+    override fun existsOutsideOpenings(organisationId: UUID): Boolean {
+        val reversed = JOURNAL_ENTRY.`as`("reversed")
+        val opening = JournalEntryType.OPENING.name
+        return dsl.fetchExists(
+            DSL
+                .selectOne()
+                .from(JOURNAL_ENTRY)
+                .leftJoin(reversed)
+                .on(reversed.ORGANISATION_ID.eq(JOURNAL_ENTRY.ORGANISATION_ID))
+                .and(reversed.ID.eq(JOURNAL_ENTRY.REVERSES_JOURNAL_ENTRY_ID))
+                .where(JOURNAL_ENTRY.ORGANISATION_ID.eq(organisationId))
+                .and(JOURNAL_ENTRY.ENTRY_TYPE.ne(opening))
+                .andNot(
+                    JOURNAL_ENTRY.ENTRY_TYPE
+                        .eq(JournalEntryType.REVERSAL.name)
+                        .and(reversed.ENTRY_TYPE.isNotDistinctFrom(opening)),
+                ),
+        )
+    }
+
     override fun findReversalIds(
         organisationId: UUID,
         journalEntryIds: Collection<UUID>,

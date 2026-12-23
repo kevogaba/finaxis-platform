@@ -79,6 +79,40 @@ class JooqJournalStoreIntegrationTests(
         }
     }
 
+    @Test
+    fun `a tenant whose journals are openings and their reversals has nothing outside openings`() {
+        // ADR 0061 D5 and #520: the opening check reads what the tenant has posted besides its
+        // openings. A reversal of an opening is itself an opening's, so it does not count either.
+        val tenant = fixture.createTenant("openings-only")
+        fixture.inRolledBackTransaction {
+            val opening = fixture.insertJournalEntry(tenant, entryType = "OPENING")
+            fixture.insertJournalEntry(
+                tenant,
+                entryType = "REVERSAL",
+                reversesJournalEntryId = opening,
+            )
+
+            assertEquals(false, journals.existsOutsideOpenings(tenant.organisationId))
+        }
+    }
+
+    @Test
+    fun `a standard journal, or a reversal of one, is outside openings`() {
+        val tenant = fixture.createTenant("standard-beside-opening")
+        fixture.inRolledBackTransaction {
+            fixture.insertJournalEntry(tenant, entryType = "OPENING")
+            val standard = fixture.insertJournalEntry(tenant, entryType = "STANDARD")
+            assertEquals(true, journals.existsOutsideOpenings(tenant.organisationId))
+
+            fixture.insertJournalEntry(
+                tenant,
+                entryType = "REVERSAL",
+                reversesJournalEntryId = standard,
+            )
+            assertEquals(true, journals.existsOutsideOpenings(tenant.organisationId))
+        }
+    }
+
     /**
      * PST-21 (#398): the forward lineage reads answer from the backward columns, by tenant: the
      * replacement of a corrected request and the reversal of a journal, nothing for an untouched

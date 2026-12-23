@@ -243,6 +243,8 @@ class SegregationSeederIntegrationTests(
                     Locator("balance_watch_threshold", "id", "organisation_id"),
                 ResourceKind.FX_REVALUATION_RUN to
                     Locator("fx_revaluation_run", "id", "organisation_id"),
+                ResourceKind.OPENING_BATCH to
+                    Locator("opening_balance_batch", "id", "organisation_id"),
                 ResourceKind.ACCOUNT_MAPPING_SET to
                     Locator("gl_account_mapping_set", "id", "organisation_id"),
                 ResourceKind.APPROVED_ACCOUNT_MAPPING_SET to

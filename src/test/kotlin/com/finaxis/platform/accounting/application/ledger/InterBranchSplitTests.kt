@@ -1,9 +1,12 @@
 package com.finaxis.platform.accounting.application.ledger
 
+import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingLeg
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.persistence.UuidLockOrder
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.util.UUID
@@ -181,6 +184,50 @@ class InterBranchSplitTests {
                 }
         assertEquals(0, net.signum())
         assertEquals(3, journals.size)
+    }
+
+    @Test
+    fun `an opening names its counterpart branches, and the origin is not one of them`() {
+        val opening =
+            LedgerPostingRequest(
+                context = AccountingContext(uuidV7(), origin, uuidV7(), "corr-split"),
+                source = PostingEngineTestFixture.OPENING_SOURCE,
+                eventCode = "OPENING_BALANCE",
+                entryType = JournalEntryType.OPENING,
+                counterpartBranchIds = setOf(branchB, origin),
+            )
+
+        assertEquals(setOf(branchB), InterBranchSplit.counterparts(opening))
+    }
+
+    @Test
+    fun `an opening from head office splits head office first, else the lowest branch id`() {
+        val headOffice: UUID? = null
+        val lowest = UuidLockOrder.sorted(listOf(branchB, branchC)).first()
+        val highest = UuidLockOrder.sorted(listOf(branchB, branchC)).last()
+        val withHeadOffice =
+            requireBalanced(
+                listOf(
+                    leg(cash, PostingSide.CREDIT, "300.00"),
+                    leg(expense, PostingSide.DEBIT, "100.00", branchC),
+                    leg(expense, PostingSide.DEBIT, "200.00", branchB),
+                ),
+                KES,
+            )
+        val journals = InterBranchSplit.split(withHeadOffice, headOffice, KES, interBranch)
+        assertEquals(listOf<UUID?>(null, lowest, highest), journals.map { it.branchId })
+
+        val branchesOnly =
+            requireBalanced(
+                listOf(
+                    leg(expense, PostingSide.DEBIT, "100.00", highest),
+                    leg(expense, PostingSide.DEBIT, "200.00", lowest),
+                    leg(cash, PostingSide.CREDIT, "300.00", lowest),
+                ),
+                KES,
+            )
+        val second = InterBranchSplit.split(branchesOnly, headOffice, KES, interBranch)
+        assertEquals(listOf(lowest, highest), second.map { it.branchId })
     }
 
     private fun leg(

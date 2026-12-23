@@ -71,6 +71,34 @@ class JooqFoundationLifecyclePersistence(
                 )
             }
 
+    override fun findBranchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> =
+        if (branchIds.isEmpty()) {
+            emptySet()
+        } else {
+            dsl
+                .select(BRANCH.ID)
+                .from(BRANCH)
+                .where(BRANCH.ORGANISATION_ID.eq(organisationId))
+                .and(BRANCH.ID.`in`(branchIds))
+                .fetch()
+                .mapTo(HashSet()) { checkNotNull(it.value1()) }
+        }
+
+    override fun findBranchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> =
+        dsl
+            .select(BRANCH.BRANCH_CODE, BRANCH.ID)
+            .from(BRANCH)
+            .where(BRANCH.ORGANISATION_ID.eq(organisationId))
+            .and(BRANCH.BRANCH_CODE.`in`(codes))
+            .fetch()
+            .associate { checkNotNull(it.value1()) to checkNotNull(it.value2()) }
+
     override fun findBranch(
         organisationId: UUID,
         branchId: UUID,

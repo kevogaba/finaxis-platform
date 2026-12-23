@@ -38,6 +38,7 @@ import com.finaxis.platform.accounting.application.reconciliation.Reconciliation
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationRunStore
 import com.finaxis.platform.accounting.application.reconciliation.ReconciliationStatus
 import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
@@ -341,6 +342,19 @@ internal class FakeJournalReadStore : JournalReadStore {
         postingRequestIds
             .mapNotNull { id -> findReplacementOf(organisationId, id)?.let { id to it.id } }
             .toMap()
+
+    override fun existsOutsideOpenings(organisationId: UUID): Boolean =
+        journals.any {
+            it.organisationId == organisationId &&
+                it.entryType != JournalEntryType.OPENING &&
+                !(
+                    it.entryType == JournalEntryType.REVERSAL &&
+                        journals.any { o ->
+                            o.id == it.reversesJournalEntryId &&
+                                o.entryType == JournalEntryType.OPENING
+                        }
+                )
+        }
 
     override fun findReversalIds(
         organisationId: UUID,

@@ -772,6 +772,8 @@ internal object OrganisationBootstrapDefaults {
     /** Accounting maker: prepares and submits, never approves. */
     private val ACCOUNTING_OPERATOR_CODES =
         setOf(
+            AccountingPermissions.OPENING_BALANCE_VIEW,
+            AccountingPermissions.OPENING_BALANCE_PREPARE,
             AccountingPermissions.GL_ACCOUNT_VIEW,
             AccountingPermissions.GL_ACCOUNT_CREATE,
             AccountingPermissions.GL_ACCOUNT_UPDATE,
@@ -800,6 +802,8 @@ internal object OrganisationBootstrapDefaults {
     /** Accounting checker: approves and posts, never prepares. */
     private val ACCOUNTING_APPROVER_CODES =
         setOf(
+            AccountingPermissions.OPENING_BALANCE_VIEW,
+            AccountingPermissions.OPENING_BALANCE_APPROVE,
             AccountingPermissions.GL_ACCOUNT_VIEW,
             AccountingPermissions.GL_ACCOUNT_APPROVE,
             AccountingPermissions.GL_ACCOUNT_DEACTIVATE,

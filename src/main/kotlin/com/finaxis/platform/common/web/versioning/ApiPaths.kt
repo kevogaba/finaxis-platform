@@ -157,6 +157,9 @@ object ApiPaths {
         /** Balance-watch threshold (propose, decide, list and detail) namespace. */
         const val ACCOUNTING_BALANCE_WATCH_THRESHOLDS = "$ACCOUNTING/balance-watch-thresholds"
 
+        /** Opening-balance batches (prepare, submit, approve, reject, reverse and reads) (#520). */
+        const val ACCOUNTING_OPENING_BALANCES = "$ACCOUNTING/opening-balances"
+
         /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
         const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$ACCOUNTING/account-mapping-sets"
     }
@@ -300,6 +303,12 @@ object ApiPaths {
     /** Balance-watch threshold (propose, decide, list and detail) namespace. */
     const val ACCOUNTING_BALANCE_WATCH_THRESHOLDS =
         "$API_V1${Routes.ACCOUNTING_BALANCE_WATCH_THRESHOLDS}"
+
+    /**
+     * Opening-balance batches (#520): the absolute twin of
+     * [Routes.ACCOUNTING_OPENING_BALANCES].
+     */
+    const val ACCOUNTING_OPENING_BALANCES = "$API_V1${Routes.ACCOUNTING_OPENING_BALANCES}"
 
     /** Account-role mapping set (propose, approve, list and detail) namespace (#518). */
     const val ACCOUNTING_ACCOUNT_MAPPING_SETS = "$API_V1${Routes.ACCOUNTING_ACCOUNT_MAPPING_SETS}"

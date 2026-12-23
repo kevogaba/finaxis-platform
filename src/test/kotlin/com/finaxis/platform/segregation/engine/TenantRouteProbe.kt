@@ -151,7 +151,9 @@ class TenantRouteProbe(
             return Probed(RouteResult(route, CONTEXT_ONLY, emptyList()), emptyList())
         }
         val isGet = route.method == HttpMethod.GET
-        val identifier = slots.map { (each, slot) -> idProbe(each, slot) }
+        val pairs = slots.map { (each, slot) -> send(each, slot) }
+        val controls = HashMap<RouteShape, Exchange>()
+        val identifier = pairs.map { idProbe(it, controls) }
         val values =
             if (isGet) {
                 valueVariablesOf(
@@ -180,17 +182,50 @@ class TenantRouteProbe(
         return Probed(RouteResult(route, classification, probes), findings)
     }
 
-    private fun idProbe(
+    /**
+     * One slot's two requests, both sent before any control: the body carries [probe] (the other
+     * tenant's id) and the same body carries [unknown] (an id that exists nowhere). [answer] is the
+     * probe's reply and [refusal] the unknown's. Sending every slot's pair first, before the own-id
+     * control, keeps a later slot from being judged after a write the control made (#520 review).
+     */
+    private class IdPair(
+        val shape: RouteShape,
+        val slot: Slot,
+        val probe: UUID,
+        val unknown: UUID,
+        val answer: Exchange,
+        val refusal: Exchange,
+    )
+
+    /** Sends one slot's probe and its unknown control, and keeps both replies as an [IdPair]. */
+    private fun send(
         shape: RouteShape,
         slot: Slot,
-    ): Checked {
-        val route = shape.route
+    ): IdPair {
         val unknown = uuidV7()
         val probe = world.b.id(slot.kind)
         val target = world.factory.call(shape, world.a, mapOf(slot to probe))
         val control = world.factory.call(shape, world.a, mapOf(slot to unknown))
         val answer = sender.send(target, world.tokenA)
-        val refusal = sender.send(control, world.tokenA)
+        return IdPair(shape, slot, probe, unknown, answer, sender.send(control, world.tokenA))
+    }
+
+    /**
+     * Judges one slot from its [pair], as [IdProbeRule] does. The own-id control is sent at most
+     * once per request shape: [controls] memoises it, so every slot of a route reads the one
+     * answer, which is the same whatever the slot (the control names no slot's id).
+     */
+    private fun idProbe(
+        pair: IdPair,
+        controls: MutableMap<RouteShape, Exchange>,
+    ): Checked {
+        val shape = pair.shape
+        val slot = pair.slot
+        val route = shape.route
+        val unknown = pair.unknown
+        val probe = pair.probe
+        val answer = pair.answer
+        val refusal = pair.refusal
         val label = labelOf(slot)
         val agree =
             IdProbeRule.agree(
@@ -211,7 +246,7 @@ class TenantRouteProbe(
         // The own-id control is sent only when the refusal alone would be unexercised, so A's data
         // is not written to for a control nothing needs.
         val refusedAlone = sender.isNotExercised(refusal)
-        val ownId = if (refusedAlone) ownIdControl(shape, slot) else null
+        val ownId = if (refusedAlone) ownIdControl(shape, slot, controls) else null
         findings += ownId?.findings.orEmpty()
         val unproven = refusedAlone && ownId?.proven != true
         val notExercised = IdProbeRule.notExercised(unproven, agree)
@@ -242,19 +277,21 @@ class TenantRouteProbe(
      * slot is the lookup of that id, since the same body with a valid id is accepted. Any other
      * answer proves nothing (not exercised), and a server error is a finding. The control writes to
      * A and is not idempotent, so it runs only once per sweep: a second full sweep in the same
-     * database would answer `409` and report not exercised.
+     * database would answer `409` and report not exercised. [controls] holds the one answer per
+     * request shape, so a route with several slots sends the control once and every slot reads it.
      */
     private fun ownIdControl(
         shape: RouteShape,
         slot: Slot,
+        controls: MutableMap<RouteShape, Exchange>,
     ): OwnIdControl {
         if (slot !is Slot.Body ||
-            SegregationRegistry.OWN_ID_CONTROLLED_LOOKUPS[shape.route.key] != slot.kind
+            slot.kind !in SegregationRegistry.OWN_ID_CONTROLLED_LOOKUPS[shape.route.key].orEmpty()
         ) {
             return OwnIdControl(proven = false, findings = emptyList())
         }
         val control = world.factory.call(shape, world.a, emptyMap())
-        val answer = sender.send(control, world.tokenA)
+        val answer = controls.getOrPut(shape) { sender.send(control, world.tokenA) }
         return OwnIdControl(
             proven = answer.status in SUCCESS_RANGE,
             findings = serverErrorOf(shape.route, labelOf(slot), answer.status),

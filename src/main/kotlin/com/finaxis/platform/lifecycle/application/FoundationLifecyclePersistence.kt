@@ -24,6 +24,24 @@ interface FoundationLifecycleReader {
     /** Finds a global user aggregate by its platform identifier. */
     fun findUser(userId: UUID): LifecycleAggregate<UserLifecycleState>?
 
+    /**
+     * The members of [branchIds] that are branches of [organisationId] (#520), in one tenant-
+     * filtered statement.
+     */
+    fun findBranchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID>
+
+    /**
+     * The branch ids of [organisationId] whose code is one of [codes] (#520), read in one tenant-
+     * filtered statement. A code that names no branch of the tenant is absent.
+     */
+    fun findBranchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID>
+
     /** Finds a membership only when it belongs to [organisationId]. */
     fun findMembership(
         organisationId: UUID,

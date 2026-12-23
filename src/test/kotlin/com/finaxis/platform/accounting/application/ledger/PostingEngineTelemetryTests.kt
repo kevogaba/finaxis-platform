@@ -195,6 +195,14 @@ class PostingEngineTelemetryTests : PostingEngineTestFixture() {
         return stopped
     }
 
+    @Test
+    fun `an opening journal records under the opening entry type tag`() {
+        engine.post(openingRequest(), explicit(legs()))
+
+        assertEquals(1.0, attempts("opening", "posted"))
+        assertEquals(0.0, attempts("standard", "posted"))
+    }
+
     private fun attempts(
         entry: String,
         outcome: String,

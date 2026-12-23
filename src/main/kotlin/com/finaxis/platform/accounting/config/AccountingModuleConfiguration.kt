@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.config
 import com.finaxis.platform.accounting.AccountingBusinessDateLookup
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.OpeningSubledgerDetail
 import com.finaxis.platform.accounting.SubledgerProofProvider
 import com.finaxis.platform.accounting.adapter.outbound.context.RequestContextAccountingLookup
 import com.finaxis.platform.accounting.application.AccountingControls
@@ -25,6 +26,7 @@ import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoun
 import com.finaxis.platform.accounting.application.ledger.SettlementCarryingReader
 import com.finaxis.platform.accounting.application.mapping.AccountMappingResolver
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
+import com.finaxis.platform.accounting.application.opening.OpeningDetailRegistry
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.application.port.outbound.PostingMetadataLookup
 import com.finaxis.platform.accounting.application.posting.PostingService
@@ -191,6 +193,16 @@ class AccountingModuleConfiguration {
     @Bean
     fun subledgerProofProviderRegistry(providers: List<SubledgerProofProvider>) =
         SubledgerProofProviderRegistry(providers)
+
+    /**
+     * The opening-batch detail providers (#520, ADR 0061 B5), validated once at startup: one
+     * provider per control class. Declared as a bean method for the same reason as the proof
+     * registry above; an empty list is legitimate, and a batch that names a control class then
+     * waits for the product that owns it.
+     */
+    @Bean
+    fun openingDetailRegistry(providers: List<OpeningSubledgerDetail>) =
+        OpeningDetailRegistry(providers)
 
     /**
      * Refuses accounting and business-date meters that carry a tag key outside the allow-list and

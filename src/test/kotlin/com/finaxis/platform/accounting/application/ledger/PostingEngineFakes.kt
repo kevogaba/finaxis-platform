@@ -24,9 +24,11 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingRequestStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.PostingLockJournal
+import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.audit.AuditEvent
 import com.finaxis.platform.common.audit.AuditEventRepository
 import com.finaxis.platform.common.id.uuidV7
@@ -44,6 +46,11 @@ internal class FakeContextLookup(
 }
 
 internal class FakeTenantLookup : AccountingTenantLookup {
+    override fun branchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     var organisationPostable = true
     var branchPostable = true
     var branchKnown = true
@@ -101,6 +108,9 @@ internal class FakeBusinessDateLookup : AccountingBusinessDateLookup {
 }
 
 internal class PermissiveGuard : AccountingPermissionGuard {
+    /** A break-glass code this guard refuses, as a holder without that code would be (#520). */
+    var refusedBreakGlassCode: String? = null
+
     override fun requireTenantPermission(
         actorId: UUID,
         organisationId: UUID,
@@ -111,7 +121,11 @@ internal class PermissiveGuard : AccountingPermissionGuard {
         actorId: UUID,
         organisationId: UUID,
         permissionCode: String,
-    ) = Unit
+    ) {
+        if (permissionCode == refusedBreakGlassCode) {
+            throw MissingPermissionException(permissionCode)
+        }
+    }
 
     override fun requireBranchPermission(
         actorId: UUID,
@@ -134,6 +148,20 @@ internal class NoAuditRepository : AuditEventRepository {
 internal class FakeGlAccountStore(
     private val journal: PostingLockJournal,
 ) : GlAccountStore {
+    override fun findByCodes(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, GlAccount> =
+        codes
+            .mapNotNull {
+                findByCode(organisationId, AccountCode.of(it))
+            }.associateBy { it.code.value }
+
+    override fun findByIds(
+        organisationId: UUID,
+        ids: Set<UUID>,
+    ): Map<UUID, GlAccount> = ids.mapNotNull { findById(organisationId, it) }.associateBy { it.id }
+
     private val accounts = mutableMapOf<UUID, GlAccount>()
     private val activeRuleAccounts = mutableSetOf<UUID>()
 
@@ -330,6 +358,22 @@ internal class FakeJournalStore :
                 postedAt = null,
             )
         return PostingRequestClaim.Claimed(id)
+    }
+
+    override fun existsOutsideOpenings(organisationId: UUID): Boolean {
+        val openings =
+            entries.indices
+                .filter { entries[it].entryType == JournalEntryType.OPENING }
+                .map { entryIds[it] }
+                .toSet()
+        return entries.any {
+            it.organisationId == organisationId &&
+                it.entryType != JournalEntryType.OPENING &&
+                !(
+                    it.entryType == JournalEntryType.REVERSAL &&
+                        it.reversesJournalEntryId in openings
+                )
+        }
     }
 
     override fun insertJournalEntry(entry: NewJournalEntry): UUID {

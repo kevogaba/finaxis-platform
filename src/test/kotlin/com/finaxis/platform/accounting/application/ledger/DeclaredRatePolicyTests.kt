@@ -189,6 +189,11 @@ class DeclaredRatePolicyTests {
     }
 
     @Test
+    fun `an opening journal is exempt from the declared-rate check, as a close is (ADR 0061 D5)`() {
+        assertFalse(DeclaredRatePolicy.checksDeclaredRates(JournalEntryType.OPENING))
+    }
+
+    @Test
     fun `an outside rate is refused with its code and a detail that names no rate`() {
         val observed = mutableListOf<RateCheckOutcome>()
         val check = DeclaredRateCheck(enforcing(bps = 100), day, observed::add)

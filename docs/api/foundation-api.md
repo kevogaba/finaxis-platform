@@ -4016,6 +4016,71 @@ approve its replacement (403 `accounting.exchange_rate_tolerance_retirer_is_appr
 band that is not approved is 409 `accounting.exchange_rate_tolerance_not_approved`. **No non-admin
 role holds a tolerance code.**
 
+#### Opening balances (#520)
+
+`/api/v1/accounting/opening-balances` opens a tenant's books at go-live (ADR 0061 D4, W3). A maker
+prepares one batch per tenant, by lines or by CSV. A second person's approval posts one `OPENING`
+journal per branch, dated the batch's `opening_date`, and the batch is `POSTED`. A batch is refused
+once any other journal exists for the tenant. Only a reversal before trading undoes it, through the
+break-glass `opening_balance.reverse`. Mutations are idempotent `SERIALIZABLE` routes. The list and
+the lines are offset pages. Dates are `dd-MM-yyyy`; amounts and rates are plain decimal strings.
+
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/opening-balances` | Offset page, filter `status` | `opening_balance.view` |
+| GET | `/opening-balances/{id}` | One batch with `total_debit`, `total_credit` and `line_count` | `opening_balance.view` |
+| GET | `/opening-balances/{id}/lines` | The batch's lines, offset page | `opening_balance.view` |
+| POST | `/opening-balances` | Create a `DRAFT` `{"opening_date"?, "description"?}`, 201 | `opening_balance.prepare` |
+| PATCH | `/opening-balances/{id}` | Amend a `DRAFT` by its maker: `{"row_version", "opening_date"?, "description"?}` | `opening_balance.prepare` |
+| PUT | `/opening-balances/{id}/lines` | Replace a `DRAFT`'s lines: `{"row_version", "lines": [...]}` (1 to 2,000 lines) | `opening_balance.prepare` |
+| POST | `/opening-balances/{id}/import` | Replace a `DRAFT`'s lines from a CSV: `{"row_version", "csv"}` (at most 524,288 characters) | `opening_balance.prepare` |
+| POST | `/opening-balances/{id}/submit` | Submit a `DRAFT` by its maker; the batch is judged now | `opening_balance.prepare` |
+| POST | `/opening-balances/{id}/approve` | Approve by a second person; posts the journals, 200 with `journals` | `opening_balance.approve` |
+| POST | `/opening-balances/{id}/reject` | Return a pending batch to `DRAFT`: `{"reason"}`, required | `opening_balance.approve` |
+| POST | `/opening-balances/{id}/cancel` | Withdraw a `DRAFT` by its maker: `{"reason"?}` | `opening_balance.prepare` |
+| POST | `/opening-balances/{id}/cancel-stranded` | Cancel a `DRAFT` whose maker can no longer act: `{"reason"}`, break-glass | `accounting_draft.cancel` |
+| POST | `/opening-balances/{id}/reverse` | Reverse a `POSTED` batch before trading: `{"reason"}`, break-glass; 200 with `journals` | `opening_balance.reverse` |
+
+**A line.** `{"branch_id"?, "account_id", "currency", "side": "DEBIT" | "CREDIT", "amount",
+"exchange_rate"?, "subledger_item_count"?}`. An absent `branch_id` is head office. The account is
+`ACTIVE`, postable, and admits the `OPENING` entry type: `INTER_BRANCH` does not. A functional
+line's rate is one. A line's currency is its account's. A batch names each account once per
+branch.
+
+**The CSV.** The first line is exactly `account_code,branch_code,currency,direction,amount,
+exchange_rate,subledger_item_count`. An empty `branch_code` is head office and an empty rate is one.
+The file is a JSON string field, so a double quote anywhere is refused rather than read. Row 1 is
+the header, and any row error refuses the whole file, naming the rows and codes, never the cell.
+
+**The batch.** The response is `{id, opening_date, description, functional_currency_code, status,
+status_reason, created_by, submitted_by, submitted_at, decided_by, decided_at, posting_request_id, reversed_by,
+reversed_at, reversal_posting_request_id, row_version, total_debit, total_credit, line_count}`, with
+`journals` (each `journal_entry_id`, `entry_number` and `branch_id`) on approve and reverse.
+`total_debit` and `total_credit` are strings, in the functional currency, computed from the lines.
+
+**Errors.** Each refusal carries a stable `code` and a detail with no amount, cell or reason text.
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `accounting.opening_batch_not_found` | An unknown id, or another tenant's |
+| 409 | `accounting.opening_batch_exists` | The tenant already has a `DRAFT`, `PENDING_APPROVAL` or `POSTED` batch |
+| 409 | `accounting.opening_batch_stale` | `row_version` is not the batch's |
+| 409 | `accounting.opening_batch_not_editable` | The batch is not a `DRAFT` (amend, lines, import, submit) |
+| 409 | `accounting.opening_after_first_journal` | Another journal exists for the tenant, at submission, at approval or at reversal |
+| 409 | `accounting.opening_currency_changed` | The functional currency changed under the batch |
+| 422 | `accounting.opening_lines_invalid` | A line is refused; the detail names rows and codes |
+| 422 | `accounting.opening_import_invalid` | A CSV row is refused; the detail names rows and codes |
+| 422 | `accounting.opening_batch_too_large` | More than 2,000 lines (a CSV; a JSON body is a 400 `validation_failed`) |
+| 422 | `accounting.opening_batch_empty`, `accounting.opening_batch_unbalanced` | Fewer than two lines; functional totals differ |
+| 422 | `accounting.opening_date_not_before_business_date` | The date is not strictly before the business date |
+| 422 | `accounting.opening_subledger_detail_unavailable` | A control account whose product detail provider does not exist yet (ADR 0061 B5) |
+| 422 | `accounting.opening_subledger_detail_mismatch` | Control-account lines differ from the owner's totals |
+| 422 | `accounting.opening_reject_reason_required`, `accounting.opening_reversal_reason_required` | A reason is missing |
+| 422 | `accounting.opening_journal_not_reversible` | An `OPENING` journal reversed on its own, through the generic route |
+| 403 | `accounting.opening_batch_not_the_maker` | A maker act by another person |
+| 403 | `accounting.opening_batch_self_approval` | The maker or the submitter approves or rejects |
+| 403 | `accounting.opening_batch_self_reversal` | The approver reverses the batch |
+
 #### Reports
 
 Base path `/api/v1/accounting/reports` (ADR 0051, decision 9). Read-only, `accounting_report.view`,

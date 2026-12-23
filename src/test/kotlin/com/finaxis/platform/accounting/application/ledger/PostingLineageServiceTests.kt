@@ -815,6 +815,11 @@ private class RecordingJournalReadStore : JournalReadStore {
         return store.findReplacementIds(organisationId, postingRequestIds)
     }
 
+    override fun existsOutsideOpenings(organisationId: UUID): Boolean {
+        reads += StoreRead("existsOutsideOpenings", organisationId)
+        return store.existsOutsideOpenings(organisationId)
+    }
+
     override fun findReversalIds(
         organisationId: UUID,
         journalEntryIds: Collection<UUID>,

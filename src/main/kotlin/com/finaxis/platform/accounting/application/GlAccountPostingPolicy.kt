@@ -55,21 +55,21 @@ object GlAccountPostingPolicy {
                 code = PostingErrorCodes.FX_REVALUATION_ACCOUNT_RESTRICTED,
                 safeDetail =
                     "Account ${account.code} is the FX-revaluation account: only a revaluation " +
-                        "journal, its reversal or a year-end close may post to it.",
+                        "journal, its reversal, a year-end close or an opening may post to it.",
             )
         }
         // The engine's derived realised line is appended after this check runs, so a leg that
         // names the account reached here from a caller or a rule: refused for every entry type but
         // the reversal that mirrors a derived line (ADR 0058 decision 7).
         if (account.designation == GlAccountDesignation.FX_REALISED &&
-            entryType != JournalEntryType.REVERSAL &&
-            entryType != JournalEntryType.CLOSING
+            entryType !in REALISED_ACCOUNT_ENTRY_TYPES
         ) {
             throw InvalidOperationException(
                 code = PostingErrorCodes.FX_REALISED_ACCOUNT_RESTRICTED,
                 safeDetail =
                     "Account ${account.code} is the FX-realised account: only the engine's " +
-                        "derived settlement line, its reversal or a year-end close may post to it.",
+                        "derived settlement line, its reversal, a year-end close or an opening " +
+                        "may post to it.",
             )
         }
     }
@@ -137,9 +137,18 @@ object GlAccountPostingPolicy {
         }
     }
 
+    /** The entry types the FX-realised account admits (ADR 0058, #520 R5). */
+    private val REALISED_ACCOUNT_ENTRY_TYPES =
+        setOf(JournalEntryType.REVERSAL, JournalEntryType.CLOSING, JournalEntryType.OPENING)
+
     /** The journals that may carry a line on the `FX_REVALUATION` account (`CLOSING`: #370). */
     private val REVALUATION_ACCOUNT_ENTRY_TYPES =
-        setOf(JournalEntryType.REVALUATION, JournalEntryType.REVERSAL, JournalEntryType.CLOSING)
+        setOf(
+            JournalEntryType.REVALUATION,
+            JournalEntryType.REVERSAL,
+            JournalEntryType.CLOSING,
+            JournalEntryType.OPENING,
+        )
 
     private fun notPostable(detail: String) =
         InvalidOperationException(

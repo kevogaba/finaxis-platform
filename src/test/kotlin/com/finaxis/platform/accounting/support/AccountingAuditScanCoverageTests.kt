@@ -58,6 +58,7 @@ class AccountingAuditScanCoverageTests {
                 "fx_revaluation.",
                 "gl_account.",
                 "journal.",
+                "opening_balance.",
                 "posting_rule.",
                 "reconciliation.",
             ),
@@ -65,7 +66,8 @@ class AccountingAuditScanCoverageTests {
             "the derived families are the ones the scan read before #386, plus #394's " +
                 "fiscal_year., the trial-balance export's accounting_report. (ADR 0051) and " +
                 "#444's exchange_rate. and exchange_rate_tolerance. and #445's fx_revaluation. " +
-                "and #449's balance_watch_threshold. and #518's account_mapping. (ADR 0061).",
+                "and #449's balance_watch_threshold. and #518's account_mapping. (ADR 0061) and " +
+                "#520's opening_balance. (ADR 0061).",
         )
     }
 

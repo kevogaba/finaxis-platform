@@ -696,6 +696,16 @@ internal class BootstrapLifecycleFake :
     FoundationLifecycleReader,
     FoundationLifecycleWriter,
     com.finaxis.platform.lifecycle.domain.LifecyclePrerequisites {
+    override fun findBranchIdsWithin(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Set<UUID> = branchIds.filterTo(HashSet()) { findBranch(organisationId, it) != null }
+
+    override fun findBranchIdsByCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> = emptyMap()
+
     val organisations = mutableMapOf<UUID, LifecycleAggregate<OrganisationLifecycleState>>()
     val branches = mutableMapOf<Pair<UUID, UUID>, LifecycleAggregate<BranchLifecycleState>>()
     val branchesWithActiveChildren = mutableSetOf<Pair<UUID, UUID>>()

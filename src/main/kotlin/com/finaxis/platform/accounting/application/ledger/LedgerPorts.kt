@@ -390,6 +390,13 @@ interface JournalReadStore {
         pageSize: Int,
     ): List<PostingRequestView>
 
+    /**
+     * Whether the tenant has posted any journal that is not an opening or the reversal of one
+     * (`V71`, #520, ADR 0061 B2): an approved opening batch may be reversed only while nothing
+     * else has moved the books. A tenant with none is answered `false`.
+     */
+    fun existsOutsideOpenings(organisationId: UUID): Boolean
+
     /** The lines of one journal in line order. Bounded by construction: a journal has few lines. */
     fun findJournalLines(
         organisationId: UUID,

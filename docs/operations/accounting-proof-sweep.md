@@ -67,7 +67,7 @@ Three more proofs run in the same per-tenant transaction (#450), whatever the he
    [`sql/journal-realised-fx.sql`](sql/journal-realised-fx.sql) over the journals posted in the last
    `window-days`: a journal's net on the `FX_REALISED` account must equal what its restated lines
    declare (a reversal, the exact opposite of the journal it reverses; a year-end `CLOSING` journal
-   is not a settlement and is skipped). A range of
+   and an `OPENING` journal (#520) are not settlements and are skipped). A range of
    `idx_journal_entry_posting_date`, so bounded by the window. A tenant with such a journal is
    counted in `realisedFxOrganisations` and its journals (at most 100) in `realisedFxViolations`.
 9b. **The year-close balance** (#370, ADR 0059).
