@@ -64,8 +64,14 @@ lifecycle; ADR 0062 and `docs/database/member-erd.md`). It owns the SACCO member
 member state machine (`MemberLifecycle`, with its transition-log writer), the member number
 (`MemberNumberAllocator`, `allocate` and `reserveLegacy`, `MANDATORY`; the tenant's format through
 the port `MemberNumberFormatLookup`, implemented by `lifecycle`, which depends on `member`) and the
-three `member.*` codes. No route, service workflow or audit yet: `member.approve` is the one entry
-in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement` until #543.
+three `member.*` codes. It also built capture, amendment and reads of a `DRAFT` individual
+(`/api/v1/members`; `MemberDraftService`, `MemberQueryService`): the ports `MemberPermissionGuard`
+(implemented by `iam`), `MemberBranchLookup` and `MemberBusinessDateLookup` (`lifecycle`), the date
+of birth encrypted under the tenant's data key, and `MemberAuditCommands`, the only builder of a
+member audit row. A member mutation returns id, status and `row_version` only, and a `MemberActor`
+is built by `MemberCaller` only (ADR 0062 P11; `ReadGateRules`). No submission or approval yet:
+`member.approve` is the one entry in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement`
+until #543.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the

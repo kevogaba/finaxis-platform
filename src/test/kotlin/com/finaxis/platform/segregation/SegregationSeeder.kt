@@ -13,6 +13,7 @@ import com.finaxis.platform.accounting.application.rates.ExchangeRateToleranceSe
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.application.watch.BalanceWatchThresholdService
 import com.finaxis.platform.accounting.domain.AccountingPermissions
+import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
@@ -24,8 +25,18 @@ import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
 import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.application.CaptureMemberCommand
+import com.finaxis.platform.member.application.MemberAddress
+import com.finaxis.platform.member.application.MemberDraft
+import com.finaxis.platform.member.application.MemberDraftService
+import com.finaxis.platform.member.application.MemberPerson
+import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.query.MemberActor
+import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.MemberType
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -49,6 +60,7 @@ data class SeedingServices(
     val chart: ChartOfAccountsService,
     val mappingSets: AccountMappingSetService,
     val openings: OpeningBatchPreparationService,
+    val members: MemberDraftService,
 ) {
     companion object {
         /** The services of [context]: each is the one bean the application wires. */
@@ -69,6 +81,7 @@ data class SeedingServices(
                 chart = context.getBean(ChartOfAccountsService::class.java),
                 mappingSets = context.getBean(AccountMappingSetService::class.java),
                 openings = context.getBean(OpeningBatchPreparationService::class.java),
+                members = context.getBean(MemberDraftService::class.java),
             )
     }
 }
@@ -98,6 +111,7 @@ class SegregationSeeder(
     private val lifecycle =
         LifecycleResourceSeeder(services.branches, services.closures, services.authorityLimits, dsl)
     private val accounting = AccountingResourceSeeder(dsl, services)
+    private val members = services.members
 
     /** The seeded pair of this context: seeded on the first call, the same pair after it. */
     fun tenants(): SegregationTenants =
@@ -138,16 +152,64 @@ class SegregationSeeder(
                 checkNotNull(seeded.ids[ResourceKind.BRANCH]),
                 marker,
             )
+        val member = seedMember(organisation, admin, seeded, marker)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
             adminMembershipId = checkNotNull(seeded.ids[ResourceKind.MEMBERSHIP]),
             adminSubject = adminSubjectOf(admin),
             marker = marker,
-            ids = seeded.ids + planted.ids,
-            values = seeded.values + planted.values,
+            ids = seeded.ids + planted.ids + (ResourceKind.MEMBER to member.id),
+            values =
+                seeded.values + planted.values +
+                    ("member_row_version" to member.rowVersion.toString()),
         )
     }
+
+    /** A DRAFT member of the head office, named by the marker, whom the administrator wrote. */
+    private fun seedMember(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        marker: String,
+    ): MemberRecord =
+        TenantDataScope.within(organisation) {
+            members.capture(
+                CaptureMemberCommand(
+                    actor = MemberActor(admin, organisation),
+                    memberType = MemberType.INDIVIDUAL,
+                    draft =
+                        MemberDraft(
+                            homeBranchId = checkNotNull(seeded.ids[ResourceKind.BRANCH]),
+                            preferredLanguage = null,
+                            person =
+                                MemberPerson(
+                                    firstName = marker,
+                                    middleName = null,
+                                    lastName = "Member",
+                                    dateOfBirth = LocalDate.of(1990, 1, 1),
+                                    placeOfBirth = null,
+                                    occupation = null,
+                                    gender = null,
+                                    maritalStatus = null,
+                                    nationality = null,
+                                ),
+                            addresses =
+                                listOf(
+                                    MemberAddress(
+                                        type = AddressType.PHYSICAL,
+                                        line1 = "$marker road",
+                                        line2 = null,
+                                        locality = null,
+                                        region = null,
+                                        postalCode = null,
+                                        countryCode = "KE",
+                                    ),
+                                ),
+                        ),
+                ),
+            )
+        }
 
     /**
      * A fresh active user, the tenant's first administrator, with no role of its own yet, and the

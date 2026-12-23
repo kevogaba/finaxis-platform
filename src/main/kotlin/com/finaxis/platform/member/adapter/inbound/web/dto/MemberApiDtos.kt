@@ -1,0 +1,279 @@
+package com.finaxis.platform.member.adapter.inbound.web.dto
+
+import com.fasterxml.jackson.annotation.JsonFormat
+import com.finaxis.platform.member.application.MemberAddress
+import com.finaxis.platform.member.application.MemberDraft
+import com.finaxis.platform.member.application.MemberPerson
+import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.MemberSummary
+import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.Gender
+import com.finaxis.platform.member.domain.MaritalStatus
+import com.finaxis.platform.member.domain.MemberStatus
+import com.finaxis.platform.member.domain.MemberType
+import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.PastOrPresent
+import jakarta.validation.constraints.Pattern
+import jakarta.validation.constraints.Size
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.util.UUID
+
+private const val NOT_BLANK = "(?s).*\\S.*"
+private const val ALPHA_2 = "^[A-Z]{2}$"
+private const val LANGUAGE = "^[a-z]{2}$"
+private const val NAME = 100
+private const val LINE = 200
+private const val POSTAL_CODE = 20
+
+/** A person's details as a client states them. */
+data class MemberPersonRequest(
+    @field:NotBlank
+    @field:Size(max = NAME)
+    val firstName: String?,
+    @field:Size(max = NAME)
+    @field:Pattern(regexp = NOT_BLANK)
+    val middleName: String?,
+    @field:NotBlank
+    @field:Size(max = NAME)
+    val lastName: String?,
+    @field:PastOrPresent
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(example = "31-01-1990", type = "string")
+    val dateOfBirth: LocalDate?,
+    @field:Size(max = NAME)
+    @field:Pattern(regexp = NOT_BLANK)
+    val placeOfBirth: String?,
+    @field:Size(max = NAME)
+    @field:Pattern(regexp = NOT_BLANK)
+    val occupation: String?,
+    val gender: Gender?,
+    val maritalStatus: MaritalStatus?,
+    @field:Pattern(regexp = ALPHA_2)
+    val nationality: String?,
+) {
+    /** The command form; validation has run. */
+    fun toPerson() =
+        MemberPerson(
+            firstName = checkNotNull(firstName),
+            middleName = middleName,
+            lastName = checkNotNull(lastName),
+            dateOfBirth = dateOfBirth,
+            placeOfBirth = placeOfBirth,
+            occupation = occupation,
+            gender = gender,
+            maritalStatus = maritalStatus,
+            nationality = nationality,
+        )
+}
+
+/** One address as a client states it. */
+data class MemberAddressRequest(
+    @field:NotNull
+    val addressType: AddressType?,
+    @field:NotBlank
+    @field:Size(max = LINE)
+    val line1: String?,
+    @field:Size(max = LINE)
+    @field:Pattern(regexp = NOT_BLANK)
+    val line2: String?,
+    @field:Size(max = NAME)
+    @field:Pattern(regexp = NOT_BLANK)
+    val locality: String?,
+    @field:Size(max = NAME)
+    @field:Pattern(regexp = NOT_BLANK)
+    val region: String?,
+    @field:Size(max = POSTAL_CODE)
+    @field:Pattern(regexp = NOT_BLANK)
+    val postalCode: String?,
+    @field:NotNull
+    @field:Pattern(regexp = ALPHA_2)
+    val countryCode: String?,
+) {
+    /** The command form; validation has run. */
+    fun toAddress() =
+        MemberAddress(
+            type = checkNotNull(addressType),
+            line1 = checkNotNull(line1),
+            line2 = line2,
+            locality = locality,
+            region = region,
+            postalCode = postalCode,
+            countryCode = checkNotNull(countryCode),
+        )
+}
+
+/** Request payload for capturing a draft member. */
+data class CaptureMemberRequest(
+    @field:NotNull
+    val memberType: MemberType?,
+    @field:NotNull
+    val homeBranchId: UUID?,
+    @field:Pattern(regexp = LANGUAGE)
+    @field:Schema(description = "ISO 639-1; `en` when omitted.")
+    val preferredLanguage: String?,
+    @field:NotNull
+    @field:Valid
+    val person: MemberPersonRequest?,
+    @field:Size(max = 2)
+    val addresses: List<@Valid MemberAddressRequest>?,
+) {
+    /** The command form; validation has run. */
+    fun toDraft() =
+        MemberDraft(
+            homeBranchId = checkNotNull(homeBranchId),
+            preferredLanguage = preferredLanguage,
+            person = checkNotNull(person).toPerson(),
+            addresses = addresses.orEmpty().map { it.toAddress() },
+        )
+}
+
+/** Request payload replacing a draft member; omitted optional values are cleared. */
+data class AmendMemberRequest(
+    @field:NotNull
+    @field:Min(0)
+    val rowVersion: Long?,
+    @field:NotNull
+    val homeBranchId: UUID?,
+    @field:Pattern(regexp = LANGUAGE)
+    @field:Schema(description = "ISO 639-1; `en` when omitted.")
+    val preferredLanguage: String?,
+    @field:NotNull
+    @field:Valid
+    val person: MemberPersonRequest?,
+    @field:Size(max = 2)
+    val addresses: List<@Valid MemberAddressRequest>?,
+) {
+    /** The command form; validation has run. */
+    fun toDraft() =
+        MemberDraft(
+            homeBranchId = checkNotNull(homeBranchId),
+            preferredLanguage = preferredLanguage,
+            person = checkNotNull(person).toPerson(),
+            addresses = addresses.orEmpty().map { it.toAddress() },
+        )
+}
+
+/**
+ * The answer of a member mutation: no personal data, since the idempotency store keeps response
+ * bodies (ADR 0062 P11).
+ */
+data class MemberMutationResponse(
+    val id: UUID,
+    val status: MemberStatus,
+    val rowVersion: Long,
+)
+
+/** A member as the list shows them. */
+data class MemberSummaryResponse(
+    val id: UUID,
+    val memberNumber: String?,
+    val memberType: MemberType,
+    val status: MemberStatus,
+    val homeBranchId: UUID,
+    val displayName: String,
+    val rowVersion: Long,
+)
+
+/** A person's details, including the date of birth. */
+data class MemberPersonResponse(
+    val firstName: String,
+    val middleName: String?,
+    val lastName: String,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    @field:Schema(example = "31-01-1990", type = "string")
+    val dateOfBirth: LocalDate?,
+    val placeOfBirth: String?,
+    val occupation: String?,
+    val gender: Gender?,
+    val maritalStatus: MaritalStatus?,
+    val nationality: String?,
+)
+
+/** One current address. */
+data class MemberAddressResponse(
+    val addressType: AddressType,
+    val line1: String,
+    val line2: String?,
+    val locality: String?,
+    val region: String?,
+    val postalCode: String?,
+    val countryCode: String,
+)
+
+/** One member in full. */
+data class MemberResponse(
+    val id: UUID,
+    val memberNumber: String?,
+    val memberType: MemberType,
+    val status: MemberStatus,
+    val homeBranchId: UUID,
+    val displayName: String,
+    val preferredLanguage: String,
+    val person: MemberPersonResponse?,
+    val addresses: List<MemberAddressResponse>,
+    val createdAt: OffsetDateTime,
+    val updatedAt: OffsetDateTime,
+    val rowVersion: Long,
+)
+
+/** The mutation answer of this member. */
+fun MemberRecord.toMutationResponse() = MemberMutationResponse(id, status, rowVersion)
+
+/** The list row of this member. */
+fun MemberSummary.toResponse() =
+    MemberSummaryResponse(
+        id,
+        memberNumber,
+        memberType,
+        status,
+        homeBranchId,
+        displayName,
+        rowVersion,
+    )
+
+/** The detail of this member. */
+fun MemberRecord.toResponse() =
+    MemberResponse(
+        id = id,
+        memberNumber = memberNumber,
+        memberType = memberType,
+        status = status,
+        homeBranchId = homeBranchId,
+        displayName = displayName,
+        preferredLanguage = preferredLanguage,
+        person =
+            person?.let {
+                MemberPersonResponse(
+                    it.firstName,
+                    it.middleName,
+                    it.lastName,
+                    it.dateOfBirth,
+                    it.placeOfBirth,
+                    it.occupation,
+                    it.gender,
+                    it.maritalStatus,
+                    it.nationality,
+                )
+            },
+        addresses =
+            addresses.map { (_, address) ->
+                MemberAddressResponse(
+                    address.type,
+                    address.line1,
+                    address.line2,
+                    address.locality,
+                    address.region,
+                    address.postalCode,
+                    address.countryCode,
+                )
+            },
+        createdAt = OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC),
+        updatedAt = OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
+        rowVersion = rowVersion,
+    )

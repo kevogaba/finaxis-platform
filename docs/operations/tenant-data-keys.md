@@ -10,15 +10,17 @@ Every tenant has its own AES-256-GCM data key (DEK), one per version. A DEK is s
 by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is encrypted as
 `fdk1.<version>.<payload>`, with the tenant, the version and a context bound into the ciphertext.
 
-- Today the only encrypted data is **sensitive tenant settings**
-  (`organisation_setting` rows whose catalogue key is sensitive). No catalogue key is sensitive
-  yet, so this path is dormant; it is proven by the store's tests.
-- Only the data-key module and the two lifecycle stores that keep sensitive settings
-  (`JooqOrganisationSettingsStore`, `OrganisationSettingCiphertextSource`) may use the
+- Two kinds of data are encrypted: **a member's date of birth**
+  (`member_person.date_of_birth_enc`, #532, ciphertext source `member_person`) and **sensitive
+  tenant settings** (`organisation_setting` rows whose catalogue key is sensitive). No catalogue key
+  is sensitive yet, so that second path is dormant; it is proven by the store's tests.
+- Only the data-key module, the two lifecycle stores that keep sensitive settings
+  (`JooqOrganisationSettingsStore`, `OrganisationSettingCiphertextSource`) and the two member stores
+  (`JooqMemberStore`, `MemberPersonCiphertextSource`) may use the
   `TenantDataCipher` or its `encryptText`/`decryptText` extensions.
   `TenantDataCipherCallerRuleTests` enforces that list at build time; a new caller is added to it
   with its reason, never by widening the package.
-- E2 (member personal data) adopts the same cipher later. Any new store that keeps envelopes
+- Any new store that keeps envelopes
   registers a `TenantCiphertextSource`, or a destroy cannot see its ciphertext.
 - The key-encryption key is **per deployment**: each country's deployment holds its own KEK and
   never another's (`docs/operations/country-deployments.md`, section 5).

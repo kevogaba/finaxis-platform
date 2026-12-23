@@ -27,6 +27,7 @@
       "lifecycle::domain",
       "lifecycle::query",
       "lifecycle::web",
+      "member",
       "regulatory",
       "jooq"
     })

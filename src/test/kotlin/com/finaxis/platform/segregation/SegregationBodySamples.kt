@@ -468,6 +468,22 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
+            "CaptureMemberRequest" to
+                """
+                {
+                  "member_type": "INDIVIDUAL",
+                  "home_branch_id": "{{BRANCH}}",
+                  "person": {"first_name": "Probe", "last_name": "Probe"}
+                }
+                """.trimIndent(),
+            "AmendMemberRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "home_branch_id": "{{BRANCH}}",
+                  "person": {"first_name": "Probe", "last_name": "Probe"}
+                }
+                """.trimIndent(),
             "ActivateMembershipRequest" to
                 """
                 {

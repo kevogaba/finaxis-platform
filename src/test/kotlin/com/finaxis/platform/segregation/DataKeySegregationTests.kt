@@ -10,6 +10,7 @@ import com.finaxis.platform.common.datakeys.decryptText
 import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
@@ -157,6 +158,46 @@ class DataKeySegregationTests(
         }
     }
 
+    @Test
+    fun `another tenant's date of birth planted on a member is never served`() {
+        val mine = checkNotNull(tenants.a.ids[ResourceKind.MEMBER])
+        val theirs = checkNotNull(tenants.b.ids[ResourceKind.MEMBER])
+        // A's member may hold none: the suite's own-id control amends it.
+        val own = dateOfBirthOf(mine)
+        plantDateOfBirth(mine, checkNotNull(dateOfBirthOf(theirs)))
+        try {
+            val answer =
+                sender.send(
+                    ProbeCall(HttpMethod.GET, "/api/v1/members/$mine", null),
+                    tenants.tokenOf(tenants.a, tenantScopeCodes()),
+                )
+
+            assertThat(answer.status).isEqualTo(CONFLICT)
+            assertThat(sender.problemCode(answer)).isEqualTo(DATA_KEYS_UNAVAILABLE)
+            assertThat(answer.body).doesNotContain("1990")
+        } finally {
+            plantDateOfBirth(mine, own)
+        }
+    }
+
+    private fun dateOfBirthOf(member: UUID): String? =
+        database.ownerDsl
+            .select(MEMBER_PERSON.DATE_OF_BIRTH_ENC)
+            .from(MEMBER_PERSON)
+            .where(MEMBER_PERSON.MEMBER_ID.eq(member))
+            .fetchOne(MEMBER_PERSON.DATE_OF_BIRTH_ENC)
+
+    private fun plantDateOfBirth(
+        member: UUID,
+        envelope: String?,
+    ) {
+        database.ownerDsl
+            .update(MEMBER_PERSON)
+            .set(MEMBER_PERSON.DATE_OF_BIRTH_ENC, envelope)
+            .where(MEMBER_PERSON.MEMBER_ID.eq(member))
+            .execute()
+    }
+
     private fun readSetting(
         tenant: SegregationTenant,
         key: String,
@@ -274,6 +315,11 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation: re-encrypts sensitive setting rows.
                 "com.finaxis.platform.lifecycle.adapter.outbound.persistence" +
                     ".OrganisationSettingCiphertextSource",
+                // The member store: seals and opens a date of birth, probed below (#532).
+                "com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".MemberPersonCiphertextSource",
             )
     }
 }

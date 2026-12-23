@@ -105,6 +105,9 @@ object ApiPaths {
         /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
         const val AUTHORITY_LIMITS = "$TENANT/authority-limits"
 
+        /** SACCO member register endpoint namespace (ADR 0062). */
+        const val MEMBERS = "/members"
+
         /** Accounting endpoint namespace. */
         const val ACCOUNTING = "/accounting"
 
@@ -266,6 +269,9 @@ object ApiPaths {
 
     /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
     const val AUTHORITY_LIMITS = "$API_V1${Routes.AUTHORITY_LIMITS}"
+
+    /** SACCO member register endpoint namespace (ADR 0062). */
+    const val MEMBERS = "$API_V1${Routes.MEMBERS}"
 
     /** Accounting endpoint namespace. */
     const val ACCOUNTING = "$API_V1${Routes.ACCOUNTING}"

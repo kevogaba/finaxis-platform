@@ -373,6 +373,13 @@ A challenge with a status other than `401` (an RFC 6750 `invalid_request`, `400`
 tokens in one request) gets the body `code` `invalid_request`, `detail` `Malformed request.`.
 It is unreachable while the resolver reads tokens from the `Authorization` header only, as it does.
 
+### The U+0000 character
+
+No request text may hold U+0000. A JSON body with it in any property name or string value answers
+`400` `invalid_json`, and a query with `%00` answers `400` `invalid_parameter`; neither echoes the
+value, and nothing is written, no idempotency record included. The escaped text `\\u0000` in JSON
+and `%2500` in a query are ordinary text. A path or header carrying the character is refused too.
+
 ### Idempotency
 
 Every mutation endpoint, meaning every `POST`, `PUT`, `PATCH`, and `DELETE`, accepts an optional
@@ -1750,6 +1757,61 @@ Error codes on these routes (the detail never echoes an amount, a date, a curren
 **Accounting refusal.** A manual-journal approval or a journal reversal over the actor's limit is
 refused `403` `accounting.authority_limit_exceeded` on those accounting routes (see
 [Accounting](#accounting)), with the detail "The amount is above your authority limit for this act."
+
+### Members (#532)
+
+**The SACCO member register** (ADR 0062). Base path: `/api/v1/members`. This slice captures,
+amends and reads a `DRAFT` member; submission, admission and withdrawal come later.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/members` | `member.capture` at the home branch | `201` `{id, status, row_version}` |
+| `PUT /api/v1/members/{member_id}` | `member.capture`; the author only | `200` `{id, status, row_version}` |
+| `GET /api/v1/members?branch_id&status&page&size` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
+| `GET /api/v1/members/{member_id}` | `member.view`, tenant-wide or at the home branch | `200`, with `person` and `addresses` |
+
+**Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
+Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
+`first_name` and `last_name` (required), and `middle_name`, `date_of_birth` (`dd-MM-yyyy`, not in
+the future), `place_of_birth`, `occupation`, `gender` (`FEMALE`, `MALE`, `OTHER`, `UNDISCLOSED`),
+`marital_status` (`SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED`, `SEPARATED`, `UNDISCLOSED`) and
+`nationality` (two capitals). `addresses` holds at most one `PHYSICAL` and one `POSTAL`, each with
+`line1` and `country_code` (required), `line2`, `locality`, `region` and `postal_code`. An optional
+text field is omitted, not blank. `preferred_language` defaults to `en`; a supplied one must be in
+the tenant's regulatory pack's supported languages. `display_name` is derived from the names
+(`first middle last`, at most 200 characters). No member number is allocated.
+
+**Amend** replaces the draft: the same body without `member_type` (it cannot change), plus
+`row_version`. An omitted optional value is cleared and an omitted language is `en`. Only the person
+who captured the member may amend it, and only while `DRAFT`. Moving the home branch needs
+`member.capture` at both branches.
+
+**Personal data** (ADR 0062 P11). A mutation returns no personal data, since the idempotency store
+keeps responses. The date of birth is encrypted at rest under the tenant's data key and appears in
+the detail only. The list has no name filter, because access logs record query strings.
+
+A branch-scoped caller gets the same `403` for an unknown id and a member of another branch; only a
+tenant-wide holder gets a `404`. On the list, a `branch_id` outside the caller's branches (unknown
+ones included) is a `403` too.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `400` | `validation_failed` | A missing or malformed field, or a future date of birth |
+| `400` | `invalid_parameter` | An unknown `status` filter, or a page or size out of bounds |
+| `403` | `forbidden` | The permission is missing (named), or the member is not visible |
+| `403` | `member.not_author` | Another person amends a draft; audited `DENIED` |
+| `404` | `resource_not_found` | An unknown member, for a tenant-wide holder |
+| `409` | `member.not_draft` | The member has left `DRAFT` |
+| `409` | `member.stale` | `row_version` is not the current one |
+| `409` | `member.business_date_missing` | A language other than `en` and no business date |
+| `409` | `data_keys.unavailable` | A date of birth cannot be sealed or opened: no usable data key |
+| `409` | `regulatory.binding_missing` | A language other than `en`, and no regulatory binding in force |
+| `409` | `regulatory.pack_version_missing` | A language other than `en`, and no pack version in force |
+| `422` | `member.member_type_not_supported` | A type other than `INDIVIDUAL` |
+| `422` | `member.home_branch_not_active` | The home branch is not an active branch of the tenant |
+| `422` | `member.language_not_supported` | A language the pack does not support |
+| `422` | `member.duplicate_address_type` | Two addresses of one type |
+| `422` | `member.display_name_too_long` | The names together exceed 200 characters |
 
 ### Regulatory Packs (Platform, #513)
 

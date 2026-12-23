@@ -88,7 +88,7 @@ Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
 | `member_type` | `TEXT` | no | `INDIVIDUAL`, `JOINT`, `GROUP`, `CORPORATE` |
 | `status` | `TEXT` | no | The eleven states of W1, all declared by #532 (including `APPROVED` to `WITHDRAWN`) |
 | `home_branch_id` | `UUID` | no | FK(branch) on `home_branch_id` |
-| `display_name` | `TEXT` | no | 1-200; plaintext, searched |
+| `display_name` | `TEXT` | no | 1-200; plaintext, searched. For an individual, derived from the names as `first middle last` |
 | `preferred_language` | `TEXT` | no | Language code from the pack's list; default `en` |
 | `mandate_rule` | `TEXT` | yes | #541: `ANY_ONE`, `ANY_TWO`, `ALL` |
 | `submitted_by` | `UUID` | yes | Latest submitter, for the checker rule |
