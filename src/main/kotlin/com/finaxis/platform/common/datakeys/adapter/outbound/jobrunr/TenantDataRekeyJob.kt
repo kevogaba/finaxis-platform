@@ -2,17 +2,12 @@ package com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr
 
 import com.finaxis.platform.common.audit.rootCauseClassNameOrUnavailable
 import com.finaxis.platform.common.audit.toMessageFreeStackTraceOrUnavailable
-import com.finaxis.platform.common.datakeys.TenantDataRekeyScheduler
 import com.finaxis.platform.common.datakeys.TenantDataRekeyService
-import com.finaxis.platform.common.jobs.deterministicJobId
 import org.jobrunr.jobs.lambdas.JobRequest
 import org.jobrunr.jobs.lambdas.JobRequestHandler
-import org.jobrunr.scheduling.JobRequestScheduler
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
-import org.springframework.transaction.support.TransactionSynchronization
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -31,70 +26,6 @@ data class TenantDataRekeyJobRequest
         override fun getJobRequestHandler(): Class<out JobRequestHandler<*>> =
             TenantDataRekeyJobRequestHandler::class.java
     }
-
-/**
- * JobRunr-backed [TenantDataRekeyScheduler] (#505, ADR 0060 W6 step 5).
- *
- * Enqueued after the caller's transaction commits. JobRunr's storage takes its own connection, so
- * an enqueue inside the transaction would survive a rollback and re-key toward a version that was
- * never made active (the same rule as the daily-balance build scheduler). Outside a transaction
- * it enqueues directly. The job id is derived from the tenant and the version, so a repeated
- * request is the same job, and a lost enqueue is recovered by the maintenance job.
- */
-@Component
-class JobRunrTenantDataRekeyScheduler(
-    private val jobRequestScheduler: JobRequestScheduler,
-) : TenantDataRekeyScheduler {
-    override fun scheduleRekey(
-        organisationId: UUID,
-        keyVersion: Int,
-    ) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            enqueue(organisationId, keyVersion)
-            return
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-            object : TransactionSynchronization {
-                override fun afterCommit() = enqueueAfterCommit(organisationId, keyVersion)
-            },
-        )
-    }
-
-    private fun enqueue(
-        organisationId: UUID,
-        keyVersion: Int,
-    ) {
-        jobRequestScheduler.enqueue(
-            deterministicJobId("tenant-data-rekey:$organisationId:$keyVersion"),
-            TenantDataRekeyJobRequest(organisationId),
-        )
-    }
-
-    /**
-     * The after-commit enqueue. The rotation is already committed, so a failure here must not fail
-     * the caller: it is logged by class name and the maintenance job re-keys the tenant later.
-     */
-    @Suppress("TooGenericExceptionCaught")
-    private fun enqueueAfterCommit(
-        organisationId: UUID,
-        keyVersion: Int,
-    ) {
-        try {
-            enqueue(organisationId, keyVersion)
-        } catch (ex: RuntimeException) {
-            log.warn(
-                "Tenant data re-key could not be enqueued after commit: organisationId={} " +
-                    "exceptionClass={}",
-                organisationId,
-                ex.javaClass.name,
-            )
-        }
-    }
-
-    private companion object {
-        val log: Logger = LoggerFactory.getLogger(JobRunrTenantDataRekeyScheduler::class.java)
-    }
-}
 
 /**
  * Runs the re-key through [TenantDataRekeyService], which opens the tenant's scope itself for each

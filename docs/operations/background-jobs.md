@@ -97,6 +97,21 @@ take over 5 s, its circuit opens and calls fail at once as `UNAVAILABLE` for 30 
 **If a server dies during a job's very last attempt**, the job ends `FAILED` in JobRunr while its
 `identity_dispatch_log` row still says `PENDING`. Run it again as any failed job.
 
+## Running failed jobs again
+
+A job whose retries have ended stays `FAILED` until a person runs it again. After an outage longer
+than the retries, or once a cause is mended:
+
+1. List them: `GET /api/v1/platform/failed-jobs`. Each has a `kind` and a `failure`.
+2. Mend the cause. A job that failed for a cause still there fails again, with all its retries.
+3. Run one again with `POST /api/v1/platform/failed-jobs/{job_id}/rerun`, or every one of a kind
+   with `POST /api/v1/platform/failed-jobs/rerun`, repeated while it answers `more: true`.
+
+It is safe to repeat: a job runs under its own id, and first checks what is already done. The two
+permissions are `background_job.view` and `background_job.rerun`, held by the platform super
+administrator, and each re-run is audited. A tenant's own administrators retry one invitation with
+`POST /api/v1/memberships/{membership_id}/invitation/retry`.
+
 ## The outbox
 
 A change that needs a job records it in the outbox with the change itself, and the job is queued

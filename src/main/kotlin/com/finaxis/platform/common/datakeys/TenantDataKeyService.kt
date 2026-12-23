@@ -9,6 +9,7 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -41,7 +42,7 @@ class TenantDataKeyService(
     private val auditService: AuditService,
     private val sources: List<TenantCiphertextSource>,
     private val meterRegistry: MeterRegistry,
-    private val rekeys: TenantDataRekeyScheduler,
+    private val events: TransitionEventPublisher,
 ) : TenantDataKeyProvisioning {
     private val random = SecureRandom()
 
@@ -80,9 +81,9 @@ class TenantDataKeyService(
     /**
      * Rotates the tenant's active key: the active version is retired to `DECRYPT_ONLY` and a new
      * version, one above the highest the tenant holds, becomes `ACTIVE`, both in this transaction.
-     * The retired version keeps decrypting what it encrypted until it is destroyed. A re-key of the
-     * tenant's ciphertext to the new version is requested after this transaction commits (see
-     * [TenantDataRekeyScheduler]), so a rolled-back rotation requests nothing.
+     * The retired version keeps decrypting what it encrypted until it is destroyed. The
+     * re-key of the tenant's ciphertext is requested through the outbox in this transaction, so a
+     * committed rotation always gets it and a rolled-back one requests nothing.
      *
      * The active version is read before the tenant's rows are locked, and the retirement is
      * conditional on it still being ACTIVE. So when two rotations of one tenant race, exactly one
@@ -123,7 +124,7 @@ class TenantDataKeyService(
             } finally {
                 dek.fill(0)
             }
-        rekeys.scheduleRekey(organisationId, next)
+        events.publish(TenantDataKeyRotated(organisationId, next))
         auditService.record(
             AuditCommand(
                 actorType = ACTOR_TYPE_USER,

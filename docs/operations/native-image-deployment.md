@@ -391,7 +391,8 @@ change with its surface.
 
 ### Everything the Namastack outbox reaches reflectively
 
-`NamastackOutboxHints` and `LifecycleOutboxHints` cover three reaches, and every one of them fails the same quiet way:
+`NamastackOutboxHints` and each `OutboxHandlerHints` cover three reaches, and every one of them
+fails the same quiet way:
 the application starts, `/actuator/health` reports `UP`, and the outbox stops draining while
 nothing else looks wrong.
 
@@ -403,7 +404,7 @@ nothing else looks wrong.
   before this hint existed wrote exactly that, with nothing in the log to say so.
 - **The handlers.** `OutboxHandlerInvoker` calls each `@OutboxHandler` method reflectively, and
   without it the dispatching thread dies with `MissingReflectionRegistrationError`.
-  `LifecycleOutboxHints` registers the events and their handlers.
+  A subclass of `OutboxHandlerHints` beside each handler class registers its events and methods.
 - **The background tasks.** Both outbox lifecycle beans hand their work to a `TaskScheduler`
   on start-up and Spring runs each tick through a reflective `ScheduledMethodRunnable`. AOT
   registers the scheduled work it can find by walking bean definitions, which needs the

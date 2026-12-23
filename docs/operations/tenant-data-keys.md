@@ -111,7 +111,7 @@ Use this for routine rotation of one tenant's key.
 2. Call `POST .../data-keys/rotate` with a reason. The active version becomes `DECRYPT_ONLY`, the
    next version becomes `ACTIVE` and new writes use it at once. The response gives `version` and
    `previous_version`. A rotation with no active key answers `409 data_keys.no_active_key`.
-3. A re-key job is queued after the rotation commits. It re-encrypts every sensitive row of the
+3. A re-key job is requested in the rotation's own transaction and queued once it commits. It re-encrypts every sensitive row of the
    tenant to the active version, history and closed rows included, in batches of
    `rekey-batch-size`. Each batch is its own transaction, and the plaintext does not change. In the
    JobRunr dashboard, look for the request type `TenantDataRekeyJobRequest` with the tenant's id.

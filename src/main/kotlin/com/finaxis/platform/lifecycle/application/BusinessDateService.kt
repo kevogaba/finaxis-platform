@@ -9,8 +9,10 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.persistence.TransactionLockBound
+import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.lifecycle.PermissionGuard
+import com.finaxis.platform.lifecycle.domain.BusinessDateLeft
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import com.finaxis.platform.lifecycle.domain.TenantSettingCatalog
 import org.slf4j.Logger
@@ -51,7 +53,7 @@ class BusinessDateService(
     private val historyStore: BusinessDateHistoryStore,
     private val permissionGuard: PermissionGuard,
     private val auditService: AuditService,
-    private val dailyBalanceBuilds: DailyBalanceBuildScheduler,
+    private val events: TransitionEventPublisher,
     private val closeReadiness: AccountingCloseReadiness,
     private val settingsStore: OrganisationSettingsStore,
     private val lockTimeout: TransactionLockBound,
@@ -546,30 +548,21 @@ class BusinessDateService(
     /**
      * Hands the business date just left behind to accounting's derived balances.
      *
-     * **Scheduled here, delivered after this transaction commits.** The adapter registers an
-     * after-commit synchronisation rather than enqueueing inline, because JobRunr's storage
-     * provider takes its own connection and an inline enqueue would survive a rolled-back advance -
-     * scheduling a build for a business date the tenant never left, against which the build's
-     * "this set is closed" reasoning does not hold. Running after the commit also keeps the rebuild
-     * off the `business_date` row lock every current-dated posting queues behind.
+     * The event is written to the outbox in this transaction, so a rolled-back advance asks for no
+     * build and a committed one always gets it. The build runs later, in a job, off the
+     * `business_date` row that every current-dated posting reads.
      *
      * **The date left, not the date arrived at.** Once the tenant's business date has moved past a
      * day, no journal can ever again be recorded against it, so the set of journals the build
      * enumerates is closed. That is also why this sits on the advance rather than on
      * [completeCob]: a backdated posting into a still-open prior period is legal while the business
      * date is `CLOSED`, so at close-of-business the set is still filling.
-     *
-     * Inside a transaction the enqueue therefore cannot fail the advance: it runs after the date
-     * has moved, so a failure there reaches the caller once the advance is already committed, and
-     * a lost enqueue is picked up by the next build's trailing business-date re-scan
-     * (`JobRunrDailyBalanceBuildScheduler`). Only a failure to register the callback would roll
-     * the advance back.
      */
     private fun scheduleDailyBalanceBuild(
         organisationId: UUID,
         businessDateLeft: LocalDate,
     ) {
-        dailyBalanceBuilds.scheduleBuild(organisationId, businessDateLeft)
+        events.publish(BusinessDateLeft(organisationId, businessDateLeft))
     }
 
     private fun requireActive(organisationId: UUID) {

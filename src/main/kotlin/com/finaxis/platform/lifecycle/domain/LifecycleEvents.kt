@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle.domain
 import com.finaxis.platform.common.transitions.OutboxEvent
 import com.finaxis.platform.common.transitions.TransitionEvent
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /** A tenant became active for the first time; its initial administrator is created next. */
@@ -41,6 +42,16 @@ data class InvitationEmailRequested(
     val dispatchKey: String,
     /** Numbers the emails of one dispatch, so each is one job. */
     val attempt: Int,
+) : OutboxEvent
+
+/**
+ * A tenant's business date moved on from [businessDate], so no journal can be recorded against it
+ * any more and accounting can settle that day's balances (ADR 0027).
+ */
+data class BusinessDateLeft(
+    val organisationId: UUID,
+    /** The date left behind, not the new one. */
+    val businessDate: LocalDate,
 ) : OutboxEvent
 
 /** An event about one membership, which ends what other modules cached about it. */

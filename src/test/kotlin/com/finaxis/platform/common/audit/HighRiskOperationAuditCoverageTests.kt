@@ -356,6 +356,7 @@ class HighRiskOperationAuditCoverageTests(
                 "branch.activate" to "branch.activate",
                 "chart_template.approve" to "chart_template.approve",
                 "accounting_draft.cancel" to "gl_account.cancel_stranded",
+                "background_job.rerun" to "background_job.rerun",
                 "account_mapping.approve" to "account_mapping.approve",
                 "exchange_rate.approve" to "exchange_rate.approve",
                 "opening_balance.approve" to "opening_balance.approve",

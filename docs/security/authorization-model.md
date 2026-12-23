@@ -46,6 +46,11 @@ and new values (sensitive values masked). It is held by `PLATFORM_SUPER_ADMIN`, 
 `PLATFORM` scope, `CRITICAL`, requires the view, `…006`). Both are held by `PLATFORM_SUPER_ADMIN`
 only; `rotate` covers the DEK rotation, destroying a retired version and the KEK re-wrap.
 
+`V79__background_job_permissions.sql` (ADR 0063, decision 13) adds `background_job.view`
+(`40000000-…-070`, `VIEW`, `PLATFORM` scope, `LOW`, module `lifecycle`) and `background_job.rerun`
+(`MUTATION`, `PLATFORM` scope, `HIGH`, requires the view, `…071`): the failed background jobs of
+every tenant, and running them again. Both are held by `PLATFORM_SUPER_ADMIN` only.
+
 `V62__business_calendar.sql` (#507, ADR 0060 D13, Q7, Q8) adds four codes in module `lifecycle`:
 
 | Id | Code | Kind | Scope | Risk | Requires view | Holders |

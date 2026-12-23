@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 132 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 134 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds thirty one views, three context and ninety eight mutations`() {
+    fun `the catalogue holds thirty two views, three context and ninety nine mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty three codes are platform scope and one hundred and nine are tenant scope`() {
+    fun `twenty five codes are platform scope and one hundred and nine are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -284,11 +284,11 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 132
-        const val VIEW_COUNT = 31
+        const val CATALOGUE_SIZE = 134
+        const val VIEW_COUNT = 32
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 98
-        const val PLATFORM_SCOPE_COUNT = 23
+        const val MUTATION_COUNT = 99
+        const val PLATFORM_SCOPE_COUNT = 25
         const val TENANT_SCOPE_COUNT = 109
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
@@ -375,6 +375,7 @@ class PermissionCatalogueMetadataTests(
                 "regulatory_pack.propose" to setOf("regulatory_pack.view"),
                 "regulatory_pack.approve" to setOf("regulatory_pack.view"),
                 "tenant_data_key.rotate" to setOf("tenant_data_key.view"),
+                "background_job.rerun" to setOf("background_job.view"),
                 "market_holiday.manage" to setOf("business_calendar.view"),
                 "business_calendar.propose" to setOf("business_calendar.view"),
                 "business_calendar.approve" to setOf("business_calendar.view"),
@@ -433,6 +434,8 @@ class PermissionCatalogueMetadataTests(
                 "regulatory_pack.approve",
                 "tenant_data_key.view",
                 "tenant_data_key.rotate",
+                "background_job.view",
+                "background_job.rerun",
                 "market_holiday.manage",
                 "regulatory_binding.request",
                 "regulatory_binding.approve",

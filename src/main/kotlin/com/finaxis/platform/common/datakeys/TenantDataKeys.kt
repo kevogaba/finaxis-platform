@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.datakeys
 
+import com.finaxis.platform.common.transitions.OutboxEvent
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -305,18 +306,13 @@ interface TenantCiphertextSource {
 }
 
 /**
- * Schedules the re-key of one tenant's ciphertext to [keyVersion] as a durable background job
- * (#505, ADR 0060 W6 step 5). An implementation enqueues after the caller's transaction commits and
- * derives the job id from the tenant and version, so a repeated request is the same job. A lost
- * enqueue is recovered by the maintenance job, which schedules the re-key again.
+ * A tenant's active data key is now [keyVersion], and its ciphertext is to be moved to it (#505,
+ * ADR 0060 W6 step 5).
  */
-fun interface TenantDataRekeyScheduler {
-    /** Requests that the tenant's ciphertext under older versions be re-keyed to [keyVersion]. */
-    fun scheduleRekey(
-        organisationId: UUID,
-        keyVersion: Int,
-    )
-}
+data class TenantDataKeyRotated(
+    val organisationId: UUID,
+    val keyVersion: Int,
+) : OutboxEvent
 
 /** A failure of the tenant data cipher. Its message names an organisation or a version at most. */
 open class TenantDataCipherException(

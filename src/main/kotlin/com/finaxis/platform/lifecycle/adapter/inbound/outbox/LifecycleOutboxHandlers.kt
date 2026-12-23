@@ -1,11 +1,13 @@
 package com.finaxis.platform.lifecycle.adapter.inbound.outbox
 
 import com.finaxis.platform.common.jobs.deterministicJobId
+import com.finaxis.platform.lifecycle.adapter.outbound.jobrunr.BuildDailyBalanceJobRequest
 import com.finaxis.platform.lifecycle.application.ApplicationInviteJobRequest
 import com.finaxis.platform.lifecycle.application.InitialAdministratorBootstrapJobRequest
 import com.finaxis.platform.lifecycle.application.KeycloakInvitationResendJobRequest
 import com.finaxis.platform.lifecycle.application.KeycloakUserProvisioningJobRequest
 import com.finaxis.platform.lifecycle.domain.ApplicationInviteRequested
+import com.finaxis.platform.lifecycle.domain.BusinessDateLeft
 import com.finaxis.platform.lifecycle.domain.InvitationEmailRequested
 import com.finaxis.platform.lifecycle.domain.KeycloakProvisioningRequested
 import com.finaxis.platform.lifecycle.domain.MembershipActivated
@@ -81,6 +83,18 @@ class LifecycleOutboxHandlers(
                 dispatchKey = event.dispatchKey,
                 generation = event.generation,
             ),
+        )
+    }
+
+    /**
+     * Settles accounting's derived balances for the day left behind. The build is long, and the
+     * job keeps it off the business date's row, which every posting reads.
+     */
+    @OutboxHandler(id = "lifecycle.build-daily-balances")
+    fun buildDailyBalances(event: BusinessDateLeft) {
+        jobs.enqueue(
+            deterministicJobId("daily-balance:${event.organisationId}:${event.businessDate}"),
+            BuildDailyBalanceJobRequest(event.organisationId, event.businessDate),
         )
     }
 

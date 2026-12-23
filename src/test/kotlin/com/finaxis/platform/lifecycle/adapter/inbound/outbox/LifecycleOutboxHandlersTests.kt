@@ -4,6 +4,7 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.transitions.OutboxEvent
 import com.finaxis.platform.lifecycle.domain.ApplicationInviteRequested
+import com.finaxis.platform.lifecycle.domain.BusinessDateLeft
 import com.finaxis.platform.lifecycle.domain.InvitationEmailRequested
 import com.finaxis.platform.lifecycle.domain.KeycloakProvisioningRequested
 import com.finaxis.platform.lifecycle.domain.MembershipActivated
@@ -20,6 +21,7 @@ import org.springframework.aot.hint.RuntimeHints
 import org.springframework.aot.hint.TypeReference
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -60,6 +62,9 @@ class LifecycleOutboxHandlersTests {
             handlers.sendApplicationInvite(
                 ApplicationInviteRequested(organisationId, membershipId, userId, "invite", 1),
             )
+            handlers.buildDailyBalances(
+                BusinessDateLeft(organisationId, LocalDate.of(2026, 7, 13)),
+            )
         }
 
         // These ids are the names jobs already stored are found under: they must not change.
@@ -68,8 +73,9 @@ class LifecycleOutboxHandlersTests {
             "provision",
             "provision:resend:2",
             "invite",
+            "daily-balance:$organisationId:2026-07-13",
         ).forEach { storage.getJobById(deterministicJobId(it)) }
-        assertEquals(4L, storage.jobStats.enqueued)
+        assertEquals(5L, storage.jobStats.enqueued)
     }
 
     @Test
@@ -110,6 +116,7 @@ class LifecycleOutboxHandlersTests {
                 InvitationEmailRequested::class.java to "lifecycle.send-keycloak-invitation",
                 ApplicationInviteRequested::class.java to "lifecycle.send-application-invite",
                 MembershipActivated::class.java to "lifecycle.welcome-member",
+                BusinessDateLeft::class.java to "lifecycle.build-daily-balances",
             ),
             ids,
         )
@@ -117,7 +124,13 @@ class LifecycleOutboxHandlersTests {
 
     @Test
     fun `an outbox event carries identifiers and nothing about a person`() {
-        val allowed = setOf(UUID::class.java, Instant::class.java, Integer.TYPE)
+        val allowed =
+            setOf(
+                UUID::class.java,
+                Instant::class.java,
+                LocalDate::class.java,
+                Integer.TYPE,
+            )
 
         eventTypes().forEach { type ->
             type.declaredFields.filterNot { it.isSynthetic }.forEach { field ->
