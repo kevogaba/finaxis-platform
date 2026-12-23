@@ -1,0 +1,309 @@
+# ADR 0062: The SACCO Member Register, KYC And Lifecycle
+
+## Status
+
+**Accepted** (2026-12-23, #531, epic #530). Decisions D1-D15, workflows W1-W7 and the seven open
+decisions (option A each) were signed off by the owner on 2026-12-17 in the epic and are recorded
+here unchanged, except where a design point below amends one and says so. The design points P1-P15
+come from checking the epic against the code and were reviewed by an Opus design advisor. The owner
+approved them, with the recommended option of every owner decision, on 2026-12-23. Nothing is
+built.
+
+The column-level design is [the member schema](../database/member-erd.md), which every E2 migration
+implements. ADR numbers and migration numbers are taken at merge: E1 (#516) holds ADR 0061 and
+`V69`-`V75`.
+
+Date: 2026-12-23
+
+Builds on: ADR 0004 (event pipeline), ADR 0030 (gated reads, mutation implies view), ADR 0031
+(audit rows), ADR 0040 (staff member number), ADR 0060 (regulatory packs and `RegulatoryPolicy`).
+
+## Context
+
+The platform has no SACCO member. Its "membership" is a staff user's access to a tenant. Shares,
+deposits and loans (E3-E6) need a member record that lasts from application to exit, with one member
+number (SASRA 4.1.1.a, TCDC Membership i-iv).
+
+## Decisions from the epic
+
+| # | Decision |
+| --- | --- |
+| D1 | A member is not a staff user. A new module, `member`, owns the member. A member may later link to a `user_account`, and never needs one. |
+| D2 | One member number in the tenant's format, from a new `SACCO_MEMBER` counter, stored as text. Imports keep legacy numbers. The staff field is `staff_number` in the API. |
+| D3 | One aggregate from application to exit. The number is allocated at admission, in that transaction, gapless. A rejected application takes none. |
+| D4 | National ID, passport, tax number and phone are encrypted with the tenant data key, with a per-tenant HMAC of the normalised value beside each. A value is unique per type among live identifiers. |
+| D5 | The pack defines KYC; by-laws set money and periods. |
+| D6 | By-laws are tenant policy versions, effective-dated, maker-checker, read through `SocietyPolicy`. |
+| D7 | Documents live in an S3-compatible object store behind a port, encrypted with the tenant key; the database holds metadata and a SHA-256. |
+| D8 | Verification is a port with evidence: `MANUAL` always available; NIDA and IPRS later. Source, outcome and reference are stored, never the raw response. |
+| D9 | Every master-data change needs maker-checker (SASRA 12.a), with old and new values in the change log, masked where sensitive. |
+| D10 | Products call `MemberStanding`; they never query member tables. |
+| D11 | An exit waits out the notice period and asks each product through `MemberExitClearance`. |
+| D12 | E2 offers `GuarantorEligibility` and a member acknowledgement; E6 owns the guarantee. |
+| D13 | Notifications use the member's language; SMS and email go through ports, one provider per market. |
+| D14 | Consent is append-only. Erasure pseudonymises after the financial retention period; financial records stay. |
+| D15 | Module `member` (BIAN: Party Reference Data Directory and Party Lifecycle Management, both adapted). Permission block `43000000-`. Document store and notification ports live in `common`. |
+
+## Design points
+
+Each states what the code does today and the choice this record is drawn to, with the options not
+taken.
+
+### P1. The blind-index key
+
+`TenantDataCipher` encrypts and decrypts; it derives no MAC key. Each tenant gets a random index
+key, stored sealed by the tenant's own data key (`index_key_enc`) and registered as a
+`TenantCiphertextSource`, so a data-key rotation re-seals the same key and no index changes. It is
+created on first use. `common::data-keys` exposes one `mac(org, context, value)` port; the
+identifier type is part of the MAC input. Not taken: deriving from the data key (duplicates slip in
+during a re-key); wrapping by the key-encryption key (its binding would let an index key and a data
+key be swapped); one deployment secret (one leak exposes every tenant).
+
+### P2. Documents (amends D7 and #535)
+
+The cipher is byte-array only, and the HTTP layer buffers every mutation body. Each object gets a
+random key, stored sealed by the tenant data key; the object is encrypted in one AES-256-GCM
+operation and written with one PutObject. Documents are capped at 5 MiB. A rotation re-seals one
+small value. Not taken: a streaming AEAD library with multipart upload (#535's "streamed, not
+buffered whole" is withdrawn); server-side encryption (breaks D7 and ties us to one store). The
+store is S3-compatible through the AWS SDK with configurable endpoint, region, path style and
+checksum behaviour: SeaweedFS for development and tests (not MinIO), and any S3-compatible store in
+production, each proven by a smoke run first. The stored hash is of the ciphertext.
+
+Uploads need changes to today's request handling, built in #535: a raw-body route with its own
+size limit (the idempotency filter caps bodies at 1 MiB and hashes them as JSON). The object's
+metadata row commits as `PENDING` before the upload and is marked `STORED` after it; a job purges
+stale `PENDING` rows, so a rollback leaves no untracked object.
+
+### P3. KYC pack keys
+
+The only identity key is `member_identity_document`, a single value no pack holds. E2 adds, using
+existing value types:
+
+| Key | Type | Proposed Tanzania | Proposed Kenya | When a pack lacks it |
+| --- | --- | --- | --- | --- |
+| `member_identity_document` (now a list, any one of) | `ENUM` list | `NATIONAL_ID` | `NATIONAL_ID`, `PASSPORT` | Submission refused |
+| `member_tax_identifier_required` | `BOOLEAN` | `true` | `true` | Submission refused |
+| `identity_verification_source` | `ENUM` | `NIDA` | `IPRS` | `MANUAL` |
+| `individual_required_documents` | `ENUM` list | `PHOTO`, `ID_SCAN`, `PROOF_OF_PAYMENT` | `PHOTO`, `SIGNATURE`, `ID_SCAN` | Submission refused |
+| `entity_required_documents` | `ENUM` list | `REGISTRATION_CERTIFICATE`, `MANDATE` | same | Submission refused |
+| `entity_required_identifiers` | `ENUM` list | `REGISTRATION_NUMBER`, `TAX_ID` | same | Submission refused |
+| `kyc_refresh_months` | `INTEGER` | none proposed | none proposed | No due dates |
+| `data_subject_response_days` | `INTEGER` | none proposed | none proposed | Officer sets the date |
+
+No key is "required" by the catalogue for a licence class; submission fails closed instead. Values
+are published as a new pack version through the platform lifecycle (ADR 0060: two platform
+people), cited as `owner decision dd-MM-yyyy` for the identity and document keys, which amends
+ADR 0060 Q3's list of identity parameters. Version 2 starts 2027-01-01, so the KYC version takes
+effect on **2027-01-02 at the earliest**, and after every bound tenant's business date. Not taken:
+seeding by migration as `V66` did (bypasses the second person); by-laws (breaks D5).
+
+**The owner confirmed these values (O1). They come from the epic's market table, and none is verified
+against a legal text.**
+
+### P4. Identifiers are live from `SUBMITTED` (amends #543)
+
+Return, rejection, withdrawal and exit clear them, so the unique index refuses a second
+application whatever the timing. Uniqueness covers national ID, passport, tax and registration
+numbers and **phone**; email is not unique. A joint member holds no phone or tax number of its own;
+its signatories do. Relatives' numbers sit in `contact_enc`.
+
+### P5. Admission before the fee can post (#544 waits on E1 #518)
+
+`member` declares a `MemberAdmissionFee` port. With no provider, admission is refused when the
+by-law entrance fee on the admission business date is above zero, **and when no by-law version is
+in force**; it proceeds when the fee is zero.
+
+### P6. Notifications
+
+`common` declares `MemberMessaging` (send by event code and recipient) and `RecipientDirectory`
+(resolve a recipient to language, address and parameters at send time). `notifications` implements
+the first and owns both tables; `member` implements the second. Transitions reach it through the
+ADR 0004 event pipeline; reminders and acknowledgement codes call the port. A recipient is a kind
+(`MEMBER`, `RELATED_PARTY`) and an id with no foreign key, plus an optional subject id. Job
+arguments carry ids only. An SMS acknowledgement code is minted inside the send job: `member`
+stores only its MAC and returns the code in memory; a retry mints a new one.
+
+### P7. Member numbers
+
+Three tenant settings (`member_number_prefix`, `member_number_padding`,
+`member_number_includes_branch_code`), read at admission. `ReferenceSequences` gains a
+forward-only `advanceTo`, which moves past only those legacy numbers that parse under the tenant's
+current format; admission skips any number already taken.
+
+### P8. Encrypted columns
+
+`_enc` columns are `TEXT` envelopes, not `bytea` or `jsonb`. No separate `key_version` column: the
+envelope carries it. The cipher context binds table, column **and row id**, so an envelope cannot
+be moved between rows. Each new store is added to the cipher caller rule.
+
+### P9. Staff number (#533)
+
+API rename only, both names for one release; no migration.
+
+### P10. BIAN mapping
+
+The landscape map follows D15, replacing its planned "Customer Relationship Management".
+
+### P11. Personal data stays out of permanent records
+
+- **Audit:** one `member` audit-command class with an allow-list of metadata keys (ids, codes,
+  counts, dates), no reason, before or after, enforced by an ArchUnit rule (ADR 0007, #366).
+- **Change log:** `configuration_change` is append-only and read under `config_change.view`, so
+  every personal column is masked there, names and addresses included. Old and new values live
+  together in the encrypted, erasable `member_revision` payload, which still meets D9.
+- **Idempotency store:** it keeps response bodies for 24 hours, so member mutations answer with
+  id, status and `row_version` only.
+- **URLs:** identifier search is a `POST` with a body, never a query string.
+- **Accepted residual:** names, addresses, place of birth, occupation and related-party names are
+  stored in plaintext; name search needs them, and D4 does not list them.
+
+### P12. Pack and by-law access
+
+`member` reads pack values only through `regulatory::policy` and names no market or pack code.
+Only #544 posts to the ledger; the E0 sign-off condition applies before production use.
+
+### P13. By-laws (amends D6's shape, not its rule)
+
+A by-law version is proposed whole, then approved, rejected or withdrawn, and superseded by the
+next, as `V53` and `V63` do; no draft, submit or parameter revision. Its values are unchangeable by
+grant. The "pack bounds a value" check is deferred: no such pack key exists. `SocietyPolicy` and
+the tables live in `member`, in their own package behind a named interface.
+
+### P14. Module boundaries
+
+`member` declares ports for permissions, business date, branch and tenant settings; `iam` and
+`lifecycle` implement them, as for `accounting` and `regulatory`. `member` depends on neither.
+
+### P15. Maker-checker and erasure
+
+- Amend and submit are **author-only**, so a third person cannot edit and then approve. A stranded
+  draft is withdrawn and recaptured.
+- Employer changes hold `proposed_name` and `proposed_check_off_code` until approved. A payroll
+  number gets a blind index, unique per employer among open employments (#540 then waits on #537).
+- `data_subject_request.view` is the data protection officer's permission; no new role.
+- Erasure (built in #542; each later table adds its own eraser): `member.erased_at`; `NOT NULL`
+  names overwritten with a constant, optional columns nulled, free text blanked; `value_enc`
+  replaced by a sealed empty string and `blind_index` by random bytes; documents deleted from the
+  store and marked `PURGED`. A verification reference is an opaque provider id, never the
+  identifier. A never-admitted applicant has no ledger history, so no financial retention wait.
+
+### Changes to the issues
+
+An import batch is approved under `member.import_approve` by someone other than its maker (D9).
+#534 waits on #532; #538 on #537; #540 on #537. #549 gains one migration (`member.import` and an
+import-batch table). #536 owns the recipient columns. #535 drops streaming and MinIO.
+
+## Owner decisions
+
+Decided on 2026-12-23: the recommendation in every row.
+
+| # | Question | Options | Recommendation |
+| --- | --- | --- | --- |
+| O1 | The P3 pack values | Confirm, or change values | Confirm the identity and document values as proposed; leave months and days unset until sourced |
+| O2 | W1 changes: add `SUBMITTED`/`APPROVED` exits, let a suspended member exit, return a withdrawn exit to its previous status | Accept, or keep the signed W1 | Accept: without them an applicant can hold an ID forever and a suspended member cannot die or be expelled |
+| O3 | Families sharing a phone | Refused (as signed), or allow shared phones | Keep as signed |
+| O4 | Is `PROCESSING` consent required to submit? | Yes, or no | Yes |
+| O5 | A former member returns | New record and number, or reopen | New record and number |
+| O6 | Until #544, no admission where the entrance fee is above zero | Accept, or admit without posting | Accept |
+| O7 | Names and addresses in plaintext | Accept, or encrypt and lose name search | Accept |
+| O8 | Retention before erasing an exited member; how long to keep rejected applications | A number of years each | 7 years after exit, 1 year for rejected, both to be confirmed against law |
+
+## Member lifecycle (W1)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: capture
+    DRAFT --> SUBMITTED: submit
+    DRAFT --> WITHDRAWN: withdraw
+    SUBMITTED --> UNDER_REVIEW: verification passes
+    SUBMITTED --> DRAFT: return
+    UNDER_REVIEW --> DRAFT: return
+    UNDER_REVIEW --> REJECTED: reject
+    UNDER_REVIEW --> APPROVED: approve
+    APPROVED --> ACTIVE: admit
+    APPROVED --> WITHDRAWN: withdraw
+    ACTIVE --> DORMANT: dormancy job
+    DORMANT --> ACTIVE: reactivate
+    ACTIVE --> SUSPENDED: suspend
+    SUSPENDED --> ACTIVE: lift
+    ACTIVE --> EXITING: request exit
+    DORMANT --> EXITING: request exit
+    SUSPENDED --> EXITING: request exit
+    EXITING --> ACTIVE: withdraw exit
+    EXITING --> DORMANT: withdraw exit
+    EXITING --> SUSPENDED: withdraw exit
+    EXITING --> EXITED: complete exit
+    REJECTED --> [*]
+    WITHDRAWN --> [*]
+    EXITED --> [*]
+```
+
+The diagram differs from the epic's: `SUBMITTED --> DRAFT` (a failed verification needs a way
+back), `APPROVED --> WITHDRAWN`, `SUSPENDED --> EXITING`, and a withdrawn exit returning to the
+previous status (O2). `APPROVED` to `ACTIVE` is a separate act because the fee posts with it. The
+checker of an approval, rejection or return is never the maker or submitter. Every transition
+writes a transition-log row and one audit row; notifications come from its events (ADR 0004).
+
+## Other workflows
+
+- **W2, submission.** Submission checks required fields, identifiers, documents, nominees (100%)
+  and duplicates (a match names the type and the other member's number, never the value), then marks
+  identifiers live. Verification then moves the application to `UNDER_REVIEW`.
+- **W3, change.** A maker's `member_revision` is applied only on a checker's approval; old and new
+  values go to the change log, masked; changed identifiers are checked again. One pending revision
+  per member.
+- **W4, KYC.** With `kyc_refresh_months` set, admission and each completed review set the next due
+  date, and the job opens reviews for members admitted before the interval existed; a daily job
+  reminds; overdue or an expired document is `KYC_EXPIRED` in `MemberStanding`.
+- **Dormancy** does nothing while no activity provider is registered.
+- **Home branch** changes are a revision section (`HOME_BRANCH`).
+- **W5, exit.** Voluntary exits wait out the by-law notice; deceased (with a death record) and
+  expelled are immediate; every product clears through `MemberExitClearance`; a checker completes;
+  identifiers stop being live.
+- **W6, guarantee.** `GuarantorEligibility` answers yes or no with reason codes; acknowledgement is
+  by SMS code or a staff-recorded signed form, never inferred.
+- **W7, notifications.** Template by event, channel and language, then the tenant default, then
+  English; sent as a JobRunr job; the dispatch row holds status and provider reference, never text.
+
+## Catalogue
+
+| Kind | Values |
+| --- | --- |
+| Member type | `INDIVIDUAL`, `JOINT`, `GROUP`, `CORPORATE` |
+| Status | `DRAFT`, `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING`, `EXITED`, `REJECTED`, `WITHDRAWN` |
+| Identifier type | `NATIONAL_ID`, `PASSPORT`, `TAX_ID`, `REGISTRATION_NUMBER`, `PHONE`, `EMAIL` |
+| Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
+| Relation kind | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
+| Mandate rule | `ANY_ONE`, `ANY_TWO`, `ALL` |
+| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED` |
+| Notification event | `member.application.submitted`, `.returned`, `.rejected`, `.approved`, `member.admitted`, `member.kyc.due`, `member.kyc.expired`, `member.suspended`, `member.dormant`, `member.exit.requested`, `member.exited`, `member.acknowledgement.requested` |
+
+**By-law keys (E2):** `entrance_fee` (money), `exit_notice_days` (integer), `dormancy_months`
+(integer), `allowed_member_types` (list).
+
+## Permissions
+
+Block `43000000-`, module `member`, all `TENANT` scope. Administrators receive every code (V23's
+rule); non-admin bundles are decided in the sub-issue that adds the code.
+
+| Code | Kind | Requires | Added by |
+| --- | --- | --- | --- |
+| `member.view`, `member.capture`, `member.approve` | view, mutation, mutation | `member.view` | #532 |
+| `bylaw.view`, `bylaw.propose`, `bylaw.approve` | view, mutation, mutation | `bylaw.view` | #534 |
+| `notification_template.view`, `.manage` | view, mutation | the view | #536 |
+| `member_identity.verify` | mutation | `member.view` | #538 |
+| `employer.view`, `.manage`, `.approve` | view, mutation, mutation | `employer.view` | #540 |
+| `member_consent.record`, `data_subject_request.view`, `.manage` | mutation, view, mutation | the view | #542 |
+| `member_change.approve` | mutation | `member.view` | #545 |
+| `member_status.change`, `member_exit.approve` | mutation | `member.view` | #547 |
+| `member.import`, `member.import_approve` | mutation, mutation | `member.view` | #549 |
+
+## Consequences
+
+- One new module and about twenty-four tables; `notification_*` belong to `notifications`,
+  `stored_object` and the index key to `common`.
+- Admission is unusable in production until the pack version with P3's values is approved and in
+  force, and, where by-laws set a fee, until #544.
+- Each sub-issue still adds at most one migration and registers its tables and routes with the
+  privilege, segregation and permission tests.

@@ -58,6 +58,10 @@ GO, with two conditions (the bootstrap identities are dealt with before a real e
 exposed, and a product slice retries `accounting.posting_retries_exhausted`). Read its known limits
 before building a balance-bearing product on the posting path.
 
+**Designed, not built:** the `member` module (epic #530, E2: the SACCO member register, KYC and
+lifecycle; ADR 0062 and `docs/database/member-erd.md`). It owns the SACCO member; "membership" in
+`iam` and `lifecycle` stays a staff user's access to a tenant.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
@@ -1867,10 +1871,17 @@ Consequences worth stating, because they are where this rule is usually broken:
 
 ## Static analysis & quality gates
 
-**`./gradlew qualityGate` must pass locally before any push.** Not after, and not "CI will tell
-me": a red pipeline costs a full cycle and a reviewer's attention to learn something the same
-command answers in about fifteen minutes on the machine that made the change. Push only once it
-comes back clean.
+**While working on a task, run scoped tests, not the whole suite:** the tests you added or
+amended, the existing tests that cover the production code you touched, and the architecture tests
+(ArchUnit, Spring Modulith `verify()` and the repository's `*RuleTests`). Run them with
+`./gradlew test --tests <pattern>`. **Always run static analysis and linting locally**
+(`./gradlew staticAnalysis`), after every task and before every push. The full suite runs once per
+pull request, before it is pushed, never once per task.
+
+**`./gradlew qualityGate` must pass locally before any push**, once per pull request. Not after,
+and not "CI will tell me": a red pipeline costs a full cycle and a reviewer's attention to learn
+something the same command answers in about fifteen minutes on the machine that made the change.
+Push only once it comes back clean.
 
 That gate runs the Testcontainers suites, so **the Docker daemon has to be up**. If `docker ps`
 fails with a missing socket, start it (`dockerd` in the background, or the platform's service
@@ -1879,7 +1890,7 @@ Docker client with no running daemon looks exactly like a machine without Docker
 daemon rather than assuming. Substituting an embedded database for the real containers is a last
 resort, tells you less, and must be said out loud in the change if it happens.
 
-Run before finalizing any change. Shortcut: `./gradlew qualityGate` (staticAnalysis + check +
+Run before pushing a pull request. Shortcut: `./gradlew qualityGate` (staticAnalysis + check +
 both JaCoCo verifications + `bootJar`). Individually: `spotlessCheck`, `ktlintCheck`, `detekt`,
 `checkstyleMain checkstyleTest`, `pmdMain pmdTest`, `spotbugsMain spotbugsTest`, `test`.
 
