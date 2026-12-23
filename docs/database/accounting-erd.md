@@ -3727,6 +3727,8 @@ marked as control.
 | `IMPAIRMENT_EXPENSE` | Charge or release of the loss allowance | EXPENSE | no |
 | `RECOVERY_INCOME` | Recoveries on balances already written off | INCOME | no |
 | `CLEARING` | Items in transit between two steps of one process | ASSET, LIABILITY | no |
+| `DIVIDEND_RESERVE` | Surplus an appropriation has set aside for dividends (ADR 0064) | EQUITY | no |
+| `MEMBER_PAYABLE` | What the society owes a member until it is paid out (ADR 0064) | LIABILITY | yes |
 
 - `SHARE_CAPITAL` admits `LIABILITY`, because redeemable member shares may be a liability under
   IFRIC 2. The tenant's chart decides.

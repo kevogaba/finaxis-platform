@@ -106,6 +106,12 @@ object ApiPaths {
         const val AUTHORITY_LIMITS = "$TENANT/authority-limits"
         const val BYLAWS = "$TENANT/bylaws"
 
+        /** The tenant's share products (#553, ADR 0064). */
+        const val SHARE_PRODUCTS = "$TENANT/share-products"
+
+        /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
+        const val SHARE_PRODUCT_VERSIONS = "$TENANT/share-product-versions"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
 
@@ -271,6 +277,12 @@ object ApiPaths {
     /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
     const val AUTHORITY_LIMITS = "$API_V1${Routes.AUTHORITY_LIMITS}"
     const val BYLAWS = "$API_V1${Routes.BYLAWS}"
+
+    /** The tenant's share products (#553, ADR 0064). */
+    const val SHARE_PRODUCTS = "$API_V1${Routes.SHARE_PRODUCTS}"
+
+    /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
+    const val SHARE_PRODUCT_VERSIONS = "$API_V1${Routes.SHARE_PRODUCT_VERSIONS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

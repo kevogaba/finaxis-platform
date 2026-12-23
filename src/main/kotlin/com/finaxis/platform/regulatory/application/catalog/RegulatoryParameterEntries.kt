@@ -10,7 +10,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The nineteen definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The twenty-two definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -224,6 +224,25 @@ internal object RegulatoryParameterEntries {
             owningEpic = "E1",
         )
 
+    private val shareRefundAllowed =
+        shareSwitch(
+            key = RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED,
+            description = "Whether a member's shares may be refunded.",
+        )
+
+    private val compulsorySharesSeizable =
+        shareSwitch(
+            key = RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE,
+            description = "Whether compulsory shares may be set off against a member's debt.",
+        )
+
+    private val shareTermsIncreaseRequiresApproval =
+        shareSwitch(
+            key = RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL,
+            description =
+                "Whether raising a share's par value or minimum needs the regulator's approval.",
+        )
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -246,7 +265,23 @@ internal object RegulatoryParameterEntries {
             weekendDays,
             requiredClassificationSchemes,
             reserveTransferMinOfSurplus,
+            shareRefundAllowed,
+            compulsorySharesSeizable,
+            shareTermsIncreaseRequiresApproval,
         )
+
+    /** A share rule (#553): on or off, set by an instrument or by the owner's decision. */
+    private fun shareSwitch(
+        key: String,
+        description: String,
+    ) = RegulatoryParameterDefinition(
+        key = key,
+        valueType = RegulatoryParameterValueType.BOOLEAN,
+        unit = "",
+        owningEpic = "E3",
+        description = description,
+        citationForms = setOf(INSTRUMENT, DECISION),
+    )
 
     /** A percentage in the closed range 0 to 100, cited to an instrument only. */
     private fun percent(

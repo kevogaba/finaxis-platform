@@ -29,6 +29,7 @@
       "lifecycle::web",
       "member",
       "regulatory",
+      "shares",
       "jooq"
     })
 package com.finaxis.platform.iam;

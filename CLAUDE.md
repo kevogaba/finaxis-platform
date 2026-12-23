@@ -76,10 +76,20 @@ until #543. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `B
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
-**Designed, not built:** `shares` (epic #551, E3): share products, accounts, movements, transfers,
-offsets and dividends. The design is `docs/adr/0064-member-share-capital-and-dividends.md`
-(Accepted, with the recommended option of every owner decision) and `docs/database/shares-erd.md`,
-which every E3 migration transcribes. Kenyan law forbids refunding shares (its S1).
+**Partly built:** the `shares` module (epic #551, E3). The design is
+`docs/adr/0064-member-share-capital-and-dividends.md` (Accepted, with the recommended option of
+every owner decision) and `docs/database/shares-erd.md`, which every E3 migration transcribes.
+Kenyan law forbids refunding shares (its S1). #553 built the descriptor, `V80` and the share
+products with their versioned terms (`/api/v1/tenant/share-products`,
+`/api/v1/tenant/share-product-versions`; `ShareProductService`, `ShareProductVersionService`): a
+proposer and a second approver, checked at proposal and at approval by `ShareTermsPolicyChecks`
+against the pack (`PolicySnapshot.shares`), the by-law `minimum_share_capital` and the mapping set
+(`SharePostingEvent.neededBy`). The ports `SharePermissionGuard` (`iam`) and `ShareTenantLookup`
+(`lifecycle`) are in its base package; a `ShareActor` is built by `ShareCaller` only, and an audit
+row by `ShareAuditCommands` only. The pack keys `share_refund_allowed`,
+`compulsory_shares_seizable` and `share_terms_increase_requires_approval` are in no pack version
+yet, so a term that needs one is refused `regulatory.parameter_missing`. No accounts, movements,
+offsets or dividends yet: nothing posts.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1411,6 +1421,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   column-level `UPDATE` (`object_key_enc`, `status`, stamps). `finaxis.documents.*` configures the
   store, with no default for endpoint, region, bucket or keys in `production`; document tests
   alone import `DocumentStorageTestConfiguration` (SeaweedFS).
+- `V80__share_products.sql` — **two tables, three permissions, no trigger** (#553, ADR 0064 D3, S3,
+  S11): `share_product` (code, name, class and currency, none of which changes; no status) and
+  `share_product_version` (par value, minimum, transferability, refund rule, seizability, mapping
+  set and the regulator's approval reference; `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`,
+  `SUPERSEDED`; one `PENDING` per product; an exclusion keeps `APPROVED` and `SUPERSEDED` windows
+  apart; the decision rules are CHECKs, `V77`'s shape). The application role holds
+  `SELECT, INSERT` on both, a column-level `UPDATE` on the product's bookkeeping columns (its row
+  lock) and on the version's decision and supersession columns: approved terms are never rewritten.
+  `share_product.view` (`LOW`, `44000000-…-001`), `share_product.propose` (`MEDIUM`, `…002`) and
+  `share_product.approve` (`HIGH`, `…003`), `TENANT` scope, held by the administrators only. The
+  catalogue is now 135 codes, 134 `ACTIVE`. `ShareProductPermissionMigrationTests` re-runs the
+  permission section. `V79` belongs to #536.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1499,6 +1521,7 @@ on a line, two settlement flags).
 `V76` is the member register (four tables, three permissions).
 `V77` is the by-laws (two tables, three permissions).
 `V78` is the document store's metadata (one table).
+`V80` is the share products and their versioned terms (two tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

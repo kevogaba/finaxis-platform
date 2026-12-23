@@ -22,7 +22,8 @@ data class BylawParameterRequest(
     @field:NotNull
     @field:Schema(
         description =
-            "entrance_fee: {\"amount\": \"500\", \"currency\": \"KES\"}; exit_notice_days and " +
+            "entrance_fee and minimum_share_capital: {\"amount\": \"500\", \"currency\": " +
+                "\"KES\"}; exit_notice_days and " +
                 "dormancy_months: a whole number; allowed_member_types: a list of member types.",
     )
     val value: Any?,

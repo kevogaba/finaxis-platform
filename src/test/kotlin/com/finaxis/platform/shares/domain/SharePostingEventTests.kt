@@ -1,0 +1,53 @@
+package com.finaxis.platform.shares.domain
+
+import com.finaxis.platform.accounting.domain.AccountRole
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+
+/** The share events and the account roles their rules post through (ADR 0064 S10, #553). */
+class SharePostingEventTests {
+    @Test
+    fun `each event debits and credits the roles of ADR 0064 S10`() {
+        val expected =
+            mapOf(
+                "SHARE_CONTRIBUTION" to
+                    (setOf(AccountRole.CLEARING) to setOf(AccountRole.SHARE_CAPITAL)),
+                "SHARE_TRANSFER" to
+                    (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.SHARE_CAPITAL)),
+                "SHARE_REFUND" to
+                    (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.MEMBER_PAYABLE)),
+                "SHARE_OFFSET" to
+                    (setOf(AccountRole.SHARE_CAPITAL) to setOf(AccountRole.PRINCIPAL)),
+                "DIVIDEND_DECLARATION" to
+                    (
+                        setOf(AccountRole.DIVIDEND_RESERVE) to
+                            setOf(AccountRole.MEMBER_PAYABLE, AccountRole.TAX_PAYABLE)
+                    ),
+            )
+
+        assertEquals(
+            expected,
+            SharePostingEvent.entries.associate { it.name to (it.debits to it.credits) },
+        )
+    }
+
+    @Test
+    fun `a product needs the events its terms allow, and every product can be set off`() {
+        val always = setOf("SHARE_CONTRIBUTION", "SHARE_OFFSET")
+
+        assertEquals(always, needed(transferable = false, ShareRefundRule.NEVER))
+        assertEquals(
+            always + "SHARE_TRANSFER",
+            needed(transferable = true, ShareRefundRule.NEVER),
+        )
+        assertEquals(
+            always + "SHARE_REFUND",
+            needed(transferable = false, ShareRefundRule.AT_EXIT),
+        )
+    }
+
+    private fun needed(
+        transferable: Boolean,
+        refundRule: ShareRefundRule,
+    ): Set<String> = SharePostingEvent.neededBy(transferable, refundRule).map { it.name }.toSet()
+}

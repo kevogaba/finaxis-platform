@@ -22,6 +22,9 @@ enum class BylawParameterKey(
 
     /** The member kinds the society admits: a non-empty, distinct list. */
     ALLOWED_MEMBER_TYPES("allowed_member_types"),
+
+    /** The share capital every member holds at least (ADR 0064 S4): money, zero for none. */
+    MINIMUM_SHARE_CAPITAL("minimum_share_capital"),
 }
 
 /** One stated key and its raw value, as a request or a stored row carries it. */
@@ -76,13 +79,15 @@ object BylawParameterCatalog {
         currencyCode: String,
     ): Any =
         when (key) {
-            BylawParameterKey.ENTRANCE_FEE -> money(value, currencyCode)
+            BylawParameterKey.ENTRANCE_FEE -> money(key, value, currencyCode)
             BylawParameterKey.EXIT_NOTICE_DAYS -> whole(key, value, 0, MAX_NOTICE_DAYS)
             BylawParameterKey.DORMANCY_MONTHS -> whole(key, value, 1, MAX_DORMANCY_MONTHS)
             BylawParameterKey.ALLOWED_MEMBER_TYPES -> memberTypes(value)
+            BylawParameterKey.MINIMUM_SHARE_CAPITAL -> money(key, value, currencyCode)
         }
 
     private fun money(
+        key: BylawParameterKey,
         value: Any?,
         currencyCode: String,
     ): Map<String, String> {
@@ -92,13 +97,13 @@ object BylawParameterCatalog {
         if (fields?.size != 2 || amountText == null || stated == null) {
             refuse(
                 BylawErrors.VALUE_INVALID,
-                "entrance_fee is an object of an amount string and a currency.",
+                "${key.key} is an object of an amount string and a currency.",
             )
         }
         if (stated != currencyCode) {
             refuse(
                 BylawErrors.CURRENCY_NOT_FUNCTIONAL,
-                "entrance_fee is stated in the functional currency only.",
+                "${key.key} is stated in the functional currency only.",
             )
         }
         val amount =
@@ -109,7 +114,7 @@ object BylawParameterCatalog {
                 ?.takeIf { it.scale() <= Currency.getInstance(currencyCode).defaultFractionDigits }
                 ?: refuse(
                     BylawErrors.VALUE_INVALID,
-                    "entrance_fee.amount is not a non-negative amount of the currency.",
+                    "${key.key}.amount is not a non-negative amount of the currency.",
                 )
         return linkedMapOf(AMOUNT to amount.toPlainString(), CURRENCY to currencyCode)
     }

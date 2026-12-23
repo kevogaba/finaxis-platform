@@ -154,6 +154,8 @@ class ApplicationRolePrivilegesTests(
                 "organisation_regulatory_binding",
                 "bylaw_policy_version",
                 "stored_object",
+                "share_product",
+                "share_product_version",
             ),
             withColumnAcl,
         )

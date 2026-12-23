@@ -113,12 +113,12 @@ Changing deployment topology therefore requires an ADR that supersedes ADR 0017.
 
 ### Current modules
 
-`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `regulatory`, `common`, `config`,
-`jooq`.
+`accounting`, `iam`, `lifecycle`, `member`, `notifications`, `regulatory`, `shares`, `common`,
+`config`, `jooq`.
 
 ### Planned modules
 
-savings/deposits, shares, loans, teller/cash, payments,
+savings/deposits, loans, teller/cash, payments,
 billing/fees, reconciliation and financial statements as the product phases land.
 
 The remaining `regulatory` work (epic #501, E0; the module itself is current, see above): tenant
@@ -301,6 +301,23 @@ A SACCO member is customer and owner at once. Finaxis **adapts** both Service Do
 keeps the party's reference data and its lifecycle from application to exit, with the SACCO's own
 number, identifiers and statuses, and serves other modules through ports.
 
+### shares
+
+Declared by #553 (epic #551, [ADR 0064](../adr/0064-member-share-capital-and-dividends.md)): the
+module descriptor and the share products with their versioned terms (`V80`). Accounts, movements,
+offsets and dividends follow in #554-#565.
+
+| Field | Value |
+| --- | --- |
+| BIAN Service Domain(s) | Position Keeping; Corporate Action |
+| Qualifier | **adapted** |
+| Accounting relationship | A product names an approved account mapping set (`accounting::posting`); nothing posts yet |
+| Tenant scoping | Every row is tenant-scoped |
+| `package-info.java` BIAN line | `BIAN: Position Keeping (adapted), Corporate Action (adapted)` |
+
+BIAN has no domain for a member's equity in the society (FX-DEV-006). Finaxis **adapts** Position
+Keeping to the member's share position and Corporate Action to the dividend on it.
+
 ## Accounting semantic anchor: BIAN Financial Accounting
 
 ### BIAN definition, quoted
@@ -409,7 +426,7 @@ runs prove the projection matches the journal; when they disagree, the journal w
 | FX-DEV-003 | Service Operation verbs and control-record ids form the API | Finaxis uses `<Verb><Thing>Command` and `<Thing>Store\|Queries\|Lookup\|Gateway`, with REST under `/api/v1` | API governance, readability | `docs/architecture/api-governance.md`, review |
 | FX-DEV-004 | Single-bank model with no tenant concept | Every accounting fact is organisation-scoped and branch-aware | Multi-tenant SACCO SaaS | Schema composite foreign keys, application-layer tenant filtering |
 | FX-DEV-005 | Financial Accounting creates accounting instructions that *will* update the ledgers, which admits downstream, deferred or batched posting (it does not mandate asynchronous receipt) | Product modules call the accounting public API synchronously; no asynchronous GL reconstruction after commit | Correctness, audit | Issue #41 acceptance criteria; messaging architecture rules |
-| FX-DEV-006 | No shares or member-equity Service Domain exists | SACCO share capital is a first-class Finaxis capability. Planned module `shares` adapts Position Keeping (the share position) and Corporate Action (dividends); neither covers member equity as such | SACCO requirement | [ADR 0064](../adr/0064-member-share-capital-and-dividends.md), S13 |
+| FX-DEV-006 | No shares or member-equity Service Domain exists | SACCO share capital is a first-class Finaxis capability. Module `shares` adapts Position Keeping (the share position) and Corporate Action (dividends); neither covers member equity as such | SACCO requirement | [ADR 0064](../adr/0064-member-share-capital-and-dividends.md), S13 |
 | FX-DEV-007 | BIAN offers no maker-checker primitive | Privileged accounting operations require maker-checker with a persisted checker identity | SACCO and core-banking control | Issue #30 invariants; issue #34 policy |
 
 ## Mapping template for new financial capabilities

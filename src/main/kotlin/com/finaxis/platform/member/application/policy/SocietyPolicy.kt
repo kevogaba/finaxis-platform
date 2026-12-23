@@ -37,6 +37,15 @@ object SocietyPolicyErrors {
     const val PARAMETER_MISSING = "member.bylaw_parameter_missing"
 }
 
+/** The values one by-law version states; null for a key it does not state. */
+data class SocietyPolicyValues(
+    val entranceFee: SocietyMoney?,
+    val exitNoticeDays: Int?,
+    val dormancyMonths: Int?,
+    val allowedMemberTypes: Set<MemberType>?,
+    val minimumShareCapital: SocietyMoney?,
+)
+
 /**
  * One by-law version's values. [policyVersionId] is what a consumer stores to say which by-laws it
  * applied. A value the version does not state refuses with
@@ -45,26 +54,27 @@ object SocietyPolicyErrors {
 class SocietyPolicySnapshot(
     val policyVersionId: UUID,
     val versionNumber: Int,
-    private val entranceFeeValue: SocietyMoney?,
-    private val exitNoticeDaysValue: Int?,
-    private val dormancyMonthsValue: Int?,
-    private val allowedMemberTypesValue: Set<MemberType>?,
+    private val values: SocietyPolicyValues,
 ) {
     /** The fee a member pays at admission; zero means none. */
     val entranceFee: SocietyMoney
-        get() = entranceFeeValue ?: missing("entrance_fee")
+        get() = values.entranceFee ?: missing("entrance_fee")
 
     /** The days a voluntary exit waits. */
     val exitNoticeDays: Int
-        get() = exitNoticeDaysValue ?: missing("exit_notice_days")
+        get() = values.exitNoticeDays ?: missing("exit_notice_days")
 
     /** The months without activity after which a member becomes dormant. */
     val dormancyMonths: Int
-        get() = dormancyMonthsValue ?: missing("dormancy_months")
+        get() = values.dormancyMonths ?: missing("dormancy_months")
 
     /** The kinds of member the society admits. */
     val allowedMemberTypes: Set<MemberType>
-        get() = allowedMemberTypesValue ?: missing("allowed_member_types")
+        get() = values.allowedMemberTypes ?: missing("allowed_member_types")
+
+    /** The share capital every member holds at least; zero means none. */
+    val minimumShareCapital: SocietyMoney
+        get() = values.minimumShareCapital ?: missing("minimum_share_capital")
 
     private fun missing(key: String): Nothing =
         throw ConflictException(

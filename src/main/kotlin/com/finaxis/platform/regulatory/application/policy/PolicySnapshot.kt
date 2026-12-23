@@ -22,9 +22,8 @@ import java.util.UUID
  * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
  *
  * Accessors are functions, not properties, because they throw. The class's detekt budget
- * (`allowedFunctionsPerClass: 20`, which counts private functions too) is full: 19 accessors and
- * the private `required`. The next key must first split the snapshot into grouped views, so its
- * accessor arrives on the right view.
+ * (`allowedFunctionsPerClass: 20`, which counts private functions too) is full, so a new key's
+ * accessor goes on a grouped view, as the share rules do on [shares].
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
@@ -41,6 +40,9 @@ class PolicySnapshot internal constructor(
     values: Map<String, Any>,
 ) {
     private val values: Map<String, Any> = Collections.unmodifiableMap(values.toMap())
+
+    /** The rules on member shares (ADR 0064 S3). */
+    val shares: ShareTermsPolicy = ShareTermsPolicy(this.values)
 
     /** The languages a tenant may present its documents in (ISO 639-1). */
     fun supportedLanguages(): List<String> =
@@ -113,12 +115,14 @@ class PolicySnapshot internal constructor(
     fun reserveTransferMinOfSurplus(): BigDecimal =
         required(RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS)
 
-    /**
-     * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of
-     * the wrong type is a decoder fault, an internal error that names the key alone (decision I).
-     */
-    private inline fun <reified T : Any> required(key: String): T {
-        val value = values[key] ?: throw RegulatoryPolicyErrors.parameterMissing(key)
-        return value as? T ?: throw RegulatoryPolicyErrors.parameterUndecodable(key)
-    }
+    private inline fun <reified T : Any> required(key: String): T = values.requiredValue(key)
+}
+
+/**
+ * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of the
+ * wrong type is a decoder fault, an internal error that names the key alone (decision I).
+ */
+internal inline fun <reified T : Any> Map<String, Any>.requiredValue(key: String): T {
+    val value = this[key] ?: throw RegulatoryPolicyErrors.parameterMissing(key)
+    return value as? T ?: throw RegulatoryPolicyErrors.parameterUndecodable(key)
 }

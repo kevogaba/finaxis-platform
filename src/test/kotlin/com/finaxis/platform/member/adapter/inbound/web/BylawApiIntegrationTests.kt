@@ -94,6 +94,7 @@ class BylawApiIntegrationTests
             assertEquals(setOf(MemberType.INDIVIDUAL), after.allowedMemberTypes)
             assertEquals(0, BigDecimal(500).compareTo(after.entranceFee.amount))
             assertEquals("KES", after.entranceFee.currencyCode)
+            assertEquals(0, BigDecimal(1000).compareTo(after.minimumShareCapital.amount))
 
             assertMissing { policy.forTenant(tenant.id, tenant.today.minusDays(1)) }
             assertMissing { policy.forTenant(tenant().id, start) }
@@ -182,6 +183,7 @@ class BylawApiIntegrationTests
                     "exit_notice_days",
                     "dormancy_months",
                     "allowed_member_types",
+                    "minimum_share_capital",
                 ),
                 changes.map { it.columnAffected }.toSet(),
             )
@@ -360,7 +362,9 @@ class BylawApiIntegrationTests
                    "value": {"amount": "500.00", "currency": "$currency"}},
                   {"parameter_key": "exit_notice_days", "value": $notice},
                   {"parameter_key": "dormancy_months", "value": 12},
-                  {"parameter_key": "allowed_member_types", "value": ["INDIVIDUAL"]}]}
+                  {"parameter_key": "allowed_member_types", "value": ["INDIVIDUAL"]},
+                  {"parameter_key": "minimum_share_capital",
+                   "value": {"amount": "1000.00", "currency": "KES"}}]}
                 """.trimIndent()
             }
 

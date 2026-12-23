@@ -6,6 +6,7 @@ import com.finaxis.platform.member.application.policy.SocietyMoney
 import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
 import com.finaxis.platform.member.application.policy.SocietyPolicySnapshot
+import com.finaxis.platform.member.application.policy.SocietyPolicyValues
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -28,25 +29,28 @@ class BylawSocietyPolicy(
                     code = SocietyPolicyErrors.VERSION_MISSING,
                     safeDetail = "No by-laws are in force on the date.",
                 )
-        val values = version.parameters
+        val stated = version.parameters
         return SocietyPolicySnapshot(
             policyVersionId = version.id,
             versionNumber = version.versionNumber,
-            entranceFeeValue =
-                (values[BylawParameterKey.ENTRANCE_FEE] as Map<*, *>?)?.let {
-                    SocietyMoney(
-                        BigDecimal(it["amount"] as String),
-                        it["currency"] as String,
-                    )
-                },
-            exitNoticeDaysValue =
-                (values[BylawParameterKey.EXIT_NOTICE_DAYS] as Number?)?.toInt(),
-            dormancyMonthsValue =
-                (values[BylawParameterKey.DORMANCY_MONTHS] as Number?)?.toInt(),
-            allowedMemberTypesValue =
-                (values[BylawParameterKey.ALLOWED_MEMBER_TYPES] as List<*>?)
-                    ?.map { MemberType.valueOf(it as String) }
-                    ?.toSet(),
+            values =
+                SocietyPolicyValues(
+                    entranceFee = money(stated[BylawParameterKey.ENTRANCE_FEE]),
+                    exitNoticeDays =
+                        (stated[BylawParameterKey.EXIT_NOTICE_DAYS] as Number?)?.toInt(),
+                    dormancyMonths =
+                        (stated[BylawParameterKey.DORMANCY_MONTHS] as Number?)?.toInt(),
+                    allowedMemberTypes =
+                        (stated[BylawParameterKey.ALLOWED_MEMBER_TYPES] as List<*>?)
+                            ?.map { MemberType.valueOf(it as String) }
+                            ?.toSet(),
+                    minimumShareCapital = money(stated[BylawParameterKey.MINIMUM_SHARE_CAPITAL]),
+                ),
         )
     }
+
+    private fun money(value: Any?): SocietyMoney? =
+        (value as Map<*, *>?)?.let {
+            SocietyMoney(BigDecimal(it["amount"] as String), it["currency"] as String)
+        }
 }

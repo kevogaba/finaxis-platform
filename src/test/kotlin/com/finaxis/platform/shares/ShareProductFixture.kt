@@ -1,0 +1,259 @@
+package com.finaxis.platform.shares
+
+import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import com.finaxis.platform.accounting.PostingRuleFixture
+import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
+import com.finaxis.platform.accounting.application.rules.CreatePostingRuleCommand
+import com.finaxis.platform.accounting.application.rules.PostingRuleService
+import com.finaxis.platform.accounting.approvedMappingSet
+import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.PostingRuleSelector
+import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.accounting.roleLeg
+import com.finaxis.platform.accounting.schema.JournalSchemaFixture
+import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
+import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.application.bylaw.BylawParameterInput
+import com.finaxis.platform.member.application.bylaw.BylawPolicyService
+import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
+import com.finaxis.platform.member.application.query.MemberActor
+import com.finaxis.platform.regulatory.application.catalog.ProposedParameter
+import com.finaxis.platform.regulatory.application.packs.PackVersionDecisionService
+import com.finaxis.platform.regulatory.application.packs.PackVersionProposalService
+import com.finaxis.platform.regulatory.application.query.RegulatoryQueryTestSupport
+import com.finaxis.platform.regulatory.application.query.RegulatoryQueryTestSupport.QueryPack
+import com.finaxis.platform.regulatory.bindings.RegulatoryBindingTestSupport
+import com.finaxis.platform.shares.domain.SharePermissions
+import com.finaxis.platform.shares.domain.SharePostingEvent
+import org.jooq.DSLContext
+import org.springframework.context.ApplicationContext
+import java.time.LocalDate
+import java.util.UUID
+
+/**
+ * What a share-product test needs of a tenant (#553): a pack of its own whose three share keys the
+ * test chooses, by-laws in force, one approved role rule per share event and an approved mapping
+ * set, all driven through the real services. The market and years are reserved for tests.
+ */
+internal class ShareProductFixture(
+    private val context: ApplicationContext,
+    dsl: DSLContext,
+    database: IsolatedPostgresDatabase,
+) {
+    private val tenants =
+        TenantAdminOrganisationFixture(bean<OrganisationProvisioningService>(), dsl)
+    private val packs =
+        RegulatoryQueryTestSupport(
+            database.ownerDsl,
+            bean<PackVersionProposalService>(),
+            bean<PackVersionDecisionService>(),
+        )
+    private val bindings = RegulatoryBindingTestSupport(dsl, database.ownerDsl)
+    private val schema = JournalSchemaFixture(dsl)
+    private val ruleService = bean<PostingRuleService>()
+    private val rules = PostingRuleFixture(dsl, ruleService, tenants, schema)
+    private val mappingSets = bean<AccountMappingSetService>()
+    private val bylaws = bean<BylawPolicyService>()
+
+    /** A tenant ready to propose a share product. */
+    data class Tenant(
+        val id: UUID,
+        val maker: UUID,
+        val checker: UUID,
+        val pack: QueryPack,
+        val accounts: Map<AccountRole, UUID>,
+        val mappingSetId: UUID,
+    ) {
+        val today: LocalDate = BUSINESS_DATE
+    }
+
+    /** What the tenant's pack says of shares; null leaves the key out. */
+    data class PackFlags(
+        val refundAllowed: Boolean? = true,
+        val seizable: Boolean? = true,
+        val increaseNeedsApproval: Boolean? = false,
+    )
+
+    /** A tenant whose by-law minimum is [minimum], bound to a pack that holds [flags]. */
+    fun tenant(
+        flags: PackFlags = PackFlags(),
+        minimum: String = "1000",
+    ): Tenant {
+        val pack = packs.freshPack(MARKET)
+        publish(pack, FROM, flags)
+        val id = bindings.insertOrganisation(market = MARKET, status = "ACTIVE")
+        bindings.insertBusinessDate(id, BUSINESS_DATE)
+        bindings.insertBinding(id, pack.id, "ACTIVE", effectiveFrom = FROM)
+        val people = listOf(packs.bareUser("share-maker"), packs.bareUser("share-checker"))
+        people.forEach { tenants.grantTenantPermissionsWithViews(id, it, *SETUP_PERMISSIONS) }
+        val (maker, checker) = people
+        approveBylaws(id, maker, checker, minimum)
+        val accounts = accounts(id)
+        val ledger = ledgerTenant(id, maker, checker, accounts)
+        SharePostingEvent.entries
+            .filterNot { it == SharePostingEvent.DIVIDEND_DECLARATION }
+            .forEach { approveRule(ledger, it) }
+        return Tenant(
+            id = id,
+            maker = maker,
+            checker = checker,
+            pack = pack,
+            accounts = accounts,
+            mappingSetId = approvedMappingSet(mappingSets, ledger, accounts).id,
+        )
+    }
+
+    /** Publishes the next version of [tenant]'s pack, in force from [from]. */
+    fun publish(
+        tenant: Tenant,
+        from: LocalDate,
+        flags: PackFlags,
+    ) = publish(tenant.pack, from, flags)
+
+    /** Another approved mapping set of [tenant] that maps every role but [without]. */
+    fun mappingSetWithout(
+        tenant: Tenant,
+        without: AccountRole,
+    ): UUID =
+        approvedMappingSet(
+            mappingSets,
+            ledgerTenant(tenant.id, tenant.maker, tenant.checker, tenant.accounts),
+            tenant.accounts - without,
+        ).id
+
+    /** A user of the tenant's context with no grant of any kind. */
+    fun outsider(): UUID = packs.bareUser("share-outsider")
+
+    private fun publish(
+        pack: QueryPack,
+        from: LocalDate,
+        flags: PackFlags,
+    ) {
+        val values =
+            mapOf(
+                "share_refund_allowed" to flags.refundAllowed,
+                "compulsory_shares_seizable" to flags.seizable,
+                "share_terms_increase_requires_approval" to flags.increaseNeedsApproval,
+            )
+        packs.approved(
+            tenants.createPlatformOperator("share-pack-maker"),
+            tenants.createPlatformOperator("share-pack-checker"),
+            pack,
+            from,
+            packs.parametersOf(pack).filterNot { it.parameterKey in values } +
+                values.mapNotNull { (key, value) ->
+                    value?.let { ProposedParameter(key, null, it.toString(), CITATION) }
+                },
+        )
+    }
+
+    private fun approveBylaws(
+        organisation: UUID,
+        maker: UUID,
+        checker: UUID,
+        minimum: String,
+    ) {
+        val version =
+            withRequestContext {
+                bylaws.propose(
+                    ProposeBylawCommand(
+                        MemberActor(maker, organisation),
+                        BUSINESS_DATE,
+                        listOf(
+                            BylawParameterInput("entrance_fee", money("500")),
+                            BylawParameterInput("exit_notice_days", 60),
+                            BylawParameterInput("dormancy_months", 12),
+                            BylawParameterInput("allowed_member_types", listOf("INDIVIDUAL")),
+                            BylawParameterInput("minimum_share_capital", money(minimum)),
+                        ),
+                    ),
+                )
+            }
+        withRequestContext { bylaws.approve(MemberActor(checker, organisation), version.id) }
+    }
+
+    private fun money(amount: String) = mapOf("amount" to amount, "currency" to "KES")
+
+    private fun accounts(organisation: UUID): Map<AccountRole, UUID> =
+        mapOf(
+            AccountRole.CLEARING to schema.insertAccount(organisation, "1010", "ASSET"),
+            AccountRole.PRINCIPAL to schema.insertAccount(organisation, "1020", "ASSET"),
+            AccountRole.MEMBER_PAYABLE to schema.insertAccount(organisation, "2010", "LIABILITY"),
+            AccountRole.SHARE_CAPITAL to schema.insertAccount(organisation, "3010", "EQUITY"),
+        )
+
+    /** The accounting fixtures' view of the tenant; the ids it does not use are nil. */
+    private fun ledgerTenant(
+        organisation: UUID,
+        maker: UUID,
+        checker: UUID,
+        accounts: Map<AccountRole, UUID>,
+    ) = PostingRuleFixture.Tenant(
+        organisationId = organisation,
+        branchId = NIL,
+        businessDate = BUSINESS_DATE,
+        cashAccountId = accounts.getValue(AccountRole.CLEARING),
+        liabilityAccountId = accounts.getValue(AccountRole.MEMBER_PAYABLE),
+        feeAccountId = NIL,
+        ruleId = NIL,
+        checker = checker,
+        maker = maker,
+    )
+
+    private fun approveRule(
+        tenant: PostingRuleFixture.Tenant,
+        event: SharePostingEvent,
+    ) {
+        val rule =
+            withRequestContext {
+                ruleService.createRule(
+                    CreatePostingRuleCommand(
+                        organisationId = tenant.organisationId,
+                        actorId = tenant.maker,
+                        code = event.name.replace('_', '-'),
+                        name = "Rule ${event.name}",
+                        selector = PostingRuleSelector(event.name, null, null),
+                    ),
+                )
+            }
+        val legs =
+            listOf(
+                roleLeg(1, PostingSide.DEBIT, event.debits.single()),
+                roleLeg(2, PostingSide.CREDIT, event.credits.single()),
+            )
+        rules.activate(
+            tenant,
+            rules.draftVersion(tenant, BUSINESS_DATE, rule = rule.id, versionLegs = legs),
+        )
+    }
+
+    private inline fun <reified T : Any> bean(): T = context.getBean(T::class.java)
+
+    companion object {
+        /** The market of every pack and tenant of this fixture (never deployed). */
+        const val MARKET = "XA"
+
+        /** The start of each tenant's first pack version and binding. */
+        val FROM: LocalDate = LocalDate.of(2093, 1, 1)
+
+        /** Every tenant's business date. */
+        val BUSINESS_DATE: LocalDate = LocalDate.of(2093, 6, 1)
+
+        private const val CITATION = "owner decision 23-12-2026"
+        private val NIL = UUID(0, 0)
+        private val SETUP_PERMISSIONS =
+            arrayOf(
+                "bylaw.propose",
+                "bylaw.approve",
+                "account_mapping.propose",
+                "account_mapping.approve",
+                "posting_rule.create",
+                "posting_rule.update",
+                "posting_rule.submit",
+                "posting_rule.approve",
+                SharePermissions.PRODUCT_PROPOSE,
+                SharePermissions.PRODUCT_APPROVE,
+            )
+    }
+}

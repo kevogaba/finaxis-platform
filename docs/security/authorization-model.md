@@ -103,6 +103,13 @@ same administrators only: `bylaw.view` (`…004`, `VIEW`, `LOW`), `bylaw.propose
 `bylaw.view`. The proposer never approves or rejects a version and only the proposer withdraws it
 (a `403` recorded `DENIED`). The catalogue is now 132 codes, 131 `ACTIVE`.
 
+`V80__share_products.sql` (#553, ADR 0064) opens the block `44000000-…` with three `TENANT`-scope
+codes in module `shares`, held by the same administrators only: `share_product.view` (`…001`,
+`VIEW`, `LOW`), `share_product.propose` (`…002`, `MUTATION`, `MEDIUM`) and `share_product.approve`
+(`…003`, `MUTATION`, `HIGH`), the two mutations requiring `share_product.view`. The proposer never
+approves or rejects a version and only the proposer withdraws it (a `403` recorded `DENIED`). The
+catalogue is now 135 codes, 134 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

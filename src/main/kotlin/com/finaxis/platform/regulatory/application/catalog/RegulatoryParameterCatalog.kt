@@ -112,6 +112,15 @@ object RegulatoryParameterCatalog {
      */
     const val RESERVE_TRANSFER_MIN_OF_SURPLUS = "reserve_transfer_min_of_surplus"
 
+    /** Whether a member's shares may be refunded at all (ADR 0064 S1). */
+    const val SHARE_REFUND_ALLOWED = "share_refund_allowed"
+
+    /** Whether compulsory shares may be set off against a member's debt (ADR 0064 S5). */
+    const val COMPULSORY_SHARES_SEIZABLE = "compulsory_shares_seizable"
+
+    /** Whether raising a share's par value or minimum needs the regulator (ADR 0064 S3). */
+    const val SHARE_TERMS_INCREASE_REQUIRES_APPROVAL = "share_terms_increase_requires_approval"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

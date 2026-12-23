@@ -165,6 +165,14 @@ class SegregationSeeder(
             )
         val member = seedMember(organisation, admin, seeded, marker)
         val bylaw = seedBylaw(organisation, admin)
+        val shares =
+            ShareResourceSeeder(dsl).seed(
+                organisation,
+                admin,
+                marker,
+                planted.ids.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
+                requireNotNull(businessDates.currentBusinessDate(organisation)).plusMonths(1),
+            )
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -172,7 +180,7 @@ class SegregationSeeder(
             adminSubject = adminSubjectOf(admin),
             marker = marker,
             ids =
-                seeded.ids + planted.ids +
+                seeded.ids + planted.ids + shares +
                     (ResourceKind.MEMBER to member.id) +
                     (ResourceKind.BYLAW_VERSION to bylaw.id),
             values =
@@ -205,6 +213,10 @@ class SegregationSeeder(
                                 BylawParameterInput(
                                     "allowed_member_types",
                                     listOf("INDIVIDUAL"),
+                                ),
+                                BylawParameterInput(
+                                    "minimum_share_capital",
+                                    mapOf("amount" to "1000", "currency" to "KES"),
                                 ),
                             ),
                     ),
