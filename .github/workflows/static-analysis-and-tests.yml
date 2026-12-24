@@ -135,7 +135,7 @@ jobs:
       fail-fast: false
       # The shard count is this list's length; the Quality Gate job's TEST_SHARDS must match it.
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     env:
       DOCKER_BUILDKIT: 1 # Enable Buildkit and let compose use it to speed up image building
       COMPOSE_DOCKER_CLI_BUILD: 1
@@ -270,7 +270,7 @@ jobs:
       # One data file per shard, or the rules would be judged on part of the suite.
       - name: Verify coverage over every shard
         env:
-          TEST_SHARDS: 3
+          TEST_SHARDS: 4
         run: |
           found=$(find build/shard-coverage -maxdepth 1 -name 'test-*.exec' | wc -l)
           test "$found" = "$TEST_SHARDS"

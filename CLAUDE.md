@@ -1406,6 +1406,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   The catalogue is now 136 codes, 135 `ACTIVE`. Template text is substituted by `TemplateText`
   only (a closed `{placeholder}` set per `NotificationEvent`), never a template engine.
   `NotificationTemplatePermissionMigrationTests` re-runs the permission section.
+- `V81__member_identifiers.sql` — **two tables, no permission, no trigger** (#537, ADR 0062 D4,
+  P1): `tenant_blind_index_key` (one random HMAC key per tenant, sealed by the data key, created on
+  first use, never replaced; read only through `common::data-keys`' `TenantBlindIndex`, `mac` and
+  `macIfKeyed`) and `member_identifier` (envelope plus 32-byte blind index; live values unique per
+  tenant and type except email; one current per member and type). The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` (the envelope, and for an identifier its index and
+  state), no `DELETE`. Both envelope columns are `TenantCiphertextSource`s. Normalisation and type
+  rules are `member` domain code; phone normalisation and every use are later work of #537.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1496,6 +1504,7 @@ on a line, two settlement flags).
 `V78` is the document store's metadata (one table).
 `V79` is the failed-job permissions (reference data; not accounting).
 `V80` is the member message templates and dispatches (two tables, two permissions).
+`V81` is the blind index key and the member identifiers (two tables).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1905,8 +1914,8 @@ Do not invent accounting tables or columns outside those documents.
   its `SegregationRegistry` entry (`segregation.SegregationRegistry`; the rule tests name it). A
   segregation finding on a production route is a defect to fix, never an allowlist entry
   (`docs/operations/country-deployments.md`, section 9).
-- CI splits `qualityGate` into parallel jobs: static analysis, three test shards
-  (`-PtestShard=i/3`, by a hash of the top-level class name) and the `Quality Gate` job, which
+- CI splits `qualityGate` into parallel jobs: static analysis, four test shards
+  (`-PtestShard=i/4`, by a hash of the top-level class name) and the `Quality Gate` job, which
   verifies the coverage rules over every shard's data (`-PshardCoverage`) and fails unless every
   other job passed. Require that job. Locally `qualityGate` runs everything, as before.
 - CI jobs restore dependencies from one cache, filled once per set of versions; a plugin or tool that

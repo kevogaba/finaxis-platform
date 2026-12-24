@@ -16,7 +16,7 @@ package com.finaxis.platform.foundation
  * the chart templates, their accounts, the adoption and its log; `V74` the surplus
  * appropriation, its lines and its log; `V76` the member register's four tables; `V77` the by-law
  * versions and their parameters; `V78` the document store's metadata; `V80` the message templates
- * and their dispatches.
+ * and their dispatches; `V81` the blind index keys and the member identifiers.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -71,6 +71,7 @@ val APPLICATION_TABLES =
         "market_public_holiday",
         "member",
         "member_address",
+        "member_identifier",
         "member_person",
         "member_transition_log",
         "membership_permission",
@@ -104,6 +105,7 @@ val APPLICATION_TABLES =
         "surplus_appropriation",
         "surplus_appropriation_line",
         "surplus_appropriation_transition_log",
+        "tenant_blind_index_key",
         "tenant_data_key",
         "user_account",
         "user_account_transition_log",

@@ -132,12 +132,13 @@ system 10%, and the LGTM stack under 2%, so there was no busy neighbour left to 
 fork would soak up some of the idle time, but a fork needs about 4 GB with its own servers, so the
 fork count is sized to memory ("Smaller runners") and a 16 GB runner holds two.
 
-So the workflow runs the suite on three runners at once, as five jobs:
+So the workflow runs the suite on four runners at once, as six jobs:
 
-- `Tests (1/3)` to `Tests (3/3)` run `./gradlew test -PtestShard=i/3`. A class belongs to the
+- `Tests (1/4)` to `Tests (4/4)` run `./gradlew test -PtestShard=i/4`. A class belongs to the
   shard its top-level class name hashes to, so the split needs no list to maintain, a nested class
-  always runs with its outer class, and every class runs in exactly one shard: 123, 150 and 133
-  classes, about 37%, 32% and 31% of the suite's time. The shard count is the matrix's length.
+  always runs with its outer class, and every class runs in exactly one shard. The count went from three
+  to four when the slowest of three reached the 30-minute job timeout. As first measured, over
+  three: 123, 150 and 133 classes, about 37%, 32% and 31% of the suite's time. The shard count is the matrix's length.
 - `Static Analysis` runs everything else `check` runs (`check -x test`) and `bootJar`.
 - `Quality Gate` runs after the others and **fails unless each of them succeeded**; GitHub reports
   a job skipped after a failure as a success, so this is the check to require. It then requires

@@ -6,10 +6,14 @@ import com.finaxis.platform.accounting.schema.JournalSchemaFixture
 import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataRekeyFailedException
 import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataRekeyJobRequest
 import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataRekeyJobRequestHandler
+import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
+import com.finaxis.platform.member.MemberSchemaFixture
+import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
 import org.jobrunr.storage.JobNotFoundException
 import org.jobrunr.storage.StorageProvider
 import org.jooq.DSLContext
@@ -23,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.OffsetDateTime
 import java.util.Base64
 import java.util.UUID
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -46,6 +51,8 @@ class TenantDataRekeyIntegrationTests(
     private val handler: TenantDataRekeyJobRequestHandler,
     private val settings: OrganisationSettingsStore,
     private val storage: StorageProvider,
+    private val index: TenantBlindIndex,
+    private val cipher: TenantDataCipher,
     transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
@@ -103,6 +110,8 @@ class TenantDataRekeyIntegrationTests(
                 "organisation_setting" to 3,
                 "member_person" to 0,
                 "stored_object" to 0,
+                "tenant_blind_index_key" to 0,
+                "member_identifier" to 0,
             ),
             result.reencrypted,
         )
@@ -111,6 +120,46 @@ class TenantDataRekeyIntegrationTests(
         assertEquals("v-two", currentValue(org, "test_secret"))
         keys.destroy(org, 1, person, "re-keyed")
         assertEquals("v-three", currentValue(org, "test_other"))
+    }
+
+    @Test
+    fun `rekeying re-seals the index key and identifier values and changes no index`() {
+        val org = tenantWithKey("rekey-identifiers")
+        val members = MemberSchemaFixture(dsl)
+        val member = members.member(org, members.branch(org))
+        val id = uuidV7()
+        val context = MemberIdentifierCiphertextSource.valueContext(id)
+        val before =
+            transaction.execute {
+                TenantDataScope.within(org) {
+                    val mac = index.mac(org, "member_identifier.national_id", "AB1234")
+                    val envelope = cipher.encryptText(org, context, "AB1234")
+                    members.identifier(
+                        org,
+                        member,
+                        MemberSchemaFixture.Identifier(index = mac, envelope = envelope),
+                        id,
+                    )
+                    mac
+                }
+            }
+        keys.rotate(org, person, "rotate")
+
+        val result = rekey.rekey(org)
+
+        assertEquals(1, result.reencrypted["tenant_blind_index_key"])
+        assertEquals(1, result.reencrypted["member_identifier"])
+        assertEquals(0L, result.remaining)
+        keys.destroy(org, 1, person, "re-keyed")
+        TenantDataScope.within(org) {
+            assertContentEquals(
+                before,
+                index.macIfKeyed(org, "member_identifier.national_id", "AB1234"),
+            )
+            val envelope =
+                dsl.fetchValue(MEMBER_IDENTIFIER.VALUE_ENC, MEMBER_IDENTIFIER.ID.eq(id))
+            assertEquals("AB1234", cipher.decryptText(org, context, requireNotNull(envelope)))
+        }
     }
 
     @Test
@@ -123,7 +172,13 @@ class TenantDataRekeyIntegrationTests(
         val second = rekey.rekey(org)
 
         assertEquals(
-            mapOf("organisation_setting" to 0, "member_person" to 0, "stored_object" to 0),
+            mapOf(
+                "organisation_setting" to 0,
+                "member_person" to 0,
+                "stored_object" to 0,
+                "tenant_blind_index_key" to 0,
+                "member_identifier" to 0,
+            ),
             second.reencrypted,
         )
         assertEquals(0L, second.remaining)

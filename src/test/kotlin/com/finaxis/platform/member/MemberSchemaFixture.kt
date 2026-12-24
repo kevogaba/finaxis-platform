@@ -3,6 +3,7 @@ package com.finaxis.platform.member
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import org.jooq.DSLContext
 import java.time.LocalDate
@@ -84,6 +85,43 @@ class MemberSchemaFixture(
             .set(MEMBER.SUBMITTED_AT, row.submittedBy?.let { now })
             .set(MEMBER.CREATED_AT, now)
             .set(MEMBER.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+
+    /** What an identifier row varies in. The envelope is stored as given. */
+    data class Identifier(
+        val type: String = "NATIONAL_ID",
+        val index: ByteArray = ByteArray(32) { 1 },
+        val envelope: String = "not-read",
+        val live: Boolean = false,
+        val supersededAt: OffsetDateTime? = null,
+        val verification: String = "UNVERIFIED",
+        val expiresOn: LocalDate? = null,
+    )
+
+    /** Inserts [identifier] for the member under the row id [id]. */
+    fun identifier(
+        organisationId: UUID,
+        memberId: UUID,
+        identifier: Identifier = Identifier(),
+        id: UUID = uuidV7(),
+    ): UUID {
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(MEMBER_IDENTIFIER)
+            .set(MEMBER_IDENTIFIER.ID, id)
+            .set(MEMBER_IDENTIFIER.ORGANISATION_ID, organisationId)
+            .set(MEMBER_IDENTIFIER.MEMBER_ID, memberId)
+            .set(MEMBER_IDENTIFIER.IDENTIFIER_TYPE, identifier.type)
+            .set(MEMBER_IDENTIFIER.VALUE_ENC, identifier.envelope)
+            .set(MEMBER_IDENTIFIER.BLIND_INDEX, identifier.index)
+            .set(MEMBER_IDENTIFIER.IS_LIVE, identifier.live)
+            .set(MEMBER_IDENTIFIER.SUPERSEDED_AT, identifier.supersededAt)
+            .set(MEMBER_IDENTIFIER.VERIFICATION_STATUS, identifier.verification)
+            .set(MEMBER_IDENTIFIER.EXPIRES_ON, identifier.expiresOn)
+            .set(MEMBER_IDENTIFIER.CREATED_AT, now)
+            .set(MEMBER_IDENTIFIER.UPDATED_AT, now)
             .execute()
         return id
     }

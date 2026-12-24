@@ -5,7 +5,9 @@ This document is the database-design authority for epic #530 (E2 Membership and 
 workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
-notification tables, templates (`V80`) and the send path; the rest is not built.
+notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
+(`V81`), the blind index and the normalisation, with no route or service using them yet; the rest
+is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -225,6 +227,8 @@ Owner `member`. #537. STD, TENANT.
 | --- | --- |
 | `uq_member_identifier_live` | Unique `(organisation_id, identifier_type, blind_index) WHERE is_live AND identifier_type <> 'EMAIL'` |
 | `chk_member_identifier_superseded` | Not both `is_live` and `superseded_at` set |
+| `uq_member_identifier_current` | Unique `(organisation_id, member_id, identifier_type) WHERE superseded_at IS NULL` |
+| `chk_member_identifier_expiry` | `expires_on` only for `NATIONAL_ID` and `PASSPORT` |
 | `idx_member_identifier_index` | `(organisation_id, identifier_type, blind_index)` for search |
 | `idx_member_identifier_member` | `(organisation_id, member_id)` |
 
@@ -237,6 +241,19 @@ number of its own (service rule). A changed value is a new row; the old row is s
 
 Privileges: `SELECT, INSERT`, `UPDATE (value_enc, blind_index, is_live, superseded_at,
 verification_status, expires_on, updated_at, updated_by, row_version)`; `blind_index` for erasure.
+
+### As built (#537)
+
+`V81__member_identifiers.sql` transcribes both tables and adds `uq_member_identifier_current` and
+`chk_member_identifier_expiry`, and the usual version and verification-status checks. The
+normalised forms (`IdentifierNormalisation`): a national ID, passport or tax number is NFKC, upper
+case, without spaces or hyphens, `[A-Z0-9]{4,30}`; a registration number is the same without
+spaces only, with `/`, `-` and `.` allowed and at least one letter or digit; an email address is
+NFC, trimmed, lower case, at most 254, with no format characters. Phone normalisation is not built. The type rules
+(`identifierRuleViolation`): one current per type; an individual holds all but a registration
+number, a joint member an email only, a group or company a registration number, tax number, phone
+and email. The blind-index context is `member_identifier.<type in lower case>`, and the cipher
+contexts are `tenant_blind_index_key.index_key_enc:<id>` and `member_identifier.value_enc:<id>`.
 
 ### `identity_verification`
 
