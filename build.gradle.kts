@@ -5,9 +5,15 @@ import com.sun.management.OperatingSystemMXBean
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres
 import net.ltgt.gradle.errorprone.errorprone
 import org.flywaydb.core.Flyway
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ComponentArtifactsResult
+import org.gradle.api.artifacts.result.UnresolvedArtifactResult
+import org.gradle.api.artifacts.result.UnresolvedComponentResult
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.PathSensitivity
+import org.gradle.jvm.JvmLibrary
+import org.gradle.language.base.artifact.SourcesArtifact
 import org.springframework.boot.gradle.tasks.bundling.BootBuildImage
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 import java.lang.management.ManagementFactory
@@ -1165,6 +1171,62 @@ tasks.matching { it.name == "processAot" }.configureEach {
 // generation step instead.
 tasks.matching { it.name in generatedAotCompileTaskNames }.configureEach {
     enabled = aotEnabled
+}
+
+// Downloads everything a lint, test or Qodana run resolves, so CI fills its dependency cache once
+// per set of dependency versions (docs/development/ci-dependency-cache.md) instead of every job
+// fetching the same files from Maven Central, which answers a burst of them with 429. Tool
+// dependencies that a plugin resolves in a detached configuration are not listed on the project;
+// the cache workflow runs the tasks that resolve those beside this one.
+tasks.register("resolveDependencies") {
+    group = "build setup"
+    description = "Downloads every declared dependency, for CI to cache."
+    val declared =
+        configurations
+            .filter { it.isCanBeResolved }
+            .map { it.incoming.artifactView { lenient(true) }.artifacts }
+    // Qodana's project import also downloads the build plugins' sources.
+    val pluginClasspath = buildscript.configurations.named("classpath")
+    val pluginDependencies = buildscript.dependencies
+    doLast {
+        val files = declared.flatMap { it.artifactFiles.files }.toSet()
+        val plugins =
+            pluginClasspath
+                .get()
+                .incoming.resolutionResult.allComponents
+                .map { it.id }
+                .filterIsInstance<ModuleComponentIdentifier>()
+        val sources =
+            pluginDependencies
+                .createArtifactResolutionQuery()
+                .forComponents(plugins)
+                .withArtifacts(JvmLibrary::class, SourcesArtifact::class)
+                .execute()
+                .components
+        // Lenient only so that one run downloads all it can and reports everything it could not:
+        // CI would otherwise save an incomplete set and restore it on every later run.
+        val failures =
+            declared.flatMap { it.failures } +
+                sources.filterIsInstance<UnresolvedComponentResult>().map { it.failure } +
+                sources
+                    .filterIsInstance<ComponentArtifactsResult>()
+                    .flatMap { it.getArtifacts(SourcesArtifact::class) }
+                    .filterIsInstance<UnresolvedArtifactResult>()
+                    .map { it.failure }
+        if (failures.isNotEmpty()) {
+            val reasons =
+                failures
+                    .map { failure ->
+                        generateSequence(failure) { it.cause }
+                            .mapNotNull { it.message }
+                            .distinct()
+                            .joinToString(": ")
+                    }.distinct()
+                    .joinToString("\n")
+            throw GradleException("Could not resolve every dependency:\n$reasons")
+        }
+        logger.lifecycle("Resolved ${files.size} files and ${sources.size} plugin sources.")
+    }
 }
 
 tasks.register("ktlintCheck") {

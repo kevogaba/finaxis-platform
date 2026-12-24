@@ -1,0 +1,52 @@
+name: Dependency Submission
+
+# Tells GitHub's dependency graph every dependency the build resolves, indirect ones included, so
+# Dependabot can raise alerts for them. It replaces GitHub's automatic dependency submission, which
+# ran on every push to every branch and could not save its cache on `main`, so every branch
+# downloaded everything again (docs/development/ci-dependency-cache.md). Alerts come from `main`, so
+# only `main` submits.
+on:
+  push:
+    branches:
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  # On `main` this also fills the entry that every branch restores.
+  dependencies:
+    name: Dependencies
+    uses: ./.github/workflows/dependency-cache.yml
+
+  submit:
+    name: Submit
+    needs: dependencies
+    # A manual run from another branch would only repeat what its own checks fill.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the dependency submission API needs it
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: graalvm
+          java-version-file: '.sdkmanrc'
+
+      - name: Restore the Gradle dependencies
+        uses: ./.github/actions/gradle-dependencies
+
+      - name: Generate and submit the dependency graph
+        uses: gradle/actions/dependency-submission@v6.5.0
+        with:
+          cache-provider: external

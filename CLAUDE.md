@@ -1891,6 +1891,9 @@ Do not invent accounting tables or columns outside those documents.
   (`-PtestShard=i/3`, by a hash of the top-level class name) and the `Quality Gate` job, which
   verifies the coverage rules over every shard's data (`-PshardCoverage`) and fails unless every
   other job passed. Require that job. Locally `qualityGate` runs everything, as before.
+- CI jobs restore dependencies from one cache, filled once per set of versions; a plugin or tool that
+  resolves its own dependencies must be added to the fill
+  (`docs/development/ci-dependency-cache.md`).
 
 ## Pull requests and commits
 

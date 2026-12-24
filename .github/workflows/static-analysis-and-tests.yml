@@ -14,7 +14,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Downloads the dependencies once if their versions changed, so the jobs below only restore them.
+  dependencies:
+    name: Dependencies
+    uses: ./.github/workflows/dependency-cache.yml
+
   qodana:
+    needs: dependencies
     runs-on: ubuntu-latest
     name: Qodana
     timeout-minutes: 30
@@ -28,14 +34,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Java
-        uses: actions/setup-java@v6
-        with:
-          distribution: graalvm
-          java-version-file: '.sdkmanrc'
+      - name: Restore the Gradle dependencies
+        uses: ./.github/actions/gradle-dependencies
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6.5.0
+      # Qodana runs Gradle in its own container, whose Gradle home is `gradle` in its cache
+      # directory, so the restored files have to be there to be used.
+      - name: Hand the Gradle dependencies to Qodana
+        run: |
+          mkdir -p ~/.gradle "$RUNNER_TEMP/qodana/caches"
+          mv ~/.gradle "$RUNNER_TEMP/qodana/caches/gradle"
 
       - name: 'Qodana Scan'
         uses: JetBrains/qodana-action@v2026.3
@@ -44,7 +51,9 @@ jobs:
         with:
           # When pr-mode is set to true, Qodana analyzes only the files that have been changed
           pr-mode: ${{ github.event_name == 'pull_request' }}
-          use-caches: true
+          # Qodana's own cache is keyed by branch and commit: 1.1 GB per push that no other branch
+          # can read, which evicts the shared entries from the repository's 10 GB.
+          use-caches: false
           post-pr-comment: true
           use-annotations: true
           # Upload Qodana results (SARIF, other artifacts, logs) as an artifact to the job
@@ -60,6 +69,7 @@ jobs:
   # require: it fails unless every other job succeeded, because a job skipped after a failure would
   # otherwise count as passed.
   static-analysis:
+    needs: dependencies
     name: Static Analysis
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -74,8 +84,14 @@ jobs:
           distribution: graalvm
           java-version-file: '.sdkmanrc'
 
+      - name: Restore the Gradle dependencies
+        uses: ./.github/actions/gradle-dependencies
+
+      # The step above holds the cache; this validates the wrapper and reports the build.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: external
 
       - name: Run static analysis
         run: ./gradlew --no-daemon check bootJar -x test
@@ -108,6 +124,7 @@ jobs:
           overwrite: true
 
   tests:
+    needs: dependencies
     name: Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     # The shard holding TenantSegregationSuiteTests takes 20 to 30 minutes and grows with each
@@ -147,8 +164,14 @@ jobs:
           distribution: graalvm
           java-version-file: '.sdkmanrc'
 
+      - name: Restore the Gradle dependencies
+        uses: ./.github/actions/gradle-dependencies
+
+      # The step above holds the cache; this validates the wrapper and reports the build.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: external
 
       - name: Run tests
         run: ./gradlew --no-daemon test -PtestShard=${{ matrix.shard }}/${{ strategy.job-total }}
@@ -228,8 +251,14 @@ jobs:
           distribution: graalvm
           java-version-file: '.sdkmanrc'
 
+      - name: Restore the Gradle dependencies
+        uses: ./.github/actions/gradle-dependencies
+
+      # The step above holds the cache; this validates the wrapper and reports the build.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-provider: external
 
       - name: Download coverage data
         uses: actions/download-artifact@v8
