@@ -11,6 +11,7 @@ import io.namastack.outbox.OutboxRecordRepository
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.util.concurrent.TimeUnit
@@ -18,6 +19,9 @@ import kotlin.test.assertTrue
 
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
+// Makes no request; this only shares the context of
+// TenantSettingIdempotentPutIntegrationTests.
+@AutoConfigureMockMvc
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class OrganisationActivationOutboxIntegrationTests(
     private val organisationProvisioningService: OrganisationProvisioningService,

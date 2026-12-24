@@ -16,6 +16,7 @@ import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.util.UUID
@@ -26,6 +27,9 @@ import kotlin.test.assertTrue
 /** Verifies the generated head-office branch has a durable audit and FSM/outbox trail. */
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
+// Makes no request; this only shares the context of
+// TenantSettingIdempotentPutIntegrationTests.
+@AutoConfigureMockMvc
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class HeadOfficeBootstrapIntegrationTests(
     private val organisationProvisioningService: OrganisationProvisioningService,

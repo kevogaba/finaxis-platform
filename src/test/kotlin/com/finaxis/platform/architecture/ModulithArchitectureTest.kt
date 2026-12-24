@@ -4,9 +4,11 @@ import com.finaxis.platform.PlatformApplication
 import com.finaxis.platform.regulatory.domain.RegulatoryPack
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionStatus
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.springframework.modulith.core.ApplicationModules
 import org.springframework.modulith.docs.Documenter
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -33,12 +35,39 @@ class ModulithArchitectureTest {
         assertTrue(module.contains(RegulatoryPack::class.java))
     }
 
+    /**
+     * Runs in a JVM of its own, because writing the documentation compares classes millions of
+     * times and Mockito's inline mock maker, once any test of this JVM has mocked a class, puts a
+     * map lookup into every `Object.equals`. Here it took 187 to 308 s; in a fresh JVM, about 20.
+     */
     @Test
-    fun `writes Spring Modulith documentation`() {
+    fun `writes Spring Modulith documentation`(
+        @TempDir dir: File,
+    ) {
         val outputDir = File("build/spring-modulith-docs")
         outputDir.deleteRecursively()
 
-        ApplicationModules.of(PlatformApplication::class.java).writeDocumentation()
+        // The class path goes through an argument file: it is too long for a command line.
+        val arguments = dir.resolve("arguments")
+        val classPath = System.getProperty("java.class.path").replace("\\", "\\\\")
+        arguments.writeText(
+            listOf("-Xmx1g", "-cp", "\"$classPath\"", ModulithDocumentation::class.java.name)
+                .joinToString("\n"),
+        )
+        val log = dir.resolve("log")
+        val process =
+            ProcessBuilder(
+                File(System.getProperty("java.home"), "bin/java").path,
+                "@${arguments.path}",
+            ).redirectErrorStream(true)
+                .redirectOutput(log)
+                .start()
+        try {
+            assertTrue(process.waitFor(DOCUMENTATION_MINUTES, TimeUnit.MINUTES), "still running")
+        } finally {
+            process.destroyForcibly()
+        }
+        assertEquals(0, process.exitValue(), log.readText())
 
         assertTrue(outputDir.isDirectory, "Documenter should create $outputDir")
         val written = outputDir.listFiles()?.map { it.name }.orEmpty()
@@ -49,8 +78,16 @@ class ModulithArchitectureTest {
             "expected at least one per-module documentation file",
         )
     }
+
+    private companion object {
+        const val DOCUMENTATION_MINUTES = 5L
+    }
 }
 
-private fun ApplicationModules.writeDocumentation() {
-    Documenter(this).writeDocumentation()
+/** Writes the module documentation to `build/spring-modulith-docs`; the test above starts it. */
+object ModulithDocumentation {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        Documenter(ApplicationModules.of(PlatformApplication::class.java)).writeDocumentation()
+    }
 }

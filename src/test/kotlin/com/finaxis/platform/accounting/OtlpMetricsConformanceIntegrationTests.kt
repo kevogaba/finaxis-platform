@@ -510,17 +510,12 @@ internal class OtlpExportScenario(
                 }
             }
             setPeriodStatus(tenant, "CLOSED")
-            assertFailsWith<ConflictException> {
-                posting.inContext(tenant) {
-                    postingTransactions.execute("A deposit") {
-                        posting.post(tenant, reference = "otlp-refused")
-                    }
-                }
-            }
+            postRefused(tenant)
         }
         val context = span.context()
+        val batches =
+            awaitExport(before, await) { tracer.withSpan(span).use { postRefused(tenant) } }
         span.end()
-        val batches = awaitExport(before, await)
         return OtlpExportRun(
             traceId = context.traceId(),
             spanId = context.spanId(),
@@ -529,22 +524,41 @@ internal class OtlpExportScenario(
         )
     }
 
+    private fun postRefused(tenant: Tenant) {
+        assertFailsWith<ConflictException> {
+            posting.inContext(tenant) {
+                postingTransactions.execute("A deposit") {
+                    posting.post(tenant, reference = "otlp-refused")
+                }
+            }
+        }
+    }
+
     /**
      * Polls the payloads captured since [from] until [await] is satisfied. Exemplars are handed out
      * one publish after they are recorded (a step's exemplars are polled at the next step), so the
      * exemplar wait and the two-publish wait both outlast the first publish of the counters.
+     *
+     * A step's exemplars are offered to that one publish only. On a busy machine the publisher can
+     * miss it, and they are gone, so [recordAgain] runs every few seconds until the wait is over.
      */
     private fun awaitExport(
         from: Int,
         await: ExportAwait,
+        recordAgain: () -> Unit,
     ): List<ExportedBatch> {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(EXPORT_TIMEOUT_SECONDS)
+        var nextRecording = System.nanoTime() + RECORD_AGAIN_NANOS
         while (true) {
             val batches =
                 collector.payloads().drop(from).flatMap { OtlpMetricsWireDecoder.decode(it) }
             if (await.satisfiedBy(batches)) return batches
             check(System.nanoTime() < deadline) {
                 "the OTLP export did not satisfy $await within $EXPORT_TIMEOUT_SECONDS s"
+            }
+            if (System.nanoTime() > nextRecording) {
+                recordAgain()
+                nextRecording = System.nanoTime() + RECORD_AGAIN_NANOS
             }
             Thread.sleep(POLL_MILLISECONDS)
         }
@@ -565,6 +579,7 @@ internal class OtlpExportScenario(
         val ACTOR: UUID = UUID.fromString("11111111-1111-1111-1111-111111111111")
         const val EXPORT_TIMEOUT_SECONDS = 30L
         const val POLL_MILLISECONDS = 100L
+        const val RECORD_AGAIN_NANOS = 3_000_000_000L
     }
 }
 

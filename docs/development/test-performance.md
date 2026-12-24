@@ -41,6 +41,9 @@ The baseline run (406 classes, 3,586 tests) took 20.5 min of test phase:
 Together: **20.48 min to 10.18 min of test phase (-50%)**, every test still passing.
 Steps R4 and R5 shorten CI only.
 
+The suite then more than doubled, to 910 classes and 7,717 tests, and its test phase tripled. A
+second round halved it again: see "The second round" below.
+
 ### 1. One PostgreSQL and LGTM server per test JVM
 
 The suite builds about forty distinct Spring contexts, and each declared its containers as
@@ -77,8 +80,9 @@ imports it once. `PermissionFreeReadRuleTests` went from 88 s to 5 s. Saved **2.
 
 ### 3. Two test JVMs
 
-`maxParallelForks` defaults to two on the CI runner (`-PtestForks=N` overrides; 1 restores a single
-JVM); it is sized to the machine, see "Smaller runners" below. Each fork has its own
+`maxParallelForks` defaulted to two on the CI runner (three since the second round;
+`-PtestForks=N` overrides; 1 restores a single JVM); it is sized to the machine, see "Smaller
+runners" below. Each fork has its own
 context cache and its own shared servers, so forks never see each other's data. The cost is that a
 context used by classes in both forks boots in both (68 boots instead of 63), and that the boots
 are slower on a busy CPU. Three forks were measured too:
@@ -130,7 +134,7 @@ only 1.6 to 2.5 of them, while each test JVM mostly waited: on JobRunr polls and
 on awaits, on PostgreSQL. The test JVMs took 74% of the CPU used, PostgreSQL 12%, Gradle and the
 system 10%, and the LGTM stack under 2%, so there was no busy neighbour left to remove. A third
 fork would soak up some of the idle time, but a fork needs about 4 GB with its own servers, so the
-fork count is sized to memory ("Smaller runners") and a 16 GB runner holds two.
+fork count is sized to memory ("Smaller runners"); a 16 GB runner held two until the second round.
 
 So the workflow runs the suite on four runners at once, as six jobs:
 
@@ -227,12 +231,79 @@ was simulated by confining the Gradle daemon, the test JVMs and every Docker con
 Two forks needed about 8.1 GB: each test JVM about 2.7 GB (a 2 GB heap plus metaspace), and each
 fork's own PostgreSQL (279 backends between them, one per pooled connection of every cached
 context), RabbitMQ (since removed) and LGTM about 1 GB more. So the default number of forks is sized to the
-machine: half the cores, at most one per 4 GB after 2 GB for Gradle and the OS, at most four, at
-least one. That is two on the 4-vCPU, 16 GB CI runner, as before, and one on a 2-vCPU runner.
+machine: at that time half the cores, at most one per 4 GB after 2 GB for Gradle and the OS, at most
+four, at least one: two on the 4-vCPU, 16 GB CI runner, and one on a 2-vCPU runner. (The second
+round made it three for every four cores: three, and still one on a 2-vCPU runner.)
 Compilation and static analysis before `:test` took 4.0 min there from clean against 3.0 min on
 4 cores, so a Quality Gate job on a 2-vCPU runner would take about 20 to 21 min, against about 28
 before R1. With the test shards of step 5, each 2-vCPU runner would run one fork over about a
 third of the suite instead (an estimate, not simulated).
+
+## The second round
+
+Measured in December 2026 on the same machine shape (4 CPUs, 15 GB, no swap), one full
+`./gradlew test` per row, with nothing else running.
+
+| Run | Classes, tests | Test phase | Outcome |
+|---|---|---|---|
+| Baseline (`d157449`) | 910, 7,717 | 31.16 min | green |
+| S1 one-statement digest | | | a test JVM killed for lack of memory |
+| S1 + context cache of 6 | 910, 7,717 | 18.48 min | green, about 150 MB of memory left |
+| + S2, S3, cache of 8 | 910, 7,717 | 17.48 min | green, 1.5 GB left |
+| Three forks, without S4 | | stopped at 11.5 min | 0.3 GB left |
+| **+ S4, cache of 6, three forks** | **928, 7,797** | **14.48 min** | **green, 2.7 GB left** |
+| + S5, cache of 8, inside `qualityGate` | 934, 7,861 | 15.30 min | green, 1.0 GB left |
+
+**31.16 to about 15 min (-51 to -54%)**, with no test removed, skipped or weakened, although the last
+row also runs the 24 classes and 144 tests `main` had gained by then. The last two rows differ by no
+more than run-to-run noise: the last one follows static analysis in the same build, on more tests.
+Its memory is measured against the 13.35 GB limit of the machine's container, which is stricter than
+the rows above. The whole gate took 22 min.
+
+Where the baseline's 48.7 min of summed class time (two forks) went:
+
+| Class or bucket | Time | Why |
+|---|---|---|
+| 131 context boots | 928 s | 20 to 26 s each while memory was short, 6 to 7 s otherwise |
+| `TenantSegregationSuiteTests` | 748 s | the tenant digest, S1; one fork idled 12.5 min waiting for it |
+| `ModulithArchitectureTest` | 188 s | Mockito in `Object.equals`, S3 |
+| First context of each fork | 57 s each | class loading, and 22 s of Modulith verification |
+| JobRunr retry and pipeline tests | 20 to 70 s a class | real polls and back-offs, left alone |
+
+- **S1, the digest in one statement.** The segregation suite digests every tenant table before and
+  after each request. `TenantDataDigest` sent one statement per table, each on a new connection; it
+  now sends one `UNION ALL` over the same tables with the same digest, at the same points. The class
+  went from 748 s to 48 to 98 s.
+- **S2, memory.** Spring keeps up to 32 contexts, and most serve one class; the cap is now 8
+  (`src/test/resources/spring.properties`). Evicted contexts still did not go away: Spring Boot's
+  static `DataSourcePoolMetrics` cache holds them by soft references, which the JVM keeps for a
+  second per free megabyte, minutes here. `-XX:SoftRefLRUPolicyMSPerMB=10` frees them. The shared
+  ArchUnit import is held softly for the same reason. G1's concurrent marking also took most of a
+  core per JVM over so full a heap, so the test JVMs use the parallel collector.
+- **S3, the module documentation in a JVM of its own.** Once a test has mocked a class, Mockito's
+  inline mock maker adds a map lookup to every `Object.equals`, and the Documenter compares classes
+  millions of times: 188 to 308 s, against about 20 in a fresh JVM. The test starts one and asserts
+  the same files.
+- **S4, room for a third fork.** Test JVMs run with `MALLOC_ARENA_MAX=2`, and the Gradle and Kotlin
+  daemons compact their heaps when idle (`gradle.properties`): after a compilation and static
+  analysis they fell from 3.5 and 2.3 GB to about 1.4 and 0.7 GB, instead of keeping it while the
+  tests run. The Kotlin daemon needs G1 selected for that; its default is the parallel collector.
+
+- **S5, fewer contexts.** An audit of the 511 classes that load the application found 71
+  configurations; 428 classes already share two of them, and most of the others exist because their
+  setting is what they test. Seven classes that differed from a sibling only by
+  `@AutoConfigureMockMvc` now share its context. The cache went back from 6 to 8, because with
+  three forks a cap of 6 closed shared contexts that were needed again. Boots of
+  the plain shared context fell from 10 to 5, of the one with MockMvc from 8 to 3 and of the
+  segregation one from 6 to 3. S5 saves boots and their CPU; its effect on the test phase is within
+  the noise.
+
+A full gate run also exposed one timing race: the OTLP conformance test recorded a metric exemplar
+once, and Micrometer offers it to a single one-second publish, so on a busy machine a delayed
+publish lost it for good. The test now records again while it waits.
+
+The parallel collector on its own is not safe here: with a cache of 10 and without the soft-reference
+setting, both test JVMs spent the run in back-to-back full collections. Change these together.
 
 ## The tenant-segregation context
 
@@ -256,9 +327,7 @@ report it writes is described in `docs/operations/country-deployments.md`, secti
   tests reset shared seed rows; running them concurrently would need every such test rewritten.
 - **The C1 compiler only (`-XX:TieredStopAtLevel=1`).** Measured: 13.80 min of test phase against
   10.48, context boots 11.8 s instead of 8.0. The suite runs long enough for C2 to pay for itself.
-- **The parallel garbage collector (`-XX:+UseParallelGC`).** Measured in two pairs against G1: the
-  test JVMs used 12% less CPU, but the test phase moved by 0.8 and by 0.0 min, inside the spread of
-  identical runs. The suite waits more than it computes, so CPU saved barely shows on the clock.
+  Measured again in the second round on the accounting and architecture tests: 9.80 min against 6.73.
 - **Restricting the JaCoCo agent to `com.finaxis.*`.** Measured: no change in test phase.
 - **Sharing one LGTM stack between forks.** It used under 2% of the CPU of a sampled run.
 - **Merging contexts.** The 58 distinct context keys are deliberate: properties, mocks, `@Import`s
@@ -278,6 +347,9 @@ report it writes is described in `docs/operations/country-deployments.md`, secti
 - An ArchUnit rule over production code uses `ProductionClasses.all`, not its own importer.
 - `docs/` is an input of every test task (`tasks.withType<Test>` in `build.gradle.kts`), so a test
   that reads the documentation re-runs on a doc change; an unchanged `docs/` leaves it UP-TO-DATE.
+- A test that computes over many classes or rows for more than a few seconds must not share a JVM with
+  mocks: Mockito slows every `Object.equals` once anything is mocked (S3).
+- Keep evicted contexts collectable: no static field of a test may hold a context or its beans.
 - Every distinct `@Import`, `properties`, `@MockitoBean` or `@DynamicPropertySource` combination is
   a context boot (about 5 s, once per fork). Reuse an existing combination where the test allows.
 - A test that changes shared seed rows restores them after itself as well as before. Which class

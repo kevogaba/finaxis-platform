@@ -3,6 +3,7 @@ package com.finaxis.platform.architecture
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
+import java.lang.ref.SoftReference
 
 /**
  * The application's production bytecode (`com.finaxis.platform`, test classes excluded), imported
@@ -15,11 +16,17 @@ import com.tngtech.archunit.core.importer.ImportOption
  *
  * A rule that needs a different set (the deliberately non-compliant fixtures under `fixtures`)
  * imports it itself.
+ *
+ * It is held softly: the model takes hundreds of megabytes, and once the rule classes have run, the
+ * rest of the JVM's tests need that heap for their Spring contexts.
  */
 internal object ProductionClasses {
-    val all: JavaClasses by lazy {
-        ClassFileImporter()
-            .withImportOption(ImportOption.DoNotIncludeTests())
-            .importPackages("com.finaxis.platform")
-    }
+    private var imported = SoftReference<JavaClasses>(null)
+
+    val all: JavaClasses
+        @Synchronized get() =
+            imported.get() ?: ClassFileImporter()
+                .withImportOption(ImportOption.DoNotIncludeTests())
+                .importPackages("com.finaxis.platform")
+                .also { imported = SoftReference(it) }
 }
