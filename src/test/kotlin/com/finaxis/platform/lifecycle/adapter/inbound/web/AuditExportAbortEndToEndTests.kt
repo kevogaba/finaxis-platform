@@ -38,6 +38,7 @@ import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.security.core.context.SecurityContextImpl
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException
 import org.springframework.web.filter.OncePerRequestFilter
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
@@ -133,6 +134,13 @@ class AuditExportAbortEndToEndTests
         }
 
         @Test
+        fun `a client disconnect is an incomplete transfer that no error line reports`() {
+            assertAbortedTransfer("AsyncRequestNotUsableException", disconnect = true) {
+                AsyncRequestNotUsableException("boom-secret-message-$it", IOException("x"))
+            }
+        }
+
+        @Test
         fun `a complete export still ends cleanly for the same client`() {
             val admin = seedUser()
             val organisationId = fixture.createActiveOrganisation("export-clean", admin)
@@ -161,6 +169,7 @@ class AuditExportAbortEndToEndTests
          */
         private fun assertAbortedTransfer(
             expectedErrorClass: String,
+            disconnect: Boolean = false,
             failureOf: (String) -> Exception,
         ) {
             val admin = seedUser()
@@ -206,20 +215,39 @@ class AuditExportAbortEndToEndTests
             val row = failureRow(organisationId)
             assertEquals(1_000, row.first, "the audit row counts the batch that was written")
             assertEquals(expectedErrorClass, row.second)
-            // The failure is reported once, by class, as a warning: not as an unexpected API
-            // exception (twice, at ERROR) and never with the message.
-            val events = appender.snapshot()
+            assertReportedOnce(appender.snapshot(), disconnect)
+        }
+
+        /**
+         * The failure is reported once, by class, as a warning: not as an unexpected API exception
+         * (twice, at ERROR) and never with the message.
+         */
+        private fun assertReportedOnce(
+            events: List<ILoggingEvent>,
+            disconnect: Boolean,
+        ) {
             assertTrue(
                 events.none { it.formattedMessage.contains("Unexpected API exception") },
                 events.filter { it.level == Level.ERROR }.map { it.formattedMessage }.toString(),
             )
             val aborts = events.filter { it.formattedMessage.contains("aborting the transfer") }
             assertEquals(
-                1,
+                if (disconnect) 0 else 1,
                 aborts.size,
                 aborts.map { it.loggerName + ": " + it.formattedMessage }.toString(),
             )
             assertTrue(events.none { it.formattedMessage.contains("boom-secret-message") })
+            // The container's own ERROR line is what reaches Sentry: a failure has one, a client
+            // that left has none (JAVA-SPRING-BOOT-26).
+            val containerErrors =
+                events.filter {
+                    it.level == Level.ERROR && it.loggerName.endsWith("[dispatcherServlet]")
+                }
+            assertEquals(
+                disconnect,
+                containerErrors.isEmpty(),
+                containerErrors.map { it.formattedMessage }.toString(),
+            )
         }
 
         private fun get(

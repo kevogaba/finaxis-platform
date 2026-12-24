@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import org.apache.catalina.connector.ClientAbortException
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
@@ -81,24 +82,26 @@ class CommittedResponseExceptionResolverTests {
     fun `a client disconnect aborts the transfer too, and is only logged at debug`() {
         val disconnects =
             listOf(
-                org.apache.catalina.connector
-                    .ClientAbortException(IOException("Broken pipe")),
+                ClientAbortException(IOException("Broken pipe")),
                 AsyncRequestNotUsableException("ServletOutputStream failed", IOException("x")),
                 IOException("Connection reset by peer"),
                 EOFException(),
                 IOException(
                     "outer",
-                    org.apache.catalina.connector
-                        .ClientAbortException(IOException()),
+                    ClientAbortException(IOException()),
                 ),
             )
 
         disconnects.forEach { failure ->
             val response = committed()
 
-            assertFailsWith<ResponseAbortedException>(failure.toString()) {
-                resolver.resolveException(request(), response, null, failure)
-            }
+            // Tomcat's own type: it ends the transfer and logs no ERROR line.
+            val aborted =
+                assertFailsWith<ClientAbortException>(failure.toString()) {
+                    resolver.resolveException(request(), response, null, failure)
+                }
+            assertNull(aborted.cause, "no cause is carried to the container")
+            assertTrue(aborted.message.orEmpty().contains(failure.javaClass.name))
             assertEquals("", response.contentAsString)
         }
 

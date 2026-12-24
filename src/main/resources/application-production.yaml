@@ -43,6 +43,12 @@ jobrunr:
     # Off unless asked for, and then only with a login (finaxis.jobs.dashboard.login-required).
     enabled: ${FINAXIS_JOBS_DASHBOARD_ENABLED:false}
 
+management:
+  opentelemetry:
+    resource-attributes:
+      # The environment of traces, metrics and logs; the same default as Sentry's below.
+      deployment.environment.name: ${FINAXIS_DEPLOYMENT_ENVIRONMENT:production}
+
 sentry:
   enabled: ${FINAXIS_SENTRY_ENABLED:true}
   dsn: ${FINAXIS_SENTRY_DSN:}

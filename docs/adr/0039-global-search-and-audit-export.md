@@ -476,7 +476,9 @@ left to the implementer, and one addition. Nothing here contradicts a point.
   document appended to the CSV; an intermediary that buffers the response may behave differently,
   and v1 has no trailer or checksum, so a client that needs integrity must check the transfer ended
   cleanly (and may compare the rows with the audit row's `row_count`). The abort is unconditional:
-  the failure's class only picks the log level, `DEBUG` for a genuine client disconnect
+  the failure's class only picks the log level and the type rethrown, `DEBUG` and Tomcat's own
+  `ClientAbortException` (no container `ERROR` line, so no Sentry event) for a genuine client
+  disconnect
   (`ClientAbortException`, `AsyncRequestNotUsableException`, an `IOException` chain saying broken
   pipe or connection reset) and `WARN` otherwise, so a lost database connection (a
   `DataAccessException` over an `EOFException`) is never mistaken for a client that left. The

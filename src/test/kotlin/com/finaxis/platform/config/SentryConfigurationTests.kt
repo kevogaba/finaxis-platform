@@ -15,6 +15,8 @@ import org.springframework.boot.info.GitProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.env.MapPropertySource
+import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.io.FileSystemResource
 import java.util.Properties
 import kotlin.test.assertEquals
@@ -57,6 +59,44 @@ class SentryConfigurationTests {
             assertEquals(true, options.dataCollection.userInfo)
             assertEquals(COMMIT_ID, options.release)
         }
+    }
+
+    @Test
+    fun `an event carries the request and trace identifiers of its log line as tags`() {
+        runner.run { context ->
+            assertEquals(
+                listOf("requestId", "traceId"),
+                context.getBean(SentryOptions::class.java).contextTags,
+            )
+        }
+    }
+
+    @Test
+    fun `production names one environment for errors, traces and logs`() {
+        assertEquals("production" to "production", productionEnvironments())
+        assertEquals(
+            "staging" to "staging",
+            productionEnvironments("FINAXIS_DEPLOYMENT_ENVIRONMENT" to "staging"),
+        )
+    }
+
+    /** The environment of a Sentry event and of the OpenTelemetry resource, under production. */
+    private fun productionEnvironments(
+        vararg variables: Pair<String, String>,
+    ): Pair<String?, String?> {
+        val environment = StandardEnvironment()
+        environment.propertySources.addFirst(MapPropertySource("test", mapOf(*variables)))
+        listOf("application-production.yaml", "application.yaml").forEach { file ->
+            environment.propertySources.addLast(
+                YamlPropertySourceLoader()
+                    .load(file, FileSystemResource("src/main/resources/$file"))
+                    .first(),
+            )
+        }
+        return environment.getProperty("sentry.environment") to
+            environment.getProperty(
+                "management.opentelemetry.resource-attributes.deployment.environment.name",
+            )
     }
 
     @Test

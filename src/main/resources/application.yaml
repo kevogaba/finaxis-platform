@@ -453,6 +453,9 @@ management:
 sentry:
   enabled: false
   dsn: ""
+  # MDC values sent as searchable tags, so an event leads to its request and OpenTelemetry trace.
+  # Only a line logged while the request is handled has them; the container's own lines do not.
+  context-tags: requestId,traceId
   # Traces Spring Cache operations (the Redis-backed caches) as spans.
   enable-cache-tracing: ${FINAXIS_SENTRY_ENABLE_CACHE_TRACING:true}
   # Fine-grained replacement for the deprecated send-default-pii. Only user-info is on: the

@@ -393,6 +393,14 @@ authenticated user and the client address. This is the fine-grained replacement 
   pinned. The audit log and the application's own logs are unchanged.
 - **Turn it off** with `FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO=false`, no rebuild.
 
+An event logged while a request is handled also carries the tags `requestId` and `traceId`
+(`sentry.context-tags`): search the traces by `traceId`, which finds one only when it was sampled
+(`FINAXIS_TRACING_SAMPLING_PROBABILITY`). Errors, traces and logs name the same environment,
+`FINAXIS_DEPLOYMENT_ENVIRONMENT`, `production` by default under that profile. Stack traces show
+source only when it was uploaded: a build with `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` and
+`SENTRY_PROJECT` set bundles it, and `assemble` uploads it (`bootBuildImage` alone does not). A
+build without the token does neither.
+
 Cache tracing wraps the Spring `CacheManager` and its caches, so code must never test the
 manager's type to find a Redis cache: `EffectivePermissionCacheNamespaceSweeper` reads the cache's
 native cache instead (`EffectivePermissionCacheNamespaceIntegrationTests` pins it).
