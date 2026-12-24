@@ -175,4 +175,19 @@ object MemberErrors {
 
     /** Another member holds the value live. */
     const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
+
+    /** A kind of document that is not added to an application. */
+    const val DOCUMENT_TYPE_NOT_ALLOWED = "member.document_type_not_allowed"
+
+    /** The member holds as many current documents of the type as it may. */
+    const val DOCUMENT_LIMIT_REACHED = "member.document_limit_reached"
+
+    /** An expiry date outside years 1 to 9999. */
+    const val DOCUMENT_EXPIRY_INVALID = "member.document_expiry_invalid"
+
+    /** A payment reference on a document that is not a proof of payment. */
+    const val PAYMENT_REFERENCE_NOT_ALLOWED = "member.payment_reference_not_allowed"
+
+    /** A payment reference that is blank, too long or holds a control character. */
+    const val PAYMENT_REFERENCE_INVALID = "member.payment_reference_invalid"
 }

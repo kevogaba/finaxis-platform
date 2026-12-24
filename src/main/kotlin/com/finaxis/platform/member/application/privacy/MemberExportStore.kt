@@ -4,6 +4,8 @@ import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.MemberDocumentStatus
+import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.RelatedParty
 import java.time.Instant
 import java.time.LocalDate
@@ -55,6 +57,16 @@ data class HeldEmployment(
     val endedAt: Instant?,
 )
 
+/** A document's metadata, current or ended. The file itself is not in an export. */
+data class HeldDocument(
+    val type: MemberDocumentType,
+    val status: MemberDocumentStatus,
+    val paymentReference: String?,
+    val expiresOn: LocalDate?,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+)
+
 /** A signing relation with [memberId], the other side of it. */
 data class HeldSigning(
     val memberId: UUID,
@@ -79,6 +91,7 @@ data class HeldRecords(
     val addresses: List<HeldAddress>,
     val relatedParties: List<HeldRelatedParty>,
     val employments: List<HeldEmployment>,
+    val documents: List<HeldDocument>,
     /** Who signs for this member. */
     val signatories: List<HeldSigning>,
     /** Which members this one signs for. */

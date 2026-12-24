@@ -401,6 +401,7 @@ class RateLimitFilterTests {
                     RateLimitPolicyId.MEMBER_VERIFICATION,
                 ),
                 Arguments.of("GET", DATA_EXPORT, RateLimitPolicyId.MEMBER_DATA_EXPORT),
+                Arguments.of("GET", DOCUMENT, RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT),
                 Arguments.of("POST", "/api/v1/members", RateLimitPolicyId.TENANT_COMMAND),
                 Arguments.of("POST", "/api/v1/auth/refresh", RateLimitPolicyId.PLATFORM_COMMAND),
                 Arguments.of("PUT", "/api/v1/auth/profile", RateLimitPolicyId.PLATFORM_COMMAND),
@@ -446,6 +447,8 @@ class RateLimitFilterTests {
     }
 }
 
+private const val DOCUMENT = "/api/v1/members/a/documents/b/content"
+
 private fun testPolicies(
     platformRead: RateLimitPolicy = RateLimitPolicy(),
     tenantRead: RateLimitPolicy = RateLimitPolicy(),
@@ -462,5 +465,6 @@ private fun testPolicies(
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_VERIFICATION to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_DATA_EXPORT to RateLimitPolicy(),
+        RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT to RateLimitPolicy(),
         RateLimitPolicyId.UNMATCHED to unmatched,
     )

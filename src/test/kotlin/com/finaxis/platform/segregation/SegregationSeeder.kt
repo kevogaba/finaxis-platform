@@ -36,6 +36,7 @@ import com.finaxis.platform.member.application.CaptureMemberCommand
 import com.finaxis.platform.member.application.IdentityEvidence
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDetails
+import com.finaxis.platform.member.application.MemberDocumentService
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberDraftService
 import com.finaxis.platform.member.application.MemberEmploymentInput
@@ -54,6 +55,8 @@ import com.finaxis.platform.member.application.ReplaceMemberEmploymentsCommand
 import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
 import com.finaxis.platform.member.application.ReplaceMemberSignatoriesCommand
 import com.finaxis.platform.member.application.ReplaceRelatedPartiesCommand
+import com.finaxis.platform.member.application.UploadMemberDocumentCommand
+import com.finaxis.platform.member.application.UploadedFile
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
@@ -72,6 +75,7 @@ import com.finaxis.platform.member.domain.DataSubjectRequestKind
 import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationOutcome
@@ -120,6 +124,7 @@ data class SeedingServices(
     val memberStore: MemberStore,
     val signatories: MemberSignatoryService,
     val bylaws: BylawPolicyService,
+    val documents: MemberDocumentService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
 ) {
@@ -152,6 +157,7 @@ data class SeedingServices(
                 memberStore = context.getBean(MemberStore::class.java),
                 signatories = context.getBean(MemberSignatoryService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
+                documents = context.getBean(MemberDocumentService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
             )
@@ -193,6 +199,7 @@ class SegregationSeeder(
     private val memberStore = services.memberStore
     private val signatories = services.signatories
     private val bylaws = services.bylaws
+    private val documents = services.documents
     private val businessDates = services.businessDates
     private val templates = services.templates
 
@@ -235,7 +242,9 @@ class SegregationSeeder(
                 checkNotNull(seeded.ids[ResourceKind.BRANCH]),
                 marker,
             )
-        val member = seedMember(organisation, admin, seeded, marker)
+        val captured = seedMember(organisation, admin, seeded, marker)
+        // Last on this member: an upload moves its version, which the body samples name.
+        val (member, memberIds) = seedMemberRows(organisation, admin, captured)
         val employer = seedEmployer(organisation, admin, marker)
         val employed = seedEmployment(organisation, admin, seeded, marker, employer)
         val group = seedGroup(organisation, admin, seeded, member.id, marker)
@@ -252,11 +261,7 @@ class SegregationSeeder(
                 seeded.ids + planted.ids +
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
-                    (ResourceKind.MEMBER to member.id) +
-                    (
-                        ResourceKind.MEMBER_IDENTIFIER to
-                            seedVerification(organisation, admin, member.id)
-                    ) +
+                    memberIds +
                     (ResourceKind.EMPLOYER to employer.id) +
                     (ResourceKind.DATA_SUBJECT_REQUEST to dataRequest) +
                     (ResourceKind.EMPLOYED_MEMBER to employed.id) +
@@ -267,6 +272,7 @@ class SegregationSeeder(
                 seeded.values + planted.values +
                     rowVersions(member, employed, group) +
                     ("employer_row_version" to employer.rowVersion.toString()) +
+                    ("document_type" to MemberDocumentType.ID_SCAN.name) +
                     templateValues(template),
         )
     }
@@ -312,6 +318,41 @@ class SegregationSeeder(
         "employed_member_row_version" to employed.rowVersion.toString(),
         "entity_member_row_version" to group.rowVersion.toString(),
     )
+
+    /**
+     * The verification of [member]'s identifier and an identity scan in the real document store,
+     * with the member at the version the upload left it and the ids of the three.
+     */
+    private fun seedMemberRows(
+        organisation: UUID,
+        admin: UUID,
+        member: MemberRecord,
+    ): Pair<MemberRecord, Map<ResourceKind, UUID>> {
+        val verification = seedVerification(organisation, admin, member.id)
+        val change =
+            TenantDataScope.within(organisation) {
+                documents.upload(
+                    UploadMemberDocumentCommand(
+                        actor = MemberActor(admin, organisation),
+                        memberId = member.id,
+                        rowVersion = member.rowVersion,
+                        type = MemberDocumentType.ID_SCAN,
+                        expiresOn = null,
+                        file =
+                            UploadedFile(
+                                "application/pdf",
+                                "%PDF-1.7 segregation".toByteArray(),
+                            ),
+                    ),
+                )
+            }
+        return change.member to
+            mapOf(
+                ResourceKind.MEMBER to member.id,
+                ResourceKind.MEMBER_IDENTIFIER to verification,
+                ResourceKind.MEMBER_DOCUMENT to change.documentId,
+            )
+    }
 
     private fun templateValues(template: NotificationTemplate) =
         mapOf(

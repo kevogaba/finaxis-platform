@@ -1,0 +1,40 @@
+package com.finaxis.platform.member.domain
+
+/**
+ * The kind of a member document (`chk_member_document_type`, ADR 0062).
+ *
+ * @property openToViewers read with `member.view` alone; every other type also needs
+ *   `member_document.view`, and each opening is audited
+ * @property singleCurrent one current file: a new upload supersedes the old one
+ * @property uploadedWithApplication captured on a draft application; a death record and a signed
+ *   form arrive with later work
+ */
+enum class MemberDocumentType(
+    val openToViewers: Boolean = false,
+    val singleCurrent: Boolean = false,
+    val uploadedWithApplication: Boolean = true,
+) {
+    PHOTO(openToViewers = true, singleCurrent = true),
+    SIGNATURE(openToViewers = true, singleCurrent = true),
+    ID_SCAN,
+    PROOF_OF_PAYMENT,
+    REGISTRATION_CERTIFICATE,
+    MANDATE,
+    DEATH_RECORD(uploadedWithApplication = false),
+    SIGNED_FORM(uploadedWithApplication = false),
+    ;
+
+    /** The most current files a member holds of this type (front and back, for example). */
+    val maximumCurrent: Int get() = if (singleCurrent) 1 else MAXIMUM_CURRENT_FILES
+
+    private companion object {
+        const val MAXIMUM_CURRENT_FILES = 5
+    }
+}
+
+/** Where a member document is (`chk_member_document_status`). Only a current one is read. */
+enum class MemberDocumentStatus {
+    CURRENT,
+    SUPERSEDED,
+    REMOVED,
+}

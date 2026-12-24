@@ -7,6 +7,7 @@ import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.ExpiredRecord
+import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
 import com.finaxis.platform.member.application.privacy.HeldSigning
 import com.finaxis.platform.member.application.privacy.MemberConsent
@@ -18,6 +19,8 @@ import com.finaxis.platform.member.domain.DataSubjectRequestKind
 import com.finaxis.platform.member.domain.DataSubjectRequestStatus
 import com.finaxis.platform.member.domain.IdentificationType
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.MemberDocumentStatus
+import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationStatus
 import jakarta.validation.constraints.NotBlank
@@ -230,6 +233,29 @@ data class ExportedEmploymentResponse(
     val endedAt: Instant?,
 )
 
+/** A document's metadata, current or ended; the file itself is not in an export. */
+data class ExportedDocumentResponse(
+    val documentType: MemberDocumentType,
+    val status: MemberDocumentStatus,
+    val paymentReference: String?,
+    @field:JsonFormat(pattern = "dd-MM-yyyy")
+    val expiresOn: LocalDate?,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+) {
+    internal companion object {
+        fun of(held: HeldDocument) =
+            ExportedDocumentResponse(
+                held.type,
+                held.status,
+                held.paymentReference,
+                held.expiresOn,
+                held.recordedAt,
+                held.endedAt,
+            )
+    }
+}
+
 /**
  * A signing relation: [memberId] is the signatory of the member, or the member they sign for.
  */
@@ -256,6 +282,7 @@ data class MemberDataExportResponse(
     val addresses: List<ExportedAddressResponse>,
     val relatedParties: List<ExportedRelatedPartyResponse>,
     val employments: List<ExportedEmploymentResponse>,
+    val documents: List<ExportedDocumentResponse>,
     val signatories: List<ExportedSignatoryResponse>,
     val signatoryFor: List<ExportedSignatoryResponse>,
     val statusHistory: List<ExportedStatusChangeResponse>,
@@ -354,6 +381,7 @@ fun MemberDataExport.toResponse() =
                     it.endedAt,
                 )
             },
+        documents = held.documents.map(ExportedDocumentResponse::of),
         signatories = held.signatories.map { it.toResponse() },
         signatoryFor = held.signatoryFor.map { it.toResponse() },
         statusHistory =

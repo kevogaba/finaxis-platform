@@ -10,7 +10,8 @@ notification tables, templates (`V80`) and the send path; #537 has built the two
 built the identity verification evidence table (`V82`) and the verification routes that write it;
 #539 has built the related parties (`V83`); #540 has built the employer register and employments
 (`V84`); #541 has built the signatories (`V85`) and the non-individual capture; #542 has built the
-consent register and data-subject requests (`V86`) with erasure; the rest is not built.
+consent register and data-subject requests (`V86`) with erasure; #543a the member documents
+(`V87`); the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -494,6 +495,38 @@ the signed `MANDATE` of every joint, group and company member**, a joint one inc
 registration certificate of a group or company only. Products and `MemberStanding` (#546) read
 `MemberMandates`. Company beneficial owners are not recorded.
 
+## Documents (#543)
+
+### `member_document`
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `document_type` | `VARCHAR(30)` | no | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
+| `stored_object_id` | `UUID` | no | FK(`stored_object`), unique |
+| `payment_reference` | `VARCHAR(100)` | yes | a `PROOF_OF_PAYMENT` only |
+| `expires_on` | `DATE` | yes | |
+| `status` | `VARCHAR(20)` | no | `CURRENT`, `SUPERSEDED`, `REMOVED` |
+
+Plus the conventional `id`, `guid`, `organisation_id`, `member_id` (the tenant's member) and audit
+columns with `row_version`. Index `(organisation_id, member_id, document_type)` over current rows.
+The application role holds `SELECT, INSERT` and `UPDATE` of `status`, `expires_on`,
+`payment_reference` and the audit columns; it deletes nothing.
+
+### As built (#543a)
+
+`V87__member_documents.sql` creates the table and `member_document.view`. The draft's author adds,
+changes and removes files under the member row lock. A file is stored before that lock
+(`DocumentStore.store`), after an unlocked check that the caller is the author of a current draft,
+so a refusal after it leaves only a `PENDING` object for `document-purge`. The limit of files per
+type is checked before the store too. A photo or signature is
+one current file, and a new one supersedes it; other types hold up to five. A file replaced or
+removed in a draft has its key destroyed; those of a submitted application stay. `DEATH_RECORD` and
+`SIGNED_FORM` are admitted by the table and refused by the upload until the exit and change work.
+`MemberDocumentErasure`, a `MemberDataEraser`, destroys every file of a member and nulls the
+reference and expiry date when an erasure is approved. The list shows a payment reference only to
+the member's author and to holders of `member_document.view` at the home branch; expiry dates are
+shown to every reader.
+
 ## By-laws (#534)
 
 The tables and `SocietyPolicy` live in `member`, in their own package behind a named interface
@@ -653,23 +686,6 @@ provider_reference, failure_code, updated_at, updated_by, row_version)`.
 
 ## Application, change and life after admission
 
-### `member_document`
-
-Owner `member`. #543. STD, TENANT.
-
-| Column | Type | Null | Notes |
-| --- | --- | --- | --- |
-| `member_id` | `UUID` | no | FK(member) |
-| `document_type` | `TEXT` | no | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
-| `stored_object_id` | `UUID` | no | FK(stored_object); unique |
-| `payment_reference` | `TEXT` | yes | Proof of payment only; new here, for #544's receipt |
-| `expires_on` | `DATE` | yes | |
-| `status` | `TEXT` | no | `CURRENT`, `SUPERSEDED`, `REMOVED` |
-
-Index `(organisation_id, member_id, document_type) WHERE status = 'CURRENT'`.
-Privileges: `SELECT, INSERT`, `UPDATE (status, expires_on, payment_reference, updated_at,
-updated_by, row_version)`.
-
 ### `member_revision`
 
 Owner `member`. #545. STD, TENANT.
@@ -759,9 +775,9 @@ refusal_reason, completed_by, completed_at, updated_at, updated_by, row_version)
 - **Export.** `GET /{request_id}/export` for an open `ACCESS` request, a JSON attachment read from
   one snapshot: the register entry, every identifier, verification, address, related party,
   employment and signing relation (ended and replaced ones marked with `ended_at`), the status
-  history, consents and requests. The member's own sealed values are in full; a related party's
-  contacts and identification number are masked. The audit trail is not in it, and no documents
-  exist yet (#543 adds them). Its rate-limit policy is `member-data-export`, 5 a minute.
+  history, consents and requests, and each document's metadata (#543a; not the file). The member's
+  own sealed values are in full; a related party's
+  contacts and identification number are masked. The audit trail is not in it. Its rate-limit policy is `member-data-export`, 5 a minute.
 - **Erasure.** `POST /{request_id}/approve-erasure` with the retyped `confirmation`, by someone
   other than the recorder. Closes the member's other open requests and records one configuration
   change per group or joint member the person signed for. Retained on an employment: `employer_id`,

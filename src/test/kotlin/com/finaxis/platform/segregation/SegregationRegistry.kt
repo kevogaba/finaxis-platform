@@ -1,5 +1,11 @@
 package com.finaxis.platform.segregation
 
+/** A raw request body: what `Content-Type` names and the text sent. */
+data class RawBodySample(
+    val contentType: String,
+    val body: String,
+)
+
 /** A tenant resource the seeder creates once per tenant (decision K). */
 enum class ResourceKind {
     ORGANISATION,
@@ -34,6 +40,9 @@ enum class ResourceKind {
 
     /** An ACTIVE employer the tenant's administrator registered (#540). */
     EMPLOYER,
+
+    /** A current identity scan of [MEMBER], held in the document store (#543). */
+    MEMBER_DOCUMENT,
 
     /** A DRAFT group member whose one signatory is [MEMBER] (#541). */
     ENTITY_MEMBER,
@@ -155,6 +164,9 @@ object SegregationRegistry {
             "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
+            "{document_id}" to resource(ResourceKind.MEMBER_DOCUMENT),
+            "{document_type}" to
+                notAnId("a document type is a catalogue name, not an id", "document_type"),
             "{user_id}" to resource(ResourceKind.USER),
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
@@ -243,6 +255,8 @@ object SegregationRegistry {
             "occurred_from" to "{{TODAY_INSTANT}}",
             "q" to "{{B_MARKER}}",
             "language_code" to "en",
+            // Any version: the upload's probes are refused at the member lookup before it.
+            "row_version" to "0",
         )
 
     /**
@@ -279,6 +293,8 @@ object SegregationRegistry {
             "RecordIdentityVerificationRequest" to "member_row_version",
             "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
             "ReplaceMemberEmploymentsRequest" to "employed_member_row_version",
+            "UpdateMemberDocumentRequest" to "member_row_version",
+            "RemoveMemberDocumentRequest" to "member_row_version",
             "ChangeEmployerRequest" to "employer_row_version",
             "EmployerVersionRequest" to "employer_row_version",
             "RejectEmployerRequest" to "employer_row_version",
@@ -289,6 +305,16 @@ object SegregationRegistry {
             "ReplaceOpeningLinesRequest" to "opening_batch_row_version",
             "ImportOpeningCsvRequest" to "opening_batch_row_version",
             "AmendSurplusAppropriationRequest" to "surplus_appropriation_row_version",
+        )
+
+    /**
+     * The body of a route that takes raw bytes rather than JSON, by route key: its media type and
+     * a sample the route accepts, so a probe reaches the route's own checks.
+     */
+    val RAW_BODIES: Map<String, RawBodySample> =
+        mapOf(
+            "POST /api/{version}/members/{member_id}/documents/{document_type}" to
+                RawBodySample("application/pdf", "%PDF-1.7 probe"),
         )
 
     /**
@@ -390,7 +416,6 @@ object SegregationRegistry {
         mapOf(
             "member_transition_log" to "written by the member lifecycle, which no route drives",
             "notification_dispatch" to "written by MemberMessaging, which no route drives yet",
-            "stored_object" to "written by the document store, which no route drives yet",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",
             "fiscal_period_transition_log" to

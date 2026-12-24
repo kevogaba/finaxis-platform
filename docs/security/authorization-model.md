@@ -22,12 +22,10 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
 ADR 0044), the accounting codes of `V53`, `V54`, `V56`, `V69`-`V71`, `V73` and `V74`, the
-`regulatory` and `lifecycle` codes of `V59`-`V65` and `V79` and the sixteen `member` codes (`V76`,
-#532,
-`V77`, #534,
-`V80`, #536, `V82`, #538, `V84`, #540, and `V86`, #542, see below). One of the 144,
-`branch.activate`, is
-**DEPRECATED** (see "Branch approval"), so 143 are `ACTIVE`. Each has a
+`regulatory` and `lifecycle` codes of `V59`-`V65` and `V79` and the seventeen `member` codes (`V76`,
+#532, `V77`, #534, `V80`, #536, `V82`, #538, `V84`, #540, `V86`, #542, and `V87`, #543, see
+below). One of the 145, `branch.activate`, is
+**DEPRECATED** (see "Branch approval"), so 144 are `ACTIVE`. Each has a
 stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind` and
 `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`, `branch`, `iam`, `audit`,
 `settings`, `accounting`, `regulatory`, `lifecycle` and `member`; risk levels are `LOW`, `MEDIUM`,
@@ -135,7 +133,12 @@ the same way for anyone else). The catalogue is now 140 codes, 139 `ACTIVE`.
 protection officer's permission, and `data_subject_request.manage` (`…015`) and `.approve`
 (`…016`), both `MUTATION`, `HIGH`, requiring the view. The request permissions are checked
 tenant-wide. Whoever recorded an erasure request never approves it (a `403` recorded `DENIED`).
-The catalogue is now 144 codes, 143 `ACTIVE`.
+The catalogue was then 144 codes, 143 `ACTIVE`.
+
+`V87__member_documents.sql` (#543) adds `member_document.view` (`…017`, `VIEW`, `TENANT`,
+`MEDIUM`, module `member`), held by the same administrators only. Opening a member's document other
+than the photo or signature needs it at the home branch, on top of `member.view`. The catalogue is
+now 145 codes, 144 `ACTIVE`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

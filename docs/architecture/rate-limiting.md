@@ -108,6 +108,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `member-search` | 30 | `POST /api/v1/members/search` |
 | `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` |
 | `member-data-export` | 5 | `GET /api/v1/data-subject-requests/{id}/export` |
+| `member-document-content` | 120 | `GET .../members/{id}/documents/{id}/content` |
 | `unmatched` | 60 | Any request no rule names (unknown path, `TRACE`; `HEAD` counts as `GET`) |
 
 ### Accounting reports and journal search (`accounting-report`)
@@ -147,6 +148,14 @@ The export answering an access request (#542) returns a member's identifiers in 
 own policy of **5 requests per minute** by default, keyed per user and tenant, set with
 `FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`. Its
 rule sits before the `GET /api/v1/**` rule.
+
+### Member documents (`member-document-content`)
+
+`GET /api/v1/members/{member_id}/documents/{document_id}/content` (#543) reads an object from the
+document store and decrypts it, up to 5 MiB, on each request. It has its own policy of **120
+requests per minute** per user and tenant, set with
+`FINAXIS_RATE_LIMIT_MEMBER_DOCUMENT_CONTENT_CAPACITY`, `..._REFILL_TOKENS` and
+`..._REFILL_PERIOD`. Its rule sits before `GET /api/v1/**`.
 
 ### Audit export (`tenant-export`)
 

@@ -6,6 +6,7 @@ import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
+import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
@@ -15,6 +16,7 @@ import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberEmployment
 import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.application.privacy.HeldAddress
+import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldEmployment
 import com.finaxis.platform.member.application.privacy.HeldIdentifier
 import com.finaxis.platform.member.application.privacy.HeldMemberFacts
@@ -26,6 +28,8 @@ import com.finaxis.platform.member.application.privacy.HeldVerification
 import com.finaxis.platform.member.application.privacy.MemberExportStore
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.MemberDocumentStatus
+import com.finaxis.platform.member.domain.MemberDocumentType
 import com.finaxis.platform.member.domain.VerificationStatus
 import org.jooq.DSLContext
 import org.jooq.TableField
@@ -54,6 +58,7 @@ class JooqMemberExportStore(
             addresses = addresses(own),
             relatedParties = relatedParties(own),
             employments = employments(own),
+            documents = documents(own),
             signatories = signings(own, of = MEMBER_SIGNATORY.MEMBER_ID),
             signatoryFor = signings(own, of = MEMBER_SIGNATORY.SIGNATORY_MEMBER_ID),
             statusHistory = statusHistory(own),
@@ -193,6 +198,25 @@ class JooqMemberExportStore(
                     ),
                     checkNotNull(employment.createdAt).toInstant(),
                     employment.endedAt?.toInstant(),
+                )
+            }
+
+    private fun documents(own: Subject): List<HeldDocument> =
+        dsl
+            .selectFrom(MEMBER_DOCUMENT)
+            .where(MEMBER_DOCUMENT.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_DOCUMENT.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_DOCUMENT.ID)
+            .fetch { row ->
+                val status = MemberDocumentStatus.valueOf(checkNotNull(row.status))
+                HeldDocument(
+                    MemberDocumentType.valueOf(checkNotNull(row.documentType)),
+                    status,
+                    row.paymentReference,
+                    row.expiresOn,
+                    checkNotNull(row.createdAt).toInstant(),
+                    // An ended row is not written again, so its last update is when it ended.
+                    row.updatedAt?.toInstant().takeIf { status != MemberDocumentStatus.CURRENT },
                 )
             }
 
