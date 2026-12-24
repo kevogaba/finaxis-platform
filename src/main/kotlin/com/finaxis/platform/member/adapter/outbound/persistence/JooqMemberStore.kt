@@ -157,6 +157,35 @@ class JooqMemberStore(
         return checkNotNull(find(organisationId, before.id, null))
     }
 
+    override fun touch(
+        before: MemberRecord,
+        actorId: UUID,
+    ): MemberRecord {
+        val updated =
+            dsl
+                .update(MEMBER)
+                .set(MEMBER.UPDATED_AT, OffsetDateTime.now())
+                .set(MEMBER.UPDATED_BY, actorId)
+                .set(MEMBER.ROW_VERSION, before.rowVersion + 1)
+                .where(MEMBER.ORGANISATION_ID.eq(before.organisationId))
+                .and(MEMBER.ID.eq(before.id))
+                .and(MEMBER.ROW_VERSION.eq(before.rowVersion))
+                .execute()
+        check(updated == 1) { "The locked member ${before.id} changed under its lock." }
+        return checkNotNull(find(before.organisationId, before.id, null))
+    }
+
+    override fun findSummary(
+        organisationId: UUID,
+        memberId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): MemberSummary? =
+        dsl
+            .selectFrom(MEMBER)
+            .where(visible(organisationId, memberId, visibleBranchIds))
+            .fetchOne()
+            ?.let(::summaryOf)
+
     override fun search(search: MemberSearch): MemberPage {
         var condition: Condition = MEMBER.ORGANISATION_ID.eq(search.organisationId)
         search.visibleBranchIds?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.`in`(it)) }
@@ -182,6 +211,7 @@ class JooqMemberStore(
             homeBranchId = checkNotNull(row.homeBranchId),
             displayName = checkNotNull(row.displayName),
             rowVersion = checkNotNull(row.rowVersion),
+            createdBy = row.createdBy,
         )
 
     private fun read(
@@ -190,10 +220,8 @@ class JooqMemberStore(
         visibleBranchIds: Set<UUID>?,
         forUpdate: Boolean,
     ): MemberRecord? {
-        var condition: Condition =
-            MEMBER.ORGANISATION_ID.eq(organisationId).and(MEMBER.ID.eq(memberId))
-        visibleBranchIds?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.`in`(it)) }
-        val query = dsl.selectFrom(MEMBER).where(condition)
+        val query =
+            dsl.selectFrom(MEMBER).where(visible(organisationId, memberId, visibleBranchIds))
         val row = (if (forUpdate) query.forUpdate().fetchOne() else query.fetchOne()) ?: return null
         val summary = summaryOf(row)
         return MemberRecord(
@@ -212,6 +240,15 @@ class JooqMemberStore(
             updatedAt = checkNotNull(row.updatedAt).toInstant(),
             rowVersion = summary.rowVersion,
         )
+    }
+
+    private fun visible(
+        organisationId: UUID,
+        memberId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): Condition {
+        val member = MEMBER.ORGANISATION_ID.eq(organisationId).and(MEMBER.ID.eq(memberId))
+        return visibleBranchIds?.let { member.and(MEMBER.HOME_BRANCH_ID.`in`(it)) } ?: member
     }
 
     private fun personOf(

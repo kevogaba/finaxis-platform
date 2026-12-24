@@ -39,6 +39,11 @@ class NativeImageResourceHintsTests {
         assertResourceRegistered("templates/email/organisation-invite.ftlh")
     }
 
+    @Test
+    fun `registers the phone number metadata`() {
+        assertResourceRegistered("com/google/i18n/phonenumbers/data/PhoneNumberMetadataProto_KE")
+    }
+
     private fun assertResourceRegistered(resource: String) {
         assertTrue(
             RuntimeHintsPredicates.resource().forResource(resource).test(hints),

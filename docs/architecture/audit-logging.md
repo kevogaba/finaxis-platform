@@ -553,17 +553,21 @@ allow-list above; it never carries the amount or the limit.
 
 `MemberAuditCommands` is the only builder of a member audit command (`MemberAuditFreeTextRuleTests`):
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
-`homeBranchId`, `previousHomeBranchId`, `rowVersion` and `refusalCode` (ADR 0062 P11). Resource
+`homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount` and `refusalCode` (ADR
+0062 P11). Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
-- A second person's amendment is a `DENIED` `member.amend` row at severity `HIGH` with
+- `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`
+  and no identifier type or value.
+- A second person's replacement is a `DENIED` `member.identifiers_replace` row; a second person's
+  amendment is a `DENIED` `member.amend` row at severity `HIGH` with
   `refusalCode` `member.not_author`, written through `AuditService.recordIndependently`.
 
 The changed values go to the configuration change log (module `member`, entity types `MEMBER` and
-`MEMBER_ADDRESS`) in the same transaction, with every personal column masked, `display_name`
-included.
+`MEMBER_ADDRESS`, and `MEMBER_IDENTIFIER` for an identifier row added or superseded) in the same
+transaction, with every personal column masked, `display_name` and identifier values included.
 
 By-laws (#534) use the same builder with resource type `BYLAW_POLICY_VERSION` and the facts
 `versionNumber`, `status`, `effectiveFrom`, `effectiveTo` and `refusalCode`, at severity `HIGH`:

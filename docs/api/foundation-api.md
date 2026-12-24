@@ -1811,6 +1811,8 @@ amends and reads a `DRAFT` member; submission, admission and withdrawal come lat
 | `PUT /api/v1/members/{member_id}` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members?branch_id&status&page&size` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
 | `GET /api/v1/members/{member_id}` | `member.view`, tenant-wide or at the home branch | `200`, with `person` and `addresses` |
+| `PUT /api/v1/members/{member_id}/identifiers` | `member.capture`; the author only | `200` `{id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/identifiers` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, identifiers}` |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
 Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
@@ -1827,6 +1829,19 @@ the tenant's regulatory pack's supported languages. `display_name` is derived fr
 `row_version`. An omitted optional value is cleared and an omitted language is `en`. Only the person
 who captured the member may amend it, and only while `DRAFT`. Moving the home branch needs
 `member.capture` at both branches.
+
+**Identifiers** (#537). The `PUT` body is `row_version` and `identifiers`, the whole set of a
+`DRAFT` member (at most six): `identifier_type` (`NATIONAL_ID`, `PASSPORT`, `TAX_ID`,
+`REGISTRATION_NUMBER`, `PHONE`, `EMAIL`), `value` and, for a national ID or passport only,
+`expires_on` (`dd-MM-yyyy`). One left out is removed. One per type; an individual holds no
+registration number. Values are kept normalised: a phone number in E.164 (without a `+` it is read
+in the organisation's country), a document number upper-cased without spaces or hyphens, an email
+in lower case. Only the general shape is checked. The `PUT` does not compare values with other
+members'; a duplicate is refused at submission (#543). The `GET` returns each current identifier
+with `id`, `identifier_type`, `value`, `verification_status` and `expires_on`; it is the only answer
+that holds identifier values. Only the person who captured a `DRAFT` member gets them whole. For
+anyone else, and after `DRAFT`, `masked` is `true`: the last four characters show (fewer for a
+short value, so that at least half is hidden), and an email keeps its first character and domain.
 
 **Personal data** (ADR 0062 P11). A mutation returns no personal data, since the idempotency store
 keeps responses. The date of birth is encrypted at rest under the tenant's data key and appears in
@@ -1854,6 +1869,10 @@ ones included) is a `403` too.
 | `422` | `member.language_not_supported` | A language the pack does not support |
 | `422` | `member.duplicate_address_type` | Two addresses of one type |
 | `422` | `member.display_name_too_long` | The names together exceed 200 characters |
+| `422` | `member.identifier_invalid` | A value without the shape of its type |
+| `422` | `member.identifier_type_repeated` | Two identifiers of one type |
+| `422` | `member.identifier_type_not_allowed` | A type this kind of member does not hold |
+| `422` | `member.identifier_expiry_not_allowed` | An expiry date on a type that does not expire |
 
 ### By-laws (#534)
 

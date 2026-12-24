@@ -1,6 +1,8 @@
 package com.finaxis.platform.member.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonFormat
+import com.fasterxml.jackson.annotation.JsonSetter
+import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
@@ -121,6 +123,7 @@ data class CaptureMemberRequest(
     @field:Valid
     val person: MemberPersonRequest?,
     @field:Size(max = 2)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
     val addresses: List<@Valid MemberAddressRequest>?,
 ) {
     /** The command form; validation has run. */
@@ -147,6 +150,7 @@ data class AmendMemberRequest(
     @field:Valid
     val person: MemberPersonRequest?,
     @field:Size(max = 2)
+    @param:JsonSetter(contentNulls = Nulls.FAIL)
     val addresses: List<@Valid MemberAddressRequest>?,
 ) {
     /** The command form; validation has run. */

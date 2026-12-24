@@ -7,6 +7,8 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.application.MemberIdentifierStore
 import com.finaxis.platform.member.application.MemberPage
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
@@ -27,6 +29,17 @@ data class MemberListFilter(
 )
 
 /**
+ * A member's current identifiers and the version a replacement of them must name. When [masked],
+ * each value shows only what `IdentifierType.mask` leaves.
+ */
+data class MemberIdentifierSet(
+    val memberId: UUID,
+    val rowVersion: Long,
+    val masked: Boolean,
+    val identifiers: List<MemberIdentifier>,
+)
+
+/**
  * The gated reads of the register (ADR 0030 point 5, target-aware): `member.view` tenant-wide or
  * at the member's home branch. These service checks are the only gate of the GET routes. A
  * branch-scoped caller gets the same 403 for an unknown id and a member of another branch; only a
@@ -36,6 +49,7 @@ data class MemberListFilter(
 class MemberQueryService(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
+    private val identifierStore: MemberIdentifierStore,
 ) {
     /**
      * One member with their person and addresses, read from one snapshot: an amendment committing
@@ -50,6 +64,35 @@ class MemberQueryService(
         val visibility = requireView(actor)
         return members.find(actor.organisationId, memberId, visibility.restriction)
             ?: throw unseenMember(visibility)
+    }
+
+    /**
+     * One member's current identifiers, read from one snapshot. They are whole only for the
+     * author of a `DRAFT`, who states them; every other reader gets them masked.
+     */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun identifiers(
+        actor: MemberActor,
+        memberId: UUID,
+    ): MemberIdentifierSet {
+        val visibility = requireView(actor)
+        val member =
+            members.findSummary(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        val whole = member.status == MemberStatus.DRAFT && member.createdBy == actor.actorId
+        val identifiers = identifierStore.current(actor.organisationId, member.id)
+        return MemberIdentifierSet(
+            memberId = member.id,
+            rowVersion = member.rowVersion,
+            masked = !whole,
+            identifiers =
+                if (whole) {
+                    identifiers
+                } else {
+                    identifiers.map { it.copy(value = it.type.mask(it.value)) }
+                },
+        )
     }
 
     /**

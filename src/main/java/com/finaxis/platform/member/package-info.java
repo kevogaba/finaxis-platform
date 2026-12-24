@@ -4,10 +4,11 @@
  * lifecycle} is a staff user's access to a tenant.
  *
  * <p>#532 holds the register schema, the member state machine, the member number and the capture,
- * amendment and reads of a draft member. The base package is what other modules may use: {@code
- * iam} implements {@code MemberPermissionGuard} and {@code lifecycle} implements {@code
- * MemberNumberFormatLookup}, {@code MemberBranchLookup} and {@code MemberBusinessDateLookup} there,
- * and this module depends on neither {@code iam} nor {@code lifecycle}.
+ * amendment and reads of a draft member, and #537 its identifiers. The base package is what other
+ * modules may use: {@code iam} implements {@code MemberPermissionGuard} and {@code lifecycle}
+ * implements {@code MemberNumberFormatLookup}, {@code MemberBranchLookup}, {@code
+ * MemberBusinessDateLookup} and {@code MemberCountryLookup} there, and this module depends on
+ * neither {@code iam} nor {@code lifecycle}.
  *
  * <p>BIAN: Party Reference Data Directory (adapted), Party Lifecycle Management (adapted) — a SACCO
  * member is customer and owner at once, and the number, identifiers and status model are the
@@ -20,6 +21,7 @@
       "common::audit",
       "common::context",
       "common::data-keys",
+      "common::id",
       "common::messaging",
       "common::persistence",
       "common::transitions",

@@ -77,7 +77,12 @@ of birth encrypted under the tenant's data key, and `MemberAuditCommands`, the o
 member audit row. A member mutation returns id, status and `row_version` only, and a `MemberActor`
 is built by `MemberCaller` only (ADR 0062 P11; `ReadGateRules`). No submission or approval yet:
 `member.approve` is the one entry in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement`
-until #543. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
+until #543. #537 built a draft's identifiers (`PUT` and `GET
+/api/v1/members/{member_id}/identifiers`; `MemberIdentifierService`, the draft's author under the
+member row lock, with `MemberDraftLock` shared with amendment): values normalised (a phone number to
+E.164, read in the organisation's country through the port `MemberCountryLookup`, `lifecycle`),
+encrypted and blind-indexed, and `MemberIdentifierLiveness` (`markLive`, `clearLive`, `MANDATORY`),
+whose first caller is #543. The identifier search is not built yet. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
@@ -1413,7 +1418,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   tenant and type except email; one current per member and type). The application role holds
   `SELECT, INSERT` and a column-level `UPDATE` (the envelope, and for an identifier its index and
   state), no `DELETE`. Both envelope columns are `TenantCiphertextSource`s. Normalisation and type
-  rules are `member` domain code; phone normalisation and every use are later work of #537.
+  rules are `member` domain code, phone numbers included (libphonenumber); the search over the index
+  is later work of #537.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,

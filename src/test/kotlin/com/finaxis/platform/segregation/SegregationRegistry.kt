@@ -245,6 +245,7 @@ object SegregationRegistry {
         mapOf(
             "AmendManualJournalRequest" to "manual_journal_row_version",
             "AmendMemberRequest" to "member_row_version",
+            "ReplaceMemberIdentifiersRequest" to "member_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
@@ -347,9 +348,6 @@ object SegregationRegistry {
         mapOf(
             "member_transition_log" to "written by the member lifecycle, which no route drives",
             "notification_dispatch" to "written by MemberMessaging, which no route drives yet",
-            "member_identifier" to "nothing writes it yet; identifier capture is #537's next part",
-            "tenant_blind_index_key" to
-                "created by the first identifier write, which no route drives yet",
             "stored_object" to "written by the document store, which no route drives yet",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",

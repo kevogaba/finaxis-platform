@@ -320,6 +320,10 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".MemberPersonCiphertextSource",
+                // The identifier store: seals and opens identifier values; the seeder writes B's
+                // and the identifier routes are probed (#537).
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".JooqMemberIdentifierStore",
                 // The document store: seals an object's key; no route reaches it yet, and
                 // DocumentStoreIntegrationTests refuses another tenant's read (#535).
                 "com.finaxis.platform.common.documents.DocumentStoreService",
@@ -328,8 +332,9 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.common.documents.adapter.outbound.persistence" +
                     ".StoredObjectCiphertextSource",
-                // The blind index: seals and opens each tenant's index key; no route reaches it
-                // yet, and TenantBlindIndexIntegrationTests refuses another tenant's scope (#537).
+                // The blind index: seals and opens each tenant's index key, reached by the probed
+                // identifier write; TenantBlindIndexIntegrationTests refuses another tenant's
+                // scope (#537).
                 "com.finaxis.platform.common.datakeys.TenantBlindIndexService",
                 // The ciphertext source of the key rotation for those keys.
                 "com.finaxis.platform.common.datakeys.adapter.outbound.persistence" +

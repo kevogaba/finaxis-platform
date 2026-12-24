@@ -195,7 +195,7 @@ class LifecycleResourceSeeder(
             .fetchOne(USER_ORGANISATION_MEMBERSHIP.ID)
             ?: error("the administrator of $organisation has no membership")
 
-    private fun auditEventOf(organisation: UUID): UUID =
+    fun auditEventOf(organisation: UUID): UUID =
         dsl
             .select(AUDIT_EVENT.ID)
             .from(AUDIT_EVENT)
