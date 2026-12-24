@@ -3,6 +3,7 @@ package com.finaxis.platform.member.adapter.inbound.web
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.common.web.api.apiPageOf
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -11,6 +12,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.CaptureMemberRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberSummaryResponse
+import com.finaxis.platform.member.adapter.inbound.web.dto.SearchMembersRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.application.AmendMemberCommand
@@ -45,7 +47,7 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
 /**
- * The SACCO member register (ADR 0062): capture, amend and read a draft member.
+ * The SACCO member register (ADR 0062): capture, amend, read and search members.
  *
  * The reads carry no `@PreAuthorize`: the target-aware [MemberQueryService] is their only gate. A
  * mutation carries `member.capture`, and the service checks it again at the home branch. A
@@ -179,7 +181,8 @@ class MemberController(
         summary = "List members",
         description =
             "Lists members by name then id, filtered by home branch and status. There is no name " +
-                "filter. A branch-scoped holder sees its branches' members. Requires " +
+                "filter; see `POST /members/search`. A branch-scoped holder sees its branches' " +
+                "members. Requires " +
                 "`member.view`, target-aware.",
     )
     @ApiResponses(
@@ -204,6 +207,45 @@ class MemberController(
                 MemberCaller.tenant(),
                 MemberListFilter(branchId, parseStatus(status), page, size),
             )
+        return apiPageOf(
+            items = result.items.map { it.toResponse() },
+            number = page,
+            size = size,
+            totalItems = result.totalItems,
+        )
+    }
+
+    /** Searches the members the caller may see; the criterion travels in the body only. */
+    @PostMapping("/search")
+    @BodyCarriedRead
+    @Operation(
+        summary = "Search members",
+        description =
+            "Finds members by exactly one of `member_number` (whole), `name` (any part, at " +
+                "least 3 characters, case ignored) or `identifier` (whole, normalised as a " +
+                "stored one is). A read sent as a `POST` so that no criterion is in a URL. " +
+                "Results are by name then id, without identifiers or dates of birth. A " +
+                "branch-scoped holder finds its branches' members. Requires `member.view`, " +
+                "target-aware.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Member page"),
+        ApiResponse(
+            responseCode = "400",
+            description =
+                "Not exactly one criterion, a name under 3 characters, or an invalid page",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description = "The identifier value is not valid for its type",
+        ),
+    )
+    fun search(
+        @RequestBody @Valid request: SearchMembersRequest,
+    ): ApiPage<MemberSummaryResponse> {
+        val page = request.page ?: 0
+        val size = request.size ?: DEFAULT_SEARCH_SIZE
+        val result = members.search(MemberCaller.tenant(), request.toCriteria(), page, size)
         return apiPageOf(
             items = result.items.map { it.toResponse() },
             number = page,
@@ -242,5 +284,9 @@ class MemberController(
                 "invalid_parameter",
                 "The status parameter is not a member status.",
             )
+    }
+
+    private companion object {
+        const val DEFAULT_SEARCH_SIZE = 25
     }
 }

@@ -2,13 +2,17 @@ package com.finaxis.platform.member.application.query
 
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.GatedRead
+import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.application.MemberIdentifierInput
+import com.finaxis.platform.member.application.MemberIdentifierRules
 import com.finaxis.platform.member.application.MemberIdentifierStore
+import com.finaxis.platform.member.application.MemberMatch
 import com.finaxis.platform.member.application.MemberPage
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
@@ -19,6 +23,21 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+
+/**
+ * What a register search looks for: exactly one of the three. It travels in a request body only,
+ * and the string form holds no value (ADR 0062 P11).
+ */
+data class MemberSearchCriteria(
+    /** A member number, exact. */
+    val memberNumber: String?,
+    /** Part of a display name, at least three characters. */
+    val name: String?,
+    /** A whole identifier, normalised as a stored one is; it has no expiry date. */
+    val identifier: MemberIdentifierInput?,
+) {
+    override fun toString(): String = "MemberSearchCriteria([redacted])"
+}
 
 /** The filters of the member list. There is no name filter: access logs record query strings. */
 data class MemberListFilter(
@@ -50,6 +69,7 @@ class MemberQueryService(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
     private val identifierStore: MemberIdentifierStore,
+    private val identifierRules: MemberIdentifierRules,
 ) {
     /**
      * One member with their person and addresses, read from one snapshot: an amendment committing
@@ -124,11 +144,76 @@ class MemberQueryService(
         )
     }
 
+    /**
+     * A page of the visible members matching [criteria], by name then id. It returns summaries
+     * only and opens no stored member value; an identifier is compared by its blind index.
+     */
+    @GatedRead
+    @Transactional(readOnly = true)
+    fun search(
+        actor: MemberActor,
+        criteria: MemberSearchCriteria,
+        page: Int,
+        size: Int,
+    ): MemberPage {
+        val visibility = requireView(actor)
+        requireValidPage(page, size)
+        val match =
+            matchOf(actor.organisationId, criteria) ?: return MemberPage(emptyList(), 0)
+        return members.search(
+            MemberSearch(
+                organisationId = actor.organisationId,
+                visibleBranchIds = visibility.restriction,
+                branchId = null,
+                status = null,
+                page = page,
+                size = size,
+                match = match,
+            ),
+        )
+    }
+
+    /** Null when nothing can match: the tenant has indexed no identifier yet. */
+    private fun matchOf(
+        organisationId: UUID,
+        criteria: MemberSearchCriteria,
+    ): MemberMatch? {
+        val (memberNumber, name, identifier) = criteria
+        if (listOfNotNull(memberNumber, name, identifier).size != 1) {
+            throw InvalidRequestException(
+                "invalid_parameter",
+                "State exactly one of member_number, name or identifier.",
+            )
+        }
+        return memberNumber?.let { MemberMatch.Number(it.trim()) }
+            ?: name?.let { MemberMatch.Name(nameFragment(it)) }
+            ?: checkNotNull(identifier).let { stated ->
+                identifierRules
+                    .searchIndex(organisationId, stated.type, stated.value)
+                    ?.let { MemberMatch.Identifier(stated.type, it) }
+            }
+    }
+
+    private fun nameFragment(raw: String): String {
+        val fragment = raw.trim()
+        if (fragment.codePointCount(0, fragment.length) < MIN_NAME_FRAGMENT) {
+            throw InvalidRequestException(
+                "invalid_parameter",
+                "A name search needs at least $MIN_NAME_FRAGMENT characters.",
+            )
+        }
+        return fragment
+    }
+
     private fun requireView(actor: MemberActor): MemberBranchVisibility {
         val visibility =
             guard.branchVisibility(actor.actorId, actor.organisationId, MemberPermissions.VIEW)
         if (visibility.isNone) throw MissingPermissionException(MemberPermissions.VIEW)
         return visibility
+    }
+
+    private companion object {
+        const val MIN_NAME_FRAGMENT = 3
     }
 }
 

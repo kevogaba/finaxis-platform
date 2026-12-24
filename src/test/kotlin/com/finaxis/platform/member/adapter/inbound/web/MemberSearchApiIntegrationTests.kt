@@ -1,0 +1,198 @@
+package com.finaxis.platform.member.adapter.inbound.web
+
+import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.common.web.api.ApiJsonCodec
+import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
+import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
+import com.finaxis.platform.jooq.tables.references.API_IDEMPOTENCY_RECORD
+import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
+import com.finaxis.platform.member.domain.MemberPermissions
+import org.jooq.DSLContext
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.post
+import org.springframework.test.web.servlet.put
+import tools.jackson.databind.JsonNode
+import java.util.UUID
+import kotlin.test.assertEquals
+
+/** Full-stack proof of `POST /api/v1/members/search` (#537, ADR 0062 P11). */
+@Import(PostgresTestConfiguration::class)
+@SpringBootTest
+@AutoConfigureMockMvc
+class MemberSearchApiIntegrationTests
+    @Autowired
+    constructor(
+        mockMvc: MockMvc,
+        dsl: DSLContext,
+        apiJsonCodec: ApiJsonCodec,
+        organisationProvisioningService: OrganisationProvisioningService,
+    ) : MemberApiTestSupport(mockMvc, dsl, apiJsonCodec, organisationProvisioningService) {
+        @Test
+        fun `each criterion finds the member and answers summaries only`() {
+            val tenant = tenant()
+            val branch = branch(tenant.id)
+            val zawadi = captureId(tenant.maker, Form(branch).capture())
+            val baraka =
+                captureId(tenant.maker, Form(branch, firstName = "Baraka").capture())
+            identify(tenant.maker, zawadi, "PHONE", "0712 345 678")
+            dsl
+                .update(MEMBER)
+                .set(MEMBER.STATUS, "ACTIVE")
+                .set(MEMBER.MEMBER_NUMBER, "M-000042")
+                .set(MEMBER.ADMITTED_ON, java.time.LocalDate.of(2026, 1, 1))
+                .where(MEMBER.ID.eq(baraka))
+                .execute()
+
+            val byName = search(tenant.maker, """{"name":"  MOLLEL "}""").expect(200)
+            assertEquals(listOf(baraka, zawadi), ids(byName))
+            assertEquals(
+                setOf(
+                    "id",
+                    "member_type",
+                    "status",
+                    "home_branch_id",
+                    "display_name",
+                    "row_version",
+                ),
+                byName
+                    .required("items")
+                    .first { it.text("id") == zawadi.toString() }
+                    .fields() - "member_number",
+            )
+            val second = search(tenant.maker, """{"name":"mollel","page":1,"size":1}""")
+            assertEquals(listOf(zawadi), ids(second.expect(200)))
+            assertEquals(
+                listOf(baraka),
+                ids(search(tenant.maker, """{"member_number":" M-000042 "}""").expect(200)),
+            )
+            listOf("0712345678", "+255 712 345 678").forEach {
+                assertEquals(
+                    listOf(zawadi),
+                    ids(search(tenant.maker, identifier("PHONE", it)).expect(200)),
+                )
+            }
+            assertEquals(
+                emptyList(),
+                ids(search(tenant.maker, identifier("NATIONAL_ID", "0712345678")).expect(200)),
+            )
+        }
+
+        @Test
+        fun `LIKE wildcards in a name are literal text`() {
+            val tenant = tenant()
+            captureId(tenant.maker, Form(branch(tenant.id)).capture())
+
+            listOf("%%%", "___", "Zaw%", "Za_adi").forEach {
+                assertEquals(
+                    emptyList(),
+                    ids(search(tenant.maker, """{"name":"$it"}""").expect(200)),
+                    it,
+                )
+            }
+        }
+
+        @Test
+        fun `a search needs exactly one usable criterion, refused without its value`() {
+            val tenant = tenant()
+
+            listOf(
+                "{}",
+                """{"name":"Mollel","member_number":"M-1"}""",
+                """{"name":"  zq  "}""",
+                """{"name":"Mollel","size":101}""",
+            ).forEach { search(tenant.maker, it).expect(400) }
+            val refused = search(tenant.maker, identifier("PHONE", "12AB34")).expect(422)
+            assertEquals("member.identifier_invalid", refused.text("code"))
+            assertEquals(false, "12AB34" in refused.toString())
+        }
+
+        @Test
+        fun `a search keeps to the caller's branches and tenant, and records nothing`() {
+            val tenant = tenant()
+            val near = branch(tenant.id)
+            val far = branch(tenant.id)
+            val visible = captureId(tenant.maker, Form(near).capture())
+            val hidden = captureId(tenant.maker, Form(far).capture())
+            identify(tenant.maker, hidden, "PASSPORT", "AB123456")
+            val scoped = seedUser("member-scoped")
+            fixture.grantBranchPermissionsWithViews(
+                tenant.id,
+                near,
+                scoped,
+                MemberPermissions.VIEW,
+            )
+            val viewer = token(tenant.id, scoped)
+            val records = idempotencyRecords(tenant.id)
+
+            assertEquals(
+                listOf(visible),
+                ids(search(viewer, """{"name":"Mollel"}""").expect(200)),
+            )
+            val passport = identifier("PASSPORT", "ab-123456")
+            assertEquals(emptyList(), ids(search(viewer, passport).expect(200)))
+            assertEquals(listOf(hidden), ids(search(tenant.maker, passport).expect(200)))
+
+            // A tenant with no index key matches nothing; another tenant's value is not found.
+            val stranger = tenant()
+            assertEquals(emptyList(), ids(search(stranger.maker, passport).expect(200)))
+            assertEquals(
+                emptyList(),
+                ids(search(stranger.maker, """{"name":"Mollel"}""").expect(200)),
+            )
+            val nobody = token(tenant.id, seedUser("member-nobody"))
+            search(nobody, """{"name":"Mollel"}""").expect(403)
+            assertEquals(records, idempotencyRecords(tenant.id))
+        }
+
+        private fun idempotencyRecords(organisation: UUID): Int =
+            dsl.fetchCount(
+                API_IDEMPOTENCY_RECORD,
+                API_IDEMPOTENCY_RECORD.SCOPE_ORGANISATION_ID.eq(organisation),
+            )
+
+        private fun identifier(
+            type: String,
+            value: String,
+        ): String = """{"identifier":{"identifier_type":"$type","value":"$value"}}"""
+
+        private fun identify(
+            token: AppPrincipalAuthenticationToken,
+            member: UUID,
+            type: String,
+            value: String,
+        ) {
+            mockMvc
+                .put("${ApiPaths.MEMBERS}/$member/identifiers") {
+                    header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        """{"row_version":0,"identifiers":
+                            [{"identifier_type":"$type","value":"$value"}]}"""
+                    with(authentication(token))
+                }.andExpect { status { isOk() } }
+        }
+
+        private fun search(
+            token: AppPrincipalAuthenticationToken,
+            content: String,
+        ): ResultActionsDsl =
+            mockMvc.post("${ApiPaths.MEMBERS}/search") {
+                contentType = MediaType.APPLICATION_JSON
+                this.content = content
+                with(authentication(token))
+            }
+
+        private fun ids(page: JsonNode): List<UUID> =
+            page.required("items").values().map { UUID.fromString(it.text("id")) }
+    }

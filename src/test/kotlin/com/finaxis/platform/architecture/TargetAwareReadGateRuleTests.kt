@@ -1,5 +1,6 @@
 package com.finaxis.platform.architecture
 
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.iam.adapter.inbound.web.RoleAssignmentController
 import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchAssignmentController
 import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchController
@@ -48,6 +49,14 @@ class TargetAwareReadGateRuleTests {
                 )
             }
         }
+    }
+
+    @Test
+    fun `the body carried member search carries no pinned context view gate`() {
+        val method = MemberController::class.java.methods.single { it.name == "search" }
+
+        assertNotNull(method.getAnnotation(BodyCarriedRead::class.java), "search is a read")
+        assertNull(method.getAnnotation(PreAuthorize::class.java), "target-aware only (ADR 0030)")
     }
 
     @Test

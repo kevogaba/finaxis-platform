@@ -5,17 +5,18 @@ package com.finaxis.platform.common.web.idempotency
  * never in a URL (ADR 0062 P11).
  *
  * Such a route is not an [IdempotentMutation]: no idempotency record and no response body is kept,
- * and the published contract shows no `Idempotency-Key`, `409` or `422`. Every rule for a read
- * applies to it, and `ApiVersioningArchitectureTest` accepts it only on a pinned list of handlers.
- * It must never change state.
+ * and the published contract shows no `Idempotency-Key` and no shared `409` or `422`; a route
+ * declares a `422` of its own when its criteria can be refused. Every rule for a read applies to
+ * it, and `ApiVersioningArchitectureTest` accepts it only on a pinned list of handlers. It must
+ * never change state.
  *
  * The idempotency filters act by HTTP method, so such a route still echoes an `Idempotency-Key`
  * header and refuses a malformed one with `400`, with no other effect.
  *
- * Rate-limit rules act by method and path too, so a `POST` read is charged as a command. **The
- * first production route must add an exact-path `POST` rule with the read policy, before the
- * catch-all `POST` rule, in both rate-limit configurations** (`application.yaml` and the defaults
- * in `RateLimitPathProperties`).
+ * Rate-limit rules act by method and path too, so a `POST` read is charged as a command. **Each
+ * production route must add an exact-path `POST` rule with a read policy (`tenant-read`, or a
+ * tighter one of its own), before the catch-all `POST` rule, in both rate-limit configurations**
+ * (`application.yaml` and the defaults in `RateLimitPathProperties`).
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.RUNTIME)

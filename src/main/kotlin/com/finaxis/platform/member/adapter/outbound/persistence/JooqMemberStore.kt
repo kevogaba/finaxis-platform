@@ -5,10 +5,12 @@ import com.finaxis.platform.common.datakeys.decryptText
 import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
+import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDetails
+import com.finaxis.platform.member.application.MemberMatch
 import com.finaxis.platform.member.application.MemberPage
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
@@ -191,6 +193,7 @@ class JooqMemberStore(
         search.visibleBranchIds?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.`in`(it)) }
         search.branchId?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.eq(it)) }
         search.status?.let { condition = condition.and(MEMBER.STATUS.eq(it.name)) }
+        search.match?.let { condition = condition.and(matching(search.organisationId, it)) }
         val items =
             dsl
                 .selectFrom(MEMBER)
@@ -201,6 +204,34 @@ class JooqMemberStore(
                 .fetch { row -> summaryOf(row) }
         return MemberPage(items, dsl.fetchCount(MEMBER, condition).toLong())
     }
+
+    private fun matching(
+        organisationId: UUID,
+        match: MemberMatch,
+    ): Condition =
+        when (match) {
+            is MemberMatch.Number -> {
+                MEMBER.MEMBER_NUMBER.eq(match.memberNumber)
+            }
+
+            // jOOQ escapes the LIKE wildcards of the fragment. No trigram index: a contains
+            // match reads every name of the tenant.
+            is MemberMatch.Name -> {
+                MEMBER.DISPLAY_NAME.containsIgnoreCase(match.fragment)
+            }
+
+            is MemberMatch.Identifier -> {
+                MEMBER.ID.`in`(
+                    DSL
+                        .select(MEMBER_IDENTIFIER.MEMBER_ID)
+                        .from(MEMBER_IDENTIFIER)
+                        .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisationId))
+                        .and(MEMBER_IDENTIFIER.IDENTIFIER_TYPE.eq(match.type.name))
+                        .and(MEMBER_IDENTIFIER.BLIND_INDEX.eq(match.blindIndex))
+                        .and(MEMBER_IDENTIFIER.SUPERSEDED_AT.isNull),
+                )
+            }
+        }
 
     private fun summaryOf(row: MemberRow) =
         MemberSummary(

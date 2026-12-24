@@ -6,9 +6,11 @@ import com.finaxis.platform.member.MemberCountryLookup
 import com.finaxis.platform.member.domain.IdentifierNormalisation
 import com.finaxis.platform.member.domain.IdentifierRuleViolation
 import com.finaxis.platform.member.domain.IdentifierShape
+import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.identifierRuleViolation
 import org.springframework.stereotype.Component
 import java.time.LocalDate
+import java.util.UUID
 
 /** What the register accepts of a member's identifiers, and the form it keeps them in. */
 @Component
@@ -31,13 +33,9 @@ class MemberIdentifierRules(
         val organisationId = member.organisationId
         return inputs.map { input ->
             val value =
-                IdentifierNormalisation
-                    .of(input.type, input.value) { countries.countryCode(organisationId) }
-                    ?.takeIf { input.expiresOn == null || input.expiresOn in EXPIRY_DATES }
-                    ?: throw InvalidOperationException(
-                        code = MemberErrors.IDENTIFIER_INVALID,
-                        safeDetail = "The ${input.type} identifier is not valid.",
-                    )
+                normalised(organisationId, input.type, input.value)
+                    .takeIf { input.expiresOn == null || input.expiresOn in EXPIRY_DATES }
+                    ?: throw invalid(input.type)
             NewMemberIdentifier(
                 type = input.type,
                 value = value,
@@ -46,6 +44,35 @@ class MemberIdentifierRules(
             )
         }
     }
+
+    /**
+     * The blind index under which [raw], normalised as [prepare] does, would be stored, or `null`
+     * when the tenant has no index key yet. It writes nothing.
+     */
+    fun searchIndex(
+        organisationId: UUID,
+        type: IdentifierType,
+        raw: String,
+    ): ByteArray? =
+        blindIndex.macIfKeyed(
+            organisationId,
+            type.blindIndexContext,
+            normalised(organisationId, type, raw),
+        )
+
+    private fun normalised(
+        organisationId: UUID,
+        type: IdentifierType,
+        raw: String,
+    ): String =
+        IdentifierNormalisation.of(type, raw) { countries.countryCode(organisationId) }
+            ?: throw invalid(type)
+
+    private fun invalid(type: IdentifierType) =
+        InvalidOperationException(
+            code = MemberErrors.IDENTIFIER_INVALID,
+            safeDetail = "The $type identifier is not valid.",
+        )
 
     private fun refusal(violation: IdentifierRuleViolation) =
         when (violation) {
