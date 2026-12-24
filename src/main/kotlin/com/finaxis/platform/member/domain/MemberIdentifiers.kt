@@ -41,7 +41,7 @@ enum class IdentifierType {
             val first = if (name.length > 1) name.take(1) else ""
             return "$first$MASK_OF_NAME@${value.substringAfter('@')}"
         }
-        return maskTail(value)
+        return maskAllButTail(value)
     }
 
     /** Whether a document proves it (#538): a phone number or an email address has none. */
@@ -80,13 +80,16 @@ enum class IdentifierType {
     }
 }
 
-/** [value] with all but its last four characters hidden, at least half of it. */
-internal fun maskTail(value: String): String {
+private const val SHOWN = 4
+
+/**
+ * [value] with only its last four characters shown, fewer when that would leave less than half
+ * hidden.
+ */
+fun maskAllButTail(value: String): String {
     val shown = minOf(SHOWN, value.length / 2)
     return "*".repeat(value.length - shown) + value.takeLast(shown)
 }
-
-private const val SHOWN = 4
 
 /** What is known of an identifier's truth; only an identity check moves it (#538). */
 enum class VerificationStatus {
@@ -152,6 +155,8 @@ object IdentifierNormalisation {
     private val REGISTRATION_NUMBER = Regex("(?=.*[A-Z0-9])[A-Z0-9/.-]{4,30}")
     private val EMAIL = Regex("[^@\\s\\p{Cntrl}\\p{Cf}]+@[^@\\s\\p{Cntrl}\\p{Cf}]+")
 
+    private val SHORT_REFERENCE = Regex("(?=.*[A-Z0-9])[A-Z0-9/.-]{1,40}")
+
     // No letters: the parser would read them as keypad digits.
     private val PHONE = Regex("\\+?[0-9 ().-]{3,30}")
 
@@ -213,6 +218,13 @@ object IdentifierNormalisation {
     /** A registration number: spaces do not count; `/`, `-` and `.` are part of it. */
     fun registrationNumber(raw: String): String? =
         canonical(raw, Char::isWhitespace).takeIf(REGISTRATION_NUMBER::matches)
+
+    /**
+     * A short reference such as a payroll number, an employer code or a check-off code: upper
+     * case, and spaces do not count; `/`, `-` and `.` are part of it.
+     */
+    fun shortReference(raw: String): String? =
+        canonical(raw, Char::isWhitespace).takeIf(SHORT_REFERENCE::matches)
 
     /** An email address: NFC, trimmed, in lower case, with no invisible format character. */
     fun email(raw: String): String? =

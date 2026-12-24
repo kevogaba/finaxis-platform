@@ -96,7 +96,12 @@ nominee shares may total below 100.00, never above; `MemberRelatedPartyCompleten
 (`MANDATORY`; a next of kin for an individual, nominees exactly 100.00) is #543's to call at
 submission. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
-consumer module depends on; the pack-bound check on values is deferred.
+consumer module depends on; the pack-bound check on values is deferred. #540 built the employer
+register (`V84`; `/api/v1/tenant/employers`, `EmployerService`: every registration, change,
+deactivation and reactivation is approved by a second person, unless its proposer withdraws it;
+the list takes `pending` and a name-or-code `q`), a draft's employments (`PUT` and
+`GET /api/v1/members/{member_id}/employments`, the author under `MemberDraftLock`) and the
+check-off read port `CheckOffMembers` (`member::check-off`, member ids only, no payroll number).
 
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,
@@ -1466,6 +1471,18 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   or removal ends the row). A share exactly for a `NOMINEE`; guardian and identification each
   whole or absent. The application role holds `SELECT, INSERT, UPDATE`, no `DELETE`.
 
+- `V84__member_employers.sql` — **two tables, three permissions, no trigger** (#540, ADR 0062 P15;
+  `V83` is #539's): `employer` (code unique among rows not rejected or withdrawn; `proposed_name`,
+  `proposed_check_off_code` and `proposed_status` hold what waits for a second person, one at a
+  time; `proposal_withdrawn` marks one its proposer took back) and `member_employment` (the payroll
+  number as an envelope and blind index; `ended_at` marks a removed or replaced row; no overlap per
+  member and employer; a payroll number is one employment's per employer on each day, by exclusion).
+  The application role holds `SELECT, INSERT` and a column-level `UPDATE` on both. `employer.view`
+  (at any branch reads; `LOW`, `43000000-…-010`), `.manage` (`MEDIUM`, `…011`) and `.approve`
+  (`HIGH`, `…012`), `TENANT` scope, administrators only; the catalogue is now 140 codes, 139
+  `ACTIVE`. The envelope is a `TenantCiphertextSource` (`member_employment`).
+  `EmployerPermissionMigrationTests` re-runs the permission section.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1558,6 +1575,7 @@ on a line, two settlement flags).
 `V81` is the blind index key and the member identifiers (two tables).
 `V82` is the identity verification evidence (one table, one permission).
 `V83` is the members' related parties (one table).
+`V84` is the employer register and employments (two tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -121,7 +121,7 @@ class IdentityVerificationService(
             command.actor.actorId,
             member,
             MemberErrors.IDENTIFIER_MISMATCH,
-            MemberAuditCommands.identifierFacts(identifier),
+            identifierAuditFacts(identifier),
         )
         throw InvalidOperationException(
             code = MemberErrors.IDENTIFIER_MISMATCH,

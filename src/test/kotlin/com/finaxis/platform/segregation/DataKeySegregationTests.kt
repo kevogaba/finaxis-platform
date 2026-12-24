@@ -315,6 +315,13 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation: re-encrypts sensitive setting rows.
                 "com.finaxis.platform.lifecycle.adapter.outbound.persistence" +
                     ".OrganisationSettingCiphertextSource",
+                // The employment store: seals and opens payroll numbers; the seeder writes B's and
+                // the employment routes are probed (#540).
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".JooqMemberEmploymentStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".MemberEmploymentCiphertextSource",
                 // The member store: seals and opens a date of birth, probed below (#532).
                 "com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore",
                 // The ciphertext source of the key rotation for those envelopes.

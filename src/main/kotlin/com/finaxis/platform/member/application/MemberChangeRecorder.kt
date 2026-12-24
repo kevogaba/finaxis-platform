@@ -146,6 +146,52 @@ class MemberChangeRecorder(
         record(actorId, member, RELATED_PARTY_TABLE, columns, stored.id)
     }
 
+    /**
+     * Records the employment rows that [ended] and [added] under [member]. Which employer, the
+     * payroll number and the period are personal, so all are masked.
+     */
+    fun employmentsReplaced(
+        actorId: UUID,
+        member: MemberRecord,
+        ended: List<StoredEmployment>,
+        added: List<Pair<UUID, NewMemberEmployment>>,
+    ) {
+        ended.forEach {
+            val row = EmploymentRow(it.id, it.employerId, it.payrollIndex, it.fromDate, it.toDate)
+            recordEmployment(actorId, member, row) { column -> column.deleted() }
+        }
+        added.forEach { (id, new) ->
+            val row =
+                EmploymentRow(id, new.employerId, new.payrollIndex, new.fromDate, new.toDate)
+            recordEmployment(actorId, member, row) { column -> column.added() }
+        }
+    }
+
+    private class EmploymentRow(
+        val id: UUID,
+        val employerId: UUID,
+        val payrollIndex: ByteArray?,
+        val fromDate: LocalDate,
+        val toDate: LocalDate?,
+    )
+
+    private fun recordEmployment(
+        actorId: UUID,
+        member: MemberRecord,
+        row: EmploymentRow,
+        change: (Column) -> ColumnChange,
+    ) {
+        val columns =
+            listOf(
+                personal("employer_id", row.employerId),
+                // The mask stands for the number: a sensitive side is never read.
+                personal("payroll_number_enc", row.payrollIndex?.let { ConfigurationValues.MASK }),
+                personal("from_date", row.fromDate),
+                personal("to_date", row.toDate),
+            ).filter { it.value != null }.map(change)
+        record(actorId, member, EMPLOYMENT_TABLE, columns, row.id)
+    }
+
     /** What the change log records of an identifier row; its value is not needed. */
     private data class IdentifierRow(
         val id: UUID,
@@ -251,6 +297,7 @@ class MemberChangeRecorder(
                         ADDRESS_TABLE -> ADDRESS_ENTITY
                         IDENTIFIER_TABLE -> IDENTIFIER_ENTITY
                         RELATED_PARTY_TABLE -> RELATED_PARTY_ENTITY
+                        EMPLOYMENT_TABLE -> EMPLOYMENT_ENTITY
                         else -> MEMBER_ENTITY
                     },
                 entityId = entityId,
@@ -269,6 +316,8 @@ class MemberChangeRecorder(
         const val IDENTIFIER_TABLE = "member_identifier"
         const val RELATED_PARTY_ENTITY = "MEMBER_RELATED_PARTY"
         const val RELATED_PARTY_TABLE = "member_related_party"
+        const val EMPLOYMENT_ENTITY = "MEMBER_EMPLOYMENT"
+        const val EMPLOYMENT_TABLE = "member_employment"
         const val MEMBER_TABLE = "member"
         const val PERSON_TABLE = "member_person"
         const val ADDRESS_TABLE = "member_address"

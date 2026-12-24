@@ -556,8 +556,8 @@ allow-list above; it never carries the amount or the limit.
 `MemberAuditCommands` is the only builder of a member audit command (`MemberAuditFreeTextRuleTests`):
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
-`identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount` and
-`refusalCode` (ADR 0062 P11). Resource
+`identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
+`employmentCount`, `proposal` and `refusalCode` (ADR 0062 P11). Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
@@ -581,6 +581,16 @@ The changed values go to the configuration change log (module `member`, entity t
 `MEMBER_ADDRESS`, `MEMBER_IDENTIFIER` for an identifier row added or superseded, and
 `MEMBER_RELATED_PARTY` for a related party added or ended) in the same transaction, with every
 personal column masked, `display_name` and identifier values included.
+
+- `member.employments_replace` (#540), one row per accepted replacement, with `employmentCount`
+  only; a second person's replacement or a duplicate payroll number is a `DENIED` row.
+
+The employer register (#540) uses the same builder with resource type `EMPLOYER` and the facts
+`status`, `rowVersion`, `proposal` and `refusalCode`, at severity `HIGH`: `employer.create`,
+`employer.change`, `employer.deactivate`, `employer.reactivate`, `employer.approve`,
+`employer.reject` and `employer.withdraw`, a `DENIED` `employer.approve` or `employer.reject` row
+for a self-decision, and a `DENIED` `employer.withdraw` row for anyone but the proposer.
+No row holds a name, code or reason.
 
 By-laws (#534) use the same builder with resource type `BYLAW_POLICY_VERSION` and the facts
 `versionNumber`, `status`, `effectiveFrom`, `effectiveTo` and `refusalCode`, at severity `HIGH`:

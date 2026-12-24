@@ -38,7 +38,7 @@ class IdentityVerificationRecorder(
                 MemberAuditActions.IDENTIFIER_VERIFY,
                 actorId,
                 after,
-                MemberAuditCommands.identifierFacts(identifier) +
+                identifierAuditFacts(identifier) +
                     mapOf(
                         MemberAuditCommands.VERIFICATION_SOURCE to verification.source.name,
                         MemberAuditCommands.VERIFICATION_OUTCOME to outcome.name,

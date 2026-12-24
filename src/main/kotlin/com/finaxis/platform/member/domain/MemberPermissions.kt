@@ -1,6 +1,6 @@
 package com.finaxis.platform.member.domain
 
-/** The member module's permission codes (`V76`, `V77` and `V82`, block `43000000-`). */
+/** The member module's permission codes (`V76`, `V77`, `V82` and `V84`, block `43000000-`). */
 object MemberPermissions {
     /** Reads members (`LOW`, `VIEW`). */
     const val VIEW = "member.view"
@@ -13,6 +13,15 @@ object MemberPermissions {
 
     /** Records an identity check (`MEDIUM`, `MUTATION`, `V82`). */
     const val IDENTITY_VERIFY = "member_identity.verify"
+
+    /** Reads the employer register (`LOW`, `VIEW`, `V84`). */
+    const val EMPLOYER_VIEW = "employer.view"
+
+    /** Registers an employer and proposes its changes (`MEDIUM`, `MUTATION`). */
+    const val EMPLOYER_MANAGE = "employer.manage"
+
+    /** Approves or rejects what another person proposed (`HIGH`, `MUTATION`). */
+    const val EMPLOYER_APPROVE = "employer.approve"
 
     /** Reads by-law versions (`LOW`, `VIEW`, `V77`). */
     const val BYLAW_VIEW = "bylaw.view"

@@ -289,7 +289,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 137
+        const val EXPECTED_CATALOGUE_SIZE = 140
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -341,6 +341,9 @@ class FoundationSeedDataTests(
                 "bylaw.approve",
                 "bylaw.propose",
                 "bylaw.view",
+                "employer.approve",
+                "employer.manage",
+                "employer.view",
                 "business_date.advance",
                 "business_date.reopen",
                 "business_date.view",

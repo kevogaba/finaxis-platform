@@ -44,9 +44,9 @@ data class RelatedParty(
     /** This party with its contacts and identification number hidden but for the last few. */
     fun masked(): RelatedParty =
         copy(
-            contact = contact?.let(::maskTail),
-            guardianContact = guardianContact?.let(::maskTail),
-            identificationNumber = identificationNumber?.let(::maskTail),
+            contact = contact?.let(::maskAllButTail),
+            guardianContact = guardianContact?.let(::maskAllButTail),
+            identificationNumber = identificationNumber?.let(::maskAllButTail),
         )
 
     override fun toString(): String = "RelatedParty(kind=$kind, [redacted])"

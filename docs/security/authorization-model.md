@@ -11,7 +11,7 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **137 permission codes**: 54 foundation codes seeded by
+The global catalogue in `permission` holds **140 permission codes**: 54 foundation codes seeded by
 `V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
 `V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
 `V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
@@ -22,10 +22,10 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
 ADR 0044), the accounting codes of `V53`, `V54`, `V56`, `V69`-`V71`, `V73` and `V74`, the
-`regulatory` and `lifecycle` codes of `V59`-`V65` and `V79` and the nine `member` codes (`V76`, #532,
+`regulatory` and `lifecycle` codes of `V59`-`V65` and `V79` and the twelve `member` codes (`V76`, #532,
 `V77`, #534,
-`V80`, #536, and `V82`, #538, see below). One of the 137, `branch.activate`, is **DEPRECATED** (see
-"Branch approval"), so 136 are `ACTIVE`. Each has a
+`V80`, #536, `V82`, #538, and `V84`, #540, see below). One of the 140, `branch.activate`, is
+**DEPRECATED** (see "Branch approval"), so 139 are `ACTIVE`. Each has a
 stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind` and
 `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`, `branch`, `iam`, `audit`,
 `settings`, `accounting`, `regulatory`, `lifecycle` and `member`; risk levels are `LOW`, `MEDIUM`,
@@ -118,6 +118,14 @@ template; the change is audited and recorded in the configuration change log. Th
 `V82__member_identity_verification.sql` (#538) adds `member_identity.verify` (`…009`, `MUTATION`,
 `TENANT`, `MEDIUM`, requiring `member.view`), held by the same administrators only. The verification
 `POST` checks it at the home branch and refuses the member's captor and submitters.
+
+`V84__member_employers.sql` (#540) adds three `TENANT`-scope codes in module `member`, held by the
+same administrators only: `employer.view` (`…010`, `VIEW`, `LOW`), `employer.manage` (`…011`,
+`MUTATION`, `MEDIUM`) and `employer.approve` (`…012`, `MUTATION`, `HIGH`), the two mutations
+requiring `employer.view`. The view held at any one branch reads the whole register, since an
+employer carries no branch. The proposer of a registration or change never approves or rejects it
+(a `403` recorded `DENIED`), and only the proposer withdraws it (under `employer.manage`, refused
+the same way for anyone else). The catalogue is now 140 codes, 139 `ACTIVE`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

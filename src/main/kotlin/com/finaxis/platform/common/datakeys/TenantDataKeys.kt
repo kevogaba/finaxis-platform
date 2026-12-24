@@ -191,12 +191,12 @@ interface TenantDataKeyStore {
  * (`JooqOrganisationSettingsStore` seals and opens each row's value,
  * `OrganisationSettingCiphertextSource` re-seals envelopes on a key rotation), the two that keep
  * a member's date of birth (`JooqMemberStore` and `MemberPersonCiphertextSource`), the source of
- * identifier values (`MemberIdentifierCiphertextSource`) and the document store's classes. That
- * list is the
- * real call graph, not a wildcard, and `TenantDataCipherCallerRuleTests` refuses any other class
- * that names this interface or calls the [encryptText] and [decryptText] extensions. A new
- * envelope store is added to that test's allow-list in the same change, with the reason, and
- * registers as a `TenantCiphertextSource` (see `docs/operations/tenant-data-keys.md`).
+ * identifier values (`MemberIdentifierCiphertextSource`), the two that keep payroll numbers
+ * (`JooqMemberEmploymentStore` and `MemberEmploymentCiphertextSource`) and the document store's
+ * classes. That list is the real call graph, not a wildcard, and `TenantDataCipherCallerRuleTests`
+ * refuses any other class that names this interface or calls the [encryptText] and [decryptText]
+ * extensions. A new envelope store is added to that test's allow-list in the same change, with the
+ * reason, and registers as a `TenantCiphertextSource` (see `docs/operations/tenant-data-keys.md`).
  */
 interface TenantDataCipher {
     /** Encrypts [plaintext] under the tenant's active version and returns the envelope. */
