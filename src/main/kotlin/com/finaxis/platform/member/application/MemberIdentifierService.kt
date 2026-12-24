@@ -30,8 +30,7 @@ data class ReplaceMemberIdentifiersCommand(
 class MemberIdentifierService(
     private val guard: MemberPermissionGuard,
     private val drafts: MemberDraftLock,
-    private val identifiers: MemberIdentifierStore,
-    private val rules: MemberIdentifierRules,
+    private val applier: MemberIdentifierApplier,
     private val auditService: AuditService,
     private val changes: MemberChangeRecorder,
 ) {
@@ -55,26 +54,18 @@ class MemberIdentifierService(
                     MemberAuditActions.IDENTIFIERS_REPLACE,
                 ),
             )
-        val wanted = rules.prepare(member, command.identifiers)
-        val current = identifiers.currentIndexes(actor.organisationId, member.id)
-        val ended = current.filter { row -> wanted.none(row::states) }
-        val added = wanted.filter { identifier -> current.none { it.states(identifier) } }
-        // Ended first: one current identifier per type.
-        identifiers.supersede(actor.organisationId, ended.map { it.id }, actor.actorId)
-        val addedRows =
-            added.map {
-                identifiers.insert(actor.organisationId, member.id, it, actor.actorId) to it
-            }
+        val plan = applier.plan(member, command.identifiers)
+        val added = applier.apply(member, plan, actor.actorId)
         val after = drafts.touch(member, actor.actorId)
         auditService.record(
             MemberAuditCommands.success(
                 MemberAuditActions.IDENTIFIERS_REPLACE,
                 actor.actorId,
                 after,
-                mapOf(MemberAuditCommands.IDENTIFIER_COUNT to wanted.size),
+                mapOf(MemberAuditCommands.IDENTIFIER_COUNT to plan.wanted.size),
             ),
         )
-        changes.identifiersReplaced(actor.actorId, after, ended, addedRows)
+        changes.identifiersReplaced(actor.actorId, after, plan.ended, added)
         return after
     }
 }

@@ -1,12 +1,10 @@
 package com.finaxis.platform.member.application
 
-import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberPermissions
-import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
@@ -32,8 +30,7 @@ data class ReplaceMemberEmploymentsCommand(
 class MemberEmploymentService(
     private val guard: MemberPermissionGuard,
     private val drafts: MemberDraftLock,
-    private val employments: MemberEmploymentStore,
-    private val rules: MemberEmploymentRules,
+    private val applier: MemberEmploymentApplier,
     private val auditService: AuditService,
     private val changes: MemberChangeRecorder,
 ) {
@@ -57,52 +54,19 @@ class MemberEmploymentService(
                     MemberAuditActions.EMPLOYMENTS_REPLACE,
                 ),
             )
-        val wanted = rules.prepare(member, command.employments)
-        val current = employments.currentIndexes(actor.organisationId, member.id)
-        val ended = current.filter { row -> wanted.none(row::states) }
-        val added = wanted.filter { employment -> current.none { it.states(employment) } }
-        rules.requireEmployersTakeThem(actor.organisationId, added, ended)
-        // Ended first: an amended period must not overlap the row it replaces.
-        employments.end(actor.organisationId, ended.map { it.id }, actor.actorId)
-        val addedRows = added.map { insert(actor, member, it) to it }
+        val plan = applier.plan(member, command.employments)
+        val added =
+            applier.apply(member, plan, actor.actorId, MemberAuditActions.EMPLOYMENTS_REPLACE)
         val after = drafts.touch(member, actor.actorId)
         auditService.record(
             MemberAuditCommands.success(
                 MemberAuditActions.EMPLOYMENTS_REPLACE,
                 actor.actorId,
                 after,
-                mapOf(MemberAuditCommands.EMPLOYMENT_COUNT to wanted.size),
+                mapOf(MemberAuditCommands.EMPLOYMENT_COUNT to plan.wanted.size),
             ),
         )
-        changes.employmentsReplaced(actor.actorId, after, ended, addedRows)
+        changes.employmentsReplaced(actor.actorId, after, plan.ended, added)
         return after
-    }
-
-    private fun insert(
-        actor: MemberActor,
-        member: MemberRecord,
-        employment: NewMemberEmployment,
-    ): UUID =
-        try {
-            employments.insert(actor.organisationId, member.id, employment, actor.actorId)
-        } catch (ex: DataIntegrityViolationException) {
-            if (PAYROLL_EXCLUSION !in ex.mostSpecificCause.message.orEmpty()) throw ex
-            auditService.recordIndependently(
-                MemberAuditCommands.denied(
-                    MemberAuditActions.EMPLOYMENTS_REPLACE,
-                    actor.actorId,
-                    member,
-                    MemberErrors.PAYROLL_NUMBER_DUPLICATE,
-                ),
-            )
-            throw ConflictException(
-                code = MemberErrors.PAYROLL_NUMBER_DUPLICATE,
-                safeDetail = "A payroll number is already registered for that employer.",
-                cause = ex,
-            )
-        }
-
-    private companion object {
-        const val PAYROLL_EXCLUSION = "ex_member_employment_payroll"
     }
 }
