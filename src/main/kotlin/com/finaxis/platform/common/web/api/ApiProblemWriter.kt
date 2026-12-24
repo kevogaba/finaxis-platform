@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.web.api
 
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
@@ -55,7 +56,7 @@ class ApiProblemWriter(
         request: HttpServletRequest,
         response: HttpServletResponse,
     ) {
-        response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+        response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER)
         write(
             request,
             response,
@@ -66,6 +67,9 @@ class ApiProblemWriter(
     }
 
     private companion object {
-        const val RETRY_AFTER_SECONDS = "10"
+        val RETRY_AFTER =
+            ServiceUnavailableException.DEFAULT_RETRY_AFTER
+                .toSeconds()
+                .toString()
     }
 }

@@ -6,6 +6,7 @@ import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisio
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.params.ParameterizedTest
@@ -184,6 +185,7 @@ class KeycloakFailureHandlingTests {
             KeycloakAdminConfiguration().keycloakAdminClient(properties),
             properties,
             ImmediateCircuitBreakers(),
+            BulkheadRegistry.ofDefaults(),
             SimpleMeterRegistry(),
         )
     }

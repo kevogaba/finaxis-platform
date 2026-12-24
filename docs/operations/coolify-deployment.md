@@ -75,6 +75,8 @@ deployment and are not provisioned by it:
 | `FINAXIS_DOCUMENTS_BUCKET` | No default. An existing private bucket; the application never creates it |
 | `FINAXIS_DOCUMENTS_ACCESS_KEY`, `FINAXIS_DOCUMENTS_SECRET_KEY` | No default. Credentials that may put, get and delete objects in that bucket |
 | `FINAXIS_DOCUMENTS_MAX_CONCURRENT_UPLOADS` | Optional: `4`. Each upload holds two pool connections; a value not below the pool size refuses the start |
+| `FINAXIS_DOCUMENTS_MAX_CONCURRENT_DOWNLOADS` | Optional: `4`. Downloads at once in one container; one more waits 2 seconds for a place, then is refused with a `503` |
+| `FINAXIS_DOCUMENTS_API_CALL_TIMEOUT`, `FINAXIS_DOCUMENTS_TIME_LIMIT` | Optional: `15s` and `20s`. The client's own limit on one call, and the backstop behind it: raise both together, the second above the first |
 | `FINAXIS_DOCUMENTS_PATH_STYLE`, `FINAXIS_DOCUMENTS_CHECKSUM_MODE` | Optional: `true` and `WHEN_REQUIRED` (or `WHEN_SUPPORTED`). Prove the chosen store with a smoke upload, read and purge before use |
 | `FINAXIS_CORS_ALLOWED_ORIGINS` | |
 | `FINAXIS_CLIENT_IP_TRUSTED_PROXIES` | **Required behind Traefik**: its address [^client-ip] |

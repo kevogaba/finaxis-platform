@@ -6,6 +6,7 @@ import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisio
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningGateway
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserRef
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.micrometer.core.instrument.MeterRegistry
 import org.keycloak.admin.client.CreatedResponseUtil
 import org.keycloak.admin.client.Keycloak
@@ -26,10 +27,16 @@ class KeycloakAdminGateway(
     private val keycloak: Keycloak,
     private val properties: KeycloakAdminProperties,
     circuitBreakerFactory: CircuitBreakerFactory<*, *>,
+    bulkheads: BulkheadRegistry,
     meterRegistry: MeterRegistry,
 ) : IdentityProvisioningGateway {
     private val integration =
-        ExternalIntegration(INTEGRATION, circuitBreakerFactory, meterRegistry) {
+        ExternalIntegration(
+            INTEGRATION,
+            circuitBreakerFactory,
+            bulkheads.bulkhead(INTEGRATION),
+            meterRegistry,
+        ) {
             KeycloakFailures.classify(it, "call Keycloak")
         }
 

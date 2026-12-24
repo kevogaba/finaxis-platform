@@ -1,15 +1,11 @@
 package com.finaxis.platform.common.integration
 
 import com.finaxis.platform.ignoringFailure
-import io.github.resilience4j.springboot.circuitbreaker.autoconfigure.CircuitBreakerAutoConfiguration
-import io.github.resilience4j.springboot.timelimiter.autoconfigure.TimeLimiterAutoConfiguration
+import io.github.resilience4j.bulkhead.BulkheadConfig
+import io.github.resilience4j.bulkhead.BulkheadFullException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
-import org.springframework.boot.autoconfigure.AutoConfigurations
-import org.springframework.boot.env.YamlPropertySourceLoader
-import org.springframework.boot.test.context.runner.ApplicationContextRunner
-import org.springframework.cloud.circuitbreaker.resilience4j.Resilience4JAutoConfiguration
 import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
-import org.springframework.core.io.FileSystemResource
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -58,7 +54,7 @@ class ExternalIntegrationTests {
             assertTrue(inside.await(10, TimeUnit.SECONDS))
             try {
                 val busy = failureOf(integration) { "never runs" }
-                assertIs<IntegrationBusyException>(busy.cause)
+                assertIs<BulkheadFullException>(busy.cause)
             } finally {
                 release.countDown()
             }
@@ -67,10 +63,30 @@ class ExternalIntegrationTests {
     }
 
     @Test
+    fun `our own excess of calls does not open the circuit`() {
+        withConfiguredCircuitBreakers(
+            "resilience4j.bulkhead.instances.smtp.max-concurrent-calls=1",
+            "resilience4j.bulkhead.instances.smtp.max-wait-duration=0",
+        ) { breakers, bulkheads ->
+            val integration = integration(breakers, "smtp", bulkheads)
+
+            integration.call {
+                repeat(WINDOW) {
+                    assertIs<BulkheadFullException>(
+                        failureOf(integration) { "never runs" }.cause,
+                    )
+                }
+            }
+
+            assertEquals("answer", integration.call { "answer" })
+        }
+    }
+
+    @Test
     fun `rejected requests never open the configured circuit and an outage does`() {
-        listOf("keycloakAdmin", "smtp").forEach { name ->
-            withConfiguredBreakers { breakers ->
-                val integration = integration(breakers, name)
+        listOf("keycloakAdmin", "smtp", "documentStore").forEach { name ->
+            withConfiguredCircuitBreakers { breakers, bulkheads ->
+                val integration = integration(breakers, name, bulkheads)
                 repeat(WINDOW) {
                     fail(integration, IntegrationFailureKind.REJECTED)
                     fail(integration, IntegrationFailureKind.CONFLICT)
@@ -89,10 +105,11 @@ class ExternalIntegrationTests {
 
     @Test
     fun `a call over the time limit fails instead of holding its job`() {
-        withConfiguredBreakers(
+        withConfiguredCircuitBreakers(
             "resilience4j.timelimiter.instances.smtp.timeout-duration=200ms",
-        ) { breakers ->
-            val failure = failureOf(integration(breakers, "smtp")) { Thread.sleep(10_000) }
+        ) { breakers, bulkheads ->
+            val failure =
+                failureOf(integration(breakers, "smtp", bulkheads)) { Thread.sleep(10_000) }
 
             assertEquals(IntegrationFailureKind.UNAVAILABLE, failure.kind)
         }
@@ -100,12 +117,14 @@ class ExternalIntegrationTests {
 
     @Test
     fun `a call that outlives its time limit keeps its place until it really ends`() {
-        withConfiguredBreakers(
+        withConfiguredCircuitBreakers(
             "resilience4j.timelimiter.instances.smtp.timeout-duration=200ms",
+            // Shorter than the time limit, so that a full bulkhead is what refuses.
+            "resilience4j.bulkhead.instances.smtp.max-wait-duration=0",
             // Only the limit on concurrent calls may refuse here, not an open circuit.
             "resilience4j.circuitbreaker.instances.smtp.minimum-number-of-calls=20",
-        ) { breakers ->
-            val integration = integration(breakers, "smtp")
+        ) { breakers, bulkheads ->
+            val integration = integration(breakers, "smtp", bulkheads)
             val release = CountDownLatch(1)
             val ended = CountDownLatch(CONCURRENCY)
             try {
@@ -115,7 +134,7 @@ class ExternalIntegrationTests {
                         ended.countDown()
                     }
                 }
-                assertIs<IntegrationBusyException>(failureOf(integration) { "never runs" }.cause)
+                assertIs<BulkheadFullException>(failureOf(integration) { "never runs" }.cause)
             } finally {
                 release.countDown()
             }
@@ -132,7 +151,8 @@ class ExternalIntegrationTests {
     private fun integration(
         breakers: CircuitBreakerFactory<*, *>,
         name: String = NAME,
-    ) = ExternalIntegration(name, breakers, registry) {
+        bulkheads: BulkheadRegistry = BulkheadRegistry.of(FOUR_AT_ONCE),
+    ) = ExternalIntegration(name, breakers, bulkheads.bulkhead(name), registry) {
         TestFailure(IntegrationFailureKind.UNAVAILABLE, it)
     }
 
@@ -153,26 +173,6 @@ class ExternalIntegrationTests {
             .timer()
             .count()
 
-    private fun withConfiguredBreakers(
-        vararg overrides: String,
-        test: (CircuitBreakerFactory<*, *>) -> Unit,
-    ) {
-        val yaml =
-            YamlPropertySourceLoader()
-                .load("application", FileSystemResource("src/main/resources/application.yaml"))
-                .first()
-        ApplicationContextRunner()
-            .withInitializer { it.environment.propertySources.addLast(yaml) }
-            .withPropertyValues(*overrides)
-            .withConfiguration(
-                AutoConfigurations.of(
-                    CircuitBreakerAutoConfiguration::class.java,
-                    TimeLimiterAutoConfiguration::class.java,
-                    Resilience4JAutoConfiguration::class.java,
-                ),
-            ).run { test(it.getBean(CircuitBreakerFactory::class.java)) }
-    }
-
     private class TestFailure(
         kind: IntegrationFailureKind,
         cause: Throwable? = null,
@@ -182,5 +182,7 @@ class ExternalIntegrationTests {
         const val NAME = "test"
         const val CONCURRENCY = 4
         const val WINDOW = 20
+        val FOUR_AT_ONCE: BulkheadConfig =
+            BulkheadConfig.custom().maxConcurrentCalls(CONCURRENCY).build()
     }
 }

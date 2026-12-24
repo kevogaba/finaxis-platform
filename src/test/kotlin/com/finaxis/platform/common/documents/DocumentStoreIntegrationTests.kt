@@ -8,12 +8,14 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.RequestTooLargeException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import com.finaxis.platform.common.datakeys.TenantCiphertextSource
 import com.finaxis.platform.common.datakeys.TenantDataContextException
 import com.finaxis.platform.common.datakeys.TenantDataKeyService
 import com.finaxis.platform.common.datakeys.TenantDataRekeyService
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.datakeys.insertPerson
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.jooq.tables.references.STORED_OBJECT
 import org.assertj.core.api.Assertions.assertThat
@@ -25,6 +27,8 @@ import org.mockito.kotlin.any
 import org.mockito.kotlin.doAnswer
 import org.mockito.kotlin.doThrow
 import org.mockito.kotlin.reset
+import org.mockito.kotlin.times
+import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.ApplicationContext
@@ -34,6 +38,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
@@ -129,7 +134,7 @@ class DocumentStoreIntegrationTests(
                     store.store(org, PDF, PDF_TYPE, person)
                 }
             }
-        }.satisfies({ assertCode(it, UNAVAILABLE) })
+        }.satisfies({ assertUnavailable(it) })
 
         assertThat(count(org)).isZero()
     }
@@ -243,9 +248,13 @@ class DocumentStoreIntegrationTests(
     @Test
     fun `a failed upload is refused and its row is purged later`() {
         val org = tenant()
-        doThrow(ObjectStorageException("boom")).whenever(storage).put(any(), any())
+        // The bytes arrived, but the answer did not.
+        doAnswer { invocation ->
+            invocation.callRealMethod()
+            throw storeFailure()
+        }.whenever(storage).put(any(), any())
 
-        assertThatThrownBy { stored(org, PDF) }.satisfies({ assertCode(it, UNAVAILABLE) })
+        assertThatThrownBy { stored(org, PDF) }.satisfies({ assertUnavailable(it) })
 
         reset(storage)
         val id =
@@ -255,10 +264,61 @@ class DocumentStoreIntegrationTests(
                 .where(STORED_OBJECT.ORGANISATION_ID.eq(org))
                 .fetchOne()!!
                 .value1()!!
-        assertThat(row(id).status).isEqualTo("PENDING")
+        val pending = row(id)
+        assertThat(pending.status).isEqualTo("PENDING")
+        assertThat(storage.get(pending.storageKey!!, 1)).isNotNull
         age(id)
         purge.run()
         assertThat(row(id).status).isEqualTo("PURGED")
+        assertThat(storage.get(pending.storageKey!!, 1)).isNull()
+    }
+
+    @Test
+    fun `a failed download is refused as unavailable, for as long as the store asked`() {
+        val org = tenant()
+        val id = stored(org, PDF)
+        doThrow(storeFailure(IntegrationFailureKind.RATE_LIMITED, Duration.ofMinutes(2)))
+            .whenever(storage)
+            .get(any(), any())
+
+        assertThatThrownBy { within(org) { store.read(org, id) } }
+            .satisfies({ assertUnavailable(it, Duration.ofMinutes(2)) })
+    }
+
+    @Test
+    fun `a purge run stops while the store is down and a later one finishes the work`() {
+        val org = tenant()
+        val ids = List(5) { stored(org, PDF).also { id -> purgeRequest(org, id) } }
+        doThrow(storeFailure()).whenever(storage).delete(any())
+
+        assertThat(purge.run().failed).isEqualTo(3)
+
+        verify(storage, times(3)).delete(any())
+        assertThat(ids.map { row(it).status }).containsOnly("PURGING")
+        reset(storage)
+        assertThat(purge.run().failed).isZero()
+        assertThat(ids.map { row(it).status }).containsOnly("PURGED")
+    }
+
+    @Test
+    fun `documents the store refuses to delete do not stop the others`() {
+        val org = tenant()
+        val ids = List(5) { stored(org, PDF).also { id -> purgeRequest(org, id) } }
+        val refused = ids.take(4)
+        val refusedKeys = refused.map { row(it).storageKey }
+        doAnswer { invocation ->
+            if (invocation.getArgument<String>(0) in refusedKeys) {
+                throw storeFailure(IntegrationFailureKind.REJECTED)
+            }
+            invocation.callRealMethod()
+        }.whenever(storage).delete(any())
+
+        assertThat(purge.run().failed).isEqualTo(4)
+
+        assertThat(refused.map { row(it).status }).containsOnly("PURGING")
+        assertThat(row(ids.last()).status).isEqualTo("PURGED")
+        reset(storage)
+        purge.run()
     }
 
     @Test
@@ -311,7 +371,7 @@ class DocumentStoreIntegrationTests(
             .describedAs("a repeat changes nothing")
             .isEqualTo(purging.rowVersion)
 
-        doThrow(ObjectStorageException("boom")).whenever(storage).delete(any())
+        doThrow(storeFailure()).whenever(storage).delete(any())
         val failed = purge.run()
         assertThat(failed.failed).isEqualTo(1)
         assertThat(failed.failureClass).isEqualTo(ObjectStorageException::class.java.name)
@@ -416,6 +476,21 @@ class DocumentStoreIntegrationTests(
             .satisfies({ assertCode(it, "document_store.integrity_failed") })
     }
 
+    private fun storeFailure(
+        kind: IntegrationFailureKind = IntegrationFailureKind.UNAVAILABLE,
+        retryAfter: Duration? = null,
+    ) = ObjectStorageException(kind, "boom", retryAfter = retryAfter)
+
+    private fun assertUnavailable(
+        failure: Throwable,
+        retryAfter: Duration = ServiceUnavailableException.DEFAULT_RETRY_AFTER,
+    ) {
+        assertThat(failure).isInstanceOf(ServiceUnavailableException::class.java).hasNoCause()
+        assertThat((failure as ServiceUnavailableException).code)
+            .isEqualTo("document_store.unavailable")
+        assertThat(failure.retryAfter).isEqualTo(retryAfter)
+    }
+
     private fun assertCode(
         failure: Throwable,
         code: String,
@@ -427,7 +502,6 @@ class DocumentStoreIntegrationTests(
     private companion object {
         const val SECRET = "plaintext-marker-of-a-members-identity"
         const val PDF_TYPE = "application/pdf"
-        const val UNAVAILABLE = "document_store.unavailable"
         val PDF: ByteArray = "%PDF-1.7\n$SECRET\n".toByteArray()
     }
 }

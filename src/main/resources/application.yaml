@@ -43,6 +43,12 @@ spring:
   application:
     name: platform
   cloud:
+    circuitbreaker:
+      bulkhead:
+        resilience4j:
+          # Its automatic bulkhead sits outside the time limiter, so a call past its limit would
+          # give its place back while still running. ExternalIntegration applies the bulkhead.
+          enabled: false
     refresh:
       # Spring Cloud is here for its circuit breaker abstraction (Resilience4j) only: the
       # application loads no configuration at run time and exposes no refresh endpoint, so
@@ -260,6 +266,8 @@ resilience4j:
         permitted-number-of-calls-in-half-open-state: 3
         automatic-transition-from-open-to-half-open-enabled: true
         record-failure-predicate: com.finaxis.platform.common.integration.OpensCircuitPredicate
+        # Too many calls of our own say nothing about the service.
+        ignore-exceptions: io.github.resilience4j.bulkhead.BulkheadFullException
     instances:
       keycloakAdmin:
         base-config: default
@@ -269,12 +277,37 @@ resilience4j:
         wait-duration-in-open-state: ${FINAXIS_KEYCLOAK_ADMIN_CB_WAIT_DURATION:30s}
       smtp:
         base-config: default
+      documentStore:
+        base-config: default
+        # A document of 5 MiB may rightly take over 5 s.
+        slow-call-duration-threshold: 10s
+  # How many calls to a service run at once in this process, and how long one more waits.
+  bulkhead:
+    configs:
+      default:
+        max-concurrent-calls: 4
+        max-wait-duration: 2s
+    instances:
+      keycloakAdmin:
+        base-config: default
+      smtp:
+        base-config: default
+      # Uploads (and the purge job's deletes) and downloads take no place from each other.
+      documentUpload:
+        base-config: default
+        max-concurrent-calls: ${FINAXIS_DOCUMENTS_MAX_CONCURRENT_UPLOADS:4}
+      documentDownload:
+        base-config: default
+        max-concurrent-calls: ${FINAXIS_DOCUMENTS_MAX_CONCURRENT_DOWNLOADS:4}
   timelimiter:
     instances:
       keycloakAdmin:
         timeout-duration: ${FINAXIS_KEYCLOAK_ADMIN_TIMEOUT:20s}
       smtp:
         timeout-duration: 20s
+      documentStore:
+        # Keep it above finaxis.documents.api-call-timeout.
+        timeout-duration: ${FINAXIS_DOCUMENTS_TIME_LIMIT:20s}
 
 management:
   endpoints:

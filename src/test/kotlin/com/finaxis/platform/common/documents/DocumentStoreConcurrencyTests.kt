@@ -1,6 +1,6 @@
 package com.finaxis.platform.common.documents
 
-import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.persistence.TransactionLockBound
@@ -54,7 +54,10 @@ class DocumentStoreConcurrencyTests {
             if (nested) {
                 nested = false
                 runCatching { upload(organisationId) }
-                    .onFailure { failure -> refusals += (failure as ConflictException).code }
+                    .onFailure { failure ->
+                        refusals +=
+                            (failure as ServiceUnavailableException).code
+                    }
             }
         }.whenever(storage).put(any(), any())
 

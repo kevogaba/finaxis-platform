@@ -1,10 +1,16 @@
 package com.finaxis.platform.common.documents
 
+import com.finaxis.platform.common.integration.IntegrationException
+import com.finaxis.platform.common.integration.IntegrationFailureKind
+import java.time.Duration
+
 /** A failure of the object storage. Its message, the only part logged, is a class name. */
 class ObjectStorageException(
+    kind: IntegrationFailureKind,
     message: String,
     cause: Throwable? = null,
-) : RuntimeException(message, cause)
+    retryAfter: Duration? = null,
+) : IntegrationException(kind, message, cause, retryAfter)
 
 /** The object storage behind the document store: opaque keys and already-encrypted bytes. */
 interface ObjectStorage {

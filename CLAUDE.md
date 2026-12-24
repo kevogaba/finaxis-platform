@@ -1393,14 +1393,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
 - `V78__stored_object.sql` — **one table, no permission, no trigger** (#535, ADR 0062 P2):
   `stored_object`, the metadata of a document held in S3-compatible storage (`common.documents`,
   named interface `documents`: `DocumentStore`). Each object has its own AES-256-GCM key, sealed by
-  the tenant data key (`object_key_enc`, ciphertext source `stored_object`, every status).
-  `PENDING` commits before the upload, `STORED` in the caller's transaction (**call `store` first,
-  before any row lock**), a purge request destroys the key (`PURGING`) and the `document-purge` job
-  deletes the object (`PURGED`), with `PENDING` rows older than an hour. JPEG, PNG and PDF of at
-  most 5 MiB; no malware scanning (#725). The application role holds `SELECT, INSERT` and a
-  column-level `UPDATE` (`object_key_enc`, `status`, stamps). `finaxis.documents.*` configures the
-  store, with no default for endpoint, region, bucket or keys in `production`; document tests
-  alone import `DocumentStorageTestConfiguration` (SeaweedFS).
+  the tenant data key (`object_key_enc`, ciphertext source `stored_object`, every status). `PENDING`
+  commits before the upload, `STORED` in the caller's transaction (**call `store` first, before any
+  row lock**), a purge request destroys the key (`PURGING`) and the `document-purge` job deletes the
+  object (`PURGED`), with `PENDING` rows older than an hour. JPEG, PNG and PDF of at most 5 MiB; no
+  malware scanning (#725). Every call goes through `ExternalIntegration` as `documentStore` (#747):
+  while the store is down a caller gets `503 document_store.unavailable`. The application role holds
+  `SELECT, INSERT` and a column-level `UPDATE` (`object_key_enc`, `status`, stamps).
+  `finaxis.documents.*` configures the store, with no default for endpoint, region, bucket or keys
+  in `production`; document tests alone import `DocumentStorageTestConfiguration` (SeaweedFS).
 - `V79__background_job_permissions.sql` — **reference data only, no schema, no trigger** (ADR 0063,
   D13): `background_job.view` (`VIEW`, `PLATFORM`, `LOW`, id `40000000-…-070`) and
   `background_job.rerun` (`MUTATION`, `PLATFORM`, `HIGH`, requires the view, `…071`), module

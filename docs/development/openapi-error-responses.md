@@ -23,7 +23,7 @@ only when the route has not declared it:
 | `401`, `403` | every operation | authentication and authorization run in front of every route |
 | `429` | every operation | the rate limiter does (and, when it cannot decide, refuses) |
 | `500` | every operation | `ApiExceptionHandler`'s catch-all answers any unexpected failure |
-| `503` | every operation | the caller cannot be checked while Keycloak's signing keys or the session store are unavailable |
+| `503` | every operation | the caller cannot be checked while Keycloak's signing keys or the session store are unavailable, or the document store is down (`ServiceUnavailableException`) |
 | `400` | every mutation, and any read with request input | validation and parsing |
 | `404` | a route with a path parameter | a path parameter names something that may not exist |
 | `409`, `422` | every mutation | a conflict with state, a refused business rule |
@@ -66,7 +66,7 @@ is a body, and no `3xx`, `412`, `428` or `504` appears.
 
 Throw an `ApplicationException` subtype from the application layer (`ResourceNotFoundException`,
 `ConflictException`, `ForbiddenOperationException`, `InvalidOperationException`,
-`InvalidRequestException`, `RequestTooLargeException`) with a stable `code` and a safe `detail`;
+`InvalidRequestException`, `RequestTooLargeException`, `ServiceUnavailableException`) with a stable `code` and a safe `detail`;
 `ApiExceptionHandler` maps it. Do not add an `@ExceptionHandler` to a controller or a second
 `@RestControllerAdvice`: a local handler is a second place for the status table to disagree with the
 first, and Spring Security's own refusals are written by its entry points, not by an advice. A new

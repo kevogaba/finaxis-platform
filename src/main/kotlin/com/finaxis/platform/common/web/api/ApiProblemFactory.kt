@@ -7,6 +7,7 @@ import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.RequestTooLargeException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import com.finaxis.platform.common.id.uuidV7
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -63,6 +64,7 @@ class ApiProblemFactory {
             is InvalidOperationException -> HttpStatus.UNPROCESSABLE_CONTENT
             is InvalidRequestException -> HttpStatus.BAD_REQUEST
             is RequestTooLargeException -> HttpStatus.CONTENT_TOO_LARGE
+            is ServiceUnavailableException -> HttpStatus.SERVICE_UNAVAILABLE
         }
 
     /** Shared request-correlation contract and public problem limits. */

@@ -1,5 +1,6 @@
 package com.finaxis.platform.common.application
 
+import java.time.Duration
 import java.util.UUID
 
 /** Base class for application failures that have a stable public error contract. */
@@ -90,6 +91,21 @@ class RequestTooLargeException(
     code: String = "request_body_too_large",
     safeDetail: String = "The request body exceeds the allowed size.",
 ) : ApplicationException(code, safeDetail)
+
+/**
+ * Raised when something the request needs is down for now. Nothing about the request is wrong: the
+ * caller may send it again after [retryAfter].
+ */
+class ServiceUnavailableException(
+    code: String = "service_unavailable",
+    safeDetail: String = "The service is temporarily unavailable. Try again shortly.",
+    val retryAfter: Duration = DEFAULT_RETRY_AFTER,
+) : ApplicationException(code, safeDetail) {
+    /** The wait asked for when nothing better is known. */
+    companion object {
+        val DEFAULT_RETRY_AFTER: Duration = Duration.ofSeconds(10)
+    }
+}
 
 /** Raised when URL query encoding is malformed and cannot be canonicalized safely. */
 class InvalidRequestException(

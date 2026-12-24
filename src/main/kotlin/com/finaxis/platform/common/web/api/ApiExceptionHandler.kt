@@ -2,6 +2,7 @@ package com.finaxis.platform.common.web.api
 
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import com.finaxis.platform.common.audit.toMessageFreeStackTraceOrUnavailable
 import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
 import com.finaxis.platform.common.datakeys.DataKeyWrapException
@@ -15,6 +16,7 @@ import jakarta.validation.ConstraintViolationException
 import org.slf4j.LoggerFactory
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -50,7 +52,18 @@ class ApiExceptionHandler(
         if (exception is ForbiddenOperationException) {
             deniedAccessAuditor?.applicationDenial(request, exception)
         }
-        return response(problemFactory.application(exception, request), exception)
+        val problem = response(problemFactory.application(exception, request), exception)
+        if (exception !is ServiceUnavailableException) return problem
+        return ResponseEntity
+            .status(problem.statusCode)
+            .headers(problem.headers)
+            .header(
+                HttpHeaders.RETRY_AFTER,
+                exception.retryAfter
+                    .toSeconds()
+                    .coerceAtLeast(1)
+                    .toString(),
+            ).body(problem.body)
     }
 
     /** Maps Spring Security authorization denials without leaking authority details. */

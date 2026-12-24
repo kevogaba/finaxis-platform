@@ -3,6 +3,7 @@ package com.finaxis.platform.lifecycle.adapter.outbound.keycloak
 import com.finaxis.platform.common.integration.ImmediateCircuitBreakers
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningException
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.ws.rs.core.Response
 import org.keycloak.admin.client.Keycloak
@@ -40,6 +41,7 @@ class KeycloakAdminGatewayTests {
                 enabled = true,
             ),
             circuitBreakers,
+            BulkheadRegistry.ofDefaults(),
             SimpleMeterRegistry(),
         )
 
@@ -98,6 +100,7 @@ class KeycloakAdminGatewayTests {
                     invitationRedirectClientId = "finaxis-web",
                 ),
                 circuitBreakers,
+                BulkheadRegistry.ofDefaults(),
                 SimpleMeterRegistry(),
             )
 

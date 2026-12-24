@@ -40,7 +40,19 @@ class AlertMetricsIntegrationTests(
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["keycloakAdmin", "smtp"])
+    @ValueSource(strings = ["keycloakAdmin", "smtp", "documentUpload", "documentDownload"])
+    fun `each limit on calls reports its free places`(bulkhead: String) {
+        assertNotNull(
+            registry
+                .find("resilience4j.bulkhead.available.concurrent.calls")
+                .tag("name", bulkhead)
+                .gauge(),
+            bulkhead,
+        )
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["keycloakAdmin", "smtp", "documentStore"])
     fun `each integration's circuit reports its state`(integration: String) {
         for (state in listOf("open", "half_open")) {
             assertNotNull(
