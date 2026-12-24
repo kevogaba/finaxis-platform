@@ -225,6 +225,7 @@ class MemberController(
                 "least 3 characters, case ignored) or `identifier` (whole, normalised as a " +
                 "stored one is). A read sent as a `POST` so that no criterion is in a URL. " +
                 "Results are by name then id, without identifiers or dates of birth. A " +
+                "search by identifier is audited: its type and hit count, never the value. A " +
                 "branch-scoped holder finds its branches' members. Requires `member.view`, " +
                 "target-aware.",
     )

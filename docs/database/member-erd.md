@@ -270,7 +270,9 @@ code and never the value, and must name no other member in the answer.**
 
 `POST /api/v1/members/search` matches a whole member number, part of a display name or a whole
 identifier (`macIfKeyed` over the normalised value, then `idx_member_identifier_index`; current
-rows of any status, within the caller's branches). It opens no stored value and writes nothing.
+rows of any status, within the caller's branches). It opens no stored value. It writes nothing,
+except that an identifier search writes one independent audit row (actor, identifier type, hit
+count; never the value or index).
 The name match is `LIKE '%fragment%'` with the wildcards escaped: `idx_member_name` gives its
 order but cannot narrow it, so it reads every name of the tenant; `pg_trgm` is the remedy if a
 register grows large enough to matter.

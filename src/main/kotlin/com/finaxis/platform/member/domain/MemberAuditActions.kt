@@ -14,6 +14,9 @@ object MemberAuditActions {
     /** A member identifier was checked, or a check was refused. */
     const val IDENTIFIER_VERIFY = "member.identifier_verify"
 
+    /** The register was searched by identifier; the one audited read (#537). */
+    const val IDENTIFIER_SEARCH = "member.identifier_search"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

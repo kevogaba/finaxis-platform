@@ -8,7 +8,10 @@ package com.finaxis.platform.common.web.idempotency
  * and the published contract shows no `Idempotency-Key` and no shared `409` or `422`; a route
  * declares a `422` of its own when its criteria can be refused. Every rule for a read applies to
  * it, and `ApiVersioningArchitectureTest` accepts it only on a pinned list of handlers. It must
- * never change state.
+ * never change state, with one explicit exception: a search by identifier on the member register
+ * (`POST /api/v1/members/search`) writes one independent audit row (actor, identifier type, hit
+ * count; never the value or its index), so that who looked a person up can be answered. A name or
+ * number search writes nothing.
  *
  * The idempotency filters act by HTTP method, so such a route still echoes an `Idempotency-Key`
  * header and refuses a malformed one with `400`, with no other effect.

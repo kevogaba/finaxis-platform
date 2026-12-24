@@ -5,7 +5,7 @@ import java.lang.reflect.Method
 /**
  * The only production handlers that may carry `@BodyCarriedRead`, as [handlerKey] spells them, so
  * that an overload is a handler of its own. A new entry is a reviewed decision: the route must
- * change no state.
+ * change no state. The member search's audit row of an identifier search is the one exception.
  */
 internal val PINNED_BODY_CARRIED_READS: Set<String> =
     setOf(

@@ -188,6 +188,11 @@ The landscape map follows D15, replacing its planned "Customer Relationship Mana
 - **URLs:** identifier search is a `POST` with a body, never a query string. That `POST` is a read,
   marked `@BodyCarriedRead` (#537): it keeps no idempotency record or response, and every rule for a
   read applies to it.
+- **Identifier searches are audited** (owner decision, #537): each search by identifier writes one
+  `member.identifier_search` row in a transaction of its own, with the actor, the identifier type and
+  the hit count, never the value or its index. This is an explicit exception to "a body-carried
+  read never changes state": it answers who looked a person up by national ID or phone number. Name
+  and number searches write nothing. If the row cannot be written, the search fails.
 - **Request fingerprint** (owner decision, #537): the stored idempotency request hash is an
   HMAC-SHA256 under the deployment secret `finaxis.api.idempotency.fingerprint-secret`, on every
   idempotent route, so a body holding a phone or ID number cannot be searched in the table. There is

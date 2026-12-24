@@ -448,7 +448,8 @@ again under a new key.
 
 A `POST` marked `@BodyCarriedRead` is a search whose criteria travel in the body. It is a read: it
 keeps no record and no response, takes no `Idempotency-Key` and publishes no `409`. The one such
-route is `POST /api/v1/members/search`. The servlet filters act by method, so it still echoes an `Idempotency-Key` header and
+route is `POST /api/v1/members/search`. A read changes no state, with one explicit exception: a
+search by identifier writes an audit row. The servlet filters act by method, so it still echoes an `Idempotency-Key` header and
 refuses a malformed one with `400 invalid_idempotency_key`, with no other effect.
 
 ### Rate Limiting And Correlation
@@ -1853,9 +1854,11 @@ anyone else, and after `DRAFT`, `masked` is `true`: the last four characters sho
 short value, so that at least half is hidden), and an email keeps its first character and domain.
 
 **Search** (#537). `POST /api/v1/members/search` is a read sent as a `POST`, so that no criterion
-is in a URL: it takes no `Idempotency-Key`, writes nothing and has its own rate-limit policy,
+is in a URL: it takes no `Idempotency-Key` and has its own rate-limit policy,
 `member-search` (30 a minute per user). That slows, but does not stop, guessing a masked identifier
-by searching for its candidates.
+by searching for its candidates. A search by `identifier` writes one `member.identifier_search`
+audit row (who, the identifier type and the hit count; never the value), even when nothing matches;
+a name or number search writes nothing.
 The body holds exactly one of `member_number` (whole, case as stored), `name` (any part of the
 display name, at least 3 characters after trimming, case ignored; `%` and `_` are literal) or
 `identifier` (`identifier_type` and the whole `value`, normalised as a stored one is), with
