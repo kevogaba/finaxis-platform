@@ -1,6 +1,7 @@
 package com.finaxis.platform.segregation.planted
 
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
@@ -36,14 +37,15 @@ data class PlantedAssignment(
 )
 
 /**
- * Six deliberate defects for the segregation suite's self-test (#514, decision P and review F7 and
- * F8), all on `branch` or its assignments: a by-id read, a collection, a write, and a detail that
- * answers `404` with a problem naming the owning organisation (a differential and a foreign-data
- * leak); a route that fails with a `500` on every id (a server error, never a refusal); and an
- * assignment list with no organisation filter, which leaks only when its optional filters are
- * absent (what an unfiltered probe finds and a filtered one hides). Test sources only,
- * excluded from component scanning (`@TestComponent`) and imported by
- * `SegregationTestConfiguration` alone. Never copy it.
+ * Seven deliberate defects for the segregation suite's self-test (#514, decision P and review F7
+ * and F8), all on `branch` or its assignments: a by-id read, a collection, a write, and a detail
+ * that answers `404` with a problem naming the owning organisation (a differential and a
+ * foreign-data leak); a route that fails with a `500` on every id (a server error, never a
+ * refusal); and an assignment list with no organisation filter, which leaks only when its optional
+ * filters are absent (what an unfiltered probe finds and a filtered one hides); and a
+ * `@BodyCarriedRead` search with no organisation filter, which only a probe that treats it as a
+ * read sends. Test sources only, excluded from component scanning (`@TestComponent`) and imported
+ * by `SegregationTestConfiguration` alone. Never copy it.
  */
 @TestComponent
 @RestController
@@ -76,6 +78,11 @@ class PlantedLeakController(
             .from(BRANCH)
             .orderBy(BRANCH.ID)
             .fetch { PlantedBranch(checkNotNull(it.value1()), checkNotNull(it.value2())) }
+
+    /** Defect seven: a search `POST` that answers every tenant's branches. */
+    @PostMapping("/branches/search")
+    @BodyCarriedRead
+    fun search(): List<PlantedBranch> = branches()
 
     /** Leak three: renames a branch by id, with no organisation filter. */
     @PostMapping("/branches/{branch_id}/rename")

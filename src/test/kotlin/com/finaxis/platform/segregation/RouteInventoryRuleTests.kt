@@ -151,7 +151,8 @@ class RouteInventoryRuleTests(
                 .filter { (route, operation) ->
                     route.method != HttpMethod.GET && operation.bodySchema != null &&
                         (
-                            route.scope == RouteScope.PLATFORM ||
+                            route.bodyCarriedRead ||
+                                route.scope == RouteScope.PLATFORM ||
                                 hasResourcePathVariable(route) ||
                                 operation.bodyUuidPaths.isNotEmpty()
                         )

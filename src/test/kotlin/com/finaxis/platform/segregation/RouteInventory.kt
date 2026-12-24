@@ -1,6 +1,7 @@
 package com.finaxis.platform.segregation
 
 import com.finaxis.platform.architecture.ProductionClasses
+import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import org.springframework.http.HttpMethod
 import org.springframework.util.ClassUtils
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
@@ -21,7 +22,11 @@ data class RouteInfo(
     val handler: String,
     val scope: RouteScope,
     val pathVariables: List<String>,
+    val bodyCarriedRead: Boolean = false,
 ) {
+    /** A `GET`, or a `POST` marked `@BodyCarriedRead`: probed as a read. */
+    val isRead: Boolean get() = method == HttpMethod.GET || bodyCarriedRead
+
     /** The registry key of this route: its method and its pattern. */
     val key: String get() = "${method.name()} $pattern"
 }
@@ -59,6 +64,8 @@ object SegregationRouteInventory {
                                 handler = handler,
                                 scope = scopeOf(pattern),
                                 pathVariables = pathVariablesOf(pattern),
+                                bodyCarriedRead =
+                                    handlerMethod.hasMethodAnnotation(BodyCarriedRead::class.java),
                             )
                         }
                     }

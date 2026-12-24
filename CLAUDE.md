@@ -1780,6 +1780,11 @@ Do not invent accounting tables or columns outside those documents.
   public RFC 9728 `GET /.well-known/oauth-protected-resource`, served by Spring Security's filter
   from configuration.
 - Every collection endpoint is paginated, and every query must stay bounded and tenant-filtered.
+- A `POST` that is a read (a search) is marked `@BodyCarriedRead`, not `@IdempotentMutation`: it
+  keeps no idempotency record, follows every rule for a read, is pinned in
+  `PINNED_BODY_CARRIED_READS` and needs its own read-policy `POST` rate-limit rule. The stored
+  request hash is an HMAC keyed by `finaxis.api.idempotency.fingerprint-secret`, which has no
+  default in `production`.
 - Every mutation is idempotent with optional/generated UUID `Idempotency-Key` handling. A route
   whose service needs its own isolation (every accounting write: posting, reversal, manual-journal
   approval, reconciliation run) declares `@IdempotentMutation(transaction = SERIALIZABLE)`, never

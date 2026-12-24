@@ -52,6 +52,10 @@ finaxis:
   jobs:
     dashboard:
       login-required: true
+  api:
+    # No default: the idempotency request fingerprint is keyed with it (ADR 0062 P11).
+    idempotency:
+      fingerprint-secret: ${FINAXIS_API_IDEMPOTENCY_FINGERPRINT_SECRET}
   deployment:
     # No default: a production deployment must declare its markets (ADR 0060 D8), so the
     # application refuses to start without FINAXIS_DEPLOYMENT_MARKETS.
