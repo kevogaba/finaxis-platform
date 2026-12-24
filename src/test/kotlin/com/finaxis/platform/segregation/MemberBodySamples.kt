@@ -21,6 +21,7 @@ internal object MemberBodySamples {
                   "person": {"first_name": "Probe", "last_name": "Probe"}
                 }
                 """.trimIndent(),
+            "SearchMembersRequest" to """{"name": "{{B_MARKER}}"}""",
             "ReplaceMemberIdentifiersRequest" to
                 """
                 {

@@ -191,6 +191,8 @@ class MutationRouteForbiddenContractTests
                         "${ApiPaths.ACCOUNTING_POSTING_RULE_VERSIONS}/{id}/preview",
                         HttpMethod.POST,
                     ),
+                    // Member search, a body-carried read: member.view is checked in the service.
+                    Route("${ApiPaths.MEMBERS}/search", HttpMethod.POST),
                 )
         }
     }

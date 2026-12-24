@@ -82,7 +82,10 @@ until #543. #537 built a draft's identifiers (`PUT` and `GET
 member row lock, with `MemberDraftLock` shared with amendment): values normalised (a phone number to
 E.164, read in the organisation's country through the port `MemberCountryLookup`, `lifecycle`),
 encrypted and blind-indexed, and `MemberIdentifierLiveness` (`markLive`, `clearLive`, `MANDATORY`),
-whose first caller is #543. The identifier search is not built yet. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
+whose first caller is #543. It also built `POST /api/v1/members/search` (member number, part of a
+name or a whole identifier, one of them; a `@BodyCarriedRead` with its own
+`member-search` rate-limit policy, 30 a minute per user, which slows but does not stop guessing a
+masked identifier; `MemberQueryService.search`, target-aware `member.view`, summaries only). #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
@@ -1418,8 +1421,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   tenant and type except email; one current per member and type). The application role holds
   `SELECT, INSERT` and a column-level `UPDATE` (the envelope, and for an identifier its index and
   state), no `DELETE`. Both envelope columns are `TenantCiphertextSource`s. Normalisation and type
-  rules are `member` domain code, phone numbers included (libphonenumber); the search over the index
-  is later work of #537.
+  rules are `member` domain code, phone numbers included (libphonenumber); the member search reads
+  the index through `macIfKeyed` and writes nothing.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,

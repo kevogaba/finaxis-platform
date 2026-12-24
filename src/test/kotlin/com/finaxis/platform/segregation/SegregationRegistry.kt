@@ -428,6 +428,8 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/posting-rules" to ResourceKind.POSTING_RULE,
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
             "GET /api/{version}/members" to ResourceKind.MEMBER,
+            // Its sample body names B's marker, so A's probes search for B's member by name.
+            "POST /api/{version}/members/search" to ResourceKind.MEMBER,
             "GET /api/{version}/tenant/bylaws" to ResourceKind.BYLAW_VERSION,
             "GET /api/{version}/tenant/notification-templates" to
                 ResourceKind.NOTIFICATION_TEMPLATE,

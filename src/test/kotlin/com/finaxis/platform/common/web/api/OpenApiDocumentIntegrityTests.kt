@@ -138,7 +138,11 @@ class OpenApiDocumentIntegrityTests(
             if (operation.path.contains('{')) {
                 assertThat(statuses).describedAs("%s responses", operation).contains("404")
             }
-            if (operation.method != "get") {
+            // A search sent as a POST is a read (`@BodyCarriedRead`): no conflict to answer.
+            if (operation.path in BODY_CARRIED_READ_PATHS) {
+                assertThat(statuses).describedAs("%s responses", operation).contains("400")
+                assertThat(statuses).describedAs("%s responses", operation).doesNotContain("409")
+            } else if (operation.method != "get") {
                 assertThat(statuses)
                     .describedAs("%s responses", operation)
                     .contains("400", "409", "422")
@@ -329,5 +333,6 @@ class OpenApiDocumentIntegrityTests(
 
     private companion object {
         val HTTP_METHODS = listOf("get", "post", "put", "patch", "delete")
+        val BODY_CARRIED_READ_PATHS = setOf("/api/v1/members/search")
     }
 }

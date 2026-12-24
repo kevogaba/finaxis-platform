@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
+import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MaritalStatus
 import com.finaxis.platform.member.domain.MemberStatus
 import java.time.Instant
@@ -95,6 +96,25 @@ data class NewMember(
     val createdBy: UUID,
 )
 
+/** What a register search matches on. The string forms hold no criterion (ADR 0062 P11). */
+sealed interface MemberMatch {
+    /** The member holding exactly this number. */
+    class Number(
+        val memberNumber: String,
+    ) : MemberMatch
+
+    /** Members whose display name holds [fragment], whatever its case. */
+    class Name(
+        val fragment: String,
+    ) : MemberMatch
+
+    /** Members with a current identifier of [type] under this blind index. */
+    class Identifier(
+        val type: IdentifierType,
+        val blindIndex: ByteArray,
+    ) : MemberMatch
+}
+
 /** The bounded search of one tenant's register. [visibleBranchIds] null means every branch. */
 data class MemberSearch(
     val organisationId: UUID,
@@ -103,6 +123,7 @@ data class MemberSearch(
     val status: MemberStatus?,
     val page: Int,
     val size: Int,
+    val match: MemberMatch? = null,
 )
 
 /** One page of members and the total of all matches. */

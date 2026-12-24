@@ -63,6 +63,13 @@ enum class RateLimitPolicyId(
     ACCOUNTING_REPORT("accounting-report"),
 
     /**
+     * The member search (#537): it confirms whether a whole identifier is registered, so it is
+     * capped well below `tenant-read`. That slows guessing a masked identifier but does not
+     * stop it.
+     */
+    MEMBER_SEARCH("member-search"),
+
+    /**
      * Any request that matches no path rule (an unknown path, `HEAD`, `TRACE`): bounded by its own
      * bucket rather than refused, so routing answers 404 or 405 and security 401 as usual.
      */
@@ -78,5 +85,6 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.TENANT_COMMAND to RateLimitPolicy(capacity = 120, refillTokens = 120),
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(capacity = 5, refillTokens = 5),
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(capacity = 60, refillTokens = 60),
+        RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.UNMATCHED to RateLimitPolicy(capacity = 60, refillTokens = 60),
     )

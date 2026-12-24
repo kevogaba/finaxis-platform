@@ -6,7 +6,7 @@ workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accept
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
 notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
-(`V81`), the blind index, the normalisation and the identifier routes (no search yet); the rest
+(`V81`), the blind index, the normalisation, the identifier routes and the member search; the rest
 is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
@@ -266,6 +266,13 @@ identifier type order so that two submissions cannot deadlock; the live unique i
 duplicate as `member.identifier_duplicate`. Submission (#543) is their first caller, and **#543
 must audit each duplicate refusal with `AuditService.recordIndependently`, carrying the refusal
 code and never the value, and must name no other member in the answer.**
+
+`POST /api/v1/members/search` matches a whole member number, part of a display name or a whole
+identifier (`macIfKeyed` over the normalised value, then `idx_member_identifier_index`; current
+rows of any status, within the caller's branches). It opens no stored value and writes nothing.
+The name match is `LIKE '%fragment%'` with the wildcards escaped: `idx_member_name` gives its
+order but cannot narrow it, so it reads every name of the tenant; `pg_trgm` is the remedy if a
+register grows large enough to matter.
 
 The `GET` masks each value (last four characters, at least half hidden; an email keeps its first
 character and domain) for every reader but the author of a `DRAFT`, and says so in `masked`.

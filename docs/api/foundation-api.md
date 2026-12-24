@@ -442,8 +442,8 @@ idempotency_key_reused`, until the record expires. Read the resource before send
 again under a new key.
 
 A `POST` marked `@BodyCarriedRead` is a search whose criteria travel in the body. It is a read: it
-keeps no record and no response, takes no `Idempotency-Key` and publishes no `409`. No route is
-marked yet. The servlet filters act by method, so it still echoes an `Idempotency-Key` header and
+keeps no record and no response, takes no `Idempotency-Key` and publishes no `409`. The one such
+route is `POST /api/v1/members/search`. The servlet filters act by method, so it still echoes an `Idempotency-Key` header and
 refuses a malformed one with `400 invalid_idempotency_key`, with no other effect.
 
 ### Rate Limiting And Correlation
@@ -1803,7 +1803,8 @@ refused `403` `accounting.authority_limit_exceeded` on those accounting routes (
 ### Members (#532)
 
 **The SACCO member register** (ADR 0062). Base path: `/api/v1/members`. This slice captures,
-amends and reads a `DRAFT` member; submission, admission and withdrawal come later.
+amends and reads a `DRAFT` member and searches the register; submission, admission and
+withdrawal come later.
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
@@ -1813,6 +1814,7 @@ amends and reads a `DRAFT` member; submission, admission and withdrawal come lat
 | `GET /api/v1/members/{member_id}` | `member.view`, tenant-wide or at the home branch | `200`, with `person` and `addresses` |
 | `PUT /api/v1/members/{member_id}/identifiers` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, identifiers}` |
+| `POST /api/v1/members/search` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
 Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
@@ -1843,9 +1845,23 @@ that holds identifier values. Only the person who captured a `DRAFT` member gets
 anyone else, and after `DRAFT`, `masked` is `true`: the last four characters show (fewer for a
 short value, so that at least half is hidden), and an email keeps its first character and domain.
 
+**Search** (#537). `POST /api/v1/members/search` is a read sent as a `POST`, so that no criterion
+is in a URL: it takes no `Idempotency-Key`, writes nothing and has its own rate-limit policy,
+`member-search` (30 a minute per user). That slows, but does not stop, guessing a masked identifier
+by searching for its candidates.
+The body holds exactly one of `member_number` (whole, case as stored), `name` (any part of the
+display name, at least 3 characters after trimming, case ignored; `%` and `_` are literal) or
+`identifier` (`identifier_type` and the whole `value`, normalised as a stored one is), with
+`page` (default 0) and `size` (default 25, at most 100). The answer is the list's page: no
+identifier, date of birth, person or address. Every status is searched, and a branch-scoped caller
+finds only its branches' members. An identifier is compared by its blind index, so no stored value
+is opened; a tenant that has stored none answers an empty page. A name search has no trigram index:
+it reads every member name of the tenant.
+
 **Personal data** (ADR 0062 P11). A mutation returns no personal data, since the idempotency store
 keeps responses. The date of birth is encrypted at rest under the tenant's data key and appears in
-the detail only. The list has no name filter, because access logs record query strings.
+the detail only. The list has no name filter, because access logs record query strings; search by
+name in the body instead.
 
 A branch-scoped caller gets the same `403` for an unknown id and a member of another branch; only a
 tenant-wide holder gets a `404`. On the list, a `branch_id` outside the caller's branches (unknown
@@ -1854,7 +1870,7 @@ ones included) is a `403` too.
 | Status | Code | When |
 | --- | --- | --- |
 | `400` | `validation_failed` | A missing or malformed field, or a future date of birth |
-| `400` | `invalid_parameter` | An unknown `status` filter, or a page or size out of bounds |
+| `400` | `invalid_parameter` | An unknown `status` filter, a page or size out of bounds, a search without exactly one criterion, or a name under 3 characters |
 | `403` | `forbidden` | The permission is missing (named), or the member is not visible |
 | `403` | `member.not_author` | Another person amends a draft; audited `DENIED` |
 | `404` | `resource_not_found` | An unknown member, for a tenant-wide holder |

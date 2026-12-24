@@ -7,7 +7,11 @@ import java.lang.reflect.Method
  * that an overload is a handler of its own. A new entry is a reviewed decision: the route must
  * change no state.
  */
-internal val PINNED_BODY_CARRIED_READS: Set<String> = emptySet()
+internal val PINNED_BODY_CARRIED_READS: Set<String> =
+    setOf(
+        "com.finaxis.platform.member.adapter.inbound.web.MemberController" +
+            "#search(com.finaxis.platform.member.adapter.inbound.web.dto.SearchMembersRequest)",
+    )
 
 /** `"<fully qualified class>#<method>(<parameter types>)"` of [method] on [type]. */
 internal fun handlerKey(

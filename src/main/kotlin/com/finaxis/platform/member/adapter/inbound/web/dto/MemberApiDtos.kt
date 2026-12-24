@@ -6,11 +6,14 @@ import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
+import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSummary
+import com.finaxis.platform.member.application.query.MemberSearchCriteria
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
+import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MaritalStatus
 import com.finaxis.platform.member.domain.MemberStatus
 import io.swagger.v3.oas.annotations.media.Schema
@@ -32,6 +35,7 @@ private const val LANGUAGE = "^[a-z]{2}$"
 private const val NAME = 100
 private const val LINE = 200
 private const val POSTAL_CODE = 20
+private const val IDENTIFIER_VALUE = 254
 
 /** A person's details as a client states them. */
 data class MemberPersonRequest(
@@ -183,6 +187,52 @@ data class MemberSummaryResponse(
     val displayName: String,
     val rowVersion: Long,
 )
+
+/** A whole identifier to search for. Personal data; the string form is redacted. */
+data class MemberSearchIdentifierRequest(
+    @field:NotNull
+    val identifierType: IdentifierType?,
+    @field:NotBlank
+    @field:Size(max = IDENTIFIER_VALUE)
+    val value: String?,
+) {
+    override fun toString(): String =
+        "MemberSearchIdentifierRequest(type=$identifierType, [redacted])"
+}
+
+/** A register search: exactly one criterion, and the page. The string form is redacted. */
+data class SearchMembersRequest(
+    @field:Size(max = NAME)
+    @field:Pattern(regexp = NOT_BLANK)
+    @field:Schema(description = "A whole member number.")
+    val memberNumber: String?,
+    @field:Size(max = LINE)
+    @field:Schema(description = "Part of a name: at least 3 characters after trimming.")
+    val name: String?,
+    @field:Valid
+    val identifier: MemberSearchIdentifierRequest?,
+    @field:Schema(description = "0 when omitted.", defaultValue = "0")
+    val page: Int?,
+    @field:Schema(description = "25 when omitted, at most 100.", defaultValue = "25")
+    val size: Int?,
+) {
+    /** The query form; validation has run. */
+    fun toCriteria() =
+        MemberSearchCriteria(
+            memberNumber = memberNumber,
+            name = name,
+            identifier =
+                identifier?.let {
+                    MemberIdentifierInput(
+                        checkNotNull(it.identifierType),
+                        checkNotNull(it.value),
+                        expiresOn = null,
+                    )
+                },
+        )
+
+    override fun toString(): String = "SearchMembersRequest([redacted])"
+}
 
 /** A person's details, including the date of birth. */
 data class MemberPersonResponse(
