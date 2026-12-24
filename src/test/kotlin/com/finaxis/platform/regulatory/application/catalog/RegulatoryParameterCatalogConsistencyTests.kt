@@ -54,8 +54,8 @@ class RegulatoryParameterCatalogConsistencyTests {
         Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
 
     @Test
-    fun `the catalogue has the nineteen keys of the ERD's table`() {
-        assertEquals(19, erdRows().size)
+    fun `the catalogue has the twenty keys of the ERD's table`() {
+        assertEquals(20, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -139,6 +139,7 @@ class RegulatoryParameterCatalogConsistencyTests {
             mapOf(
                 RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES to "E1",
                 RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS to "E1",
+                RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE to "E2",
             ),
             later,
         )

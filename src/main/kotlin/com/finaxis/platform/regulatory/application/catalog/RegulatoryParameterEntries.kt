@@ -3,6 +3,7 @@ package com.finaxis.platform.regulatory.application.catalog
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.DECISION
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.INSTRUMENT
 import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.domain.RegulatoryLicenceClasses
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
@@ -10,7 +11,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The nineteen definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The twenty definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -224,6 +225,17 @@ internal object RegulatoryParameterEntries {
             owningEpic = "E1",
         )
 
+    private val identityVerificationSource =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE,
+            valueType = RegulatoryParameterValueType.ENUM,
+            unit = "",
+            owningEpic = "E2",
+            description = "The source that verifies a member's identity (ADR 0062 D8).",
+            citationForms = setOf(INSTRUMENT, DECISION),
+            allowedValues = IdentityVerificationSource.entries.map { it.name },
+        )
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -246,6 +258,7 @@ internal object RegulatoryParameterEntries {
             weekendDays,
             requiredClassificationSchemes,
             reserveTransferMinOfSurplus,
+            identityVerificationSource,
         )
 
     /** A percentage in the closed range 0 to 100, cited to an instrument only. */

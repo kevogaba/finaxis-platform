@@ -171,6 +171,12 @@ object CatalogueSamples {
                 RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS,
                 citation = "GN 675 of 2019, reg 21",
             ),
+            KeySample(
+                RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE,
+                OWNER_DECISION,
+                accepted = listOf("\"NIDA\"", "\"IPRS\"", "\"MANUAL\""),
+                refused = listOf("\"BRELA\"", "[\"NIDA\"]", "\"nida\""),
+            ),
         )
 
     /**

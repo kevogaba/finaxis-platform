@@ -109,14 +109,16 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 19 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 20 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
 a platform pair publishes it (`docs/operations/publish-classification-schemes.md`). It admits
 `CASH_FLOW` and `EQUITY_COMPONENT`; `RETURN_LINE` is added with the first return line (E8). The
 nineteenth, `reserve_transfer_min_of_surplus` (#524), is in no pack
-version either, so no tenant can appropriate a surplus until a verified value is published. #507
+version either, so no tenant can appropriate a surplus until a verified value is published. The
+twentieth, `identity_verification_source` (#538, ADR 0062 D8), is in no pack version either; a
+consumer uses `MANUAL` when it is absent. A snapshot's identity keys are on `identity`. #507
 built `V62` (the
 business calendar, `lifecycle`'s part of D13: market holidays, tenant and branch closures, and the
 `BusinessCalendar` port; see "Database and identifiers"). #508 built `V63` (the authority limits:

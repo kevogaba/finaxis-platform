@@ -6,6 +6,7 @@ import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCa
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterDefinition
 import com.finaxis.platform.regulatory.application.catalog.ValidatedParameter
 import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.RegulatoryMoney
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicyErrors
@@ -104,6 +105,10 @@ internal class PolicySnapshotDecoder {
 
             RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION -> {
                 BusinessDayConvention.valueOf(text)
+            }
+
+            RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE -> {
+                IdentityVerificationSource.valueOf(text)
             }
 
             else -> {

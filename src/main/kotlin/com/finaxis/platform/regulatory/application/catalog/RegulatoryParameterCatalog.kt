@@ -112,6 +112,9 @@ object RegulatoryParameterCatalog {
      */
     const val RESERVE_TRANSFER_MIN_OF_SURPLUS = "reserve_transfer_min_of_surplus"
 
+    /** The source that verifies a member's identity; `MANUAL` when absent (ADR 0062 P3). */
+    const val IDENTITY_VERIFICATION_SOURCE = "identity_verification_source"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 
