@@ -3,6 +3,7 @@ package com.finaxis.platform.notifications.adapter.outbound.email
 import com.finaxis.platform.common.integration.ExternalIntegration
 import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailContent
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryReceipt
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
@@ -24,6 +25,8 @@ class SpringMailEmailGateway(
     private val integration: ExternalIntegration,
 ) : EmailGateway {
     override fun send(message: EmailMessage): EmailDeliveryReceipt {
+        val content = message.content
+        if (content != null) return deliver(plainText(message, content))
         val spec = TEMPLATES.getValue(message.category)
         val model =
             mapOf(
@@ -34,31 +37,44 @@ class SpringMailEmailGateway(
         val html = renderer.render(spec.htmlTemplate, model)
         val text = renderer.render(spec.textTemplate, model)
         val mimeMessage = mailSender.createMimeMessage()
-        prepareMessage(mimeMessage, spec, message, text, html)
-        return integration.call {
+        prepare(mimeMessage, message, spec.subject(message.organisationDisplayName), true) {
+            it.setText(text, html)
+        }
+        return deliver(mimeMessage)
+    }
+
+    private fun plainText(
+        message: EmailMessage,
+        content: EmailContent,
+    ): MimeMessage =
+        mailSender.createMimeMessage().also { mimeMessage ->
+            prepare(mimeMessage, message, content.subject, false) { it.setText(content.text) }
+        }
+
+    private fun deliver(mimeMessage: MimeMessage): EmailDeliveryReceipt =
+        integration.call {
             mailSender.send(mimeMessage)
             EmailDeliveryReceipt(mimeMessage.messageID)
         }
-    }
 
     /**
      * Populates [mimeMessage] via [MimeMessageHelper], whose setters throw raw
      * `jakarta.mail.MessagingException`/`UnsupportedEncodingException` directly — never a Spring
      * `MailException` subtype — since this utility sits below the `JavaMailSender` abstraction.
      */
-    private fun prepareMessage(
+    private fun prepare(
         mimeMessage: MimeMessage,
-        spec: TemplateSpec,
         message: EmailMessage,
-        text: String,
-        html: String,
+        subject: String,
+        multipart: Boolean,
+        body: (MimeMessageHelper) -> Unit,
     ) {
         try {
-            val helper = MimeMessageHelper(mimeMessage, true, "UTF-8")
+            val helper = MimeMessageHelper(mimeMessage, multipart, "UTF-8")
             helper.setFrom(properties.fromAddress, properties.fromDisplayName)
             helper.setTo(message.recipientEmail)
-            helper.setSubject(spec.subject(message.organisationDisplayName))
-            helper.setText(text, html)
+            helper.setSubject(subject)
+            body(helper)
         } catch (ex: MessagingException) {
             throw ex.toPreparationFailure()
         } catch (ex: UnsupportedEncodingException) {

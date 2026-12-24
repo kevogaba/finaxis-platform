@@ -64,6 +64,9 @@ finaxis:
     # application refuses to start in production without one.
     ledger-cursor:
       secret: ${FINAXIS_ACCOUNTING_LEDGER_CURSOR_SECRET}
+  # No default: production states how text messages leave; NONE is allowed (#536).
+  sms:
+    provider: ${FINAXIS_SMS_PROVIDER}
   # No defaults: documents go only to the store the operator names (#535).
   documents:
     endpoint: ${FINAXIS_DOCUMENTS_ENDPOINT}

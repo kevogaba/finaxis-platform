@@ -1,0 +1,176 @@
+package com.finaxis.platform.notifications.application.dispatch
+
+import com.finaxis.platform.common.integration.IntegrationException
+import com.finaxis.platform.common.integration.IntegrationFailureKind
+import com.finaxis.platform.common.jobs.JobStepGuard
+import com.finaxis.platform.common.messaging.Recipient
+import com.finaxis.platform.common.messaging.RecipientDirectory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailContent
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
+import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
+import com.finaxis.platform.notifications.application.port.outbound.sms.SmsGateway
+import com.finaxis.platform.notifications.application.port.outbound.sms.SmsMessage
+import com.finaxis.platform.notifications.application.template.NotificationTemplate
+import com.finaxis.platform.notifications.application.template.NotificationTemplateResolver
+import com.finaxis.platform.notifications.application.template.render
+import com.finaxis.platform.notifications.domain.NotificationChannel
+import com.finaxis.platform.notifications.domain.NotificationEvent
+import com.finaxis.platform.notifications.domain.TemplateText
+import org.springframework.stereotype.Service
+import java.util.UUID
+
+private const val SOCIETY_NAME = "society_name"
+private const val NO_ADDRESS = "NO_ADDRESS"
+private const val CHANNEL_OFF = "CHANNEL_OFF"
+private const val SEND_STEP = "send-member-message"
+
+/** Whether this deployment sends on a channel at all. */
+fun interface MessageChannels {
+    /** False when the channel is switched off, so a message on it is never sent. */
+    fun isOn(channel: NotificationChannel): Boolean
+}
+
+/** A dispatch that no retry can send. */
+class UnsendableMessageException(
+    reason: String,
+) : IntegrationException(IntegrationFailureKind.REJECTED, reason)
+
+/**
+ * Sends one dispatch: the recipient and the template are resolved now, the text is built, handed to
+ * the gateway and forgotten. Only the outcome is written. It holds no transaction over the call.
+ * Only the gateway call is a job step: a retry after it succeeded sends nothing and writes `SENT`,
+ * without the provider's reference and with the template recorded before the call.
+ */
+@Service
+class MemberMessageSender(
+    private val store: NotificationDispatchStore,
+    private val recipients: RecipientDirectory,
+    private val templates: NotificationTemplateResolver,
+    private val sms: SmsGateway,
+    private val email: EmailGateway,
+    private val channels: MessageChannels,
+) {
+    /** Does nothing for a dispatch already sent or skipped. */
+    fun send(
+        organisationId: UUID,
+        dispatchId: UUID,
+        steps: JobStepGuard,
+    ) {
+        val dispatch =
+            store.find(organisationId, dispatchId)?.takeUnless { it.status.isFinal } ?: return
+        val on = channels.isOn(dispatch.channel)
+        val recipient =
+            if (on) {
+                recipients.resolve(organisationId, dispatch.recipientKind, dispatch.recipientId)
+            } else {
+                null
+            }
+        val address =
+            when (dispatch.channel) {
+                NotificationChannel.SMS -> recipient?.phoneNumber
+                NotificationChannel.EMAIL -> recipient?.email
+            }
+        if (recipient == null || address == null) {
+            val code = if (on) NO_ADDRESS else CHANNEL_OFF
+            val skipped = DispatchOutcome(DispatchStatus.SKIPPED, failureCode = code)
+            store.record(organisationId, dispatchId, skipped)
+            return
+        }
+        sendTo(Target(organisationId, dispatchId, recipient, address), dispatch, steps)
+    }
+
+    private fun sendTo(
+        target: Target,
+        dispatch: NotificationDispatch,
+        steps: JobStepGuard,
+    ) {
+        val event =
+            NotificationEvent.of(dispatch.eventCode)
+                ?: throw UnsendableMessageException("The event is not in the catalogue.")
+        val template =
+            templates.resolve(
+                target.organisationId,
+                event,
+                dispatch.channel,
+                target.recipient.language,
+            ) ?: throw UnsendableMessageException("No active template.")
+        val reference = deliver(target, template, steps)
+        store.record(
+            target.organisationId,
+            target.dispatchId,
+            DispatchOutcome(DispatchStatus.SENT, providerReference = reference),
+        )
+    }
+
+    /** Records a failed attempt: `FAILED` once no retry follows, else still `PENDING`. */
+    fun failed(
+        organisationId: UUID,
+        dispatchId: UUID,
+        kind: IntegrationFailureKind,
+        ends: Boolean,
+    ) {
+        val status = if (ends) DispatchStatus.FAILED else DispatchStatus.PENDING
+        store.record(organisationId, dispatchId, DispatchOutcome(status, failureCode = kind.name))
+    }
+
+    private fun deliver(
+        target: Target,
+        template: NotificationTemplate,
+        steps: JobStepGuard,
+    ): String? {
+        val (organisationId, dispatchId, recipient) = target
+        val address = target.address
+        val society =
+            store.societyName(organisationId)
+                ?: throw UnsendableMessageException("The tenant has no name.")
+        val values = recipient.values + (SOCIETY_NAME to society)
+        val text = listOfNotNull(template.subject, template.body)
+        val missing =
+            NotificationEvent
+                .of(template.eventCode)
+                ?.placeholders
+                .orEmpty()
+                .filter { name -> name !in values && text.any { TemplateText.holds(it, name) } }
+        if (missing.isNotEmpty()) {
+            throw UnsendableMessageException("No value for the placeholders $missing.")
+        }
+        val message = template.render(values)
+        var reference: String? = null
+        steps.runOnce(SEND_STEP) {
+            store.sending(organisationId, dispatchId, template.id, template.language)
+            reference =
+                when (template.channel) {
+                    NotificationChannel.SMS -> {
+                        sms.send(SmsMessage(dispatchId, address, message.body)).providerReference
+                    }
+
+                    NotificationChannel.EMAIL -> {
+                        email
+                            .send(
+                                EmailMessage(
+                                    category = EmailCategory.MEMBER_MESSAGE,
+                                    recipientEmail = address,
+                                    recipientDisplayName =
+                                        recipient.values["member_name"].orEmpty(),
+                                    organisationDisplayName = society,
+                                    content =
+                                        EmailContent(message.subject.orEmpty(), message.body),
+                                ),
+                            ).messageId
+                    }
+                }
+        }
+        return reference
+    }
+}
+
+/** One dispatch with a recipient who has an address on its channel. Never logged. */
+private data class Target(
+    val organisationId: UUID,
+    val dispatchId: UUID,
+    val recipient: Recipient,
+    val address: String,
+) {
+    override fun toString(): String = "Target([redacted])"
+}

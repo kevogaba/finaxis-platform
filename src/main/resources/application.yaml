@@ -713,6 +713,10 @@ finaxis:
     from-address: ${FINAXIS_EMAIL_FROM_ADDRESS:no-reply@finaxis.local}
     from-display-name: ${FINAXIS_EMAIL_FROM_DISPLAY_NAME:Finaxis}
     app-base-url: ${FINAXIS_EMAIL_APP_BASE_URL:http://localhost:5173}
+  sms:
+    # LOG only logs the dispatch id and the text's length, and is refused in production, which has
+    # no default; NONE sends nothing. A market's provider is added with its adapter.
+    provider: ${FINAXIS_SMS_PROVIDER:LOG}
   iam:
     active-organisation-context:
       secret: ${FINAXIS_ACTIVE_ORGANISATION_CONTEXT_SECRET:local-development-change-me-active-organisation-context-secret}
