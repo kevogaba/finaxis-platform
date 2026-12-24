@@ -195,7 +195,7 @@ class RegulatoryPackSeedPolicyIntegrationTests(
             assertEquals(
                 accessors.keys.sorted(),
                 listed,
-                "${seed.packCode}: the seeded and omitted keys are exactly the 19 accessors",
+                "${seed.packCode}: the seeded and omitted keys are exactly the accessors",
             )
             accessors.forEach { (key, read) ->
                 val where = "${seed.packCode} $key"
@@ -458,6 +458,18 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.identity.memberIdentityDocument() },
                 RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE to
                     { s: PolicySnapshot -> s.identity.identityVerificationSource() },
+                RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED to
+                    { s: PolicySnapshot -> s.identity.memberTaxIdentifierRequired() },
+                RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS to
+                    { s: PolicySnapshot -> s.identity.individualRequiredDocuments() },
+                RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to
+                    { s: PolicySnapshot -> s.identity.entityRequiredDocuments() },
+                RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to
+                    { s: PolicySnapshot -> s.identity.entityRequiredIdentifiers() },
+                RegulatoryParameterCatalog.KYC_REFRESH_MONTHS to
+                    { s: PolicySnapshot -> s.identity.kycRefreshMonths() },
+                RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS to
+                    { s: PolicySnapshot -> s.identity.dataSubjectResponseDays() },
                 RegulatoryParameterCatalog.FINANCIAL_YEAR_START to
                     { s: PolicySnapshot -> s.financialYearStart() },
                 RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT to

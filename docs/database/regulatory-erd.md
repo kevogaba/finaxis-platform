@@ -886,7 +886,7 @@ the #509 implementation plan (A to Q):
   present and at most 2000 code points. A reason goes to the log's `reason` and to `status_reason`,
   never to an audit or change row.
 - **F.** `PackVersionLimits.MAX_PARAMETERS` is 100, checked before the catalogue at propose and
-  amend (20 keys today).
+  amend (26 keys today).
 - **G.** The catalogue (`RegulatoryParameterCatalog.checkVersion(...).requireValid()`) runs at
   propose, amend, submit and approve. Submit and approve read the stored rows, so a canonical value
   comes from the catalogue, never from jsonb's key order. An amend whose validated set equals the
@@ -1473,6 +1473,18 @@ definition byte for byte and names no figure.
   The instrument's text is not verified
 - `identity_verification_source`: GAP
   The owner has not confirmed the value
+- `member_tax_identifier_required`: GAP
+  No pack version publishes it yet
+- `individual_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_identifiers`: GAP
+  No pack version publishes it yet
+- `kyc_refresh_months`: GAP
+  No value is sourced
+- `data_subject_response_days`: GAP
+  No value is sourced
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1494,6 +1506,18 @@ definition byte for byte and names no figure.
   The instrument's text is not verified
 - `identity_verification_source`: GAP
   The owner has not confirmed the value
+- `member_tax_identifier_required`: GAP
+  No pack version publishes it yet
+- `individual_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_identifiers`: GAP
+  No pack version publishes it yet
+- `kyc_refresh_months`: GAP
+  No value is sourced
+- `data_subject_response_days`: GAP
+  No value is sourced
 - `min_core_capital_to_deposits_pct`: GAP
   reg 18 read: no such ratio
 - `min_retained_and_reserves_share_of_core_capital_pct`: GAP
@@ -1515,6 +1539,18 @@ definition byte for byte and names no figure.
   The instrument's text is not verified
 - `identity_verification_source`: GAP
   The owner has not confirmed the value
+- `member_tax_identifier_required`: GAP
+  No pack version publishes it yet
+- `individual_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_identifiers`: GAP
+  No pack version publishes it yet
+- `kyc_refresh_months`: GAP
+  No value is sourced
+- `data_subject_response_days`: GAP
+  No value is sourced
 - `financial_year_start`: UNVERIFIED
   Kenyan financial-year rule not read (LN 95 not read)
 - `min_core_capital_amount`: UNVERIFIED
@@ -1550,6 +1586,18 @@ definition byte for byte and names no figure.
   The instrument's text is not verified
 - `identity_verification_source`: GAP
   The owner has not confirmed the value
+- `member_tax_identifier_required`: GAP
+  No pack version publishes it yet
+- `individual_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_documents`: GAP
+  No pack version publishes it yet
+- `entity_required_identifiers`: GAP
+  No pack version publishes it yet
+- `kyc_refresh_months`: GAP
+  No value is sourced
+- `data_subject_response_days`: GAP
+  No value is sourced
 - `financial_year_start`: UNVERIFIED
   The Kenyan financial-year start is not stated in LN 82; its prescribed forms head their columns
   with a year-end date, which suggests but does not state it
@@ -2600,7 +2648,8 @@ Units: `%` is a percentage stored as a decimal number of percent (`8` means 8%);
 amount in the market currency (`TZS`, `KES`). "TZ A" is `TZ-TCDC-TIER3A`, "TZ B" is
 `TZ-TCDC-TIER3B` (Q10), "DT" is `KE-SASRA-DT`, "NWDT" is `KE-SASRA-NWDT`. Owning epic is E0 for
 every key here except `required_classification_schemes` and `reserve_transfer_min_of_surplus`,
-which are E1's (D7), and `identity_verification_source`, which is E2's. The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
+which are E1's (D7), and `identity_verification_source` and the six
+keys after it, which are E2's. The two Tanzanian columns differ only in `min_core_capital_amount`: reg 18(3),
 46(1), 48(1) and 51(3) bind every SACCOS whatever its category.
 
 | Key | Type | Unit | TZ A | TZ B | DT | NWDT |
@@ -2609,7 +2658,7 @@ which are E1's (D7), and `identity_verification_source`, which is E2's. The two 
 | `default_language` | `LANGUAGE` | ISO 639-1 | `en` (owner, W7) | `en` (owner, W7) | `en` (owner, W7) | `en` (owner, W7) |
 | `market_currency` | `CURRENCY` | ISO 4217 | `TZS` VERIFIED (owner, #511 O1) | `TZS` VERIFIED (owner, #511 O1) | `KES` VERIFIED (owner, #511 O1) | `KES` VERIFIED (owner, #511 O1) |
 | `market_timezone` | `TIMEZONE` | IANA | `Africa/Dar_es_Salaam` VERIFIED (owner, #511 O1) | `Africa/Dar_es_Salaam` VERIFIED (owner, #511 O1) | `Africa/Nairobi` VERIFIED (owner, #511 O1) | `Africa/Nairobi` VERIFIED (owner, #511 O1) |
-| `member_identity_document` | `ENUM` | | GAP | GAP | GAP | GAP |
+| `member_identity_document` | `ENUM` list | | GAP | GAP | GAP | GAP |
 | `financial_year_start` | `MONTH_DAY` | `dd-MM` | `01-01` VERIFIED (GN 675 reg 51(3)) | `01-01` VERIFIED (GN 675 reg 51(3)) | `01-01` UNVERIFIED | `01-01` UNVERIFIED |
 | `min_core_capital_amount` | `MONEY` | money | `10,000,000` VERIFIED (GN 675 reg 18(1)) | `200,000,000` VERIFIED (GN 675 reg 18(2)) | `10,000,000` UNVERIFIED (LN 95 reg 9) | `5,000,000` VERIFIED (LN 82 reg 11(1)(a)) |
 | `min_core_capital_to_total_assets_pct` | `PERCENT` | % | `8` VERIFIED (GN 675 reg 18(3)(a)) | `8` VERIFIED (GN 675 reg 18(3)(a)) | `10` UNVERIFIED (LN 95 reg 9) | `8` VERIFIED (LN 82 reg 11(1)(b)) |
@@ -2625,6 +2674,12 @@ which are E1's (D7), and `identity_verification_source`, which is E2's. The two 
 | `required_classification_schemes` | `ENUM` list | scheme names | GAP | GAP | GAP | GAP |
 | `reserve_transfer_min_of_surplus` | `PERCENT` | % | UNVERIFIED | UNVERIFIED | UNVERIFIED | UNVERIFIED |
 | `identity_verification_source` | `ENUM` | | GAP | GAP | GAP | GAP |
+| `member_tax_identifier_required` | `BOOLEAN` | | GAP | GAP | GAP | GAP |
+| `individual_required_documents` | `ENUM` list | | GAP | GAP | GAP | GAP |
+| `entity_required_documents` | `ENUM` list | | GAP | GAP | GAP | GAP |
+| `entity_required_identifiers` | `ENUM` list | | GAP | GAP | GAP | GAP |
+| `kyc_refresh_months` | `INTEGER` | months | GAP | GAP | GAP | GAP |
+| `data_subject_response_days` | `INTEGER` | days | GAP | GAP | GAP | GAP |
 
 `required_classification_schemes` (#521, ADR 0061 A5) is the classification schemes every
 postable account must carry. It is cited `ADR 0061 A5`, is required for no class and is **not
@@ -2643,6 +2698,21 @@ No figure is in this file or the seed. Until a pack version carries it, appropri
 identity: `NIDA`, `IPRS` or `MANUAL`. It is E2's, required for no class and in no pack version;
 a consumer that finds it absent uses `MANUAL`.
 
+The E2 KYC keys (ADR 0062 P3) are required for no class and are in no pack version. Each takes an
+instrument or a decision citation.
+
+- `member_identity_document` is a list: any one of its documents (`NATIONAL_ID`, `PASSPORT`).
+- `member_tax_identifier_required`: whether an individual gives a tax number.
+- `individual_required_documents`: of `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`.
+- `entity_required_documents` (of `REGISTRATION_CERTIFICATE`, `MANDATE`) and
+  `entity_required_identifiers` (of `REGISTRATION_NUMBER`, `TAX_ID`) bind a group or company. A
+  joint member needs no registration number or tax number (owner decision).
+- `kyc_refresh_months` (1 to 1200) and `data_subject_response_days` (1 to 3650): no value is
+  sourced. Absent, there are no due dates, and the officer sets the date. The bounds are sanity
+  limits, not regulatory figures.
+
+A consumer refuses a submission when a pack lacks the identity, tax or document keys.
+
 Where a row says "owner, W7" the value is a signed-off product decision recorded in the epic, not a
 legal figure: it has no instrument to cite, so it cites `ADR 0060 W7` (Q3). The same holds for the
 three switch rows at the end, whose values are policy choices no instrument read here fixes; they
@@ -2650,7 +2720,7 @@ are `GAP` until the owner chooses, and are then cited to the owner's decision (Q
 `market_currency` and `market_timezone` are facts of ISO 4217 and the IANA database rather than of
 the regulations. Neither standard was read; the owner accepted the citations as verification on
 2026-12-23 (#511 O1).
-`member_identity_document` (the national identifier a member registers with) is `GAP`: no identity
+`member_identity_document` (the identity documents a member may register with) is `GAP`: no identity
 instrument was read. It is one of D7's three "identity parameters", with `market_currency` and
 `market_timezone` (Q3).
 
@@ -2759,7 +2829,7 @@ the built rules fix what the text above leaves open:
 - **Citation forms** (Q3, decision E): `INSTRUMENT` only for `market_currency`,
   `market_timezone`, `financial_year_start`, `min_core_capital_amount` and the seven `PERCENT`
   keys; `DECISION` only for `supported_languages`, `default_language`, `business_day_convention`
-  and `weekend_days`; either form for `member_identity_document` and `authority_limits_required`.
+  and `weekend_days`; either form for `member_identity_document`, `authority_limits_required` and the E2 keys.
 - **Required for a licence class** (decision F): the four identity keys
   (`supported_languages`, `default_language`, `market_currency`, `market_timezone`) for every
   class. `TIER3A` and `TIER3B` add `financial_year_start`, the two institutional ratios, the

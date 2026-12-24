@@ -267,6 +267,36 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "The owner has not confirmed the value",
             ),
+            OmittedKey(
+                key = "member_tax_identifier_required",
+                erdStatus = ErdStatus.GAP,
+                reason = "No pack version publishes it yet",
+            ),
+            OmittedKey(
+                key = "individual_required_documents",
+                erdStatus = ErdStatus.GAP,
+                reason = "No pack version publishes it yet",
+            ),
+            OmittedKey(
+                key = "entity_required_documents",
+                erdStatus = ErdStatus.GAP,
+                reason = "No pack version publishes it yet",
+            ),
+            OmittedKey(
+                key = "entity_required_identifiers",
+                erdStatus = ErdStatus.GAP,
+                reason = "No pack version publishes it yet",
+            ),
+            OmittedKey(
+                key = "kyc_refresh_months",
+                erdStatus = ErdStatus.GAP,
+                reason = "No value is sourced",
+            ),
+            OmittedKey(
+                key = "data_subject_response_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "No value is sourced",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

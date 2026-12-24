@@ -57,7 +57,7 @@ object RegulatoryParameterCatalog {
     /** The IANA time zone of the market. */
     const val MARKET_TIMEZONE = "market_timezone"
 
-    /** The identity document a member registers with. */
+    /** The identity documents a member may register with, any one of them (ADR 0062 P3). */
     const val MEMBER_IDENTITY_DOCUMENT = "member_identity_document"
 
     /** The day and month a financial year starts. */
@@ -114,6 +114,27 @@ object RegulatoryParameterCatalog {
 
     /** The source that verifies a member's identity; `MANUAL` when absent (ADR 0062 P3). */
     const val IDENTITY_VERIFICATION_SOURCE = "identity_verification_source"
+
+    /** Whether an individual member must give a tax number to submit (ADR 0062 P3). */
+    const val MEMBER_TAX_IDENTIFIER_REQUIRED = "member_tax_identifier_required"
+
+    /** The documents an individual member's application must hold (ADR 0062 P3). */
+    const val INDIVIDUAL_REQUIRED_DOCUMENTS = "individual_required_documents"
+
+    /** The documents a group or company member's application must hold (ADR 0062 P3). */
+    const val ENTITY_REQUIRED_DOCUMENTS = "entity_required_documents"
+
+    /**
+     * The identifiers a group or company member must give to submit (ADR 0062 P3). A joint member
+     * needs neither a registration number nor a tax number (owner decision).
+     */
+    const val ENTITY_REQUIRED_IDENTIFIERS = "entity_required_identifiers"
+
+    /** The months between reviews of a member's KYC; no due dates when absent (ADR 0062 P3). */
+    const val KYC_REFRESH_MONTHS = "kyc_refresh_months"
+
+    /** The days to answer a data-subject request; the officer sets the date when absent. */
+    const val DATA_SUBJECT_RESPONSE_DAYS = "data_subject_response_days"
 
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all

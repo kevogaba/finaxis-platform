@@ -77,8 +77,9 @@ object CatalogueSamples {
             KeySample(
                 RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT,
                 OWNER_DECISION,
-                accepted = listOf("\"NATIONAL_ID\"", "\"PASSPORT\""),
-                refused = listOf("\"DRIVING_LICENCE\"", "[\"PASSPORT\"]", "\"\""),
+                accepted =
+                    listOf("""["NATIONAL_ID"]""", """["NATIONAL_ID","PASSPORT"]"""),
+                refused = listOf("""["DRIVING_LICENCE"]""", "\"PASSPORT\"", "[]"),
             ),
             KeySample(
                 RegulatoryParameterCatalog.FINANCIAL_YEAR_START,
@@ -176,6 +177,42 @@ object CatalogueSamples {
                 OWNER_DECISION,
                 accepted = listOf("\"NIDA\"", "\"IPRS\"", "\"MANUAL\""),
                 refused = listOf("\"BRELA\"", "[\"NIDA\"]", "\"nida\""),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED,
+                OWNER_DECISION,
+                accepted = listOf("true", "false"),
+                refused = listOf("\"true\"", "1", "null"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS,
+                OWNER_DECISION,
+                accepted = listOf("""["PHOTO","ID_SCAN"]""", """["SIGNATURE"]"""),
+                refused = listOf("""["MANDATE"]""", "\"PHOTO\"", "[]"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS,
+                OWNER_DECISION,
+                accepted = listOf("""["REGISTRATION_CERTIFICATE","MANDATE"]"""),
+                refused = listOf("""["PHOTO"]""", "\"MANDATE\"", "[]"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS,
+                OWNER_DECISION,
+                accepted = listOf("""["REGISTRATION_NUMBER","TAX_ID"]"""),
+                refused = listOf("""["PHONE"]""", "\"TAX_ID\"", "[]"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.KYC_REFRESH_MONTHS,
+                OWNER_DECISION,
+                accepted = listOf("12", "1", "1200"),
+                refused = listOf("0", "1201", "\"12\"", "1.5"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS,
+                OWNER_DECISION,
+                accepted = listOf("30", "1", "3650"),
+                refused = listOf("0", "3651", "\"30\"", "1.5"),
             ),
         )
 

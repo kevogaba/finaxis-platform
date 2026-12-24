@@ -6,7 +6,10 @@ import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCa
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterDefinition
 import com.finaxis.platform.regulatory.application.catalog.ValidatedParameter
 import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.EntityDocument
+import com.finaxis.platform.regulatory.application.policy.EntityIdentifier
 import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
+import com.finaxis.platform.regulatory.application.policy.IndividualDocument
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.RegulatoryMoney
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicyErrors
@@ -29,6 +32,20 @@ import java.util.EnumSet
  * is wrong, can only be a catalogue or decoder bug, so it refuses with the key alone named.
  */
 internal class PolicySnapshotDecoder {
+    /** The list keys whose members are constants of an enum, each decoded as a set. */
+    private val enumSets: Map<String, (JsonNode) -> Any?> =
+        mapOf(
+            RegulatoryParameterCatalog.WEEKEND_DAYS to { enumSet<DayOfWeek>(it) },
+            RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to
+                { enumSet<MemberIdentityDocument>(it) },
+            RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS to
+                { enumSet<IndividualDocument>(it) },
+            RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to
+                { enumSet<EntityDocument>(it) },
+            RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to
+                { enumSet<EntityIdentifier>(it) },
+        )
+
     /** The typed values of [parameters] by key; keys the catalogue does not define are skipped. */
     fun decode(parameters: List<ValidatedParameter>): Map<String, Any> {
         val values = LinkedHashMap<String, Any>()
@@ -63,8 +80,8 @@ internal class PolicySnapshotDecoder {
         node: JsonNode,
     ): Any? =
         when {
-            definition.key == RegulatoryParameterCatalog.WEEKEND_DAYS -> {
-                weekendDays(node)
+            definition.key in enumSets -> {
+                enumSets.getValue(definition.key)(node)
             }
 
             definition.key == RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES -> {
@@ -99,10 +116,6 @@ internal class PolicySnapshotDecoder {
     ): Any? {
         val text = node.takeIf { it.isTextual }?.asText() ?: return null
         return when (definition.key) {
-            RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT -> {
-                MemberIdentityDocument.valueOf(text)
-            }
-
             RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION -> {
                 BusinessDayConvention.valueOf(text)
             }
@@ -117,11 +130,11 @@ internal class PolicySnapshotDecoder {
         }
     }
 
-    /** The non-business weekdays as one unmodifiable set, built once; `[]` is the empty set. */
-    private fun weekendDays(node: JsonNode): Set<DayOfWeek>? {
+    /** A list of enum names as one unmodifiable set, in the enum's order; `[]` is empty. */
+    private inline fun <reified E : Enum<E>> enumSet(node: JsonNode): Set<E>? {
         val names = texts(node) ?: return null
-        val days = names.mapTo(EnumSet.noneOf(DayOfWeek::class.java)) { DayOfWeek.valueOf(it) }
-        return Collections.unmodifiableSet(days)
+        val members = names.mapTo(EnumSet.noneOf(E::class.java)) { enumValueOf<E>(it) }
+        return Collections.unmodifiableSet(members)
     }
 
     /** A text value, converted to the type its accessor returns where that type is a JDK one. */

@@ -132,7 +132,7 @@ class PolicySnapshotTests {
         assertEquals(Currency.getInstance("TZS"), snapshot.marketCurrency())
         assertEquals(ZoneId.of("Africa/Dar_es_Salaam"), snapshot.marketTimezone())
         assertEquals(
-            MemberIdentityDocument.NATIONAL_ID,
+            setOf(MemberIdentityDocument.NATIONAL_ID),
             snapshot.identity.memberIdentityDocument(),
         )
         assertEquals(
@@ -258,7 +258,10 @@ class PolicySnapshotTests {
         listOf(
             RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION to "\"SIDEWAYS\"",
             RegulatoryParameterCatalog.WEEKEND_DAYS to "[\"SIDEWAYS\"]",
-            RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to "\"SIDEWAYS\"",
+            RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to "[\"SIDEWAYS\"]",
+            RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS to "[\"SIDEWAYS\"]",
+            RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to "[\"SIDEWAYS\"]",
+            RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to "[\"SIDEWAYS\"]",
             RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE to "\"SIDEWAYS\"",
         ).forEach { (key, json) ->
             val refusal =

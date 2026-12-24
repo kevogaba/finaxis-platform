@@ -22,8 +22,8 @@ enum class BusinessDayConvention {
 }
 
 /**
- * The identity document a member registers with (ADR 0060 Q3's identity parameter). The
- * `member_identity_document` key takes one of these names; E2 extends the set with members.
+ * An identity document a member may register with (ADR 0060 Q3's identity parameter). The
+ * `member_identity_document` key takes a list of these names (ADR 0062 P3).
  */
 enum class MemberIdentityDocument {
     /** A national identity number. */
@@ -46,4 +46,37 @@ enum class IdentityVerificationSource {
 
     /** An officer checks a document by hand. */
     MANUAL,
+}
+
+/** A document an individual member's application holds: `individual_required_documents`. */
+enum class IndividualDocument {
+    /** A photograph of the member. */
+    PHOTO,
+
+    /** The member's specimen signature. */
+    SIGNATURE,
+
+    /** A scan of the identity document. */
+    ID_SCAN,
+
+    /** Proof that the entrance fee was paid. */
+    PROOF_OF_PAYMENT,
+}
+
+/** A document a group or company member's application holds: `entity_required_documents`. */
+enum class EntityDocument {
+    /** The certificate of registration. */
+    REGISTRATION_CERTIFICATE,
+
+    /** The mandate naming who may sign. */
+    MANDATE,
+}
+
+/** An identifier a group or company member gives: `entity_required_identifiers`. */
+enum class EntityIdentifier {
+    /** The registration number. */
+    REGISTRATION_NUMBER,
+
+    /** The tax number. */
+    TAX_ID,
 }
