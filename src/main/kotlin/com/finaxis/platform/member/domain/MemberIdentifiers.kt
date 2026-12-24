@@ -41,8 +41,7 @@ enum class IdentifierType {
             val first = if (name.length > 1) name.take(1) else ""
             return "$first$MASK_OF_NAME@${value.substringAfter('@')}"
         }
-        val shown = minOf(SHOWN, value.length / 2)
-        return "*".repeat(value.length - shown) + value.takeLast(shown)
+        return maskTail(value)
     }
 
     /** Whether a document proves it (#538): a phone number or an email address has none. */
@@ -77,10 +76,17 @@ enum class IdentifierType {
         }
 
     private companion object {
-        const val SHOWN = 4
         const val MASK_OF_NAME = "***"
     }
 }
+
+/** [value] with all but its last four characters hidden, at least half of it. */
+internal fun maskTail(value: String): String {
+    val shown = minOf(SHOWN, value.length / 2)
+    return "*".repeat(value.length - shown) + value.takeLast(shown)
+}
+
+private const val SHOWN = 4
 
 /** What is known of an identifier's truth; only an identity check moves it (#538). */
 enum class VerificationStatus {

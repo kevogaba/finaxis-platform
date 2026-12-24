@@ -88,7 +88,13 @@ name or a whole identifier, one of them; a `@BodyCarriedRead` with its own
 `member-search` rate-limit policy, 30 a minute per user, which slows but does not stop guessing a
 masked identifier; `MemberQueryService.search`, target-aware `member.view`, summaries only; a
 search by identifier writes one independent `member.identifier_search` audit row (actor, type, hit
-count, never the value or index), the one exception to a body-carried read changing no state). #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
+count, never the value or index), the one exception to a body-carried read changing no state). #539 built a draft's next of kin, nominees and beneficiaries (`PUT` and `GET
+/api/v1/members/{member_id}/related-parties`; `MemberRelatedPartyService` and
+`MemberRelatedPartyQueryService`; the draft's author writes under
+the member row lock; contacts and identification numbers masked for everyone else). A draft's
+nominee shares may total below 100.00, never above; `MemberRelatedPartyCompleteness`
+(`MANDATORY`; a next of kin for an individual, nominees exactly 100.00) is #543's to call at
+submission. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
@@ -1454,6 +1460,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   catalogue is now 137 codes, 136 `ACTIVE`. The verification routes (no migration) write the table
   under that code, a check taking only the document that proves the identifier
   (`IdentifierType.provingDocument`). `MemberIdentityPermissionMigrationTests` re-runs the permission section.
+- `V83__member_related_parties.sql` — **one table, no permission, no trigger** (#539, ADR 0062
+  P16): `member_related_party` (next of kin, nominees, beneficiaries; contact, date of birth,
+  guardian contact and identification number as envelopes, one `TenantCiphertextSource`; a change
+  or removal ends the row). A share exactly for a `NOMINEE`; guardian and identification each
+  whole or absent. The application role holds `SELECT, INSERT, UPDATE`, no `DELETE`.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1546,6 +1557,7 @@ on a line, two settlement flags).
 `V80` is the member message templates and dispatches (two tables, two permissions).
 `V81` is the blind index key and the member identifiers (two tables).
 `V82` is the identity verification evidence (one table, one permission).
+`V83` is the members' related parties (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

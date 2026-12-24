@@ -1823,6 +1823,8 @@ withdrawal come later.
 | `POST /api/v1/members/search` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
 | `POST /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` | `member_identity.verify`; not the captor or a submitter | `201` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `PUT /api/v1/members/{member_id}/related-parties` | `member.capture`; the author only | `200` `{id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/related-parties` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, related_parties}` |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
 Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
@@ -1852,6 +1854,19 @@ with `id`, `identifier_type`, `value`, `verification_status` and `expires_on`; i
 that holds identifier values. Only the person who captured a `DRAFT` member gets them whole. For
 anyone else, and after `DRAFT`, `masked` is `true`: the last four characters show (fewer for a
 short value, so that at least half is hidden), and an email keeps its first character and domain.
+
+**Next of kin, nominees and beneficiaries** (#539). The `PUT` body is `row_version` and
+`related_parties`, the whole set of a `DRAFT` member (at most 20): `relation_kind` (`NEXT_OF_KIN`,
+`NOMINEE`, `BENEFICIARY`), `full_name`, `relationship`, and optionally `contact`,
+`allocation_percent` (a decimal string, nominees only), `date_of_birth` (`dd-MM-yyyy`),
+`guardian_name` with `guardian_contact`, and `identification_type` (`NATIONAL_ID`, `PASSPORT`,
+`BIRTH_CERTIFICATE`) with `identification_number`. A party left out is removed. A nominee needs a
+contact, a share and a date of birth, and a guardian when under 18 on the business date. Shares may
+total less than 100.00 while drafted, never more; submission (#543) asks for exactly 100.00 when
+any nominee exists, and a next of kin. The `GET` returns each current party with its `id`; only the
+person who captured a `DRAFT` member gets `contact`, `guardian_contact` and
+`identification_number` whole, otherwise `masked` is `true` and at most the last four characters
+show.
 
 **Search** (#537). `POST /api/v1/members/search` is a read sent as a `POST`, so that no criterion
 is in a URL: it takes no `Idempotency-Key` and has its own rate-limit policy,
@@ -1909,7 +1924,7 @@ ones included) is a `403` too.
 | `404` | `resource_not_found` | An unknown member, for a tenant-wide holder |
 | `409` | `member.not_draft` | The member has left `DRAFT` |
 | `409` | `member.stale` | `row_version` is not the current one |
-| `409` | `member.business_date_missing` | A language other than `en` and no business date |
+| `409` | `member.business_date_missing` | No business date for a language other than `en`, or for a nominee without a guardian |
 | `409` | `data_keys.unavailable` | A date of birth cannot be sealed or opened: no usable data key |
 | `409` | `regulatory.binding_missing` | A language other than `en`, and no regulatory binding in force |
 | `409` | `regulatory.pack_version_missing` | A language other than `en`, and no pack version in force |
@@ -1922,6 +1937,14 @@ ones included) is a `403` too.
 | `422` | `member.identifier_type_repeated` | Two identifiers of one type |
 | `422` | `member.identifier_type_not_allowed` | A type this kind of member does not hold |
 | `422` | `member.identifier_expiry_not_allowed` | An expiry date on a type that does not expire |
+| `422` | `member.nominee_incomplete` | A nominee without a contact, share or date of birth |
+| `422` | `member.allocation_not_allowed` | A share for someone who is not a nominee |
+| `422` | `member.allocation_invalid` | A share outside 0.01-100.00 or with more than two decimals |
+| `422` | `member.allocation_exceeded` | The nominees' shares total more than 100.00 |
+| `422` | `member.guardian_required` | A nominee under 18 without a guardian |
+| `422` | `member.guardian_incomplete` | A guardian's name or contact without the other |
+| `422` | `member.identification_incomplete` | An identification type or number without the other |
+| `422` | `member.identification_invalid` | A number without the shape of its document |
 
 ### By-laws (#534)
 

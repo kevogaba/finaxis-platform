@@ -38,8 +38,10 @@ import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberIdentifierService
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.MemberRelatedPartyService
 import com.finaxis.platform.member.application.NewIdentityVerification
 import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
+import com.finaxis.platform.member.application.ReplaceRelatedPartiesCommand
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
@@ -48,6 +50,8 @@ import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.RelatedParty
+import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationOutcome
 import com.finaxis.platform.notifications.application.template.NotificationActor
 import com.finaxis.platform.notifications.application.template.NotificationTemplate
@@ -86,6 +90,7 @@ data class SeedingServices(
     val openings: OpeningBatchPreparationService,
     val members: MemberDraftService,
     val identifiers: MemberIdentifierService,
+    val relatedParties: MemberRelatedPartyService,
     val bylaws: BylawPolicyService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
@@ -111,6 +116,7 @@ data class SeedingServices(
                 openings = context.getBean(OpeningBatchPreparationService::class.java),
                 members = context.getBean(MemberDraftService::class.java),
                 identifiers = context.getBean(MemberIdentifierService::class.java),
+                relatedParties = context.getBean(MemberRelatedPartyService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
@@ -145,6 +151,7 @@ class SegregationSeeder(
     private val accounting = AccountingResourceSeeder(dsl, services)
     private val members = services.members
     private val identifiers = services.identifiers
+    private val relatedParties = services.relatedParties
     private val bylaws = services.bylaws
     private val businessDates = services.businessDates
     private val templates = services.templates
@@ -344,22 +351,47 @@ class SegregationSeeder(
                             ),
                     ),
                 )
-            identifiers.replace(
-                ReplaceMemberIdentifiersCommand(
-                    actor = MemberActor(admin, organisation),
-                    memberId = captured.id,
-                    rowVersion = captured.rowVersion,
-                    identifiers =
-                        listOf(
-                            MemberIdentifierInput(
-                                type = IdentifierType.EMAIL,
-                                value = "$marker@segregation.test",
-                                expiresOn = null,
+            val identified =
+                identifiers.replace(
+                    ReplaceMemberIdentifiersCommand(
+                        actor = MemberActor(admin, organisation),
+                        memberId = captured.id,
+                        rowVersion = captured.rowVersion,
+                        identifiers =
+                            listOf(
+                                MemberIdentifierInput(
+                                    type = IdentifierType.EMAIL,
+                                    value = "$marker@segregation.test",
+                                    expiresOn = null,
+                                ),
                             ),
-                        ),
-                ),
-            )
+                    ),
+                )
+            seedRelatedParty(MemberActor(admin, organisation), identified, marker)
         }
+
+    /** The seeded member's next of kin, holding one envelope (#539). */
+    private fun seedRelatedParty(
+        actor: MemberActor,
+        member: MemberRecord,
+        marker: String,
+    ): MemberRecord =
+        relatedParties.replace(
+            ReplaceRelatedPartiesCommand(
+                actor = actor,
+                memberId = member.id,
+                rowVersion = member.rowVersion,
+                parties =
+                    listOf(
+                        RelatedParty(
+                            kind = RelationKind.NEXT_OF_KIN,
+                            fullName = "$marker kin",
+                            relationship = "Sibling",
+                            contact = "$marker-contact",
+                        ),
+                    ),
+            ),
+        )
 
     /**
      * A fresh active user, the tenant's first administrator, with no role of its own yet, and the

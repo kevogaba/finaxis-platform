@@ -59,6 +59,36 @@ object MemberErrors {
     /** The number typed is not the one recorded. */
     const val IDENTIFIER_MISMATCH = "member.identifier_mismatch"
 
+    /** A nominee without a contact, a share or a date of birth. */
+    const val NOMINEE_INCOMPLETE = "member.nominee_incomplete"
+
+    /** A share for someone who is not a nominee. */
+    const val ALLOCATION_NOT_ALLOWED = "member.allocation_not_allowed"
+
+    /** A share outside 0.01 to 100.00, or with more than two decimals. */
+    const val ALLOCATION_INVALID = "member.allocation_invalid"
+
+    /** The nominees' shares total more than 100.00. */
+    const val ALLOCATION_EXCEEDED = "member.allocation_exceeded"
+
+    /** A nominee under 18 without a guardian. */
+    const val GUARDIAN_REQUIRED = "member.guardian_required"
+
+    /** A guardian's name without a contact, or the reverse. */
+    const val GUARDIAN_INCOMPLETE = "member.guardian_incomplete"
+
+    /** An identification type without a number, or the reverse. */
+    const val IDENTIFICATION_INCOMPLETE = "member.identification_incomplete"
+
+    /** An identification number without the general shape of its document. */
+    const val IDENTIFICATION_INVALID = "member.identification_invalid"
+
+    /** An individual with no next of kin, at submission. */
+    const val NEXT_OF_KIN_REQUIRED = "member.next_of_kin_required"
+
+    /** Nominees whose shares do not total 100.00, at submission. */
+    const val ALLOCATION_INCOMPLETE = "member.allocation_incomplete"
+
     /** Another member holds the value live. */
     const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
 }

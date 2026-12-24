@@ -7,6 +7,7 @@ import com.finaxis.platform.lifecycle.adapter.inbound.web.BranchController
 import com.finaxis.platform.member.adapter.inbound.web.BylawPolicyController
 import com.finaxis.platform.member.adapter.inbound.web.MemberController
 import com.finaxis.platform.member.adapter.inbound.web.MemberIdentifierController
+import com.finaxis.platform.member.adapter.inbound.web.MemberRelatedPartyController
 import com.finaxis.platform.notifications.adapter.inbound.web.NotificationTemplateController
 import org.junit.jupiter.api.Test
 import org.springframework.security.access.prepost.PreAuthorize
@@ -35,6 +36,7 @@ class TargetAwareReadGateRuleTests {
                     listOf("searchRoleAssignments", "getRoleAssignment"),
                 MemberController::class.java to listOf("list", "get"),
                 MemberIdentifierController::class.java to listOf("getIdentifiers"),
+                MemberRelatedPartyController::class.java to listOf("getRelatedParties"),
                 BylawPolicyController::class.java to listOf("list", "get"),
                 NotificationTemplateController::class.java to listOf("list"),
             )

@@ -8,9 +8,11 @@ import com.finaxis.platform.common.documents.adapter.outbound.persistence.Stored
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberIdentifierStore
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRelatedPartyStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiphertextSource
+import com.finaxis.platform.member.adapter.outbound.persistence.MemberRelatedPartyCiphertextSource
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
 import com.tngtech.archunit.core.domain.JavaClass
@@ -135,6 +137,8 @@ class TenantDataCipherCallerRuleTests {
                 MemberPersonCiphertextSource::class.java.name,
                 JooqMemberIdentifierStore::class.java.name,
                 MemberIdentifierCiphertextSource::class.java.name,
+                JooqMemberRelatedPartyStore::class.java.name,
+                MemberRelatedPartyCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;
                 // the source re-seals them on a rotation (#535).
                 DocumentStoreService::class.java.name,

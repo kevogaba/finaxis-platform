@@ -10,10 +10,12 @@ Every tenant has its own AES-256-GCM data key (DEK), one per version. A DEK is s
 by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is encrypted as
 `fdk1.<version>.<payload>`, with the tenant, the version and a context bound into the ciphertext.
 
-- Five kinds of data are encrypted: **each tenant's blind index key**
+- Six kinds of data are encrypted: **related parties' contacts, dates of birth and
+  identification numbers** (`member_related_party`, #539, ciphertext source
+  `member_related_party`), **each tenant's blind index key**
   (`tenant_blind_index_key.index_key_enc`, #537; re-sealed on a rotation, so no blind index
-  changes), **member identifier values** (`member_identifier.value_enc`, #537, nothing writes
-  them yet), **the key of each stored document**
+  changes), **member identifier values** (`member_identifier.value_enc`, #537), **the key of each
+  stored document**
   (`stored_object.object_key_enc`, #535, ciphertext source `stored_object`, rows of every status; a
   purge replaces it with a sealed empty string), **a member's date of birth**
   (`member_person.date_of_birth_enc`, #532, ciphertext source `member_person`) and **sensitive
@@ -22,7 +24,8 @@ by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is enc
 - Only the data-key module, the two lifecycle stores that keep sensitive settings
   (`JooqOrganisationSettingsStore`, `OrganisationSettingCiphertextSource`) and the two member stores
   (`JooqMemberStore`, `MemberPersonCiphertextSource`) and the document store (`DocumentStoreService`,
-  `DocumentPurge`, `StoredObjectCiphertextSource`) and `MemberIdentifierCiphertextSource` may use
+  `DocumentPurge`, `StoredObjectCiphertextSource`), `MemberIdentifierCiphertextSource` and the
+  related-party stores (`JooqMemberRelatedPartyStore`, `MemberRelatedPartyCiphertextSource`) may use
   the `TenantDataCipher` or its `encryptText`/`decryptText` extensions.
   `TenantDataCipherCallerRuleTests` enforces that list at build time; a new caller is added to it
   with its reason, never by widening the package.

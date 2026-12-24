@@ -17,6 +17,9 @@ object MemberAuditActions {
     /** The register was searched by identifier; the one audited read (#537). */
     const val IDENTIFIER_SEARCH = "member.identifier_search"
 
+    /** A draft member's related parties were replaced, or that was refused to another person. */
+    const val RELATED_PARTIES_REPLACE = "member.related_parties_replace"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

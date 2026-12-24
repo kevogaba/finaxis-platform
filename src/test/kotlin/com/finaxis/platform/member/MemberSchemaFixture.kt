@@ -5,8 +5,10 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
+import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import org.jooq.DSLContext
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -157,6 +159,43 @@ class MemberSchemaFixture(
             .set(IDENTITY_VERIFICATION.VERIFIED_BY, uuidV7())
             .set(IDENTITY_VERIFICATION.VERIFIED_AT, now)
             .set(IDENTITY_VERIFICATION.CREATED_AT, now)
+            .execute()
+        return id
+    }
+
+    /** What a related-party row varies in. Envelopes are stored as given. */
+    data class Party(
+        val kind: String = "NEXT_OF_KIN",
+        val name: String = "Related Person",
+        val relationship: String = "Sibling",
+        val percent: BigDecimal? = null,
+        val guardianName: String? = null,
+        val identificationType: String? = null,
+        val identificationNumber: String? = null,
+    )
+
+    /** Inserts [party] for the member. */
+    fun relatedParty(
+        organisationId: UUID,
+        memberId: UUID,
+        party: Party = Party(),
+    ): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(MEMBER_RELATED_PARTY)
+            .set(MEMBER_RELATED_PARTY.ID, id)
+            .set(MEMBER_RELATED_PARTY.ORGANISATION_ID, organisationId)
+            .set(MEMBER_RELATED_PARTY.MEMBER_ID, memberId)
+            .set(MEMBER_RELATED_PARTY.RELATION_KIND, party.kind)
+            .set(MEMBER_RELATED_PARTY.FULL_NAME, party.name)
+            .set(MEMBER_RELATED_PARTY.RELATIONSHIP, party.relationship)
+            .set(MEMBER_RELATED_PARTY.ALLOCATION_PERCENT, party.percent)
+            .set(MEMBER_RELATED_PARTY.GUARDIAN_NAME, party.guardianName)
+            .set(MEMBER_RELATED_PARTY.IDENTIFICATION_TYPE, party.identificationType)
+            .set(MEMBER_RELATED_PARTY.IDENTIFICATION_NUMBER_ENC, party.identificationNumber)
+            .set(MEMBER_RELATED_PARTY.CREATED_AT, now)
+            .set(MEMBER_RELATED_PARTY.UPDATED_AT, now)
             .execute()
         return id
     }

@@ -37,5 +37,14 @@ internal object MemberBodySamples {
                   "document_seen": "NATIONAL_ID_CARD"
                 }
                 """.trimIndent(),
+            "ReplaceMemberRelatedPartiesRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "related_parties": [
+                    {"relation_kind": "NEXT_OF_KIN", "full_name": "Probe", "relationship": "Kin"}
+                  ]
+                }
+                """.trimIndent(),
         )
 }

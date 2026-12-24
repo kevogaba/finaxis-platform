@@ -18,6 +18,7 @@ import com.finaxis.platform.member.application.MemberPage
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
 import com.finaxis.platform.member.application.MemberStore
+import com.finaxis.platform.member.application.MemberSummary
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
 import org.springframework.stereotype.Service
@@ -103,7 +104,7 @@ class MemberQueryService(
         val member =
             members.findSummary(actor.organisationId, memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
-        val whole = member.status == MemberStatus.DRAFT && member.createdBy == actor.actorId
+        val whole = isDraftAuthor(actor, member)
         val identifiers = identifierStore.current(actor.organisationId, member.id)
         return MemberIdentifierSet(
             memberId = member.id,
@@ -210,6 +211,11 @@ class MemberQueryService(
         }
         return result
     }
+
+    private fun isDraftAuthor(
+        actor: MemberActor,
+        member: MemberSummary,
+    ) = member.status == MemberStatus.DRAFT && member.createdBy == actor.actorId
 
     private fun requireView(actor: MemberActor): MemberBranchVisibility {
         val visibility =

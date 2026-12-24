@@ -342,6 +342,13 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for identifier values (#537).
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".MemberIdentifierCiphertextSource",
+                // The related-party store: seals and opens contacts and identification numbers;
+                // the seeder writes B's and the related-party routes are probed (#539).
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".JooqMemberRelatedPartyStore",
+                // The ciphertext source of the key rotation for those envelopes.
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".MemberRelatedPartyCiphertextSource",
             )
     }
 }

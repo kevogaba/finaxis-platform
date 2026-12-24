@@ -2,13 +2,13 @@
 
 This document is the database-design authority for epic #530 (E2 Membership and KYC).
 [ADR 0062](../adr/0062-member-register-kyc-and-lifecycle.md) records the decisions (D1-D15),
-workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accepted** (2026-12-23),
+workflows (W1-W7) and design points (P1-P16) it implements. ADR 0062 is **Accepted** (2026-12-23),
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
 notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
 (`V81`), the blind index, the normalisation, the identifier routes and the member search; #538 has
 built the identity verification evidence table (`V82`) and the verification routes that write it;
-the rest is not built.
+#539 has built the related parties (`V83`); the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -339,12 +339,39 @@ Owner `member`. #539. STD, TENANT.
 | `relation_kind` | `TEXT` | no | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
 | `full_name` | `TEXT` | no | 1-200 |
 | `relationship` | `TEXT` | no | 1-60 |
-| `contact_enc` | `TEXT` | yes | |
+| `contact_enc` | `TEXT` | yes | A phone number, email or postal address; required of a nominee by the service |
 | `allocation_percent` | `NUMERIC(5, 2)` | yes | `> 0` and `<= 100`; set exactly for `NOMINEE` |
-| `ended_at` | `TIMESTAMPTZ` | yes | Removed |
+| `date_of_birth_enc` | `TEXT` | yes | ISO date; required of a nominee by the service |
+| `guardian_name` | `TEXT` | yes | 1-200; with `guardian_contact_enc` or not at all |
+| `guardian_contact_enc` | `TEXT` | yes | Required of a nominee under 18 by the service |
+| `identification_type` | `TEXT` | yes | `NATIONAL_ID`, `PASSPORT`, `BIRTH_CERTIFICATE`; with the number or not at all |
+| `identification_number_enc` | `TEXT` | yes | Wanted, not required |
+| `ended_at` | `TIMESTAMPTZ` | yes | Removed or replaced |
 
 Index `(organisation_id, member_id) WHERE ended_at IS NULL`. The 100% total spans rows and is
 checked in the service, under the member row lock. Privileges: `SELECT, INSERT, UPDATE`.
+
+### As built (#539)
+
+`V83__member_related_parties.sql` transcribes the table. A nominee's contact and date of birth are
+service rules, not `CHECK`s, so that erasure can null them. There is no blind index and no
+uniqueness: nothing searches or compares these values. The cipher context is
+`member_related_party.<column>:<id>`; one ciphertext source covers the four envelope columns.
+
+`PUT /api/v1/members/{member_id}/related-parties` replaces a draft's whole set (at most 20) under
+the member row lock and bumps the member's `row_version`: a party stated exactly as it is keeps its
+row, any other current row is ended. On every save a nominee needs a contact, a share and a date of
+birth, and a guardian when under 18 on the business date; shares have at most two decimals and
+total at most 100.00. An identification number is normalised as a national ID or passport number
+is, a birth certificate number as a registration number is. Text is trimmed.
+
+`MemberRelatedPartyCompleteness.requireComplete` (`MANDATORY`) is what submission asks: an
+individual names a next of kin, and nominees, when any, total exactly 100.00. **#543 is its first
+caller.**
+
+The `GET` shows the contact, guardian contact and identification number whole only to the author of
+a `DRAFT`; for everyone else at most the last four characters, and `masked` says so. Names, dates of
+birth and shares are not masked.
 
 ### `employer`
 

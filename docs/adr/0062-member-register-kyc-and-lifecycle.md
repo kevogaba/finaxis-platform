@@ -104,8 +104,8 @@ ADR 0060 Q3's list of identity parameters. Version 2 starts 2027-01-01, so the K
 effect on **2027-01-02 at the earliest**, and after every bound tenant's business date. Not taken:
 seeding by migration as `V66` did (bypasses the second person); by-laws (breaks D5).
 
-**The owner confirmed these values (O1). They come from the epic's market table, and none is verified
-against a legal text.**
+**The owner confirmed these values (O1). They come from the epic's market table, and none is
+verified against a legal text.**
 
 ### P4. Identifiers are live from `SUBMITTED` (amends #543)
 
@@ -233,6 +233,16 @@ the tables live in `member`, in their own package behind a named interface.
   store and marked `PURGED`. A verification reference is an opaque provider id, never the
   identifier. A never-admitted applicant has no ledger history, so no financial retention wait.
 
+### P16. Related parties (#539, owner-decided 2026-12-24)
+
+A nominee records a name, relationship, contact, share, date of birth, a guardian's name and
+contact when under 18, and an identification number with its type (national ID, passport or birth
+certificate) where available: wanted, not enforced. Contacts, dates of birth (as a member's own)
+and identification numbers are encrypted; contacts and numbers are masked for everyone but the
+draft's author. An individual needs at least one next of kin to submit; nominees are optional and,
+when any exists, total exactly 100.00. A draft may be saved incomplete, never above 100.00.
+Guardian names are plaintext, as other related-party names are (P11).
+
 ### As built (#538): three owner decisions on verification
 
 1. **The verifier types the number** from the document. The server normalises it and compares blind
@@ -306,8 +316,8 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 
 ## Other workflows
 
-- **W2, submission.** Submission checks required fields, identifiers, documents, nominees (100%)
-  and duplicates, then marks identifiers live. Verification then moves the application to
+- **W2, submission.** Submission checks required fields, identifiers, documents, related parties
+  (P16) and duplicates, then marks identifiers live. Verification then moves the application to
   `UNDER_REVIEW`. Duplicates are checked here only, never when a draft is saved. Amended in #537:
   a duplicate refusal names no other member (not even a number) and no value, and #543 records each
   one with `AuditService.recordIndependently`, carrying the refusal code.
