@@ -601,6 +601,17 @@ tasks.withType<Test> {
     // per JVM; the parallel collector has none. Static caches hold closed contexts softly, for
     // minutes by default (1000 ms per free MB), until the heap is full of them; 10 frees them.
     jvmArgs("-XX:+UseParallelGC", "-XX:SoftRefLRUPolicyMSPerMB=10")
+    // The optimising compiler (C2) took half of the CPU of a run, which is mostly code that runs
+    // for minutes, not hours. It now waits for 20 to 130 times the default number of calls or
+    // loops, so only code that is really hot reaches it; the first compiler does the rest. More
+    // code then stays in its larger, profiled form, and a full code cache forces full collections.
+    jvmArgs(
+        "-XX:Tier4InvocationThreshold=400000",
+        "-XX:Tier4MinInvocationThreshold=80000",
+        "-XX:Tier4CompileThreshold=800000",
+        "-XX:Tier4BackEdgeThreshold=800000",
+        "-XX:ReservedCodeCacheSize=512m",
+    )
     // glibc gives each of up to 8 threads per core a malloc arena of its own, and the many threads
     // of the cached contexts leave them mostly empty but resident.
     environment("MALLOC_ARENA_MAX", "2")

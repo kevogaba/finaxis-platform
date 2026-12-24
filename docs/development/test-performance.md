@@ -305,6 +305,26 @@ publish lost it for good. The test now records again while it waits.
 The parallel collector on its own is not safe here: with a cache of 10 and without the soft-reference
 setting, both test JVMs spent the run in back-to-back full collections. Change these together.
 
+## The third round
+
+Measured in December 2026 on one 4-CPU machine, three forks, 934 classes and 7,861 tests, Java
+Flight Recorder attached to both runs. The machine is slower than that of the second round, so
+compare these rows only with each other.
+
+| Run | Test phase | CPU used | Summed context boots |
+|---|---|---|---|
+| Before | 19.02 min | 3,788 s | 1,429 s |
+| **S6 and S7** | **16.33 min (-14%)** | **3,007 s** | **1,044 s** |
+
+- **S6, a patient C2.** The optimising compiler took half of the test JVMs' CPU time. Its `Tier4`
+  thresholds are now 20 to 130 times the defaults, so it compiles only what is really hot, and the
+  code cache is 512 MB, because a full one forces full collections. On a quarter of the suite the
+  default thresholds took 6.64 min, 6 times higher ones 6.16, 20 times 5.83 and 6.23 (two runs), and
+  the chosen ones 5.58; run-to-run noise is about 7%.
+- **S7, no `/actuator/modulith` endpoint in tests.** It described every module again in each context
+  that started it, and `management.endpoints.web.exposure` does not expose it. The test
+  `application.yaml` excludes its auto-configuration; module verification and tracing stay on.
+
 ## The tenant-segregation context
 
 The tenant-segregation suite (`segregation`, #514) runs in one context of its own, with its own
@@ -328,6 +348,9 @@ report it writes is described in `docs/operations/country-deployments.md`, secti
 - **The C1 compiler only (`-XX:TieredStopAtLevel=1`).** Measured: 13.80 min of test phase against
   10.48, context boots 11.8 s instead of 8.0. The suite runs long enough for C2 to pay for itself.
   Measured again in the second round on the accounting and architecture tests: 9.80 min against 6.73.
+  And in the third, on a quarter of the suite: 6.78 min against 6.64. Delaying C2 (S6) is what pays.
+- **Switching off the Micrometer annotation aspects** (`management.observations.annotations`), which
+  no code uses. Its effect was within the noise, and tests would differ from production.
 - **Restricting the JaCoCo agent to `com.finaxis.*`.** Measured: no change in test phase.
 - **Sharing one LGTM stack between forks.** It used under 2% of the CPU of a sampled run.
 - **Merging contexts.** The 58 distinct context keys are deliberate: properties, mocks, `@Import`s
