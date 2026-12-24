@@ -469,6 +469,18 @@ method security's `AccessDeniedException`, and the filter chain's access-denied 
   platform log. `PlatformAuditSupportReadIntegrationTests` covers this, and `PLATFORM_SUPPORT`
   reading both logs, which writes no row of its own.
 
+## Failed background jobs
+
+`background_job.rerun` (`HIGH`, under the `PLATFORM` organisation) records each re-run that happened:
+the job's id as the entity, the operator's reason, and the metadata `requeued`, a count. When all of
+a kind ran there is no entity id, and the metadata `kind` names the kind. A refused
+re-run changes nothing and writes no such row.
+
+`background_job.rerun_requested` (`HIGH`) comes before it, in its own transaction, with the same
+fields except the count. JobRunr saves each job on a connection of its own, so a call that fails
+part-way cannot take back the jobs it already queued: a request with no `background_job.rerun` after
+it was refused, or failed and may have queued some jobs.
+
 ## Tenant data keys (#505)
 
 The tenant data-key operations write these audit actions through the common audit service

@@ -131,6 +131,11 @@ leaves is already covered: a process that dies between the commit and the callba
 enqueue, and the next build's trailing business-date re-scan picks that day up. There is no
 equivalent safety net in the other direction.
 
+**Amended by ADR 0063.** The advance now writes a `BusinessDateLeft` event to the transactional
+outbox, and the outbox's handler queues the job. A rolled-back advance still asks for no build, and
+a process that dies after the commit no longer loses one. The trailing re-scan stays, for the late
+arrivals below.
+
 Running after the commit also matters for a second reason: `advance` holds the `business_date` row
 lock that every current-dated posting queues behind, and a rebuild inside that transaction would
 stall the tenant's whole posting path for as long as the rebuild took.

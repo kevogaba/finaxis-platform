@@ -10,7 +10,6 @@ import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
-import org.jobrunr.jobs.states.StateName
 import org.jobrunr.storage.JobNotFoundException
 import org.jobrunr.storage.StorageProvider
 import org.jooq.DSLContext
@@ -28,11 +27,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * The re-key of a tenant's ciphertext after a rotation (#505, ADR 0060 W6 step 5): every envelope,
  * history rows included, moves to the active version with its plaintext unchanged; the re-key is
- * idempotent; the job is enqueued only after its rotation commits, under a deterministic id, and
+ * idempotent; the job is requested in its rotation's transaction, under a deterministic id, and
  * opens the tenant's own scope; and a completed run is audited with ids and counts only.
  */
 @Import(PostgresTestConfiguration::class)
@@ -144,14 +144,22 @@ class TenantDataRekeyIntegrationTests(
         assertEquals(mapOf(1 to 1L), keys.ciphertextCounts(other))
     }
 
+    /** The poller is still in this context; `DataKeyOutboxHandlersTests` covers the job queued. */
     @Test
-    fun `rotation enqueues the re-key job after commit under a deterministic id`() {
+    fun `rotation stores one event for the re-key handler with its commit`() {
         val org = tenantWithKey("rekey-enqueue")
 
         keys.rotate(org, person, "rotate")
 
-        val job = storage.getJobById(deterministicJobId("tenant-data-rekey:$org:2"))
-        assertEquals(StateName.ENQUEUED, job.state)
+        val payload =
+            dsl
+                .fetch(
+                    "SELECT payload FROM outbox_record WHERE handler_id = ? AND payload LIKE ?",
+                    "data-keys.rekey-tenant",
+                    "%$org%",
+                ).single()
+                .get(0, String::class.java)
+        assertTrue(payload.contains("\"keyVersion\":2"), payload)
     }
 
     @Test
@@ -163,6 +171,8 @@ class TenantDataRekeyIntegrationTests(
             it.setRollbackOnly()
         }
 
+        val waiting = "SELECT 1 FROM outbox_record WHERE payload::text LIKE ?"
+        assertEquals(0, dsl.fetch(waiting, "%$org%").size)
         assertFailsWith<JobNotFoundException> {
             storage.getJobById(deterministicJobId("tenant-data-rekey:$org:2"))
         }

@@ -13,9 +13,12 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.persistence.TransactionLockBound
+import com.finaxis.platform.common.transitions.TransitionEvent
+import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.api.InvalidPageRequestException
 import com.finaxis.platform.lifecycle.BranchVisibility
 import com.finaxis.platform.lifecycle.PermissionGuard
+import com.finaxis.platform.lifecycle.domain.BusinessDateLeft
 import com.finaxis.platform.lifecycle.domain.OrganisationLifecycleState
 import org.springframework.dao.CannotAcquireLockException
 import org.springframework.dao.PessimisticLockingFailureException
@@ -815,14 +818,12 @@ private class FakeOrganisationLifecycleStoreForBusinessDate :
  * operator's close-of-business and an unbounded wait behind in-flight postings, and a refactor that
  * dropped the call would otherwise leave every test in this class green.
  */
-private class RecordingDailyBalanceBuilds : DailyBalanceBuildScheduler {
+private class RecordingDailyBalanceBuilds : TransitionEventPublisher {
     val scheduled = mutableListOf<Pair<UUID, LocalDate>>()
 
-    override fun scheduleBuild(
-        organisationId: UUID,
-        businessDateLeft: LocalDate,
-    ) {
-        scheduled += organisationId to businessDateLeft
+    override fun publish(event: TransitionEvent) {
+        val left = event as BusinessDateLeft
+        scheduled += left.organisationId to left.businessDate
     }
 }
 

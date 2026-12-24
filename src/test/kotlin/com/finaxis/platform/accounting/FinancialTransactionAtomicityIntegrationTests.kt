@@ -236,8 +236,7 @@ class FinancialTransactionAtomicityIntegrationTests(
                 mapOf(
                     historyProbe.name to 1L,
                     auditProbe.name to 1L,
-                    // Nothing consumes an event of the advance, so it publishes none.
-                    outboxProbe.name to 0L,
+                    outboxProbe.name to 1L,
                     advancedProbe.name to 1L,
                 ),
         ) {

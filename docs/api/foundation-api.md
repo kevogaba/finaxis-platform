@@ -1576,6 +1576,28 @@ Error codes on these routes:
 | `409` | `data_keys.ciphertext_remains` | Ciphertext is still encrypted under the version |
 | `409` | `data_keys.unavailable` | A key cannot be wrapped or unwrapped under the configured key-encryption keys (a configuration fault: an operator must act), or a write raced a rotation (transient: retry the request), or a stored envelope cannot be read: it does not authenticate, names a destroyed version, or is malformed (a data fault: an operator must investigate). The detail names no key, tenant or reference, and the failure is logged at `ERROR` by class name. |
 
+### Failed Background Jobs (Platform)
+
+The jobs whose retries have ended, across all tenants, and the way to run them again once the cause
+is mended ([ADR 0063](../adr/0063-in-process-outbox-dispatch-and-failure-model.md), decision 13).
+See the [runbook](../operations/background-jobs.md#running-failed-jobs-again).
+
+| Method and path | Permission | Body | Answer |
+| --- | --- | --- | --- |
+| `GET /api/v1/platform/failed-jobs?page&size` | `background_job.view` | none | `200` page, latest failure first |
+| `POST /api/v1/platform/failed-jobs/{job_id}/rerun` | `background_job.rerun` | `{reason}` | `202` |
+| `POST /api/v1/platform/failed-jobs/rerun` | `background_job.rerun` | `{kind, reason}` | `200` `{requeued, more}` |
+
+An item carries `id`, `kind`, `failure` (a failure code or an exception's class name, never its
+message), `failed_at` and `failures`, the number of attempts that failed. It carries none of the
+job's data.
+
+The second route queues at most 1,000 jobs of the kind, the latest failure first; call it again
+while `more` is `true`. An unknown `kind` queues nothing. A job that is waiting, running or finished
+answers `409`, and an unknown one `404`. `background_job.rerun` requires `background_job.view`, and
+only `PLATFORM_SUPER_ADMIN` holds them. The `reason` is required, at most 500 characters, and is
+recorded in the audit rows.
+
 ### Business Calendar (#507)
 
 The business calendar (#507, [ADR 0060](../adr/0060-regulatory-packs-and-market-policy.md) D13,

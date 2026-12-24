@@ -28,8 +28,11 @@ Only an event that something consumes is published. Every other fact is in the t
 | `InvitationEmailRequested` | `lifecycle.send-keycloak-invitation` | Keycloak's invitation email |
 | `ApplicationInviteRequested` | `lifecycle.send-application-invite` | The organisation-invite email |
 | `MembershipActivated` | `lifecycle.welcome-member` | The welcome email |
+| `BusinessDateLeft` | `lifecycle.build-daily-balances` | Accounting's balances for the day left behind |
+| `TenantDataKeyRotated` | `data-keys.rekey-tenant` | Moving the tenant's ciphertext to its new key |
 
-They are declared in `LifecycleEvents.kt` and handled in `LifecycleOutboxHandlers`.
+The lifecycle events are declared in `LifecycleEvents.kt` and handled in `LifecycleOutboxHandlers`;
+the data-key event in `TenantDataKeys.kt` and `DataKeyOutboxHandlers`.
 
 ## Adding one
 
@@ -43,7 +46,8 @@ They are declared in `LifecycleEvents.kt` and handled in `LifecycleOutboxHandler
    every record: never rename it while records wait.**
 4. The handler touches only the database and is safe to run twice. It never calls another service:
    it queues a job under a deterministic id.
-5. Register the class and the method for the native image (`LifecycleOutboxHints`).
+5. Register the class and the method for the native image with a subclass of `OutboxHandlerHints`,
+   as `LifecycleOutboxHints` is.
 
 ## What is guaranteed
 

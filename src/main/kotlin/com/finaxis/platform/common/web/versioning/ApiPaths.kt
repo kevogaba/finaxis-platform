@@ -38,6 +38,9 @@ object ApiPaths {
         /** Platform tenant data-key endpoint namespace: the KEK re-wrap (#505). */
         const val PLATFORM_DATA_KEYS = "$PLATFORM/data-keys"
 
+        /** The background jobs whose retries have ended (ADR 0063). */
+        const val PLATFORM_FAILED_JOBS = "$PLATFORM/failed-jobs"
+
         /** Platform pending-approval count endpoint namespace (read-only badge counts). */
         const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
 
@@ -200,6 +203,9 @@ object ApiPaths {
 
     /** Platform tenant data-key endpoint namespace: the KEK re-wrap (#505). */
     const val PLATFORM_DATA_KEYS = "$API_V1${Routes.PLATFORM_DATA_KEYS}"
+
+    /** The background jobs whose retries have ended (ADR 0063). */
+    const val PLATFORM_FAILED_JOBS = "$API_V1${Routes.PLATFORM_FAILED_JOBS}"
 
     /** Platform pending-approval count endpoint namespace (read-only badge counts). */
     const val PLATFORM_APPROVALS = "$API_V1${Routes.PLATFORM_APPROVALS}"
