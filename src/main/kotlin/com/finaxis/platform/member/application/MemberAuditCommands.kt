@@ -48,6 +48,9 @@ object MemberAuditCommands {
     /** How many members a search matched (a count). */
     const val HIT_COUNT = "hitCount"
 
+    /** How many related parties the member now has (a count). */
+    const val RELATED_PARTY_COUNT = "relatedPartyCount"
+
     /** A by-law version's number (a count). */
     const val VERSION_NUMBER = "versionNumber"
 
@@ -75,6 +78,7 @@ object MemberAuditCommands {
             VERIFICATION_SOURCE,
             VERIFICATION_OUTCOME,
             HIT_COUNT,
+            RELATED_PARTY_COUNT,
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,

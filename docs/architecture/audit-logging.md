@@ -556,9 +556,8 @@ allow-list above; it never carries the amount or the limit.
 `MemberAuditCommands` is the only builder of a member audit command (`MemberAuditFreeTextRuleTests`):
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
-`identifierType`, `verificationSource`, `verificationOutcome`, `hitCount` and `refusalCode` (ADR
-0062 P11).
-Resource
+`identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount` and
+`refusalCode` (ADR 0062 P11). Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
@@ -572,13 +571,16 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   the source and the outcome. A check by the captor or a submitter, or a number that does not
   match, is a `DENIED` row with the refusal code, never the number; the mismatch row also holds
   the identifier's id and type.
+- `member.related_parties_replace` (#539), one row per accepted replacement, with
+  `relatedPartyCount` and no name, contact or share. A second person's is a `DENIED` row.
 - A second person's replacement is a `DENIED` `member.identifiers_replace` row; a second person's
   amendment is a `DENIED` `member.amend` row at severity `HIGH` with
   `refusalCode` `member.not_author`, written through `AuditService.recordIndependently`.
 
 The changed values go to the configuration change log (module `member`, entity types `MEMBER` and
-`MEMBER_ADDRESS`, and `MEMBER_IDENTIFIER` for an identifier row added or superseded) in the same
-transaction, with every personal column masked, `display_name` and identifier values included.
+`MEMBER_ADDRESS`, `MEMBER_IDENTIFIER` for an identifier row added or superseded, and
+`MEMBER_RELATED_PARTY` for a related party added or ended) in the same transaction, with every
+personal column masked, `display_name` and identifier values included.
 
 By-laws (#534) use the same builder with resource type `BYLAW_POLICY_VERSION` and the facts
 `versionNumber`, `status`, `effectiveFrom`, `effectiveTo` and `refusalCode`, at severity `HIGH`:

@@ -109,6 +109,43 @@ class MemberChangeRecorder(
         record(actorId, member, IDENTIFIER_TABLE, listOf(change), before.id)
     }
 
+    /**
+     * Records the related-party rows that [ended] and [added] under [member]. Every column but the
+     * relation kind is masked.
+     */
+    fun relatedPartiesReplaced(
+        actorId: UUID,
+        member: MemberRecord,
+        ended: List<StoredRelatedParty>,
+        added: List<StoredRelatedParty>,
+    ) {
+        ended.forEach { recordRelatedParty(actorId, member, it) { column -> column.deleted() } }
+        added.forEach { recordRelatedParty(actorId, member, it) { column -> column.added() } }
+    }
+
+    private fun recordRelatedParty(
+        actorId: UUID,
+        member: MemberRecord,
+        stored: StoredRelatedParty,
+        change: (Column) -> ColumnChange,
+    ) {
+        val party = stored.party
+        val columns =
+            listOf(
+                Column("relation_kind", party.kind, sensitive = false),
+                personal("full_name", party.fullName),
+                personal("relationship", party.relationship),
+                personal("contact_enc", party.contact),
+                personal("allocation_percent", party.allocationPercent),
+                personal("date_of_birth_enc", party.dateOfBirth),
+                personal("guardian_name", party.guardianName),
+                personal("guardian_contact_enc", party.guardianContact),
+                personal("identification_type", party.identificationType),
+                personal("identification_number_enc", party.identificationNumber),
+            ).filter { it.value != null }.map(change)
+        record(actorId, member, RELATED_PARTY_TABLE, columns, stored.id)
+    }
+
     /** What the change log records of an identifier row; its value is not needed. */
     private data class IdentifierRow(
         val id: UUID,
@@ -213,6 +250,7 @@ class MemberChangeRecorder(
                     when (table) {
                         ADDRESS_TABLE -> ADDRESS_ENTITY
                         IDENTIFIER_TABLE -> IDENTIFIER_ENTITY
+                        RELATED_PARTY_TABLE -> RELATED_PARTY_ENTITY
                         else -> MEMBER_ENTITY
                     },
                 entityId = entityId,
@@ -229,6 +267,8 @@ class MemberChangeRecorder(
         const val ADDRESS_ENTITY = "MEMBER_ADDRESS"
         const val IDENTIFIER_ENTITY = "MEMBER_IDENTIFIER"
         const val IDENTIFIER_TABLE = "member_identifier"
+        const val RELATED_PARTY_ENTITY = "MEMBER_RELATED_PARTY"
+        const val RELATED_PARTY_TABLE = "member_related_party"
         const val MEMBER_TABLE = "member"
         const val PERSON_TABLE = "member_person"
         const val ADDRESS_TABLE = "member_address"

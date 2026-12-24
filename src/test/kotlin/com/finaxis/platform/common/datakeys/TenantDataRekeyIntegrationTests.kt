@@ -14,6 +14,10 @@ import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
 import com.finaxis.platform.member.MemberSchemaFixture
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
+import com.finaxis.platform.member.application.MemberRelatedPartyStore
+import com.finaxis.platform.member.domain.IdentificationType
+import com.finaxis.platform.member.domain.RelatedParty
+import com.finaxis.platform.member.domain.RelationKind
 import org.jobrunr.storage.JobNotFoundException
 import org.jobrunr.storage.StorageProvider
 import org.jooq.DSLContext
@@ -24,6 +28,8 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
+import java.math.BigDecimal
+import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.Base64
 import java.util.UUID
@@ -53,6 +59,7 @@ class TenantDataRekeyIntegrationTests(
     private val storage: StorageProvider,
     private val index: TenantBlindIndex,
     private val cipher: TenantDataCipher,
+    private val relatedParties: MemberRelatedPartyStore,
     transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
@@ -112,6 +119,7 @@ class TenantDataRekeyIntegrationTests(
                 "stored_object" to 0,
                 "tenant_blind_index_key" to 0,
                 "member_identifier" to 0,
+                "member_related_party" to 0,
             ),
             result.reencrypted,
         )
@@ -163,6 +171,50 @@ class TenantDataRekeyIntegrationTests(
     }
 
     @Test
+    fun `rekeying re-seals every related-party envelope, one row at a time`() {
+        val org = tenantWithKey("rekey-parties")
+        val members = MemberSchemaFixture(dsl)
+        val member = members.member(org, members.branch(org))
+        val stored =
+            transaction.execute {
+                TenantDataScope.within(org) {
+                    relatedParties.insert(
+                        org,
+                        member,
+                        RelatedParty(
+                            kind = RelationKind.NOMINEE,
+                            fullName = "Amani",
+                            relationship = "Child",
+                            contact = "0712000111",
+                            allocationPercent = BigDecimal("100.00"),
+                            dateOfBirth = LocalDate.parse("2015-01-01"),
+                            guardianName = "Juma",
+                            guardianContact = "0712000222",
+                            identificationType = IdentificationType.BIRTH_CERTIFICATE,
+                            identificationNumber = "12345/2015",
+                        ),
+                        person,
+                    )
+                }
+            }
+        keys.rotate(org, person, "rotate")
+
+        val result = rekey.rekey(org)
+
+        assertEquals(4, result.reencrypted["member_related_party"])
+        assertEquals(0L, result.remaining)
+        keys.destroy(org, 1, person, "re-keyed")
+        TenantDataScope.within(org) {
+            val party = relatedParties.current(org, member).single()
+            assertEquals(stored, party.id)
+            assertEquals("0712000111", party.party.contact)
+            assertEquals("0712000222", party.party.guardianContact)
+            assertEquals("12345/2015", party.party.identificationNumber)
+            assertEquals(LocalDate.parse("2015-01-01"), party.party.dateOfBirth)
+        }
+    }
+
+    @Test
     fun `rekeying twice moves nothing the second time`() {
         val org = tenantWithKey("rekey-twice")
         write(org, "test_secret", "again")
@@ -178,6 +230,7 @@ class TenantDataRekeyIntegrationTests(
                 "stored_object" to 0,
                 "tenant_blind_index_key" to 0,
                 "member_identifier" to 0,
+                "member_related_party" to 0,
             ),
             second.reencrypted,
         )

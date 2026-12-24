@@ -251,6 +251,7 @@ object SegregationRegistry {
             "AmendMemberRequest" to "member_row_version",
             "ReplaceMemberIdentifiersRequest" to "member_row_version",
             "RecordIdentityVerificationRequest" to "member_row_version",
+            "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
