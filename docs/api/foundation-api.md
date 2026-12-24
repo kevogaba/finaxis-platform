@@ -1820,6 +1820,8 @@ withdrawal come later.
 | `PUT /api/v1/members/{member_id}/identifiers` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, identifiers}` |
 | `POST /api/v1/members/search` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
+| `POST /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` | `member_identity.verify`; not the captor or a submitter | `201` `{id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
 Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
@@ -1863,6 +1865,23 @@ finds only its branches' members. An identifier is compared by its blind index, 
 is opened; a tenant that has stored none answers an empty page. A name search has no trigram index:
 it reads every member name of the tenant.
 
+**Identity verification** (#538, ADR 0062 D8). The `POST` checks one current identifier of a
+`SUBMITTED` member: `row_version`, `outcome` (`VERIFIED`, `NOT_VERIFIED`), `document_seen`
+(`NATIONAL_ID_CARD`, `PASSPORT`, `REGISTRATION_CERTIFICATE`, `TAX_CERTIFICATE`) and, to verify,
+`document_number`, typed from the document. It is normalised as a stored identifier is and compared
+by blind index; a mismatch is refused and audited, and `NOT_VERIFIED` can still be recorded (no
+number is needed, and a `document_number` sent with it is ignored). The document must prove the
+identifier, for either outcome: a `NATIONAL_ID` takes a `NATIONAL_ID_CARD`, a `PASSPORT` a
+`PASSPORT`, a `TAX_ID` a `TAX_CERTIFICATE` and a `REGISTRATION_NUMBER` a
+`REGISTRATION_CERTIFICATE`. A phone number or email address is not verified. Whoever captured or
+submitted the application cannot verify it. The `POST` has its own rate-limit policy,
+`member-verification` (30 a minute per user). The identifier's `verification_status` becomes `VERIFIED` or
+`FAILED` and the member's `row_version` moves. The server chooses the source: the one the tenant's
+pack names, or `MANUAL` with `fallback_reason` `SOURCE_NOT_CONFIGURED` while no adapter for it
+exists; with no binding or no such pack value, plain `MANUAL`. The `GET` returns `id`, `source`,
+`outcome`, `document_seen`, `external_reference`, `fallback_reason`, `verified_by` and
+`verified_at`, never an identifier value.
+
 **Personal data** (ADR 0062 P11). A mutation returns no personal data, since the idempotency store
 keeps responses. The date of birth is encrypted at rest under the tenant's data key and appears in
 the detail only. The list has no name filter, because access logs record query strings; search by
@@ -1878,6 +1897,12 @@ ones included) is a `403` too.
 | `400` | `invalid_parameter` | An unknown `status` filter, a page or size out of bounds, a search without exactly one criterion, or a name under 3 characters |
 | `403` | `forbidden` | The permission is missing (named), or the member is not visible |
 | `403` | `member.not_author` | Another person amends a draft; audited `DENIED` |
+| `403` | `member.verifier_is_maker` | The captor or a submitter verifies; audited `DENIED` |
+| `409` | `member.not_submitted` | A verification of a member that is not `SUBMITTED` |
+| `422` | `member.identifier_not_verifiable` | A verification of a phone number or email address |
+| `422` | `member.document_not_matching` | A verification whose `document_seen` does not prove the identifier |
+| `422` | `member.document_number_required` | `VERIFIED` without `document_number` |
+| `422` | `member.identifier_mismatch` | The number typed is not the recorded one; audited `DENIED` |
 | `404` | `resource_not_found` | An unknown member, for a tenant-wide holder |
 | `409` | `member.not_draft` | The member has left `DRAFT` |
 | `409` | `member.stale` | `row_version` is not the current one |

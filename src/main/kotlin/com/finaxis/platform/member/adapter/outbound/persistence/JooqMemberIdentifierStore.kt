@@ -64,6 +64,8 @@ class JooqMemberIdentifierStore(
                     type = IdentifierType.valueOf(checkNotNull(row.identifierType)),
                     blindIndex = checkNotNull(row.blindIndex),
                     expiresOn = row.expiresOn,
+                    verificationStatus =
+                        VerificationStatus.valueOf(checkNotNull(row.verificationStatus)),
                 )
             }
 
@@ -117,6 +119,23 @@ class JooqMemberIdentifierStore(
             .set(MEMBER_IDENTIFIER.UPDATED_BY, actorId)
             .execute()
         return id
+    }
+
+    override fun setVerificationStatus(
+        organisationId: UUID,
+        identifierId: UUID,
+        status: VerificationStatus,
+        actorId: UUID,
+    ) {
+        dsl
+            .update(MEMBER_IDENTIFIER)
+            .set(MEMBER_IDENTIFIER.VERIFICATION_STATUS, status.name)
+            .set(MEMBER_IDENTIFIER.UPDATED_AT, OffsetDateTime.now())
+            .set(MEMBER_IDENTIFIER.UPDATED_BY, actorId)
+            .set(MEMBER_IDENTIFIER.ROW_VERSION, MEMBER_IDENTIFIER.ROW_VERSION.plus(1))
+            .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER_IDENTIFIER.ID.eq(identifierId))
+            .execute()
     }
 
     override fun setLive(

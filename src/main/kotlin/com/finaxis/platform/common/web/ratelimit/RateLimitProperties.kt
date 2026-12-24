@@ -70,6 +70,12 @@ enum class RateLimitPolicyId(
     MEMBER_SEARCH("member-search"),
 
     /**
+     * The identity verification `POST` (#538): it answers whether a typed number matches the
+     * stored one, so it is capped as the member search is, in a bucket of its own.
+     */
+    MEMBER_VERIFICATION("member-verification"),
+
+    /**
      * Any request that matches no path rule (an unknown path, `HEAD`, `TRACE`): bounded by its own
      * bucket rather than refused, so routing answers 404 or 405 and security 401 as usual.
      */
@@ -86,5 +92,7 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(capacity = 5, refillTokens = 5),
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(capacity = 60, refillTokens = 60),
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(capacity = 30, refillTokens = 30),
+        RateLimitPolicyId.MEMBER_VERIFICATION to
+            RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.UNMATCHED to RateLimitPolicy(capacity = 60, refillTokens = 60),
     )

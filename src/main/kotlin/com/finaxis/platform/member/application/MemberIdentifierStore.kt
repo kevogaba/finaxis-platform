@@ -42,6 +42,7 @@ class StoredIdentifierIndex(
     val type: IdentifierType,
     val blindIndex: ByteArray,
     val expiresOn: LocalDate?,
+    val verificationStatus: VerificationStatus,
 ) {
     /** Whether [other] states the same value with the same expiry. */
     fun states(other: NewMemberIdentifier): Boolean =
@@ -84,6 +85,14 @@ interface MemberIdentifierStore {
         identifier: NewMemberIdentifier,
         actorId: UUID,
     ): UUID
+
+    /** Sets what is known of one current identifier's truth. */
+    fun setVerificationStatus(
+        organisationId: UUID,
+        identifierId: UUID,
+        status: VerificationStatus,
+        actorId: UUID,
+    )
 
     /**
      * Sets whether the member's current identifiers are live, one row at a time in identifier type

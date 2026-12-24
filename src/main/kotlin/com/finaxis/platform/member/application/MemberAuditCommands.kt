@@ -31,6 +31,18 @@ object MemberAuditCommands {
     /** How many identifiers the member now holds (a count). */
     const val IDENTIFIER_COUNT = "identifierCount"
 
+    /** The identifier that was checked (a UUID). */
+    const val IDENTIFIER_ID = "identifierId"
+
+    /** The kind of identifier (an enumeration name). */
+    const val IDENTIFIER_TYPE = "identifierType"
+
+    /** Who was asked to verify it (an enumeration name). */
+    const val VERIFICATION_SOURCE = "verificationSource"
+
+    /** What the check found (an enumeration name). */
+    const val VERIFICATION_OUTCOME = "verificationOutcome"
+
     /** A by-law version's number (a count). */
     const val VERSION_NUMBER = "versionNumber"
 
@@ -53,6 +65,10 @@ object MemberAuditCommands {
             ROW_VERSION,
             REFUSAL_CODE,
             IDENTIFIER_COUNT,
+            IDENTIFIER_ID,
+            IDENTIFIER_TYPE,
+            VERIFICATION_SOURCE,
+            VERIFICATION_OUTCOME,
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,
@@ -89,13 +105,21 @@ object MemberAuditCommands {
         actorId: UUID,
         member: MemberRecord,
         refusalCode: String,
+        facts: Map<String, Any> = emptyMap(),
     ): AuditCommand =
         build(
             action,
             actorId,
             member,
             AuditOutcome.DENIED,
-            mapOf(REFUSAL_CODE to refusalCode, STATUS to member.status.name),
+            facts + mapOf(REFUSAL_CODE to refusalCode, STATUS to member.status.name),
+        )
+
+    /** Which identifier a check was of: its id and type, never its value. */
+    fun identifierFacts(identifier: StoredIdentifierIndex): Map<String, Any> =
+        mapOf(
+            IDENTIFIER_ID to identifier.id.toString(),
+            IDENTIFIER_TYPE to identifier.type.name,
         )
 
     /** A successful act on a by-law [version]. A rejection's reason is never a fact. */

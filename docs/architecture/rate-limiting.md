@@ -106,6 +106,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `tenant-export`   | 5                    | `GET /api/v1/tenant/audit-events/export`, `GET /api/v1/accounting/reports/trial-balance/export` |
 | `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
 | `member-search` | 30 | `POST /api/v1/members/search` |
+| `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` |
 | `unmatched` | 60 | Any request no rule names (unknown path, `TRACE`; `HEAD` counts as `GET`) |
 
 ### Accounting reports and journal search (`accounting-report`)
@@ -130,6 +131,14 @@ requests per minute** by default, keyed per user and tenant, set with
 `FINAXIS_RATE_LIMIT_MEMBER_SEARCH_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`. This slows
 such guessing; it does not stop it, and like every policy it is fail-open. Its exact-path rule sits
 before the `POST /api/v1/**` rule.
+
+### Identity verification (`member-verification`)
+
+The identity verification `POST`
+(`/api/v1/members/{member_id}/identifiers/{identifier_id}/verifications`, #538) answers whether a
+typed number matches the stored one. It has its own policy of **30 requests per minute** by
+default, keyed per user and tenant, apart from the search's bucket, set with
+`FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`.
 
 ### Audit export (`tenant-export`)
 

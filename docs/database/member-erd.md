@@ -7,8 +7,8 @@ and this document follows it. #532 has built the register tables (`V76`), the st
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
 notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
 (`V81`), the blind index, the normalisation, the identifier routes and the member search; #538 has
-built the identity verification evidence table (`V82`, no writer yet); the rest
-is not built.
+built the identity verification evidence table (`V82`) and the verification routes that write it;
+the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -302,8 +302,28 @@ Index `(organisation_id, member_identifier_id, verified_at DESC)`. Privileges: `
 `TAX_CERTIFICATE`; `fallback_reason` is `SOURCE_NOT_CONFIGURED` or `SOURCE_UNAVAILABLE` and only
 with `MANUAL`; `external_reference` is 1-128 characters of `A-Z a-z 0-9 . _ : / + = -`, so no raw
 response fits. It seeds `member_identity.verify` (`MUTATION`, `TENANT`, `MEDIUM`,
-`43000000-…-009`, requires `member.view`) for the administrators only. Nothing writes the table
-and no route checks the code yet.
+`43000000-…-009`, requires `member.view`) for the administrators only.
+
+The routes (`POST` and `GET
+/api/v1/members/{member_id}/identifiers/{identifier_id}/verifications`, no migration) write and read
+it. A check is of a `SUBMITTED` member's current identifier, never `PHONE` or `EMAIL`, under the
+member row lock. Three owner decisions:
+
+1. The verifier types the number from the document. It is normalised and its blind index compared
+   with the stored one; `VERIFIED` is refused on a mismatch (audited `DENIED`, never the number) and
+   `NOT_VERIFIED` stays possible. No stored value is opened and reads stay masked.
+2. Whoever captured the member or submitted the application (any `SUBMIT` row of
+   `member_transition_log`) may not verify it.
+3. Only the matching document records a check, of either outcome: `NATIONAL_ID` a
+   `NATIONAL_ID_CARD`, `PASSPORT` a `PASSPORT`, `TAX_ID` a `TAX_CERTIFICATE`,
+   `REGISTRATION_NUMBER` a `REGISTRATION_CERTIFICATE`; any other pair is 422
+   `member.document_not_matching`, refused before the number is compared.
+
+A check sets the identifier's `verification_status` (`VERIFIED` or `FAILED`; the latest wins),
+recorded in the change log. `source` is chosen by the server: `MANUAL` is the one adapter of the
+`IdentityVerification` port; a pack naming `NIDA` or `IPRS` records `MANUAL` with
+`SOURCE_NOT_CONFIGURED`, and a missing binding or pack value records `MANUAL` with no reason.
+`SOURCE_UNAVAILABLE` has no writer until a live adapter exists.
 
 ## Parties and employment
 

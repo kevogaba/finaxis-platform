@@ -29,5 +29,13 @@ internal object MemberBodySamples {
                   "identifiers": [{"identifier_type": "EMAIL", "value": "probe@example.test"}]
                 }
                 """.trimIndent(),
+            "RecordIdentityVerificationRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "outcome": "NOT_VERIFIED",
+                  "document_seen": "NATIONAL_ID_CARD"
+                }
+                """.trimIndent(),
         )
 }

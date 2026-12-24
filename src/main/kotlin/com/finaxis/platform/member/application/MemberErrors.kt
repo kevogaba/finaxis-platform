@@ -41,6 +41,24 @@ object MemberErrors {
     /** An expiry date on a type that does not expire. */
     const val IDENTIFIER_EXPIRY_NOT_ALLOWED = "member.identifier_expiry_not_allowed"
 
+    /** The captor or a submitter checks their own application. */
+    const val VERIFIER_IS_MAKER = "member.verifier_is_maker"
+
+    /** Only a submitted member's identity is checked. */
+    const val NOT_SUBMITTED = "member.not_submitted"
+
+    /** A phone number or email address is not checked against a document. */
+    const val IDENTIFIER_NOT_VERIFIABLE = "member.identifier_not_verifiable"
+
+    /** A document that does not prove this kind of identifier. */
+    const val DOCUMENT_NOT_MATCHING = "member.document_not_matching"
+
+    /** `VERIFIED` without the number typed from the document. */
+    const val DOCUMENT_NUMBER_REQUIRED = "member.document_number_required"
+
+    /** The number typed is not the one recorded. */
+    const val IDENTIFIER_MISMATCH = "member.identifier_mismatch"
+
     /** Another member holds the value live. */
     const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
 }

@@ -73,6 +73,12 @@ private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
         RateLimitPathRule("GET", "/api/v1/**", RateLimitPolicyId.TENANT_READ),
         // A read sent as a POST (`@BodyCarriedRead`), so it precedes the command catch-all.
         RateLimitPathRule("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),
+        // A check compares a typed number with the stored one, so it has a cap of its own.
+        RateLimitPathRule(
+            "POST",
+            "/api/v1/members/*/identifiers/*/verifications",
+            RateLimitPolicyId.MEMBER_VERIFICATION,
+        ),
         RateLimitPathRule("POST", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PUT", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PATCH", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),

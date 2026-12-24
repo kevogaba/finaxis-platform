@@ -664,6 +664,11 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_SEARCH_CAPACITY:30}
         refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_SEARCH_REFILL_TOKENS:30}
         refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_SEARCH_REFILL_PERIOD:1m}
+      # The identity verification of a typed number (#538), apart from the search's cap.
+      member-verification:
+        capacity: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY:30}
+        refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_TOKENS:30}
+        refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_PERIOD:1m}
       # Any request no path rule names: bounded, then routed (404, 405 or 401 as usual).
       unmatched:
         capacity: ${FINAXIS_RATE_LIMIT_UNMATCHED_CAPACITY:60}
@@ -738,6 +743,10 @@ finaxis:
         - method: POST
           path: /api/v1/members/search
           policy: member-search
+        # A check compares a typed number with the stored one, so it has a cap of its own.
+        - method: POST
+          path: /api/v1/members/*/identifiers/*/verifications
+          policy: member-verification
         - method: POST
           path: /api/v1/**
           policy: tenant-command

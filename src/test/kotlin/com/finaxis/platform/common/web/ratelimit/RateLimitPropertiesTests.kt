@@ -148,19 +148,28 @@ class RateLimitPropertiesTests {
     }
 
     @Test
-    fun `the member search has its own policy of thirty a minute in yaml and code`() {
+    fun `member search and verification each have a policy of thirty a minute`() {
         assertEquals("member-search", RateLimitPolicyId.MEMBER_SEARCH.externalId)
+        assertEquals("member-verification", RateLimitPolicyId.MEMBER_VERIFICATION.externalId)
+        val routes =
+            mapOf(
+                RateLimitPolicyId.MEMBER_SEARCH to "/api/v1/members/search",
+                RateLimitPolicyId.MEMBER_VERIFICATION to
+                    "/api/v1/members/*/identifiers/*/verifications",
+            )
         listOf(bindApplicationYaml(), RateLimitProperties()).forEach { properties ->
-            val policy = properties.policies.getValue(RateLimitPolicyId.MEMBER_SEARCH)
-            assertEquals(30, policy.capacity)
-            assertEquals(30, policy.refillTokens)
-            assertEquals(Duration.ofMinutes(1), policy.refillPeriod)
-
             val rules = properties.paths.rules
-            val search = rules.single { it.policy == RateLimitPolicyId.MEMBER_SEARCH }
-            assertEquals("POST" to "/api/v1/members/search", search.method to search.path)
             val catchAll = rules.indexOfFirst { it.method == "POST" && it.path == "/api/v1/**" }
-            assertTrue(rules.indexOf(search) < catchAll, "first match wins")
+            routes.forEach { (id, path) ->
+                val policy = properties.policies.getValue(id)
+                assertEquals(30, policy.capacity)
+                assertEquals(30, policy.refillTokens)
+                assertEquals(Duration.ofMinutes(1), policy.refillPeriod)
+
+                val matching = rules.filter { it.policy == id }
+                assertEquals(listOf("POST" to path), matching.map { it.method to it.path })
+                assertTrue(matching.all { rules.indexOf(it) < catchAll }, "first match wins")
+            }
         }
     }
 

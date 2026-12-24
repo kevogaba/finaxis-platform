@@ -11,6 +11,9 @@ object MemberAuditActions {
     /** A draft member's identifiers were replaced, or that was refused to another person. */
     const val IDENTIFIERS_REPLACE = "member.identifiers_replace"
 
+    /** A member identifier was checked, or a check was refused. */
+    const val IDENTIFIER_VERIFY = "member.identifier_verify"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

@@ -392,6 +392,12 @@ class RateLimitFilterTests {
                 ),
                 Arguments.of("GET", "/api/v1/auth/me", RateLimitPolicyId.PLATFORM_READ),
                 Arguments.of("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),
+                Arguments.of(
+                    "POST",
+                    "/api/v1/members/00000000-0000-7000-8000-000000000001/identifiers/" +
+                        "00000000-0000-7000-8000-000000000002/verifications",
+                    RateLimitPolicyId.MEMBER_VERIFICATION,
+                ),
                 Arguments.of("POST", "/api/v1/members", RateLimitPolicyId.TENANT_COMMAND),
                 Arguments.of("POST", "/api/v1/auth/refresh", RateLimitPolicyId.PLATFORM_COMMAND),
                 Arguments.of("PUT", "/api/v1/auth/profile", RateLimitPolicyId.PLATFORM_COMMAND),
@@ -451,5 +457,6 @@ private fun testPolicies(
         RateLimitPolicyId.TENANT_EXPORT to RateLimitPolicy(),
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(),
+        RateLimitPolicyId.MEMBER_VERIFICATION to RateLimitPolicy(),
         RateLimitPolicyId.UNMATCHED to unmatched,
     )
