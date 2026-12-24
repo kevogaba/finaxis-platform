@@ -4,6 +4,10 @@
 
 Accepted
 
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md)
+(D8, D11): the RabbitMQ step is gone, the Keycloak job is split so each step can fail alone, the
+invitation email is a job of its own, and retries last about three days.
+
 Date: 2026-07-14
 
 ## Context

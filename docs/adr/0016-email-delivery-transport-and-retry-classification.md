@@ -3,6 +3,10 @@
 ## Status
 
 Accepted. Its two failure types and their retry rule are superseded by
+
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md)
+(D7, D12): a refused SMTP login is retried and alerted, not permanent, and a send with an unknown
+outcome is repeated: a rare duplicate is better than a lost email.
 [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md), decisions 7 and 8; the transport
 stands.
 

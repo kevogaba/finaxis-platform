@@ -4,6 +4,9 @@
 
 Accepted
 
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md):
+the `*.returned-for-changes` events had no consumer and are no longer published.
+
 Date: 2026-10-03
 
 Amended by #208 (`V21__branch_approve_permission.sql`): the permission that approves a

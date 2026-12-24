@@ -4,6 +4,10 @@
 
 Accepted
 
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md):
+RabbitMQ is gone. An event with work to do after the commit is an `OutboxEvent`, handled inside the
+application; the transition engine below is unchanged.
+
 ## Context
 
 Finaxis needs reusable lifecycle infrastructure for domain workflows such as shipments, trips,

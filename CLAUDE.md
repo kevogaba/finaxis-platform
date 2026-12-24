@@ -44,12 +44,12 @@ projection is behind across tenants (#451, an aggregate: no tenant label) and th
 clearing accounts above a tenant-approved threshold (#449), the realised-FX line of its recent
 journals (#489) and the zero profit-and-loss balance of its newest closed fiscal year (#370) on a
 schedule,
-`docs/operations/accounting-proof-sweep.md`), `notifications` (RabbitMQ listener → JobRunr job),
+`docs/operations/accounting-proof-sweep.md`), `notifications` (outbox handler → JobRunr job),
 `regulatory` (epic #501, ADR 0060: the pack schema of `V59`, its `regulatory_pack.*` permissions,
 the pack-version lifecycle, the `RegulatoryPolicy` read path (`regulatory::policy`) and the tenant
 binding of `V65` (#512, the base-package port `TenantRegulatoryBindings`); see "Partly built"),
-`common` (reusable transitions/audit/context/persistence/web infra and the AMQP 1.0 listener
-wiring), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
+`common` (reusable transitions/audit/context/persistence/web infra, the outbox and job-worker
+upkeep, and the failure model of external calls), `config`. The period-end FX revaluation run, its close guard and routes (#445, ADR 0055)
 exist, and so does realised gain or loss at settlement (its decision 9, #489, ADR 0058,
 `V57`) and the year-end close (#370, ADR 0059, `V58`). #53's meters (ADR 0052),
 their alert documentation and runbooks exist
@@ -164,15 +164,11 @@ go-live conditions open, among them the unchecked amendments of GN 675 and LN 82
 operating facts of the deployment runbook; read its known limits before a product module reads
 `RegulatoryPolicy`.
 
-The membership-activation pipeline is the **reference event pattern** — copy it for new
-domain events rather than inventing another mechanism: transition `eventFactory` →
-`ExternalizedTransitionEvent` → Modulith/Namastack outbox → RabbitMQ (routed by the event's
-`target`) → thin `@RabbitListener` → application service → JobRunr job. See
-`docs/adr/0004-membership-activation-notification-pipeline.md`. The listeners consume over
-RabbitMQ's native AMQP 1.0 and the application fails fast at startup while the broker is
-unreachable (`docs/adr/0045-consume-integration-events-over-amqp-1-0.md`). The Namastack outbox
-publishes through Namastack's own RabbitMQ module over AMQP 0.9.1 until Namastack supports AMQP
-1.0 (owner decision): never replace its publishing with a platform-written `OutboxHandler`.
+The **reference event pattern** (ADR 0063) needs no broker: a transition's `eventFactories` (or
+`TransitionEventPublisher`) publishes a typed `OutboxEvent` inside the transaction → the Namastack
+outbox stores it with the change → after the commit its `@OutboxHandler` queues a JobRunr job under
+a deterministic id → the job calls the external service. `MembershipActivated` is the example to
+copy; `docs/architecture/transactional-outbox.md` is the how-to.
 
 Known follow-ups (do not treat as bugs): `config` intentionally does not declare an
 `@ApplicationModule` because it is infrastructure wiring rather than a domain module; JaCoCo
@@ -504,37 +500,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   **The rewrite is one-way and on purpose**: V24 sets every non-`NULL` value outside the set to
   `UNEXPECTED` (a member is left alone; no other column, not even `updated_at` or `row_version`,
   is written), destroying the stored raw text, then adds `chk_bootstrap_failure_code`, so no write
-  path can store free text again. A CHECK, not a trigger, so ADR 0024 does not apply. **Three places
-  no longer carry the exception message**: the recorder's `ERROR` line holds the organisation id,
-  the code, the exception and root-cause class names and the stack frames
-  (`toMessageFreeStackTrace`; the throwable is never passed to the logger); the bootstrap,
-  Keycloak-provisioning and application-invite job handlers rethrow a `SanitisedJobFailureException`
-  to JobRunr (message = the closed code, or the class name for the invite; no cause, except a
-  message-free `InterruptedException` when the original chain held one, which JobRunr uses to detect
-  a stopped server) for the failures they catch, so what JobRunr logs and stores in `jobrunr_jobs`
-  for those holds no message and its retries are unchanged (the bootstrap and Keycloak handlers
-  catch every `Exception`; the invite handler catches only its four listed types); the bootstrap and
-  invite handlers always, and the Keycloak handler for a failure it does not record, log a `WARN`
-  with the class names and frames, still without the message (the recorder's `ERROR` line is written
-  first for a failure it records); and `ApiExceptionHandler` logs the class and message-free frames,
-  never the throwable (so Sentry's MVC resolver, which runs after Spring's own, never sees an
-  exception that handler resolves; for these failures the Sentry logback appender receives the
-  message-free lines). The welcome-email handler (`SendWelcomeEmailJobRequestHandler`) follows the
-  same rule: a permanent failure throws `JobRunrException` (do-not-retry) with the simple class
-  name as its message and no cause; a retryable one throws a message-free exception named by the
-  failure's class with no cause (except a message-free `InterruptedException` when one was in the
-  chain, which JobRunr uses to detect a stopped server), so JobRunr still retries it; each logs a message-free `WARN` with the
-  exception and root-cause classes and frames before it throws. A failed Keycloak or invite job's
-  `identity_dispatch_log.last_error` holds the closed code and the exception class name
-  (`<CODE>:<ExceptionClass>`, e.g. `INVALID_STATE:IllegalStateException`), never the message; rows
-  written before that change keep the raw message (database only; no API returns it). Not covered:
-  `jobrunr_jobs` keeps the job request's input (the administrator's email and username), an
-  exception type the invite handler does not catch reaches JobRunr as raised, and the Keycloak
-  handler's uncaught types and already-succeeded branch are sanitised and logged but not recorded as
-  a failure. The welcome-email handler also sanitises any other exception (its recipient lookup,
-  audit write or an unclassified gateway error): it logs a message-free `WARN` and rethrows the
-  message-free retryable exception. Only a failed retry's audit row holds the code and the exception class name (the
-  Keycloak-job row has the class name only). **A new failure kind needs a new enum member and a
+  path can store free text again. A CHECK, not a trigger, so ADR 0024 does not apply. **No
+  exception message leaves the failure recorder, a job handler or `ApiExceptionHandler`**: each logs
+  the exception and root-cause class names with message-free frames (`toMessageFreeStackTrace`; the
+  throwable is never passed to the logger, so Sentry never sees it either), and a job handler throws
+  only a `JobFailureException`, whose text is a closed code or a class name (ADR 0063), so
+  `jobrunr_jobs` holds no message. `identity_dispatch_log.last_error` holds the code and the class
+  or failure kind; rows written before that rule keep the raw message (database only; no API returns
+  it). **A new failure kind needs a new enum member and a
   forward migration that widens the CHECK in the same change.** Idempotent, with pre- and
   post-condition asserts in-file — see `docs/operations/tenant-provisioning.md` ("Failed
   initial-administrator bootstrap") and `docs/security/authorization-model.md`
@@ -1414,6 +1387,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   store, with no default for endpoint, region, bucket or keys in `production`; document tests
   alone import `DocumentStorageTestConfiguration` (SeaweedFS).
 
+- `V79__background_job_permissions.sql` — **reference data only, no schema, no trigger** (ADR 0063,
+  D13): `background_job.view` (`VIEW`, `PLATFORM`, `LOW`, id `40000000-…-070`) and
+  `background_job.rerun` (`MUTATION`, `PLATFORM`, `HIGH`, requires the view, `…071`), module
+  `lifecycle`, for `/api/v1/platform/failed-jobs`: the jobs whose retries have ended, and running
+  them again. `PLATFORM_SUPER_ADMIN` only. The list never shows a job's data. Idempotent; asserts
+  its pre- and post-conditions in-file. The catalogue is 134 codes,
+  133 `ACTIVE`.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1501,6 +1482,7 @@ on a line, two settlement flags).
 `V76` is the member register (four tables, three permissions).
 `V77` is the by-laws (two tables, three permissions).
 `V78` is the document store's metadata (one table).
+`V79` is the failed-job permissions (reference data; not accounting).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -1700,26 +1682,37 @@ Do not invent accounting tables or columns outside those documents.
   persistence adapters, and explicit domain events.
 - Declare every legal source state, transition name, and target state in a
   `TransitionDefinition`; direction must be deterministic. Attach events via
-  `eventFactories` — publish `InternalTransitionEvent` for in-process signals and
-  `ExternalizedTransitionEvent` (with a `target`) for integration events.
-- **Never** hand-write a module-private outbox table or ad-hoc broker publish. Externalize
-  only through `eventFactories` + Spring Modulith + Namastack Outbox. The RabbitMQ exchange is
-  chosen by a Namastack `RabbitOutboxRouting` bean keyed on the event `target` (the Modulith
-  bridge drops the exchange), so a new externalized event needs a matching route.
-- Keep RabbitMQ listeners thin: deserialize, validate, delegate to an application service,
-  ensure idempotency (deterministic job/keys), ack/nack on outcome. Every `@RabbitListener` runs
-  in an AMQP 1.0 container from `AmqpListenerConfiguration`'s factory (ADR 0045); throw
-  `AmqpRejectAndDontRequeueException` for a message that can never be processed (it is dropped),
-  anything else to have it delivered again. A test context that runs a broker imports
-  `TestcontainersConfiguration` or `PostgresRabbitTestConfiguration`, which switch
-  `finaxis.amqp.enabled` back on.
+  `eventFactories`: an `OutboxEvent` for work that must follow the commit, any other
+  `TransitionEvent` for an in-process signal that is not stored.
+- **Publish an event only when something consumes it.** Every other fact is already in the
+  transition log and `audit_event`.
+- An `OutboxEvent` is a class of its own and carries **identifiers only**: a job reads the person
+  when it runs. **Never hand-write an outbox table, and never rename a handler id while records
+  wait**: the id is stored in each record, and the application refuses to start while a waiting
+  record names a handler it lacks.
+- **An outbox handler touches only the database** and is safe to run twice: it queues a job under a
+  deterministic id (`deterministicJobId`) and never calls another service. Register it for the
+  native image with an `OutboxHandlerHints` subclass.
+- **Every external call is a JobRunr job, never part of a request or a handler.** Its adapter runs
+  the call through `ExternalIntegration` (one attempt, a deadline, a circuit and a concurrency
+  limit) and turns each failure into an `IntegrationFailureKind`; the handler throws a
+  `JobFailureException` and `JobRetryFilter` alone decides the retry. A repeated call must be safe,
+  or look first at what happened before. A new integration follows ADR 0063, D6 to D13.
+- A bean that a setting switches at run time is never `@ConditionalOnProperty`: Spring AOT freezes
+  that at image build. The job worker is built on and switched by `FINAXIS_JOBS_WORKER_ENABLED` when
+  the container starts (`JobWorkerConfiguration`); at least one container must run it. Do not switch
+  off JobRunr's health check or server metrics: readiness depends on them
+  (`docs/operations/background-jobs.md`).
 - Use JobRunr for durable background work (email, SMS, reports, imports/exports, retries,
-  recurring). Do not use JobRunr as the outbox/externalization engine.
-- Keep state mutation, transition validation, log creation, event publication, broker
-  publishing, and background jobs separated.
-- Read `docs/architecture/fsm-transitions.md` and
-  `docs/adr/0002-fsm-transition-infrastructure.md` before touching transitions, events,
-  Modulith boundaries, outbox, RabbitMQ, or background processing.
+  recurring). Do not use JobRunr as the outbox: queue a job from a handler, not from a service's
+  transaction.
+- A long-running, multi-step flow such as a payment will use Temporal, and events for a separately
+  deployed service NATS. Neither is a dependency until its first use (ADR 0063).
+- Keep state mutation, transition validation, log creation, event publication and background jobs
+  separated.
+- Read `docs/architecture/fsm-transitions.md`, `docs/architecture/transactional-outbox.md` and
+  `docs/adr/0063-in-process-outbox-dispatch-and-failure-model.md` before touching transitions,
+  events, Modulith boundaries, the outbox or background processing.
 
 ## Modules (Spring Modulith)
 
@@ -1860,7 +1853,7 @@ Do not invent accounting tables or columns outside those documents.
 ## Testing
 
 - Every change ships focused unit tests **and** Spring integration tests. Integration tests
-  use Testcontainers (Postgres/Redis/RabbitMQ/observability) — never rely on manually running
+  use Testcontainers (Postgres/Redis/observability) — never rely on manually running
   local infrastructure.
 - Because the architecture is hexagonal, every module's public interfaces (inbound adapters
   and cross-boundary application ports) need regression-focused integration coverage. Prefer
@@ -1872,9 +1865,8 @@ Do not invent accounting tables or columns outside those documents.
   proves `assertDuplicateAppliesOnce` there (#357): a client retry replays the journal, so the
   product's own mutation must be conditional on its durable source reference or on
   `PostingReceipt.replayed`, and a product reversal uses `PostingService.reverseInTransaction`.
-- Integration tests share one PostgreSQL, RabbitMQ and Grafana LGTM server per test JVM
-  (`SharedTestContainers`); each Spring context still gets an empty database and a RabbitMQ
-  virtual host of its own. Each context's Flyway migrates as the server's superuser (the owner)
+- Integration tests share one PostgreSQL and Grafana LGTM server per test JVM
+  (`SharedTestContainers`); each Spring context still gets an empty database of its own. Each context's Flyway migrates as the server's superuser (the owner)
   and **the application under test connects as the non-owner `finaxis_app_login`** (`V42`), so the
   suite runs with production's inherited privileges (it may also `SET ROLE` to a test-only role
   that switches `session_replication_role`, which production's login role cannot). A fixture that
@@ -1882,7 +1874,7 @@ Do not invent accounting tables or columns outside those documents.
   `session_replication_role`, a scratch database) takes the context's
   `IsolatedPostgresDatabase.ownerDsl`/`ownerDataSource` or
   `SharedTestContainers.executeAsSuperuser`, never the application's `DSLContext`. Never declare a
-  PostgreSQL, RabbitMQ or Grafana container as a `@Bean` - that boots a server per context - and
+  PostgreSQL or Grafana container as a `@Bean` - that boots a server per context - and
   give a new backing service the same shape. See `docs/development/test-performance.md`.
 - An ArchUnit rule over production code reads `ProductionClasses.all`, imported once per test JVM,
   rather than running its own `ClassFileImporter`.

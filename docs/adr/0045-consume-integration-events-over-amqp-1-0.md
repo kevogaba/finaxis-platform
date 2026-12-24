@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted, **implemented** in the release containing this change.
+**Superseded** by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md),
+which removes RabbitMQ. Kept as the record of why it was used as it was.
 
 Date: 2026-11-24
 

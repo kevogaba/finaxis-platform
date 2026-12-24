@@ -4,6 +4,9 @@
 
 Accepted
 
+Amended by [ADR 0063](0063-in-process-outbox-dispatch-and-failure-model.md):
+Namastack stays the only outbox, but calls handlers inside the application instead of a broker.
+
 Date: 2026-07-15
 
 ## Context
