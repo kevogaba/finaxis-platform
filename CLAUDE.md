@@ -1425,6 +1425,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   state), no `DELETE`. Both envelope columns are `TenantCiphertextSource`s. Normalisation and type
   rules are `member` domain code, phone numbers included (libphonenumber); the member search reads
   the index through `macIfKeyed` and writes nothing.
+- `V82__member_identity_verification.sql` — **one table, one permission, no trigger** (#538,
+  ADR 0062 D8, P15): `identity_verification`, append-only evidence of a check of a member
+  identifier (source `MANUAL`, `NIDA` or `IPRS`; a `MANUAL` check names the document seen; a
+  fallback reason only with `MANUAL`; an opaque bounded `external_reference`, never a raw response).
+  The application role holds `SELECT, INSERT`. `member_identity.verify` (`MEDIUM`,
+  `43000000-…-009`, requires `member.view`), `TENANT` scope, held by the administrators only. The
+  catalogue is now 137 codes, 136 `ACTIVE`. Nothing writes the table and no route checks the code
+  yet. `MemberIdentityPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1516,6 +1524,7 @@ on a line, two settlement flags).
 `V79` is the failed-job permissions (reference data; not accounting).
 `V80` is the member message templates and dispatches (two tables, two permissions).
 `V81` is the blind index key and the member identifiers (two tables).
+`V82` is the identity verification evidence (one table, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
