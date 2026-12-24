@@ -20,6 +20,7 @@ import com.finaxis.platform.lifecycle.withRequestContext
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import kotlin.test.assertEquals
@@ -43,6 +44,9 @@ import kotlin.test.assertTrue
     ControlAccountReconciliationTestProviders::class,
 )
 @SpringBootTest
+// Makes no request; this only shares the context of
+// ReconciliationApiIntegrationTests.
+@AutoConfigureMockMvc
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class ControlAccountClassificationIntegrationTests(
     private val chart: ChartOfAccountsService,

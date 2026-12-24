@@ -569,20 +569,20 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 
-// The default number of test JVMs, sized to the machine rather than fixed. A fork pays off only
-// with about two cores of its own, and needs about 4 GB: a 2 GB heap plus metaspace, and the
-// PostgreSQL and LGTM servers it starts. On the 4-vCPU, 16 GB CI runner that is two,
-// which took about 30% off the suite while three were barely faster and saturated the CPU. On a
-// 2-vCPU, 8 GB runner it is one: two forks there were killed by the kernel's out-of-memory killer
-// (docs/development/test-performance.md). Gradle and the OS keep about 2 GB. The cap of four is a
-// judgement, not a measurement: each fork boots the shared contexts again.
+// The default number of test JVMs, sized to the machine rather than fixed. A fork needs about 4 GB
+// (a 2 GB heap plus metaspace, and the PostgreSQL and LGTM servers it starts), and three keep four
+// cores busy, because the tests often wait. On a 4-vCPU, 16 GB machine that is three, which peak
+// with about 2.7 GB to spare; on a 2-vCPU, 8 GB runner it is one: two forks there were killed by the
+// kernel's out-of-memory killer (docs/development/test-performance.md). Gradle and the OS keep
+// about 2 GB. `org.gradle.workers.max` caps the forks as well. The cap of four is a judgement, not
+// a measurement: each fork boots the shared contexts again.
 val defaultTestForks: Int =
     run {
         val cores = Runtime.getRuntime().availableProcessors()
         val memoryGb =
             (ManagementFactory.getOperatingSystemMXBean() as OperatingSystemMXBean)
                 .totalMemorySize / (1024L * 1024 * 1024)
-        minOf(cores / 2, ((memoryGb - 2) / 4).toInt(), 4).coerceAtLeast(1)
+        minOf(cores * 3 / 4, ((memoryGb - 2) / 4).toInt(), 4).coerceAtLeast(1)
     }
 
 tasks.withType<Test> {
@@ -597,6 +597,13 @@ tasks.withType<Test> {
     // Gradle's worker-daemon default (512m) is too small for Spring Boot + Testcontainers
     // integration tests loading many distinct application contexts; raise it explicitly.
     maxHeapSize = "2g"
+    // G1 marks a heap this full of contexts without pause, on a thread that takes most of a core
+    // per JVM; the parallel collector has none. Static caches hold closed contexts softly, for
+    // minutes by default (1000 ms per free MB), until the heap is full of them; 10 frees them.
+    jvmArgs("-XX:+UseParallelGC", "-XX:SoftRefLRUPolicyMSPerMB=10")
+    // glibc gives each of up to 8 threads per core a malloc arena of its own, and the many threads
+    // of the cached contexts leave them mostly empty but resident.
+    environment("MALLOC_ARENA_MAX", "2")
     // Test classes are spread over parallel JVMs. Each fork has its own Spring context cache and
     // its own PostgreSQL and LGTM servers (SharedTestContainers), so forks never see each
     // other's data; the cost is that a context used by classes in both forks boots in both.

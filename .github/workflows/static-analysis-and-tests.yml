@@ -127,8 +127,8 @@ jobs:
     needs: dependencies
     name: Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The shard holding TenantSegregationSuiteTests takes 20 to 30 minutes and grows with each
-    # route. More shards barely help, because one class always runs in one shard.
+    # A ceiling, not an expectation: one class always runs in one shard, and
+    # TenantSegregationSuiteTests grows with each route.
     timeout-minutes: 45
     strategy:
       # Every shard always finishes, so one run reports every failing test.

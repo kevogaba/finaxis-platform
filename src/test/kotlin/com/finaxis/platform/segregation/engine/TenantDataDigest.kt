@@ -2,6 +2,9 @@ package com.finaxis.platform.segregation.engine
 
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.Record1
+import org.jooq.Record3
+import org.jooq.Select
 import org.jooq.impl.DSL
 import java.util.UUID
 
@@ -23,14 +26,40 @@ import java.util.UUID
 class TenantDataDigest(
     private val ownerDsl: DSLContext,
 ) {
-    /** `table -> (count, md5)` of [organisationId]'s rows, except the [exempt] tables. */
+    /**
+     * The tables to digest and how each is tied to the tenant, read once: the schema does not
+     * change while a test runs.
+     */
+    private val tenantTables: List<TenantTable> by lazy { readTenantTables() }
+
+    /** The `id` and `guid` columns each public table holds, by table name, read once. */
+    private val identifierColumns: Map<String, List<String>> by lazy { readIdentifierColumns() }
+
+    /**
+     * `table -> (count, md5)` of [organisationId]'s rows, except the [exempt] tables.
+     *
+     * One statement over every table, so the digest is one snapshot. It also matters for time:
+     * [ownerDsl] opens a connection per statement, and the engine digests three times a route.
+     */
     fun take(
         organisationId: UUID,
         exempt: Set<String>,
-    ): Map<String, Pair<Long, String>> =
-        tenantTables()
-            .filter { it.table !in exempt }
-            .associate { it.table to digestOf(it, organisationId) }
+    ): Map<String, Pair<Long, String>> {
+        val tables = tenantTables.filter { it.table !in exempt }
+        val digests =
+            tables
+                .map { digestQuery(it, organisationId) }
+                .reduce { all, next -> all.unionAll(next) }
+                .fetch()
+                .associate { row ->
+                    checkNotNull(row.value1()) to
+                        (checkNotNull(row.value2()) to checkNotNull(row.value3()))
+                }
+        check(digests.keys == tables.map { it.table }.toSet()) {
+            "the digest did not answer for every table"
+        }
+        return digests
+    }
 
     /**
      * The lower-cased text of every `id` and `guid` of [organisationId]'s rows in the digested
@@ -39,18 +68,22 @@ class TenantDataDigest(
      * contributes nothing.
      */
     fun identifiersOf(organisationId: UUID): Set<String> {
-        val columns = identifierColumns()
-        return tenantTables()
-            .flatMap { table ->
-                columns[table.table].orEmpty().flatMap { column ->
-                    valuesOf(table, column, organisationId)
+        val queries =
+            tenantTables.flatMap { table ->
+                identifierColumns[table.table].orEmpty().map { column ->
+                    valuesQuery(table, column, organisationId)
                 }
-            }.map { it.lowercase() }
+            }
+        return queries
+            .reduce { all, next -> all.unionAll(next) }
+            .fetch { it.value1() }
+            .filterNotNull()
+            .map { it.lowercase() }
             .toSet()
     }
 
     /** The tables to digest and how each one is tied to the tenant. */
-    private fun tenantTables(): List<TenantTable> {
+    private fun readTenantTables(): List<TenantTable> {
         val withColumn =
             ownerDsl
                 .select(DSL.field(DSL.name("table_name"), String::class.java))
@@ -67,7 +100,7 @@ class TenantDataDigest(
     }
 
     /** The `id` and `guid` columns each public table holds, by table name. */
-    private fun identifierColumns(): Map<String, List<String>> =
+    private fun readIdentifierColumns(): Map<String, List<String>> =
         ownerDsl
             .select(
                 DSL.field(DSL.name("table_name"), String::class.java),
@@ -78,34 +111,27 @@ class TenantDataDigest(
             .fetch()
             .groupBy({ it.value1() }, { it.value2() })
 
-    private fun valuesOf(
+    private fun valuesQuery(
         table: TenantTable,
         column: String,
         organisationId: UUID,
-    ): List<String> =
+    ): Select<Record1<String?>> =
         ownerDsl
             .select(DSL.field(DSL.name("t", column)).cast(String::class.java))
             .from(DSL.table(DSL.name("public", table.table)).`as`(DSL.name("t")))
             .where(conditionOf(table, organisationId))
-            .fetchInto(String::class.java)
-            .filterNotNull()
 
-    private fun digestOf(
+    private fun digestQuery(
         table: TenantTable,
         organisationId: UUID,
-    ): Pair<Long, String> {
-        val alias = DSL.name("t")
-        val row =
-            ownerDsl
-                .select(
-                    DSL.field("count(*)", Long::class.java),
-                    DSL.field(DIGEST_SQL, String::class.java),
-                ).from(DSL.table(DSL.name("public", table.table)).`as`(alias))
-                .where(conditionOf(table, organisationId))
-                .fetchOne()
-                ?: error("the digest of ${table.table} returned no row")
-        return checkNotNull(row.value1()) to checkNotNull(row.value2())
-    }
+    ): Select<Record3<String?, Long?, String?>> =
+        ownerDsl
+            .select(
+                DSL.inline(table.table),
+                DSL.field("count(*)", Long::class.java),
+                DSL.field(DIGEST_SQL, String::class.java),
+            ).from(DSL.table(DSL.name("public", table.table)).`as`(DSL.name("t")))
+            .where(conditionOf(table, organisationId))
 
     /** The rows of [table] that belong to [organisationId], per its [Scope]. */
     private fun conditionOf(

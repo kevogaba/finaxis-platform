@@ -13,6 +13,7 @@ import com.finaxis.platform.lifecycle.application.StartCobCommand
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.util.UUID
@@ -21,6 +22,9 @@ import kotlin.test.assertTrue
 
 @Import(TestcontainersConfiguration::class)
 @SpringBootTest
+// Makes no request; this only shares the context of
+// TenantSettingIdempotentPutIntegrationTests.
+@AutoConfigureMockMvc
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 class BusinessDateCobLifecycleIntegrationTests(
     organisationProvisioningService: OrganisationProvisioningService,

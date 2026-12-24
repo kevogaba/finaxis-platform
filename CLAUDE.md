@@ -1905,6 +1905,9 @@ Do not invent accounting tables or columns outside those documents.
 
 ## Testing
 
+**How to write and run a test so that the suite stays fast and stable is in `src/test/CLAUDE.md`;
+read it before adding or changing a test.**
+
 - Every change ships focused unit tests **and** Spring integration tests. Integration tests
   use Testcontainers (Postgres/Redis/observability) — never rely on manually running
   local infrastructure.
@@ -1931,8 +1934,9 @@ Do not invent accounting tables or columns outside those documents.
   give a new backing service the same shape. See `docs/development/test-performance.md`.
 - An ArchUnit rule over production code reads `ProductionClasses.all`, imported once per test JVM,
   rather than running its own `ClassFileImporter`.
-- `./gradlew test` runs test JVMs sized to the machine: half the cores, one per 4 GB after 2 GB,
-  at most four, so two on the CI runner and one on a 2-vCPU runner (`-PtestForks=N` overrides). A
+- `./gradlew test` runs test JVMs sized to the machine: three for every four cores, one per 4 GB
+  after 2 GB, at most four, so three on the CI runner and one on a 2-vCPU runner (`-PtestForks=N`
+  overrides). A
   test that changes shared seed rows restores them after itself as well as before: which class runs
   next on a context depends on how the classes are spread over the forks.
 - The tenant-segregation suite (`segregation`, #514) tries every tenant route as tenant A with

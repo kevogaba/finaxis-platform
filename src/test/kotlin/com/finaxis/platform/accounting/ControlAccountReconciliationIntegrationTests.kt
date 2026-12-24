@@ -23,6 +23,7 @@ import org.jooq.DSLContext
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.TestConstructor
 import java.math.BigDecimal
@@ -47,6 +48,9 @@ import kotlin.test.assertNotNull
     ControlAccountReconciliationTestProviders::class,
 )
 @SpringBootTest
+// Makes no request; this only shares the context of
+// ReconciliationApiIntegrationTests.
+@AutoConfigureMockMvc
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 // Constructor injection of collaborators; splitting the class is a separate design change.
 @Suppress("LongParameterList")
