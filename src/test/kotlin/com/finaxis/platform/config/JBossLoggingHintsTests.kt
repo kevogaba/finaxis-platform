@@ -28,10 +28,10 @@ class JBossLoggingHintsTests {
 
     @Test
     fun `registers every RESTEasy generated logger the keycloak admin client reaches`() {
-        // The FINAXIS_KEYCLOAK_ADMIN_ENABLED=true image includes RESTEasy, and an earlier revision
+        // Every image can be started with FINAXIS_KEYCLOAK_ADMIN_ENABLED=true; an earlier revision
         // registered none of these - so that build compiled cleanly and failed on its first admin
         // call. Class.forName inside the helper is what keeps this honest: these jars are on the
-        // classpath whether or not the gateway bean is conditioned in, so a name that stopped
+        // classpath whether or not the switch is on, so a name that stopped
         // resolving would fail here rather than silently registering nothing.
         listOf(
             "org.jboss.resteasy.resteasy_jaxrs.i18n.LogMessages_\$logger",

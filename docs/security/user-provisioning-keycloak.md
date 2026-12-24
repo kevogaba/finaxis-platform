@@ -111,8 +111,12 @@ JobRunr deletes it (`FINAXIS_JOBS_DELETE_SUCCEEDED_AFTER`), a failed one until a
 ## Keycloak admin gateway
 
 The Keycloak admin adapter is enabled only when
-`finaxis.keycloak.admin.enabled=true`; the default is disabled. Configuration keys are under
-`finaxis.keycloak.admin.*`:
+`finaxis.keycloak.admin.enabled=true` (`FINAXIS_KEYCLOAK_ADMIN_ENABLED`); the default is disabled,
+and every provisioning call then fails as `MISCONFIGURED`. The switch is read when the application
+starts, so setting the variable and restarting is enough: no image rebuild. While it is on,
+`client-secret` is required, and a missing or blank one refuses the start, naming the property.
+
+Configuration keys are under `finaxis.keycloak.admin.*`:
 
 - `server-url`;
 - `realm`;
@@ -121,6 +125,11 @@ The Keycloak admin adapter is enabled only when
 - `enabled`;
 - `connect-timeout-millis`;
 - `read-timeout-millis`.
+
+The admin client in Keycloak (`finaxis-platform-admin` by default) is a confidential client with a
+service account that holds `realm-management`'s `manage-users` role. Its **full scope is off**, so a
+role the service account holds reaches the token only through a scope: keep `manage-users` of
+`realm-management` in the client's scope mapping, and keep the `kc-admin-api` client scope assigned.
 
 The gateway uses the pinned `org.keycloak:keycloak-admin-client:26.0.10` dependency. It wraps
 admin calls in the Resilience4j circuit breaker named `keycloakAdmin`, configured in

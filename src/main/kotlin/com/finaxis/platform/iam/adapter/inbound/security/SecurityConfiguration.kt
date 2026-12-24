@@ -82,7 +82,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 @Suppress("LongParameterList")
 class SecurityConfiguration(
     private val activeOrganisationFilter: ActiveOrganisationContextFilter,
-    private val rateLimitFilter: ObjectProvider<RateLimitFilter>,
+    private val rateLimitFilter: RateLimitFilter,
     private val corsProperties: CorsProperties,
     private val securityHeadersProperties: SecurityHeadersProperties,
     private val apiDocsProperties: ApiDocsProperties,
@@ -218,16 +218,11 @@ class SecurityConfiguration(
     }
 
     /**
-     * Adds the rate-limit filter after the organisation context. The filter is a bean only while
-     * `finaxis.rate-limit.enabled` is true (see `RateLimitConfiguration`), so with the limiter off
-     * it is not in the chain at all.
+     * Adds the rate-limit filter after the organisation context. It is always in the chain, and
+     * passes every request through while `finaxis.rate-limit.enabled` is false.
      */
     private fun HttpSecurity.withRateLimitFilter(): HttpSecurity =
-        apply {
-            rateLimitFilter.ifAvailable?.let { filter ->
-                addFilterAfter(filter, ActiveOrganisationContextFilter::class.java)
-            }
-        }
+        addFilterAfter(rateLimitFilter, ActiveOrganisationContextFilter::class.java)
 
     /**
      * Paths reachable without authentication: `/actuator/health` always (Coolify's deploy health

@@ -2,6 +2,7 @@ package com.finaxis.platform.iam.adapter.outbound.cache
 
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
 import com.finaxis.platform.iam.application.authorization.PermissionCacheInvalidator
 import com.finaxis.platform.iam.application.port.outbound.PermissionResolutionQueries
@@ -96,15 +97,16 @@ class EffectivePermissionCacheWriteIntegrationTests(
             instances.flatMap { instance ->
                 branches.map { instance.effectivePermissions(membershipId, it) }
             }
-        assertEquals(setOf(setOf("branch.view")), seen().toSet())
+        val beforeRevoke = setOf(BuiltInPermissions.CODES + "branch.view")
+        assertEquals(beforeRevoke, seen().toSet())
 
         transactions.executeWithoutResult {
             PermissionCacheInvalidator(cacheManager).evictMembershipAfterCompletion(membershipId)
-            assertEquals(setOf(setOf("branch.view")), seen().toSet(), "evicted before the commit")
+            assertEquals(beforeRevoke, seen().toSet(), "evicted before the commit")
             granted.set(emptySet())
         }
 
-        assertEquals(setOf(emptySet()), seen().toSet())
+        assertEquals(setOf(BuiltInPermissions.CODES), seen().toSet())
     }
 
     private fun grants(granted: AtomicReference<Set<String>>) =

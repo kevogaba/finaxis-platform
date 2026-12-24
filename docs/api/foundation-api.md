@@ -574,6 +574,9 @@ Base path: `/api/v1/auth`.
 | POST   | `/select-organisation` | Select organisation                               | `auth.select_organisation`    | mutation |
 | POST   | `/select-branch`       | Select or clear the active branch                 | service: `auth.select_branch` | mutation |
 
+Every active membership holds the three codes in this table without a role, and a direct `DENY` does
+not remove them ([ADR 0065](../adr/0065-built-in-sign-in-permissions.md)).
+
 Available organisation discovery is context-free and requires only the bearer JWT:
 
 ```http
@@ -582,7 +585,7 @@ Authorization: Bearer <token>
 ```
 
 The response includes only active organisations where the authenticated user has an active
-membership and `auth.select_organisation` permission:
+membership:
 
 ```json
 {
@@ -757,7 +760,8 @@ caller pinned to one branch never sees a grant that exists only on another. Each
 A code held both tenant-wide and on a branch is reported once, as `TENANT`. Only `ACTIVE` branches
 count, the rule of #242: a grant held only on a suspended or closed branch is absent, and a
 branch drops out of `branch_ids` as it leaves `ACTIVE`. A direct `DENY` override removes the code
-altogether, as it does from `permissions`. A membership that is not `ACTIVE` reports none. The
+altogether, as it does from `permissions`. The three sign-in codes (`auth.select_organisation`,
+`auth.select_branch`, `iam.profile.read`) are always present, as `TENANT`. A membership that is not `ACTIVE` reports none. The
 list is sorted by `code`, covers every `ACTIVE` branch whatever branch is selected, and is read
 fresh on each request (never from the effective-permission cache). It is informational, like the
 rest of the profile: authorisation still happens on the server per request and never trusts it.

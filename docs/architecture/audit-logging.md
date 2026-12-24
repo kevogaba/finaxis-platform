@@ -456,11 +456,10 @@ method security's `AccessDeniedException`, and the filter chain's access-denied 
   request rate limiting, so a hostile client collects `403`s without filling the log; the request
   rate limiter bounds the requests themselves. A skipped row is logged at `DEBUG` only. The
   capacity and refill period are validated when bound (a non-positive value fails the start). With
-  `finaxis.rate-limit.enabled=false` set when the context is built (no limiter bean), there is no
-  bucket, so every denial is written and a startup `WARN` says so. In a shipped image built with the
-  default `true`, a runtime `false` keeps the bucket and logs no `WARN`; see
-  `rate-limiting.md`, "The `enabled` switch and the AOT image". No per-instance fallback is used,
-  and the rows can be turned off with `finaxis.audit.denied-access.enabled=false`.
+  `finaxis.rate-limit.enabled=false` there is no bucket, so every denial is written and a startup
+  `WARN` says so, whatever image runs; see `rate-limiting.md`, "The `enabled` switch". No
+  per-instance fallback is used, and the rows can be turned off with
+  `finaxis.audit.denied-access.enabled=false`.
 - **Never changes the answer.** A failed write or an unavailable bucket is a message-free `WARN`;
   the `403` is returned as it would have been. Set `finaxis.audit.denied-access.enabled=false` to
   turn the rows off.

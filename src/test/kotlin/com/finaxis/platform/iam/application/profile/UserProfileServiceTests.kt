@@ -2,6 +2,7 @@ package com.finaxis.platform.iam.application.profile
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.iam.application.authorization.AccessDeniedException
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.port.outbound.PermissionEffectAssignment
 import com.finaxis.platform.iam.application.port.outbound.PermissionResolutionQueries
@@ -175,7 +176,7 @@ class UserProfileServiceTests {
         val scopes = scopesOf(queries)
 
         assertEquals(
-            listOf(
+            withBuiltIn(
                 PermissionScope("a.view", PermissionScope.Scope.TENANT),
                 PermissionScope("b.view", PermissionScope.Scope.BRANCH, listOf(branchA, branchB)),
             ),
@@ -210,12 +211,42 @@ class UserProfileServiceTests {
             )
 
         assertEquals(
-            listOf(
+            withBuiltIn(
                 PermissionScope("direct.only", PermissionScope.Scope.TENANT),
                 PermissionScope("widened", PermissionScope.Scope.TENANT),
             ),
             scopesOf(queries),
         )
+    }
+
+    @Test
+    fun `an active membership with no grant reports the built-in codes as TENANT`() {
+        assertEquals(
+            listOf("auth.select_branch", "auth.select_organisation", "iam.profile.read")
+                .map { PermissionScope(it, PermissionScope.Scope.TENANT) },
+            scopesOf(FakeProfilePermissionQueries()),
+        )
+    }
+
+    @Test
+    fun `a built-in code stays TENANT whatever a branch grant or a direct DENY says`() {
+        val queries =
+            FakeProfilePermissionQueries(
+                grants =
+                    listOf(
+                        PermissionScope(
+                            "iam.profile.read",
+                            PermissionScope.Scope.BRANCH,
+                            listOf(uuidV7()),
+                        ),
+                    ),
+                effects =
+                    BuiltInPermissions.CODES.map {
+                        PermissionEffectAssignment(it, PermissionEffect.DENY)
+                    },
+            )
+
+        assertEquals(withBuiltIn(), scopesOf(queries))
     }
 
     @Test
@@ -226,6 +257,13 @@ class UserProfileServiceTests {
             )
 
         assertEquals(emptyList(), scopesOf(queries, MembershipStatus.SUSPENDED))
+    }
+
+    /** [scopes] with the built-in codes every active membership holds, sorted by code. */
+    private fun withBuiltIn(vararg scopes: PermissionScope): List<PermissionScope> {
+        val builtIn =
+            BuiltInPermissions.CODES.map { PermissionScope(it, PermissionScope.Scope.TENANT) }
+        return (scopes.toList() + builtIn).sortedBy { it.code }
     }
 
     private fun scopesOf(

@@ -51,7 +51,7 @@ class EffectivePermissionResolverTests {
         val resolver = resolver(queries)
 
         assertEquals(
-            setOf("logistics.shipment.approve", "iam.user.invite"),
+            BuiltInPermissions.CODES + setOf("logistics.shipment.approve", "iam.user.invite"),
             resolver.effectivePermissions(membershipId),
         )
     }
@@ -76,11 +76,11 @@ class EffectivePermissionResolverTests {
             )
 
         assertEquals(
-            setOf("logistics.shipment.approve"),
+            BuiltInPermissions.CODES + setOf("logistics.shipment.approve"),
             resolver.effectivePermissions(membershipId),
         )
         assertEquals(
-            setOf("accounting.journal.post"),
+            BuiltInPermissions.CODES + setOf("accounting.journal.post"),
             resolver.effectivePermissions(secondMembershipId),
         )
     }
@@ -98,7 +98,7 @@ class EffectivePermissionResolverTests {
             )
 
         assertEquals(
-            setOf("accounting.journal.post"),
+            BuiltInPermissions.CODES + setOf("accounting.journal.post"),
             EffectivePermissionResolver(queries, cacheManager).effectivePermissions(membershipId),
         )
     }
@@ -123,30 +123,67 @@ class EffectivePermissionResolverTests {
                 ),
             )
 
-        assertEquals(emptySet(), resolver.effectivePermissions(membershipId))
+        assertEquals(BuiltInPermissions.CODES, resolver.effectivePermissions(membershipId))
     }
 
     @Test
-    fun `suspended membership denies all permissions`() {
+    fun `an active membership with no grant holds the built-in codes`() {
         val resolver =
             resolver(
                 FakePermissionQueries(
-                    membershipStatuses = mapOf(membershipId to MembershipStatus.SUSPENDED),
-                    rolePermissions = mapOf(membershipId to setOf("logistics.shipment.approve")),
+                    membershipStatuses = mapOf(membershipId to MembershipStatus.ACTIVE),
+                ),
+            )
+
+        assertEquals(
+            setOf("auth.select_organisation", "auth.select_branch", "iam.profile.read"),
+            resolver.effectivePermissions(membershipId),
+        )
+    }
+
+    @Test
+    fun `a direct deny does not remove a built-in code`() {
+        val resolver =
+            resolver(
+                FakePermissionQueries(
+                    membershipStatuses = mapOf(membershipId to MembershipStatus.ACTIVE),
                     directPermissions =
                         mapOf(
                             membershipId to
-                                listOf(
-                                    PermissionEffectAssignment(
-                                        "iam.user.invite",
-                                        PermissionEffect.ALLOW,
-                                    ),
-                                ),
+                                BuiltInPermissions.CODES.map {
+                                    PermissionEffectAssignment(it, PermissionEffect.DENY)
+                                },
                         ),
                 ),
             )
 
-        assertEquals(emptySet(), resolver.effectivePermissions(membershipId))
+        assertEquals(BuiltInPermissions.CODES, resolver.effectivePermissions(membershipId))
+    }
+
+    @Test
+    fun `a membership that is not active holds nothing`() {
+        for (status in MembershipStatus.entries - MembershipStatus.ACTIVE) {
+            val resolver =
+                resolver(
+                    FakePermissionQueries(
+                        membershipStatuses = mapOf(membershipId to status),
+                        rolePermissions =
+                            mapOf(membershipId to setOf("logistics.shipment.approve")),
+                        directPermissions =
+                            mapOf(
+                                membershipId to
+                                    listOf(
+                                        PermissionEffectAssignment(
+                                            "iam.user.invite",
+                                            PermissionEffect.ALLOW,
+                                        ),
+                                    ),
+                            ),
+                    ),
+                )
+
+            assertEquals(emptySet(), resolver.effectivePermissions(membershipId), "$status")
+        }
     }
 
     @Test
@@ -162,11 +199,11 @@ class EffectivePermissionResolverTests {
         val invalidator = PermissionCacheInvalidator(cacheManager)
 
         assertEquals(
-            setOf("logistics.shipment.approve"),
+            BuiltInPermissions.CODES + setOf("logistics.shipment.approve"),
             resolver.effectivePermissions(membershipId),
         )
         assertEquals(
-            setOf("logistics.shipment.approve"),
+            BuiltInPermissions.CODES + setOf("logistics.shipment.approve"),
             resolver.effectivePermissions(membershipId),
         )
 
@@ -179,14 +216,17 @@ class EffectivePermissionResolverTests {
         invalidator.evictMembership(membershipId)
 
         assertEquals(
-            setOf("accounting.journal.post", "iam.user.invite"),
+            BuiltInPermissions.CODES + setOf("accounting.journal.post", "iam.user.invite"),
             resolver.effectivePermissions(membershipId),
         )
 
         queries.rolePermissions = mapOf(membershipId to setOf("iam.user.invite"))
         invalidator.clearAll()
 
-        assertEquals(setOf("iam.user.invite"), resolver.effectivePermissions(membershipId))
+        assertEquals(
+            BuiltInPermissions.CODES + "iam.user.invite",
+            resolver.effectivePermissions(membershipId),
+        )
     }
 
     @Test
@@ -209,7 +249,10 @@ class EffectivePermissionResolverTests {
         PermissionCacheInvalidator(shared).evictMembership(membershipId)
 
         listOf(null, branchId).forEach {
-            assertEquals(emptySet(), otherInstance.effectivePermissions(membershipId, it))
+            assertEquals(
+                BuiltInPermissions.CODES,
+                otherInstance.effectivePermissions(membershipId, it),
+            )
         }
     }
 
@@ -227,7 +270,7 @@ class EffectivePermissionResolverTests {
 
         resolver.effectivePermissions(membershipId)
 
-        assertEquals(emptySet(), resolver.effectivePermissions(membershipId))
+        assertEquals(BuiltInPermissions.CODES, resolver.effectivePermissions(membershipId))
     }
 
     @Test

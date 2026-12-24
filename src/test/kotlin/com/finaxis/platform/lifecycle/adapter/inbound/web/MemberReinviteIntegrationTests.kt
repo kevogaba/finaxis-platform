@@ -10,6 +10,7 @@ import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.transitions.TransitionEventPublisher
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
@@ -504,7 +505,10 @@ class MemberReinviteIntegrationTests
             approve(member, checker()).andExpect { status { is2xxSuccessful() } }
 
             val secondLife = permissionResolver.effectivePermissions(membership)
-            assertTrue(secondLife.isNotEmpty(), "the new role grants something")
+            assertTrue(
+                (secondLife - BuiltInPermissions.CODES).isNotEmpty(),
+                "the new role grants something",
+            )
             assertTrue("user.invite" !in secondLife, "the first life's cached set was served")
             assertTrue(secondLife.size < firstLife.size)
         }

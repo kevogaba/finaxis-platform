@@ -14,7 +14,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.UUID
 
 /**
- * Resolves effective membership permissions from role bundles and direct grants.
+ * Resolves effective membership permissions from role bundles and direct grants. An ACTIVE
+ * membership always holds [BuiltInPermissions.CODES], which no direct `DENY` removes.
  *
  * The cache is shared by every instance, so an entry's key carries the membership's **generation**:
  * a random value kept in the same cache under the membership id. Removing the generation makes
@@ -97,7 +98,7 @@ class EffectivePermissionResolver(
             }
         }
 
-        return allowed.minus(denied)
+        return allowed.minus(denied) + BuiltInPermissions.CODES
     }
 
     /**

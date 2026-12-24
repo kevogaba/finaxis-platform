@@ -1,6 +1,7 @@
 package com.finaxis.platform.iam.application.profile
 
 import com.finaxis.platform.iam.application.authorization.AccessDeniedException
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.port.outbound.PermissionEffectAssignment
 import com.finaxis.platform.iam.application.port.outbound.PermissionResolutionQueries
@@ -92,19 +93,20 @@ class UserProfileService(
      *
      * The same composition as `EffectivePermissionResolver`: a direct `DENY` removes the code
      * outright, a direct `ALLOW` is tenant-wide, and a code held tenant-wide and on branches is
-     * reported once, as [PermissionScope.Scope.TENANT]. A membership that is not ACTIVE holds
+     * reported once, as [PermissionScope.Scope.TENANT]. [BuiltInPermissions.CODES] are held
+     * tenant-wide whatever the grants and the `DENY`s say. A membership that is not ACTIVE holds
      * nothing.
      */
     private fun permissionScopes(membership: ProfileMembership): List<PermissionScope> {
         if (membership.status != MembershipStatus.ACTIVE) return emptyList()
         val effects = permissionQueries.directPermissionEffects(membership.id)
-        val denied = effects.codesWith(PermissionEffect.DENY)
+        val denied = effects.codesWith(PermissionEffect.DENY) - BuiltInPermissions.CODES
         val grants = permissionQueries.grantsByScope(membership.id)
         val tenantWide =
             grants
                 .filter { it.scope == PermissionScope.Scope.TENANT }
                 .map { it.code }
-                .toSet() + effects.codesWith(PermissionEffect.ALLOW)
+                .toSet() + effects.codesWith(PermissionEffect.ALLOW) + BuiltInPermissions.CODES
         val onBranches =
             grants.filter { it.scope == PermissionScope.Scope.BRANCH && it.code !in tenantWide }
         return (tenantWide.map { PermissionScope(it, PermissionScope.Scope.TENANT) } + onBranches)

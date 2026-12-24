@@ -474,7 +474,7 @@ class AuthSelectionServiceTests {
     }
 
     @Test
-    fun `select organisation denies when auth select_organisation permission is missing`() {
+    fun `select organisation denies when the membership stops being active meanwhile`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()
@@ -489,8 +489,7 @@ class AuthSelectionServiceTests {
                         MembershipStatus.ACTIVE,
                     ),
             )
-        // Resolver returns empty permissions → permission absent
-        val service = serviceWith(lookup, emptyPermissions = true)
+        val service = serviceWith(lookup, resolvedStatus = MembershipStatus.SUSPENDED)
 
         assertThrows<OrganisationSelectionDeniedException> {
             service.selectOrganisation("keycloak-subject", organisationId)
@@ -498,7 +497,7 @@ class AuthSelectionServiceTests {
     }
 
     @Test
-    fun `select branch denies when auth select_branch permission is missing`() {
+    fun `select branch denies when the membership stops being active meanwhile`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()
@@ -515,8 +514,7 @@ class AuthSelectionServiceTests {
                     ),
                 branchIds = listOf(branchId),
             )
-        // Resolver returns only auth.select_organisation but NOT auth.select_branch
-        val service = serviceWith(lookup, grantedPermissions = setOf("auth.select_organisation"))
+        val service = serviceWith(lookup, resolvedStatus = MembershipStatus.SUSPENDED)
 
         assertThrows<OrganisationSelectionDeniedException> {
             service.selectBranch(
@@ -644,60 +642,38 @@ class AuthSelectionServiceTests {
     }
 }
 
+/**
+ * The service over [lookup], with no role or grant. The permission check reads the membership's
+ * status again: a [resolvedStatus] other than ACTIVE is a membership suspended after [lookup] read
+ * it, the one way an active member's selection permissions can be missing (ADR 0065).
+ */
 internal fun serviceWith(
     lookup: FakeMembershipLookup,
-    emptyPermissions: Boolean = false,
-    grantedPermissions: Set<String> = setOf("auth.select_organisation", "auth.select_branch"),
+    resolvedStatus: MembershipStatus = MembershipStatus.ACTIVE,
 ): AuthSelectionService {
     val perms: PermissionResolutionQueries =
-        if (emptyPermissions) {
-            object : PermissionResolutionQueries {
-                override fun membershipStatus(membershipId: UUID) = MembershipStatus.ACTIVE
+        object : PermissionResolutionQueries {
+            override fun membershipStatus(membershipId: UUID) = resolvedStatus
 
-                override fun rolePermissionCodes(
-                    membershipId: UUID,
-                    branchId: UUID?,
-                ) = emptySet<String>()
+            override fun rolePermissionCodes(
+                membershipId: UUID,
+                branchId: UUID?,
+            ) = emptySet<String>()
 
-                override fun directPermissionEffects(membershipId: UUID) =
-                    emptyList<PermissionEffectAssignment>()
+            override fun directPermissionEffects(membershipId: UUID) =
+                emptyList<PermissionEffectAssignment>()
 
-                override fun branchIdsGranting(
-                    membershipId: UUID,
-                    permissionCode: String,
-                ): Set<UUID> = emptySet()
+            override fun branchIdsGranting(
+                membershipId: UUID,
+                permissionCode: String,
+            ): Set<UUID> = emptySet()
 
-                override fun grantsByScope(membershipId: UUID): List<PermissionScope> = emptyList()
+            override fun grantsByScope(membershipId: UUID): List<PermissionScope> = emptyList()
 
-                override fun lockedBreakGlassGrant(
-                    membershipId: UUID,
-                    permissionCode: String,
-                ) = false
-            }
-        } else {
-            object : PermissionResolutionQueries {
-                override fun membershipStatus(membershipId: UUID) = MembershipStatus.ACTIVE
-
-                override fun rolePermissionCodes(
-                    membershipId: UUID,
-                    branchId: UUID?,
-                ) = grantedPermissions
-
-                override fun directPermissionEffects(membershipId: UUID) =
-                    emptyList<PermissionEffectAssignment>()
-
-                override fun branchIdsGranting(
-                    membershipId: UUID,
-                    permissionCode: String,
-                ): Set<UUID> = emptySet()
-
-                override fun grantsByScope(membershipId: UUID): List<PermissionScope> = emptyList()
-
-                override fun lockedBreakGlassGrant(
-                    membershipId: UUID,
-                    permissionCode: String,
-                ) = false
-            }
+            override fun lockedBreakGlassGrant(
+                membershipId: UUID,
+                permissionCode: String,
+            ) = false
         }
     val resolver = EffectivePermissionResolver(perms, ConcurrentMapCacheManager())
     val cache = RequestPermissionCache(resolver, FixedViewRequirements())
@@ -707,7 +683,7 @@ internal fun serviceWith(
 
 class AuthSelectionReplayPermissionTests {
     @Test
-    fun `organisation replay rejects when permission is revoked after original selection`() {
+    fun `organisation replay rejects when the membership is suspended after original selection`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()
@@ -728,7 +704,7 @@ class AuthSelectionReplayPermissionTests {
         val replayService =
             serviceWith(
                 lookup,
-                grantedPermissions = setOf("auth.select_branch"),
+                resolvedStatus = MembershipStatus.SUSPENDED,
             )
 
         assertThrows<OrganisationSelectionDeniedException> {
@@ -741,7 +717,7 @@ class AuthSelectionReplayPermissionTests {
     }
 
     @Test
-    fun `organisation replay remains valid when permission is still held`() {
+    fun `organisation replay remains valid while the membership is active`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()
@@ -766,7 +742,7 @@ class AuthSelectionReplayPermissionTests {
     }
 
     @Test
-    fun `branch replay rejects when permission is revoked after original selection`() {
+    fun `branch replay rejects when the membership is suspended after original selection`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()
@@ -788,7 +764,7 @@ class AuthSelectionReplayPermissionTests {
         val replayService =
             serviceWith(
                 lookup,
-                grantedPermissions = setOf("auth.select_organisation"),
+                resolvedStatus = MembershipStatus.SUSPENDED,
             )
 
         assertThrows<OrganisationSelectionDeniedException> {
@@ -797,7 +773,7 @@ class AuthSelectionReplayPermissionTests {
     }
 
     @Test
-    fun `branch replay remains valid when permission is still held`() {
+    fun `branch replay remains valid while the membership is active`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()

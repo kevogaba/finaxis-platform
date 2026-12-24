@@ -108,7 +108,7 @@ class AuthorizationServiceTests {
             )
 
         assertEquals(
-            setOf("branch.create"),
+            BuiltInPermissions.CODES + "branch.create",
             service.listEffectivePermissions(userId, organisationId),
         )
         assertTrue(service.hasPermission(userId, organisationId, "branch.create"))

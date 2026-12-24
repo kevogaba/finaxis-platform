@@ -5,16 +5,19 @@ import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisio
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningGateway
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserProvisioningRequest
 import com.finaxis.platform.lifecycle.application.port.outbound.KeycloakUserRef
+import io.github.resilience4j.bulkhead.BulkheadRegistry
+import io.micrometer.core.instrument.MeterRegistry
 import jakarta.ws.rs.client.ClientBuilder
 import org.keycloak.OAuth2Constants
 import org.keycloak.admin.client.Keycloak
 import org.keycloak.admin.client.KeycloakBuilder
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Lazy
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 
@@ -40,18 +43,33 @@ data class KeycloakAdminProperties(
     /** The Keycloak client that owns [invitationRedirectUri], which must allow it. */
     val invitationRedirectClientId: String? = null,
 ) {
+    init {
+        require(!enabled || clientSecret.isNotBlank()) {
+            "finaxis.keycloak.admin.client-secret is required while " +
+                "finaxis.keycloak.admin.enabled is true"
+        }
+    }
+
     private companion object {
         const val INVITATION_LIFESPAN_HOURS = 72L
     }
 }
 
-/** Registers the Keycloak admin client and disabled fallback gateway. */
+/**
+ * Registers the identity gateway, chosen inside [identityProvisioningGateway] from
+ * `finaxis.keycloak.admin.enabled` as it is when the application starts. Not
+ * `@ConditionalOnProperty`: Spring AOT freezes that at image build, so a container could not turn
+ * provisioning on (see `docs/operations/native-image-deployment.md`).
+ */
 @Configuration
 @EnableConfigurationProperties(KeycloakAdminProperties::class)
 class KeycloakAdminConfiguration {
-    /** Builds the lazily-connecting Keycloak admin client when admin provisioning is enabled. */
+    /**
+     * Builds the Keycloak admin client, which connects on its first call. Lazy, so that it is
+     * created only when [identityProvisioningGateway] asks for it.
+     */
     @Bean
-    @ConditionalOnProperty("finaxis.keycloak.admin.enabled", havingValue = "true")
+    @Lazy
     fun keycloakAdminClient(properties: KeycloakAdminProperties): Keycloak {
         val client =
             ClientBuilder
@@ -70,11 +88,26 @@ class KeycloakAdminConfiguration {
             .build()
     }
 
-    /** Fallback gateway used when Keycloak admin provisioning is disabled. */
+    /** The Keycloak gateway while provisioning is enabled, otherwise one that refuses each call. */
     @Bean
-    @ConditionalOnMissingBean(IdentityProvisioningGateway::class)
-    fun disabledIdentityProvisioningGateway(): IdentityProvisioningGateway =
-        DisabledIdentityProvisioningGateway()
+    fun identityProvisioningGateway(
+        properties: KeycloakAdminProperties,
+        keycloak: ObjectProvider<Keycloak>,
+        circuitBreakerFactory: CircuitBreakerFactory<*, *>,
+        bulkheads: BulkheadRegistry,
+        meterRegistry: MeterRegistry,
+    ): IdentityProvisioningGateway =
+        if (properties.enabled) {
+            KeycloakAdminGateway(
+                keycloak.getObject(),
+                properties,
+                circuitBreakerFactory,
+                bulkheads,
+                meterRegistry,
+            )
+        } else {
+            DisabledIdentityProvisioningGateway()
+        }
 }
 
 private class DisabledIdentityProvisioningGateway : IdentityProvisioningGateway {

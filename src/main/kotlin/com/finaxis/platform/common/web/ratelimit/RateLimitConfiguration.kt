@@ -13,12 +13,13 @@ import io.lettuce.core.codec.ByteArrayCodec
 import io.lettuce.core.codec.RedisCodec
 import io.lettuce.core.codec.StringCodec
 import org.springframework.beans.factory.DisposableBean
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.config.BeanDefinition
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Lazy
 import org.springframework.context.annotation.Role
 import org.springframework.core.Ordered
 import org.springframework.data.redis.connection.RedisConfiguration
@@ -27,15 +28,11 @@ import java.time.Clock
 import java.time.Duration
 
 /**
- * Redis-backed Bucket4j rate-limit wiring.
+ * Redis-backed Bucket4j rate-limit wiring. The beans are always registered and
+ * `finaxis.rate-limit.enabled` is read when the application starts: Spring AOT would freeze a
+ * `@ConditionalOnProperty` at image build.
  */
 @Configuration
-@ConditionalOnProperty(
-    prefix = "finaxis.rate-limit",
-    name = ["enabled"],
-    havingValue = "true",
-    matchIfMissing = true,
-)
 class RateLimitConfiguration {
     /**
      * Bucket4j's distributed bucket state, on a Lettuce client of its own built from the Redis
@@ -52,8 +49,11 @@ class RateLimitConfiguration {
      * to every idle context), which would close a connection held on the old one and leave the
      * limiter failing open. Bucket4j needs a raw Lettuce connection with a byte-array codec, which
      * Spring Data Redis's own connections are not, so the limiter keeps this one open.
+     *
+     * Lazy, because creating it connects: only an enabled [rateLimiterService] asks for it.
      */
     @Bean
+    @Lazy
     @ConditionalOnMissingBean
     fun rateLimitRedisBackend(
         connectionFactory: LettuceConnectionFactory,
@@ -119,12 +119,28 @@ class RateLimitConfiguration {
     }
 
     /**
-     * Distributed rate limiter used by the API filter.
+     * Distributed rate limiter used by the API filter. While rate limiting is off it admits every
+     * request and [backend] is never resolved, so no Redis connection is opened for it.
      */
     @Bean
     @ConditionalOnMissingBean
-    fun rateLimiterService(backend: RateLimitRedisBackend): RateLimiterService =
-        Bucket4jRateLimiterService(backend.proxyManager)
+    fun rateLimiterService(
+        properties: RateLimitProperties,
+        backend: ObjectProvider<RateLimitRedisBackend>,
+    ): RateLimiterService =
+        if (properties.enabled) {
+            Bucket4jRateLimiterService(backend.getObject().proxyManager)
+        } else {
+            RateLimiterService { _, policy ->
+                RateLimitDecision(
+                    allowed = true,
+                    limit = policy.capacity,
+                    remaining = policy.capacity,
+                    retryAfter = Duration.ZERO,
+                    resetAfter = Duration.ZERO,
+                )
+            }
+        }
 
     /**
      * Resolves request identity into rate-limit keys.

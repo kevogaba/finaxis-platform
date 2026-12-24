@@ -6,6 +6,7 @@ import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authorization.AuthorizationService
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationBootstrapDefaults
@@ -206,7 +207,7 @@ class SeededRolesDriftTests(
 
         assertTrue("auth.select_organisation" in effective, "it must be able to select PLATFORM")
         assertTrue("iam.profile.read" in effective, "it must be able to read its own profile")
-        assertEquals(heldBy(PLATFORM_SUPPORT_ROLE_ID), effective)
+        assertEquals(heldBy(PLATFORM_SUPPORT_ROLE_ID) + BuiltInPermissions.CODES, effective)
         assertEquals(
             emptySet(),
             effective intersect AccountingPermissions.ALL,

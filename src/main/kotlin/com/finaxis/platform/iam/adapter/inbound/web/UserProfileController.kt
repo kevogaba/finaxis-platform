@@ -44,7 +44,7 @@ class UserProfileController(
         ApiResponse(responseCode = "200", description = "Profile returned"),
         ApiResponse(
             responseCode = "403",
-            description = "Active organisation context or iam.profile.read permission is missing",
+            description = "Active organisation context is missing or no longer valid",
         ),
     )
     @PreAuthorize("hasAuthority('iam.profile.read')")

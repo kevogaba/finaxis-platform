@@ -131,14 +131,14 @@ class ProfilePermissionScopesIntegrationTests(
 
     @Test
     fun `a code held tenant wide and on a branch is reported once as TENANT`() {
-        grantRole("ops-profile", "iam.profile.read", OPERATIONS_BRANCH_ID)
+        grantRole("ops-viewer", "branch.view", OPERATIONS_BRANCH_ID)
 
         val body = profile(null)
 
         val entries =
             JsonPath.read<List<Map<String, Any>>>(
                 body,
-                "$.permission_scopes[?(@.code=='iam.profile.read')]",
+                "$.permission_scopes[?(@.code=='branch.view')]",
             )
         assertThat(entries).hasSize(1)
         assertThat(entries.single()["scope"]).isEqualTo("TENANT")

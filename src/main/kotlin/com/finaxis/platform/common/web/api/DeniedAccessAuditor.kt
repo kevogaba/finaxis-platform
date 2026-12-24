@@ -8,6 +8,7 @@ import com.finaxis.platform.common.audit.toMessageFreeStackTraceOrUnavailable
 import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.context.RequestContexts
 import com.finaxis.platform.common.web.ratelimit.RateLimitPolicy
+import com.finaxis.platform.common.web.ratelimit.RateLimitProperties
 import com.finaxis.platform.common.web.ratelimit.RateLimiterService
 import jakarta.servlet.http.HttpServletRequest
 import org.slf4j.LoggerFactory
@@ -39,22 +40,21 @@ import java.util.UUID
  * warned fallback.
  *
  * The bound is the distributed request rate limiter's bucket. With
- * `finaxis.rate-limit.enabled=false` and no limiter bean there is none, and every denial is written
- * (with a startup `WARN` saying so): turn the rows off with
- * `finaxis.audit.denied-access.enabled=false` instead if that is unwanted. In an AOT image built
- * with the switch on, the bean exists whatever the environment says, so the bucket still bounds
- * the rows. No per-instance fallback is used, as no production path may rely on one.
+ * `finaxis.rate-limit.enabled=false` there is none, and every denial is written (with a startup
+ * `WARN` saying so): turn the rows off with `finaxis.audit.denied-access.enabled=false` instead if
+ * that is unwanted. No per-instance fallback is used, as no production path may rely on one.
  */
 @Component
 class DeniedAccessAuditor(
     private val auditService: AuditService,
     private val rateLimiter: ObjectProvider<RateLimiterService>,
+    private val rateLimits: RateLimitProperties,
     private val properties: DeniedAccessAuditProperties,
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
     init {
-        if (properties.enabled && rateLimiter.ifAvailable == null) {
+        if (properties.enabled && limiter() == null) {
             logger.warn(
                 "Denied-access auditing is ON but no distributed rate limiter is configured " +
                     "(finaxis.rate-limit.enabled=false): a caller's denial rows are not bounded.",
@@ -121,12 +121,16 @@ class DeniedAccessAuditor(
         }
     }
 
+    /** The distributed limiter, or null while rate limiting is off or no limiter is configured. */
+    private fun limiter(): RateLimiterService? =
+        if (rateLimits.enabled) rateLimiter.ifAvailable else null
+
     /** True when the caller still has a row in its bucket; a skipped row is logged, not stored. */
     private fun admitted(
         actor: String,
         tenant: String?,
     ): Boolean {
-        val limiter = rateLimiter.ifAvailable ?: return true
+        val limiter = limiter() ?: return true
         val allowed =
             limiter
                 .tryConsume(

@@ -30,8 +30,6 @@ import com.finaxis.platform.jooq.tables.references.USER_ROLE_ASSIGNMENT
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL.countDistinct
-import org.jooq.impl.DSL.exists
-import org.jooq.impl.DSL.notExists
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.UUID
@@ -139,70 +137,15 @@ class JooqMembershipSelectionLookup(
         return OrganisationSelectionPage(items, total)
     }
 
+    /**
+     * An ACTIVE membership of an ACTIVE organisation: every active member may select their
+     * organisation (`BuiltInPermissions`), so no grant is asked for.
+     */
     private fun organisationSelectionCondition(userId: UUID): Condition =
         USER_ORGANISATION_MEMBERSHIP.USER_ID
             .eq(userId)
             .and(USER_ORGANISATION_MEMBERSHIP.MEMBERSHIP_STATUS.eq(ACTIVE))
             .and(ORGANISATION.STATUS.eq(ACTIVE))
-            .and(canSelectOrganisationCondition())
-            .and(notExists(organisationSelectionDenyQuery()))
-
-    private fun canSelectOrganisationCondition(): Condition =
-        exists(
-            dsl
-                .selectOne()
-                .from(USER_ROLE_ASSIGNMENT)
-                .join(ROLE)
-                .on(ROLE.ID.eq(USER_ROLE_ASSIGNMENT.ROLE_ID))
-                .and(ROLE.ORGANISATION_ID.eq(USER_ROLE_ASSIGNMENT.ORGANISATION_ID))
-                .join(ROLE_PERMISSION)
-                .on(ROLE_PERMISSION.ROLE_ID.eq(ROLE.ID))
-                .and(ROLE_PERMISSION.ORGANISATION_ID.eq(ROLE.ORGANISATION_ID))
-                .join(PERMISSION)
-                .on(PERMISSION.ID.eq(ROLE_PERMISSION.PERMISSION_ID))
-                .where(
-                    USER_ROLE_ASSIGNMENT.ORGANISATION_ID.eq(
-                        USER_ORGANISATION_MEMBERSHIP.ORGANISATION_ID,
-                    ),
-                ).and(
-                    USER_ROLE_ASSIGNMENT.USER_ID.eq(
-                        USER_ORGANISATION_MEMBERSHIP.USER_ID,
-                    ),
-                ).and(USER_ROLE_ASSIGNMENT.SCOPE_TYPE.eq(TENANT_SCOPE))
-                .and(USER_ROLE_ASSIGNMENT.STATUS.eq(ACTIVE))
-                .and(ROLE.STATUS.eq(ACTIVE))
-                .and(PERMISSION.STATUS.eq(ACTIVE))
-                .and(PERMISSION.PERMISSION_CODE.eq(PERM_SELECT_ORG)),
-        ).or(
-            exists(
-                dsl
-                    .selectOne()
-                    .from(MEMBERSHIP_PERMISSION)
-                    .join(PERMISSION)
-                    .on(PERMISSION.ID.eq(MEMBERSHIP_PERMISSION.PERMISSION_ID))
-                    .where(
-                        MEMBERSHIP_PERMISSION.MEMBERSHIP_ID.eq(
-                            USER_ORGANISATION_MEMBERSHIP.ID,
-                        ),
-                    ).and(MEMBERSHIP_PERMISSION.EFFECT.eq(ALLOW))
-                    .and(PERMISSION.STATUS.eq(ACTIVE))
-                    .and(PERMISSION.PERMISSION_CODE.eq(PERM_SELECT_ORG)),
-            ),
-        )
-
-    private fun organisationSelectionDenyQuery() =
-        dsl
-            .selectOne()
-            .from(MEMBERSHIP_PERMISSION)
-            .join(PERMISSION)
-            .on(PERMISSION.ID.eq(MEMBERSHIP_PERMISSION.PERMISSION_ID))
-            .where(
-                MEMBERSHIP_PERMISSION.MEMBERSHIP_ID.eq(
-                    USER_ORGANISATION_MEMBERSHIP.ID,
-                ),
-            ).and(MEMBERSHIP_PERMISSION.EFFECT.eq(DENY))
-            .and(PERMISSION.STATUS.eq(ACTIVE))
-            .and(PERMISSION.PERMISSION_CODE.eq(PERM_SELECT_ORG))
 
     override fun findUserIdByKeycloakSubject(keycloakSubject: String): UUID? =
         dsl
@@ -296,10 +239,6 @@ class JooqMembershipSelectionLookup(
                 .and(BRANCH.STATUS.eq(ACTIVE)),
         )
 }
-
-private const val PERM_SELECT_ORG = "auth.select_organisation"
-private const val ALLOW = "ALLOW"
-private const val DENY = "DENY"
 
 /** jOOQ adapter for active-membership permission resolution. */
 @Component

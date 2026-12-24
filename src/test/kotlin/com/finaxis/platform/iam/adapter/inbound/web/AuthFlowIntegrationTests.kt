@@ -8,6 +8,7 @@ import com.finaxis.platform.iam.application.context.ActiveOrganisationContextSer
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
+import com.finaxis.platform.jooq.tables.references.PERMISSION
 import com.finaxis.platform.jooq.tables.references.ROLE_PERMISSION
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.USER_BRANCH_ASSIGNMENT
@@ -71,7 +72,6 @@ class AuthFlowIntegrationTests(
             .set(USER_BRANCH_ASSIGNMENT.STATUS, ACTIVE)
             .where(USER_BRANCH_ASSIGNMENT.ORGANISATION_ID.eq(uuid(LOCAL_ORGANISATION_ID)))
             .execute()
-        restoreProfilePermission()
         cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)?.invalidate()
     }
 
@@ -154,15 +154,23 @@ class AuthFlowIntegrationTests(
     }
 
     @Test
-    fun `method security rejects role without concrete permission`() {
-        dsl
-            .deleteFrom(ROLE_PERMISSION)
-            .where(ROLE_PERMISSION.ORGANISATION_ID.eq(uuid(LOCAL_ORGANISATION_ID)))
-            .and(ROLE_PERMISSION.PERMISSION_ID.eq(uuid(PROFILE_PERMISSION_ID)))
-            .execute()
-        cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)?.invalidate()
+    fun `the profile is readable when no role grants its permission`() {
+        withdrawnFromEveryRole("iam.profile.read") { assertCurrentProfile(branchContextToken()) }
+    }
 
-        assertCurrentProfileDenied(branchContextToken())
+    @Test
+    fun `method security rejects role without concrete permission`() {
+        withdrawnFromEveryRole("role.view") {
+            mockMvc
+                .get("/api/v1/tenant/roles") {
+                    with(localJwt())
+                    header(ActiveOrganisationContextService.HEADER, branchContextToken())
+                }.andExpect {
+                    status { isForbidden() }
+                    // Method security's own refusal; the service's would name the permission.
+                    jsonPath("$.detail") { value("You are not permitted to perform this action.") }
+                }
+        }
     }
 
     @Test
@@ -426,18 +434,31 @@ class AuthFlowIntegrationTests(
             token.subject(LOCAL_USER_SUBJECT)
         }
 
-    private fun restoreProfilePermission() {
-        dsl
-            .insertInto(ROLE_PERMISSION)
-            .set(ROLE_PERMISSION.ID, uuid(PROFILE_ROLE_PERMISSION_ID))
-            .set(ROLE_PERMISSION.ORGANISATION_ID, uuid(LOCAL_ORGANISATION_ID))
-            .set(ROLE_PERMISSION.ROLE_ID, uuid(LOCAL_ADMIN_ROLE_ID))
-            .set(ROLE_PERMISSION.PERMISSION_ID, uuid(PROFILE_PERMISSION_ID))
-            .set(ROLE_PERMISSION.GRANTED_AT, java.time.OffsetDateTime.parse(SEED_TIME))
-            .set(ROLE_PERMISSION.CREATED_AT, java.time.OffsetDateTime.parse(SEED_TIME))
-            .set(ROLE_PERMISSION.UPDATED_AT, java.time.OffsetDateTime.parse(SEED_TIME))
-            .onConflictDoNothing()
-            .execute()
+    /** Runs [block] while no role of the tenant grants [code], then puts the grants back. */
+    private fun withdrawnFromEveryRole(
+        code: String,
+        block: () -> Unit,
+    ) {
+        val permissionId =
+            dsl
+                .select(PERMISSION.ID)
+                .from(PERMISSION)
+                .where(PERMISSION.PERMISSION_CODE.eq(code))
+        val withdrawn =
+            dsl
+                .deleteFrom(ROLE_PERMISSION)
+                .where(ROLE_PERMISSION.ORGANISATION_ID.eq(uuid(LOCAL_ORGANISATION_ID)))
+                .and(ROLE_PERMISSION.PERMISSION_ID.eq(permissionId))
+                .returning()
+                .fetch()
+        cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)?.invalidate()
+        try {
+            block()
+        } finally {
+            withdrawn.forEach { it.touched(true) }
+            dsl.batchInsert(withdrawn).execute()
+            cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)?.invalidate()
+        }
     }
 
     private fun uuid(value: String): UUID = UUID.fromString(value)
@@ -453,9 +474,5 @@ class AuthFlowIntegrationTests(
         const val DEPROVISIONED = "DEPROVISIONED"
         const val CLOSED = "CLOSED"
         const val INACTIVE = "INACTIVE"
-        const val PROFILE_PERMISSION_ID = "66666666-6666-6666-6666-666666666601"
-        const val PROFILE_ROLE_PERMISSION_ID = "88888888-8888-8888-8888-888888888801"
-        const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
-        const val SEED_TIME = "2026-07-04T00:00:00Z"
     }
 }
