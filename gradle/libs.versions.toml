@@ -1,5 +1,6 @@
 [versions]
 kotlinVersion = "2.5.0"
+libphonenumberVersion = "9.0.46"
 springBootVersion = "4.2.1"
 springCloudVersion = "2026.0.0"
 springRetryVersion = "2.0.13"
@@ -51,6 +52,7 @@ errorprone = { id = "net.ltgt.errorprone", version.ref = "errorPronePluginVersio
 jooq-codegen = { id = "org.jooq.jooq-codegen-gradle", version.ref = "jooqVersion" }
 
 [libraries]
+libphonenumber = { module = "com.googlecode.libphonenumber:libphonenumber", version.ref = "libphonenumberVersion" }
 awssdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "awsSdkVersion" }
 awssdk-s3 = { module = "software.amazon.awssdk:s3" }
 awssdk-apache5-client = { module = "software.amazon.awssdk:apache5-client" }

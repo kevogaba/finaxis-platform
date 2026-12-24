@@ -1,0 +1,32 @@
+package com.finaxis.platform.segregation
+
+/** The body samples of the member routes (see [SegregationBodySamples]). */
+internal object MemberBodySamples {
+    /** Request schema name to its JSON sample. */
+    val BODY_SAMPLES: Map<String, String> =
+        mapOf(
+            "CaptureMemberRequest" to
+                """
+                {
+                  "member_type": "INDIVIDUAL",
+                  "home_branch_id": "{{BRANCH}}",
+                  "person": {"first_name": "Probe", "last_name": "Probe"}
+                }
+                """.trimIndent(),
+            "AmendMemberRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "home_branch_id": "{{BRANCH}}",
+                  "person": {"first_name": "Probe", "last_name": "Probe"}
+                }
+                """.trimIndent(),
+            "ReplaceMemberIdentifiersRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "identifiers": [{"identifier_type": "EMAIL", "value": "probe@example.test"}]
+                }
+                """.trimIndent(),
+        )
+}

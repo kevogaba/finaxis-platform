@@ -75,6 +75,7 @@ data class MemberSummary(
     val homeBranchId: UUID,
     val displayName: String,
     val rowVersion: Long,
+    val createdBy: UUID?,
 )
 
 /** What capture and amend both write. */
@@ -138,6 +139,19 @@ interface MemberStore {
         details: MemberDetails,
         actorId: UUID,
     ): MemberRecord
+
+    /** Bumps the `row_version` of the locked [before], whose own details do not change. */
+    fun touch(
+        before: MemberRecord,
+        actorId: UUID,
+    ): MemberRecord
+
+    /** As [find] without the person and addresses, so nothing is decrypted. */
+    fun findSummary(
+        organisationId: UUID,
+        memberId: UUID,
+        visibleBranchIds: Set<UUID>?,
+    ): MemberSummary?
 
     /** A page of the members matching [search], by name then id. */
     fun search(search: MemberSearch): MemberPage

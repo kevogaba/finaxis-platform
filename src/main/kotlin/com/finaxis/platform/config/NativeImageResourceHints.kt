@@ -35,6 +35,9 @@ class NativeImageResourceHints : RuntimeHintsRegistrar {
             // are only touched when an email is actually sent, so a missing hint would fail a
             // background job rather than startup.
             registerPattern("templates/email/*")
+
+            // libphonenumber loads each region's metadata from these files on first use.
+            registerPattern("com/google/i18n/phonenumbers/data/*")
         }
     }
 }

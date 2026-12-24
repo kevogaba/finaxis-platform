@@ -31,14 +31,18 @@ import com.finaxis.platform.member.application.CaptureMemberCommand
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberDraftService
+import com.finaxis.platform.member.application.MemberIdentifierInput
+import com.finaxis.platform.member.application.MemberIdentifierService
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.notifications.application.template.NotificationActor
 import com.finaxis.platform.notifications.application.template.NotificationTemplate
 import com.finaxis.platform.notifications.application.template.NotificationTemplateService
@@ -73,6 +77,7 @@ data class SeedingServices(
     val mappingSets: AccountMappingSetService,
     val openings: OpeningBatchPreparationService,
     val members: MemberDraftService,
+    val identifiers: MemberIdentifierService,
     val bylaws: BylawPolicyService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
@@ -97,6 +102,7 @@ data class SeedingServices(
                 mappingSets = context.getBean(AccountMappingSetService::class.java),
                 openings = context.getBean(OpeningBatchPreparationService::class.java),
                 members = context.getBean(MemberDraftService::class.java),
+                identifiers = context.getBean(MemberIdentifierService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
@@ -130,6 +136,7 @@ class SegregationSeeder(
         LifecycleResourceSeeder(services.branches, services.closures, services.authorityLimits, dsl)
     private val accounting = AccountingResourceSeeder(dsl, services)
     private val members = services.members
+    private val identifiers = services.identifiers
     private val bylaws = services.bylaws
     private val businessDates = services.businessDates
     private val templates = services.templates
@@ -184,6 +191,8 @@ class SegregationSeeder(
             marker = marker,
             ids =
                 seeded.ids + planted.ids +
+                    // Read again: the rows seeded since would push the older one off the page.
+                    (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     (ResourceKind.MEMBER to member.id) +
                     (ResourceKind.BYLAW_VERSION to bylaw.id) +
                     (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
@@ -255,38 +264,54 @@ class SegregationSeeder(
         marker: String,
     ): MemberRecord =
         TenantDataScope.within(organisation) {
-            members.capture(
-                CaptureMemberCommand(
-                    actor = MemberActor(admin, organisation),
-                    memberType = MemberType.INDIVIDUAL,
-                    draft =
-                        MemberDraft(
-                            homeBranchId = checkNotNull(seeded.ids[ResourceKind.BRANCH]),
-                            preferredLanguage = null,
-                            person =
-                                MemberPerson(
-                                    firstName = marker,
-                                    middleName = null,
-                                    lastName = "Member",
-                                    dateOfBirth = LocalDate.of(1990, 1, 1),
-                                    placeOfBirth = null,
-                                    occupation = null,
-                                    gender = null,
-                                    maritalStatus = null,
-                                    nationality = null,
-                                ),
-                            addresses =
-                                listOf(
-                                    MemberAddress(
-                                        type = AddressType.PHYSICAL,
-                                        line1 = "$marker road",
-                                        line2 = null,
-                                        locality = null,
-                                        region = null,
-                                        postalCode = null,
-                                        countryCode = "KE",
+            val captured =
+                members.capture(
+                    CaptureMemberCommand(
+                        actor = MemberActor(admin, organisation),
+                        memberType = MemberType.INDIVIDUAL,
+                        draft =
+                            MemberDraft(
+                                homeBranchId = checkNotNull(seeded.ids[ResourceKind.BRANCH]),
+                                preferredLanguage = null,
+                                person =
+                                    MemberPerson(
+                                        firstName = marker,
+                                        middleName = null,
+                                        lastName = "Member",
+                                        dateOfBirth = LocalDate.of(1990, 1, 1),
+                                        placeOfBirth = null,
+                                        occupation = null,
+                                        gender = null,
+                                        maritalStatus = null,
+                                        nationality = null,
                                     ),
-                                ),
+                                addresses =
+                                    listOf(
+                                        MemberAddress(
+                                            type = AddressType.PHYSICAL,
+                                            line1 = "$marker road",
+                                            line2 = null,
+                                            locality = null,
+                                            region = null,
+                                            postalCode = null,
+                                            countryCode = "KE",
+                                        ),
+                                    ),
+                            ),
+                    ),
+                )
+            identifiers.replace(
+                ReplaceMemberIdentifiersCommand(
+                    actor = MemberActor(admin, organisation),
+                    memberId = captured.id,
+                    rowVersion = captured.rowVersion,
+                    identifiers =
+                        listOf(
+                            MemberIdentifierInput(
+                                type = IdentifierType.EMAIL,
+                                value = "$marker@segregation.test",
+                                expiresOn = null,
+                            ),
                         ),
                 ),
             )

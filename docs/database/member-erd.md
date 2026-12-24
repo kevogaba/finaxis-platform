@@ -6,7 +6,7 @@ workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accept
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
 notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
-(`V81`), the blind index and the normalisation, with no route or service using them yet; the rest
+(`V81`), the blind index, the normalisation and the identifier routes (no search yet); the rest
 is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
@@ -249,11 +249,26 @@ verification_status, expires_on, updated_at, updated_by, row_version)`; `blind_i
 normalised forms (`IdentifierNormalisation`): a national ID, passport or tax number is NFKC, upper
 case, without spaces or hyphens, `[A-Z0-9]{4,30}`; a registration number is the same without
 spaces only, with `/`, `-` and `.` allowed and at least one letter or digit; an email address is
-NFC, trimmed, lower case, at most 254, with no format characters. Phone normalisation is not built. The type rules
+NFC, trimmed, lower case, at most 254, with no format characters. A phone number is E.164
+(libphonenumber): without a `+` it is read in the organisation's `country_code`, only its length is
+checked, and an extension or a letter is refused. The type rules
 (`identifierRuleViolation`): one current per type; an individual holds all but a registration
 number, a joint member an email only, a group or company a registration number, tax number, phone
 and email. The blind-index context is `member_identifier.<type in lower case>`, and the cipher
 contexts are `tenant_blind_index_key.index_key_enc:<id>` and `member_identifier.value_enc:<id>`.
+
+`PUT /api/v1/members/{member_id}/identifiers` replaces a draft's whole set under the member row
+lock and bumps the member's `row_version`: a row whose value and expiry are unchanged is kept, any
+other is superseded. It compares nothing with other members: that would be an unaudited, tenant-wide
+probe of who is registered, and the check belongs to submission (W2). `MemberIdentifierLiveness`'s
+`markLive` and `clearLive` set `is_live` inside the caller's transaction, one row at a time in
+identifier type order so that two submissions cannot deadlock; the live unique index refuses a
+duplicate as `member.identifier_duplicate`. Submission (#543) is their first caller, and **#543
+must audit each duplicate refusal with `AuditService.recordIndependently`, carrying the refusal
+code and never the value, and must name no other member in the answer.**
+
+The `GET` masks each value (last four characters, at least half hidden; an email keeps its first
+character and domain) for every reader but the author of a `DRAFT`, and says so in `masked`.
 
 ### `identity_verification`
 

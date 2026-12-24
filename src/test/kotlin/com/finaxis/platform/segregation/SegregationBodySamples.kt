@@ -379,22 +379,6 @@ object SegregationBodySamples {
                   "reason": "Segregation probe reason."
                 }
                 """.trimIndent(),
-            "CaptureMemberRequest" to
-                """
-                {
-                  "member_type": "INDIVIDUAL",
-                  "home_branch_id": "{{BRANCH}}",
-                  "person": {"first_name": "Probe", "last_name": "Probe"}
-                }
-                """.trimIndent(),
-            "AmendMemberRequest" to
-                """
-                {
-                  "row_version": 0,
-                  "home_branch_id": "{{BRANCH}}",
-                  "person": {"first_name": "Probe", "last_name": "Probe"}
-                }
-                """.trimIndent(),
             "ActivateMembershipRequest" to
                 """
                 {
@@ -457,7 +441,7 @@ object SegregationBodySamples {
                 """.trimIndent(),
         ) + PlatformBodySamples.BODY_SAMPLES + OpeningBodySamples.SAMPLES +
             AppropriationBodySamples.SAMPLES + BylawBodySamples.SAMPLES +
-            NotificationBodySamples.SAMPLES
+            NotificationBodySamples.SAMPLES + MemberBodySamples.BODY_SAMPLES
 
     /**
      * A second request body for a route whose schema names more than one subject (review item 1):

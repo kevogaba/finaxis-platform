@@ -107,4 +107,29 @@ class MemberIdentifiersTests {
 
     private fun violation(vararg identifiers: IdentifierShape): IdentifierRuleViolation? =
         identifierRuleViolation(MemberType.INDIVIDUAL, identifiers.toList())
+
+    @Test
+    fun `a phone number is read into E164 in the given region`() {
+        val expected = "+255712345678"
+        listOf("0712 345 678", "(0712) 345-678", "+255 712 345 678", "712345678").forEach {
+            assertEquals(expected, IdentifierNormalisation.phone(it, "TZ"), it)
+        }
+        assertEquals("+254712345678", IdentifierNormalisation.phone("0712345678", "KE"))
+        assertEquals("+254712345678", IdentifierNormalisation.phone("+254 712 345678", "TZ"))
+    }
+
+    @Test
+    fun `text that is not a whole phone number is refused`() {
+        listOf("", "12", "07123", "0712-FLOWERS", "0712 345 678 ext 9", "++255712345678")
+            .forEach { assertNull(IdentifierNormalisation.phone(it, "TZ"), it) }
+        assertNull(IdentifierNormalisation.phone("0712345678", "ZZ"))
+    }
+
+    @Test
+    fun `a masked value hides at least half of it`() {
+        mapOf("1234" to "**34", "12345" to "***45", "+255712345678" to "*********5678")
+            .forEach { (value, masked) -> assertEquals(masked, IdentifierType.PHONE.mask(value)) }
+        assertEquals("j***@x.org", IdentifierType.EMAIL.mask("jane@x.org"))
+        assertEquals("***@x.org", IdentifierType.EMAIL.mask("j@x.org"))
+    }
 }

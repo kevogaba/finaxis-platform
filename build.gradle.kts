@@ -112,6 +112,8 @@ dependencies {
         exclude(group = "software.amazon.awssdk", module = "netty-nio-client")
     }
     implementation(libs.keycloak.admin.client)
+    // E.164 normalisation of member phone numbers (#537).
+    implementation(libs.libphonenumber)
     implementation(libs.springdoc.ui)
     implementation(libs.springdoc.api)
     implementation(libs.springdoc.scalar)

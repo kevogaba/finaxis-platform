@@ -28,4 +28,19 @@ object MemberErrors {
 
     /** The member changed since the caller read it. */
     const val STALE = "member.stale"
+
+    /** A value without the general shape of its type. */
+    const val IDENTIFIER_INVALID = "member.identifier_invalid"
+
+    /** Two identifiers of one type. */
+    const val IDENTIFIER_TYPE_REPEATED = "member.identifier_type_repeated"
+
+    /** A type this kind of member does not hold. */
+    const val IDENTIFIER_TYPE_NOT_ALLOWED = "member.identifier_type_not_allowed"
+
+    /** An expiry date on a type that does not expire. */
+    const val IDENTIFIER_EXPIRY_NOT_ALLOWED = "member.identifier_expiry_not_allowed"
+
+    /** Another member holds the value live. */
+    const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
 }

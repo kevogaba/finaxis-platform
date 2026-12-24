@@ -1,6 +1,8 @@
 package com.finaxis.platform.member.domain
 
 import com.finaxis.platform.member.MemberType
+import com.google.i18n.phonenumbers.NumberParseException
+import com.google.i18n.phonenumbers.PhoneNumberUtil
 import java.text.Normalizer
 import java.time.LocalDate
 
@@ -28,6 +30,21 @@ enum class IdentifierType {
     /** The blind-index context of this type, so equal values of two types do not collide. */
     val blindIndexContext: String get() = "member_identifier.${name.lowercase()}"
 
+    /**
+     * [value] as shown to a reader who may not see it whole: its last four characters, fewer when
+     * that would leave less than half hidden. An email address keeps its first character (none of
+     * a one-character name) and its domain.
+     */
+    fun mask(value: String): String {
+        if (this == EMAIL) {
+            val name = value.substringBefore('@')
+            val first = if (name.length > 1) name.take(1) else ""
+            return "$first$MASK_OF_NAME@${value.substringAfter('@')}"
+        }
+        val shown = minOf(SHOWN, value.length / 2)
+        return "*".repeat(value.length - shown) + value.takeLast(shown)
+    }
+
     /** Whether an expiry date may be recorded. */
     val mayExpire: Boolean get() = this == NATIONAL_ID || this == PASSPORT
 
@@ -41,6 +58,23 @@ enum class IdentifierType {
             MemberType.JOINT -> this == EMAIL
             MemberType.GROUP, MemberType.CORPORATE -> this != NATIONAL_ID && this != PASSPORT
         }
+
+    private companion object {
+        const val SHOWN = 4
+        const val MASK_OF_NAME = "***"
+    }
+}
+
+/** What is known of an identifier's truth; only #538 moves it from `UNVERIFIED`. */
+enum class VerificationStatus {
+    /** Stated, not yet checked. */
+    UNVERIFIED,
+
+    /** Checked and found true. */
+    VERIFIED,
+
+    /** Checked and found false. */
+    FAILED,
 }
 
 /** The part of an identifier the type rules read; it carries no value. */
@@ -87,13 +121,67 @@ fun identifierRuleViolation(
 /**
  * The canonical form of an identifier, which is what is encrypted and indexed. Each function
  * answers `null` for text that does not have the general shape of its kind; no country's format is
- * checked (ADR 0062 P11). Phone numbers are not normalised here yet.
+ * checked (ADR 0062 P11).
  */
 object IdentifierNormalisation {
     private const val MAX_EMAIL = 254
     private val DOCUMENT_NUMBER = Regex("[A-Z0-9]{4,30}")
     private val REGISTRATION_NUMBER = Regex("(?=.*[A-Z0-9])[A-Z0-9/.-]{4,30}")
     private val EMAIL = Regex("[^@\\s\\p{Cntrl}\\p{Cf}]+@[^@\\s\\p{Cntrl}\\p{Cf}]+")
+
+    // No letters: the parser would read them as keypad digits.
+    private val PHONE = Regex("\\+?[0-9 ().-]{3,30}")
+
+    /** The canonical form of a value of [type]; [region] is read for a phone number only. */
+    fun of(
+        type: IdentifierType,
+        raw: String,
+        region: () -> String,
+    ): String? =
+        when (type) {
+            IdentifierType.NATIONAL_ID, IdentifierType.PASSPORT, IdentifierType.TAX_ID -> {
+                documentNumber(raw)
+            }
+
+            IdentifierType.REGISTRATION_NUMBER -> {
+                registrationNumber(raw)
+            }
+
+            IdentifierType.PHONE -> {
+                phone(raw, region())
+            }
+
+            IdentifierType.EMAIL -> {
+                email(raw)
+            }
+        }
+
+    /**
+     * A telephone number in E.164. A number without a `+` is read as one of [region] (ISO 3166-1
+     * alpha-2). Only its length is checked, not the country's number ranges, and an extension,
+     * which E.164 cannot hold, is refused.
+     */
+    fun phone(
+        raw: String,
+        region: String,
+    ): String? {
+        val text = Normalizer.normalize(raw, Normalizer.Form.NFKC).trim()
+        if (!PHONE.matches(text)) return null
+        val numbers = PhoneNumberUtil.getInstance()
+        return try {
+            val number = numbers.parse(text, region)
+            val possible = numbers.isPossibleNumberWithReason(number)
+            if (possible == PhoneNumberUtil.ValidationResult.IS_POSSIBLE &&
+                !number.hasExtension()
+            ) {
+                numbers.format(number, PhoneNumberUtil.PhoneNumberFormat.E164)
+            } else {
+                null
+            }
+        } catch (ignored: NumberParseException) {
+            null
+        }
+    }
 
     /** A national ID, passport or tax number: spaces and hyphens do not count. */
     fun documentNumber(raw: String): String? =

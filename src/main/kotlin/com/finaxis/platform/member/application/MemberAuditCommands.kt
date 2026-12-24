@@ -28,6 +28,9 @@ object MemberAuditCommands {
     /** The member's version after the act (a count). */
     const val ROW_VERSION = "rowVersion"
 
+    /** How many identifiers the member now holds (a count). */
+    const val IDENTIFIER_COUNT = "identifierCount"
+
     /** A by-law version's number (a count). */
     const val VERSION_NUMBER = "versionNumber"
 
@@ -49,6 +52,7 @@ object MemberAuditCommands {
             PREVIOUS_HOME_BRANCH_ID,
             ROW_VERSION,
             REFUSAL_CODE,
+            IDENTIFIER_COUNT,
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,

@@ -8,6 +8,9 @@ object MemberAuditActions {
     /** A draft member was amended, or an amendment by another person was refused. */
     const val AMEND = "member.amend"
 
+    /** A draft member's identifiers were replaced, or that was refused to another person. */
+    const val IDENTIFIERS_REPLACE = "member.identifiers_replace"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

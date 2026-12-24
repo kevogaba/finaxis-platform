@@ -3,7 +3,10 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.common.audit.ColumnChange
 import com.finaxis.platform.common.audit.ConfigurationChange
 import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
+import com.finaxis.platform.common.audit.ConfigurationValues
+import com.finaxis.platform.member.domain.IdentifierType
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /**
@@ -60,6 +63,59 @@ class MemberChangeRecorder(
         after.addresses.filterNot { it.id in kept }.forEach {
             recordAddress(actorId, after, it) { column -> column.added() }
         }
+    }
+
+    /**
+     * Records the identifier rows that [ended] and [added] under [member]. Every value and expiry
+     * date is masked, so no value is opened to write it.
+     */
+    fun identifiersReplaced(
+        actorId: UUID,
+        member: MemberRecord,
+        ended: List<StoredIdentifierIndex>,
+        added: List<Pair<UUID, NewMemberIdentifier>>,
+    ) {
+        ended.forEach {
+            recordIdentifier(
+                actorId,
+                member,
+                IdentifierRow(it.id, it.type, it.expiresOn),
+            ) { column ->
+                column.deleted()
+            }
+        }
+        added.forEach { (id, new) ->
+            recordIdentifier(
+                actorId,
+                member,
+                IdentifierRow(id, new.type, new.expiresOn),
+            ) { column ->
+                column.added()
+            }
+        }
+    }
+
+    /** What the change log records of an identifier row; its value is not needed. */
+    private data class IdentifierRow(
+        val id: UUID,
+        val type: IdentifierType,
+        val expiresOn: LocalDate?,
+    )
+
+    private fun recordIdentifier(
+        actorId: UUID,
+        member: MemberRecord,
+        row: IdentifierRow,
+        change: (Column) -> ColumnChange,
+    ) {
+        val columns =
+            listOf(
+                Column("identifier_type", row.type, sensitive = false),
+                // The mask stands for the value: a sensitive side is never read.
+                personal("value_enc", ConfigurationValues.MASK),
+                personal("expires_on", row.expiresOn),
+            ).filter { it.value != null }.map(change)
+        record(actorId, member, IDENTIFIER_TABLE, columns, row.id)
     }
 
     private data class Column(
@@ -139,7 +195,12 @@ class MemberChangeRecorder(
                 organisationId = member.organisationId,
                 actorId = actorId,
                 module = CONFIGURATION_MODULE,
-                entityType = if (table == ADDRESS_TABLE) ADDRESS_ENTITY else MEMBER_ENTITY,
+                entityType =
+                    when (table) {
+                        ADDRESS_TABLE -> ADDRESS_ENTITY
+                        IDENTIFIER_TABLE -> IDENTIFIER_ENTITY
+                        else -> MEMBER_ENTITY
+                    },
                 entityId = entityId,
                 tableAffected = table,
                 columns = columns,
@@ -152,6 +213,8 @@ class MemberChangeRecorder(
         const val CONFIGURATION_MODULE = "member"
         const val MEMBER_ENTITY = "MEMBER"
         const val ADDRESS_ENTITY = "MEMBER_ADDRESS"
+        const val IDENTIFIER_ENTITY = "MEMBER_IDENTIFIER"
+        const val IDENTIFIER_TABLE = "member_identifier"
         const val MEMBER_TABLE = "member"
         const val PERSON_TABLE = "member_person"
         const val ADDRESS_TABLE = "member_address"

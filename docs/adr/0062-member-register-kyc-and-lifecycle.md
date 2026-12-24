@@ -289,8 +289,10 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 ## Other workflows
 
 - **W2, submission.** Submission checks required fields, identifiers, documents, nominees (100%)
-  and duplicates (a match names the type and the other member's number, never the value), then marks
-  identifiers live. Verification then moves the application to `UNDER_REVIEW`.
+  and duplicates, then marks identifiers live. Verification then moves the application to
+  `UNDER_REVIEW`. Duplicates are checked here only, never when a draft is saved. Amended in #537:
+  a duplicate refusal names no other member (not even a number) and no value, and #543 records each
+  one with `AuditService.recordIndependently`, carrying the refusal code.
 - **W3, change.** A maker's `member_revision` is applied only on a checker's approval; old and new
   values go to the change log, masked; changed identifiers are checked again. One pending revision
   per member.
