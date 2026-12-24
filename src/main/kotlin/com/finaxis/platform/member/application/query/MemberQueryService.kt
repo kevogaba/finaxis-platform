@@ -11,6 +11,7 @@ import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.IdentityVerificationPage
 import com.finaxis.platform.member.application.IdentityVerificationStore
 import com.finaxis.platform.member.application.MemberAuditCommands
+import com.finaxis.platform.member.application.MemberHistoryStore
 import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberIdentifierStore
@@ -21,10 +22,18 @@ import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.MemberSummary
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
+import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
+
+/** What the checks and decisions on a member left behind. */
+@Component
+class MemberEvidenceStores(
+    val verifications: IdentityVerificationStore,
+    val history: MemberHistoryStore,
+)
 
 /**
  * What a register search looks for: exactly one of the three. It travels in a request body only,
@@ -72,7 +81,7 @@ class MemberQueryService(
     private val members: MemberStore,
     private val identifierStore: MemberIdentifierStore,
     private val searchReader: MemberSearchReader,
-    private val verifications: IdentityVerificationStore,
+    private val evidence: MemberEvidenceStores,
     private val auditService: AuditService,
 ) {
     /**
@@ -86,8 +95,10 @@ class MemberQueryService(
         memberId: UUID,
     ): MemberRecord {
         val visibility = requireView(actor)
-        return members.find(actor.organisationId, memberId, visibility.restriction)
-            ?: throw unseenMember(visibility)
+        val member =
+            members.find(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        return member.copy(decidedBy = evidence.history.decidedBy(actor.organisationId, member.id))
     }
 
     /**
@@ -138,7 +149,13 @@ class MemberQueryService(
         val member =
             members.findSummary(actor.organisationId, memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
-        return verifications.page(actor.organisationId, member.id, identifierId, page, size)
+        return evidence.verifications.page(
+            actor.organisationId,
+            member.id,
+            identifierId,
+            page,
+            size,
+        )
             ?: throw ResourceNotFoundException()
     }
 

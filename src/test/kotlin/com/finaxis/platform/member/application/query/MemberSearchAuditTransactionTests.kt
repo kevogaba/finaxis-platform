@@ -4,7 +4,6 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
-import com.finaxis.platform.member.application.IdentityVerificationStore
 import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberIdentifierRules
 import com.finaxis.platform.member.application.MemberIdentifierStore
@@ -85,7 +84,7 @@ class MemberSearchAuditTransactionTests {
                     members,
                     mock<MemberIdentifierStore>(),
                     transactional(MemberSearchReader(members, rules)),
-                    mock<IdentityVerificationStore>(),
+                    mock<MemberEvidenceStores>(),
                     audit,
                 ),
             )

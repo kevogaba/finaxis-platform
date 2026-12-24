@@ -94,7 +94,7 @@ private const val DECIMALS = 2
 
 /**
  * The first rule the [parties] of a draft break, or `null`. A draft may be saved with no next of
- * kin and with shares below 100.00; [submissionViolation] holds those two. [businessDate] is read
+ * kin and with shares below 100.00; [submissionViolations] holds those two. [businessDate] is read
  * only for a nominee without a guardian.
  */
 fun relatedPartyViolation(
@@ -107,30 +107,25 @@ fun relatedPartyViolation(
         }
 
 /**
- * The first rule that keeps the application of a [memberType] member from being submitted, or
- * `null`: an individual names a next of kin, and nominees, when any, total exactly 100.00.
+ * Every rule that keeps the application of a [memberType] member from being submitted: an
+ * individual names a next of kin, and nominees, when any, total exactly 100.00.
  */
-fun submissionViolation(
+fun submissionViolations(
     memberType: MemberType,
     parties: List<PartyShare>,
-): RelatedPartyViolation? {
+): List<RelatedPartyViolation> {
     val nominees = parties.filter { it.kind == RelationKind.NOMINEE }
-    return when {
-        memberType == MemberType.INDIVIDUAL &&
-            parties.none { it.kind == RelationKind.NEXT_OF_KIN } -> {
-            RelatedPartyViolation.NEXT_OF_KIN_REQUIRED
-        }
-
-        nominees.isNotEmpty() &&
-            totalOf(nominees.mapNotNull { it.allocationPercent })
-                .compareTo(WHOLE_ALLOCATION) != 0 -> {
-            RelatedPartyViolation.ALLOCATION_INCOMPLETE
-        }
-
-        else -> {
-            null
-        }
-    }
+    return listOfNotNull(
+        RelatedPartyViolation.NEXT_OF_KIN_REQUIRED.takeIf {
+            memberType == MemberType.INDIVIDUAL &&
+                parties.none { party -> party.kind == RelationKind.NEXT_OF_KIN }
+        },
+        RelatedPartyViolation.ALLOCATION_INCOMPLETE.takeIf {
+            nominees.isNotEmpty() &&
+                totalOf(nominees.mapNotNull { nominee -> nominee.allocationPercent })
+                    .compareTo(WHOLE_ALLOCATION) != 0
+        },
+    )
 }
 
 private fun partyViolation(

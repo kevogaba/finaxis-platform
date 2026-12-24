@@ -68,6 +68,14 @@ data class MemberRecord(
     val rowVersion: Long,
     /** When the personal data was pseudonymised. */
     val erasedAt: Instant? = null,
+    /** The latest submitter. */
+    val submittedBy: UUID? = null,
+    val submittedAt: Instant? = null,
+    /** Why the latest return, rejection or withdrawal happened. Free text; never logged. */
+    val statusReason: String? = null,
+    val admittedOn: LocalDate? = null,
+    /** Who took the latest decision since the latest submission; only a read fills it. */
+    val decidedBy: UUID? = null,
 ) {
     override fun toString(): String = "MemberRecord(id=$id, status=$status)"
 }
@@ -83,6 +91,7 @@ data class MemberSummary(
     val rowVersion: Long,
     val createdBy: UUID?,
     val mandateRule: MandateRule? = null,
+    val submittedAt: Instant? = null,
 )
 
 /** What capture and amend both write. */
@@ -139,6 +148,19 @@ data class MemberPage(
     val totalItems: Long,
 )
 
+/** The write of a member's state, which only the state machine does. */
+interface MemberStatusStore {
+    /**
+     * Writes the status columns of the locked [before] from [after] (status, submitter, reason,
+     * admission date) and bumps the `row_version`.
+     */
+    fun changeStatus(
+        before: MemberRecord,
+        after: MemberRecord,
+        actorId: UUID,
+    ): MemberRecord
+}
+
 /** The persistence port of the member register. Every read is restricted to one tenant. */
 interface MemberStore {
     /** Inserts a `DRAFT` member with their person and addresses. */
@@ -192,7 +214,10 @@ interface MemberStore {
         forShare: Boolean = false,
     ): MemberSummary?
 
-    /** A page of the members matching [search], by name then id. */
+    /**
+     * A page of the members matching [search], by name then id; a queue of submitted, reviewed or
+     * approved applications is oldest submission first.
+     */
     fun search(search: MemberSearch): MemberPage
 }
 

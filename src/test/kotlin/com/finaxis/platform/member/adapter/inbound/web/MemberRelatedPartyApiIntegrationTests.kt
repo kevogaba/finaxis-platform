@@ -32,7 +32,6 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.put
-import org.springframework.transaction.IllegalTransactionStateException
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
@@ -202,9 +201,6 @@ class MemberRelatedPartyApiIntegrationTests
             require(tenant, id)
             replace(tenant.maker, id, parties(2, KIN)).expect(200)
             require(tenant, id)
-            assertFailsWith<IllegalTransactionStateException> {
-                completeness.requireComplete(member(tenant, id))
-            }
         }
 
         @Test
@@ -368,14 +364,17 @@ class MemberRelatedPartyApiIntegrationTests
         private fun require(
             tenant: Tenant,
             id: UUID,
-        ) = transactions.executeWithoutResult {
-            completeness.requireComplete(member(tenant, id))
-        }
+        ) = assertEquals(emptyList(), problems(tenant, id))
 
         private fun incomplete(
             tenant: Tenant,
             id: UUID,
-        ): String = assertFailsWith<InvalidOperationException> { require(tenant, id) }.code
+        ): String = problems(tenant, id).first().requirement.code
+
+        private fun problems(
+            tenant: Tenant,
+            id: UUID,
+        ) = transactions.execute { completeness.problems(member(tenant, id)) }
 
         private fun party(
             name: String,

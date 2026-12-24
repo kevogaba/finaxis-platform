@@ -17,13 +17,16 @@ import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberMandates
 import com.finaxis.platform.member.MemberStandings
+import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSignatoryCompleteness
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
+import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.MemberPermissions
+import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -76,6 +79,10 @@ class MemberSignatoryApiIntegrationTests
         @Autowired private lateinit var mandates: MemberMandates
 
         @Autowired private lateinit var standings: MemberStandings
+
+        @Autowired private lateinit var policy: RegulatoryPolicy
+
+        @Autowired private lateinit var societyPolicy: SocietyPolicy
 
         @Autowired private lateinit var transactions: TransactionTemplate
 
@@ -537,15 +544,33 @@ class MemberSignatoryApiIntegrationTests
                         val today = checkNotNull(businessDates.currentBusinessDate(tenant.id))
                         if (admission) {
                             completeness.requireForAdmission(locked, today)
+                            null
                         } else {
-                            completeness.requireForSubmission(locked, today)
+                            submissionProblems(locked, today).firstOrNull()?.requirement?.code
                         }
                     }
                 }
-                null
             } catch (refused: ApplicationException) {
                 refused.code
             }
+
+        /** What submission asks of the signatories, in its order. */
+        private fun submissionProblems(
+            member: MemberRecord,
+            today: LocalDate,
+        ) = typeProblems(member, today) +
+            completeness.signatoryProblems(member, lock = true) +
+            completeness.entityIdentifierProblems(member) {
+                policy.forTenant(member.organisationId, today).identity.entityRequiredIdentifiers()
+            }
+
+        private fun typeProblems(
+            member: MemberRecord,
+            today: LocalDate,
+        ) = completeness.typeProblems(
+            member,
+            societyPolicy.forTenant(member.organisationId, today),
+        )
 
         /** Approved by-laws admitting [types] from today. */
         private fun admit(

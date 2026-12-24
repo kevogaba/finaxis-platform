@@ -100,7 +100,7 @@ Owner `member`. Created by #532 (`mandate_rule` added by #541). STD, TENANT.
 | `mandate_rule` | `TEXT` | yes | #541: `ANY_ONE`, `ANY_TWO`, `ALL` |
 | `submitted_by` | `UUID` | yes | Latest submitter, for the checker rule |
 | `submitted_at` | `TIMESTAMPTZ` | yes | |
-| `status_reason` | `TEXT` | yes | 1-500; return, reject, suspend. Never copied to audit |
+| `status_reason` | `TEXT` | yes | 1-500; return, reject, withdraw, suspend. Latest only; never copied to audit |
 | `admitted_on` | `DATE` | yes | Business date |
 | `exited_on` | `DATE` | yes | Business date |
 | `erased_at` | `TIMESTAMPTZ` | yes | Added by #542; set when pseudonymised ([Erasure](#erasure)) |
@@ -267,9 +267,9 @@ other is superseded. It compares nothing with other members: that would be an un
 probe of who is registered, and the check belongs to submission (W2). `MemberIdentifierLiveness`'s
 `markLive` and `clearLive` set `is_live` inside the caller's transaction, one row at a time in
 identifier type order so that two submissions cannot deadlock; the live unique index refuses a
-duplicate as `member.identifier_duplicate`. Submission (#543) is their first caller, and **#543
-must audit each duplicate refusal with `AuditService.recordIndependently`, carrying the refusal
-code and never the value, and must name no other member in the answer.**
+duplicate as `member.identifier_duplicate`. Submission (#543) marks them live and audits each
+duplicate refusal with `AuditService.recordIndependently`, carrying the refusal code and never the
+value; the answer names no other member. Return, rejection and withdrawal clear them.
 
 `POST /api/v1/members/search` matches a whole member number, part of a display name or a whole
 identifier (`macIfKeyed` over the normalised value, then `idx_member_identifier_index`; current
@@ -368,9 +368,8 @@ birth, and a guardian when under 18 on the business date; shares have at most tw
 total at most 100.00. An identification number is normalised as a national ID or passport number
 is, a birth certificate number as a registration number is. Text is trimmed.
 
-`MemberRelatedPartyCompleteness.requireComplete` (`MANDATORY`) is what submission asks: an
-individual names a next of kin, and nominees, when any, total exactly 100.00. **#543 is its first
-caller.**
+`MemberRelatedPartyCompleteness.problems` is what submission (#543) asks: an individual names a
+next of kin, and nominees, when any, total exactly 100.00.
 
 The `GET` shows the contact, guardian contact and identification number whole only to the author of
 a `DRAFT`; for everyone else at most the last four characters, and `masked` says so. Names, dates of
@@ -482,17 +481,15 @@ ended. A signatory **counts** towards a mandate while `ACTIVE` or `DORMANT`; one
 under `member.view` at this member's home branch, listing and counting only members of branches
 the reader can view.
 
-`MemberSignatoryCompleteness` has two entry points for #543, `requireForSubmission` and
-`requireForAdmission`. Both ask that the by-laws list the type, a mandate rule is set, enough
-signatories for the rule (their rows held `FOR SHARE`) and, for a `GROUP` or `CORPORATE` member,
-the identifiers of the pack's `entity_required_identifiers` (a pack that states none refuses,
-`regulatory.parameter_missing`). Submission also wants **every** current signatory `ACTIVE`;
-admission counts only those who still sign and refuses only when too few remain. An entity's name
-and a signatory's role are stored trimmed of white space and space separators; one of nothing else
-is `member.text_blank`. A
-`JOINT` member holds no registration or tax number. It does not see documents: **#543 must require
-the signed `MANDATE` of every joint, group and company member**, a joint one included, and the
-registration certificate of a group or company only. Products and `MemberStanding` (#546) read
+Submission (#543) asks, as checks of `MemberSignatoryCompleteness`, that the by-laws list the
+type, a mandate rule is set, enough signatories for the rule (their rows held `FOR SHARE`), **every**
+current one `ACTIVE`, and, for a `GROUP` or `CORPORATE` member, the identifiers of the pack's
+`entity_required_identifiers` (a pack that states none refuses, `regulatory.parameter_missing`).
+Admission (`requireForAdmission`) counts only those who still sign and refuses only when too few
+remain. An entity's name and a signatory's role are stored trimmed of white space and space
+separators; one of nothing else is `member.text_blank`. A `JOINT` member holds no registration or
+tax number. Submission requires the signed `MANDATE` of every joint, group and company member and
+the registration certificate of a group or company. Products and `MemberStanding` (#546) read
 `MemberMandates`. Company beneficial owners are not recorded.
 
 ## Documents (#543)

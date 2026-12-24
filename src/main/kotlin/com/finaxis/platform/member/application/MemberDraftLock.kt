@@ -79,7 +79,7 @@ class MemberDraftLock(
         if (member.status != MemberStatus.DRAFT) {
             throw ConflictException(
                 code = MemberErrors.NOT_DRAFT,
-                safeDetail = "Only a draft member can be amended.",
+                safeDetail = "Only a draft member can be changed.",
             )
         }
         if (member.rowVersion != rowVersion) {

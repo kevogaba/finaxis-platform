@@ -37,6 +37,10 @@ private const val LINE = 200
 private const val POSTAL_CODE = 20
 private const val IDENTIFIER_VALUE = 254
 
+/** The states a stored reason explains; in any other it is a past one. */
+private val REASONED_STATES =
+    setOf(MemberStatus.DRAFT, MemberStatus.REJECTED, MemberStatus.WITHDRAWN)
+
 /** A person's details as a client states them. */
 data class MemberPersonRequest(
     @field:NotBlank
@@ -196,6 +200,7 @@ data class MemberSummaryResponse(
     val homeBranchId: UUID,
     val displayName: String,
     val rowVersion: Long,
+    val submittedAt: OffsetDateTime?,
 )
 
 /** A whole identifier to search for. Personal data; the string form is redacted. */
@@ -284,6 +289,13 @@ data class MemberResponse(
     val createdAt: OffsetDateTime,
     val updatedAt: OffsetDateTime,
     val rowVersion: Long,
+    val createdBy: UUID?,
+    val submittedBy: UUID?,
+    val submittedAt: OffsetDateTime?,
+    @field:Schema(description = "Who last approved, rejected or returned it since submission.")
+    val decidedBy: UUID?,
+    @field:Schema(description = "Of a returned draft, a rejected or withdrawn application.")
+    val statusReason: String?,
 )
 
 /** The mutation answer of this member. */
@@ -299,6 +311,7 @@ fun MemberSummary.toResponse() =
         homeBranchId,
         displayName,
         rowVersion,
+        submittedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
     )
 
 /** The detail of this member. */
@@ -340,4 +353,9 @@ fun MemberRecord.toResponse() =
         createdAt = OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC),
         updatedAt = OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
         rowVersion = rowVersion,
+        createdBy = createdBy,
+        submittedBy = submittedBy,
+        submittedAt = submittedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
+        decidedBy = decidedBy,
+        statusReason = statusReason.takeIf { status in REASONED_STATES },
     )

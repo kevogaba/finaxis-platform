@@ -83,6 +83,9 @@ object MemberErrors {
     /** `VERIFIED` without the number typed from the document. */
     const val DOCUMENT_NUMBER_REQUIRED = "member.document_number_required"
 
+    /** A return, rejection or withdrawal with a reason that shows nothing (422). */
+    const val REASON_REQUIRED = "member.reason_required"
+
     /** The number typed is not the one recorded. */
     const val IDENTIFIER_MISMATCH = "member.identifier_mismatch"
 
@@ -175,6 +178,21 @@ object MemberErrors {
 
     /** Another member holds the value live. */
     const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
+
+    /** The captor or a submitter decides their own application. */
+    const val CHECKER_IS_MAKER = "member.checker_is_maker"
+
+    /** Only an application under review is approved or rejected. */
+    const val NOT_UNDER_REVIEW = "member.not_under_review"
+
+    /** Only a submitted or reviewed application is returned. */
+    const val NOT_RETURNABLE = "member.not_returnable"
+
+    /** Only a draft or approved application is withdrawn. */
+    const val NOT_WITHDRAWABLE = "member.not_withdrawable"
+
+    /** An identifier a document proves is not verified. */
+    const val IDENTIFIER_NOT_VERIFIED = "member.identifier_not_verified"
 
     /** A kind of document that is not added to an application. */
     const val DOCUMENT_TYPE_NOT_ALLOWED = "member.document_type_not_allowed"

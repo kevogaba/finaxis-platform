@@ -1,14 +1,8 @@
 package com.finaxis.platform.member.application
 
-import com.finaxis.platform.common.application.ConflictException
-import com.finaxis.platform.common.application.ForbiddenOperationException
-import com.finaxis.platform.common.application.MissingPermissionException
-import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.application.query.MemberActor
-import com.finaxis.platform.member.application.query.unseenMember
 import com.finaxis.platform.member.domain.MemberAuditActions
-import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -25,9 +19,7 @@ data class MemberToVerify(
  */
 @Component
 class IdentityVerificationLock(
-    private val members: MemberStore,
-    private val verifications: IdentityVerificationStore,
-    private val auditService: AuditService,
+    private val applications: MemberApplicationLock,
 ) {
     /**
      * Locks the member row. The authorised combined lookup (ADR 0030 point 6): [visibility],
@@ -38,31 +30,23 @@ class IdentityVerificationLock(
         visibility: MemberBranchVisibility,
         target: MemberToVerify,
     ): MemberRecord {
-        if (visibility.isNone) throw MissingPermissionException(MemberPermissions.VIEW)
-        val member =
-            members.lock(actor.organisationId, target.memberId, visibility.restriction)
-                ?: throw unseenMember(visibility)
-        requireSecondPerson(actor, member)
-        requireCurrentSubmission(member, target.rowVersion)
+        val member = applications.lock(actor, visibility, target.memberId)
+        applications.requireSecondPerson(
+            actor,
+            member,
+            MemberAuditActions.IDENTIFIER_VERIFY,
+            MemberErrors.VERIFIER_IS_MAKER,
+        )
+        applications.requireState(
+            member,
+            ExpectedState(
+                target.rowVersion,
+                setOf(MemberStatus.SUBMITTED),
+                MemberErrors.NOT_SUBMITTED,
+                "Only a submitted member's identity is checked.",
+            ),
+        )
         return member
-    }
-
-    private fun requireCurrentSubmission(
-        member: MemberRecord,
-        rowVersion: Long,
-    ) {
-        if (member.status != MemberStatus.SUBMITTED) {
-            throw ConflictException(
-                code = MemberErrors.NOT_SUBMITTED,
-                safeDetail = "Only a submitted member's identity is checked.",
-            )
-        }
-        if (member.rowVersion != rowVersion) {
-            throw ConflictException(
-                code = MemberErrors.STALE,
-                safeDetail = "The member changed since it was read.",
-            )
-        }
     }
 
     /**
@@ -75,29 +59,6 @@ class IdentityVerificationLock(
         code: String,
         facts: Map<String, Any> = emptyMap(),
     ) {
-        auditService.recordIndependently(
-            MemberAuditCommands.denied(
-                MemberAuditActions.IDENTIFIER_VERIFY,
-                actorId,
-                member,
-                code,
-                facts,
-            ),
-        )
-    }
-
-    private fun requireSecondPerson(
-        actor: MemberActor,
-        member: MemberRecord,
-    ) {
-        val ownApplication =
-            member.createdBy == actor.actorId ||
-                verifications.hasSubmitted(actor.organisationId, member.id, actor.actorId)
-        if (!ownApplication) return
-        deny(actor.actorId, member, MemberErrors.VERIFIER_IS_MAKER)
-        throw ForbiddenOperationException(
-            code = MemberErrors.VERIFIER_IS_MAKER,
-            safeDetail = "Whoever captured or submitted the application cannot verify it.",
-        )
+        applications.deny(MemberAuditActions.IDENTIFIER_VERIFY, actorId, member, code, facts)
     }
 }
