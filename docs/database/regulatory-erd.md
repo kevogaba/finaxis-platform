@@ -2264,7 +2264,7 @@ what is recommended; "pending owner" means no code or decision exists yet.
 
 The owner confirmed O1 to O8 and O10 to O12 as built on 2026-12-23 (#527). O9 is not confirmed: the
 runbook's facts are not recorded, and the owner carried them to go-live. O13 was decided that day (a
-start-up setting, #719) and is not built.
+start-up setting, #719) and is built.
 
 - **O1. Which tenants refuse the start.** (A) Live statuses refuse (`PROVISIONING`, `ACTIVE`,
   `SUSPENDED`, `DEPROVISIONING`), the rest warn (**recommended, built**, decision B). (B) Every
@@ -2324,8 +2324,8 @@ start-up setting, #719) and is not built.
   `InitialAdministratorBootstrapService` does for a tenant's first administrator. It keeps
   credentials out of SQL and every grant in the lifecycle's audit trail, but no platform-level
   equivalent exists today. **Recommended: (C)**, because the application holds no credentials
-  (CLAUDE.md) and the grant is audited. **Decided 2026-12-23: a start-up setting instead (#719)**;
-  not built.
+  (CLAUDE.md) and the grant is audited. **Decided 2026-12-23: a start-up setting instead.** Built
+  (#719): `docs/security/production-hardening.md`, "First platform administrators".
 
 ## As built (readiness follow-ups 3, 4 and 11)
 
