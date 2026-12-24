@@ -99,7 +99,7 @@ class OpenApiErrorResponsesIntegrationTests(
     fun `no redirect, conditional or gateway status is published before anything emits one`() {
         val statuses = operations.flatMap { it.responses.keys }.toSet()
 
-        val unemitted = setOf("412", "428", "503", "504")
+        val unemitted = setOf("412", "428", "504")
         assertThat(statuses.filter { it.startsWith("3") || it in unemitted })
             .describedAs("add the opt-in marker or the emitting code first")
             .isEmpty()

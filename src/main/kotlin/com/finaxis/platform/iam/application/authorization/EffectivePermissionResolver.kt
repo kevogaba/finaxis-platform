@@ -22,6 +22,9 @@ import java.util.UUID
  * branch it is for. The generation is read before the database is, so a resolve that read the
  * grants before a revocation and writes after the eviction writes under the old generation, where
  * nothing reads it.
+ *
+ * While the cache does not answer, every permission set is read from the database: slower, and
+ * never less strict (ADR 0063, decision 15).
  */
 @Service
 class EffectivePermissionResolver(
@@ -37,17 +40,33 @@ class EffectivePermissionResolver(
         membershipId: UUID,
         branchId: UUID? = null,
     ): Set<String> {
-        val cache = cacheManager.getCache(CACHE_NAME) ?: return resolve(membershipId, branchId)
-        val cacheKey = cacheKey(membershipId, generation(cache, membershipId), branchId)
-        val cached = cache.get(cacheKey)?.get()
+        val cache = cacheManager.getCache(CACHE_NAME)
+        val cacheKey =
+            cache?.let {
+                whileAvailable { cacheKey(membershipId, generation(it, membershipId), branchId) }
+            }
+        if (cache == null || cacheKey == null) return resolve(membershipId, branchId)
+        val cached = whileAvailable { cache.get(cacheKey)?.get() }
         if (cached is Set<*> && cached.all { permission -> permission is String }) {
             return cached.filterIsInstance<String>().toSet()
         }
 
         val resolved = resolve(membershipId, branchId)
-        cache.put(cacheKey, resolved)
+        whileAvailable { cache.put(cacheKey, resolved) }
         return resolved
     }
+
+    /** The result of a cache call, or null when the cache does not answer. */
+    private fun <T> whileAvailable(call: () -> T): T? =
+        try {
+            call()
+        } catch (failure: DataAccessException) {
+            logger.warn(
+                "The permission cache is unavailable, reading the database: {}",
+                failure.javaClass.simpleName,
+            )
+            null
+        }
 
     /** The membership's current generation, started here when it has none. */
     private fun generation(
@@ -86,6 +105,7 @@ class EffectivePermissionResolver(
      */
     companion object {
         const val CACHE_NAME = "iam.effective-permissions"
+        private val logger = LoggerFactory.getLogger(EffectivePermissionResolver::class.java)
 
         internal fun generationKey(membershipId: UUID): String = membershipId.toString()
 

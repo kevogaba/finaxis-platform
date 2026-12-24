@@ -2,6 +2,7 @@ package com.finaxis.platform.common.web.api
 
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component
@@ -47,5 +48,24 @@ class ApiProblemWriter(
             "invalid_active_tenant_context",
             "Active tenant context is invalid or unavailable.",
         )
+    }
+
+    /** Writes the answer to a request that failed only because something it needs is down. */
+    fun writeUnavailable(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+    ) {
+        response.setHeader(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+        write(
+            request,
+            response,
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "service_unavailable",
+            "The service is temporarily unavailable. Try again shortly.",
+        )
+    }
+
+    private companion object {
+        const val RETRY_AFTER_SECONDS = "10"
     }
 }

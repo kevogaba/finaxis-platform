@@ -150,10 +150,10 @@ spring:
     redis:
       host: ${FINAXIS_REDIS_HOST:localhost}
       port: ${FINAXIS_REDIS_PORT:6379}
-      # The command timeout of the permission cache's and the session's Redis calls: 60s, the
-      # Lettuce default they already ran with. The rate limiter, whose client is built from this
-      # same configuration, has its own shorter one (finaxis.rate-limit.redis-timeout).
-      timeout: ${FINAXIS_REDIS_TIMEOUT:60s}
+      # How long a request waits for the permission cache or the session before it goes on without
+      # them (ADR 0063, decision 15). The rate limiter, whose client is built from this same
+      # configuration, has its own (finaxis.rate-limit.redis-timeout).
+      timeout: ${FINAXIS_REDIS_TIMEOUT:2s}
       repositories:
         enabled: false
   modulith:
@@ -733,6 +733,11 @@ finaxis:
       invitation-redirect-uri: ${FINAXIS_KEYCLOAK_INVITATION_REDIRECT_URI:}
       invitation-redirect-client-id: ${FINAXIS_KEYCLOAK_INVITATION_REDIRECT_CLIENT_ID:}
   security:
+    signing-keys:
+      timeout: ${FINAXIS_SIGNING_KEYS_TIMEOUT:5s}
+      # A key Keycloak revokes while it is unreachable stays accepted for this long. Under 5m, the
+      # keys are also asked for that often; 0s asks on every request.
+      outage-tolerance: ${FINAXIS_SIGNING_KEYS_OUTAGE_TOLERANCE:1h}
     # #477: refuse a production start while a seeded bootstrap identity (local.admin, local.checker)
     # holds an ACTIVE membership. The production profile sets FAIL; local and test run OFF.
     # docs/security/production-hardening.md, "Bootstrap identities".
