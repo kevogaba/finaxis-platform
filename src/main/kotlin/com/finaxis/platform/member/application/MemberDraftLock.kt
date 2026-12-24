@@ -51,6 +51,7 @@ class MemberDraftLock(
         member: MemberRecord,
         rowVersion: Long,
     ) {
+        member.requireNotErased()
         if (member.status != MemberStatus.DRAFT) {
             throw ConflictException(
                 code = MemberErrors.NOT_DRAFT,

@@ -304,6 +304,7 @@ class JooqMemberStore(
             createdAt = checkNotNull(row.createdAt).toInstant(),
             updatedAt = checkNotNull(row.updatedAt).toInstant(),
             rowVersion = summary.rowVersion,
+            erasedAt = row.erasedAt?.toInstant(),
         )
     }
 

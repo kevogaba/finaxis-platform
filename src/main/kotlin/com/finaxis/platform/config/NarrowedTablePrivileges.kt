@@ -382,6 +382,23 @@ object NarrowedTablePrivileges {
             "member_related_party" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             // V85 (#541): a removed signatory is ended, never deleted.
             "member_signatory" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
+            // V86 (#542): a consent is appended; a request's answer is written once, and neither
+            // is deleted.
+            "member_consent" to appendOnly,
+            "data_subject_request" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "outcome_code",
+                            "refusal_reason",
+                            "completed_by",
+                            "completed_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V78 (#535): a document's sealed key and state only; what it is and where it lives is
             // never rewritten, and no row is deleted: a purged one is evidence.
             "stored_object" to
@@ -444,6 +461,8 @@ object NarrowedTablePrivileges {
                     updatableColumns =
                         setOf(
                             "payroll_number_enc",
+                            // V86 (#542): erasure nulls the number and its index together.
+                            "payroll_blind_index",
                             "ended_at",
                             "updated_at",
                             "updated_by",

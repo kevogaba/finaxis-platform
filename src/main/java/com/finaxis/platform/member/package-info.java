@@ -5,7 +5,8 @@
  *
  * <p>#532 holds the register schema, the member state machine, the member number and the capture,
  * amendment and reads of a draft member, #537 its identifiers, and #540 the employer register and a
- * draft's employments, read by check-off through the {@code check-off} named interface. The base
+ * draft's employments, read by check-off through the {@code check-off} named interface. #542 added
+ * the consent register ({@code MemberConsents}), data-subject requests and erasure. The base
  * package is what other modules may use: {@code iam} implements {@code MemberPermissionGuard} and
  * {@code lifecycle} implements {@code MemberNumberFormatLookup}, {@code MemberBranchLookup}, {@code
  * MemberBusinessDateLookup} and {@code MemberCountryLookup} there, and this module depends on

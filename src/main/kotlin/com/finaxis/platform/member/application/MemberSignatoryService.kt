@@ -107,7 +107,7 @@ class MemberSignatoryService(
             refuse(MemberErrors.SIGNATORY_REPEATED, "A signatory is stated once.")
         }
         // One refusal for an unknown id, another tenant's and a member who is not a person.
-        if (!signatories.individuals(member.organisationId, ids).containsAll(ids)) {
+        if (!signatories.lockEligible(member.organisationId, ids).containsAll(ids)) {
             refuse(
                 MemberErrors.SIGNATORY_NOT_ELIGIBLE,
                 "Each signatory must be an individual member of the organisation.",

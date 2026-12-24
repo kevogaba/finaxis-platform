@@ -39,6 +39,7 @@ import org.springframework.test.web.servlet.put
 import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -137,6 +138,16 @@ class MemberSignatoryApiIntegrationTests
             assertEquals("member.signatory_not_eligible", code(group, body(2, group to "a")))
             assertEquals("member.signatory_not_eligible", code(group, body(2, uuidV7() to "a")))
             assertEquals("member.stale", code(group, body(0), 409))
+            // An erased person signs for nobody, and cannot be named again.
+            dsl
+                .update(MEMBER)
+                .set(MEMBER.ERASED_AT, OffsetDateTime.now())
+                .where(MEMBER.ID.eq(second))
+                .execute()
+            assertEquals(
+                "member.signatory_not_eligible",
+                code(group, body(2, second to "Treasurer")),
+            )
 
             val other = seedUser("signatory-other")
             fixture.grantTenantPermissionsWithViews(tenant.id, other, MemberPermissions.CAPTURE)

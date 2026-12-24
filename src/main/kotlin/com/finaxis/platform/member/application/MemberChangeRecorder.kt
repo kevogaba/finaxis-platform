@@ -4,6 +4,7 @@ import com.finaxis.platform.common.audit.ColumnChange
 import com.finaxis.platform.common.audit.ConfigurationChange
 import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.ConfigurationValues
+import com.finaxis.platform.member.application.privacy.SigningFor
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.VerificationStatus
 import org.springframework.stereotype.Component
@@ -63,6 +64,62 @@ class MemberChangeRecorder(
         }
         after.addresses.filterNot { it.id in kept }.forEach {
             recordAddress(actorId, after, it) { column -> column.added() }
+        }
+    }
+
+    /**
+     * Records that a member's personal data was erased. The old values are not copied: the log
+     * holds them masked already, and copying them would keep what erasure removes.
+     */
+    fun erased(
+        approverId: UUID,
+        organisationId: UUID,
+        memberId: UUID,
+        branchId: UUID,
+    ) {
+        recorder.record(
+            ConfigurationChange(
+                organisationId = organisationId,
+                actorId = approverId,
+                module = CONFIGURATION_MODULE,
+                entityType = MEMBER_ENTITY,
+                entityId = memberId,
+                tableAffected = MEMBER_TABLE,
+                columns = listOf(ColumnChange.added("erased", true)),
+                approvedBy = approverId,
+                branchId = branchId,
+            ),
+        )
+    }
+
+    /**
+     * Records, under each group or joint member, that the erased person no longer signs for it:
+     * ids only.
+     */
+    fun signatoryErased(
+        approverId: UUID,
+        organisationId: UUID,
+        erasedId: UUID,
+        signingFor: List<SigningFor>,
+    ) {
+        signingFor.forEach {
+            recorder.record(
+                ConfigurationChange(
+                    organisationId = organisationId,
+                    actorId = approverId,
+                    module = CONFIGURATION_MODULE,
+                    entityType = SIGNATORY_ENTITY,
+                    entityId = it.rowId,
+                    tableAffected = SIGNATORY_TABLE,
+                    columns =
+                        listOf(
+                            ColumnChange.deleted("member_id", it.memberId, false),
+                            ColumnChange.deleted("signatory_member_id", erasedId, false),
+                        ),
+                    approvedBy = approverId,
+                    branchId = it.homeBranchId,
+                ),
+            )
         }
     }
 

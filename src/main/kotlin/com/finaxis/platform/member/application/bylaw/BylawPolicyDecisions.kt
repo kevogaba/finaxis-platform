@@ -47,7 +47,7 @@ class BylawPolicyDecisions(
         decide(actor, pending, BylawStatus.APPROVED, null)
         val after = requireNotNull(store.find(organisation, pending.id))
         auditService.record(
-            MemberAuditCommands.bylawSuccess(
+            MemberAuditCommands.bylaw(
                 MemberAuditActions.BYLAW_APPROVE,
                 actor.actorId,
                 after,
@@ -70,7 +70,7 @@ class BylawPolicyDecisions(
         decide(actor, pending, BylawStatus.REJECTED, reason)
         val after = requireNotNull(store.find(actor.organisationId, pending.id))
         auditService.record(
-            MemberAuditCommands.bylawSuccess(MemberAuditActions.BYLAW_REJECT, actor.actorId, after),
+            MemberAuditCommands.bylaw(MemberAuditActions.BYLAW_REJECT, actor.actorId, after),
         )
         changes.statusChanged(actor.actorId, BylawStatus.PENDING, after)
         return after

@@ -27,6 +27,8 @@ class JooqMemberRecipientDirectory(
             .from(MEMBER)
             .where(MEMBER.ORGANISATION_ID.eq(organisationId))
             .and(MEMBER.ID.eq(recipientId))
+            // Nothing is sent to an erased member.
+            .and(MEMBER.ERASED_AT.isNull)
             .fetchOne()
             ?.let { (language, name, number) ->
                 Recipient(

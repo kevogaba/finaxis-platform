@@ -1,6 +1,8 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.member.ConsentChannel
+import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberType
 import com.tngtech.archunit.core.domain.JavaClass
@@ -118,6 +120,9 @@ class HexagonalArchitectureTest {
                     // And the signing rule a signatory request and response carry, published with
                     // `MemberMandates` (#541).
                     .or(JavaClass.Predicates.equivalentTo(MandateRule::class.java))
+                    // And what a consent entry names, published with `MemberConsents` (#542).
+                    .or(JavaClass.Predicates.equivalentTo(ConsentPurpose::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(ConsentChannel::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",

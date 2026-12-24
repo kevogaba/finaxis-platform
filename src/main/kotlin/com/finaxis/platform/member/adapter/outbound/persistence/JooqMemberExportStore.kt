@@ -1,0 +1,234 @@
+package com.finaxis.platform.member.adapter.outbound.persistence
+
+import com.finaxis.platform.common.datakeys.TenantDataCipher
+import com.finaxis.platform.common.datakeys.decryptText
+import com.finaxis.platform.jooq.tables.references.EMPLOYER
+import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
+import com.finaxis.platform.jooq.tables.references.MEMBER
+import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
+import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
+import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
+import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
+import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
+import com.finaxis.platform.member.application.MemberAddress
+import com.finaxis.platform.member.application.MemberEmployment
+import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.application.privacy.HeldAddress
+import com.finaxis.platform.member.application.privacy.HeldEmployment
+import com.finaxis.platform.member.application.privacy.HeldIdentifier
+import com.finaxis.platform.member.application.privacy.HeldMemberFacts
+import com.finaxis.platform.member.application.privacy.HeldRecords
+import com.finaxis.platform.member.application.privacy.HeldRelatedParty
+import com.finaxis.platform.member.application.privacy.HeldSigning
+import com.finaxis.platform.member.application.privacy.HeldStatusChange
+import com.finaxis.platform.member.application.privacy.HeldVerification
+import com.finaxis.platform.member.application.privacy.MemberExportStore
+import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.VerificationStatus
+import org.jooq.DSLContext
+import org.jooq.TableField
+import org.springframework.stereotype.Component
+import java.util.UUID
+
+/**
+ * Every row held of one member, for an access request's export: the only read that includes ended
+ * and replaced rows. Each statement is restricted to one tenant.
+ */
+@Component
+class JooqMemberExportStore(
+    private val dsl: DSLContext,
+    private val cipher: TenantDataCipher,
+    private val relatedParties: JooqMemberRelatedPartyStore,
+) : MemberExportStore {
+    override fun records(
+        organisationId: UUID,
+        memberId: UUID,
+    ): HeldRecords {
+        val own = Subject(organisationId, memberId)
+        return HeldRecords(
+            facts = facts(own),
+            identifiers = identifiers(own),
+            verifications = verifications(own),
+            addresses = addresses(own),
+            relatedParties = relatedParties(own),
+            employments = employments(own),
+            signatories = signings(own, of = MEMBER_SIGNATORY.MEMBER_ID),
+            signatoryFor = signings(own, of = MEMBER_SIGNATORY.SIGNATORY_MEMBER_ID),
+            statusHistory = statusHistory(own),
+        )
+    }
+
+    private data class Subject(
+        val organisationId: UUID,
+        val memberId: UUID,
+    )
+
+    private fun facts(own: Subject): HeldMemberFacts =
+        dsl
+            .selectFrom(MEMBER)
+            .where(MEMBER.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER.ID.eq(own.memberId))
+            .fetchSingle()
+            .let { HeldMemberFacts(it.statusReason, it.admittedOn, it.exitedOn) }
+
+    private fun identifiers(own: Subject): List<HeldIdentifier> =
+        dsl
+            .selectFrom(MEMBER_IDENTIFIER)
+            .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_IDENTIFIER.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_IDENTIFIER.ID)
+            .fetch { row ->
+                val id = checkNotNull(row.id)
+                HeldIdentifier(
+                    MemberIdentifier(
+                        id = id,
+                        type = IdentifierType.valueOf(checkNotNull(row.identifierType)),
+                        value =
+                            cipher.decryptText(
+                                own.organisationId,
+                                MemberIdentifierCiphertextSource.valueContext(id),
+                                checkNotNull(row.valueEnc),
+                            ),
+                        verificationStatus =
+                            VerificationStatus.valueOf(checkNotNull(row.verificationStatus)),
+                        expiresOn = row.expiresOn,
+                    ),
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.supersededAt?.toInstant(),
+                )
+            }
+
+    private fun verifications(own: Subject): List<HeldVerification> =
+        dsl
+            .select(IDENTITY_VERIFICATION.asterisk(), MEMBER_IDENTIFIER.IDENTIFIER_TYPE)
+            .from(IDENTITY_VERIFICATION)
+            .join(MEMBER_IDENTIFIER)
+            .on(
+                MEMBER_IDENTIFIER.ORGANISATION_ID.eq(IDENTITY_VERIFICATION.ORGANISATION_ID),
+                MEMBER_IDENTIFIER.ID.eq(IDENTITY_VERIFICATION.MEMBER_IDENTIFIER_ID),
+            ).where(IDENTITY_VERIFICATION.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_IDENTIFIER.MEMBER_ID.eq(own.memberId))
+            .orderBy(IDENTITY_VERIFICATION.ID)
+            .fetch { row ->
+                val check = row.into(IDENTITY_VERIFICATION)
+                HeldVerification(
+                    IdentifierType.valueOf(checkNotNull(row[MEMBER_IDENTIFIER.IDENTIFIER_TYPE])),
+                    checkNotNull(check.source),
+                    checkNotNull(check.outcome),
+                    check.documentSeen,
+                    check.externalReference,
+                    check.fallbackReason,
+                    checkNotNull(check.verifiedAt).toInstant(),
+                )
+            }
+
+    private fun addresses(own: Subject): List<HeldAddress> =
+        dsl
+            .selectFrom(MEMBER_ADDRESS)
+            .where(MEMBER_ADDRESS.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_ADDRESS.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_ADDRESS.ID)
+            .fetch { row ->
+                HeldAddress(
+                    MemberAddress(
+                        type = AddressType.valueOf(checkNotNull(row.addressType)),
+                        line1 = checkNotNull(row.line_1),
+                        line2 = row.line_2,
+                        locality = row.locality,
+                        region = row.region,
+                        postalCode = row.postalCode,
+                        countryCode = checkNotNull(row.countryCode),
+                    ),
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.endedAt?.toInstant(),
+                )
+            }
+
+    private fun relatedParties(own: Subject): List<HeldRelatedParty> =
+        dsl
+            .selectFrom(MEMBER_RELATED_PARTY)
+            .where(MEMBER_RELATED_PARTY.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_RELATED_PARTY.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_RELATED_PARTY.ID)
+            .fetch { row ->
+                HeldRelatedParty(
+                    relatedParties.open(own.organisationId, row),
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.endedAt?.toInstant(),
+                )
+            }
+
+    private fun employments(own: Subject): List<HeldEmployment> =
+        dsl
+            .select(MEMBER_EMPLOYMENT.asterisk(), EMPLOYER.CODE, EMPLOYER.NAME)
+            .from(MEMBER_EMPLOYMENT)
+            .join(EMPLOYER)
+            .on(
+                EMPLOYER.ORGANISATION_ID.eq(MEMBER_EMPLOYMENT.ORGANISATION_ID),
+                EMPLOYER.ID.eq(MEMBER_EMPLOYMENT.EMPLOYER_ID),
+            ).where(MEMBER_EMPLOYMENT.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_EMPLOYMENT.MEMBER_ID.eq(own.memberId))
+            .orderBy(MEMBER_EMPLOYMENT.ID)
+            .fetch { row ->
+                val employment = row.into(MEMBER_EMPLOYMENT)
+                val id = checkNotNull(employment.id)
+                HeldEmployment(
+                    MemberEmployment(
+                        id = id,
+                        employerId = checkNotNull(employment.employerId),
+                        employerCode = checkNotNull(row[EMPLOYER.CODE]),
+                        employerName = checkNotNull(row[EMPLOYER.NAME]),
+                        payrollNumber =
+                            employment.payrollNumberEnc?.let {
+                                cipher.decryptText(
+                                    own.organisationId,
+                                    MemberEmploymentCiphertextSource.payrollContext(id),
+                                    it,
+                                )
+                            },
+                        fromDate = checkNotNull(employment.fromDate),
+                        toDate = employment.toDate,
+                    ),
+                    checkNotNull(employment.createdAt).toInstant(),
+                    employment.endedAt?.toInstant(),
+                )
+            }
+
+    /** The rows whose [of] is the subject; the other column is the other side. */
+    private fun signings(
+        own: Subject,
+        of: TableField<*, UUID?>,
+    ): List<HeldSigning> =
+        dsl
+            .selectFrom(MEMBER_SIGNATORY)
+            .where(MEMBER_SIGNATORY.ORGANISATION_ID.eq(own.organisationId))
+            .and(of.eq(own.memberId))
+            .orderBy(MEMBER_SIGNATORY.ID)
+            .fetch { row ->
+                val member = checkNotNull(row.memberId)
+                val signatory = checkNotNull(row.signatoryMemberId)
+                HeldSigning(
+                    if (member == own.memberId) signatory else member,
+                    checkNotNull(row.role),
+                    checkNotNull(row.createdAt).toInstant(),
+                    row.endedAt?.toInstant(),
+                )
+            }
+
+    private fun statusHistory(own: Subject): List<HeldStatusChange> =
+        dsl
+            .selectFrom(MEMBER_TRANSITION_LOG)
+            .where(MEMBER_TRANSITION_LOG.ORGANISATION_ID.eq(own.organisationId))
+            .and(MEMBER_TRANSITION_LOG.ENTITY_ID.eq(own.memberId))
+            .orderBy(MEMBER_TRANSITION_LOG.ID)
+            .fetch { row ->
+                HeldStatusChange(
+                    checkNotNull(row.transitionName),
+                    checkNotNull(row.statusFrom),
+                    checkNotNull(row.statusTo),
+                    checkNotNull(row.createdAt).toInstant(),
+                )
+            }
+}

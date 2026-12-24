@@ -101,7 +101,15 @@ are captured (an individual also with none in force), `PUT` and `GET
 a signatory who is suspended, leaving or gone is flagged and no longer counts, the port
 `MemberMandates` is for `MemberStanding` (#546), and `MemberSignatoryCompleteness`
 (`requireForSubmission`: every signatory `ACTIVE`; `requireForAdmission`: enough who still sign) has
-no caller until #543, which also demands the signed mandate document. #534 built the versioned
+no caller until #543, which also demands the signed mandate document. #542 built the consent
+register, data-subject requests and erasure (`V86`): `GET`/`POST
+/api/v1/members/{member_id}/consents` (`MemberConsentService`; append-only, no row means no; the
+port `MemberConsents`, which no marketing send calls yet) and `/api/v1/data-subject-requests`
+(request, answer, export, expired records, and erasure approved by a second person:
+`MemberErasureService`, `member.erased_at`; the daily `data-subject-reminder` job). **A new table
+holding a member's personal data adds a `MemberDataEraser` and joins the export
+(`MemberExportStore`, ended rows included)**; documents (#543) purge through `DocumentStore.requestPurge`. #534 built
+the versioned
 by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred. #540 built the employer
@@ -1495,6 +1503,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `member.mandate_rule` (`ANY_ONE`, `ANY_TWO`, `ALL`; null for an individual) and
   `member_signatory` (ended, never deleted; one current row per pair; whether a signatory has left
   is derived from their status). The application role holds `SELECT, INSERT, UPDATE`.
+- `V86__member_consent_and_data_subject_requests.sql` — **two tables, one column, four permissions,
+  no trigger** (#542, ADR 0062 D14, P15): `member_consent` (`SELECT, INSERT` only),
+  `data_subject_request` (`SELECT, INSERT` and a column-level `UPDATE` of its answer; an erasure's
+  approver is never its recorder, a CHECK) and `member.erased_at`. It also grants `UPDATE
+  (payroll_blind_index)` on `member_employment` for erasure. `member_consent.record` (`MEDIUM`,
+  `43000000-…-013`), `data_subject_request.view` (`LOW`, `…014`), `.manage` and `.approve` (`HIGH`,
+  `…015`, `…016`), `TENANT` scope, held by the administrators only. The catalogue is now 144 codes,
+  143 `ACTIVE`. `MemberPrivacyPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1590,6 +1606,7 @@ on a line, two settlement flags).
 `V83` is the members' related parties (one table).
 `V84` is the employer register and employments (two tables, three permissions).
 `V85` is the member signatories (one table, one column).
+`V86` is the consent register and data-subject requests (two tables, a column, four permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

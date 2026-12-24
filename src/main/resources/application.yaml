@@ -669,6 +669,11 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY:30}
         refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_TOKENS:30}
         refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_PERIOD:1m}
+      # The export of one member's personal data (#542), identifiers in full.
+      member-data-export:
+        capacity: ${FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_CAPACITY:5}
+        refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_REFILL_TOKENS:5}
+        refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_REFILL_PERIOD:1m}
       # Any request no path rule names: bounded, then routed (404, 405 or 401 as usual).
       unmatched:
         capacity: ${FINAXIS_RATE_LIMIT_UNMATCHED_CAPACITY:60}
@@ -736,6 +741,10 @@ finaxis:
         - method: GET
           path: /api/v1/accounting/journals
           policy: accounting-report
+        # A member's data export is capped on its own, ahead of the read catch-all.
+        - method: GET
+          path: /api/v1/data-subject-requests/*/export
+          policy: member-data-export
         - method: GET
           path: /api/v1/**
           policy: tenant-read
@@ -865,6 +874,10 @@ finaxis:
       schedule: ${FINAXIS_DOCUMENTS_PURGE_SCHEDULE:0 35 * * * *}
       pending-age: ${FINAXIS_DOCUMENTS_PURGE_PENDING_AGE:1h}
       batch-size: ${FINAXIS_DOCUMENTS_PURGE_BATCH_SIZE:100}
+
+  member:
+    data-subject-reminder:
+      schedule: ${FINAXIS_MEMBER_DATA_SUBJECT_REMINDER_SCHEDULE:0 50 3 * * *}
 
 springdoc:
   # An operation that names no media type is `*/*` otherwise; the wire is JSON (an error body is

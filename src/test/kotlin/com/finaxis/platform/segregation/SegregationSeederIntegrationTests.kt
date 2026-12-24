@@ -224,6 +224,8 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.MEMBER_IDENTIFIER to
                     Locator("member_identifier", "id", "organisation_id"),
                 ResourceKind.EMPLOYER to Locator("employer", "id", "organisation_id"),
+                ResourceKind.DATA_SUBJECT_REQUEST to
+                    Locator("data_subject_request", "id", "organisation_id"),
                 ResourceKind.EMPLOYED_MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.ENTITY_MEMBER to Locator("member", "id", "organisation_id"),
                 ResourceKind.GL_ACCOUNT to Locator("gl_account", "id", "organisation_id"),

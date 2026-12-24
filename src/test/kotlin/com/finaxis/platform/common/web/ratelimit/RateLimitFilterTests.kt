@@ -382,6 +382,8 @@ class RateLimitFilterTests {
                 ),
             )
 
+        private const val DATA_EXPORT = "/api/v1/data-subject-requests/1/export"
+
         @JvmStatic
         fun policyRoutes() =
             listOf(
@@ -398,6 +400,7 @@ class RateLimitFilterTests {
                         "00000000-0000-7000-8000-000000000002/verifications",
                     RateLimitPolicyId.MEMBER_VERIFICATION,
                 ),
+                Arguments.of("GET", DATA_EXPORT, RateLimitPolicyId.MEMBER_DATA_EXPORT),
                 Arguments.of("POST", "/api/v1/members", RateLimitPolicyId.TENANT_COMMAND),
                 Arguments.of("POST", "/api/v1/auth/refresh", RateLimitPolicyId.PLATFORM_COMMAND),
                 Arguments.of("PUT", "/api/v1/auth/profile", RateLimitPolicyId.PLATFORM_COMMAND),
@@ -458,5 +461,6 @@ private fun testPolicies(
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(),
         RateLimitPolicyId.MEMBER_VERIFICATION to RateLimitPolicy(),
+        RateLimitPolicyId.MEMBER_DATA_EXPORT to RateLimitPolicy(),
         RateLimitPolicyId.UNMATCHED to unmatched,
     )

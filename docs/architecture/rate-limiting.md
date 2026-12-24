@@ -107,6 +107,7 @@ specific rule must come before a catch-all. Each policy takes `capacity`, `refil
 | `accounting-report` | 60 | `GET /api/v1/accounting/reports/**`, `.../accounting/journals` |
 | `member-search` | 30 | `POST /api/v1/members/search` |
 | `member-verification` | 30 | `POST .../members/{id}/identifiers/{id}/verifications` |
+| `member-data-export` | 5 | `GET /api/v1/data-subject-requests/{id}/export` |
 | `unmatched` | 60 | Any request no rule names (unknown path, `TRACE`; `HEAD` counts as `GET`) |
 
 ### Accounting reports and journal search (`accounting-report`)
@@ -139,6 +140,13 @@ The identity verification `POST`
 typed number matches the stored one. It has its own policy of **30 requests per minute** by
 default, keyed per user and tenant, apart from the search's bucket, set with
 `FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`.
+
+### Member data export (`member-data-export`)
+
+The export answering an access request (#542) returns a member's identifiers in full. It has its
+own policy of **5 requests per minute** by default, keyed per user and tenant, set with
+`FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_CAPACITY`, `..._REFILL_TOKENS` and `..._REFILL_PERIOD`. Its
+rule sits before the `GET /api/v1/**` rule.
 
 ### Audit export (`tenant-export`)
 

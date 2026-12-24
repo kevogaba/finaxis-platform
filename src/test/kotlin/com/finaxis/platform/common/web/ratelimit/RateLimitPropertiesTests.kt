@@ -174,6 +174,27 @@ class RateLimitPropertiesTests {
     }
 
     @Test
+    fun `a member data export has a policy of five a minute ahead of the read catch-all`() {
+        listOf(bindApplicationYaml(), RateLimitProperties()).forEach { properties ->
+            val id = RateLimitPolicyId.MEMBER_DATA_EXPORT
+            assertEquals("member-data-export", id.externalId)
+            val policy = properties.policies.getValue(id)
+            assertEquals(5, policy.capacity)
+            assertEquals(5, policy.refillTokens)
+            assertEquals(Duration.ofMinutes(1), policy.refillPeriod)
+
+            val rules = properties.paths.rules
+            val catchAll = rules.indexOfFirst { it.method == "GET" && it.path == "/api/v1/**" }
+            val matching = rules.filter { it.policy == id }
+            assertEquals(
+                listOf("GET" to "/api/v1/data-subject-requests/*/export"),
+                matching.map { it.method to it.path },
+            )
+            assertTrue(matching.all { rules.indexOf(it) < catchAll }, "first match wins")
+        }
+    }
+
+    @Test
     fun `the limiter's Redis timeout defaults to five seconds and must be positive`() {
         assertEquals(Duration.ofSeconds(5), bindApplicationYaml().redisTimeout)
         assertFailsWith<IllegalArgumentException> {

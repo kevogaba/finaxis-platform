@@ -1,0 +1,101 @@
+package com.finaxis.platform.member.application.privacy
+
+import com.finaxis.platform.member.application.MemberAddress
+import com.finaxis.platform.member.application.MemberEmployment
+import com.finaxis.platform.member.application.MemberIdentifier
+import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.RelatedParty
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** What the member row holds beside the register entry a read shows. */
+data class HeldMemberFacts(
+    val statusReason: String?,
+    val admittedOn: LocalDate?,
+    val exitedOn: LocalDate?,
+)
+
+/** An identifier, current or replaced. */
+data class HeldIdentifier(
+    val identifier: MemberIdentifier,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+)
+
+/** A check of an identifier; who made it is staff data and is not the member's. */
+data class HeldVerification(
+    val identifierType: IdentifierType,
+    val source: String,
+    val outcome: String,
+    val documentSeen: String?,
+    val externalReference: String?,
+    val fallbackReason: String?,
+    val verifiedAt: Instant,
+)
+
+/** An address, current or ended. */
+data class HeldAddress(
+    val address: MemberAddress,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+)
+
+/** A related person, current or ended. */
+data class HeldRelatedParty(
+    val party: RelatedParty,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+)
+
+/** An employment, current or ended. */
+data class HeldEmployment(
+    val employment: MemberEmployment,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+)
+
+/** A signing relation with [memberId], the other side of it. */
+data class HeldSigning(
+    val memberId: UUID,
+    val role: String,
+    val recordedAt: Instant,
+    val endedAt: Instant?,
+)
+
+/** One change of status. */
+data class HeldStatusChange(
+    val transition: String,
+    val from: String,
+    val to: String,
+    val at: Instant,
+)
+
+/** Every row held of a member, ended and replaced ones included. Personal data. */
+data class HeldRecords(
+    val facts: HeldMemberFacts,
+    val identifiers: List<HeldIdentifier>,
+    val verifications: List<HeldVerification>,
+    val addresses: List<HeldAddress>,
+    val relatedParties: List<HeldRelatedParty>,
+    val employments: List<HeldEmployment>,
+    /** Who signs for this member. */
+    val signatories: List<HeldSigning>,
+    /** Which members this one signs for. */
+    val signatoryFor: List<HeldSigning>,
+    val statusHistory: List<HeldStatusChange>,
+) {
+    override fun toString(): String = "HeldRecords([redacted])"
+}
+
+/**
+ * The read an access request's export is made of. A table that holds anything of a member is read
+ * here, or the export leaves it out.
+ */
+fun interface MemberExportStore {
+    /** Every row held of the tenant's member [memberId], oldest first. */
+    fun records(
+        organisationId: UUID,
+        memberId: UUID,
+    ): HeldRecords
+}

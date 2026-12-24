@@ -118,6 +118,9 @@ object ApiPaths {
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
 
+        /** Data-subject requests of the people whose data is held (#542). */
+        const val DATA_SUBJECT_REQUESTS = "/data-subject-requests"
+
         /** Accounting endpoint namespace. */
         const val ACCOUNTING = "/accounting"
 
@@ -292,6 +295,9 @@ object ApiPaths {
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"
+
+    /** Data-subject requests of the people whose data is held (#542). */
+    const val DATA_SUBJECT_REQUESTS = "$API_V1${Routes.DATA_SUBJECT_REQUESTS}"
 
     /** Accounting endpoint namespace. */
     const val ACCOUNTING = "$API_V1${Routes.ACCOUNTING}"

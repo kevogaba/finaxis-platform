@@ -77,8 +77,12 @@ interface MemberSignatoryStore {
         memberId: UUID,
     ): List<MemberSignatory>
 
-    /** Which of [memberIds] are individual members of the tenant. */
-    fun individuals(
+    /**
+     * Which of [memberIds] are individual members of the tenant who have not been erased, holding
+     * their rows `FOR SHARE` in id order until the transaction ends, so none can be erased while
+     * it names them.
+     */
+    fun lockEligible(
         organisationId: UUID,
         memberIds: Collection<UUID>,
     ): Set<UUID>

@@ -86,7 +86,7 @@ class JooqMemberSignatoryStore(
         return read(organisationId, memberId)
     }
 
-    override fun individuals(
+    override fun lockEligible(
         organisationId: UUID,
         memberIds: Collection<UUID>,
     ): Set<UUID> =
@@ -96,6 +96,9 @@ class JooqMemberSignatoryStore(
             .where(MEMBER.ORGANISATION_ID.eq(organisationId))
             .and(MEMBER.ID.`in`(memberIds))
             .and(MEMBER.MEMBER_TYPE.eq(MemberType.INDIVIDUAL.name))
+            .and(MEMBER.ERASED_AT.isNull)
+            .orderBy(MEMBER.ID)
+            .forShare()
             .fetch(MEMBER.ID)
             .filterNotNull()
             .toSet()

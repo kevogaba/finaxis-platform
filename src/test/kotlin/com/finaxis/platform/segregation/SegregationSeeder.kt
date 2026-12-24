@@ -27,6 +27,7 @@ import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
 import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberType
@@ -60,8 +61,14 @@ import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.employer.Employer
 import com.finaxis.platform.member.application.employer.EmployerService
 import com.finaxis.platform.member.application.employer.RegisterEmployerCommand
+import com.finaxis.platform.member.application.privacy.DataSubjectRequestService
+import com.finaxis.platform.member.application.privacy.MemberConsentService
+import com.finaxis.platform.member.application.privacy.OpenDataSubjectRequestCommand
+import com.finaxis.platform.member.application.privacy.RecordConsentCommand
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.ConsentMethod
+import com.finaxis.platform.member.domain.DataSubjectRequestKind
 import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.IdentifierType
@@ -107,6 +114,8 @@ data class SeedingServices(
     val identifiers: MemberIdentifierService,
     val relatedParties: MemberRelatedPartyService,
     val employers: EmployerService,
+    val consents: MemberConsentService,
+    val dataRequests: DataSubjectRequestService,
     val employments: MemberEmploymentService,
     val memberStore: MemberStore,
     val signatories: MemberSignatoryService,
@@ -137,6 +146,8 @@ data class SeedingServices(
                 identifiers = context.getBean(MemberIdentifierService::class.java),
                 relatedParties = context.getBean(MemberRelatedPartyService::class.java),
                 employers = context.getBean(EmployerService::class.java),
+                consents = context.getBean(MemberConsentService::class.java),
+                dataRequests = context.getBean(DataSubjectRequestService::class.java),
                 employments = context.getBean(MemberEmploymentService::class.java),
                 memberStore = context.getBean(MemberStore::class.java),
                 signatories = context.getBean(MemberSignatoryService::class.java),
@@ -176,6 +187,8 @@ class SegregationSeeder(
     private val identifiers = services.identifiers
     private val relatedParties = services.relatedParties
     private val employers = services.employers
+    private val consents = services.consents
+    private val dataRequests = services.dataRequests
     private val employments = services.employments
     private val memberStore = services.memberStore
     private val signatories = services.signatories
@@ -228,6 +241,7 @@ class SegregationSeeder(
         val group = seedGroup(organisation, admin, seeded, member.id, marker)
         val bylaw = seedBylaw(organisation, admin)
         val template = seedTemplate(organisation, admin, marker)
+        val dataRequest = seedPrivacy(organisation, admin, member.id)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -244,19 +258,60 @@ class SegregationSeeder(
                             seedVerification(organisation, admin, member.id)
                     ) +
                     (ResourceKind.EMPLOYER to employer.id) +
+                    (ResourceKind.DATA_SUBJECT_REQUEST to dataRequest) +
                     (ResourceKind.EMPLOYED_MEMBER to employed.id) +
                     (ResourceKind.ENTITY_MEMBER to group.id) +
                     (ResourceKind.BYLAW_VERSION to bylaw.id) +
                     (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
             values =
                 seeded.values + planted.values +
-                    ("member_row_version" to member.rowVersion.toString()) +
+                    rowVersions(member, employed, group) +
                     ("employer_row_version" to employer.rowVersion.toString()) +
-                    ("employed_member_row_version" to employed.rowVersion.toString()) +
-                    ("entity_member_row_version" to group.rowVersion.toString()) +
                     templateValues(template),
         )
     }
+
+    /** One consent and one access request of [member]. */
+    private fun seedPrivacy(
+        organisation: UUID,
+        admin: UUID,
+        member: UUID,
+    ): UUID {
+        val actor = MemberActor(admin, organisation)
+        return TenantDataScope.within(organisation) {
+            consents.record(
+                RecordConsentCommand(
+                    actor = actor,
+                    memberId = member,
+                    purpose = ConsentPurpose.PROCESSING,
+                    channel = null,
+                    granted = true,
+                    method = ConsentMethod.SIGNED_FORM,
+                    wordingVersion = "seg-1",
+                ),
+            )
+            dataRequests
+                .open(
+                    OpenDataSubjectRequestCommand(
+                        actor = actor,
+                        memberId = member,
+                        kind = DataSubjectRequestKind.ACCESS,
+                        receivedOn = null,
+                        dueOn = LocalDate.of(2099, 12, 31),
+                    ),
+                ).id
+        }
+    }
+
+    private fun rowVersions(
+        member: MemberRecord,
+        employed: MemberRecord,
+        group: MemberRecord,
+    ) = mapOf(
+        "member_row_version" to member.rowVersion.toString(),
+        "employed_member_row_version" to employed.rowVersion.toString(),
+        "entity_member_row_version" to group.rowVersion.toString(),
+    )
 
     private fun templateValues(template: NotificationTemplate) =
         mapOf(
