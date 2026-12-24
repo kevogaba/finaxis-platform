@@ -81,6 +81,10 @@ until #543. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `B
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
+**Partly built:** member messaging in `notifications` (#536): templates, their resolution
+(`NotificationTemplateResolver`, language then pack default then `en`) and
+`/api/v1/tenant/notification-templates`; the send path and `notification_dispatch` are not yet used.
+
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
 version's transition log, with their narrowed grants), the three `regulatory_pack.*` permissions and
@@ -1386,7 +1390,6 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   column-level `UPDATE` (`object_key_enc`, `status`, stamps). `finaxis.documents.*` configures the
   store, with no default for endpoint, region, bucket or keys in `production`; document tests
   alone import `DocumentStorageTestConfiguration` (SeaweedFS).
-
 - `V79__background_job_permissions.sql` — **reference data only, no schema, no trigger** (ADR 0063,
   D13): `background_job.view` (`VIEW`, `PLATFORM`, `LOW`, id `40000000-…-070`) and
   `background_job.rerun` (`MUTATION`, `PLATFORM`, `HIGH`, requires the view, `…071`), module
@@ -1394,6 +1397,15 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   them again. `PLATFORM_SUPER_ADMIN` only. The list never shows a job's data. Idempotent; asserts
   its pre- and post-conditions in-file. The catalogue is 134 codes,
   133 `ACTIVE`.
+- `V80__notification_templates.sql` — **two tables, seed templates, two permissions, no trigger**
+  (#536, ADR 0062): `notification_template` (platform rows with a NULL tenant, seeded in `en` and
+  `sw`, and tenant overrides) and `notification_dispatch` (unused until the send path). The
+  application role holds `SELECT, INSERT` and a column-level `UPDATE` of a template's `subject`,
+  `body`, `active` and stamps and of a dispatch's outcome columns. `notification_template.view`
+  (`LOW`, `43000000-…-007`) and `.manage` (`HIGH`, `…008`) are `TENANT` scope, administrators only.
+  The catalogue is now 136 codes, 135 `ACTIVE`. Template text is substituted by `TemplateText`
+  only (a closed `{placeholder}` set per `NotificationEvent`), never a template engine.
+  `NotificationTemplatePermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1483,6 +1495,7 @@ on a line, two settlement flags).
 `V77` is the by-laws (two tables, three permissions).
 `V78` is the document store's metadata (one table).
 `V79` is the failed-job permissions (reference data; not accounting).
+`V80` is the member message templates and dispatches (two tables, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

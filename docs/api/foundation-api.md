@@ -1892,6 +1892,37 @@ A module reads the by-laws through `SocietyPolicy` (`member::policy`) by date: t
 window holds the date, or `409 member.bylaw_version_missing` (`member.bylaw_parameter_missing` for
 a value it does not state).
 
+### Notification Templates (#536)
+
+**The messages a tenant sends to its members** (ADR 0062 D13, W7). Base path:
+`/api/v1/tenant/notification-templates`. The platform seeds English and Kiswahili defaults; a
+tenant sets its own text for an event, channel and language.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET ...?event_code&channel&language&page&size` | `notification_template.view` | `200` page |
+| `PUT .../{event_code}/{channel}/{language}` | `notification_template.manage` | `200` |
+
+The list holds the tenant's own templates first, then the platform defaults (`scope` is `TENANT`
+or `PLATFORM`). A `PUT` body is `{subject, body, active}`: `subject` is one line of at most 200
+characters, for `EMAIL` only; `body` is at most 480 characters for `SMS` and 4000 for `EMAIL`.
+Text holds only the event's `{placeholder}` names: `member_name` and `society_name` for every
+event; `member_number` from admission on; `due_date` for `member.kyc.due`; `code` for
+`member.acknowledgement.requested`, which requires it and is SMS only. An inactive template is
+ignored, so the platform default is sent. A message takes the member's language, then the pack's
+default, then English; with no pack binding the default is English, and only `en` can be set.
+An existing template can be switched off even when the pack no longer supports its language.
+Repeating the current content changes and records nothing.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `forbidden` | The permission is missing (named) |
+| `404` | `resource_not_found` | No message is sent for this event on this channel |
+| `409` | `notification.business_date_missing` | The tenant has no business date |
+| `422` | `notification.template_language_unsupported` | The pack does not support the language |
+| `422` | `notification.template_subject_invalid`, `_body_invalid` | A missing or bad text |
+| `422` | `notification.template_placeholder_invalid` | An unknown or missing placeholder |
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is

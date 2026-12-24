@@ -109,6 +109,9 @@ object ApiPaths {
         const val AUTHORITY_LIMITS = "$TENANT/authority-limits"
         const val BYLAWS = "$TENANT/bylaws"
 
+        /** Member message templates (#536). */
+        const val NOTIFICATION_TEMPLATES = "$TENANT/notification-templates"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
 
@@ -277,6 +280,9 @@ object ApiPaths {
     /** Tenant authority limits per role and user (#508, ADR 0060 D10 and Q11). */
     const val AUTHORITY_LIMITS = "$API_V1${Routes.AUTHORITY_LIMITS}"
     const val BYLAWS = "$API_V1${Routes.BYLAWS}"
+
+    /** Member message templates (#536). */
+    const val NOTIFICATION_TEMPLATES = "$API_V1${Routes.NOTIFICATION_TEMPLATES}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

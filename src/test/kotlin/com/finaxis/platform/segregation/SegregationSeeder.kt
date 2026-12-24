@@ -39,6 +39,13 @@ import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.notifications.application.template.NotificationActor
+import com.finaxis.platform.notifications.application.template.NotificationTemplate
+import com.finaxis.platform.notifications.application.template.NotificationTemplateService
+import com.finaxis.platform.notifications.application.template.PutTemplateCommand
+import com.finaxis.platform.notifications.application.template.TemplateContent
+import com.finaxis.platform.notifications.domain.NotificationChannel
+import com.finaxis.platform.notifications.domain.NotificationEvent
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
 import java.time.LocalDate
@@ -68,6 +75,7 @@ data class SeedingServices(
     val members: MemberDraftService,
     val bylaws: BylawPolicyService,
     val businessDates: MemberBusinessDateLookup,
+    val templates: NotificationTemplateService,
 ) {
     companion object {
         /** The services of [context]: each is the one bean the application wires. */
@@ -91,6 +99,7 @@ data class SeedingServices(
                 members = context.getBean(MemberDraftService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
+                templates = context.getBean(NotificationTemplateService::class.java),
             )
     }
 }
@@ -123,6 +132,7 @@ class SegregationSeeder(
     private val members = services.members
     private val bylaws = services.bylaws
     private val businessDates = services.businessDates
+    private val templates = services.templates
 
     /** The seeded pair of this context: seeded on the first call, the same pair after it. */
     fun tenants(): SegregationTenants =
@@ -165,6 +175,7 @@ class SegregationSeeder(
             )
         val member = seedMember(organisation, admin, seeded, marker)
         val bylaw = seedBylaw(organisation, admin)
+        val template = seedTemplate(organisation, admin, marker)
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -174,12 +185,36 @@ class SegregationSeeder(
             ids =
                 seeded.ids + planted.ids +
                     (ResourceKind.MEMBER to member.id) +
-                    (ResourceKind.BYLAW_VERSION to bylaw.id),
+                    (ResourceKind.BYLAW_VERSION to bylaw.id) +
+                    (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
             values =
                 seeded.values + planted.values +
-                    ("member_row_version" to member.rowVersion.toString()),
+                    ("member_row_version" to member.rowVersion.toString()) +
+                    mapOf(
+                        "template_event_code" to template.eventCode,
+                        "template_channel" to template.channel.name,
+                        "template_language" to template.language,
+                    ),
         )
     }
+
+    /** The tenant's own text for one SMS, holding the marker. */
+    private fun seedTemplate(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+    ): NotificationTemplate =
+        withRequestContext {
+            templates.put(
+                PutTemplateCommand(
+                    actor = NotificationActor(admin, organisation),
+                    eventCode = NotificationEvent.MEMBER_ADMITTED.code,
+                    channel = NotificationChannel.SMS.name,
+                    language = "en",
+                    content = TemplateContent(subject = null, body = marker, active = true),
+                ),
+            )
+        }
 
     /** A PENDING by-law version the administrator proposed, starting next month. */
     private fun seedBylaw(

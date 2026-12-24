@@ -11,7 +11,7 @@ Read this with [active organisation context](active-organisation-context.md),
 
 ## Permission catalogue and roles
 
-The global catalogue in `permission` holds **132 permission codes**: 54 foundation codes seeded by
+The global catalogue in `permission` holds **136 permission codes**: 54 foundation codes seeded by
 `V2__platform_reference_data.sql`, 28 accounting codes (26 seeded by
 `V5__accounting_permission_catalogue.sql`, `fiscal_period.lock` added by
 `V41__accounting_fiscal_period_lock_permission.sql` (#364) and `accounting_draft.cancel` by
@@ -22,9 +22,10 @@ module by `V19__branch_update_permission.sql` (#203), and `user.update` (platfor
 0035), and `audit.export` (tenant scope), added by `V34__audit_export_permission.sql` (#167, ADR
 0039), and `user.assign_self` (tenant scope), added by `V39__user_assign_self_permission.sql` (#342,
 ADR 0044), the accounting codes of `V53`, `V54`, `V56`, `V69`-`V71`, `V73` and `V74`, the
-`regulatory` and `lifecycle` codes of `V59`-`V65` and the six `member` codes (`V76`, #532, and `V77`,
-#534, see below). One of the 132, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so
-131 are `ACTIVE`. Each has a
+`regulatory` and `lifecycle` codes of `V59`-`V65` and `V79` and the eight `member` codes (`V76`, #532,
+`V77`, #534, and
+`V80`, #536, see below). One of the 136, `branch.activate`, is **DEPRECATED** (see "Branch approval"), so
+135 are `ACTIVE`. Each has a
 stable `permission_code`, `module_code`, `risk_level`, `system_permission`, status, and a `kind` and
 `grant_scope` (see "Catalogue metadata"). Module codes are `tenant`, `branch`, `iam`, `audit`,
 `settings`, `accounting`, `regulatory`, `lifecycle` and `member`; risk levels are `LOW`, `MEDIUM`,
@@ -107,6 +108,12 @@ same administrators only: `bylaw.view` (`…004`, `VIEW`, `LOW`), `bylaw.propose
 `MUTATION`, `HIGH`) and `bylaw.approve` (`…006`, `MUTATION`, `HIGH`), the two mutations requiring
 `bylaw.view`. The proposer never approves or rejects a version and only the proposer withdraws it
 (a `403` recorded `DENIED`). The catalogue is now 132 codes, 131 `ACTIVE`.
+
+`V80__notification_templates.sql` (#536) adds two `TENANT`-scope codes in module `member`, held by
+the same administrators only: `notification_template.view` (`…007`, `VIEW`, `LOW`) and
+`notification_template.manage` (`…008`, `MUTATION`, `HIGH`, requiring the view). One person edits a
+template; the change is audited and recorded in the configuration change log. The catalogue is now
+136 codes, 135 `ACTIVE`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

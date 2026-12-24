@@ -17,6 +17,9 @@ enum class ResourceKind {
     /** A PENDING by-law version the tenant's administrator proposed (#534). */
     BYLAW_VERSION,
 
+    /** The tenant's own message template (#536). */
+    NOTIFICATION_TEMPLATE,
+
     /** A DRAFT member the tenant's administrator captured (#532). */
     MEMBER,
     GL_ACCOUNT,
@@ -135,6 +138,9 @@ object SegregationRegistry {
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
             "{bylaw_version_id}" to resource(ResourceKind.BYLAW_VERSION),
+            "{event_code}" to notAnId(TEMPLATE_REASON, "template_event_code"),
+            "{channel}" to notAnId(TEMPLATE_REASON, "template_channel"),
+            "{language}" to notAnId(TEMPLATE_REASON, "template_language"),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
             "{event_id}" to resource(ResourceKind.AUDIT_EVENT),
@@ -340,6 +346,7 @@ object SegregationRegistry {
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
             "member_transition_log" to "written by the member lifecycle, which no route drives",
+            "notification_dispatch" to "written by the send path, which no route drives yet",
             "stored_object" to "written by the document store, which no route drives yet",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",
@@ -421,6 +428,8 @@ object SegregationRegistry {
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
             "GET /api/{version}/members" to ResourceKind.MEMBER,
             "GET /api/{version}/tenant/bylaws" to ResourceKind.BYLAW_VERSION,
+            "GET /api/{version}/tenant/notification-templates" to
+                ResourceKind.NOTIFICATION_TEMPLATE,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,
@@ -507,6 +516,8 @@ object SegregationRegistry {
     private const val CONFIGURATION_CHANGES_PATH = "/api/{version}/tenant/configuration-changes"
     private const val KEY_REASON =
         "a catalogue setting key; the organisation is the caller's context"
+    private const val TEMPLATE_REASON =
+        "a catalogue name of the message template; the organisation is the caller's context"
     private const val ENTRY_NUMBER_REASON =
         "numbers repeat per tenant; the foreign-data oracle applies"
     private const val PERMISSION_REASON =

@@ -573,6 +573,11 @@ The rejection reason stays on the version. The change log records one `ADD` per 
 start and status, then `MODIFY` rows for each later act (entity type `BYLAW_POLICY_VERSION`,
 `approved_by` on an approval and its supersession).
 
+A message template change (#536) records `notification_template.manage` (resource
+`NOTIFICATION_TEMPLATE`, severity `HIGH`) with the facts `eventCode`, `channel`, `language`,
+`active` and `rowVersion`, never the text. The text is in the configuration change log (module
+`notifications`, table `notification_template`).
+
 ## Regulatory pack versions (#509)
 
 Every act of a regulatory pack version writes one `HIGH` row through the common audit service

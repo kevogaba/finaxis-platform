@@ -219,8 +219,9 @@ Neither covers SaaS tenant lifecycle, so this module is explicitly **not** a Ser
 | BIAN Service Domain(s) | Contact Handler |
 | Qualifier | adapted |
 
-BIAN models multi-channel customer contact. Finaxis implements outbound transactional email only,
-driven by the outbox and JobRunr.
+BIAN models multi-channel customer contact. Finaxis implements outbound transactional messages
+only: email driven by the outbox and JobRunr, and the member message templates (SMS and email,
+#536) whose send path is not built yet.
 
 ### common
 

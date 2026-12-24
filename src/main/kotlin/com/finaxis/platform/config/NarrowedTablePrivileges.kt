@@ -283,6 +283,35 @@ object NarrowedTablePrivileges {
                         ),
                 ),
             "bylaw_parameter" to appendOnly,
+            // V80 (#536): a template's event, channel, language and tenant are never rewritten,
+            // and a dispatch's recipient and dedupe key never move.
+            "notification_template" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "subject",
+                            "body",
+                            "active",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "notification_dispatch" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "template_id",
+                            "language",
+                            "status",
+                            "attempts",
+                            "provider_reference",
+                            "failure_code",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
             // a change is a successor. Its decision, its supersession and its window's end are the
             // only columns the application role moves.

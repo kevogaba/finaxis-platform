@@ -130,6 +130,25 @@ ADR 0004 event pipeline; reminders and acknowledgement codes call the port. A re
 arguments carry ids only. An SMS acknowledgement code is minted inside the send job: `member`
 stores only its MAC and returns the code in memory; a retry mints a new one.
 
+As decided for #536 (owner-approved; amends P6 and W7):
+
+1. A dispatch's `template_id` and `language` are resolved at send time, so both are nullable and
+   updatable, and required once the status is `SENT`. A dispatch may also end `SKIPPED`, and a
+   template has an `active` flag: an inactive tenant override is ignored, so the platform default
+   is sent again. A tenant cannot switch a message off (owner decision: keep this behaviour).
+2. A dispatch is saved `PENDING` in the caller's transaction, enqueued after the commit and
+   recovered by a recurring sweep. This is an explicit exception to the rule against a
+   module-private outbox, to move to the outbox of ADR 0063 later.
+3. A message goes by SMS, and also by email when an address is held. Verification codes go by SMS
+   only.
+4. A send is attempted 11 times.
+5. A send is retried when its outcome is unknown.
+6. Production must state the SMS setting, with no default; `NONE` is allowed.
+7. One person edits a tenant's templates; each edit is recorded in the configuration change log.
+
+The default wording needs a fluent Kiswahili reader before it is merged; a rejection gives no
+reason.
+
 ### P7. Member numbers
 
 Three tenant settings (`member_number_prefix`, `member_number_padding`,

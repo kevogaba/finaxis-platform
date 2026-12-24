@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 134 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 136 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds thirty two views, three context and ninety nine mutations`() {
+    fun `the catalogue holds thirty three views, three context and one hundred mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty five codes are platform scope and one hundred and nine are tenant scope`() {
+    fun `twenty five codes are platform scope and one hundred and eleven are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 134
-        const val VIEW_COUNT = 32
+        const val CATALOGUE_SIZE = 136
+        const val VIEW_COUNT = 33
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 99
+        const val MUTATION_COUNT = 100
         const val PLATFORM_SCOPE_COUNT = 25
-        const val TENANT_SCOPE_COUNT = 109
+        const val TENANT_SCOPE_COUNT = 111
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -394,6 +394,7 @@ class PermissionCatalogueMetadataTests(
                 "member.approve" to setOf("member.view"),
                 "bylaw.propose" to setOf("bylaw.view"),
                 "bylaw.approve" to setOf("bylaw.view"),
+                "notification_template.manage" to setOf("notification_template.view"),
             )
 
         val KINDS = setOf("VIEW", "MUTATION", "CONTEXT")
