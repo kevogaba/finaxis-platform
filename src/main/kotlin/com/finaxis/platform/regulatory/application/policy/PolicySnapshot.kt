@@ -22,8 +22,8 @@ import java.util.UUID
  * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
  *
  * Accessors are functions, not properties, because they throw. They are grouped to stay within
- * detekt's `allowedFunctionsPerClass`: the identity keys are on [identity], and a further group
- * gets a view of its own.
+ * detekt's `allowedFunctionsPerClass`: the member identity and KYC keys are on [identity], and a
+ * further group gets a view of its own.
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
@@ -41,7 +41,7 @@ class PolicySnapshot internal constructor(
 ) {
     private val values: Map<String, Any> = Collections.unmodifiableMap(values.toMap())
 
-    /** The member identity keys. */
+    /** The member identity and KYC keys. */
     val identity: IdentityPolicy = IdentityPolicy(this.values)
 
     /** The languages a tenant may present its documents in (ISO 639-1). */
@@ -117,17 +117,40 @@ class PolicySnapshot internal constructor(
         values.required(RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS)
 }
 
-/** The member identity keys of a [PolicySnapshot] (ADR 0062 P3). */
+/** The member identity and KYC keys of a [PolicySnapshot] (ADR 0062 P3). */
 class IdentityPolicy internal constructor(
     private val values: Map<String, Any>,
 ) {
-    /** The identity document a member registers with. */
-    fun memberIdentityDocument(): MemberIdentityDocument =
+    /** The identity documents a member may register with, any one of them. */
+    fun memberIdentityDocument(): Set<MemberIdentityDocument> =
         values.required(RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT)
 
     /** The source that verifies a member's identity; a consumer uses `MANUAL` when absent. */
     fun identityVerificationSource(): IdentityVerificationSource =
         values.required(RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE)
+
+    /** Whether an individual member must give a tax number. */
+    fun memberTaxIdentifierRequired(): Boolean =
+        values.required(RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED)
+
+    /** The documents an individual member's application must hold. */
+    fun individualRequiredDocuments(): Set<IndividualDocument> =
+        values.required(RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS)
+
+    /** The documents a group or company member's application must hold. */
+    fun entityRequiredDocuments(): Set<EntityDocument> =
+        values.required(RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS)
+
+    /** The identifiers a group or company member must give; a joint member needs none. */
+    fun entityRequiredIdentifiers(): Set<EntityIdentifier> =
+        values.required(RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS)
+
+    /** The months between KYC reviews; a consumer sets no due date when absent. */
+    fun kycRefreshMonths(): Long = values.required(RegulatoryParameterCatalog.KYC_REFRESH_MONTHS)
+
+    /** The days to answer a data-subject request; the officer sets the date when absent. */
+    fun dataSubjectResponseDays(): Long =
+        values.required(RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS)
 }
 
 /**

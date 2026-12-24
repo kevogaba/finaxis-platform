@@ -3,7 +3,10 @@ package com.finaxis.platform.regulatory.application.catalog
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.DECISION
 import com.finaxis.platform.regulatory.application.catalog.CitationForm.INSTRUMENT
 import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.EntityDocument
+import com.finaxis.platform.regulatory.application.policy.EntityIdentifier
 import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
+import com.finaxis.platform.regulatory.application.policy.IndividualDocument
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.domain.RegulatoryLicenceClasses
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
@@ -11,7 +14,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The twenty definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The twenty-six definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -24,6 +27,10 @@ internal object RegulatoryParameterEntries {
     private const val EPIC = "E0"
     private val PERCENT_MINIMUM = BigDecimal.ZERO
     private val PERCENT_MAXIMUM = BigDecimal("100")
+
+    // Sanity bounds that keep date arithmetic sane, not regulatory figures.
+    private val MAXIMUM_REFRESH_MONTHS = BigDecimal("1200")
+    private val MAXIMUM_RESPONSE_DAYS = BigDecimal("3650")
 
     private val supportedLanguages =
         RegulatoryParameterDefinition(
@@ -77,8 +84,10 @@ internal object RegulatoryParameterEntries {
             valueType = RegulatoryParameterValueType.ENUM,
             unit = "",
             owningEpic = EPIC,
-            description = "The identity document a member registers with.",
+            description = "The identity documents a member may register with, any one of them.",
             citationForms = setOf(INSTRUMENT, DECISION),
+            list = true,
+            maximumItems = MemberIdentityDocument.entries.size,
             allowedValues = MemberIdentityDocument.entries.map { it.name },
         )
 
@@ -236,6 +245,55 @@ internal object RegulatoryParameterEntries {
             allowedValues = IdentityVerificationSource.entries.map { it.name },
         )
 
+    private val memberTaxIdentifierRequired =
+        RegulatoryParameterDefinition(
+            key = RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED,
+            valueType = RegulatoryParameterValueType.BOOLEAN,
+            unit = "",
+            owningEpic = "E2",
+            description = "Whether an individual member must give a tax number (ADR 0062 P3).",
+            citationForms = setOf(INSTRUMENT, DECISION),
+        )
+
+    private val individualRequiredDocuments =
+        memberList(
+            key = RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS,
+            description = "The documents an individual member's application must hold.",
+            allowedValues = IndividualDocument.entries.map { it.name },
+        )
+
+    private val entityRequiredDocuments =
+        memberList(
+            key = RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS,
+            description = "The documents a group or company member's application must hold.",
+            allowedValues = EntityDocument.entries.map { it.name },
+        )
+
+    private val entityRequiredIdentifiers =
+        memberList(
+            key = RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS,
+            description =
+                "The identifiers a group or company member must give. A joint member needs " +
+                    "neither a registration number nor a tax number.",
+            allowedValues = EntityIdentifier.entries.map { it.name },
+        )
+
+    private val kycRefreshMonths =
+        period(
+            key = RegulatoryParameterCatalog.KYC_REFRESH_MONTHS,
+            unit = "months",
+            description = "The months between reviews of a member's KYC.",
+            maximum = MAXIMUM_REFRESH_MONTHS,
+        )
+
+    private val dataSubjectResponseDays =
+        period(
+            key = RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS,
+            unit = "days",
+            description = "The days within which a data-subject request is answered.",
+            maximum = MAXIMUM_RESPONSE_DAYS,
+        )
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -259,7 +317,47 @@ internal object RegulatoryParameterEntries {
             requiredClassificationSchemes,
             reserveTransferMinOfSurplus,
             identityVerificationSource,
+            memberTaxIdentifierRequired,
+            individualRequiredDocuments,
+            entityRequiredDocuments,
+            entityRequiredIdentifiers,
+            kycRefreshMonths,
+            dataSubjectResponseDays,
         )
+
+    /** A non-empty set of members that E2 asks of a member's application. */
+    private fun memberList(
+        key: String,
+        description: String,
+        allowedValues: List<String>,
+    ) = RegulatoryParameterDefinition(
+        key = key,
+        valueType = RegulatoryParameterValueType.ENUM,
+        unit = "",
+        owningEpic = "E2",
+        description = description,
+        citationForms = setOf(INSTRUMENT, DECISION),
+        list = true,
+        maximumItems = allowedValues.size,
+        allowedValues = allowedValues,
+    )
+
+    /** A whole number of months or days, from 1 to [maximum]. */
+    private fun period(
+        key: String,
+        unit: String,
+        description: String,
+        maximum: BigDecimal,
+    ) = RegulatoryParameterDefinition(
+        key = key,
+        valueType = RegulatoryParameterValueType.INTEGER,
+        unit = unit,
+        owningEpic = "E2",
+        description = description,
+        citationForms = setOf(INSTRUMENT, DECISION),
+        minimum = BigDecimal.ONE,
+        maximum = maximum,
+    )
 
     /** A percentage in the closed range 0 to 100, cited to an instrument only. */
     private fun percent(
