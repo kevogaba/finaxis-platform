@@ -21,6 +21,14 @@ internal object MemberBodySamples {
                   "person": {"first_name": "Probe", "last_name": "Probe"}
                 }
                 """.trimIndent(),
+            "ReplaceMemberSignatoriesRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "mandate_rule": "ANY_ONE",
+                  "signatories": [{"member_id": "{{MEMBER}}", "role": "Probe"}]
+                }
+                """.trimIndent(),
             "SearchMembersRequest" to """{"name": "{{B_MARKER}}"}""",
             "RegisterEmployerRequest" to
                 """{"code": "PROBE-EMPLOYER", "name": "Probe", "check_off_code": "PROBE"}""",

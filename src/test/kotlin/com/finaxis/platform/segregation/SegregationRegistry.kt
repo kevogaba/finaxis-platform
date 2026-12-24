@@ -34,6 +34,9 @@ enum class ResourceKind {
 
     /** An ACTIVE employer the tenant's administrator registered (#540). */
     EMPLOYER,
+
+    /** A DRAFT group member whose one signatory is [MEMBER] (#541). */
+    ENTITY_MEMBER,
     GL_ACCOUNT,
 
     /**
@@ -179,6 +182,11 @@ object SegregationRegistry {
             // A DRAFT account the administrator authored: only a draft reaches the parent check.
             "PATCH /api/{version}/accounting/gl-accounts/{id}|{id}" to
                 resource(ResourceKind.DRAFT_GL_ACCOUNT),
+            // Only a joint, group or company member holds signatories (#541).
+            "PUT /api/{version}/members/{member_id}/signatories|{member_id}" to
+                resource(ResourceKind.ENTITY_MEMBER),
+            "GET /api/{version}/members/{member_id}/signatories|{member_id}" to
+                resource(ResourceKind.ENTITY_MEMBER),
             // The version-free rule: the create-version route refuses a rule with a version in
             // progress (`posting_rule_version_in_progress`) before it reads anything else.
             "POST /api/{version}/accounting/posting-rules/{id}/versions|{id}" to
@@ -270,6 +278,7 @@ object SegregationRegistry {
             "ChangeEmployerRequest" to "employer_row_version",
             "EmployerVersionRequest" to "employer_row_version",
             "RejectEmployerRequest" to "employer_row_version",
+            "ReplaceMemberSignatoriesRequest" to "entity_member_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
@@ -331,6 +340,8 @@ object SegregationRegistry {
             // An employer that is not the caller's is refused with the code an inactive employer
             // of the caller's also gets, so the own-id control proves the lookup (#540).
             "PUT /api/{version}/members/{member_id}/employments" to setOf(ResourceKind.EMPLOYER),
+            // Another tenant's signatory is refused with the code any ineligible one gets (#541).
+            "PUT /api/{version}/members/{member_id}/signatories" to setOf(ResourceKind.MEMBER),
             // A branch-scoped assignment is refused with a generic conflict unless the user holds
             // an active assignment to the branch (`RoleManagementService.validateScope`).
             "POST /api/{version}/tenant/role-assignments" to setOf(ResourceKind.BRANCH),
@@ -456,6 +467,8 @@ object SegregationRegistry {
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
             "GET /api/{version}/members" to ResourceKind.MEMBER,
             "GET /api/{version}/tenant/employers" to ResourceKind.EMPLOYER,
+            // B's member signs for B's group, which the answer names.
+            "GET /api/{version}/members/{member_id}/mandates" to ResourceKind.ENTITY_MEMBER,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,
             // A check names its officer: the seeded one is B's administrator.

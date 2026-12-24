@@ -9,7 +9,8 @@ notification tables, templates (`V80`) and the send path; #537 has built the two
 (`V81`), the blind index, the normalisation, the identifier routes and the member search; #538 has
 built the identity verification evidence table (`V82`) and the verification routes that write it;
 #539 has built the related parties (`V83`); #540 has built the employer register and employments
-(`V84`); the rest is not built.
+(`V84`); #541 has built the signatories (`V85`) and the non-individual capture; the rest is not
+built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -464,6 +465,34 @@ Owner `member`. #541. STD, TENANT. The migration also adds `member.mandate_rule`
 `(organisation_id, member_id, signatory_member_id) WHERE ended_at IS NULL`; index
 `(organisation_id, signatory_member_id)`. "Signatory has exited" is derived from the signatory's
 status, not stored. Privileges: `SELECT, INSERT, UPDATE`.
+
+### As built (#541)
+
+`V85__member_signatories.sql` creates the table and `member.mandate_rule` (with
+`chk_member_mandate_rule` and `chk_member_mandate`). A signatory is an `INDIVIDUAL` member of the
+tenant, of any branch. `PUT /api/v1/members/{member_id}/signatories` replaces a draft's rule and
+whole set under the member row lock, by the author; an unchanged pair keeps its row, any other is
+ended. A signatory **counts** towards a mandate while `ACTIVE` or `DORMANT`; one `SUSPENDED`,
+`EXITING` or `EXITED` is flagged on every member they sign for. The fewest who must count:
+`ANY_ONE` 1, `ANY_TWO` 2, `ALL` 1 (all who still count sign), and a `JOINT` member at least 2.
+
+`GET /api/v1/members/{member_id}/mandates` is the reverse read (by
+`(organisation_id, signatory_member_id)`): the members this one currently signs for, with the role,
+under `member.view` at this member's home branch, listing and counting only members of branches
+the reader can view.
+
+`MemberSignatoryCompleteness` has two entry points for #543, `requireForSubmission` and
+`requireForAdmission`. Both ask that the by-laws list the type, a mandate rule is set, enough
+signatories for the rule (their rows held `FOR SHARE`) and, for a `GROUP` or `CORPORATE` member,
+the identifiers of the pack's `entity_required_identifiers` (a pack that states none refuses,
+`regulatory.parameter_missing`). Submission also wants **every** current signatory `ACTIVE`;
+admission counts only those who still sign and refuses only when too few remain. An entity's name
+and a signatory's role are stored trimmed of white space and space separators; one of nothing else
+is `member.text_blank`. A
+`JOINT` member holds no registration or tax number. It does not see documents: **#543 must require
+the signed `MANDATE` of every joint, group and company member**, a joint one included, and the
+registration certificate of a group or company only. Products and `MemberStanding` (#546) read
+`MemberMandates`. Company beneficial owners are not recorded.
 
 ## By-laws (#534)
 

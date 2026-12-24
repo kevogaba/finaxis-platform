@@ -94,7 +94,15 @@ count, never the value or index), the one exception to a body-carried read chang
 the member row lock; contacts and identification numbers masked for everyone else). A draft's
 nominee shares may total below 100.00, never above; `MemberRelatedPartyCompleteness`
 (`MANDATORY`; a next of kin for an individual, nominees exactly 100.00) is #543's to call at
-submission. #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
+submission. #541 built joint, group and corporate members (`V85`): the by-laws decide which types
+are captured (an individual also with none in force), `PUT` and `GET
+/api/v1/members/{member_id}/signatories` replace a draft's mandate rule and individual signatories,
+`GET /api/v1/members/{member_id}/mandates` lists whom a member signs for, in viewable branches only,
+a signatory who is suspended, leaving or gone is flagged and no longer counts, the port
+`MemberMandates` is for `MemberStanding` (#546), and `MemberSignatoryCompleteness`
+(`requireForSubmission`: every signatory `ACTIVE`; `requireForAdmission`: enough who still sign) has
+no caller until #543, which also demands the signed mandate document. #534 built the versioned
+by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred. #540 built the employer
 register (`V84`; `/api/v1/tenant/employers`, `EmployerService`: every registration, change,
@@ -1483,6 +1491,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `ACTIVE`. The envelope is a `TenantCiphertextSource` (`member_employment`).
   `EmployerPermissionMigrationTests` re-runs the permission section.
 
+- `V85__member_signatories.sql` — **one column and one table, no permission, no trigger** (#541):
+  `member.mandate_rule` (`ANY_ONE`, `ANY_TWO`, `ALL`; null for an individual) and
+  `member_signatory` (ended, never deleted; one current row per pair; whether a signatory has left
+  is derived from their status). The application role holds `SELECT, INSERT, UPDATE`.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1576,6 +1589,7 @@ on a line, two settlement flags).
 `V82` is the identity verification evidence (one table, one permission).
 `V83` is the members' related parties (one table).
 `V84` is the employer register and employments (two tables, three permissions).
+`V85` is the member signatories (one table, one column).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

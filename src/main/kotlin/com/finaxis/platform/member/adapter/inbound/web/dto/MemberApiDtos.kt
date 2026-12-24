@@ -123,20 +123,25 @@ data class CaptureMemberRequest(
     @field:Pattern(regexp = LANGUAGE)
     @field:Schema(description = "ISO 639-1; `en` when omitted.")
     val preferredLanguage: String?,
-    @field:NotNull
     @field:Valid
+    @field:Schema(description = "Stated for an INDIVIDUAL only.")
     val person: MemberPersonRequest?,
     @field:Size(max = 2)
     @param:JsonSetter(contentNulls = Nulls.FAIL)
     val addresses: List<@Valid MemberAddressRequest>?,
+    @field:Size(max = LINE)
+    @field:Pattern(regexp = NOT_BLANK)
+    @field:Schema(description = "The name of a JOINT, GROUP or CORPORATE member.")
+    val name: String? = null,
 ) {
     /** The command form; validation has run. */
     fun toDraft() =
         MemberDraft(
             homeBranchId = checkNotNull(homeBranchId),
             preferredLanguage = preferredLanguage,
-            person = checkNotNull(person).toPerson(),
+            person = person?.toPerson(),
             addresses = addresses.orEmpty().map { it.toAddress() },
+            name = name,
         )
 }
 
@@ -150,20 +155,25 @@ data class AmendMemberRequest(
     @field:Pattern(regexp = LANGUAGE)
     @field:Schema(description = "ISO 639-1; `en` when omitted.")
     val preferredLanguage: String?,
-    @field:NotNull
     @field:Valid
+    @field:Schema(description = "Stated for an INDIVIDUAL only.")
     val person: MemberPersonRequest?,
     @field:Size(max = 2)
     @param:JsonSetter(contentNulls = Nulls.FAIL)
     val addresses: List<@Valid MemberAddressRequest>?,
+    @field:Size(max = LINE)
+    @field:Pattern(regexp = NOT_BLANK)
+    @field:Schema(description = "The name of a JOINT, GROUP or CORPORATE member.")
+    val name: String? = null,
 ) {
     /** The command form; validation has run. */
     fun toDraft() =
         MemberDraft(
             homeBranchId = checkNotNull(homeBranchId),
             preferredLanguage = preferredLanguage,
-            person = checkNotNull(person).toPerson(),
+            person = person?.toPerson(),
             addresses = addresses.orEmpty().map { it.toAddress() },
+            name = name,
         )
 }
 

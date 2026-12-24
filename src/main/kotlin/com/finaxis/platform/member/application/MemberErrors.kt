@@ -2,8 +2,35 @@ package com.finaxis.platform.member.application
 
 /** The stable error codes of the member register. */
 object MemberErrors {
-    /** Only an individual is captured until #541. */
-    const val MEMBER_TYPE_NOT_SUPPORTED = "member.member_type_not_supported"
+    /** The by-laws do not admit this kind of member. */
+    const val MEMBER_TYPE_NOT_ALLOWED = "member.member_type_not_allowed"
+
+    /** A person stated for an entity, or a name for an individual, or either missing. */
+    const val DETAILS_NOT_FOR_TYPE = "member.details_not_for_type"
+
+    /** A name or a role of white space only. */
+    const val TEXT_BLANK = "member.text_blank"
+
+    /** An individual holds no signatories. */
+    const val SIGNATORIES_NOT_ALLOWED = "member.signatories_not_allowed"
+
+    /** A signatory stated twice. */
+    const val SIGNATORY_REPEATED = "member.signatory_repeated"
+
+    /** A signatory who is not an individual member of the tenant. */
+    const val SIGNATORY_NOT_ELIGIBLE = "member.signatory_not_eligible"
+
+    /** A signatory who is not `ACTIVE` at submission or admission. */
+    const val SIGNATORY_NOT_ACTIVE = "member.signatory_not_active"
+
+    /** Too few signatories for the mandate rule. */
+    const val SIGNATORIES_INSUFFICIENT = "member.signatories_insufficient"
+
+    /** No mandate rule on a joint, group or company member. */
+    const val MANDATE_RULE_MISSING = "member.mandate_rule_missing"
+
+    /** A group or company without the identifiers its pack asks. */
+    const val ENTITY_IDENTIFIERS_MISSING = "member.entity_identifiers_missing"
 
     /** The home branch is not a branch of the tenant in `ACTIVE`. */
     const val HOME_BRANCH_NOT_ACTIVE = "member.home_branch_not_active"

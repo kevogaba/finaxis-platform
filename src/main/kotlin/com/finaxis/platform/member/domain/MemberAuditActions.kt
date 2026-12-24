@@ -44,6 +44,9 @@ object MemberAuditActions {
     /** An employer or a change of one was rejected, or a rejection was refused. */
     const val EMPLOYER_REJECT = "employer.reject"
 
+    /** A draft member's signatories were replaced, or that was refused to another person. */
+    const val SIGNATORIES_REPLACE = "member.signatories_replace"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

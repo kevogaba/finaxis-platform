@@ -1,6 +1,5 @@
 package com.finaxis.platform.member.application
 
-import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.MemberType
@@ -15,8 +14,11 @@ import java.util.UUID
 data class MemberDraft(
     val homeBranchId: UUID,
     val preferredLanguage: String?,
-    val person: MemberPerson,
+    /** Stated for an individual only. */
+    val person: MemberPerson?,
     val addresses: List<MemberAddress>,
+    /** The name of a joint, group or company member; an individual's is made of their names. */
+    val name: String? = null,
 )
 
 /** A new draft member. */
@@ -57,19 +59,19 @@ class MemberDraftService(
     fun capture(command: CaptureMemberCommand): MemberRecord {
         val actor = command.actor
         requireCaptureAt(actor, command.draft.homeBranchId)
-        if (command.memberType != MemberType.INDIVIDUAL) {
-            throw InvalidOperationException(
-                code = MemberErrors.MEMBER_TYPE_NOT_SUPPORTED,
-                safeDetail = "Only an INDIVIDUAL member can be captured.",
-            )
-        }
+        rules.requireAdmittedType(actor.organisationId, command.memberType)
         rules.requireActiveBranch(actor.organisationId, command.draft.homeBranchId)
         val member =
             members.insert(
                 NewMember(
                     organisationId = actor.organisationId,
                     memberType = command.memberType,
-                    details = rules.detailsOf(actor.organisationId, command.draft),
+                    details =
+                        rules.detailsOf(
+                            actor.organisationId,
+                            command.memberType,
+                            command.draft,
+                        ),
                     createdBy = actor.actorId,
                 ),
             )
@@ -104,7 +106,7 @@ class MemberDraftService(
         val after =
             members.replace(
                 before,
-                rules.detailsOf(actor.organisationId, command.draft),
+                rules.detailsOf(actor.organisationId, before.memberType, command.draft),
                 actor.actorId,
             )
         auditService.record(

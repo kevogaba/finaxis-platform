@@ -192,6 +192,44 @@ class MemberChangeRecorder(
         record(actorId, member, EMPLOYMENT_TABLE, columns, row.id)
     }
 
+    /**
+     * Records the signatory rows that [ended] and [added], and a changed mandate rule. A role is
+     * free text about a person, so it is masked; the signatory is recorded as an id.
+     */
+    fun signatoriesReplaced(
+        actorId: UUID,
+        before: MemberRecord,
+        after: MemberRecord,
+        ended: List<MemberSignatory>,
+        added: List<Pair<UUID, MemberSignatoryInput>>,
+    ) {
+        ColumnChange
+            .diff("mandate_rule", before.mandateRule, after.mandateRule, false)
+            ?.let { record(actorId, after, MEMBER_TABLE, listOf(it)) }
+        ended.forEach {
+            val signatory = MemberSignatoryInput(it.signatoryMemberId, it.role)
+            recordSignatory(actorId, after, it.id, signatory) { column -> column.deleted() }
+        }
+        added.forEach { (id, new) ->
+            recordSignatory(actorId, after, id, new) { column -> column.added() }
+        }
+    }
+
+    private fun recordSignatory(
+        actorId: UUID,
+        member: MemberRecord,
+        rowId: UUID,
+        signatory: MemberSignatoryInput,
+        change: (Column) -> ColumnChange,
+    ) {
+        val columns =
+            listOf(
+                Column("signatory_member_id", signatory.signatoryMemberId, sensitive = false),
+                personal("role", signatory.role),
+            ).map(change)
+        record(actorId, member, SIGNATORY_TABLE, columns, rowId)
+    }
+
     /** What the change log records of an identifier row; its value is not needed. */
     private data class IdentifierRow(
         val id: UUID,
@@ -298,6 +336,7 @@ class MemberChangeRecorder(
                         IDENTIFIER_TABLE -> IDENTIFIER_ENTITY
                         RELATED_PARTY_TABLE -> RELATED_PARTY_ENTITY
                         EMPLOYMENT_TABLE -> EMPLOYMENT_ENTITY
+                        SIGNATORY_TABLE -> SIGNATORY_ENTITY
                         else -> MEMBER_ENTITY
                     },
                 entityId = entityId,
@@ -318,6 +357,8 @@ class MemberChangeRecorder(
         const val RELATED_PARTY_TABLE = "member_related_party"
         const val EMPLOYMENT_ENTITY = "MEMBER_EMPLOYMENT"
         const val EMPLOYMENT_TABLE = "member_employment"
+        const val SIGNATORY_ENTITY = "MEMBER_SIGNATORY"
+        const val SIGNATORY_TABLE = "member_signatory"
         const val MEMBER_TABLE = "member"
         const val PERSON_TABLE = "member_person"
         const val ADDRESS_TABLE = "member_address"

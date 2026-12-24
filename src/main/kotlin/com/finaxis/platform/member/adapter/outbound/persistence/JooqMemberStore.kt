@@ -7,6 +7,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
+import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDetails
@@ -62,29 +63,38 @@ class JooqMemberStore(
                     .fetchOne()
                     ?.id,
             )
-        val person = details.person
+        details.person?.let { insertPerson(member.organisationId, id, it, member.createdBy, now) }
+        details.addresses.forEach {
+            insertAddress(member.organisationId, id, it, member.createdBy, now)
+        }
+        return checkNotNull(find(member.organisationId, id, null))
+    }
+
+    private fun insertPerson(
+        organisationId: UUID,
+        id: UUID,
+        person: MemberPerson,
+        actorId: UUID,
+        now: OffsetDateTime,
+    ) {
         dsl
             .insertInto(MEMBER_PERSON)
             .set(MEMBER_PERSON.MEMBER_ID, id)
-            .set(MEMBER_PERSON.ORGANISATION_ID, member.organisationId)
+            .set(MEMBER_PERSON.ORGANISATION_ID, organisationId)
             .set(MEMBER_PERSON.FIRST_NAME, person.firstName)
             .set(MEMBER_PERSON.MIDDLE_NAME, person.middleName)
             .set(MEMBER_PERSON.LAST_NAME, person.lastName)
-            .set(MEMBER_PERSON.DATE_OF_BIRTH_ENC, seal(member.organisationId, id, person))
+            .set(MEMBER_PERSON.DATE_OF_BIRTH_ENC, seal(organisationId, id, person))
             .set(MEMBER_PERSON.PLACE_OF_BIRTH, person.placeOfBirth)
             .set(MEMBER_PERSON.OCCUPATION, person.occupation)
             .set(MEMBER_PERSON.GENDER, person.gender?.name)
             .set(MEMBER_PERSON.MARITAL_STATUS, person.maritalStatus?.name)
             .set(MEMBER_PERSON.NATIONALITY, person.nationality)
             .set(MEMBER_PERSON.CREATED_AT, now)
-            .set(MEMBER_PERSON.CREATED_BY, member.createdBy)
+            .set(MEMBER_PERSON.CREATED_BY, actorId)
             .set(MEMBER_PERSON.UPDATED_AT, now)
-            .set(MEMBER_PERSON.UPDATED_BY, member.createdBy)
+            .set(MEMBER_PERSON.UPDATED_BY, actorId)
             .execute()
-        details.addresses.forEach {
-            insertAddress(member.organisationId, id, it, member.createdBy, now)
-        }
-        return checkNotNull(find(member.organisationId, id, null))
     }
 
     override fun find(
@@ -120,24 +130,7 @@ class JooqMemberStore(
                 .and(MEMBER.ROW_VERSION.eq(before.rowVersion))
                 .execute()
         check(updated == 1) { "The locked member ${before.id} changed under its lock." }
-        val person = details.person
-        dsl
-            .update(MEMBER_PERSON)
-            .set(MEMBER_PERSON.FIRST_NAME, person.firstName)
-            .set(MEMBER_PERSON.MIDDLE_NAME, person.middleName)
-            .set(MEMBER_PERSON.LAST_NAME, person.lastName)
-            .set(MEMBER_PERSON.DATE_OF_BIRTH_ENC, seal(organisationId, before.id, person))
-            .set(MEMBER_PERSON.PLACE_OF_BIRTH, person.placeOfBirth)
-            .set(MEMBER_PERSON.OCCUPATION, person.occupation)
-            .set(MEMBER_PERSON.GENDER, person.gender?.name)
-            .set(MEMBER_PERSON.MARITAL_STATUS, person.maritalStatus?.name)
-            .set(MEMBER_PERSON.NATIONALITY, person.nationality)
-            .set(MEMBER_PERSON.UPDATED_AT, now)
-            .set(MEMBER_PERSON.UPDATED_BY, actorId)
-            .set(MEMBER_PERSON.ROW_VERSION, MEMBER_PERSON.ROW_VERSION.plus(1))
-            .where(MEMBER_PERSON.ORGANISATION_ID.eq(organisationId))
-            .and(MEMBER_PERSON.MEMBER_ID.eq(before.id))
-            .execute()
+        details.person?.let { updatePerson(organisationId, before.id, it, actorId, now) }
         val kept = before.addresses.filter { it.address in details.addresses }
         val ended = before.addresses - kept.toSet()
         // Ended first: one current address per type.
@@ -159,13 +152,52 @@ class JooqMemberStore(
         return checkNotNull(find(organisationId, before.id, null))
     }
 
+    private fun updatePerson(
+        organisationId: UUID,
+        memberId: UUID,
+        person: MemberPerson,
+        actorId: UUID,
+        now: OffsetDateTime,
+    ) {
+        dsl
+            .update(MEMBER_PERSON)
+            .set(MEMBER_PERSON.FIRST_NAME, person.firstName)
+            .set(MEMBER_PERSON.MIDDLE_NAME, person.middleName)
+            .set(MEMBER_PERSON.LAST_NAME, person.lastName)
+            .set(MEMBER_PERSON.DATE_OF_BIRTH_ENC, seal(organisationId, memberId, person))
+            .set(MEMBER_PERSON.PLACE_OF_BIRTH, person.placeOfBirth)
+            .set(MEMBER_PERSON.OCCUPATION, person.occupation)
+            .set(MEMBER_PERSON.GENDER, person.gender?.name)
+            .set(MEMBER_PERSON.MARITAL_STATUS, person.maritalStatus?.name)
+            .set(MEMBER_PERSON.NATIONALITY, person.nationality)
+            .set(MEMBER_PERSON.UPDATED_AT, now)
+            .set(MEMBER_PERSON.UPDATED_BY, actorId)
+            .set(MEMBER_PERSON.ROW_VERSION, MEMBER_PERSON.ROW_VERSION.plus(1))
+            .where(MEMBER_PERSON.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER_PERSON.MEMBER_ID.eq(memberId))
+            .execute()
+    }
+
     override fun touch(
         before: MemberRecord,
+        actorId: UUID,
+    ): MemberRecord = bump(before, before.mandateRule, actorId)
+
+    override fun setMandateRule(
+        before: MemberRecord,
+        rule: MandateRule,
+        actorId: UUID,
+    ): MemberRecord = bump(before, rule, actorId)
+
+    private fun bump(
+        before: MemberRecord,
+        rule: MandateRule?,
         actorId: UUID,
     ): MemberRecord {
         val updated =
             dsl
                 .update(MEMBER)
+                .set(MEMBER.MANDATE_RULE, rule?.name)
                 .set(MEMBER.UPDATED_AT, OffsetDateTime.now())
                 .set(MEMBER.UPDATED_BY, actorId)
                 .set(MEMBER.ROW_VERSION, before.rowVersion + 1)
@@ -243,6 +275,7 @@ class JooqMemberStore(
             displayName = checkNotNull(row.displayName),
             rowVersion = checkNotNull(row.rowVersion),
             createdBy = row.createdBy,
+            mandateRule = row.mandateRule?.let(MandateRule::valueOf),
         )
 
     private fun read(
@@ -266,6 +299,7 @@ class JooqMemberStore(
             preferredLanguage = checkNotNull(row.preferredLanguage),
             person = personOf(organisationId, memberId),
             addresses = addressesOf(organisationId, memberId),
+            mandateRule = summary.mandateRule,
             createdBy = row.createdBy,
             createdAt = checkNotNull(row.createdAt).toInstant(),
             updatedAt = checkNotNull(row.updatedAt).toInstant(),

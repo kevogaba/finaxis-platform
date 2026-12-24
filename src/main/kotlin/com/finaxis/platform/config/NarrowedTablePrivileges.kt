@@ -380,6 +380,8 @@ object NarrowedTablePrivileges {
             "member_transition_log" to appendOnly,
             // V83 (#539): a related party is ended, never deleted.
             "member_related_party" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
+            // V85 (#541): a removed signatory is ended, never deleted.
+            "member_signatory" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             // V78 (#535): a document's sealed key and state only; what it is and where it lives is
             // never rewritten, and no row is deleted: a purged one is evidence.
             "stored_object" to

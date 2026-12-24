@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.application
 
+import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.Gender
@@ -59,6 +60,7 @@ data class MemberRecord(
     val preferredLanguage: String,
     val person: MemberPerson?,
     val addresses: List<StoredMemberAddress>,
+    val mandateRule: MandateRule?,
     val createdBy: UUID?,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -77,6 +79,7 @@ data class MemberSummary(
     val displayName: String,
     val rowVersion: Long,
     val createdBy: UUID?,
+    val mandateRule: MandateRule? = null,
 )
 
 /** What capture and amend both write. */
@@ -84,7 +87,8 @@ data class MemberDetails(
     val homeBranchId: UUID,
     val displayName: String,
     val preferredLanguage: String,
-    val person: MemberPerson,
+    /** Null for a joint, group or company member. */
+    val person: MemberPerson?,
     val addresses: List<MemberAddress>,
 )
 
@@ -164,6 +168,13 @@ interface MemberStore {
     /** Bumps the `row_version` of the locked [before], whose own details do not change. */
     fun touch(
         before: MemberRecord,
+        actorId: UUID,
+    ): MemberRecord
+
+    /** As [touch], also setting the mandate rule of the locked [before]. */
+    fun setMandateRule(
+        before: MemberRecord,
+        rule: MandateRule,
         actorId: UUID,
     ): MemberRecord
 
