@@ -4,7 +4,11 @@ import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.member.ConsentChannel
 import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.MandateRule
+import com.finaxis.platform.member.MemberMandate
+import com.finaxis.platform.member.MemberStanding
+import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.member.MemberType
+import com.finaxis.platform.member.StandingReason
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
@@ -123,6 +127,12 @@ class HexagonalArchitectureTest {
                     // And what a consent entry names, published with `MemberConsents` (#542).
                     .or(JavaClass.Predicates.equivalentTo(ConsentPurpose::class.java))
                     .or(JavaClass.Predicates.equivalentTo(ConsentChannel::class.java))
+                    // And the values of `MemberStandings`, the port products ask and the
+                    // standing route answers (#546).
+                    .or(JavaClass.Predicates.equivalentTo(MemberStanding::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(MemberMandate::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(MemberStandingStatus::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(StandingReason::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",

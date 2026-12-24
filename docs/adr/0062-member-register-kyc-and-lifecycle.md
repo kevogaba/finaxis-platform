@@ -319,6 +319,22 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   `member_document.view`; expiry dates are shown to every `member.view` holder.
 - In a draft a replaced or removed file is destroyed. After submission nothing changes a file.
 
+### Member standing (#546a)
+
+- `MemberStandings` is the port products ask (D10). `of` reads one snapshot; `lockForAct`, for an
+  act that depends on the answer, holds the member row, the signatories' rows and the business date.
+  It asks no permission and decides nothing; an unknown member is no answer.
+- A product is told `NOT_ADMITTED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING` or `EXITED`; an
+  application's states stay inside the module. `NOT_ACTIVE` accompanies every status but `ACTIVE`,
+  so a product that checks only it fails safe.
+- KYC is computed as it is read, on the business date: not current from the day after a current
+  identity number, identity scan, registration certificate or mandate expires (owner decision: with
+  no review interval set, an expired ID still counts), and not current with no business date. A
+  photo, a signature and a proof of payment do not count.
+- `SIGNATORIES_INSUFFICIENT` is the owner's #541 rule: too few signatories can still sign.
+- `GET /api/v1/members/{member_id}/standing` answers it under `member.view`, target-aware. The
+  review interval and `kyc_due_on` come with `kyc_review`.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).
@@ -410,7 +426,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 | Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
 | Relation kind | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
 | Mandate rule | `ANY_ONE`, `ANY_TWO`, `ALL` |
-| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED` |
+| Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT` |
 | Notification event | `member.application.submitted`, `.returned`, `.rejected`, `.approved`, `member.admitted`, `member.kyc.due`, `member.kyc.expired`, `member.suspended`, `member.dormant`, `member.exit.requested`, `member.exited`, `member.acknowledgement.requested` |
 
 **By-law keys (E2):** `entrance_fee` (money), `exit_notice_days` (integer), `dormancy_months`

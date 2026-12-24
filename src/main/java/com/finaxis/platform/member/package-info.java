@@ -12,6 +12,9 @@
  * MemberBusinessDateLookup} and {@code MemberCountryLookup} there, and this module depends on
  * neither {@code iam} nor {@code lifecycle}.
  *
+ * <p>A product learns what a member may do only through {@code MemberStandings} (#546); no class
+ * outside this module reads its tables.
+ *
  * <p>BIAN: Party Reference Data Directory (adapted), Party Lifecycle Management (adapted) — a SACCO
  * member is customer and owner at once, and the number, identifiers and status model are the
  * SACCO's own. See docs/architecture/bian-service-landscape.md.

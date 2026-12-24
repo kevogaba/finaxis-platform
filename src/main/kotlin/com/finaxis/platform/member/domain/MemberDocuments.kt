@@ -32,6 +32,16 @@ enum class MemberDocumentType(
     }
 }
 
+/**
+ * Whether this document proves who the member is, so that its expiry ends KYC currency. A photo,
+ * a signature and a proof of payment do not (#546).
+ */
+val MemberDocumentType.evidencesIdentity: Boolean
+    get() =
+        this == MemberDocumentType.ID_SCAN ||
+            this == MemberDocumentType.REGISTRATION_CERTIFICATE ||
+            this == MemberDocumentType.MANDATE
+
 /** Where a member document is (`chk_member_document_status`). Only a current one is read. */
 enum class MemberDocumentStatus {
     CURRENT,
