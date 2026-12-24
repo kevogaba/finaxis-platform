@@ -32,3 +32,18 @@ enum class MemberIdentityDocument {
     /** A passport. */
     PASSPORT,
 }
+
+/**
+ * The source that verifies a member's identity (ADR 0062 D8). The `identity_verification_source`
+ * key takes one of these names.
+ */
+enum class IdentityVerificationSource {
+    /** The Tanzanian national identification authority's service. */
+    NIDA,
+
+    /** The Kenyan integrated population registration service. */
+    IPRS,
+
+    /** An officer checks a document by hand. */
+    MANUAL,
+}

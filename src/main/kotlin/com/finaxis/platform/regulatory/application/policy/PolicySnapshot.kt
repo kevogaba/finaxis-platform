@@ -21,10 +21,9 @@ import java.util.UUID
  * them (D6). It is built only by `PolicySnapshots.of`, the one place that decodes a version's
  * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
  *
- * Accessors are functions, not properties, because they throw. The class's detekt budget
- * (`allowedFunctionsPerClass: 20`, which counts private functions too) is full: 19 accessors and
- * the private `required`. The next key must first split the snapshot into grouped views, so its
- * accessor arrives on the right view.
+ * Accessors are functions, not properties, because they throw. They are grouped to stay within
+ * detekt's `allowedFunctionsPerClass`: the identity keys are on [identity], and a further group
+ * gets a view of its own.
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
@@ -42,83 +41,100 @@ class PolicySnapshot internal constructor(
 ) {
     private val values: Map<String, Any> = Collections.unmodifiableMap(values.toMap())
 
+    /** The member identity keys. */
+    val identity: IdentityPolicy = IdentityPolicy(this.values)
+
     /** The languages a tenant may present its documents in (ISO 639-1). */
     fun supportedLanguages(): List<String> =
-        required(RegulatoryParameterCatalog.SUPPORTED_LANGUAGES)
+        values.required(RegulatoryParameterCatalog.SUPPORTED_LANGUAGES)
 
     /** The language a tenant defaults to (ISO 639-1). */
-    fun defaultLanguage(): String = required(RegulatoryParameterCatalog.DEFAULT_LANGUAGE)
+    fun defaultLanguage(): String = values.required(RegulatoryParameterCatalog.DEFAULT_LANGUAGE)
 
     /** The currency of the market, every money value's currency (ISO 4217). */
-    fun marketCurrency(): Currency = required(RegulatoryParameterCatalog.MARKET_CURRENCY)
+    fun marketCurrency(): Currency = values.required(RegulatoryParameterCatalog.MARKET_CURRENCY)
 
     /** The time zone of the market (IANA). */
-    fun marketTimezone(): ZoneId = required(RegulatoryParameterCatalog.MARKET_TIMEZONE)
-
-    /** The identity document a member registers with. */
-    fun memberIdentityDocument(): MemberIdentityDocument =
-        required(RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT)
+    fun marketTimezone(): ZoneId = values.required(RegulatoryParameterCatalog.MARKET_TIMEZONE)
 
     /** The day and month the financial year starts. */
-    fun financialYearStart(): MonthDay = required(RegulatoryParameterCatalog.FINANCIAL_YEAR_START)
+    fun financialYearStart(): MonthDay =
+        values.required(RegulatoryParameterCatalog.FINANCIAL_YEAR_START)
 
     /** The minimum core capital, as an amount in the market currency. */
     fun minCoreCapitalAmount(): RegulatoryMoney =
-        required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT)
+        values.required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT)
 
     /** The minimum core capital as a percentage of total assets. */
     fun minCoreCapitalToTotalAssetsPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_TOTAL_ASSETS_PCT)
+        values.required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_TOTAL_ASSETS_PCT)
 
     /** The minimum institutional capital as a percentage of total assets. */
     fun minInstitutionalCapitalToTotalAssetsPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MIN_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT)
+        values.required(RegulatoryParameterCatalog.MIN_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT)
 
     /** The minimum net institutional capital as a percentage of total assets. */
     fun minNetInstitutionalCapitalToTotalAssetsPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT)
+        values.required(
+            RegulatoryParameterCatalog.MIN_NET_INSTITUTIONAL_CAPITAL_TO_TOTAL_ASSETS_PCT,
+        )
 
     /** The minimum core capital as a percentage of deposits. */
     fun minCoreCapitalToDepositsPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_DEPOSITS_PCT)
+        values.required(RegulatoryParameterCatalog.MIN_CORE_CAPITAL_TO_DEPOSITS_PCT)
 
     /** The minimum share of core capital held as retained earnings and reserves. */
     fun minRetainedAndReservesShareOfCoreCapitalPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MIN_RETAINED_AND_RESERVES_SHARE_OF_CORE_CAPITAL_PCT)
+        values.required(
+            RegulatoryParameterCatalog.MIN_RETAINED_AND_RESERVES_SHARE_OF_CORE_CAPITAL_PCT,
+        )
 
     /** The minimum liquidity ratio as a percentage. */
     fun minLiquidityRatioPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MIN_LIQUIDITY_RATIO_PCT)
+        values.required(RegulatoryParameterCatalog.MIN_LIQUIDITY_RATIO_PCT)
 
     /** The maximum external borrowing as a percentage of total assets. */
     fun maxExternalBorrowingToTotalAssetsPct(): BigDecimal =
-        required(RegulatoryParameterCatalog.MAX_EXTERNAL_BORROWING_TO_TOTAL_ASSETS_PCT)
+        values.required(RegulatoryParameterCatalog.MAX_EXTERNAL_BORROWING_TO_TOTAL_ASSETS_PCT)
 
     /** Whether the pack makes tenant authority limits mandatory (ADR 0060 D10). */
     fun authorityLimitsRequired(): Boolean =
-        required(RegulatoryParameterCatalog.AUTHORITY_LIMITS_REQUIRED)
+        values.required(RegulatoryParameterCatalog.AUTHORITY_LIMITS_REQUIRED)
 
     /** How a date on a non-business day moves. */
     fun businessDayConvention(): BusinessDayConvention =
-        required(RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION)
+        values.required(RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION)
 
     /** The days of the week that are non-business days; empty when the market has none. */
-    fun weekendDays(): Set<DayOfWeek> = required(RegulatoryParameterCatalog.WEEKEND_DAYS)
+    fun weekendDays(): Set<DayOfWeek> = values.required(RegulatoryParameterCatalog.WEEKEND_DAYS)
 
     /** The names of the classification schemes every postable account must carry (ADR 0061 A5). */
     fun requiredClassificationSchemes(): Set<String> =
-        required(RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES)
+        values.required(RegulatoryParameterCatalog.REQUIRED_CLASSIFICATION_SCHEMES)
 
     /** The minimum share of a year's surplus transferred to the statutory reserve (ADR 0061). */
     fun reserveTransferMinOfSurplus(): BigDecimal =
-        required(RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS)
+        values.required(RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS)
+}
 
-    /**
-     * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of
-     * the wrong type is a decoder fault, an internal error that names the key alone (decision I).
-     */
-    private inline fun <reified T : Any> required(key: String): T {
-        val value = values[key] ?: throw RegulatoryPolicyErrors.parameterMissing(key)
-        return value as? T ?: throw RegulatoryPolicyErrors.parameterUndecodable(key)
-    }
+/** The member identity keys of a [PolicySnapshot] (ADR 0062 P3). */
+class IdentityPolicy internal constructor(
+    private val values: Map<String, Any>,
+) {
+    /** The identity document a member registers with. */
+    fun memberIdentityDocument(): MemberIdentityDocument =
+        values.required(RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT)
+
+    /** The source that verifies a member's identity; a consumer uses `MANUAL` when absent. */
+    fun identityVerificationSource(): IdentityVerificationSource =
+        values.required(RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE)
+}
+
+/**
+ * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of the
+ * wrong type is a decoder fault, an internal error that names the key alone (decision I).
+ */
+private inline fun <reified T : Any> Map<String, Any>.required(key: String): T {
+    val value = this[key] ?: throw RegulatoryPolicyErrors.parameterMissing(key)
+    return value as? T ?: throw RegulatoryPolicyErrors.parameterUndecodable(key)
 }

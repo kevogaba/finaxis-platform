@@ -455,7 +455,9 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                 RegulatoryParameterCatalog.MARKET_TIMEZONE to
                     { s: PolicySnapshot -> s.marketTimezone() },
                 RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to
-                    { s: PolicySnapshot -> s.memberIdentityDocument() },
+                    { s: PolicySnapshot -> s.identity.memberIdentityDocument() },
+                RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE to
+                    { s: PolicySnapshot -> s.identity.identityVerificationSource() },
                 RegulatoryParameterCatalog.FINANCIAL_YEAR_START to
                     { s: PolicySnapshot -> s.financialYearStart() },
                 RegulatoryParameterCatalog.MIN_CORE_CAPITAL_AMOUNT to

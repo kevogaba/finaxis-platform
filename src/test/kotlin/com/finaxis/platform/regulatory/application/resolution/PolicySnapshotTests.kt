@@ -6,6 +6,8 @@ import com.finaxis.platform.regulatory.application.catalog.CatalogueSamples
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog
 import com.finaxis.platform.regulatory.application.catalog.ValidatedParameter
 import com.finaxis.platform.regulatory.application.policy.BusinessDayConvention
+import com.finaxis.platform.regulatory.application.policy.IdentityPolicy
+import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.PolicySnapshot
 import com.finaxis.platform.regulatory.application.policy.RegulatoryMoney
@@ -129,7 +131,14 @@ class PolicySnapshotTests {
         assertEquals("en", snapshot.defaultLanguage())
         assertEquals(Currency.getInstance("TZS"), snapshot.marketCurrency())
         assertEquals(ZoneId.of("Africa/Dar_es_Salaam"), snapshot.marketTimezone())
-        assertEquals(MemberIdentityDocument.NATIONAL_ID, snapshot.memberIdentityDocument())
+        assertEquals(
+            MemberIdentityDocument.NATIONAL_ID,
+            snapshot.identity.memberIdentityDocument(),
+        )
+        assertEquals(
+            IdentityVerificationSource.NIDA,
+            snapshot.identity.identityVerificationSource(),
+        )
         assertEquals(MonthDay.of(1, 1), snapshot.financialYearStart())
         assertEquals(
             RegulatoryMoney(BigDecimal("10000000"), Currency.getInstance("TZS")),
@@ -204,8 +213,12 @@ class PolicySnapshotTests {
 
     @Test
     fun `every catalogue key has an accessor`() {
-        val methods = PolicySnapshot::class.java.methods.filter { it.parameterCount == 0 }
-        val names = methods.map { it.name }.toSet()
+        val names =
+            views
+                .flatMap { it.methods.toList() }
+                .filter { it.parameterCount == 0 }
+                .map { it.name }
+                .toSet()
 
         assertTrue(RegulatoryParameterCatalog.keys().isNotEmpty())
         RegulatoryParameterCatalog.keys().forEach { key ->
@@ -219,11 +232,20 @@ class PolicySnapshotTests {
         assertTrue(RegulatoryParameterCatalog.keys().isNotEmpty())
 
         RegulatoryParameterCatalog.keys().forEach { key ->
-            val accessor = PolicySnapshot::class.java.getMethod(camel(key))
+            val accessor =
+                views
+                    .flatMap { it.methods.toList() }
+                    .single { it.name == camel(key) && it.parameterCount == 0 }
             val withoutKey = snapshot(full.filter { it.parameterKey != key })
 
+            val target: Any =
+                if (accessor.declaringClass == IdentityPolicy::class.java) {
+                    withoutKey.identity
+                } else {
+                    withoutKey
+                }
             val invocation =
-                assertFailsWith<InvocationTargetException> { accessor.invoke(withoutKey) }
+                assertFailsWith<InvocationTargetException> { accessor.invoke(target) }
             val refusal = assertIs<ConflictException>(invocation.cause, key)
 
             assertEquals("regulatory.parameter_missing", refusal.code, key)
@@ -237,6 +259,7 @@ class PolicySnapshotTests {
             RegulatoryParameterCatalog.BUSINESS_DAY_CONVENTION to "\"SIDEWAYS\"",
             RegulatoryParameterCatalog.WEEKEND_DAYS to "[\"SIDEWAYS\"]",
             RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to "\"SIDEWAYS\"",
+            RegulatoryParameterCatalog.IDENTITY_VERIFICATION_SOURCE to "\"SIDEWAYS\"",
         ).forEach { (key, json) ->
             val refusal =
                 assertFailsWith<IllegalStateException> { snapshot(withValue(key, json)) }
@@ -337,6 +360,9 @@ class PolicySnapshotTests {
 
         assertEquals("A stored regulatory parameter does not decode: $key.", refusal.message, key)
     }
+
+    /** The snapshot and its grouped views, which hold the accessors. */
+    private val views = listOf(PolicySnapshot::class.java, IdentityPolicy::class.java)
 
     private fun camel(key: String): String =
         key

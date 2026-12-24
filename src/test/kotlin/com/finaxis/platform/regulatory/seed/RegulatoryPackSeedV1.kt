@@ -262,6 +262,11 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.UNVERIFIED,
                 reason = "The instrument's text is not verified",
             ),
+            OmittedKey(
+                key = "identity_verification_source",
+                erdStatus = ErdStatus.GAP,
+                reason = "The owner has not confirmed the value",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =
