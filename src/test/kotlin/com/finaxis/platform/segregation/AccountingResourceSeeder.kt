@@ -57,6 +57,7 @@ import com.finaxis.platform.common.context.TenantContext
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_PERIOD
 import com.finaxis.platform.jooq.tables.references.ACCOUNTING_FISCAL_YEAR
+import com.finaxis.platform.jooq.tables.references.BALANCE_WATCH_THRESHOLD
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.CONTROL_ACCOUNT_RECONCILIATION_RUN
 import com.finaxis.platform.jooq.tables.references.FX_REVALUATION_RUN
@@ -601,7 +602,11 @@ class AccountingResourceSeeder(
                 .fetchOne(ORGANISATION_REGULATORY_BINDING.PACK_ID),
         )
 
-    /** A `PENDING` suspense threshold. */
+    /**
+     * A `PENDING` suspense threshold. Its proposer is then rewritten to the checker as the owner:
+     * the list of pending approvals hides a caller's own proposals, and the control calls it as
+     * the administrator, who made every other pending record.
+     */
     private fun proposeThreshold(books: Books): UUID =
         inAccountingContext(books.organisation, books.branch, books.admin) {
             services.thresholds
@@ -613,6 +618,12 @@ class AccountingResourceSeeder(
                         THRESHOLD,
                     ),
                 ).id
+        }.also { id ->
+            dsl
+                .update(BALANCE_WATCH_THRESHOLD)
+                .set(BALANCE_WATCH_THRESHOLD.PROPOSED_BY, books.checker)
+                .where(BALANCE_WATCH_THRESHOLD.ID.eq(id))
+                .execute()
         }
 
     /** The approved mapping set and the rule version the approval routes are probed through. */

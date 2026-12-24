@@ -31,6 +31,7 @@ class AuthorizationServiceViewCouplingTests {
     private val membershipId = uuidV7()
     private val branchId = uuidV7()
     private val queries = Queries()
+    private var membershipReads = 0
     private val requirements =
         FixedViewRequirements(
             mapOf(
@@ -141,6 +142,36 @@ class AuthorizationServiceViewCouplingTests {
         perRequest.requirePermission(userId, organisationId, "branch.view")
 
         assertEquals(readsAfterPreCheck, queries.roleReads)
+    }
+
+    @Test
+    fun `the held codes are those whose views are held too, all from one read`() {
+        queries.tenantCodes = setOf("branch.suspend", "branch.view", "user.invite", "user.view")
+
+        val held =
+            service().heldPermissionsWithViews(
+                userId,
+                organisationId,
+                setOf("branch.suspend", "user.invite", "user.view", "role.view"),
+            )
+
+        assertEquals(setOf("branch.suspend", "user.view"), held)
+        assertEquals(
+            listOf(1, 1, 1),
+            listOf(membershipReads, queries.roleReads, requirements.reads),
+        )
+    }
+
+    @Test
+    fun `a system actor holds every code it is asked about`() {
+        assertEquals(
+            setOf("branch.suspend"),
+            service().heldPermissionsWithViews(
+                SystemActor.ID,
+                organisationId,
+                setOf("branch.suspend"),
+            ),
+        )
     }
 
     @Test
@@ -264,8 +295,15 @@ class AuthorizationServiceViewCouplingTests {
         override fun findMembership(
             userId: UUID,
             organisationId: UUID,
-        ): MembershipSelection =
-            MembershipSelection(membershipId, userId, organisationId, MembershipStatus.ACTIVE)
+        ): MembershipSelection {
+            membershipReads++
+            return MembershipSelection(
+                membershipId,
+                userId,
+                organisationId,
+                MembershipStatus.ACTIVE,
+            )
+        }
 
         override fun organisationStatus(organisationId: UUID) = OrganisationStatus.ACTIVE
 

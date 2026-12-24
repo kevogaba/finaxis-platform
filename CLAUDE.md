@@ -33,7 +33,9 @@ break's sign-off, the control-account filter on the chart, rebuild history) and 
 balance, account ledger with its sealed cursor, roll-up, balance sheet, income statement, and
 #526's cash flow and changes in equity over the pack's reporting lines, with `comparative` years,
 branch-aware for `accounting_report.view` and rate-limited by `accounting-report`) and a bounded
-trial-balance CSV export (`accounting_report.export`, rate-limited by `tenant-export`), ADR 0051;
+trial-balance CSV export (`accounting_report.export`, rate-limited by `tenant-export`), ADR 0051,
+and `/accounting/approvals`, the one list of what awaits an accounting approval (ADR 0038, amended:
+a new maker-checker type joins `AccountingApprovalType` and its store);
 the recurring job `accounting-proof-sweep`, hosted by lifecycle, proves the daily-balance
 projection, reconciles every control account, proves the projection of every foreign-currency
 account (#443) and
