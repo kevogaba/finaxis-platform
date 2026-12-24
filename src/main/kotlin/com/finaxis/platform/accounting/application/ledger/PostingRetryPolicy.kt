@@ -1,5 +1,10 @@
 package com.finaxis.platform.accounting.application.ledger
 
+import org.springframework.core.retry.RetryPolicy
+import org.springframework.dao.ConcurrencyFailureException
+import org.springframework.dao.OptimisticLockingFailureException
+import java.time.Duration
+
 /**
  * The retry budget a posting spends on serialization failures before it gives the request back.
  *
@@ -14,9 +19,8 @@ package com.finaxis.platform.accounting.application.ledger
  * one winner and one abort, measured, whether or not they touch the same accounts or period. The
  * losers are therefore correlated - they were all waiting on one row and are released together -
  * and a fixed or purely exponential backoff would march them into the next collision in lockstep.
- * [MIN_BACKOFF_MILLIS] and [MAX_BACKOFF_MILLIS] with no multiplier select Spring Retry's
- * uniform-random backoff, which spreads a burst across the interval instead of preserving its
- * shape. The absence of a multiplier is a decision, not an omission.
+ * The wait is therefore uniformly random between [MIN_BACKOFF_MILLIS] and [MAX_BACKOFF_MILLIS] and
+ * never grows, which spreads a burst across the interval instead of preserving its shape.
  *
  * **Five attempts because the counter is a real ceiling, not because five is lucky.** Retrying past
  * the point where a tenant's arrival rate exceeds what gapless numbering can absorb does not find
@@ -30,10 +34,6 @@ package com.finaxis.platform.accounting.application.ledger
  * be slow enough for `reacquireIfStale` to treat its own in-flight claim as abandoned and hand the
  * `Idempotency-Key` to someone else. Raising these numbers by orders of magnitude would reopen
  * that question.
- *
- * `const val` rather than literals in the annotation because `@Retryable`'s attributes must be
- * compile-time constants, and because Detekt's `MagicNumber` rule exempts constant declarations but
- * not annotation arguments - so this object is also the only place the values can be named.
  */
 object PostingRetryPolicy {
     /** Five attempts: the original and four retries. */
@@ -44,4 +44,23 @@ object PostingRetryPolicy {
 
     /** The longest backoff between attempts, in milliseconds. */
     const val MAX_BACKOFF_MILLIS = 250L
+
+    /** What is retried, how often, and how long a loser waits first. */
+    val POLICY: RetryPolicy =
+        RetryPolicy
+            .builder()
+            .predicate(::isLostRace)
+            .maxRetries(MAX_ATTEMPTS - 1L)
+            .delay(Duration.ofMillis(MIN_BACKOFF_MILLIS))
+            .jitter(Duration.ofMillis(MAX_BACKOFF_MILLIS - MIN_BACKOFF_MILLIS))
+            .maxDelay(Duration.ofMillis(MAX_BACKOFF_MILLIS))
+            .build()
+
+    /**
+     * Whether [failure] itself is a serialization failure or a deadlock. Its cause does not count
+     * (`RetryPolicy`'s `includes` would match it), because a refusal may carry one, and neither
+     * does a row-version conflict, which is for whoever owns that row.
+     */
+    fun isLostRace(failure: Throwable): Boolean =
+        failure is ConcurrencyFailureException && failure !is OptimisticLockingFailureException
 }

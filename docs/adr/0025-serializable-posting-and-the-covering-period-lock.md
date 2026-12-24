@@ -28,7 +28,7 @@ now rolls back for every `Throwable`, and the product-facing port gains a revers
 opener's transaction. See "Amendment (#357)" at the end.
 
 This record shipped with a stated forward dependency — the isolation raise landed first, with no
-retry — and the branch that follows discharges it. The Spring Retry boundary, the
+retry — and the branch that follows discharges it. The retry boundary, the
 `accounting.posting_retries_exhausted` code and the two integration assertions that were weakened
 for one branch are described below as what exists, not as what is coming. Following
 [ADR 0024](0024-journal-line-append-guard-and-trigger-policy.md), the amendment is folded into this
@@ -341,34 +341,26 @@ reads the committed `CLOSED` and the caller gets `accounting.fiscal_period_close
 therefore load-bearing for what the caller is told, not only for throughput.
 
 **The retry boundary is `PostingTransactionBoundary.execute`, and it carries no transaction advice,
-so the nesting is structural rather than a dependence on advisor precedence.** `@Retryable` and
-`@Recover` sit on the boundary bean in `application.ledger`; the transaction is opened one call
-later, on `SerializablePostingTransaction`, and the two annotations never appear on one method.
-Calls arriving through the exposed `PostingTransactions.execute` are retried too, because that
-class delegates to the boundary bean through its proxy — one advisor, one budget, no second
-annotation for a product module to get wrong. The structure is what makes it correct, and the
-reason is measured: a serialization failure can be raised by `COMMIT` itself, as
-*"could not serialize access due to read/write dependencies among transactions — Reason code:
-Canceled on identification as a pivot, during commit attempt"*. That exception is thrown **by** the
-transaction interceptor, so only strictly outer advice can ever see it, and it never reaches jOOQ's
-`ExecuteListener`, so no statement-level translator sees it either. Co-locating the annotations and
-pinning `@EnableRetry`'s order numerically would be correct today and one `@Order` attribute away
-from silently never retrying the commit-time case — which is the case the boundary exists for.
-`@EnableRetry(order = Ordered.LOWEST_PRECEDENCE - 1)` is still written, on
-`AccountingModuleConfiguration`, so the intent survives a refactor that puts the annotations back
-together; nothing here depends on it. The separation has a second, operational consequence: the
+so the nesting is structural rather than a dependence on advisor precedence.** The boundary bean in
+`application.ledger` retries through a `RetryTemplate`; the transaction is opened one call later, on
+`SerializablePostingTransaction`. Calls arriving through the exposed `PostingTransactions.execute`
+are retried too, because that class delegates to the boundary bean — one budget, and no second retry
+for a product module to get wrong. The structure is what makes it correct, and the reason is
+measured: a serialization failure can be raised by `COMMIT` itself, as *"could not serialize access
+due to read/write dependencies among transactions — Reason code: Canceled on identification as a
+pivot, during commit attempt"*. That exception is thrown **by** the transaction interceptor, so only
+code strictly outside it can ever see it, and it never reaches jOOQ's `ExecuteListener`, so no
+statement-level translator sees it either. The separation has a second, operational consequence: the
 transaction has committed or rolled back and its pooled connection has been **returned** before any
-backoff sleeps, which matters because HikariCP is at its unconfigured default of ten connections
-and a backoff that pinned one would be an outage rather than a delay. The annotation is
-`org.springframework.retry.annotation.Retryable`, not the `org.springframework.resilience`
-annotation that spring-context also ships: the two differ only by package, and only the former has
-`@Recover`, which is the whole of translating an exhausted budget into a named code. The retry
-lives on the internal boundary rather than on the exposed `PostingTransactions` for the same reason
-the generic seam does — the exposed package must stay free of type variables, and a retry budget is
-an internal detail the module's public contract gains nothing by naming.
+backoff sleeps, which matters because HikariCP is at its unconfigured default of ten connections and
+a backoff that pinned one would be an outage rather than a delay. The retry is Spring Framework's
+own (`org.springframework.core.retry`). The retry lives on the internal boundary rather than on the
+exposed `PostingTransactions` for the same reason the generic seam does — the exposed package must
+stay free of type variables, and a retry budget is an internal detail the module's public contract
+gains nothing by naming.
 
 **One SQLSTATE arrives as two Spring exception classes, so the retry matches on their supertype.**
-`retryFor` is `ConcurrencyFailureException`. A statement-level `40001` travels jOOQ's
+The policy retries `ConcurrencyFailureException`. A statement-level `40001` travels jOOQ's
 `DefaultExceptionTranslatorExecuteListener` → `SQLErrorCodeSQLExceptionTranslator("PostgreSQL")` →
 `CannotSerializeTransactionException`. A commit-time `40001` never reaches jOOQ at all:
 `JdbcTransactionManager.translateException` handles it, and in Spring 7 the default translator is
@@ -377,7 +369,7 @@ none — whose `instanceof` chain misses pgjdbc's `PSQLException` and falls thro
 `SQLStateSQLExceptionTranslator` → `CannotAcquireLockException`. Retrying on
 `CannotSerializeTransactionException` alone would therefore compile, pass review, and silently miss
 every SSI pivot. `ConcurrencyFailureException` is the only common supertype, and it also covers
-`40P01`'s `DeadlockLoserDataAccessException`. `noRetryFor` excludes
+`40P01`'s `DeadlockLoserDataAccessException`. The policy excludes
 `OptimisticLockingFailureException`, which extends it but is a different decision: a row-version
 conflict is a stale write, not a serialization race, and re-running it would just lose again.
 Accounting's own `ConflictException` is an `ApplicationException`, outside this hierarchy
@@ -387,8 +379,7 @@ breaks a test rather than the retry.
 
 **The retry budget is sized by argument, not by measurement, and the deferred throughput issue owns
 it.** `PostingRetryPolicy` fixes five attempts and a uniform-random backoff between 20 and 250
-milliseconds — `delay` plus `maxDelay` with no `multiplier`, which is what selects Spring Retry's
-uniform policy rather than an exponential one. The shape follows from where the aborts come from:
+milliseconds, which never grows. The shape follows from where the aborts come from:
 the dominant source is the per-tenant `reference_sequence` row every posting updates, so losers
 arrive in correlated bursts, and unjittered retries would move in lockstep and collide again. Five
 attempts because that counter is a genuine capacity ceiling rather than a transient: a tenant whose
@@ -475,11 +466,11 @@ build would say so.
 
 **`AccountingBoundaryRuleTests`' "no broker or background job may sit in the posting critical path"
 is not violated by the retry.** That rule forbids `org.springframework.amqp..`,
-`io.namastack.outbox..` and `org.jobrunr..` inside accounting, and spring-retry is none of them:
+`io.namastack.outbox..` and `org.jobrunr..` inside accounting, and the retry is none of them:
 the retry re-runs the same synchronous transaction on the caller's own thread, introduces no queue,
 no scheduler and no second thread, and the caller's request is still answered by the call that made
 it. What it adds is latency on a contended posting, bounded by the budget above. A companion rule
-pins `PostingTransactionBoundary` as the only `@Retryable` class in accounting, so a second,
+pins `PostingTransactionBoundary` as the only class in accounting that retries, so a second,
 differently-configured retry boundary cannot appear unnoticed and quietly acquire a different
 budget for the same failure.
 
@@ -543,7 +534,7 @@ declaration on `DefaultPostingService`. Spring's default rule rolls back only on
 unchecked, so the engine's own failures always rolled back; but the unit of work is a product's
 lambda, and Kotlin lets a lambda throw `IOException` or a bare `Exception` without declaring it.
 Under the default the transaction committed the journal and the product's partial writes, and the
-boundary's `@Recover` then rethrew into a caller that believed nothing had happened - the partial
+boundary then rethrew into a caller that believed nothing had happened - the partial
 financial write `INV-12` forbids. The one-opener decision above is what makes the fix one attribute:
 there is exactly one declaration to correct. `ProductPostingContractIntegrationTests` throws a
 checked exception from the unit of work and asserts every atomicity probe unchanged.
@@ -577,7 +568,7 @@ calls the boundary, whose work is `IdempotencyExecutor.executeInBoundaryTransact
 and refusing any joined transaction not declared `SERIALIZABLE` - whose operation is the controller
 body. The order is therefore:
 
-1. `PostingTransactionBoundary` (spring-retry, outermost), then `SerializablePostingTransaction`
+1. `PostingTransactionBoundary` (the retry, outermost), then `SerializablePostingTransaction`
    opening `SERIALIZABLE`;
 2. the executor joins it and acquires the key (advisory lock, `IN_PROGRESS` row);
 3. the controller body, calling only joining entries (`PostingService.post`,
@@ -648,3 +639,16 @@ The upper-case codes this record names (`IDEMPOTENCY_REQUEST_IN_PROGRESS`, and t
 `idempotency_key_reused` and `invalid_idempotency_key`, with `invalid_query_encoding` and
 `request_body_too_large`, so every problem code follows one convention
 (`docs/architecture/api-governance.md`). The behaviour above is unchanged; only the spelling is.
+
+## Amendment (#763): the retry is Spring Framework's own
+
+This record first chose the Spring Retry library, because the `@Retryable` built into Spring
+Framework 7 has no `@Recover` and so cannot turn an exhausted budget into
+`accounting.posting_retries_exhausted`. The framework's `RetryTemplate`, called from code, needs no
+such callback: `PostingTransactionBoundary` catches its `RetryException` and names the error itself.
+So the library, its annotations and the three recovery methods are gone, two of which existed only
+to throw again what was never retried. The budget, the wait and every outcome are unchanged.
+
+The policy judges the failure itself, by a predicate, and not with `includes`, which also matches
+nested causes and would retry a refusal that a lost race had caused.
+`AccountingBoundaryRuleTests` refuses the library and any second retry in accounting.

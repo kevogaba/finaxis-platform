@@ -148,9 +148,9 @@ deliberate choice against `ApiExceptionHandler`:
 - it would count a request, not an outcome, so a retried posting would be counted once per
   response instead of once per attempt.
 
-A refused posting rethrows the **same** exception instance. `PostingTransactionBoundary`'s
-`@Recover` overloads match on the exception's type, and an instrumented wrapper that wraps or
-replaces it would change which recovery runs. The test asserts identity, not only type.
+A refused posting rethrows the **same** exception instance. `PostingTransactionBoundary` decides
+what to retry and what to answer from the exception itself, so an instrumented wrapper that wraps or
+replaces it would change the outcome. The test asserts identity, not only type.
 
 ### 5. Gauges, not counters, for sweep findings
 
