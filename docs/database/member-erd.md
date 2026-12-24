@@ -6,7 +6,8 @@ workflows (W1-W7) and design points (P1-P15) it implements. ADR 0062 is **Accept
 and this document follows it. #532 has built the register tables (`V76`), the state machine and the
 member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #536 has built the
 notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
-(`V81`), the blind index, the normalisation, the identifier routes and the member search; the rest
+(`V81`), the blind index, the normalisation, the identifier routes and the member search; #538 has
+built the identity verification evidence table (`V82`, no writer yet); the rest
 is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
@@ -293,6 +294,16 @@ Owner `member`. #538. APP, TENANT.
 | `verified_at` | `TIMESTAMPTZ` | no | |
 
 Index `(organisation_id, member_identifier_id, verified_at DESC)`. Privileges: `SELECT, INSERT`.
+
+### As built (#538)
+
+`V82__member_identity_verification.sql` creates the table as above, with these CHECKs:
+`document_seen` is one of `NATIONAL_ID_CARD`, `PASSPORT`, `REGISTRATION_CERTIFICATE` or
+`TAX_CERTIFICATE`; `fallback_reason` is `SOURCE_NOT_CONFIGURED` or `SOURCE_UNAVAILABLE` and only
+with `MANUAL`; `external_reference` is 1-128 characters of `A-Z a-z 0-9 . _ : / + = -`, so no raw
+response fits. It seeds `member_identity.verify` (`MUTATION`, `TENANT`, `MEDIUM`,
+`43000000-…-009`, requires `member.view`) for the administrators only. Nothing writes the table
+and no route checks the code yet.
 
 ## Parties and employment
 

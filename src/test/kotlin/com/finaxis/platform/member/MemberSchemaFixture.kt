@@ -2,6 +2,7 @@ package com.finaxis.platform.member
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.jooq.tables.references.BRANCH
+import com.finaxis.platform.jooq.tables.references.IDENTITY_VERIFICATION
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
@@ -122,6 +123,40 @@ class MemberSchemaFixture(
             .set(MEMBER_IDENTIFIER.EXPIRES_ON, identifier.expiresOn)
             .set(MEMBER_IDENTIFIER.CREATED_AT, now)
             .set(MEMBER_IDENTIFIER.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+
+    /** What an identity verification row varies in. */
+    data class Verification(
+        val source: String = "MANUAL",
+        val outcome: String = "VERIFIED",
+        val documentSeen: String? = "NATIONAL_ID_CARD",
+        val reference: String? = null,
+        val fallbackReason: String? = null,
+    )
+
+    /** Inserts [verification] of the identifier. */
+    fun verification(
+        organisationId: UUID,
+        identifierId: UUID,
+        verification: Verification = Verification(),
+    ): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(IDENTITY_VERIFICATION)
+            .set(IDENTITY_VERIFICATION.ID, id)
+            .set(IDENTITY_VERIFICATION.ORGANISATION_ID, organisationId)
+            .set(IDENTITY_VERIFICATION.MEMBER_IDENTIFIER_ID, identifierId)
+            .set(IDENTITY_VERIFICATION.SOURCE, verification.source)
+            .set(IDENTITY_VERIFICATION.OUTCOME, verification.outcome)
+            .set(IDENTITY_VERIFICATION.DOCUMENT_SEEN, verification.documentSeen)
+            .set(IDENTITY_VERIFICATION.EXTERNAL_REFERENCE, verification.reference)
+            .set(IDENTITY_VERIFICATION.FALLBACK_REASON, verification.fallbackReason)
+            .set(IDENTITY_VERIFICATION.VERIFIED_BY, uuidV7())
+            .set(IDENTITY_VERIFICATION.VERIFIED_AT, now)
+            .set(IDENTITY_VERIFICATION.CREATED_AT, now)
             .execute()
         return id
     }

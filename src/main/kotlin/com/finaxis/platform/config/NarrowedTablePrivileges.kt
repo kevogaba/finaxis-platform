@@ -413,6 +413,8 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V82 (#538): identity verification evidence is never rewritten or removed.
+            "identity_verification" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),
             "audit_event" to Narrowed(setOf("SELECT", "INSERT", "DELETE")),
             "flyway_schema_history" to Narrowed(setOf("SELECT")),
