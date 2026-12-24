@@ -22,6 +22,7 @@ import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationTo
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
@@ -137,6 +138,41 @@ class JournalApiIntegrationTests(
         assertEquals(id.toString(), lineage.node("journal").text("id"))
         assertEquals(2, lineage.node("journal").get("lines").size())
         assertNoInternals(lineage)
+    }
+
+    @Test
+    fun `every read of a journal names the account of each line as it is called now`() {
+        val tenant = tenant("jrn-names")
+        val id = post(tenant, "40.00")
+        renameAccount(tenant.cashAccountId, "Cash at bank")
+        val reader = fx.newUser("jrn-names-reader")
+        tenants.grantBranchPermissionsWithViews(
+            tenant.organisationId,
+            tenant.branchId,
+            reader,
+            "journal.view",
+        )
+
+        val detail = get(tenant, reader, "$BASE/$id")
+        val number = detail.text("entry_number")
+        val reads =
+            listOf(
+                detail.node("lines"),
+                get(tenant, reader, "$BASE/by-number/$number").node("lines"),
+                get(tenant, reader, "$BASE/$id/lineage").node("journal").get("lines"),
+            )
+        reads.forEach { lines ->
+            assertEquals(listOf("5010", "1010"), lines.values().map { it.text("account_code") })
+            assertEquals("Cash at bank", lines.get(1).text("account_name"))
+        }
+
+        val reverser = fx.newAdministrator(tenant, "jrn-names-admin")
+        val reversal =
+            reverse(tenant, reverser, id, """{"reason":"Mis-keyed"}""")
+                .andReturn()
+                .response
+                .let { json.readTree(it.contentAsString).get("reversal") }
+        assertEquals("Cash at bank", reversal.get("lines").get(1).text("account_name"))
     }
 
     @Test
@@ -776,6 +812,15 @@ class JournalApiIntegrationTests(
     }
 
     // ---- helpers --------------------------------------------------------------------------------
+
+    private fun renameAccount(
+        accountId: UUID,
+        name: String,
+    ) = dsl
+        .update(GL_ACCOUNT)
+        .set(GL_ACCOUNT.ACCOUNT_NAME, name)
+        .where(GL_ACCOUNT.ID.eq(accountId))
+        .execute()
 
     private fun tenant(label: String) = fx.provisionTenant(label, fx.newUser(label))
 

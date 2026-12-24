@@ -16,6 +16,7 @@ import com.finaxis.platform.accounting.domain.changedFieldsTo
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
+import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.pagination.PaginationProperties
 import org.springframework.dao.DuplicateKeyException
@@ -304,8 +305,13 @@ class ChartOfAccountsService(
             )
         }
         return accounts
-            .list(command.organisationId, command.afterCode, size, command.isControlAccount)
-            .copy(pageSize = size)
+            .list(
+                command.organisationId,
+                command.afterCode,
+                size,
+                command.isControlAccount,
+                command.search?.let(::requireSearchText),
+            ).copy(pageSize = size)
     }
 
     /**
@@ -760,7 +766,9 @@ fun <T> Patch<T>.orKeep(current: T): T =
  * Request for one bounded page of the chart. A null [pageSize] takes the platform default
  * (`finaxis.pagination.default-page-size`), and a size above `max-page-size` is refused. A
  * non-null [isControlAccount] keeps only accounts whose control flag equals it, so `true` lists
- * the control accounts a reconciliation can run against (ADR 0051, Q6).
+ * the control accounts a reconciliation can run against (ADR 0051, Q6). A non-null [search] is
+ * trimmed, is then 1 to 100 characters, and keeps only the accounts whose code starts with it or
+ * whose name contains it, ignoring case.
  */
 data class ListGlAccountsCommand(
     val organisationId: UUID,
@@ -768,9 +776,24 @@ data class ListGlAccountsCommand(
     val afterCode: AccountCode? = null,
     val pageSize: Int? = null,
     val isControlAccount: Boolean? = null,
+    val search: String? = null,
 )
 
 private const val HEADER_NOT_POSTABLE = "accounting.gl_account_header_not_postable"
+
+private const val MAX_SEARCH_LENGTH = 100
+
+/** The trimmed search text, refused unless it is 1 to [MAX_SEARCH_LENGTH] characters. */
+private fun requireSearchText(raw: String): String {
+    val text = raw.trim()
+    if (text.codePointCount(0, text.length) !in 1..MAX_SEARCH_LENGTH) {
+        throw InvalidRequestException(
+            code = "invalid_parameter",
+            safeDetail = "The search text must be 1 to $MAX_SEARCH_LENGTH characters.",
+        )
+    }
+    return text
+}
 
 /**
  * Rejects a header account that also claims to accept manual entries.

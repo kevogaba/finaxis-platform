@@ -6,6 +6,8 @@ import com.finaxis.platform.accounting.application.AccountingAuditCommands
 import com.finaxis.platform.accounting.application.AccountingControls
 import com.finaxis.platform.accounting.application.AuthorityLimitGuard
 import com.finaxis.platform.accounting.application.ControlAttempt
+import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.GlAccountNameLookup
 import com.finaxis.platform.accounting.application.GlAccountPostingPolicy
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.HistoryPage
@@ -97,6 +99,7 @@ class ManualJournalService(
     private val journals: ManualJournalStore,
     private val revisionStore: ManualJournalRevisionStore,
     private val accounts: GlAccountStore,
+    private val accountNames: GlAccountNameLookup,
     private val tenants: AccountingTenantLookup,
     private val makers: ManualJournalMakerResolver,
     private val engine: PostingEngine,
@@ -465,7 +468,9 @@ class ManualJournalService(
             "Reading a manual journal",
         )
         val journal = journals.find(organisationId, journalId) ?: throw notFound()
-        return ManualJournalDetail(journal, journals.findLines(organisationId, journalId))
+        val lines = journals.findLines(organisationId, journalId)
+        val names = accountNames.find(organisationId, lines.map { it.accountId })
+        return ManualJournalDetail(journal, lines, names)
     }
 
     /**
@@ -490,14 +495,21 @@ class ManualJournalService(
             "Reading a manual journal's revisions",
         )
         journals.find(query.organisationId, query.journalId) ?: throw notFound()
+        val revisions =
+            revisionStore.findRevisions(
+                query.organisationId,
+                query.journalId,
+                query.page.toLong() * size,
+                size,
+            )
+        // One read for the page: its revisions mostly name the same accounts.
+        val names =
+            accountNames.find(
+                query.organisationId,
+                revisions.flatMap { it.lines }.map { it.accountId }.distinct(),
+            )
         return HistoryPage(
-            items =
-                revisionStore.findRevisions(
-                    query.organisationId,
-                    query.journalId,
-                    query.page.toLong() * size,
-                    size,
-                ),
+            items = revisions.map { it.copy(accountNames = names) },
             page = query.page,
             pageSize = size,
             totalItems = revisionStore.countRevisions(query.organisationId, query.journalId),
@@ -1000,4 +1012,5 @@ data class ListManualJournalRevisionsQuery(
 data class ManualJournalDetail(
     val journal: ManualJournal,
     val lines: List<ManualJournalLine>,
+    val accountNames: Map<UUID, GlAccountName>,
 )

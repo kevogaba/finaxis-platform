@@ -1031,6 +1031,7 @@ internal class FakeControlAccountStore : GlAccountStore {
         afterCode: AccountCode?,
         pageSize: Int,
         isControlAccount: Boolean?,
+        search: String?,
     ): GlAccountPage = unused()
 
     private fun unused(): Nothing = error("reconciliation does not read the chart this way")

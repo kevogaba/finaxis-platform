@@ -18,6 +18,7 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipal
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
 import com.finaxis.platform.jooq.tables.references.JOURNAL_LINE
 import com.finaxis.platform.jooq.tables.references.MANUAL_JOURNAL
@@ -183,6 +184,29 @@ class ManualJournalApiIntegrationTests(
         }
 
         assertEquals("One", get(tenant, "${ApiPaths.ACCOUNTING_MANUAL_JOURNALS}/$id").text("title"))
+    }
+
+    @Test
+    fun `a draft and its revisions name each account as it is called now, to any journal reader`() {
+        val tenant = tenant("api-names")
+        val id = create(tenant, tenant.maker, lines(tenant, "10.00")).body().id()
+        patch(tenant, tenant.maker, id, """{"row_version":0,"title":"Second"}""")
+            .andExpect { status { isOk() } }
+        dsl
+            .update(GL_ACCOUNT)
+            .set(GL_ACCOUNT.ACCOUNT_NAME, "Cash at bank")
+            .where(GL_ACCOUNT.ID.eq(tenant.cashAccountId))
+            .execute()
+        val reader = fx.newUser("api-names-reader")
+        tenants.grantTenantPermissionsExactly(tenant.organisationId, reader, "journal.view")
+
+        val path = "${ApiPaths.ACCOUNTING_MANUAL_JOURNALS}/$id"
+        val detail = getRaw(tenant, reader, path).body().node("lines")
+        val revision = getRaw(tenant, reader, "$path/revisions").body().node("items").get(0)
+        listOf(detail, revision.get("lines")).forEach { lines ->
+            assertEquals(listOf("5010", "1010"), lines.values().map { it.text("account_code") })
+            assertEquals("Cash at bank", lines.get(1).text("account_name"))
+        }
     }
 
     @Test

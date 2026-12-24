@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.ledger.JournalEntryView
 import com.finaxis.platform.accounting.application.ledger.JournalLineView
 import com.finaxis.platform.accounting.application.ledger.JournalQueryService
@@ -190,6 +191,8 @@ class JournalControllerTests
                             status { isOk() }
                             jsonPath("$.entry_number") { value("7") }
                             jsonPath("$.lines[0].amount") { value("1000.10") }
+                            jsonPath("$.lines[0].account_code") { value("1000") }
+                            jsonPath("$.lines[0].account_name") { value("Cash") }
                             jsonPath("$.lines[0].functional_amount") { value("1000.100000") }
                             jsonPath("$.lines[0].functional_per_unit_rate") { value("1") }
                             jsonPath("$.lines[1].side") { value("CREDIT") }
@@ -397,16 +400,15 @@ class JournalControllerTests
                 postedBy = actorId,
             )
 
-        private fun posted(reverses: java.util.UUID? = null) =
-            PostedJournal(
+        private fun posted(reverses: java.util.UUID? = null): PostedJournal {
+            val lines = listOf(line(1, PostingSide.DEBIT), line(2, PostingSide.CREDIT))
+            return PostedJournal(
                 header = view(reverses),
-                lines =
-                    listOf(
-                        line(1, PostingSide.DEBIT),
-                        line(2, PostingSide.CREDIT),
-                    ),
+                lines = lines,
                 reversedByJournalEntryId = uuidV7(),
+                accountNames = lines.associate { it.accountId to GlAccountName("1000", "Cash") },
             )
+        }
 
         private fun line(
             number: Int,

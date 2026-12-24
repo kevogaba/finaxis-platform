@@ -82,19 +82,23 @@ class GlAccountController(
                 "page. `size` defaults to and is capped by the platform's pagination " +
                 "properties. Cancelled drafts are not listed. `control=true` lists only the " +
                 "control accounts (the accounts a reconciliation run names), `control=false` " +
-                "only the others; absent lists every account.",
+                "only the others; absent lists every account. `q` keeps the accounts whose code " +
+                "starts with it or whose name contains it, ignoring case.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Chart page"),
         ApiResponse(
             responseCode = "400",
-            description = "Invalid cursor or page size",
+            description = "Invalid cursor, page size or search text",
         ),
     )
     fun list(
         @RequestParam(required = false) cursor: String?,
         @RequestParam(required = false) size: Int?,
         @RequestParam(required = false) control: Boolean?,
+        @Parameter(description = "Search text, 1 to 100 characters after trimming.")
+        @RequestParam(required = false)
+        q: String?,
     ): ApiKeysetPage<GlAccountResponse> {
         val context = contexts.requireTenantContext()
         val after = parseGlAccountCursor(cursor)
@@ -106,6 +110,7 @@ class GlAccountController(
                     afterCode = after,
                     pageSize = size,
                     isControlAccount = control,
+                    search = q,
                 ),
             )
         return ApiKeysetPage(

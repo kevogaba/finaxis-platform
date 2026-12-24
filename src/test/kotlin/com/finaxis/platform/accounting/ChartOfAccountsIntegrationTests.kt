@@ -3,6 +3,8 @@ package com.finaxis.platform.accounting
 import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.accounting.application.ChartOfAccountsService
 import com.finaxis.platform.accounting.application.CreateGlAccountCommand
+import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.GlAccountNameLookup
 import com.finaxis.platform.accounting.application.GlAccountStore
 import com.finaxis.platform.accounting.application.GlAccountWriteStore
 import com.finaxis.platform.accounting.application.ListGlAccountsCommand
@@ -18,6 +20,7 @@ import com.finaxis.platform.accounting.domain.NormalBalance
 import com.finaxis.platform.common.application.ApplicationException
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
+import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
@@ -52,6 +55,7 @@ import kotlin.test.assertTrue
 class ChartOfAccountsIntegrationTests(
     private val chart: ChartOfAccountsService,
     private val accounts: GlAccountStore,
+    private val accountNames: GlAccountNameLookup,
     private val writes: GlAccountWriteStore,
     private val dsl: DSLContext,
     organisationProvisioningService: OrganisationProvisioningService,
@@ -232,6 +236,78 @@ class ChartOfAccountsIntegrationTests(
         )
         // The bound itself is asserted by `an over-large page is refused with a named code`; the
         // adapter no longer carries a second ceiling of its own to check here.
+    }
+
+    @Test
+    fun `a search matches the start of a code or any part of a name, as plain characters`() {
+        val organisationId = tenants.createActiveOrganisation("coa-search", ACTOR_ID)
+        mapOf(
+            "1000" to "Cash at bank",
+            "10A0" to "Till",
+            "1100" to "Petty cash",
+            "2000" to "Savings 5%_fee",
+            "3000" to "Share \\ capital",
+        ).forEach { (code, name) ->
+            withRequestContext {
+                chart.create(postableCommand(organisationId, code).copy(name = name))
+            }
+        }
+        val old =
+            withRequestContext {
+                chart.create(postableCommand(organisationId, "1900").copy(name = "Cash old"))
+            }
+        dsl
+            .update(GL_ACCOUNT)
+            .set(GL_ACCOUNT.STATUS, GlAccountStatus.CANCELLED.name)
+            .where(GL_ACCOUNT.ID.eq(old.id))
+            .execute()
+
+        fun search(
+            text: String,
+            after: String? = null,
+            size: Int? = null,
+        ) = withRequestContext {
+            chart.list(
+                ListGlAccountsCommand(
+                    organisationId = organisationId,
+                    actorId = ACTOR_ID,
+                    afterCode = after?.let(::AccountCode),
+                    pageSize = size,
+                    search = text,
+                ),
+            )
+        }.accounts.map { it.code.value }
+
+        assertEquals(listOf("1000", "1100"), search("CASH"), "any part of a name, any case")
+        assertEquals(listOf("1000", "10A0"), search(" 10 "), "the start of a code, trimmed")
+        assertEquals(listOf("10A0"), search("10a"))
+        assertEquals(emptyList(), search("00"), "not the middle of a code")
+        assertEquals(listOf("2000"), search("5%_"), "a wildcard is an ordinary character")
+        assertEquals(emptyList(), search("c%h"))
+        listOf("1_0", "1%0").forEach { assertEquals(emptyList(), search(it), "in a code too") }
+        assertEquals(listOf("3000"), search("e \\ c"))
+        assertEquals(listOf("1100"), search("cash", after = "1000", size = 1))
+        listOf("x", "\uD83D\uDE00").forEach { character ->
+            assertEquals(emptyList(), search(character.repeat(100)), "100 characters are allowed")
+        }
+        listOf("", "   ", "x".repeat(101)).forEach { text ->
+            val refused = assertFailsWith<InvalidRequestException> { search(text) }
+            assertEquals("invalid_parameter", refused.code)
+        }
+    }
+
+    @Test
+    fun `an account is named for its own tenant only`() {
+        val organisationId = tenants.createActiveOrganisation("coa-names", ACTOR_ID)
+        val other = tenants.createActiveOrganisation("coa-names-other", ACTOR_ID)
+        val account = withRequestContext { chart.create(postableCommand(organisationId, "1010")) }
+
+        assertEquals(
+            mapOf(account.id to GlAccountName("1010", "Account 1010")),
+            accountNames.find(organisationId, listOf(account.id, account.id)),
+        )
+        assertEquals(emptyMap(), accountNames.find(other, listOf(account.id)))
+        assertEquals(emptyMap(), accountNames.find(organisationId, emptyList()))
     }
 
     @Test

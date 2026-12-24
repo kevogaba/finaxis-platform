@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.application.manual
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
@@ -47,7 +48,8 @@ data class ManualJournalDraftContent(
  * draft's row version at that moment, the value the `journal.amend_manual` audit row names as
  * `amendedFromRowVersion`. [amendedBy] and [amendedAt] are who replaced it and when. The free text
  * here (title, narrative, reference, line narratives) is kept on this accounting table and never on
- * the audit row (#366).
+ * the audit row (#366). [accountNames] is not part of the stored version: the service adds the
+ * code and present name of each account its lines name.
  */
 data class ManualJournalRevision(
     val organisationId: UUID,
@@ -64,6 +66,7 @@ data class ManualJournalRevision(
     val lines: List<ManualJournalLine>,
     val amendedBy: UUID,
     val amendedAt: Instant,
+    val accountNames: Map<UUID, GlAccountName> = emptyMap(),
 )
 
 /**

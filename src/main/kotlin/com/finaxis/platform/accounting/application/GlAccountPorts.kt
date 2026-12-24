@@ -271,7 +271,8 @@ interface GlAccountStore {
      * A `CANCELLED` draft is not part of the chart and is not listed (#390); it stays readable by
      * id. [isControlAccount] narrows the page to the accounts whose control flag equals it (the
      * control accounts a reconciliation run names), keeping the keyset by code; null lists every
-     * account.
+     * account. [search] keeps the accounts whose code starts with it or whose name contains it,
+     * ignoring case; `%` and `_` in it are ordinary characters.
      *
      * There is no unpaginated variant on purpose: `INV-15` requires every accounting query to be
      * bounded, and an "all accounts" method is how that gets quietly broken.
@@ -281,6 +282,7 @@ interface GlAccountStore {
         afterCode: AccountCode?,
         pageSize: Int,
         isControlAccount: Boolean? = null,
+        search: String? = null,
     ): GlAccountPage
 }
 

@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.manual.ManualJournalDetail
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
 import com.finaxis.platform.accounting.domain.ManualJournal
@@ -208,6 +209,10 @@ data class ManualJournalTransitionRequest(
 data class ManualJournalLineResponse(
     val lineNumber: Int,
     val accountId: UUID,
+    @field:Schema(description = "The account's code.", example = "1000")
+    val accountCode: String,
+    @field:Schema(description = "The account's present name.", example = "Cash at bank")
+    val accountName: String,
     val side: PostingSide,
     @field:Schema(type = "string", example = "1000.00")
     val amount: String,
@@ -308,10 +313,14 @@ data class ManualJournalRevisionResponse(
 )
 
 /** Projects a line onto its public representation; the amount is the stored plain decimal. */
-fun ManualJournalLine.toResponse(): ManualJournalLineResponse =
+fun ManualJournalLine.toResponse(
+    accountNames: Map<UUID, GlAccountName>,
+): ManualJournalLineResponse =
     ManualJournalLineResponse(
         lineNumber = lineNumber,
         accountId = accountId,
+        accountCode = accountNames.getValue(accountId).code,
+        accountName = accountNames.getValue(accountId).name,
         side = side,
         amount = amount.toPlainString(),
         currencyCode = currencyCode,
@@ -353,7 +362,7 @@ fun ManualJournalDetail.toResponse(): ManualJournalResponse =
         statusReason = journal.statusReason,
         journalEntryId = journal.journalEntryId,
         rowVersion = journal.rowVersion,
-        lines = lines.map { it.toResponse() },
+        lines = lines.map { it.toResponse(accountNames) },
     )
 
 /** Projects a replaced draft version onto its public representation. */
@@ -368,7 +377,7 @@ fun ManualJournalRevision.toResponse(): ManualJournalRevisionResponse =
         transactionDate = transactionDate,
         valueDate = valueDate,
         postingDate = postingDate,
-        lines = lines.map { it.toResponse() },
+        lines = lines.map { it.toResponse(accountNames) },
         amendedBy = amendedBy,
         amendedAt = amendedAt.atOffset(ZoneOffset.UTC),
     )

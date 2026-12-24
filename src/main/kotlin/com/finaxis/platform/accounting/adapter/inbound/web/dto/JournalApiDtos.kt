@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.ledger.JournalEntryView
 import com.finaxis.platform.accounting.application.ledger.JournalLineView
 import com.finaxis.platform.accounting.application.ledger.PostedJournal
@@ -47,6 +48,10 @@ data class ReverseJournalRequest(
 data class JournalLineResponse(
     val lineNumber: Int,
     val accountId: UUID,
+    @field:Schema(description = "The account's code.", example = "1000")
+    val accountCode: String,
+    @field:Schema(description = "The account's present name.", example = "Cash at bank")
+    val accountName: String,
     val side: PostingSide,
     @field:Schema(type = "string", example = AMOUNT_EXAMPLE)
     val amount: String,
@@ -184,14 +189,19 @@ fun JournalEntryView.toSummaryResponse(): JournalSummaryResponse =
 /** Projects a posted journal onto its public representation. */
 fun PostedJournal.toResponse(): JournalResponse =
     header.toResponse(
-        lines = lines.map { it.toResponse(header.functionalCurrencyCode) },
+        lines = lines.map { it.toResponse(header.functionalCurrencyCode, accountNames) },
         reversedBy = reversedByJournalEntryId,
     )
 
-private fun JournalLineView.toResponse(functionalCurrencyCode: String): JournalLineResponse =
+private fun JournalLineView.toResponse(
+    functionalCurrencyCode: String,
+    accountNames: Map<UUID, GlAccountName>,
+): JournalLineResponse =
     JournalLineResponse(
         lineNumber = lineNumber,
         accountId = accountId,
+        accountCode = accountNames.getValue(accountId).code,
+        accountName = accountNames.getValue(accountId).name,
         side = side,
         amount = amount.toPlainString(),
         currencyCode = currencyCode,
@@ -232,7 +242,7 @@ fun PostingLineage.toResponse(): JournalLineageResponse =
         postingRequest = request.toResponse(),
         journal =
             journal?.toResponse(
-                lines = lines.map { it.toResponse(journal.functionalCurrencyCode) },
+                lines = lines.map { it.toResponse(journal.functionalCurrencyCode, accountNames) },
                 reversedBy = reversedByJournalEntryId,
             ),
         reversedByJournalEntryId = reversedByJournalEntryId,

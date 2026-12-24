@@ -348,6 +348,7 @@ class JooqGlAccountStore(
         afterCode: AccountCode?,
         pageSize: Int,
         isControlAccount: Boolean?,
+        search: String?,
     ): GlAccountPage {
         // The bound belongs to the application layer, which refuses an over-large request with a
         // named error. An earlier revision enforced its own ceiling of 200 here with `require`,
@@ -364,6 +365,14 @@ class JooqGlAccountStore(
                         ?: DSL.noCondition(),
                 ).and(
                     afterCode?.let { GL_ACCOUNT.ACCOUNT_CODE.gt(it.value) } ?: DSL.noCondition(),
+                ).and(
+                    // jOOQ escapes the LIKE wildcards. No index of its own: one tenant's chart
+                    // is hundreds of rows.
+                    search?.let {
+                        GL_ACCOUNT.ACCOUNT_CODE
+                            .startsWithIgnoreCase(it)
+                            .or(GL_ACCOUNT.ACCOUNT_NAME.containsIgnoreCase(it))
+                    } ?: DSL.noCondition(),
                 ).orderBy(GL_ACCOUNT.ACCOUNT_CODE.asc())
                 .limit(pageSize)
                 .fetch()

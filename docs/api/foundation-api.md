@@ -3870,7 +3870,7 @@ always the active context; no body carries an actor, an organisation or an id.
 
 | Method | Path               | Summary                          | Permission                      | Shape    |
 |--------|--------------------|----------------------------------|---------------------------------|----------|
-| GET    | `/`                | Chart in code order; `control` filters | `gl_account.view` | keyset page |
+| GET    | `/`                | Chart in code order; `q` and `control` filter | `gl_account.view` | keyset page |
 | GET    | `/{id}`            | Get one account                  | `gl_account.view`               | item     |
 | GET    | `/{id}/ancestry`   | Ancestors, root first            | `gl_account.view`               | `{"items": [...]}` |
 | GET    | `/{id}/balance`    | Balance as of the business date (see Reports) | `accounting_report.view`, branch-aware | item |
@@ -3893,7 +3893,11 @@ and is capped by `finaxis.pagination.default-page-size` and `max-page-size`; a s
 `400 invalid_parameter`. Cancelled drafts are not listed. **Control accounts** are this list with
 `control=true` (the accounts a reconciliation run names, ADR 0051 Q6, no separate route);
 `control=false` lists the others and an absent `control` every account. A value that is not a
-boolean is `400 invalid_parameter`, and the keyset stays the account code.
+boolean is `400 invalid_parameter`, and the keyset stays the account code. **Search** with
+`q=cash`: it keeps the accounts whose code starts with the text or whose name contains it, ignoring
+case (`%` and `_` are ordinary characters). It is trimmed and is then 1 to 100 characters, or
+`400 invalid_parameter`. It combines with `control`, `cursor` and `size`; send the same `q` with
+every page.
 
 **Account.** snake_case: `id`, `code`, `name`, `account_class`, `usage`, `status`,
 `normal_balance`, `parent_account_id`, `description`, `is_contra_account`,
@@ -4230,7 +4234,9 @@ Create takes `title` (at most 200 characters), `narrative` (at most 500), option
 (`dd-MM-yyyy`) and `lines` (1 to 200). A line is `side` (`DEBIT` or `CREDIT`), `account_id`,
 `amount` (a decimal string with at most 6 decimals, never a JSON number), `currency_code` and
 `narrative`, numbered by position; a `null` element of `lines` is `400 invalid_json`. Amounts are
-returned as stored, to six decimals (`"100.000000"`), never rescaled.
+returned as stored, to six decimals (`"100.000000"`), never rescaled. A returned line, a replaced
+revision's included, also carries its account's `account_code` and present `account_name`, which
+need no `gl_account.view`.
 
 A line also takes an optional conversion (ADR 0050 decision 8), the **pair**
 `functional_per_unit_rate` (functional units per one unit of the line's currency, so `1 USD = 129.5
@@ -4294,7 +4300,9 @@ reverse. Money is a plain decimal **string** (`amount`, `functional_amount`,
 differ from the journal's, and `functional_per_unit_rate` is functional units per one unit of the
 line's `currency_code` (`1 USD = 129.5 KES` is `"129.5"`), the one name and direction the whole
 accounting API uses, on a manual-journal line, a posting-rule fact and a leg alike; it is `1` on a
-line in the functional currency. Responses never carry the posting request's fingerprint or facts.
+line in the functional currency. Each line also carries its account's `account_code` and present
+`account_name`, which need no `gl_account.view`. Responses never carry the posting request's
+fingerprint or facts.
 
 | Method | Path | Purpose | Permission |
 | --- | --- | --- | --- |
