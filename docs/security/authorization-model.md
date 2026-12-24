@@ -100,7 +100,9 @@ self rule.
 codes in module `member`, held by `PLATFORM_SUPER_ADMIN`, every seeded `TENANT_ADMIN` and the
 bootstrap `local-admin` only: `member.view` (`…001`, `VIEW`, `LOW`), `member.capture` (`…002`,
 `MUTATION`, `MEDIUM`) and `member.approve` (`…003`, `MUTATION`, `HIGH`), the two mutations requiring
-`member.view`. No route checks them yet: `member.approve` is audited from #543. The catalogue is now
+`member.view`. `member.approve` is checked and audited by the application routes (#543): return,
+reject, approve and withdrawal by another person or by an author who no longer captures; return,
+reject and approve at the home branch and never by the captor or a submitter. The catalogue is now
 129 codes, 128 `ACTIVE`.
 
 `V77__member_bylaws.sql` (#534) adds three more `TENANT`-scope codes in module `member`, held by the

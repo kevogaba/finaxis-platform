@@ -16,6 +16,7 @@ import com.finaxis.platform.member.application.MemberPage
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
+import com.finaxis.platform.member.application.MemberStatusStore
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.MemberSummary
 import com.finaxis.platform.member.application.NewMember
@@ -26,10 +27,12 @@ import com.finaxis.platform.member.domain.MaritalStatus
 import com.finaxis.platform.member.domain.MemberStatus
 import org.jooq.Condition
 import org.jooq.DSLContext
+import org.jooq.SortField
 import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.UUID
 import com.finaxis.platform.jooq.tables.records.MemberRecord as MemberRow
 
@@ -41,7 +44,8 @@ import com.finaxis.platform.jooq.tables.records.MemberRecord as MemberRow
 class JooqMemberStore(
     private val dsl: DSLContext,
     private val cipher: TenantDataCipher,
-) : MemberStore {
+) : MemberStore,
+    MemberStatusStore {
     override fun insert(member: NewMember): MemberRecord {
         val details = member.details
         val now = OffsetDateTime.now()
@@ -183,6 +187,32 @@ class JooqMemberStore(
         actorId: UUID,
     ): MemberRecord = bump(before, before.mandateRule, actorId)
 
+    override fun changeStatus(
+        before: MemberRecord,
+        after: MemberRecord,
+        actorId: UUID,
+    ): MemberRecord {
+        val updated =
+            dsl
+                .update(MEMBER)
+                .set(MEMBER.STATUS, after.status.name)
+                .set(MEMBER.SUBMITTED_BY, after.submittedBy)
+                .set(
+                    MEMBER.SUBMITTED_AT,
+                    after.submittedAt?.atOffset(ZoneOffset.UTC),
+                ).set(MEMBER.STATUS_REASON, after.statusReason)
+                .set(MEMBER.ADMITTED_ON, after.admittedOn)
+                .set(MEMBER.UPDATED_AT, OffsetDateTime.now())
+                .set(MEMBER.UPDATED_BY, actorId)
+                .set(MEMBER.ROW_VERSION, before.rowVersion + 1)
+                .where(MEMBER.ORGANISATION_ID.eq(before.organisationId))
+                .and(MEMBER.ID.eq(before.id))
+                .and(MEMBER.ROW_VERSION.eq(before.rowVersion))
+                .execute()
+        check(updated == 1) { "The locked member ${before.id} changed under its lock." }
+        return checkNotNull(find(before.organisationId, before.id, null))
+    }
+
     override fun setMandateRule(
         before: MemberRecord,
         rule: MandateRule,
@@ -230,7 +260,7 @@ class JooqMemberStore(
             dsl
                 .selectFrom(MEMBER)
                 .where(condition)
-                .orderBy(DSL.lower(MEMBER.DISPLAY_NAME), MEMBER.ID)
+                .orderBy(orderOf(search.status))
                 .limit(search.size)
                 .offset(search.page.toLong() * search.size)
                 .fetch { row -> summaryOf(row) }
@@ -276,6 +306,7 @@ class JooqMemberStore(
             rowVersion = checkNotNull(row.rowVersion),
             createdBy = row.createdBy,
             mandateRule = row.mandateRule?.let(MandateRule::valueOf),
+            submittedAt = row.submittedAt?.toInstant(),
         )
 
     private fun read(
@@ -305,6 +336,10 @@ class JooqMemberStore(
             updatedAt = checkNotNull(row.updatedAt).toInstant(),
             rowVersion = summary.rowVersion,
             erasedAt = row.erasedAt?.toInstant(),
+            submittedBy = row.submittedBy,
+            submittedAt = summary.submittedAt,
+            statusReason = row.statusReason,
+            admittedOn = row.admittedOn,
         )
     }
 
@@ -413,3 +448,14 @@ class JooqMemberStore(
             .execute()
     }
 }
+
+private val QUEUED =
+    setOf(MemberStatus.SUBMITTED, MemberStatus.UNDER_REVIEW, MemberStatus.APPROVED)
+
+/** An application queue is worked oldest first. */
+private fun orderOf(status: MemberStatus?): List<SortField<*>> =
+    if (status in QUEUED) {
+        listOf(MEMBER.SUBMITTED_AT.asc(), MEMBER.ID.asc())
+    } else {
+        listOf(DSL.lower(MEMBER.DISPLAY_NAME).asc(), MEMBER.ID.asc())
+    }

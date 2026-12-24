@@ -335,6 +335,23 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - `GET /api/v1/members/{member_id}/standing` answers it under `member.view`, target-aware. The
   review interval and `kyc_due_on` come with `kyc_review`.
 
+### As built (#543b): submission, review and approval
+
+- Submission runs its checks as functions over member data (#545 and #546 reuse them), in a fixed
+  order, and refuses with the first unmet one; `readiness` runs the same checks and reports all.
+- The approver does not retype an identity number on a new application (decision 26): approval
+  re-checks only that numbers are verified, nothing has expired and the home branch is active. It
+  does not re-run consent, documents or related parties.
+- Proof of payment with its reference is required, for every member type, whenever the entrance fee
+  in force is above zero, whatever the pack lists (decision 25). The `SUBMIT` log row records the
+  by-law version.
+- Expired means the date is before the business date; any expired identifier or current document
+  refuses, required or not. A person born on 29 February is an adult on 28 February of a common year.
+- A reason is kept on `member.status_reason` only, so the history shows the latest one; it stays on
+  the row after resubmission and is shown only for a draft, rejected or withdrawn member.
+- `decided_by` is who last returned, rejected or approved since the latest submission. A queue of
+  submitted, reviewed or approved applications is listed oldest submission first.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

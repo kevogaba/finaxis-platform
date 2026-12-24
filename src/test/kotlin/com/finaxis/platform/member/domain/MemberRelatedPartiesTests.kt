@@ -89,10 +89,10 @@ class MemberRelatedPartiesTests {
         fun check(
             type: MemberType = MemberType.INDIVIDUAL,
             vararg shares: Pair<RelationKind, String?>,
-        ) = submissionViolation(
+        ) = submissionViolations(
             type,
             shares.map { PartyShare(it.first, it.second?.let(::BigDecimal)) },
-        )
+        ).firstOrNull()
         val ofKin = RelationKind.NEXT_OF_KIN to null
 
         assertEquals(RelatedPartyViolation.NEXT_OF_KIN_REQUIRED, check())

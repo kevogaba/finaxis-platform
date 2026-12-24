@@ -46,6 +46,9 @@ internal object MemberBodySamples {
             "UpdateMemberDocumentRequest" to
                 """{"row_version": 0, "expires_on": "01-01-2030"}""",
             "RemoveMemberDocumentRequest" to """{"row_version": 0}""",
+            "MemberActRequest" to """{"row_version": 0}""",
+            "MemberReasonRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "SearchMembersRequest" to """{"name": "{{B_MARKER}}"}""",
             "RegisterEmployerRequest" to
                 """{"code": "PROBE-EMPLOYER", "name": "Probe", "check_off_code": "PROBE"}""",

@@ -316,9 +316,9 @@ class HighRiskOperationAuditCoverageTests(
          * `regulatory_pack_version.<transition>`), discharged both entries and lowered the ceiling
          * back to 0.
          *
-         * #532 seeded the HIGH `member.approve` (`V76`) ahead of the application approval #543
-         * builds, so it is the one entry. The member state machine is deliberately not in
-         * [lifecycleDerivedAuditActions]: nothing drives it yet.
+         * #532 seeded the HIGH `member.approve` (`V76`) ahead of the application approval, which
+         * #543 built and audits from its service, so the ceiling is back to 0. The member state
+         * machine is not in [lifecycleDerivedAuditActions]: its services write their own rows.
          *
          * The set can only shrink, and that is enforced two ways: [MAXIMUM_PENDING_ENFORCEMENT]
          * stops it being widened by hand, and the moment an action gains a real call site -
@@ -327,8 +327,7 @@ class HighRiskOperationAuditCoverageTests(
          * its entry is deleted. The accounting entries had to reach empty before the
          * readiness gate (#54).
          */
-        val pendingEnforcement: Map<String, String> =
-            mapOf("member.approve" to "#543 builds the member application approval that audits it")
+        val pendingEnforcement: Map<String, String> = emptyMap()
 
         /**
          * The ratchet may only shrink. Without this, a new HIGH/CRITICAL permission shipped with
@@ -339,12 +338,12 @@ class HighRiskOperationAuditCoverageTests(
          * `regulatory_pack.approve`, and lowered back to 0 by #509, which discharged both. Any
          * rise is a defect in the change that makes it.
          *
-         * Raised to 1 by #532 for the recorded exception `member.approve`; #543 lowers it to 0.
+         * Raised to 1 by #532 for the recorded exception `member.approve`; #543 lowered it to 0.
          *
          * Asserted as an **equality** against the map size, so a discharge that forgets to lower
          * this constant fails rather than quietly banking slack for the next unwired action.
          */
-        const val MAXIMUM_PENDING_ENFORCEMENT = 1
+        const val MAXIMUM_PENDING_ENFORCEMENT = 0
 
         /** A wired action the scan must always find; its absence means the scan is broken. */
         const val CALL_SITE_CANARY = "settings.update"

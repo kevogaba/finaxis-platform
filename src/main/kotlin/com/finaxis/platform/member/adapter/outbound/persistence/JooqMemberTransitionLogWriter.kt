@@ -16,9 +16,11 @@ import java.util.UUID
 /**
  * The member module's slice of transition-log persistence (`V76`). The tenant (`organisationId`)
  * and, when the caller knows it, the home branch at the time (`branchId`) come from the
- * transition's metadata. Only those two keys are accepted: any other is refused, so no free text
- * or personal data reaches the append-only log. The table has no reason column: a reason
- * lives on `member.status_reason` and is never copied into the log.
+ * transition's metadata; a `SUBMIT` also records the by-law version it was submitted under
+ * (`bylawVersionId`, the fee #544 charges). Only those keys are accepted: any other is refused, so
+ * no free text or personal data reaches the append-only log. The table has no reason column and
+ * the transition's `reason` is dropped here without error: a reason lives on
+ * `member.status_reason` only and is never copied into the log.
  *
  * The application role holds `SELECT, INSERT`, so a row is append-only. An actor that is not a
  * UUID is refused: a null actor would disable a later different-actor check.
@@ -73,6 +75,7 @@ class JooqMemberTransitionLogWriter(
     private companion object {
         const val ORGANISATION_ID = "organisationId"
         const val BRANCH_ID = "branchId"
-        val ALLOWED_METADATA = setOf(ORGANISATION_ID, BRANCH_ID)
+        const val BYLAW_VERSION_ID = "bylawVersionId"
+        val ALLOWED_METADATA = setOf(ORGANISATION_ID, BRANCH_ID, BYLAW_VERSION_ID)
     }
 }

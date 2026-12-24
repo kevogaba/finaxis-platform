@@ -48,6 +48,9 @@ object MemberAuditCommands {
     /** What the check found (an enumeration name). */
     const val VERIFICATION_OUTCOME = "verificationOutcome"
 
+    /** The length of a reason, never the reason (a count). */
+    const val REASON_LENGTH = "reasonLength"
+
     /** The document acted on or opened (a UUID). */
     const val DOCUMENT_ID = "documentId"
 
@@ -120,6 +123,7 @@ object MemberAuditCommands {
             PREVIOUS_HOME_BRANCH_ID,
             ROW_VERSION,
             REFUSAL_CODE,
+            REASON_LENGTH,
             IDENTIFIER_COUNT,
             IDENTIFIER_ID,
             IDENTIFIER_TYPE,

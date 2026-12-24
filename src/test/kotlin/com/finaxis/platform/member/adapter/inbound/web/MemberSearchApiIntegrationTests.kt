@@ -65,6 +65,7 @@ class MemberSearchApiIntegrationTests
                     "home_branch_id",
                     "display_name",
                     "row_version",
+                    "submitted_at",
                 ),
                 byName
                     .required("items")

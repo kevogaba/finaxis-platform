@@ -1809,8 +1809,8 @@ refused `403` `accounting.authority_limit_exceeded` on those accounting routes (
 ### Members (#532)
 
 **The SACCO member register** (ADR 0062). Base path: `/api/v1/members`. This slice captures,
-amends and reads a `DRAFT` member and searches the register; submission, admission and
-withdrawal come later.
+amends and reads a `DRAFT` member, searches the register and runs the application (submit, check,
+approve, return, reject, withdraw; #543); admission comes later.
 
 | Method and path | Permission | Answer |
 | --- | --- | --- |
@@ -1836,6 +1836,15 @@ withdrawal come later.
 | `POST /api/v1/members/{member_id}/documents/{document_id}/remove` | `member.capture`; the author only | `200`, the same |
 | `GET /api/v1/members/{member_id}/documents` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, documents}` |
 | `GET /api/v1/members/{member_id}/documents/{document_id}/content` | `member.view`; also `member_document.view` unless photo or signature | `200`, the file |
+| `GET /api/v1/members/capture-options` | `member.capture`, tenant-wide or at a branch | `200` `{member_types, languages, default_language, blocked_by}` |
+| `GET /api/v1/members/{member_id}/readiness` | `member.capture`, tenant-wide or at the home branch | `200` `{member_id, row_version, requirements, warnings, blocked_by}` |
+| `GET /api/v1/members/{member_id}/transitions?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `POST /api/v1/members/{member_id}/submit` | `member.capture`; the author only | `200` `{id, status, row_version}` |
+| `POST /api/v1/members/{member_id}/complete-verification` | `member_identity.verify`; not the captor or a submitter | `200` the same |
+| `POST /api/v1/members/{member_id}/return` | `member.approve`; not the captor or a submitter | `200` the same |
+| `POST /api/v1/members/{member_id}/reject` | `member.approve`; not the captor or a submitter | `200` the same |
+| `POST /api/v1/members/{member_id}/approve` | `member.approve`; not the captor or a submitter | `200` the same |
+| `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` or `name`, and
 `addresses`. The by-laws in force must list the type (`422` `member.member_type_not_allowed`); with
@@ -1855,6 +1864,58 @@ the tenant's regulatory pack's supported languages. `display_name` is derived fr
 `row_version`. An omitted optional value is cleared and an omitted language is `en`. Only the person
 who captured the member may amend it, and only while `DRAFT`. Moving the home branch needs
 `member.capture` at both branches.
+
+**The application** (#543). Each act takes `{"row_version"}`; return, reject and withdraw also take
+`reason` (1-500 characters), kept on the member (`status_reason`) and never in a log or message.
+All are idempotent. The states are `DRAFT` (submit) `SUBMITTED` (complete-verification)
+`UNDER_REVIEW` (approve, reject) `APPROVED`; return goes from `SUBMITTED` or `UNDER_REVIEW` back to
+`DRAFT`, withdraw from `DRAFT` or `APPROVED`. A joint member has no identity number of its own, so
+complete-verification is a step of its own for every type.
+
+`submit` checks, in this order, and refuses with the first unmet one (`422` unless noted): the home
+branch is active (`member.home_branch_not_active`); the by-laws admit the type
+(`member.member_type_not_allowed`); signatories (`member.mandate_rule_missing`,
+`member.signatory_not_active`, `member.signatories_insufficient`); a group or company's identifiers
+(`member.entity_identifiers_missing`); an individual's date of birth, adulthood (18 on the business
+date), physical address, gender, marital status and occupation
+(`member.date_of_birth_required`, `member.under_age`, `member.address_required`,
+`member.gender_required`, `member.marital_status_required`, `member.occupation_required`); an
+accepted identity number and, where the pack requires, a tax number
+(`member.identity_identifier_required`, `member.tax_identifier_required`); nothing held has expired
+(`member.identifier_expired`); the pack's documents (`member.document_required`,
+`member.document_expired`); with an entrance fee above zero, a proof of payment with its reference
+(`member.payment_proof_required`, `member.payment_reference_required`); a next of kin and
+nominees totalling 100.00 (`member.next_of_kin_required`, `member.allocation_incomplete`); and
+`PROCESSING` consent (`member.consent_required`). `409`: `member.stale`, `member.not_draft`,
+`member.business_date_missing`, `regulatory.*` (no binding, or the pack states no value), a by-law
+refusal, and `member.identifier_duplicate`, which names no other member and no value and is audited.
+
+`approve` re-checks only that the identity numbers are verified, nothing has expired and the home
+branch is active (`member.identifier_not_verified`, the two expiry codes). Other refusals:
+`403` `member.verifier_is_maker` (verification) or `member.checker_is_maker` (return, reject,
+approve); `409` `member.not_submitted`, `member.not_returnable`, `member.not_under_review`,
+`member.not_withdrawable`, and `422` `member.reason_required` for a reason that shows nothing.
+Return releases the identity numbers and marks them unverified; reject and withdraw release them and
+end the employments (freeing the payroll numbers) and the signatories. The author withdraws
+with `member.capture`; an author who no longer holds it needs `member.approve`.
+
+`transitions` shows a reason for **the latest returned, rejected or withdrawn act only**. A reason
+lives on the member row, which a later one overwrites and erasure can clear; the transition log is
+append-only and holds no free text, so every earlier entry has no reason.
+
+`readiness` answers every unmet requirement of a `DRAFT` (else `409` `member.not_draft`) as
+`{code, section, item}`, `item` naming a document or identifier type, never a value; `warnings` are
+`NO_PHONE` and `SIGNATORY_NOT_COUNTING`; `blocked_by` holds the codes of sources with no value, so
+an empty list with any of them does not mean ready. A duplicate identity number is found only by
+`submit`. `capture-options` answers the member types the by-laws admit (an individual only when none
+is in force), `en` and the pack's languages, and the default language. `transitions` answers
+`{id, transition, from_status, to_status, occurred_at, actor_id, reason}`, with `reason` on the
+latest return, rejection or withdrawal only, because only the latest is kept.
+
+A member's read adds `created_by`, `submitted_by`, `submitted_at`, `decided_by` (who last
+returned, rejected or approved it since submission) and `status_reason` (of a returned draft, a
+rejected or withdrawn application); the list rows add `submitted_at`, and a list filtered to
+`SUBMITTED`, `UNDER_REVIEW` or `APPROVED` is ordered oldest submission first.
 
 **Signatories** (#541). The `PUT` body is `row_version`, `mandate_rule` (`ANY_ONE`, `ANY_TWO`,
 `ALL`) and `signatories`, the whole set of a `DRAFT` joint, group or company member (at most 50),

@@ -289,6 +289,8 @@ object SegregationRegistry {
         mapOf(
             "AmendManualJournalRequest" to "manual_journal_row_version",
             "AmendMemberRequest" to "member_row_version",
+            "MemberActRequest" to "member_row_version",
+            "MemberReasonRequest" to "member_row_version",
             "ReplaceMemberIdentifiersRequest" to "member_row_version",
             "RecordIdentityVerificationRequest" to "member_row_version",
             "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
@@ -414,8 +416,10 @@ object SegregationRegistry {
      */
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
-            "member_transition_log" to "written by the member lifecycle, which no route drives",
-            "notification_dispatch" to "written by MemberMessaging, which no route drives yet",
+            "member_transition_log" to
+                "written by the member lifecycle; the seeder creates members directly",
+            "notification_dispatch" to
+                "written by the message job, which the suite does not run",
             "business_date_history" to
                 "written by the business-date advance; the seeder sets the date directly",
             "fiscal_period_transition_log" to

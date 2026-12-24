@@ -561,6 +561,11 @@ no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `st
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
+- `member.submit`, `member.complete_verification`, `member.return`, `member.reject`,
+  `member.approve` and `member.withdraw` (#543), one row per accepted act; return, reject and
+  withdraw add `reasonLength`, never the reason. A duplicate identity number at submission and a
+  second-person act by the captor or a submitter are `DENIED` rows with the refusal code. The
+  change log records `member.status`; the transition log records the by-law version at submission.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

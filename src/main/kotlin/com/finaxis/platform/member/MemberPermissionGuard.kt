@@ -28,7 +28,10 @@ interface MemberPermissionGuard {
         permissionCode: String,
     )
 
-    /** Where [actorId] holds the view code [permissionCode] in [organisationId]. */
+    /**
+     * Where [actorId] holds [permissionCode] in [organisationId], without requiring its views and
+     * without refusing.
+     */
     fun branchVisibility(
         actorId: UUID,
         organisationId: UUID,

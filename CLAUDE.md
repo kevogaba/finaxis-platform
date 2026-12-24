@@ -76,14 +76,18 @@ three `member.*` codes. It also built capture, amendment and reads of a `DRAFT` 
 (implemented by `iam`), `MemberBranchLookup` and `MemberBusinessDateLookup` (`lifecycle`), the date
 of birth encrypted under the tenant's data key, and `MemberAuditCommands`, the only builder of a
 member audit row. A member mutation returns id, status and `row_version` only, and a `MemberActor`
-is built by `MemberCaller` only (ADR 0062 P11; `ReadGateRules`). No submission or approval yet:
-`member.approve` is the one entry in `HighRiskOperationAuditCoverageTests`' `pendingEnforcement`
-until #543. #537 built a draft's identifiers (`PUT` and `GET
+is built by `MemberCaller` only (ADR 0062 P11; `ReadGateRules`). #543 built
+the application: `POST .../{member_id}/submit` (the author), `complete-verification`, `return`,
+`reject`, `approve` and `withdraw` (`MemberSubmissionService`, `MemberReviewService`,
+`MemberWithdrawalService`; `MemberStateChange` is the one write path of `member.status`), and the
+`capture-options`, `readiness` and `transitions` reads (`MemberApplicationQueryService`). The
+checker of a decision is never the captor or a submitter. Submission rules are functions over
+member data (`domain/ApplicationRequirements.kt`, `MemberApplicationRequirements`). #537 built a draft's identifiers (`PUT` and `GET
 /api/v1/members/{member_id}/identifiers`; `MemberIdentifierService`, the draft's author under the
 member row lock, with `MemberDraftLock` shared with amendment): values normalised (a phone number to
 E.164, read in the organisation's country through the port `MemberCountryLookup`, `lifecycle`),
 encrypted and blind-indexed, and `MemberIdentifierLiveness` (`markLive`, `clearLive`, `MANDATORY`),
-whose first caller is #543. It also built `POST /api/v1/members/search` (member number, part of a
+which submission calls. It also built `POST /api/v1/members/search` (member number, part of a
 name or a whole identifier, one of them; a `@BodyCarriedRead` with its own
 `member-search` rate-limit policy, 30 a minute per user, which slows but does not stop guessing a
 masked identifier; `MemberQueryService.search`, target-aware `member.view`, summaries only; a
@@ -93,15 +97,14 @@ count, never the value or index), the one exception to a body-carried read chang
 `MemberRelatedPartyQueryService`; the draft's author writes under
 the member row lock; contacts and identification numbers masked for everyone else). A draft's
 nominee shares may total below 100.00, never above; `MemberRelatedPartyCompleteness`
-(`MANDATORY`; a next of kin for an individual, nominees exactly 100.00) is #543's to call at
-submission. #541 built joint, group and corporate members (`V85`): the by-laws decide which types
+(a next of kin for an individual, nominees exactly 100.00) is what submission asks. #541 built joint, group and corporate members (`V85`): the by-laws decide which types
 are captured (an individual also with none in force), `PUT` and `GET
 /api/v1/members/{member_id}/signatories` replace a draft's mandate rule and individual signatories,
 `GET /api/v1/members/{member_id}/mandates` lists whom a member signs for, in viewable branches only,
 a signatory who is suspended, leaving or gone is flagged and no longer counts, the port
 `MemberMandates` is for `MemberStanding` (#546), and `MemberSignatoryCompleteness`
-(`requireForSubmission`: every signatory `ACTIVE`; `requireForAdmission`: enough who still sign) has
-no caller until #543, which also demands the signed mandate document. #542 built the consent
+(submission wants every signatory `ACTIVE`; `requireForAdmission`, enough who still sign, has no
+caller until admission, #543c); submission also demands the signed mandate document. #542 built the consent
 register, data-subject requests and erasure (`V86`): `GET`/`POST
 /api/v1/members/{member_id}/consents` (`MemberConsentService`; append-only, no row means no; the
 port `MemberConsents`, which no marketing send calls yet) and `/api/v1/data-subject-requests`

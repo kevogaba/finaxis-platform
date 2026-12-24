@@ -8,6 +8,24 @@ object MemberAuditActions {
     /** A draft member was amended, or an amendment by another person was refused. */
     const val AMEND = "member.amend"
 
+    /** A draft application was submitted, or that was refused. */
+    const val SUBMIT = "member.submit"
+
+    /** The identity checks of a submitted application were completed, or that was refused. */
+    const val COMPLETE_VERIFICATION = "member.complete_verification"
+
+    /** A submitted or reviewed application was returned to its author, or that was refused. */
+    const val RETURN = "member.return"
+
+    /** A reviewed application was rejected, or that was refused. */
+    const val REJECT = "member.reject"
+
+    /** A reviewed application was approved, or that was refused. */
+    const val APPROVE = "member.approve"
+
+    /** A draft or approved application was withdrawn. */
+    const val WITHDRAW = "member.withdraw"
+
     /** A draft member's identifiers were replaced, or that was refused to another person. */
     const val IDENTIFIERS_REPLACE = "member.identifiers_replace"
 
