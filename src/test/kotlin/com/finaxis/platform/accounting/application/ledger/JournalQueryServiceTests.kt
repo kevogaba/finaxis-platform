@@ -8,6 +8,7 @@ import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.FakeJournalReadStore
+import com.finaxis.platform.accounting.support.NoRecordActors
 import com.finaxis.platform.accounting.support.RecordingAccountNames
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
@@ -87,7 +88,7 @@ class JournalQueryServiceTests {
     private val bounds = PaginationProperties(defaultPageSize = 2, maxPageSize = 3)
     private val access = JournalAccess(guard, search)
     private val names = RecordingAccountNames()
-    private val posted = PostedJournalAssembler(reads, names)
+    private val posted = PostedJournalAssembler(reads, names, NoRecordActors)
     private val service = JournalQueryService(access, posted, search, guard, tenants, bounds)
 
     private val organisation = uuidV7()

@@ -2,6 +2,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.application.Patch
+import com.finaxis.platform.accounting.application.RecordActors
 import com.finaxis.platform.accounting.domain.AccountClass
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountUsage
@@ -10,6 +11,8 @@ import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
 import com.finaxis.platform.accounting.domain.NormalBalance
+import com.finaxis.platform.common.web.api.ActorRefResponse
+import com.finaxis.platform.common.web.api.toResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -221,6 +224,12 @@ data class GlAccountResponse(
     val balanceWatch: BalanceWatchKind?,
     val statusReason: String?,
     val rowVersion: Long,
+    @field:Schema(description = CREATED_BY)
+    val createdBy: ActorRefResponse?,
+    @field:Schema(description = SUBMITTED_BY)
+    val submittedBy: ActorRefResponse?,
+    @field:Schema(description = APPROVED_BY)
+    val approvedBy: ActorRefResponse?,
 )
 
 /** The ancestors of an account, root first. Bounded by the chart's maximum depth. */
@@ -228,8 +237,8 @@ data class GlAccountAncestryResponse(
     val items: List<GlAccountResponse>,
 )
 
-/** Projects the domain account onto its public representation. */
-fun GlAccount.toResponse(): GlAccountResponse =
+/** Projects the domain account and the people behind it onto its public representation. */
+fun GlAccount.toResponse(actors: RecordActors?): GlAccountResponse =
     GlAccountResponse(
         id = id,
         code = code.value,
@@ -250,6 +259,9 @@ fun GlAccount.toResponse(): GlAccountResponse =
         balanceWatch = balanceWatch,
         statusReason = statusReason,
         rowVersion = rowVersion,
+        createdBy = actors?.createdBy.toResponse(),
+        submittedBy = actors?.submittedBy.toResponse(),
+        approvedBy = actors?.approvedBy.toResponse(),
     )
 
 /** A blank string is no value: the null the store and the audit rows treat as absent. */

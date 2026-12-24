@@ -9,6 +9,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
+/** The source type of the posting request a manual journal's approval makes. */
+const val MANUAL_JOURNAL_SOURCE_TYPE = "MANUAL_JOURNAL"
+
 /** A manual journal before the database has given it an identity; always created as `DRAFT`. */
 data class NewManualJournal(
     val organisationId: UUID,

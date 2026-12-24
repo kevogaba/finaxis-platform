@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
 import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.JournalActors
 import com.finaxis.platform.accounting.application.ledger.JournalEntryView
 import com.finaxis.platform.accounting.application.ledger.JournalLineView
 import com.finaxis.platform.accounting.application.ledger.JournalQueryService
@@ -17,6 +18,7 @@ import com.finaxis.platform.accounting.application.posting.ReversePostingCommand
 import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.id.uuidV7
@@ -93,8 +95,14 @@ class JournalControllerTests
         @Test
         fun `the search passes strict dates, filters and the cursor it formats`() {
             val last = view()
-            doReturn(JournalSearchPage(listOf(last), JournalSearchCursor(DATE, last.id), 2))
-                .whenever(queries)
+            doReturn(
+                JournalSearchPage(
+                    listOf(last),
+                    JournalSearchCursor(DATE, last.id),
+                    2,
+                    mapOf(last.id to ACTORS),
+                ),
+            ).whenever(queries)
                 .search(any())
             val branch = uuidV7()
             val period = uuidV7()
@@ -115,6 +123,9 @@ class JournalControllerTests
                     jsonPath("$.items[0].entry_number") { value("7") }
                     jsonPath("$.items[0].total_functional_amount") { value("1000.100000") }
                     jsonPath("$.items[0].posting_date") { value("15-01-2027") }
+                    jsonPath("$.items[0].posted_by.display_name") { value("Poster") }
+                    jsonPath("$.items[0].prepared_by.display_name") { value("Preparer") }
+                    jsonPath("$.items[0].submitted_by") { value(null) }
                     jsonPath("$.items[0].lines") { doesNotExist() }
                     jsonPath("$.next_cursor") { value("$DATE.${last.id}") }
                     jsonPath("$.page_size") { value(2) }
@@ -407,6 +418,7 @@ class JournalControllerTests
                 lines = lines,
                 reversedByJournalEntryId = uuidV7(),
                 accountNames = lines.associate { it.accountId to GlAccountName("1000", "Cash") },
+                actors = ACTORS,
             )
         }
 
@@ -428,5 +440,11 @@ class JournalControllerTests
 
         private companion object {
             val DATE: LocalDate = LocalDate.of(2027, 1, 15)
+            val ACTORS =
+                JournalActors(
+                    postedBy = ActorRef(uuidV7(), "Poster", member = true),
+                    preparedBy = ActorRef(uuidV7(), "Preparer", member = true),
+                    submittedBy = null,
+                )
         }
     }

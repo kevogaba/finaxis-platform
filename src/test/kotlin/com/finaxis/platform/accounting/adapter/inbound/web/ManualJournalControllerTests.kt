@@ -3,6 +3,8 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.HistoryPage
 import com.finaxis.platform.accounting.application.Patch
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordActors
 import com.finaxis.platform.accounting.application.manual.CreateManualJournalCommand
 import com.finaxis.platform.accounting.application.manual.ListManualJournalRevisionsQuery
 import com.finaxis.platform.accounting.application.manual.ListManualJournalsQuery
@@ -23,6 +25,7 @@ import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.context.PlatformOrganisation
@@ -96,6 +99,9 @@ class ManualJournalControllerTests
         @MockitoBean
         private lateinit var drafts: ManualJournalDraftPatchService
 
+        @MockitoBean
+        private lateinit var actors: RecordActorQueryService
+
         private val json = JsonMapper.builder().build()
         private val organisationId = uuidV7()
         private val actorId = uuidV7()
@@ -113,6 +119,10 @@ class ManualJournalControllerTests
             doReturn(ManualJournalPage(listOf(first), next, 5))
                 .whenever(queries)
                 .list(any())
+            val maker = ActorRef(uuidV7(), "Maker", member = true)
+            doReturn(mapOf(first.id to RecordActors(maker, maker, null)))
+                .whenever(actors)
+                .ofManualJournals(organisationId, actorId, listOf(first.id))
             val before = uuidV7()
 
             mockMvc
@@ -126,6 +136,9 @@ class ManualJournalControllerTests
                     jsonPath("$.items[0].id") { value(first.id.toString()) }
                     jsonPath("$.items[0].status") { value("POSTED") }
                     jsonPath("$.items[0].external_reference") { value("INV-1") }
+                    jsonPath("$.items[0].created_by.id") { value(maker.id.toString()) }
+                    jsonPath("$.items[0].submitted_by.display_name") { value("Maker") }
+                    jsonPath("$.items[0].approved_by") { value(null) }
                     jsonPath("$.items[0].posting_date") { value("15-01-2027") }
                     jsonPath("$.items[0].journal_entry_id") {
                         value(first.journalEntryId.toString())

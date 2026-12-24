@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.adapter.inbound.web.dto
 
 import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.JournalActors
 import com.finaxis.platform.accounting.application.ledger.JournalEntryView
 import com.finaxis.platform.accounting.application.ledger.JournalLineView
 import com.finaxis.platform.accounting.application.ledger.PostedJournal
@@ -9,6 +10,8 @@ import com.finaxis.platform.accounting.application.ledger.PostingRequestView
 import com.finaxis.platform.accounting.domain.JournalEntryType
 import com.finaxis.platform.accounting.domain.PostingRequestStatus
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.web.api.ActorRefResponse
+import com.finaxis.platform.common.web.api.toResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -90,6 +93,12 @@ data class JournalSummaryResponse(
     val narrative: String?,
     val reversesJournalEntryId: UUID?,
     val postedAt: OffsetDateTime,
+    @field:Schema(description = POSTED_BY)
+    val postedBy: ActorRefResponse?,
+    @field:Schema(description = PREPARED_BY)
+    val preparedBy: ActorRefResponse?,
+    @field:Schema(description = MANUAL_SUBMITTED_BY)
+    val submittedBy: ActorRefResponse?,
 )
 
 /** A posted journal with its lines and, when there is one, the reversal that cancelled it. */
@@ -110,6 +119,12 @@ data class JournalResponse(
     val reversesJournalEntryId: UUID?,
     val reversedByJournalEntryId: UUID?,
     val postedAt: OffsetDateTime,
+    @field:Schema(description = POSTED_BY)
+    val postedBy: ActorRefResponse?,
+    @field:Schema(description = PREPARED_BY)
+    val preparedBy: ActorRefResponse?,
+    @field:Schema(description = MANUAL_SUBMITTED_BY)
+    val submittedBy: ActorRefResponse?,
     val lines: List<JournalLineResponse>,
 )
 
@@ -168,7 +183,7 @@ data class JournalLineageResponse(
 )
 
 /** Projects a journal header onto its summary representation. */
-fun JournalEntryView.toSummaryResponse(): JournalSummaryResponse =
+fun JournalEntryView.toSummaryResponse(actors: JournalActors?): JournalSummaryResponse =
     JournalSummaryResponse(
         id = id,
         entryNumber = entryNumber.toString(),
@@ -184,6 +199,9 @@ fun JournalEntryView.toSummaryResponse(): JournalSummaryResponse =
         narrative = narrative,
         reversesJournalEntryId = reversesJournalEntryId,
         postedAt = postedAt.atOffset(ZoneOffset.UTC),
+        postedBy = actors?.postedBy.toResponse(),
+        preparedBy = actors?.preparedBy.toResponse(),
+        submittedBy = actors?.submittedBy.toResponse(),
     )
 
 /** Projects a posted journal onto its public representation. */
@@ -191,6 +209,7 @@ fun PostedJournal.toResponse(): JournalResponse =
     header.toResponse(
         lines = lines.map { it.toResponse(header.functionalCurrencyCode, accountNames) },
         reversedBy = reversedByJournalEntryId,
+        actors = actors,
     )
 
 private fun JournalLineView.toResponse(
@@ -216,6 +235,7 @@ private fun JournalLineView.toResponse(
 private fun JournalEntryView.toResponse(
     lines: List<JournalLineResponse>,
     reversedBy: UUID?,
+    actors: JournalActors?,
 ): JournalResponse =
     JournalResponse(
         id = id,
@@ -233,6 +253,9 @@ private fun JournalEntryView.toResponse(
         reversesJournalEntryId = reversesJournalEntryId,
         reversedByJournalEntryId = reversedBy,
         postedAt = postedAt.atOffset(ZoneOffset.UTC),
+        postedBy = actors?.postedBy.toResponse(),
+        preparedBy = actors?.preparedBy.toResponse(),
+        submittedBy = actors?.submittedBy.toResponse(),
         lines = lines,
     )
 
@@ -244,6 +267,7 @@ fun PostingLineage.toResponse(): JournalLineageResponse =
             journal?.toResponse(
                 lines = lines.map { it.toResponse(journal.functionalCurrencyCode, accountNames) },
                 reversedBy = reversedByJournalEntryId,
+                actors = actors,
             ),
         reversedByJournalEntryId = reversedByJournalEntryId,
         correctedByPostingRequestId = correctedByPostingRequestId,
@@ -264,3 +288,13 @@ private fun PostingRequestView.toResponse(): PostingRequestResponse =
         businessDate = businessDate,
         postedAt = postedAt?.atOffset(ZoneOffset.UTC),
     )
+
+private const val POSTED_BY =
+    "Who posted the journal. Null for the system and for a person who is not a member of the " +
+        "organisation."
+
+private const val PREPARED_BY =
+    "Who created the manual journal this one was posted from. Null for any other journal."
+
+private const val MANUAL_SUBMITTED_BY =
+    "Who submitted the manual journal this one was posted from. Null for any other journal."

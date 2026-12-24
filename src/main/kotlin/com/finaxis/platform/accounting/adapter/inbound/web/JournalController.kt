@@ -155,7 +155,7 @@ class JournalController(
                 ),
             )
         return ApiKeysetPage(
-            items = page.items.map { it.toSummaryResponse() },
+            items = page.items.map { it.toSummaryResponse(page.actors[it.id]) },
             nextCursor = page.next?.let(::formatJournalCursor),
             pageSize = page.pageSize,
         )

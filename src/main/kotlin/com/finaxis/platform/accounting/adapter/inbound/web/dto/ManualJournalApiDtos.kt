@@ -3,12 +3,15 @@ package com.finaxis.platform.accounting.adapter.inbound.web.dto
 import com.fasterxml.jackson.annotation.JsonSetter
 import com.fasterxml.jackson.annotation.Nulls
 import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.RecordActors
 import com.finaxis.platform.accounting.application.manual.ManualJournalDetail
 import com.finaxis.platform.accounting.application.manual.ManualJournalRevision
 import com.finaxis.platform.accounting.domain.ManualJournal
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.ManualJournalStatus
 import com.finaxis.platform.accounting.domain.PostingSide
+import com.finaxis.platform.common.web.api.ActorRefResponse
+import com.finaxis.platform.common.web.api.toResponse
 import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
@@ -258,6 +261,12 @@ data class ManualJournalSummaryResponse(
     @field:Schema(description = "The posted journal; set once the manual journal is POSTED.")
     val journalEntryId: UUID?,
     val rowVersion: Long,
+    @field:Schema(description = CREATED_BY)
+    val createdBy: ActorRefResponse?,
+    @field:Schema(description = SUBMITTED_BY)
+    val submittedBy: ActorRefResponse?,
+    @field:Schema(description = APPROVED_BY)
+    val approvedBy: ActorRefResponse?,
 )
 
 /** A manual journal with its lines inline. */
@@ -278,6 +287,12 @@ data class ManualJournalResponse(
     @field:Schema(description = "The posted journal; set once the manual journal is POSTED.")
     val journalEntryId: UUID?,
     val rowVersion: Long,
+    @field:Schema(description = CREATED_BY)
+    val createdBy: ActorRefResponse?,
+    @field:Schema(description = SUBMITTED_BY)
+    val submittedBy: ActorRefResponse?,
+    @field:Schema(description = APPROVED_BY)
+    val approvedBy: ActorRefResponse?,
     val lines: List<ManualJournalLineResponse>,
 )
 
@@ -331,7 +346,7 @@ fun ManualJournalLine.toResponse(
     )
 
 /** Projects a manual journal, without its lines, onto its public representation. */
-fun ManualJournal.toSummaryResponse(): ManualJournalSummaryResponse =
+fun ManualJournal.toSummaryResponse(actors: RecordActors?): ManualJournalSummaryResponse =
     ManualJournalSummaryResponse(
         id = id,
         status = status,
@@ -345,10 +360,13 @@ fun ManualJournal.toSummaryResponse(): ManualJournalSummaryResponse =
         statusReason = statusReason,
         journalEntryId = journalEntryId,
         rowVersion = rowVersion,
+        createdBy = actors?.createdBy.toResponse(),
+        submittedBy = actors?.submittedBy.toResponse(),
+        approvedBy = actors?.approvedBy.toResponse(),
     )
 
 /** Projects a manual journal with its lines onto its public representation. */
-fun ManualJournalDetail.toResponse(): ManualJournalResponse =
+fun ManualJournalDetail.toResponse(actors: RecordActors?): ManualJournalResponse =
     ManualJournalResponse(
         id = journal.id,
         status = journal.status,
@@ -362,6 +380,9 @@ fun ManualJournalDetail.toResponse(): ManualJournalResponse =
         statusReason = journal.statusReason,
         journalEntryId = journal.journalEntryId,
         rowVersion = journal.rowVersion,
+        createdBy = actors?.createdBy.toResponse(),
+        submittedBy = actors?.submittedBy.toResponse(),
+        approvedBy = actors?.approvedBy.toResponse(),
         lines = lines.map { it.toResponse(accountNames) },
     )
 

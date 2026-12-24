@@ -24,6 +24,7 @@ import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.BUSINESS_DATE
 import com.finaxis.platform.jooq.tables.references.GL_ACCOUNT
 import com.finaxis.platform.jooq.tables.references.JOURNAL_ENTRY
+import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import org.jooq.DSLContext
@@ -173,6 +174,47 @@ class JournalApiIntegrationTests(
                 .response
                 .let { json.readTree(it.contentAsString).get("reversal") }
         assertEquals("Cash at bank", reversal.get("lines").get(1).text("account_name"))
+    }
+
+    @Test
+    fun `a journal from a manual journal names its poster, preparer and submitter`() {
+        val tenant = tenant("jrn-people")
+        listOf(tenant.maker to "Maker", tenant.checker to "Checker").forEach { (user, name) ->
+            dsl
+                .update(USER_ACCOUNT)
+                .set(USER_ACCOUNT.DISPLAY_NAME, name)
+                .where(USER_ACCOUNT.ID.eq(user))
+                .execute()
+        }
+        val id = post(tenant, "40.00")
+
+        fun people(journal: JsonNode) =
+            listOf("posted_by", "prepared_by", "submitted_by").map { field ->
+                journal.get(field).takeUnless { it.isNull }?.text("display_name")
+            }
+
+        val listed = get(tenant, tenant.checker, search(tenant)).node("items").get(0)
+        val detail = get(tenant, tenant.checker, "$BASE/$id").root
+        val lineage = get(tenant, tenant.checker, "$BASE/$id/lineage").node("journal")
+        listOf(listed, detail, lineage).forEach {
+            assertEquals(listOf("Checker", "Maker", "Maker"), people(it))
+        }
+        assertEquals(tenant.maker.toString(), detail.get("prepared_by").text("id"))
+
+        val reverser = fx.newAdministrator(tenant, "jrn-people-admin")
+        val reversal =
+            json
+                .readTree(
+                    reverse(tenant, reverser, id, """{"reason":"Mis-keyed"}""")
+                        .andReturn()
+                        .response
+                        .contentAsString,
+                ).get("reversal")
+        assertEquals(
+            listOf("Manual Journal Checker", null, null),
+            people(reversal),
+            "a reversal has a poster and no preparer",
+        )
     }
 
     @Test
