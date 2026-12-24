@@ -2,6 +2,7 @@ package com.finaxis.platform.notifications.adapter.outbound.email
 
 import com.finaxis.platform.common.integration.ExternalIntegration
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.micrometer.core.instrument.MeterRegistry
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -42,7 +43,7 @@ class EmailConfiguration {
         mailSenderProvider: ObjectProvider<JavaMailSender>,
         rendererProvider: ObjectProvider<EmailTemplateRenderer>,
         meterRegistry: MeterRegistry,
-        circuitBreakers: CircuitBreakerFactory<*, *>,
+        smtpIntegration: ExternalIntegration,
     ): EmailGateway {
         val delegate: EmailGateway =
             if (properties.enabled) {
@@ -50,12 +51,7 @@ class EmailConfiguration {
                     mailSenderProvider.getObject(),
                     rendererProvider.getObject(),
                     properties,
-                    ExternalIntegration(
-                        SMTP,
-                        circuitBreakers,
-                        meterRegistry,
-                        SmtpFailures::classify,
-                    ),
+                    smtpIntegration,
                 )
             } else {
                 DisabledEmailGateway()
@@ -63,8 +59,23 @@ class EmailConfiguration {
         return MeteredEmailGateway(delegate, meterRegistry)
     }
 
+    /** The guards of every call to the mail server. */
+    @Bean
+    fun smtpIntegration(
+        circuitBreakers: CircuitBreakerFactory<*, *>,
+        bulkheads: BulkheadRegistry,
+        meterRegistry: MeterRegistry,
+    ): ExternalIntegration =
+        ExternalIntegration(
+            SMTP,
+            circuitBreakers,
+            bulkheads.bulkhead(SMTP),
+            meterRegistry,
+            SmtpFailures::classify,
+        )
+
     private companion object {
-        /** The circuit breaker and time limiter instance in `application.yaml`. */
+        /** The circuit breaker, time limiter and bulkhead instance in `application.yaml`. */
         const val SMTP = "smtp"
     }
 }

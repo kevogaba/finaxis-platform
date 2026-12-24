@@ -2,6 +2,7 @@ package com.finaxis.platform.common.documents
 
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.TenantDataScope
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.scheduling.BoundedRotation
 import org.slf4j.Logger
@@ -29,7 +30,9 @@ data class DocumentPurgeResult(
  *
  * Each row has its own transaction, inside its tenant's [TenantDataScope], locked `FOR UPDATE SKIP
  * LOCKED`. A failed delete rolls back and the row is taken again. A run takes one bounded window,
- * chosen by the hour ([BoundedRotation]), so a row that keeps failing holds back no other.
+ * chosen by the hour ([BoundedRotation]) and taken in random order, so rows that keep failing hold
+ * back no other for good. After [STORE_FAILURES_TO_STOP] rows in a row that the store could not
+ * serve, the run ends and leaves the rest to the next one.
  */
 @Service
 class DocumentPurge(
@@ -53,10 +56,13 @@ class DocumentPurge(
         var purged = 0
         var failed = 0
         var failureClass: String? = null
-        objects.purgeable(cutoff, limit, offset).forEach { candidate ->
+        var storeFailures = 0
+        for (candidate in objects.purgeable(cutoff, limit, offset).shuffled()) {
             try {
                 if (purge(candidate, cutoff)) purged++
+                storeFailures = 0
             } catch (ex: RuntimeException) {
+                storeFailures = if (ex.isStoreFailure()) storeFailures + 1 else 0
                 failed++
                 if (failureClass == null) failureClass = ex.javaClass.name
                 log.warn(
@@ -66,9 +72,17 @@ class DocumentPurge(
                     ex.javaClass.name,
                 )
             }
+            if (storeFailures == STORE_FAILURES_TO_STOP) {
+                log.warn("Document purge stopped early: the document store cannot be used")
+                break
+            }
         }
         return DocumentPurgeResult(purged, failed, failureClass)
     }
+
+    /** Whether the store itself is the trouble, and not this one object. */
+    private fun Throwable.isStoreFailure(): Boolean =
+        this is ObjectStorageException && kind != IntegrationFailureKind.REJECTED
 
     private fun purge(
         candidate: PurgeCandidate,
@@ -100,5 +114,6 @@ class DocumentPurge(
     private companion object {
         val log: Logger = LoggerFactory.getLogger(DocumentPurge::class.java)
         const val SECONDS_PER_HOUR = 3_600L
+        const val STORE_FAILURES_TO_STOP = 3
     }
 }

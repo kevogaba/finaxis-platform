@@ -1,8 +1,9 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.keycloak
 
-import com.finaxis.platform.common.integration.IntegrationBusyException
 import com.finaxis.platform.common.integration.IntegrationFailureKind
+import com.finaxis.platform.common.integration.retryAfter
 import com.finaxis.platform.lifecycle.application.port.outbound.IdentityProvisioningException
+import io.github.resilience4j.bulkhead.BulkheadFullException
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException
 import jakarta.ws.rs.WebApplicationException
 import jakarta.ws.rs.core.HttpHeaders
@@ -10,9 +11,6 @@ import jakarta.ws.rs.core.Response
 import java.net.ConnectException
 import java.net.UnknownHostException
 import java.time.Duration
-import java.time.Instant
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 import javax.net.ssl.SSLHandshakeException
 
 /** What a Keycloak call does, which decides what a lost answer or a missing resource means. */
@@ -43,7 +41,7 @@ internal object KeycloakFailures {
         // The admin client asks for its token inside the call, so a refused login arrives wrapped.
         val response =
             failure.chain().firstNotNullOfOrNull { (it as? WebApplicationException)?.response }
-        val retryAfter = response?.retryAfter()
+        val retryAfter = retryAfter(response?.getHeaderString(HttpHeaders.RETRY_AFTER))
         return IdentityProvisioningException(
             kind =
                 if (response == null) {
@@ -114,20 +112,7 @@ internal object KeycloakFailures {
             this is UnknownHostException ||
             this is SSLHandshakeException ||
             this is CallNotPermittedException ||
-            this is IntegrationBusyException
-
-    private fun Response.retryAfter(): Duration? {
-        val header = getHeaderString(HttpHeaders.RETRY_AFTER)?.trim() ?: return null
-        val wait =
-            header.toLongOrNull()?.let(Duration::ofSeconds)
-                ?: runCatching {
-                    Duration.between(
-                        Instant.now(),
-                        ZonedDateTime.parse(header, DateTimeFormatter.RFC_1123_DATE_TIME),
-                    )
-                }.getOrNull()
-        return wait?.takeUnless(Duration::isNegative)
-    }
+            this is BulkheadFullException
 
     private fun Throwable.chain(): Sequence<Throwable> =
         generateSequence(this) { it.cause }.take(MAX_CAUSES)

@@ -260,6 +260,11 @@ Application exception mappings:
 | `InvalidOperationException`   | 422         |
 | `InvalidRequestException`     | 400         |
 | `RequestTooLargeException`    | 413         |
+| `ServiceUnavailableException` | 503         |
+
+A `503` says that something the request needs is down for now, and `Retry-After` says when to send
+it again: `service_unavailable` when the caller could not be checked, `document_store.unavailable`
+when a document could not be stored or read. Nothing was changed.
 
 #### A mutation needs its view: the named 403
 

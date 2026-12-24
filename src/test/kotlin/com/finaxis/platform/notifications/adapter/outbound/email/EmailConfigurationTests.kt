@@ -2,6 +2,7 @@ package com.finaxis.platform.notifications.adapter.outbound.email
 
 import com.finaxis.platform.common.integration.ImmediateCircuitBreakers
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
+import io.github.resilience4j.bulkhead.BulkheadRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.mail.Session
 import jakarta.mail.internet.MimeMessage
@@ -45,7 +46,11 @@ class EmailConfigurationTests {
                 mailSenderProvider,
                 rendererProvider,
                 registry,
-                ImmediateCircuitBreakers(),
+                configuration.smtpIntegration(
+                    ImmediateCircuitBreakers(),
+                    BulkheadRegistry.ofDefaults(),
+                    registry,
+                ),
             )
         val receipt = gateway.send(sampleWelcomeMessage())
 
@@ -71,7 +76,11 @@ class EmailConfigurationTests {
                 mailSenderProvider,
                 rendererProvider,
                 registry,
-                ImmediateCircuitBreakers(),
+                configuration.smtpIntegration(
+                    ImmediateCircuitBreakers(),
+                    BulkheadRegistry.ofDefaults(),
+                    registry,
+                ),
             )
 
         val failure =

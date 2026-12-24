@@ -297,6 +297,6 @@ internal object SharedErrorDescriptions {
         "Rate limit exceeded (`Retry-After` says when to retry), or the limiter is unavailable."
     const val INTERNAL_SERVER_ERROR = "An unexpected error; the body carries only a request id"
     const val SERVICE_UNAVAILABLE =
-        "The caller could not be checked because Keycloak or the session store is unavailable; " +
-            "`Retry-After` says when to retry"
+        "Keycloak, the session store or the document store, whichever the request needs, is " +
+            "unavailable; `Retry-After` says when to retry"
 }

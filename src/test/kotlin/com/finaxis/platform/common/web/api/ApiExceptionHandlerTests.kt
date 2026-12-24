@@ -7,6 +7,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import com.finaxis.platform.common.datakeys.DataKeyUnwrapException
 import com.finaxis.platform.common.datakeys.DataKeyWrapException
 import com.finaxis.platform.common.datakeys.KeyEncryptionKeyUnavailableException
@@ -45,6 +46,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.servlet.resource.NoResourceFoundException
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -53,6 +55,26 @@ import kotlin.test.assertTrue
 /** Verifies every MVC error family has the same safe RFC 9457 representation. */
 class ApiExceptionHandlerTests {
     private val handler = ApiExceptionHandler(ApiProblemFactory())
+
+    @Test
+    fun `something the request needs being down is a 503 that says when to retry`() {
+        val waits =
+            mapOf(
+                ServiceUnavailableException.DEFAULT_RETRY_AFTER to "10",
+                Duration.ofMinutes(2) to "120",
+                Duration.ofMillis(200) to "1",
+            )
+
+        waits.forEach { (wait, header) ->
+            val failure = ServiceUnavailableException("a.unavailable", "Not now.", wait)
+
+            val response = handler.application(failure, request())
+
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.statusCode)
+            assertEquals(header, response.headers.getFirst(HttpHeaders.RETRY_AFTER))
+            assertProblem(response.body!!, 503, "a.unavailable", "Not now.")
+        }
+    }
 
     @Test
     fun `a data key the key configuration cannot serve is a 409 with no key detail`() {

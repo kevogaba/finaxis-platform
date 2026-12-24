@@ -1,11 +1,18 @@
 package com.finaxis.platform.common.documents
 
 import com.finaxis.platform.common.documents.adapter.outbound.s3.S3ObjectStorageConfiguration
+import com.finaxis.platform.common.integration.ImmediateCircuitBreakers
+import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.github.resilience4j.bulkhead.BulkheadRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -23,6 +30,45 @@ class S3ObjectStorageTests {
         answering({ it.error(404, "NoSuchBucket") }) { storage ->
             assertThatThrownBy { storage.delete("key") }
                 .isInstanceOf(ObjectStorageException::class.java)
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "500, InternalError, , UNAVAILABLE",
+        "503, ServiceUnavailable, , UNAVAILABLE",
+        "503, ServiceUnavailable, 120, RATE_LIMITED",
+        "503, SlowDown, , RATE_LIMITED",
+        "429, TooManyRequests, 120, RATE_LIMITED",
+        "401, Unauthorized, , MISCONFIGURED",
+        "403, InvalidAccessKeyId, , MISCONFIGURED",
+        "404, NoSuchBucket, , MISCONFIGURED",
+        "400, AuthorizationHeaderMalformed, , MISCONFIGURED",
+        "301, PermanentRedirect, , MISCONFIGURED",
+        "400, RequestTimeout, , UNAVAILABLE",
+        "400, InvalidRequest, , REJECTED",
+    )
+    fun `each answer has its kind`(
+        status: Int,
+        code: String,
+        retryAfter: Long?,
+        kind: IntegrationFailureKind,
+    ) {
+        answering({ it.error(status, code, retryAfter) }) { storage ->
+            val calls = listOf({ storage.put("key", ByteArray(1)) }, { storage.delete("key") })
+            for (call in calls + { storage.get("key", 1) }) {
+                val failure = failureOf(call)
+                assertThat(failure.kind).isEqualTo(kind)
+                assertThat(failure.retryAfter).isEqualTo(retryAfter?.let(Duration::ofSeconds))
+            }
+        }
+    }
+
+    @Test
+    fun `a failure says only the class of what went wrong`() {
+        answering({ it.error(403, "AccessDenied") }) { storage ->
+            assertThat(failureOf { storage.delete("key") })
+                .hasMessage("software.amazon.awssdk.services.s3.model.AccessDeniedException")
         }
     }
 
@@ -90,12 +136,17 @@ class S3ObjectStorageTests {
     private fun HttpExchange.error(
         status: Int,
         code: String,
+        retryAfter: Long? = null,
     ) {
+        retryAfter?.let { responseHeaders.add("Retry-After", it.toString()) }
         val body = "<Error><Code>$code</Code><Message>m</Message></Error>".toByteArray()
         responseHeaders.add("Content-Type", "application/xml")
         sendResponseHeaders(status, body.size.toLong())
         responseBody.write(body)
     }
+
+    private fun failureOf(call: () -> Any?): ObjectStorageException =
+        assertThrows<ObjectStorageException> { val ignored = call() }
 
     private fun answering(
         answer: (HttpExchange) -> Unit,
@@ -124,7 +175,15 @@ class S3ObjectStorageTests {
         val configuration = S3ObjectStorageConfiguration()
         try {
             configuration.documentS3Client(properties).use { client ->
-                test(configuration.objectStorage(client, properties))
+                test(
+                    configuration.objectStorage(
+                        client,
+                        properties,
+                        ImmediateCircuitBreakers(),
+                        BulkheadRegistry.ofDefaults(),
+                        SimpleMeterRegistry(),
+                    ),
+                )
             }
         } finally {
             server.stop(0)

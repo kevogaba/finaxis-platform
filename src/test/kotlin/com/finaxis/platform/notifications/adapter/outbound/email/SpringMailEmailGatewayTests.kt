@@ -7,6 +7,7 @@ import com.finaxis.platform.notifications.application.port.outbound.email.EmailC
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailDeliveryException
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailMessage
 import freemarker.template.Configuration
+import io.github.resilience4j.bulkhead.Bulkhead
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import jakarta.mail.MessagingException
 import jakarta.mail.internet.InternetAddress
@@ -123,6 +124,7 @@ class SpringMailEmailGatewayTests {
             ExternalIntegration(
                 "smtp",
                 ImmediateCircuitBreakers(),
+                Bulkhead.ofDefaults("smtp"),
                 SimpleMeterRegistry(),
                 SmtpFailures::classify,
             ),

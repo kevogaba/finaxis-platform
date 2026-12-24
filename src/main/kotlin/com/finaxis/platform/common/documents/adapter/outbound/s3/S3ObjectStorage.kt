@@ -3,7 +3,10 @@ package com.finaxis.platform.common.documents.adapter.outbound.s3
 import com.finaxis.platform.common.documents.DocumentChecksumMode
 import com.finaxis.platform.common.documents.DocumentProperties
 import com.finaxis.platform.common.documents.ObjectStorage
-import com.finaxis.platform.common.documents.ObjectStorageException
+import com.finaxis.platform.common.integration.ExternalIntegration
+import io.github.resilience4j.bulkhead.BulkheadRegistry
+import io.micrometer.core.instrument.MeterRegistry
+import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials
@@ -11,7 +14,6 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy
 import software.amazon.awssdk.core.checksums.RequestChecksumCalculation
 import software.amazon.awssdk.core.checksums.ResponseChecksumValidation
-import software.amazon.awssdk.core.exception.SdkException
 import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.core.sync.ResponseTransformer
 import software.amazon.awssdk.http.AbortableInputStream
@@ -20,19 +22,25 @@ import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException
 import software.amazon.awssdk.services.s3.model.S3Exception
-import java.io.IOException
 import java.net.URI
+import java.util.Optional
 
-/** The [ObjectStorage] on any S3-compatible store, over one bucket. */
+/**
+ * The [ObjectStorage] on any S3-compatible store, over one bucket. [writes] and [reads] guard the
+ * calls in each direction: they share the store's circuit but not their limit on concurrent calls,
+ * so slow downloads take no place from uploads.
+ */
 class S3ObjectStorage(
     private val client: S3Client,
     private val bucket: String,
+    private val writes: ExternalIntegration,
+    private val reads: ExternalIntegration,
 ) : ObjectStorage {
     override fun put(
         key: String,
         content: ByteArray,
     ) {
-        call {
+        writes.call {
             client.putObject(
                 { it.bucket(bucket).key(key).contentType(CONTENT_TYPE) },
                 RequestBody.fromBytes(content),
@@ -44,17 +52,20 @@ class S3ObjectStorage(
         key: String,
         limit: Int,
     ): ByteArray? =
-        call {
-            try {
-                // Read inside the call, so apiCallTimeout bounds the body too.
-                client.getObject(
-                    { it.bucket(bucket).key(key) },
-                    ResponseTransformer { _, body -> readAtMost(body, limit) },
-                )
-            } catch (ignored: NoSuchKeyException) {
-                null
-            }
-        }
+        reads
+            .call {
+                try {
+                    // Read inside the call, so apiCallTimeout bounds the body too.
+                    Optional.of(
+                        client.getObject(
+                            { it.bucket(bucket).key(key) },
+                            ResponseTransformer { _, body -> readAtMost(body, limit) },
+                        ),
+                    )
+                } catch (ignored: NoSuchKeyException) {
+                    Optional.empty()
+                }
+            }.orElse(null)
 
     /**
      * At most [limit] bytes of [body]. When `apiCallTimeout` passes, the SDK aborts the request,
@@ -71,7 +82,7 @@ class S3ObjectStorage(
     }
 
     override fun delete(key: String) {
-        call {
+        writes.call {
             try {
                 client.deleteObject { it.bucket(bucket).key(key) }
             } catch (ex: S3Exception) {
@@ -82,19 +93,6 @@ class S3ObjectStorage(
             }
         }
     }
-
-    /**
-     * The message is the class name only, and only the message is ever logged or returned: an SDK
-     * failure's own text can name the endpoint and the request.
-     */
-    private fun <T> call(block: () -> T): T =
-        try {
-            block()
-        } catch (ex: SdkException) {
-            throw ObjectStorageException(ex.javaClass.name, ex)
-        } catch (ex: IOException) {
-            throw ObjectStorageException(ex.javaClass.name, ex)
-        }
 
     private companion object {
         const val CONTENT_TYPE = "application/octet-stream"
@@ -150,10 +148,32 @@ class S3ObjectStorageConfiguration {
             }.build()
     }
 
-    /** The storage port over that client. */
+    /** The storage port over that client, guarded as the integration `documentStore`. */
     @Bean
     fun objectStorage(
         documentS3Client: S3Client,
         properties: DocumentProperties,
-    ): ObjectStorage = S3ObjectStorage(documentS3Client, properties.bucket)
+        breakers: CircuitBreakerFactory<*, *>,
+        bulkheads: BulkheadRegistry,
+        registry: MeterRegistry,
+    ): ObjectStorage {
+        fun limitedBy(bulkhead: String) =
+            ExternalIntegration(
+                INTEGRATION,
+                breakers,
+                bulkheads.bulkhead(bulkhead),
+                registry,
+                S3Failures::classify,
+            )
+        return S3ObjectStorage(
+            documentS3Client,
+            properties.bucket,
+            writes = limitedBy("documentUpload"),
+            reads = limitedBy("documentDownload"),
+        )
+    }
+
+    private companion object {
+        const val INTEGRATION = "documentStore"
+    }
 }

@@ -218,6 +218,7 @@ on the invitation and bootstrap routes are kept.
 | Redis, session | requests that carry the signed organisation header still work |
 | Redis, rate limiter | unchanged: admits the request |
 | Keycloak, signing keys | 5 s timeout; keep using known keys for up to 1 h; otherwise `503` |
+| Document store (#747) | its own circuit, and separate limits for uploads and downloads; `503` with `Retry-After`; the purge job stops early and runs again |
 | Telemetry, Sentry | dropped; never delays or fails work |
 
 Redis commands time out after 2 s instead of 60 s. Tokens already issued keep working during a

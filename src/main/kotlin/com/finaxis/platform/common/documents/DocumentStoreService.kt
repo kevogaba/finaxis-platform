@@ -5,6 +5,7 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.RequestTooLargeException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import com.finaxis.platform.common.datakeys.MalformedTenantCiphertextException
 import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.TenantDataDecryptionException
@@ -255,14 +256,16 @@ class DocumentStoreService(
         try {
             call()
         } catch (ex: ObjectStorageException) {
-            log.warn("Object storage failed for stored object {}: {}", id, ex.message)
-            throw unavailable()
+            log.warn("Object storage failed for stored object {}: {} {}", id, ex.kind, ex.message)
+            val refusal = unavailable(ex.retryAfter)
+            throw refusal
         }
 
-    private fun unavailable() =
-        ConflictException(
+    private fun unavailable(retryAfter: Duration? = null) =
+        ServiceUnavailableException(
             "document_store.unavailable",
             "The document store cannot be used right now.",
+            retryAfter ?: ServiceUnavailableException.DEFAULT_RETRY_AFTER,
         )
 
     private fun integrityFailed(

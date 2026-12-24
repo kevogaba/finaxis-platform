@@ -1,6 +1,7 @@
 package com.finaxis.platform.common.documents
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.common.application.ServiceUnavailableException
 import java.util.UUID
 
 /** A document read back: the plaintext bytes and the content type they were stored as. */
@@ -30,8 +31,8 @@ interface DocumentStore {
      * Concurrent uploads are bounded and refused, never queued, because each holds two pool
      * connections.
      *
-     * @throws ConflictException `document_store.unavailable` when storage fails or the store is
-     *   busy.
+     * @throws ServiceUnavailableException `document_store.unavailable` when storage fails or the
+     *   store is busy.
      */
     fun store(
         organisationId: UUID,
@@ -46,7 +47,9 @@ interface DocumentStore {
      * @throws com.finaxis.platform.common.application.ResourceNotFoundException when the tenant has
      *   no stored document of that id.
      * @throws ConflictException `document_store.integrity_failed` when the object is missing or
-     *   altered, or its key does not open; `document_store.unavailable` when storage fails.
+     *   altered, or its key does not open.
+     * @throws ServiceUnavailableException `document_store.unavailable` when storage fails or the
+     *   store is busy.
      */
     fun read(
         organisationId: UUID,

@@ -72,7 +72,7 @@ found by JobRunr and run again.
 
 A failed job runs again after 3 s, 9 s, 27 s and so on, up to every 6 hours, each with up to 20%
 added at random. The defaults end after 20 retries, about three days. Only this schedule retries:
-neither the Keycloak nor the mail client repeats a call.
+no client of Keycloak, mail or the document store repeats a call.
 
 A call to another service fails as one of six kinds
 ([ADR 0063](../adr/0063-in-process-outbox-dispatch-and-failure-model.md), decision 7):
@@ -93,6 +93,12 @@ retries again.
 At most four calls to one service run at once in a container. When half of the recent calls fail or
 take over 5 s, its circuit opens and calls fail at once as `UNAVAILABLE` for 30 s. `REJECTED`,
 `RATE_LIMITED` and `MISCONFIGURED` answers are no failure to it, but slow ones still count as slow.
+
+The document store (`documentStore`) is called by web requests as well as by the purge job. Its
+uploads and its downloads have separate limits
+([settings](coolify-deployment.md)), its calls count as slow from 10 s, and while it is down a
+request is answered `503 document_store.unavailable`. The purge job stops after three rows in a row
+that the store could not serve; the rows stay, and its next hourly run takes them again.
 
 **If a server dies during a job's very last attempt**, the job ends `FAILED` in JobRunr while its
 `identity_dispatch_log` row still says `PENDING`. Run it again as any failed job.
@@ -222,7 +228,9 @@ No rule file is committed (ADR 0052); set these up where the metrics arrive.
 
 Also useful, without an alert: `finaxis.jobs.worker.restarts` (the worker stopped and was started
 again, usually after a database interruption), a growing `ENQUEUED` count (work arrives faster than
-it runs) and the durations of `finaxis.integration.calls`.
+it runs), the durations of `finaxis.integration.calls` and
+`resilience4j.bulkhead.available.concurrent.calls` at 0 (every place for calls to that service is
+taken).
 
 JobRunr publishes `jobrunr.background-job-server.*` for each worker, tagged with its `id`.
 Containers with the worker switched off publish none. While a worker runs, JobRunr 9.1.1 reports
@@ -246,7 +254,8 @@ heartbeat.
 2. If records are overdue while instances run, look for handler failures in the log and in
    `failure_reason` ([query](#the-outbox)).
 
-**A failing integration.** Jobs wait and retry for about three days, so nothing is lost meanwhile.
+**A failing integration.** `keycloakAdmin`, `smtp` or `documentStore`. Jobs wait and retry for about
+three days, so nothing is lost meanwhile; requests that need a document are refused until it is back.
 
 1. `misconfigured` means that the service refuses our credentials or is switched off here: correct
    the setting and restart. Waiting jobs then succeed at their next retry.
