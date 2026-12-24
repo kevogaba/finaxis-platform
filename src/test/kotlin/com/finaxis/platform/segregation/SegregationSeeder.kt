@@ -18,6 +18,7 @@ import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
+import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
 import com.finaxis.platform.lifecycle.TenantMarket
@@ -27,7 +28,9 @@ import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosu
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberType
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqIdentityVerificationStore
 import com.finaxis.platform.member.application.CaptureMemberCommand
+import com.finaxis.platform.member.application.IdentityEvidence
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberDraftService
@@ -35,6 +38,7 @@ import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberIdentifierService
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
+import com.finaxis.platform.member.application.NewIdentityVerification
 import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
@@ -42,7 +46,9 @@ import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
+import com.finaxis.platform.member.domain.DocumentSeen
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.VerificationOutcome
 import com.finaxis.platform.notifications.application.template.NotificationActor
 import com.finaxis.platform.notifications.application.template.NotificationTemplate
 import com.finaxis.platform.notifications.application.template.NotificationTemplateService
@@ -50,7 +56,9 @@ import com.finaxis.platform.notifications.application.template.PutTemplateComman
 import com.finaxis.platform.notifications.application.template.TemplateContent
 import com.finaxis.platform.notifications.domain.NotificationChannel
 import com.finaxis.platform.notifications.domain.NotificationEvent
+import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSource
 import org.jooq.DSLContext
+import org.jooq.impl.DSL
 import org.springframework.context.ApplicationContext
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -194,6 +202,7 @@ class SegregationSeeder(
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     (ResourceKind.MEMBER to member.id) +
+                    (ResourceKind.MEMBER_IDENTIFIER to seedVerification(organisation, admin)) +
                     (ResourceKind.BYLAW_VERSION to bylaw.id) +
                     (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
             values =
@@ -255,6 +264,41 @@ class SegregationSeeder(
                 )
             }
         }
+
+    /**
+     * One check of the member's identifier, written directly: the route needs a submitted member,
+     * which nothing submits yet (#543). Returns the identifier's id.
+     */
+    private fun seedVerification(
+        organisation: UUID,
+        admin: UUID,
+    ): UUID {
+        val identifier =
+            checkNotNull(
+                dsl.fetchValue(
+                    DSL
+                        .select(MEMBER_IDENTIFIER.ID)
+                        .from(MEMBER_IDENTIFIER)
+                        .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisation)),
+                ),
+            )
+        JooqIdentityVerificationStore(dsl).append(
+            NewIdentityVerification(
+                organisationId = organisation,
+                identifierId = identifier,
+                source = IdentityVerificationSource.MANUAL,
+                evidence =
+                    IdentityEvidence(
+                        outcome = VerificationOutcome.NOT_VERIFIED,
+                        documentSeen = DocumentSeen.NATIONAL_ID_CARD,
+                        externalReference = null,
+                    ),
+                fallbackReason = null,
+                verifiedBy = admin,
+            ),
+        )
+        return identifier
+    }
 
     /** A DRAFT member of the head office, named by the marker, whom the administrator wrote. */
     private fun seedMember(

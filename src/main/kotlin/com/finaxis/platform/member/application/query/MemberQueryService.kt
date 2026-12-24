@@ -8,6 +8,8 @@ import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.IdentityVerificationPage
+import com.finaxis.platform.member.application.IdentityVerificationStore
 import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberIdentifierRules
@@ -70,6 +72,7 @@ class MemberQueryService(
     private val members: MemberStore,
     private val identifierStore: MemberIdentifierStore,
     private val identifierRules: MemberIdentifierRules,
+    private val verifications: IdentityVerificationStore,
 ) {
     /**
      * One member with their person and addresses, read from one snapshot: an amendment committing
@@ -113,6 +116,29 @@ class MemberQueryService(
                     identifiers.map { it.copy(value = it.type.mask(it.value)) }
                 },
         )
+    }
+
+    /**
+     * A page of the checks of one of the member's identifiers, current or superseded, newest
+     * first, read from one snapshot. It holds no identifier value. An identifier that is not the
+     * visible member's is a 404.
+     */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun verifications(
+        actor: MemberActor,
+        memberId: UUID,
+        identifierId: UUID,
+        page: Int,
+        size: Int,
+    ): IdentityVerificationPage {
+        val visibility = requireView(actor)
+        requireValidPage(page, size)
+        val member =
+            members.findSummary(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        return verifications.page(actor.organisationId, member.id, identifierId, page, size)
+            ?: throw ResourceNotFoundException()
     }
 
     /**

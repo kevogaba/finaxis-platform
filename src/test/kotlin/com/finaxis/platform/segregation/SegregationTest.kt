@@ -34,6 +34,8 @@ import org.springframework.test.context.TestConstructor
         "finaxis.rate-limit.policies.accounting-report.refill-tokens=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-search.capacity=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.member-search.refill-tokens=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.member-verification.capacity=$SEGREGATION_RATE_LIMIT",
+        "finaxis.rate-limit.policies.member-verification.refill-tokens=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.unmatched.capacity=$SEGREGATION_RATE_LIMIT",
         "finaxis.rate-limit.policies.unmatched.refill-tokens=$SEGREGATION_RATE_LIMIT",
     ],

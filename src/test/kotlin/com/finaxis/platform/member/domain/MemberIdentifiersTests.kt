@@ -8,6 +8,21 @@ import kotlin.test.assertNull
 
 class MemberIdentifiersTests {
     @Test
+    fun `each verifiable type is proved by one document`() {
+        assertEquals(
+            mapOf(
+                IdentifierType.NATIONAL_ID to DocumentSeen.NATIONAL_ID_CARD,
+                IdentifierType.PASSPORT to DocumentSeen.PASSPORT,
+                IdentifierType.TAX_ID to DocumentSeen.TAX_CERTIFICATE,
+                IdentifierType.REGISTRATION_NUMBER to DocumentSeen.REGISTRATION_CERTIFICATE,
+                IdentifierType.PHONE to null,
+                IdentifierType.EMAIL to null,
+            ),
+            IdentifierType.entries.associateWith { it.provingDocument },
+        )
+    }
+
+    @Test
     fun `a document number is compatibility-folded, upper-cased and stripped`() {
         // Full-width letters and digits, a no-break space, hyphens and a tab.
         val raw = " ａb-12\u00a0３4\t-z "

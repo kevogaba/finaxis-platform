@@ -22,6 +22,9 @@ enum class ResourceKind {
 
     /** A DRAFT member the tenant's administrator captured (#532). */
     MEMBER,
+
+    /** The member's current email identifier, with one check of it (#538). */
+    MEMBER_IDENTIFIER,
     GL_ACCOUNT,
 
     /**
@@ -134,6 +137,7 @@ object SegregationRegistry {
             "{branch_id}" to resource(ResourceKind.BRANCH),
             "{membership_id}" to resource(ResourceKind.MEMBERSHIP),
             "{member_id}" to resource(ResourceKind.MEMBER),
+            "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
             "{user_id}" to resource(ResourceKind.USER),
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
@@ -246,6 +250,7 @@ object SegregationRegistry {
             "AmendManualJournalRequest" to "manual_journal_row_version",
             "AmendMemberRequest" to "member_row_version",
             "ReplaceMemberIdentifiersRequest" to "member_row_version",
+            "RecordIdentityVerificationRequest" to "member_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
@@ -347,7 +352,6 @@ object SegregationRegistry {
     val UNSEEDED_TENANT_TABLES: Map<String, String> =
         mapOf(
             "member_transition_log" to "written by the member lifecycle, which no route drives",
-            "identity_verification" to "written by identity verification, which has no route yet",
             "notification_dispatch" to "written by MemberMessaging, which no route drives yet",
             "stored_object" to "written by the document store, which no route drives yet",
             "business_date_history" to
@@ -431,6 +435,9 @@ object SegregationRegistry {
             "GET /api/{version}/members" to ResourceKind.MEMBER,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,
+            // A check names its officer: the seeded one is B's administrator.
+            "GET /api/{version}/members/{member_id}/identifiers/{identifier_id}/verifications" to
+                ResourceKind.USER,
             "GET /api/{version}/tenant/bylaws" to ResourceKind.BYLAW_VERSION,
             "GET /api/{version}/tenant/notification-templates" to
                 ResourceKind.NOTIFICATION_TEMPLATE,

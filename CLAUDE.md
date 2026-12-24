@@ -90,6 +90,17 @@ masked identifier; `MemberQueryService.search`, target-aware `member.view`, summ
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
+A submitted member's identifiers are verified by `POST` and listed by `GET
+/api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,
+`IdentityVerificationService`): the officer types the number from the document and it is compared by
+blind index (`VERIFIED` refused on a mismatch), neither the captor nor a submitter may verify (both
+audited `DENIED`), phone and email are not verified, a national ID takes an ID card, a passport
+number a passport, a tax number a tax certificate and a registration number a registration
+certificate (`member.document_not_matching`), its `POST` has its own `member-verification`
+rate-limit policy (30 a minute per user), and the source is the pack's through the
+`IdentityVerification` port, `MANUAL` (`SOURCE_NOT_CONFIGURED` when the pack names NIDA or IPRS)
+being the one adapter.
+
 **Partly built:** member messaging in `notifications` (#536): templates, their resolution
 (`NotificationTemplateResolver`, language then pack default then `en`) and
 `/api/v1/tenant/notification-templates`; the send path and `notification_dispatch` are not yet used.
@@ -1437,8 +1448,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   fallback reason only with `MANUAL`; an opaque bounded `external_reference`, never a raw response).
   The application role holds `SELECT, INSERT`. `member_identity.verify` (`MEDIUM`,
   `43000000-…-009`, requires `member.view`), `TENANT` scope, held by the administrators only. The
-  catalogue is now 137 codes, 136 `ACTIVE`. Nothing writes the table and no route checks the code
-  yet. `MemberIdentityPermissionMigrationTests` re-runs the permission section.
+  catalogue is now 137 codes, 136 `ACTIVE`. The verification routes (no migration) write the table
+  under that code, a check taking only the document that proves the identifier
+  (`IdentifierType.provingDocument`). `MemberIdentityPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,

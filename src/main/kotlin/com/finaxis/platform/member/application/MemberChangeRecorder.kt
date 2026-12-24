@@ -5,6 +5,7 @@ import com.finaxis.platform.common.audit.ConfigurationChange
 import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
 import com.finaxis.platform.common.audit.ConfigurationValues
 import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.VerificationStatus
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.util.UUID
@@ -93,6 +94,19 @@ class MemberChangeRecorder(
                 column.added()
             }
         }
+    }
+
+    /** Records a check's effect on the identifier's state. */
+    fun identifierVerified(
+        actorId: UUID,
+        member: MemberRecord,
+        before: StoredIdentifierIndex,
+        status: VerificationStatus,
+    ) {
+        val change =
+            ColumnChange.diff("verification_status", before.verificationStatus, status)
+                ?: return
+        record(actorId, member, IDENTIFIER_TABLE, listOf(change), before.id)
     }
 
     /** What the change log records of an identifier row; its value is not needed. */

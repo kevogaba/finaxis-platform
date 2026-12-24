@@ -45,6 +45,23 @@ enum class IdentifierType {
         return "*".repeat(value.length - shown) + value.takeLast(shown)
     }
 
+    /** Whether a document proves it (#538): a phone number or an email address has none. */
+    val verifiable: Boolean get() = this != PHONE && this != EMAIL
+
+    /**
+     * The only document that may record a check of one (#538, owner decision); `null` for a
+     * type that is not [verifiable].
+     */
+    val provingDocument: DocumentSeen?
+        get() =
+            when (this) {
+                NATIONAL_ID -> DocumentSeen.NATIONAL_ID_CARD
+                PASSPORT -> DocumentSeen.PASSPORT
+                TAX_ID -> DocumentSeen.TAX_CERTIFICATE
+                REGISTRATION_NUMBER -> DocumentSeen.REGISTRATION_CERTIFICATE
+                PHONE, EMAIL -> null
+            }
+
     /** Whether an expiry date may be recorded. */
     val mayExpire: Boolean get() = this == NATIONAL_ID || this == PASSPORT
 
@@ -65,7 +82,7 @@ enum class IdentifierType {
     }
 }
 
-/** What is known of an identifier's truth; only #538 moves it from `UNVERIFIED`. */
+/** What is known of an identifier's truth; only an identity check moves it (#538). */
 enum class VerificationStatus {
     /** Stated, not yet checked. */
     UNVERIFIED,

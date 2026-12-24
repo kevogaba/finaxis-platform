@@ -553,14 +553,19 @@ allow-list above; it never carries the amount or the limit.
 
 `MemberAuditCommands` is the only builder of a member audit command (`MemberAuditFreeTextRuleTests`):
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
-`homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount` and `refusalCode` (ADR
-0062 P11). Resource
+`homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
+`identifierType`, `verificationSource`, `verificationOutcome` and `refusalCode` (ADR 0062 P11).
+Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`
   and no identifier type or value.
+- `member.identifier_verify` (#538), one row per recorded check, with the identifier's id and type,
+  the source and the outcome. A check by the captor or a submitter, or a number that does not
+  match, is a `DENIED` row with the refusal code, never the number; the mismatch row also holds
+  the identifier's id and type.
 - A second person's replacement is a `DENIED` `member.identifiers_replace` row; a second person's
   amendment is a `DENIED` `member.amend` row at severity `HIGH` with
   `refusalCode` `member.not_author`, written through `AuditService.recordIndependently`.

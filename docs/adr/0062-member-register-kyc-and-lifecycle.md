@@ -228,6 +228,19 @@ the tables live in `member`, in their own package behind a named interface.
   store and marked `PURGED`. A verification reference is an opaque provider id, never the
   identifier. A never-admitted applicant has no ledger history, so no financial retention wait.
 
+### As built (#538): three owner decisions on verification
+
+1. **The verifier types the number** from the document. The server normalises it and compares blind
+   indexes; a mismatch refuses `VERIFIED` (audited `DENIED`, never the value) and `NOT_VERIFIED`
+   stays possible. No stored value is opened, and reads stay masked. Not taken: showing the officer
+   the stored number to compare by eye (every verifier would read every identifier).
+2. **The maker does not verify.** Whoever captured or submitted the application may not verify it
+   (refused and audited `DENIED`).
+3. **Only the matching document.** A national ID is checked against an ID card, a passport number
+   against a passport, a tax number against a tax certificate and a registration number against a
+   registration certificate; any other pair is refused (422 `member.document_not_matching`) before
+   the number is compared, whatever the outcome, because a check cannot be corrected.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

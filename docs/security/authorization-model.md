@@ -116,8 +116,8 @@ template; the change is audited and recorded in the configuration change log. Th
 136 codes, 135 `ACTIVE`.
 
 `V82__member_identity_verification.sql` (#538) adds `member_identity.verify` (`…009`, `MUTATION`,
-`TENANT`, `MEDIUM`, requiring `member.view`), held by the same administrators only. No route checks
-it yet. The catalogue is now 137 codes, 136 `ACTIVE`.
+`TENANT`, `MEDIUM`, requiring `member.view`), held by the same administrators only. The verification
+`POST` checks it at the home branch and refuses the member's captor and submitters.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
