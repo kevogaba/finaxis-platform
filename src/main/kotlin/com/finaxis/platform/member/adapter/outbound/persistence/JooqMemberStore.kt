@@ -213,12 +213,12 @@ class JooqMemberStore(
         organisationId: UUID,
         memberId: UUID,
         visibleBranchIds: Set<UUID>?,
-    ): MemberSummary? =
-        dsl
-            .selectFrom(MEMBER)
-            .where(visible(organisationId, memberId, visibleBranchIds))
-            .fetchOne()
-            ?.let(::summaryOf)
+        forShare: Boolean,
+    ): MemberSummary? {
+        val query =
+            dsl.selectFrom(MEMBER).where(visible(organisationId, memberId, visibleBranchIds))
+        return (if (forShare) query.forShare().fetchOne() else query.fetchOne())?.let(::summaryOf)
+    }
 
     override fun search(search: MemberSearch): MemberPage {
         var condition: Condition = MEMBER.ORGANISATION_ID.eq(search.organisationId)

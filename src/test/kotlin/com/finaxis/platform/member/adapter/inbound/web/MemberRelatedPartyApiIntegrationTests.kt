@@ -93,7 +93,7 @@ class MemberRelatedPartyApiIntegrationTests
             assertEquals(3, rows.size)
             rows.forEach {
                 assertTrue(it.contactEnc!!.startsWith(TenantCiphertext.PREFIX))
-                assertFalse("0712" in it.toString() || "19900131" in it.toString())
+                assertFalse("0712000" in it.toString() || "19900131" in it.toString())
             }
 
             // One share moves and the child goes; the next of kin keeps its row.
@@ -136,7 +136,8 @@ class MemberRelatedPartyApiIntegrationTests
                     .formatJSON()
             assertTrue("relatedPartyCount" in audit)
             assertTrue("MEMBER_RELATED_PARTY" in changes)
-            listOf("Neema Kin", "Baraka", "Amani", "0712", "19900131", "12345/2015", "Juma")
+            // Every phone here starts 0712000. Four digits alone turn up in ids and timestamps.
+            listOf("Neema Kin", "Baraka", "Amani", "0712000", "19900131", "12345/2015", "Juma")
                 .forEach {
                     assertFalse(it in records, "idempotency store holds $it")
                     assertFalse(it in audit, "audit log holds $it")

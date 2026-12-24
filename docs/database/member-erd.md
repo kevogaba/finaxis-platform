@@ -11,7 +11,7 @@ built the identity verification evidence table (`V82`) and the verification rout
 #539 has built the related parties (`V83`); #540 has built the employer register and employments
 (`V84`); #541 has built the signatories (`V85`) and the non-individual capture; #542 has built the
 consent register and data-subject requests (`V86`) with erasure; #543a the member documents
-(`V87`); the rest is not built.
+(`V87`); #546a the standing port and read (no table); the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -724,6 +724,9 @@ Owner `member`. #546. STD, TENANT.
 One open (`DUE`, `PENDING_APPROVAL`) review per member; index `(organisation_id, due_on)` where
 open. A rejected submission returns to `DUE`. Privileges: `SELECT, INSERT`, `UPDATE` on `status,
 completed_on, outcome, submitted_by, decided_by, decided_at, updated_at, updated_by, row_version`.
+
+`MemberStandings` (#546a) needs no table: it reads the member's status, signatories and the
+`expires_on` of current identifiers and documents (ADR 0062, "Member standing").
 
 ### `member_consent`
 

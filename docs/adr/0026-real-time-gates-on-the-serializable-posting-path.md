@@ -346,6 +346,22 @@ transactions wait; a key-share lock is never taken *before* a rule lock in any t
 weaker mode cannot add an edge to the wait-for graph, only remove one. Neither `posting_rule.id` nor
 `event_code` is ever updated, which is what `NO KEY UPDATE` asserts.
 
+### Exception: a member standing held for an act (#546a)
+
+`MemberStandings.lockForAct` (ADR 0062 D10) takes `business_date` `FOR SHARE` **before** the
+posting chain above, not at position 5. A product act holds, in this order: the member row and the
+signatories' rows, `FOR SHARE`; the `business_date` row, `FOR SHARE`; then its own locks, the
+posting claim, the `organisation` row and the rest of the chain.
+
+No cycle follows today: every lock in the exception is shared, `BusinessDateService` locks no
+member, `organisation` or accounting row, and nothing that writes a member row locks
+`business_date` `FOR UPDATE`. A change that makes a business-date writer take any of those locks
+reopens this.
+
+The cost is delay. A long act keeps `startCob` and `advance` waiting, up to their lock timeout,
+and share requests that arrive behind a waiting writer queue too. It also applies to a backdated
+act, which the chain above otherwise leaves without this lock. Keep such a transaction short.
+
 ### Every business-date mutation is now bounded, because every one of them is now a waiter
 
 This is the operational consequence of class 5 and it is not optional. `startCob`, `advance`,

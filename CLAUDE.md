@@ -124,6 +124,14 @@ photo and signature open to `member.view`, every other file also needing `member
 with each opening audited, a payment reference shown only to the author and to
 `member_document.view` holders, the metadata in the access export, and `MemberDocumentErasure`
 (a `MemberDataEraser`).
+#546a built `MemberStandings` (base package; `of`, and `lockForAct`, `MANDATORY`, the member and
+signatory rows `FOR SHARE` and the business date held): status, KYC currency computed on the
+business date from identifier and identity, registration and mandate document expiry, the
+restriction codes and the mandate; `GET /api/v1/members/{member_id}/standing` (`member.view`,
+target-aware); and `MemberBoundaryRuleTests` (outside `member` only its base package, `policy` and
+`check-off`, and no member table's generated type). `kyc_due_on` is null until the review slice.
+A new member table is added to that rule's list. A new write of a member's status, identifiers,
+documents or signatories takes the member row lock.
 
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,

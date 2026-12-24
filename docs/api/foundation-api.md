@@ -1830,6 +1830,7 @@ withdrawal come later.
 | `PUT /api/v1/members/{member_id}/signatories` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/signatories` | `member.view`, tenant-wide or at the home branch | `200`, the mandate and signatories |
 | `GET /api/v1/members/{member_id}/mandates` | `member.view`, tenant-wide or at the home branch | `200` page, whom the member signs for |
+| `GET /api/v1/members/{member_id}/standing` | `member.view`, tenant-wide or at the home branch | `200`, the standing |
 | `POST /api/v1/members/{member_id}/documents/{document_type}?row_version&expires_on` | `member.capture`; the author only | `201` `{id, status, row_version, document_id}` |
 | `PATCH /api/v1/members/{member_id}/documents/{document_id}` | `member.capture`; the author only | `200`, the same |
 | `POST /api/v1/members/{member_id}/documents/{document_id}/remove` | `member.capture`; the author only | `200`, the same |
@@ -1865,6 +1866,14 @@ and admission refuse it. The
 `GET` answers `mandate_rule`, `required_signatories`, `counted_signatories`, `mandate_satisfied`
 and each signatory's `status` and `counts_towards_mandate` (true when `ACTIVE` or `DORMANT`). A
 signatory of a branch the caller cannot view has no `member_number` or `display_name`.
+
+**Standing** (#546). `status` is `NOT_ADMITTED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING` or
+`EXITED`. `restrictions` holds `NOT_ACTIVE` (every status but `ACTIVE`), `DORMANT`, `SUSPENDED`,
+`EXITING`, `KYC_EXPIRED` and `SIGNATORIES_INSUFFICIENT`. `kyc_current` is false, with
+`KYC_EXPIRED`, from the day after (on the business date) a current identity number or identity,
+registration or mandate document expires, and while there is no business date. `kyc_due_on`
+(`dd-MM-yyyy`) is null while no review is scheduled. `mandate` is null for an individual, else
+`mandate_rule`, `required_signatories`, `counted_signatories` and `mandate_satisfied`.
 
 **Documents** (#543). The upload's body is the file itself, a JPEG, PNG or PDF of at most 5 MiB
 named by `Content-Type`; `document_type` is `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`,

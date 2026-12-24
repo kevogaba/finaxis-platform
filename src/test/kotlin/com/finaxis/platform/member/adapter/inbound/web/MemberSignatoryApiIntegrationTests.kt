@@ -16,6 +16,7 @@ import com.finaxis.platform.lifecycle.application.OrganisationProvisioningServic
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberMandates
+import com.finaxis.platform.member.MemberStandings
 import com.finaxis.platform.member.application.MemberSignatoryCompleteness
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
@@ -73,6 +74,8 @@ class MemberSignatoryApiIntegrationTests
         @Autowired private lateinit var completeness: MemberSignatoryCompleteness
 
         @Autowired private lateinit var mandates: MemberMandates
+
+        @Autowired private lateinit var standings: MemberStandings
 
         @Autowired private lateinit var transactions: TransactionTemplate
 
@@ -347,6 +350,20 @@ class MemberSignatoryApiIntegrationTests
             val mandate = assertNotNull(mandates.of(tenant.id, joint))
             assertEquals(setOf(second), mandate.signatoryMemberIds)
             assertFalse(mandate.satisfied)
+
+            val standing =
+                read(tenant.maker, "${ApiPaths.MEMBERS}/$joint/standing").expect(200)
+            assertEquals(
+                listOf("NOT_ACTIVE", "SIGNATORIES_INSUFFICIENT"),
+                standing.required("restrictions").toList().map { it.asString() },
+            )
+            val summary = standing.required("mandate")
+            assertEquals("2", summary.text("required_signatories"))
+            assertEquals("1", summary.text("counted_signatories"))
+            assertEquals("false", summary.text("mandate_satisfied"))
+            val held = transactions.execute { standings.lockForAct(tenant.id, joint) }
+            assertEquals(setOf(second), assertNotNull(held?.mandate).signatoryMemberIds)
+
             assertEquals(null, mandates.of(tenant.id, second))
             assertEquals(null, mandates.of(uuidV7(), joint))
         }
@@ -426,6 +443,32 @@ class MemberSignatoryApiIntegrationTests
             read(tenant.maker, "${ApiPaths.MEMBERS}/${uuidV7()}/mandates").expect(404)
             val outsider = token(tenant.id, seedUser("mandate-outsider"))
             read(outsider, "${ApiPaths.MEMBERS}/$person/mandates").expect(403)
+        }
+
+        @Test
+        fun `a standing taken for an act holds off a change to a signatory`() {
+            val tenant = tenant()
+            val branch = branch(tenant.id)
+            admit(tenant, "INDIVIDUAL", "JOINT")
+            val first = captureId(tenant.maker, Form(branch).capture())
+            val second = captureId(tenant.maker, Form(branch).capture())
+            val joint = captureId(tenant.maker, entity(branch, "JOINT"))
+            replace(tenant.maker, joint, body(0, first to "Holder", second to "Holder"))
+                .expect(200)
+            activate(first, "1")
+            activate(second, "2")
+
+            val held =
+                assertHeldUntilCommit(
+                    transactions,
+                    dsl,
+                    "member",
+                    act = { standings.lockForAct(tenant.id, joint) },
+                    write = { status(second, "SUSPENDED") },
+                )
+
+            assertEquals(true, assertNotNull(held?.mandate).satisfied)
+            assertEquals(false, standings.of(tenant.id, joint)?.mandate?.satisfied)
         }
 
         /** The refusal is audited `DENIED`, and no role reaches the audit or change log. */

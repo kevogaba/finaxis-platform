@@ -19,21 +19,26 @@ class MemberMandateReader(
         organisationId: UUID,
         memberId: UUID,
     ): MemberMandate? {
-        val member =
-            members
-                .findSummary(organisationId, memberId, null)
-                ?.takeIf { it.memberType != MemberType.INDIVIDUAL } ?: return null
-        val rule = member.mandateRule
-        return MemberMandate(
-            memberId = member.id,
-            rule = rule,
-            signatoryMemberIds =
-                signatories
-                    .current(organisationId, member.id)
-                    .filter { it.status.countsTowardsMandate }
-                    .map { it.signatoryMemberId }
-                    .toSet(),
-            requiredSignatories = rule?.requiredSignatories(member.memberType) ?: 0,
-        )
+        val member = members.findSummary(organisationId, memberId, null) ?: return null
+        return mandateOf(member) { signatories.current(organisationId, member.id) }
     }
+}
+
+/** The mandate of [member], or null for an individual, who signs alone. */
+internal fun mandateOf(
+    member: MemberSummary,
+    signatories: () -> List<MemberSignatory>,
+): MemberMandate? {
+    if (member.memberType == MemberType.INDIVIDUAL) return null
+    val rule = member.mandateRule
+    return MemberMandate(
+        memberId = member.id,
+        rule = rule,
+        signatoryMemberIds =
+            signatories()
+                .filter { it.status.countsTowardsMandate }
+                .map { it.signatoryMemberId }
+                .toSet(),
+        requiredSignatories = rule?.requiredSignatories(member.memberType) ?: 0,
+    )
 }

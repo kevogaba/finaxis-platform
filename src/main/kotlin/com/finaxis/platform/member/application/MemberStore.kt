@@ -181,11 +181,15 @@ interface MemberStore {
         actorId: UUID,
     ): MemberRecord
 
-    /** As [find] without the person and addresses, so nothing is decrypted. */
+    /**
+     * As [find] without the person and addresses, so nothing is decrypted. With [forShare] the
+     * member row is locked `FOR SHARE` until the transaction ends.
+     */
     fun findSummary(
         organisationId: UUID,
         memberId: UUID,
         visibleBranchIds: Set<UUID>?,
+        forShare: Boolean = false,
     ): MemberSummary?
 
     /** A page of the members matching [search], by name then id. */
