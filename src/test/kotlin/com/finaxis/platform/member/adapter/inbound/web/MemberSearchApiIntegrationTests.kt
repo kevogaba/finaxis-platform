@@ -7,6 +7,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.API_IDEMPOTENCY_RECORD
+import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.member.domain.MemberPermissions
@@ -118,7 +119,7 @@ class MemberSearchApiIntegrationTests
         }
 
         @Test
-        fun `a search keeps to the caller's branches and tenant, and records nothing`() {
+        fun `a search keeps to the caller's branches and tenant, and keeps no replay record`() {
             val tenant = tenant()
             val near = branch(tenant.id)
             val far = branch(tenant.id)
@@ -154,6 +155,41 @@ class MemberSearchApiIntegrationTests
             search(nobody, """{"name":"Mollel"}""").expect(403)
             assertEquals(records, idempotencyRecords(tenant.id))
         }
+
+        @Test
+        fun `only an identifier search is audited, with its type and hit count`() {
+            val tenant = tenant()
+            val id = captureId(tenant.maker, Form(branch(tenant.id)).capture())
+            identify(tenant.maker, id, "PASSPORT", "AB123456")
+
+            search(tenant.maker, """{"name":"Mollel"}""").expect(200)
+            search(tenant.maker, """{"member_number":"M-1"}""").expect(200)
+            assertEquals(emptyList(), searchRows(tenant.id))
+
+            search(tenant.maker, identifier("PASSPORT", "ab-123456")).expect(200)
+            search(tenant.maker, identifier("NATIONAL_ID", "99998888")).expect(200)
+
+            val rows = searchRows(tenant.id)
+            assertEquals(
+                listOf("PASSPORT" to 1, "NATIONAL_ID" to 0),
+                rows.map {
+                    val facts = apiJsonCodec.mapper.readTree(it.metadataJsonb!!.data())
+                    facts.text("identifierType") to facts.required("hitCount").asInt()
+                },
+            )
+            rows.forEach {
+                assertEquals(null, it.entityId)
+                assertEquals(false, "123456" in it.toString() || "99998888" in it.toString())
+            }
+        }
+
+        private fun searchRows(organisation: UUID) =
+            dsl
+                .selectFrom(AUDIT_EVENT)
+                .where(AUDIT_EVENT.ORGANISATION_ID.eq(organisation))
+                .and(AUDIT_EVENT.ACTION.eq("member.identifier_search"))
+                .orderBy(AUDIT_EVENT.EVENT_TIME, AUDIT_EVENT.ID)
+                .fetch()
 
         private fun idempotencyRecords(organisation: UUID): Int =
             dsl.fetchCount(

@@ -2,19 +2,18 @@ package com.finaxis.platform.member.application.query
 
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.GatedRead
-import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.IdentityVerificationPage
 import com.finaxis.platform.member.application.IdentityVerificationStore
+import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.application.MemberIdentifierInput
-import com.finaxis.platform.member.application.MemberIdentifierRules
 import com.finaxis.platform.member.application.MemberIdentifierStore
-import com.finaxis.platform.member.application.MemberMatch
 import com.finaxis.platform.member.application.MemberPage
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
@@ -71,8 +70,9 @@ class MemberQueryService(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
     private val identifierStore: MemberIdentifierStore,
-    private val identifierRules: MemberIdentifierRules,
+    private val searchReader: MemberSearchReader,
     private val verifications: IdentityVerificationStore,
+    private val auditService: AuditService,
 ) {
     /**
      * One member with their person and addresses, read from one snapshot: an amendment committing
@@ -173,9 +173,15 @@ class MemberQueryService(
     /**
      * A page of the visible members matching [criteria], by name then id. It returns summaries
      * only and opens no stored member value; an identifier is compared by its blind index.
+     *
+     * A search by identifier writes one audit row (actor, identifier type, hit count) in a
+     * transaction of its own: the one exception to a body-carried read changing no state, because
+     * it asks who holds a given national ID or phone number. The method is deliberately not
+     * `@Transactional`: the transaction of [MemberSearchReader] ends first, so that a search never
+     * holds one pool connection while the audit row waits for a second. A row that cannot be
+     * written still fails the search.
      */
     @GatedRead
-    @Transactional(readOnly = true)
     fun search(
         actor: MemberActor,
         criteria: MemberSearchCriteria,
@@ -184,51 +190,25 @@ class MemberQueryService(
     ): MemberPage {
         val visibility = requireView(actor)
         requireValidPage(page, size)
-        val match =
-            matchOf(actor.organisationId, criteria) ?: return MemberPage(emptyList(), 0)
-        return members.search(
-            MemberSearch(
-                organisationId = actor.organisationId,
-                visibleBranchIds = visibility.restriction,
-                branchId = null,
-                status = null,
-                page = page,
-                size = size,
-                match = match,
-            ),
-        )
-    }
-
-    /** Null when nothing can match: the tenant has indexed no identifier yet. */
-    private fun matchOf(
-        organisationId: UUID,
-        criteria: MemberSearchCriteria,
-    ): MemberMatch? {
-        val (memberNumber, name, identifier) = criteria
-        if (listOfNotNull(memberNumber, name, identifier).size != 1) {
-            throw InvalidRequestException(
-                "invalid_parameter",
-                "State exactly one of member_number, name or identifier.",
+        val result =
+            searchReader.read(
+                actor.organisationId,
+                visibility.restriction,
+                criteria,
+                page,
+                size,
+            )
+        criteria.identifier?.let {
+            auditService.recordIndependently(
+                MemberAuditCommands.identifierSearch(
+                    actor.actorId,
+                    actor.organisationId,
+                    it.type,
+                    result.totalItems,
+                ),
             )
         }
-        return memberNumber?.let { MemberMatch.Number(it.trim()) }
-            ?: name?.let { MemberMatch.Name(nameFragment(it)) }
-            ?: checkNotNull(identifier).let { stated ->
-                identifierRules
-                    .searchIndex(organisationId, stated.type, stated.value)
-                    ?.let { MemberMatch.Identifier(stated.type, it) }
-            }
-    }
-
-    private fun nameFragment(raw: String): String {
-        val fragment = raw.trim()
-        if (fragment.codePointCount(0, fragment.length) < MIN_NAME_FRAGMENT) {
-            throw InvalidRequestException(
-                "invalid_parameter",
-                "A name search needs at least $MIN_NAME_FRAGMENT characters.",
-            )
-        }
-        return fragment
+        return result
     }
 
     private fun requireView(actor: MemberActor): MemberBranchVisibility {
@@ -236,10 +216,6 @@ class MemberQueryService(
             guard.branchVisibility(actor.actorId, actor.organisationId, MemberPermissions.VIEW)
         if (visibility.isNone) throw MissingPermissionException(MemberPermissions.VIEW)
         return visibility
-    }
-
-    private companion object {
-        const val MIN_NAME_FRAGMENT = 3
     }
 }
 

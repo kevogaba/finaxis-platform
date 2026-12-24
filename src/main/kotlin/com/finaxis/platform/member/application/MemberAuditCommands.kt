@@ -4,6 +4,8 @@ import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
+import com.finaxis.platform.member.domain.IdentifierType
+import com.finaxis.platform.member.domain.MemberAuditActions
 import java.util.UUID
 
 /**
@@ -43,6 +45,9 @@ object MemberAuditCommands {
     /** What the check found (an enumeration name). */
     const val VERIFICATION_OUTCOME = "verificationOutcome"
 
+    /** How many members a search matched (a count). */
+    const val HIT_COUNT = "hitCount"
+
     /** A by-law version's number (a count). */
     const val VERSION_NUMBER = "versionNumber"
 
@@ -69,6 +74,7 @@ object MemberAuditCommands {
             IDENTIFIER_TYPE,
             VERIFICATION_SOURCE,
             VERIFICATION_OUTCOME,
+            HIT_COUNT,
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,
@@ -121,6 +127,36 @@ object MemberAuditCommands {
             IDENTIFIER_ID to identifier.id.toString(),
             IDENTIFIER_TYPE to identifier.type.name,
         )
+
+    /**
+     * A search by identifier: who searched, the [identifierType] and how many matched, never the
+     * value or its index, and no member.
+     */
+    fun identifierSearch(
+        actorId: UUID,
+        organisationId: UUID,
+        identifierType: IdentifierType,
+        hitCount: Long,
+    ): AuditCommand {
+        val facts =
+            mapOf<String, Any>(
+                IDENTIFIER_TYPE to identifierType.name,
+                HIT_COUNT to hitCount,
+            )
+        require(facts.keys.all(ALLOWED_FACT_KEYS::contains)) {
+            "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
+        }
+        return AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = organisationId.toString(),
+            action = MemberAuditActions.IDENTIFIER_SEARCH,
+            resourceType = RESOURCE_TYPE,
+            resourceId = null,
+            outcome = AuditOutcome.SUCCESS,
+            metadata = facts,
+        )
+    }
 
     /** A successful act on a by-law [version]. A rejection's reason is never a fact. */
     fun bylawSuccess(

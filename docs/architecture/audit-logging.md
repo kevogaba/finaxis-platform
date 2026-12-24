@@ -19,10 +19,12 @@ Audit these actions when they are implemented:
 - rate-limit policy changes;
 - critical configuration changes.
 
-Do not persist every normal successful `GET` request as an audit event. The one read-like route
-that audits is the audit CSV export (`GET /api/v1/tenant/audit-events/export`, #167): it is a bulk
+Do not persist every normal successful `GET` request as an audit event. Two reads audit. One
+is the audit CSV export (`GET /api/v1/tenant/audit-events/export`, #167): it is a bulk
 extraction of the log itself, so each request writes one `audit.export` row (see
 [Audit export](#audit-export-167) and [ADR 0039](../adr/0039-global-search-and-audit-export.md)).
+The other is a member search by identifier (#537), which asks who holds a national ID or phone
+number: one `member.identifier_search` row (see [Member register](#member-register-532)).
 The policy is unchanged for every other read: a search, a page or a single event writes nothing.
 
 ## Event Shape
@@ -554,7 +556,8 @@ allow-list above; it never carries the amount or the limit.
 `MemberAuditCommands` is the only builder of a member audit command (`MemberAuditFreeTextRuleTests`):
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
-`identifierType`, `verificationSource`, `verificationOutcome` and `refusalCode` (ADR 0062 P11).
+`identifierType`, `verificationSource`, `verificationOutcome`, `hitCount` and `refusalCode` (ADR
+0062 P11).
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
@@ -562,6 +565,9 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`
   and no identifier type or value.
+- `member.identifier_search` (#537), one row per search by identifier, written independently, with
+  `identifierType` and `hitCount`, no resource id and no `branch_id`, never the value or its index.
+  It is written when nothing matches too. A name or number search writes nothing.
 - `member.identifier_verify` (#538), one row per recorded check, with the identifier's id and type,
   the source and the outcome. A check by the captor or a submitter, or a number that does not
   match, is a `DENIED` row with the refusal code, never the number; the mismatch row also holds

@@ -86,7 +86,9 @@ encrypted and blind-indexed, and `MemberIdentifierLiveness` (`markLive`, `clearL
 whose first caller is #543. It also built `POST /api/v1/members/search` (member number, part of a
 name or a whole identifier, one of them; a `@BodyCarriedRead` with its own
 `member-search` rate-limit policy, 30 a minute per user, which slows but does not stop guessing a
-masked identifier; `MemberQueryService.search`, target-aware `member.view`, summaries only). #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
+masked identifier; `MemberQueryService.search`, target-aware `member.view`, summaries only; a
+search by identifier writes one independent `member.identifier_search` audit row (actor, type, hit
+count, never the value or index), the one exception to a body-carried read changing no state). #534 built the versioned by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
 consumer module depends on; the pack-bound check on values is deferred.
 
@@ -1441,7 +1443,8 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `SELECT, INSERT` and a column-level `UPDATE` (the envelope, and for an identifier its index and
   state), no `DELETE`. Both envelope columns are `TenantCiphertextSource`s. Normalisation and type
   rules are `member` domain code, phone numbers included (libphonenumber); the member search reads
-  the index through `macIfKeyed` and writes nothing.
+  the index through `macIfKeyed`; a search by identifier writes one audit row, any other search
+  writes nothing.
 - `V82__member_identity_verification.sql` — **one table, one permission, no trigger** (#538,
   ADR 0062 D8, P15): `identity_verification`, append-only evidence of a check of a member
   identifier (source `MANUAL`, `NIDA` or `IPRS`; a `MANUAL` check names the document seen; a
