@@ -3,6 +3,12 @@ spring:
     import: optional:file:src/main/resources/application.yaml
   profiles:
     active: test
+  autoconfigure:
+    # The `/actuator/modulith` endpoint describes every module again in each context it starts in,
+    # one to two seconds a boot, and `management.endpoints.web.exposure` does not expose it. It has
+    # no property of its own to switch it off.
+    exclude: >-
+      org.springframework.modulith.actuator.autoconfigure.ApplicationModulesEndpointConfiguration
 
 # Records are written, and most test contexts leave them there: the poller looks again only after an
 # hour, longer than any context lives, so no job or email starts behind a test that did not ask for
