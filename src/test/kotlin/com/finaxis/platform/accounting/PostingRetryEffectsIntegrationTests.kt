@@ -51,9 +51,9 @@ import kotlin.test.assertFalse
  * What a retry does to the lock chain and to the audit trail - the two effects of re-running a
  * posting that PR 2's own boundary suite cannot see.
  *
- * [PostingRetryBoundaryIntegrationTests] proves the retry *happens*: that spring-retry advises the
- * bean, that the budget is spent exactly once over, and that the named code comes back. It says
- * nothing about what the re-run does, and the two things it does are the two this suite is about.
+ * [PostingRetryBoundaryIntegrationTests] proves the retry *happens*: that the budget is spent
+ * exactly once over, and that the named code comes back. It says nothing about what the re-run
+ * does, and the two things it does are the two this suite is about.
  *
  * **The lock chain is re-acquired whole, from the top.** ADR 0023 fixes one order for a posting -
  * the tenant functional-currency advisory lock taken shared, then the fiscal period `FOR SHARE`,

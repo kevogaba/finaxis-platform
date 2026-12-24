@@ -3,48 +3,29 @@ package com.finaxis.platform.accounting.application.ledger
 import com.finaxis.platform.accounting.application.observability.AccountingTelemetry
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.common.application.ConflictException
-import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import io.micrometer.observation.ObservationRegistry
-import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.context.annotation.AnnotationConfigApplicationContext
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
 import org.springframework.dao.ConcurrencyFailureException
-import org.springframework.retry.annotation.EnableRetry
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
- * The boundary's transaction counters (ADR 0052, decision 1), against the proxied boundary.
+ * The boundary's transaction counters (ADR 0052, decision 1), and what it does and does not retry.
  *
- * Spring Retry acts only through the Spring proxy, so each test runs in a small context that
- * carries `@EnableRetry`, the real [PostingTransactionBoundary] and
- * [SerializablePostingTransaction]
- * without transaction management. The work lambda stands in for the transaction: it throws a
- * serialization failure on the first run and succeeds on the second, which is exactly the
- * sequence a `40001` produces, and the boundary's counters are read from a fresh registry per test.
+ * The work lambda stands in for the transaction: it throws a serialization failure on the first run
+ * and succeeds on the second, which is exactly the sequence a `40001` produces.
  */
 class PostingTransactionBoundaryTelemetryTests {
-    private lateinit var registry: MeterRegistry
-    private lateinit var context: AnnotationConfigApplicationContext
-    private lateinit var boundary: PostingTransactionBoundary
-
-    @BeforeEach
-    fun startContext() {
-        context = AnnotationConfigApplicationContext(BoundaryHarness::class.java)
-        registry = context.getBean(MeterRegistry::class.java)
-        boundary = context.getBean(PostingTransactionBoundary::class.java)
-    }
-
-    @AfterEach
-    fun closeContext() {
-        context.close()
-    }
+    private val registry = SimpleMeterRegistry()
+    private val boundary =
+        PostingTransactionBoundary(
+            SerializablePostingTransaction(),
+            AccountingTelemetry(registry, ObservationRegistry.NOOP),
+        )
 
     @Test
     fun `a retried serialization failure counts two attempts and one committed`() {
@@ -99,7 +80,7 @@ class PostingTransactionBoundaryTelemetryTests {
                 }
             }
 
-        assertSame(refusal, thrown, "the recovery matches on type, so the instance must be kept")
+        assertSame(refusal, thrown, "the caller gets the very refusal that was thrown")
         assertEquals(1, runs.get(), "an accounting refusal is never retried")
         assertEquals(1.0, transactions("attempt"))
         assertEquals(1.0, transactions("refused"))
@@ -121,6 +102,44 @@ class PostingTransactionBoundaryTelemetryTests {
         assertEquals(0.0, transactions("refused"))
     }
 
+    @Test
+    fun `a refusal caused by a lost race is not retried`() {
+        val refusal =
+            ConflictException(
+                code = PostingErrorCodes.PERIOD_CLOSED,
+                safeDetail = "The fiscal period covering the posting date is not open.",
+                cause = ConcurrencyFailureException("40001 the refusal already answered"),
+            )
+        val runs = AtomicInteger()
+
+        val thrown =
+            assertFailsWith<ConflictException> {
+                boundary.execute("Refused posting") {
+                    runs.incrementAndGet()
+                    throw refusal
+                }
+            }
+
+        assertSame(refusal, thrown)
+        assertEquals(1, runs.get())
+    }
+
+    @Test
+    fun `the wait between attempts is random within its bounds and never grows`() {
+        val waits =
+            List(SAMPLES) {
+                val backOff = PostingRetryPolicy.POLICY.backOff.start()
+                List(PostingRetryPolicy.MAX_ATTEMPTS - 1) { backOff.nextBackOff() }
+            }
+        val bounds = PostingRetryPolicy.MIN_BACKOFF_MILLIS..PostingRetryPolicy.MAX_BACKOFF_MILLIS
+        val middle = (bounds.first + bounds.last) / 2
+
+        assertTrue(waits.flatten().all { it in bounds }, "saw ${waits.flatten().toSortedSet()}")
+        listOf(waits.map { it.first() }, waits.map { it.last() }).forEach { sameRetry ->
+            assertTrue(sameRetry.any { it < middle } && sameRetry.any { it > middle })
+        }
+    }
+
     private fun transactions(outcome: String): Double =
         registry
             .find("finaxis.accounting.posting.transactions")
@@ -128,24 +147,7 @@ class PostingTransactionBoundaryTelemetryTests {
             .counter()
             ?.count() ?: 0.0
 
-    @Configuration(proxyBeanMethods = false)
-    @EnableRetry
-    class BoundaryHarness {
-        @Bean
-        fun meterRegistry(): MeterRegistry = SimpleMeterRegistry()
-
-        @Bean
-        fun accountingTelemetry(registry: MeterRegistry): AccountingTelemetry =
-            AccountingTelemetry(registry, ObservationRegistry.NOOP)
-
-        @Bean
-        fun serializablePostingTransaction(): SerializablePostingTransaction =
-            SerializablePostingTransaction()
-
-        @Bean
-        fun postingTransactionBoundary(
-            transaction: SerializablePostingTransaction,
-            telemetry: AccountingTelemetry,
-        ): PostingTransactionBoundary = PostingTransactionBoundary(transaction, telemetry)
+    private companion object {
+        const val SAMPLES = 200
     }
 }

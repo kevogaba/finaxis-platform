@@ -6,7 +6,6 @@ import com.finaxis.platform.accounting.application.ledger.PostingTransactionBoun
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.common.application.ConflictException
 import org.junit.jupiter.api.Test
-import org.springframework.aop.framework.Advised
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.dao.CannotAcquireLockException
@@ -15,7 +14,6 @@ import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator
 import org.springframework.test.context.TestConstructor
-import org.springframework.transaction.interceptor.TransactionInterceptor
 import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,26 +24,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The retry boundary itself, against the real proxied bean.
+ * The retry boundary itself, against the real beans.
  *
- * This suite is the first thing written on this branch and the reason the branch is safe to build
- * on. Three of its claims cannot be established any other way, and the first two fail *silently*
- * if they are wrong:
- *
- * 1. **spring-retry actually loads and advises.** Its 2.0.13 POM declares `spring-context 6.2.19`
- *    while this build runs Spring Framework 7.0.9. Nothing about that is checked at compile time.
- * 2. **The generic `@Recover` resolves.** `PostingTransactionBoundary.exhausted` mirrors
- *    `execute`, and both erase to `Object`/`Function0`, so `RecoverAnnotationRecoveryHandler`
- *    should match them — but a mismatch is **not** a startup error. Spring Retry rethrows the
- *    original `ConcurrencyFailureException` and `accounting.posting_retries_exhausted` never
- *    reaches a caller. Without this test the error code could be dead in production and every
- *    other test on this branch would still pass.
- * 3. **The retry sits outside the transaction, structurally.** `PostingTransactionBoundary`
- *    carries retry advice and no transaction advice; `SerializablePostingTransaction`, one call
- *    later, carries transaction advice and no retry advice. That separation is what lets a
- *    serialization failure raised *by `COMMIT`* — an SSI pivot is cancelled during the commit
- *    attempt, not at the offending statement — reach the retry at all, and it is why the two are
- *    separate beans rather than one bean with two annotations ordered by precedence.
+ * `PostingTransactionBoundary` retries and opens no transaction; `SerializablePostingTransaction`,
+ * one call later, opens it. That is what lets a serialization failure raised *by `COMMIT`* (an SSI
+ * pivot is cancelled during the commit attempt, not at the offending statement) reach the retry.
  *
  * The failures here are forced rather than raced. A real database cannot be made to exhaust a
  * five-attempt budget on demand — a losing posting blocks once and aborts once — so the state
@@ -73,10 +56,7 @@ class PostingRetryBoundaryIntegrationTests(
         assertEquals(
             PostingErrorCodes.POSTING_RETRIES_EXHAUSTED,
             failure.code,
-            "a @Recover mismatch is not a startup error - Spring Retry rethrows the original and " +
-                "this code never reaches a caller, so seeing the raw ConcurrencyFailureException " +
-                "here means the generic @Recover did not resolve and the boundary must fall back " +
-                "to one non-generic execute/exhausted pair per concrete return type",
+            "the caller gets the named code, not the raw ConcurrencyFailureException",
         )
         assertEquals(
             PostingRetryPolicy.MAX_ATTEMPTS,
@@ -126,7 +106,7 @@ class PostingRetryBoundaryIntegrationTests(
         )
 
         // OptimisticLockingFailureException also extends ConcurrencyFailureException, so without
-        // the explicit noRetryFor it would be swept into the same budget. Retrying a row-version
+        // an explicit exclusion it would be swept into the same budget. Retrying a row-version
         // conflict is a different decision, taken by whoever owns that row.
         val optimistic = AtomicInteger()
         assertFailsWith<OptimisticLockingFailureException> {
@@ -135,7 +115,7 @@ class PostingRetryBoundaryIntegrationTests(
                 throw OptimisticLockingFailureException("row version moved")
             }
         }
-        assertEquals(1, optimistic.get(), "noRetryFor must win over the retryFor supertype")
+        assertEquals(1, optimistic.get(), "the exclusion must win over the supertype")
     }
 
     @Test
@@ -215,32 +195,6 @@ class PostingRetryBoundaryIntegrationTests(
     }
 
     @Test
-    fun `the boundary is retry-advised and deliberately not transaction-advised`() {
-        val advised = boundary as Advised
-        val advisors = advised.advisors.map { it.advice }
-
-        // Matched by name rather than by type: @EnableRetry installs
-        // AnnotationAwareRetryOperationsInterceptor, which does NOT extend the
-        // RetryOperationsInterceptor an author would reach for first. Asserting the wrong type
-        // fails against a correctly wired bean, which is how this assertion was written the first
-        // time.
-        assertTrue(
-            advisors.any { it::class.java.simpleName.contains("Retry") },
-            "the retry interceptor must be on this bean; saw " +
-                "${advisors.map { it::class.java.simpleName }}",
-        )
-        assertTrue(
-            advisors.none { it is TransactionInterceptor },
-            "this bean must carry NO transaction advice. The transaction is opened one call " +
-                "later, on SerializablePostingTransaction, so the retry is outside it " +
-                "structurally rather than by advisor precedence - which matters because an SSI " +
-                "pivot is raised by COMMIT, thrown by the transaction interceptor itself, and is " +
-                "therefore invisible to any advice nested inside it. Saw " +
-                "${advisors.map { it::class.java.simpleName }}",
-        )
-    }
-
-    @Test
     fun `the translations of SQLSTATE 40001 and 40P01 are covered by the retry type`() {
         // The retry names ConcurrencyFailureException rather than either concrete class, because
         // one SQLSTATE arrives as two unrelated Spring types depending on WHERE it is raised: a
@@ -265,8 +219,8 @@ class PostingRetryBoundaryIntegrationTests(
         assertTrue(
             ConcurrencyFailureException::class.java
                 .isAssignableFrom(OptimisticLockingFailureException::class.java),
-            "and this one must be a supertype match too, which is precisely why noRetryFor is " +
-                "needed to exclude it rather than it simply falling outside retryFor",
+            "and this one must be a supertype match too, which is precisely why the " +
+                "policy has to exclude it by name",
         )
     }
 }
