@@ -399,6 +399,20 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V87 (#543): which member, type and stored object a document row names is never
+            // rewritten, and no row is deleted.
+            "member_document" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "expires_on",
+                            "payment_reference",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V78 (#535): a document's sealed key and state only; what it is and where it lives is
             // never rewritten, and no row is deleted: a purged one is evidence.
             "stored_object" to

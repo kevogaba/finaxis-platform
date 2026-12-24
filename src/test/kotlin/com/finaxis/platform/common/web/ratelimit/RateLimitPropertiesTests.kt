@@ -148,6 +148,27 @@ class RateLimitPropertiesTests {
     }
 
     @Test
+    fun `a member document's content has its own policy ahead of the tenant read rule`() {
+        val path = "/api/v1/members/*/documents/*/content"
+        assertEquals(
+            "member-document-content",
+            RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT.externalId,
+        )
+        listOf(bindApplicationYaml(), RateLimitProperties()).forEach { properties ->
+            val policy =
+                properties.policies.getValue(RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT)
+            assertEquals(120, policy.capacity)
+        }
+        val rules = bindApplicationYaml().paths.rules
+        val content = rules.single { it.path == path }
+        assertEquals("GET", content.method)
+        assertTrue(
+            rules.indexOf(content) <
+                rules.indexOfFirst { it.method == "GET" && it.path == "/api/v1/**" },
+        )
+    }
+
+    @Test
     fun `member search and verification each have a policy of thirty a minute`() {
         assertEquals("member-search", RateLimitPolicyId.MEMBER_SEARCH.externalId)
         assertEquals("member-verification", RateLimitPolicyId.MEMBER_VERIFICATION.externalId)

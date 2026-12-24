@@ -45,7 +45,7 @@ class ProbeSender(
         if (call.method != HttpMethod.GET) {
             builder.header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
         }
-        call.body?.let { builder.contentType(MediaType.APPLICATION_JSON).content(it) }
+        call.body?.let { builder.contentType(call.contentType).content(it) }
         val finished = completed(mockMvc.perform(builder).andReturn())
         val response = finished.response
         return Exchange(

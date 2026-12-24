@@ -23,6 +23,7 @@
       "common::audit",
       "common::context",
       "common::data-keys",
+      "common::documents",
       "common::id",
       "common::messaging",
       "common::persistence",

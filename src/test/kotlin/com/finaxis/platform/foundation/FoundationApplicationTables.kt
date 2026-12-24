@@ -78,6 +78,7 @@ val APPLICATION_TABLES =
         "member",
         "member_address",
         "member_consent",
+        "member_document",
         "member_employment",
         "member_identifier",
         "member_person",

@@ -12,6 +12,7 @@ import com.finaxis.platform.segregation.RouteInfo
 import com.finaxis.platform.segregation.SegregationRegistry
 import com.finaxis.platform.segregation.SegregationTenant
 import org.springframework.http.HttpMethod
+import org.springframework.http.MediaType
 import org.springframework.web.util.UriUtils
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ObjectNode
@@ -88,6 +89,8 @@ data class ProbeCall(
     val method: HttpMethod,
     val uri: String,
     val body: String?,
+    /** What [body] is sent as; JSON unless the route takes raw bytes. */
+    val contentType: String = MediaType.APPLICATION_JSON_VALUE,
 )
 
 /**
@@ -145,6 +148,9 @@ class ProbeRequestFactory(
         val route = shape.route
         val path = pathValues(route, owner, overrides, options.lenient, options.textOverrides)
         val query = queryValues(route, shape.operation, owner, overrides, options)
+        SegregationRegistry.RAW_BODIES[route.key]?.let {
+            return ProbeCall(route.method, uriOf(route, path, query), it.body, it.contentType)
+        }
         return ProbeCall(
             method = route.method,
             uri = uriOf(route, path, query),

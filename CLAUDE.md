@@ -108,7 +108,7 @@ port `MemberConsents`, which no marketing send calls yet) and `/api/v1/data-subj
 (request, answer, export, expired records, and erasure approved by a second person:
 `MemberErasureService`, `member.erased_at`; the daily `data-subject-reminder` job). **A new table
 holding a member's personal data adds a `MemberDataEraser` and joins the export
-(`MemberExportStore`, ended rows included)**; documents (#543) purge through `DocumentStore.requestPurge`. #534 built
+(`MemberExportStore`, ended rows included)**. #534 built
 the versioned
 by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
@@ -118,6 +118,12 @@ deactivation and reactivation is approved by a second person, unless its propose
 the list takes `pending` and a name-or-code `q`), a draft's employments (`PUT` and
 `GET /api/v1/members/{member_id}/employments`, the author under `MemberDraftLock`) and the
 check-off read port `CheckOffMembers` (`member::check-off`, member ids only, no payroll number).
+#543a built a draft's documents (`V87`; `/api/v1/members/{member_id}/documents`;
+`MemberDocumentService`, `MemberDocumentQueryService`): raw-body uploads to the document store, the
+photo and signature open to `member.view`, every other file also needing `member_document.view`
+with each opening audited, a payment reference shown only to the author and to
+`member_document.view` holders, the metadata in the access export, and `MemberDocumentErasure`
+(a `MemberDataEraser`).
 
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,
@@ -1511,6 +1517,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `43000000-…-013`), `data_subject_request.view` (`LOW`, `…014`), `.manage` and `.approve` (`HIGH`,
   `…015`, `…016`), `TENANT` scope, held by the administrators only. The catalogue is now 144 codes,
   143 `ACTIVE`. `MemberPrivacyPermissionMigrationTests` re-runs the permission section.
+- `V87__member_documents.sql` — **one table, one permission, no trigger** (#543): `member_document`
+  (one row per stored object; `CURRENT`, `SUPERSEDED` or `REMOVED`; a payment reference only on a
+  proof of payment). The application role holds `SELECT, INSERT` and a column-level `UPDATE`
+  (status, expiry date, reference, stamps), no `DELETE`. `member_document.view` (`VIEW`, `MEDIUM`,
+  `43000000-…-017`), `TENANT` scope, held by the administrators only. The catalogue is now 145
+  codes, 144 `ACTIVE`. `MemberDocumentPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1607,6 +1619,7 @@ on a line, two settlement flags).
 `V84` is the employer register and employments (two tables, three permissions).
 `V85` is the member signatories (one table, one column).
 `V86` is the consent register and data-subject requests (two tables, a column, four permissions).
+`V87` is the member documents (one table, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

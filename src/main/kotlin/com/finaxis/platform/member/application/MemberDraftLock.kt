@@ -42,9 +42,33 @@ class MemberDraftLock(
         val member =
             members.lock(actor.organisationId, draft.memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
+        requireWritable(actor, member, draft)
+        return member
+    }
+
+    /**
+     * As [lock], without the lock: for a write that must do work, such as storing a file, before
+     * any row lock. It decides nothing for good; the caller locks and checks again.
+     */
+    fun preview(
+        actor: MemberActor,
+        visibility: MemberBranchVisibility,
+        draft: DraftToChange,
+    ) {
+        if (visibility.isNone) throw MissingPermissionException(MemberPermissions.VIEW)
+        val member =
+            members.find(actor.organisationId, draft.memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        requireWritable(actor, member, draft)
+    }
+
+    private fun requireWritable(
+        actor: MemberActor,
+        member: MemberRecord,
+        draft: DraftToChange,
+    ) {
         requireAuthor(actor, member, draft.action)
         requireCurrentDraft(member, draft.rowVersion)
-        return member
     }
 
     private fun requireCurrentDraft(

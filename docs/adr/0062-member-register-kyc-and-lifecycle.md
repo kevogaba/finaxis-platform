@@ -307,6 +307,18 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   is open, under its own rate limit.
 - A request from someone who is not a member is handled outside the system for now.
 
+### Member documents (#543a)
+
+- `member_document` (`V87`) names one `stored_object` per row. The bytes are the request body of
+  `POST .../documents/{document_type}` (no multipart), at most 5 MiB, under the member's
+  `row_version`, so uploads run one after another.
+- A photo or signature opens with `member.view`. Every other type also needs
+  `member_document.view`, and each opening writes a `member.document_view` audit row before the
+  bytes leave; a row that cannot be written fails the read.
+- The list shows a payment reference only to the member's author and to holders of
+  `member_document.view`; expiry dates are shown to every `member.view` holder.
+- In a draft a replaced or removed file is destroyed. After submission nothing changes a file.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).
@@ -415,6 +427,7 @@ rule); non-admin bundles are decided in the sub-issue that adds the code.
 | `bylaw.view`, `bylaw.propose`, `bylaw.approve` | view, mutation, mutation | `bylaw.view` | #534 |
 | `notification_template.view`, `.manage` | view, mutation | the view | #536 |
 | `member_identity.verify` | mutation | `member.view` | #538 |
+| `member_document.view` | view | none | #543 |
 | `employer.view`, `.manage`, `.approve` | view, mutation, mutation | `employer.view` | #540 |
 | `member_consent.record` | mutation | `member.view` | #542 |
 | `data_subject_request.view`, `.manage`, `.approve` | view, mutation, mutation | the view | #542 |

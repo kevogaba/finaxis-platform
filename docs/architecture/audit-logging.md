@@ -577,6 +577,12 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
 - `member.signatories_replace` (#541), one row per accepted replacement, with `signatoryCount` and
   `mandateRule`, and no signatory or role. The change log records `member_signatory` rows (entity
   `MEMBER_SIGNATORY`, the role masked) and a changed `member.mandate_rule`.
+- `member.document_upload`, `member.document_update` and `member.document_remove` (#543), one row
+  per accepted act with `documentId` and `documentType`, never a file, reference or date. A second
+  person's is a `DENIED` row. The change log records `member_document` rows (entity
+  `MEMBER_DOCUMENT`) with the expiry date and payment reference masked.
+- `member.document_view` (#543), one row per opening of a document other than a photo or
+  signature, written independently before the bytes leave; if it cannot be written the read fails.
 - A second person's replacement is a `DENIED` `member.identifiers_replace` row; a second person's
   amendment is a `DENIED` `member.amend` row at severity `HIGH` with
   `refusalCode` `member.not_author`, written through `AuditService.recordIndependently`.

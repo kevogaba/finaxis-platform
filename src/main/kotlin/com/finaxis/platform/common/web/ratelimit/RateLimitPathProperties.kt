@@ -23,7 +23,11 @@ data class RateLimitPathRule(
     val policy: RateLimitPolicyId,
 )
 
+// First match wins, and the two lists keep their order.
 private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
+    authAndPlatformRules() + tenantRules()
+
+private fun authAndPlatformRules(): List<RateLimitPathRule> =
     listOf(
         RateLimitPathRule(
             "POST",
@@ -45,6 +49,10 @@ private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
         RateLimitPathRule("PUT", "/api/v1/platform/**", RateLimitPolicyId.PLATFORM_COMMAND),
         RateLimitPathRule("PATCH", "/api/v1/platform/**", RateLimitPolicyId.PLATFORM_COMMAND),
         RateLimitPathRule("DELETE", "/api/v1/platform/**", RateLimitPolicyId.PLATFORM_COMMAND),
+    )
+
+private fun tenantRules(): List<RateLimitPathRule> =
+    listOf(
         // First match wins: the export's own, tighter policy must precede the catch-all read.
         RateLimitPathRule(
             "GET",
@@ -74,6 +82,12 @@ private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
             "GET",
             "/api/v1/data-subject-requests/*/export",
             RateLimitPolicyId.MEMBER_DATA_EXPORT,
+        ),
+        // A member's document file is read and decrypted on each request (#543).
+        RateLimitPathRule(
+            "GET",
+            "/api/v1/members/*/documents/*/content",
+            RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT,
         ),
         RateLimitPathRule("GET", "/api/v1/**", RateLimitPolicyId.TENANT_READ),
         // A read sent as a POST (`@BodyCarriedRead`), so it precedes the command catch-all.

@@ -289,7 +289,7 @@ class FoundationSeedDataTests(
         const val BOOTSTRAP_ADMINISTRATOR_ID = "11111111-1111-1111-1111-111111111111"
         const val LOCAL_ADMIN_ROLE_ID = "77777777-7777-7777-7777-777777777777"
         const val CHECKER_USER_ID = "dddddddd-dddd-dddd-dddd-dddddddddd01"
-        const val EXPECTED_CATALOGUE_SIZE = 144
+        const val EXPECTED_CATALOGUE_SIZE = 145
 
         val PLATFORM_SUPPORT_PERMISSION_CODES =
             listOf(
@@ -385,6 +385,7 @@ class FoundationSeedDataTests(
                 "member.capture",
                 "member.view",
                 "member_identity.verify",
+                "member_document.view",
                 "membership.reactivate",
                 "membership.revoke",
                 "membership.suspend",

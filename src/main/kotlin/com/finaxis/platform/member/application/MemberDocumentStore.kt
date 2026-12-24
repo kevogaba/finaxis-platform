@@ -1,0 +1,71 @@
+package com.finaxis.platform.member.application
+
+import com.finaxis.platform.member.domain.MemberDocumentStatus
+import com.finaxis.platform.member.domain.MemberDocumentType
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** One document of a member. The string form holds no reference and no date. */
+data class MemberDocument(
+    val id: UUID,
+    val type: MemberDocumentType,
+    val storedObjectId: UUID,
+    val paymentReference: String?,
+    val expiresOn: LocalDate?,
+    val createdAt: Instant,
+) {
+    override fun toString(): String = "MemberDocument(id=$id, type=$type)"
+}
+
+/** A document to insert as `CURRENT`. */
+data class NewMemberDocument(
+    val type: MemberDocumentType,
+    val storedObjectId: UUID,
+    val expiresOn: LocalDate?,
+)
+
+/** The persistence port of `member_document`. Every statement is restricted to one tenant. */
+interface MemberDocumentStore {
+    /** The member's `CURRENT` documents, by type then age. */
+    fun current(
+        organisationId: UUID,
+        memberId: UUID,
+    ): List<MemberDocument>
+
+    /** Inserts [document] as `CURRENT` and returns it. */
+    fun insert(
+        organisationId: UUID,
+        memberId: UUID,
+        document: NewMemberDocument,
+        actorId: UUID,
+    ): MemberDocument
+
+    /** Moves the `CURRENT` rows [ids] to [status]. */
+    fun end(
+        organisationId: UUID,
+        ids: List<UUID>,
+        status: MemberDocumentStatus,
+        actorId: UUID,
+    )
+
+    /** Writes the two editable columns of [document]. */
+    fun update(
+        organisationId: UUID,
+        document: MemberDocument,
+        actorId: UUID,
+    )
+
+    /** The stored object of every row of the member, whatever its status. */
+    fun storedObjectIds(
+        organisationId: UUID,
+        memberId: UUID,
+    ): List<UUID>
+
+    /** Marks every row of the member `REMOVED` and nulls its reference and expiry date. */
+    fun erase(
+        organisationId: UUID,
+        memberId: UUID,
+        actorId: UUID,
+    )
+}

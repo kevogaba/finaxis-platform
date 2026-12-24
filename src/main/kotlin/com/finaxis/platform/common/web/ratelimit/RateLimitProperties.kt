@@ -82,6 +82,12 @@ enum class RateLimitPolicyId(
     MEMBER_DATA_EXPORT("member-data-export"),
 
     /**
+     * The content of a member's document (#543): each request reads and decrypts a stored file,
+     * so it is capped apart from `tenant-read`.
+     */
+    MEMBER_DOCUMENT_CONTENT("member-document-content"),
+
+    /**
      * Any request that matches no path rule (an unknown path, `HEAD`, `TRACE`): bounded by its own
      * bucket rather than refused, so routing answers 404 or 405 and security 401 as usual.
      */
@@ -102,5 +108,7 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
             RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.MEMBER_DATA_EXPORT to
             RateLimitPolicy(capacity = 5, refillTokens = 5),
+        RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT to
+            RateLimitPolicy(capacity = 120, refillTokens = 120),
         RateLimitPolicyId.UNMATCHED to RateLimitPolicy(capacity = 60, refillTokens = 60),
     )

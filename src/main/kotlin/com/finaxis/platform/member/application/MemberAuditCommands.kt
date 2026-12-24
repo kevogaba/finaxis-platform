@@ -48,6 +48,12 @@ object MemberAuditCommands {
     /** What the check found (an enumeration name). */
     const val VERIFICATION_OUTCOME = "verificationOutcome"
 
+    /** The document acted on or opened (a UUID). */
+    const val DOCUMENT_ID = "documentId"
+
+    /** The kind of document (an enumeration name). */
+    const val DOCUMENT_TYPE = "documentType"
+
     /** How many members a search matched (a count). */
     const val HIT_COUNT = "hitCount"
 
@@ -119,6 +125,8 @@ object MemberAuditCommands {
             IDENTIFIER_TYPE,
             VERIFICATION_SOURCE,
             VERIFICATION_OUTCOME,
+            DOCUMENT_ID,
+            DOCUMENT_TYPE,
             HIT_COUNT,
             RELATED_PARTY_COUNT,
             EMPLOYMENT_COUNT,

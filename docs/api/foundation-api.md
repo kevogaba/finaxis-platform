@@ -1830,6 +1830,11 @@ withdrawal come later.
 | `PUT /api/v1/members/{member_id}/signatories` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/signatories` | `member.view`, tenant-wide or at the home branch | `200`, the mandate and signatories |
 | `GET /api/v1/members/{member_id}/mandates` | `member.view`, tenant-wide or at the home branch | `200` page, whom the member signs for |
+| `POST /api/v1/members/{member_id}/documents/{document_type}?row_version&expires_on` | `member.capture`; the author only | `201` `{id, status, row_version, document_id}` |
+| `PATCH /api/v1/members/{member_id}/documents/{document_id}` | `member.capture`; the author only | `200`, the same |
+| `POST /api/v1/members/{member_id}/documents/{document_id}/remove` | `member.capture`; the author only | `200`, the same |
+| `GET /api/v1/members/{member_id}/documents` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, documents}` |
+| `GET /api/v1/members/{member_id}/documents/{document_id}/content` | `member.view`; also `member_document.view` unless photo or signature | `200`, the file |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` or `name`, and
 `addresses`. The by-laws in force must list the type (`422` `member.member_type_not_allowed`); with
@@ -1860,6 +1865,23 @@ and admission refuse it. The
 `GET` answers `mandate_rule`, `required_signatories`, `counted_signatories`, `mandate_satisfied`
 and each signatory's `status` and `counts_towards_mandate` (true when `ACTIVE` or `DORMANT`). A
 signatory of a branch the caller cannot view has no `member_number` or `display_name`.
+
+**Documents** (#543). The upload's body is the file itself, a JPEG, PNG or PDF of at most 5 MiB
+named by `Content-Type`; `document_type` is `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`,
+`REGISTRATION_CERTIFICATE` or `MANDATE`. A new photo or signature replaces the current one; the
+others hold up to five. A file replaced or removed in a draft is destroyed. `row_version` is the
+member's and moves with every change. `PATCH` takes `row_version`, `expires_on` (`dd-MM-yyyy`) and
+`payment_reference` (a proof of payment only, at most 100 characters); an omitted value is cleared.
+Remove takes `row_version`. The list holds `id`, `document_type`, `payment_reference`, `expires_on`
+and `uploaded_at` of the current documents; `payment_reference` is null unless the caller captured
+the member or holds `member_document.view` at the home branch. The file is sent as an attachment with
+`Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, is rate-limited by
+`member-document-content`, and each opening of a type other than photo and signature is audited.
+Refusals: `413` `request_body_too_large`, `422` `document_store.type_not_allowed`,
+`document_store.content_mismatch`, `document_store.empty`, `member.document_type_not_allowed`,
+`member.payment_reference_not_allowed`, `member.payment_reference_invalid`,
+`member.document_expiry_invalid`; `409` `member.document_limit_reached`, `member.stale`,
+`member.not_draft`.
 
 **Identifiers** (#537). The `PUT` body is `row_version` and `identifiers`, the whole set of a
 `DRAFT` member (at most six): `identifier_type` (`NATIONAL_ID`, `PASSPORT`, `TAX_ID`,
@@ -2021,7 +2043,8 @@ without one, read from the `subject` (`member_number`, `display_name`, `status`)
 Approval also closes the member's other open requests.
 
 The export answers one **open** access request (else `409` `data_subject_request.not_open`) with
-everything held, ended and replaced records carrying `ended_at`. The member's identifiers are in
+everything held, ended and replaced records carrying `ended_at`; `documents` holds each file's
+metadata, not the file. The member's identifiers are in
 full; related parties' contacts and identification numbers are masked. It is a JSON attachment
 (`data-export-<request_id>.json`), audited each time, and limited by `member-data-export` (5 a
 minute per user). Refusals of erasure are

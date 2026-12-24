@@ -14,7 +14,7 @@ object MemberAuditActions {
     /** A member identifier was checked, or a check was refused. */
     const val IDENTIFIER_VERIFY = "member.identifier_verify"
 
-    /** The register was searched by identifier; the one audited read (#537). */
+    /** The register was searched by identifier; an audited read (#537). */
     const val IDENTIFIER_SEARCH = "member.identifier_search"
 
     /** A draft member's related parties were replaced, or that was refused to another person. */
@@ -22,6 +22,18 @@ object MemberAuditActions {
 
     /** A draft member's employments were replaced, or that was refused. */
     const val EMPLOYMENTS_REPLACE = "member.employments_replace"
+
+    /** A document was added to a draft member, or that was refused to another person. */
+    const val DOCUMENT_UPLOAD = "member.document_upload"
+
+    /** A draft member's document was changed, or that was refused to another person. */
+    const val DOCUMENT_UPDATE = "member.document_update"
+
+    /** A draft member's document was removed, or that was refused to another person. */
+    const val DOCUMENT_REMOVE = "member.document_remove"
+
+    /** A document other than the photo or signature was opened; the other audited read. */
+    const val DOCUMENT_VIEW = "member.document_view"
 
     /** An employer was registered, awaiting a second person. */
     const val EMPLOYER_CREATE = "employer.create"

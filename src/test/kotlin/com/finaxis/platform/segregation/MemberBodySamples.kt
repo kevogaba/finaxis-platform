@@ -43,6 +43,9 @@ internal object MemberBodySamples {
             "CompleteDataSubjectRequest" to """{"outcome_code": "FULFILLED"}""",
             "ApproveErasureRequest" to """{"confirmation": "Probe Probe"}""",
             "RefuseDataSubjectRequest" to """{"reason": "Segregation probe reason."}""",
+            "UpdateMemberDocumentRequest" to
+                """{"row_version": 0, "expires_on": "01-01-2030"}""",
+            "RemoveMemberDocumentRequest" to """{"row_version": 0}""",
             "SearchMembersRequest" to """{"name": "{{B_MARKER}}"}""",
             "RegisterEmployerRequest" to
                 """{"code": "PROBE-EMPLOYER", "name": "Probe", "check_off_code": "PROBE"}""",
