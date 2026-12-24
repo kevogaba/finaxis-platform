@@ -135,14 +135,14 @@ class MemberApiIntegrationTests
         }
 
         @Test
-        fun `only an individual is captured, at an active branch, in a supported language`() {
+        fun `a group needs by-laws, and a branch must be active and a language supported`() {
             val tenant = tenant()
             val branch = branch(tenant.id)
             val suspended = branch(tenant.id, "SUSPENDED")
 
             assertEquals(
-                "member.member_type_not_supported",
-                capture(tenant.maker, Form(branch).capture("GROUP")).expect(422).text("code"),
+                "member.bylaw_version_missing",
+                capture(tenant.maker, Form(branch).capture("GROUP")).expect(409).text("code"),
             )
             assertEquals(
                 "member.home_branch_not_active",

@@ -1827,9 +1827,15 @@ withdrawal come later.
 | `GET /api/v1/members/{member_id}/related-parties` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, related_parties}` |
 | `PUT /api/v1/members/{member_id}/employments` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/employments` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, employments}` |
+| `PUT /api/v1/members/{member_id}/signatories` | `member.capture`; the author only | `200` `{id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/signatories` | `member.view`, tenant-wide or at the home branch | `200`, the mandate and signatories |
+| `GET /api/v1/members/{member_id}/mandates` | `member.view`, tenant-wide or at the home branch | `200` page, whom the member signs for |
 
-**Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
-Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
+**Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` or `name`, and
+`addresses`. The by-laws in force must list the type (`422` `member.member_type_not_allowed`); with
+none in force only an `INDIVIDUAL` is captured (`409` `member.bylaw_version_missing` for the rest).
+An `INDIVIDUAL` states `person`; a `JOINT`, `GROUP` or `CORPORATE` member states `name` (at most
+200 characters) instead (`422` `member.details_not_for_type`). `person` holds
 `first_name` and `last_name` (required), and `middle_name`, `date_of_birth` (`dd-MM-yyyy`, not in
 the future), `place_of_birth`, `occupation`, `gender` (`FEMALE`, `MALE`, `OTHER`, `UNDISCLOSED`),
 `marital_status` (`SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED`, `SEPARATED`, `UNDISCLOSED`) and
@@ -1843,6 +1849,17 @@ the tenant's regulatory pack's supported languages. `display_name` is derived fr
 `row_version`. An omitted optional value is cleared and an omitted language is `en`. Only the person
 who captured the member may amend it, and only while `DRAFT`. Moving the home branch needs
 `member.capture` at both branches.
+
+**Signatories** (#541). The `PUT` body is `row_version`, `mandate_rule` (`ANY_ONE`, `ANY_TWO`,
+`ALL`) and `signatories`, the whole set of a `DRAFT` joint, group or company member (at most 50),
+each `member_id` (an individual member of the tenant) and `role` (at most 60 characters). Refusals:
+`422` `member.signatories_not_allowed`, `member.signatory_repeated`,
+`member.signatory_not_eligible`, `member.text_blank` (a `role`, or an entity's `name` at capture
+and amendment, of white space only; both are stored trimmed). A draft may hold too few; submission
+and admission refuse it. The
+`GET` answers `mandate_rule`, `required_signatories`, `counted_signatories`, `mandate_satisfied`
+and each signatory's `status` and `counts_towards_mandate` (true when `ACTIVE` or `DORMANT`). A
+signatory of a branch the caller cannot view has no `member_number` or `display_name`.
 
 **Identifiers** (#537). The `PUT` body is `row_version` and `identifiers`, the whole set of a
 `DRAFT` member (at most six): `identifier_type` (`NATIONAL_ID`, `PASSPORT`, `TAX_ID`,
@@ -1922,6 +1939,12 @@ day, a future end date included. The `GET` gives each employment its `employer_c
 | `422` | `member.employment_employer_unavailable` | The employer is unknown or not `ACTIVE` |
 | `422` | `member.payroll_number_invalid` | Not the shape of a payroll number |
 | `422` | `member.employment_not_allowed` | The member is not an individual |
+
+**Whom a member signs for** (#541). `GET /api/v1/members/{member_id}/mandates?page&size` returns a
+page of the members that currently record this one as a signatory: `member_id`, `member_type`,
+`status`, `member_number`, `display_name`, `mandate_rule` and `role`, by name. It needs
+`member.view` at the named member's home branch or tenant-wide, with the usual single refusal for
+an unknown or invisible id, and lists and counts only members of branches the caller can view.
 
 **Personal data** (ADR 0062 P11). A mutation returns no personal data, since the idempotency store
 keeps responses. The date of birth is encrypted at rest under the tenant's data key and appears in

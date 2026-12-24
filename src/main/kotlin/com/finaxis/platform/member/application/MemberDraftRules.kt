@@ -4,6 +4,9 @@ import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.member.MemberBranchLookup
 import com.finaxis.platform.member.MemberBusinessDateLookup
+import com.finaxis.platform.member.MemberType
+import com.finaxis.platform.member.application.policy.SocietyPolicyErrors
+import com.finaxis.platform.member.domain.FreeText
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import org.springframework.stereotype.Component
 import java.util.UUID
@@ -14,7 +17,30 @@ class MemberDraftRules(
     private val branches: MemberBranchLookup,
     private val businessDates: MemberBusinessDateLookup,
     private val policy: RegulatoryPolicy,
+    private val types: MemberTypeRules,
 ) {
+    /**
+     * Refuses a kind of member the by-laws do not admit. With no by-laws in force, or no business
+     * date to read them at, an individual is still captured and any other kind is not.
+     */
+    fun requireAdmittedType(
+        organisationId: UUID,
+        type: MemberType,
+    ) {
+        val businessDate =
+            businessDates.currentBusinessDate(organisationId)
+                ?: if (type == MemberType.INDIVIDUAL) return else missingBusinessDate()
+        try {
+            types.requireAllowed(organisationId, type, businessDate)
+        } catch (refusal: ConflictException) {
+            if (type != MemberType.INDIVIDUAL ||
+                refusal.code != SocietyPolicyErrors.VERSION_MISSING
+            ) {
+                throw refusal
+            }
+        }
+    }
+
     /** Refuses unless [branchId] is an `ACTIVE` branch of the tenant. */
     fun requireActiveBranch(
         organisationId: UUID,
@@ -31,6 +57,7 @@ class MemberDraftRules(
     /** The values to write for [draft], refusing what the register does not accept. */
     fun detailsOf(
         organisationId: UUID,
+        memberType: MemberType,
         draft: MemberDraft,
     ): MemberDetails {
         if (draft.addresses
@@ -43,13 +70,11 @@ class MemberDraftRules(
                 safeDetail = "A member holds at most one address of each type.",
             )
         }
-        val person = draft.person
-        val displayName =
-            listOfNotNull(person.firstName, person.middleName, person.lastName).joinToString(" ")
+        val displayName = displayNameOf(memberType, draft)
         if (displayName.codePointCount(0, displayName.length) > MAX_DISPLAY_NAME) {
             throw InvalidOperationException(
                 code = MemberErrors.DISPLAY_NAME_TOO_LONG,
-                safeDetail = "The names together are longer than $MAX_DISPLAY_NAME characters.",
+                safeDetail = "The name is longer than $MAX_DISPLAY_NAME characters.",
             )
         }
         return MemberDetails(
@@ -59,21 +84,45 @@ class MemberDraftRules(
                 draft.preferredLanguage
                     ?.also { if (it != DEFAULT_LANGUAGE) requireSupported(organisationId, it) }
                     ?: DEFAULT_LANGUAGE,
-            person = person,
+            person = draft.person,
             addresses = draft.addresses,
         )
     }
+
+    /** An individual states a person and no name; any other kind a name and no person. */
+    private fun displayNameOf(
+        memberType: MemberType,
+        draft: MemberDraft,
+    ): String {
+        val person = draft.person
+        return if (memberType == MemberType.INDIVIDUAL && person != null && draft.name == null) {
+            listOfNotNull(person.firstName, person.middleName, person.lastName).joinToString(" ")
+        } else {
+            draft.name
+                ?.takeIf { memberType != MemberType.INDIVIDUAL && person == null }
+                ?.let(::requireText)
+                ?: throw InvalidOperationException(
+                    code = MemberErrors.DETAILS_NOT_FOR_TYPE,
+                    safeDetail =
+                        "An individual states a person; a joint, group or company member a name.",
+                )
+        }
+    }
+
+    private fun requireText(name: String): String =
+        FreeText.trim(name).ifEmpty {
+            throw InvalidOperationException(
+                code = MemberErrors.TEXT_BLANK,
+                safeDetail = "The name is blank.",
+            )
+        }
 
     private fun requireSupported(
         organisationId: UUID,
         language: String,
     ) {
         val businessDate =
-            businessDates.currentBusinessDate(organisationId)
-                ?: throw ConflictException(
-                    code = MemberErrors.BUSINESS_DATE_MISSING,
-                    safeDetail = "The organisation has no business date.",
-                )
+            businessDates.currentBusinessDate(organisationId) ?: missingBusinessDate()
         if (language !in policy.forTenant(organisationId, businessDate).supportedLanguages()) {
             throw InvalidOperationException(
                 code = MemberErrors.LANGUAGE_NOT_SUPPORTED,
@@ -81,6 +130,12 @@ class MemberDraftRules(
             )
         }
     }
+
+    private fun missingBusinessDate(): Nothing =
+        throw ConflictException(
+            code = MemberErrors.BUSINESS_DATE_MISSING,
+            safeDetail = "The organisation has no business date.",
+        )
 
     private companion object {
         const val DEFAULT_LANGUAGE = "en"

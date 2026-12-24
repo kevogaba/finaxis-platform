@@ -17,7 +17,8 @@ import java.util.UUID
 class BylawSocietyPolicy(
     private val store: BylawPolicyStore,
 ) : SocietyPolicy {
-    @Transactional(readOnly = true)
+    // A consumer may catch a missing version; that must not spoil its own transaction.
+    @Transactional(readOnly = true, noRollbackFor = [ConflictException::class])
     override fun forTenant(
         organisationId: UUID,
         date: LocalDate,

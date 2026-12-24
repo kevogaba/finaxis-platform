@@ -69,9 +69,9 @@ class MemberController(
     @Operation(
         summary = "Capture a draft member",
         description =
-            "Captures an application as a DRAFT. Only INDIVIDUAL is accepted until joint and " +
-                "entity members are built. No member number is allocated. Requires " +
-                "`member.capture` at the home branch.",
+            "Captures an application as a DRAFT of a type the by-laws admit: an INDIVIDUAL " +
+                "states a `person`, any other a `name`. No member number is allocated. " +
+                "Requires `member.capture` at the home branch.",
         parameters = [
             Parameter(
                 name = "Idempotency-Key",
@@ -90,15 +90,16 @@ class MemberController(
         ApiResponse(
             responseCode = "409",
             description =
-                "No usable data key for a date of birth (`data_keys.unavailable`), or a language " +
-                    "other than `en` with no business date, binding or pack version in force",
+                "No usable data key for a date of birth (`data_keys.unavailable`), a language " +
+                    "other than `en` with no business date, binding or pack version in force, or " +
+                    "a type other than INDIVIDUAL with no business date or by-laws in force",
         ),
         ApiResponse(
             responseCode = "422",
             description =
-                "The member type is not INDIVIDUAL, the home branch is not an active branch of " +
-                    "the tenant, the language is not supported, two addresses share a type, or " +
-                    "the names together exceed 200 characters",
+                "The by-laws do not admit the member type, `person` or `name` does not fit it, " +
+                    "the home branch is not an active branch of the tenant, the language is not " +
+                    "supported, two addresses share a type, or the name exceeds 200 characters",
         ),
     )
     fun capture(
@@ -156,9 +157,9 @@ class MemberController(
         ApiResponse(
             responseCode = "422",
             description =
-                "The new home branch is not an active branch of the tenant, the language is not " +
-                    "supported, two addresses share a type, or the names together exceed 200 " +
-                    "characters",
+                "`person` or `name` does not fit the member type, the new home branch is not an " +
+                    "active branch of the tenant, the language is not supported, two addresses " +
+                    "share a type, or the name exceeds 200 characters",
         ),
     )
     fun amend(

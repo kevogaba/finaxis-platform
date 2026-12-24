@@ -27,12 +27,14 @@ import com.finaxis.platform.lifecycle.application.BranchProvisioningService
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.application.calendar.BusinessCalendarClosureService
 import com.finaxis.platform.lifecycle.withRequestContext
+import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqIdentityVerificationStore
 import com.finaxis.platform.member.application.CaptureMemberCommand
 import com.finaxis.platform.member.application.IdentityEvidence
 import com.finaxis.platform.member.application.MemberAddress
+import com.finaxis.platform.member.application.MemberDetails
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberDraftService
 import com.finaxis.platform.member.application.MemberEmploymentInput
@@ -42,9 +44,14 @@ import com.finaxis.platform.member.application.MemberIdentifierService
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberRelatedPartyService
+import com.finaxis.platform.member.application.MemberSignatoryInput
+import com.finaxis.platform.member.application.MemberSignatoryService
+import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.NewIdentityVerification
+import com.finaxis.platform.member.application.NewMember
 import com.finaxis.platform.member.application.ReplaceMemberEmploymentsCommand
 import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
+import com.finaxis.platform.member.application.ReplaceMemberSignatoriesCommand
 import com.finaxis.platform.member.application.ReplaceRelatedPartiesCommand
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
@@ -101,6 +108,8 @@ data class SeedingServices(
     val relatedParties: MemberRelatedPartyService,
     val employers: EmployerService,
     val employments: MemberEmploymentService,
+    val memberStore: MemberStore,
+    val signatories: MemberSignatoryService,
     val bylaws: BylawPolicyService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
@@ -129,6 +138,8 @@ data class SeedingServices(
                 relatedParties = context.getBean(MemberRelatedPartyService::class.java),
                 employers = context.getBean(EmployerService::class.java),
                 employments = context.getBean(MemberEmploymentService::class.java),
+                memberStore = context.getBean(MemberStore::class.java),
+                signatories = context.getBean(MemberSignatoryService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
@@ -166,6 +177,8 @@ class SegregationSeeder(
     private val relatedParties = services.relatedParties
     private val employers = services.employers
     private val employments = services.employments
+    private val memberStore = services.memberStore
+    private val signatories = services.signatories
     private val bylaws = services.bylaws
     private val businessDates = services.businessDates
     private val templates = services.templates
@@ -212,6 +225,7 @@ class SegregationSeeder(
         val member = seedMember(organisation, admin, seeded, marker)
         val employer = seedEmployer(organisation, admin, marker)
         val employed = seedEmployment(organisation, admin, seeded, marker, employer)
+        val group = seedGroup(organisation, admin, seeded, member.id, marker)
         val bylaw = seedBylaw(organisation, admin)
         val template = seedTemplate(organisation, admin, marker)
         return SegregationTenant(
@@ -231,6 +245,7 @@ class SegregationSeeder(
                     ) +
                     (ResourceKind.EMPLOYER to employer.id) +
                     (ResourceKind.EMPLOYED_MEMBER to employed.id) +
+                    (ResourceKind.ENTITY_MEMBER to group.id) +
                     (ResourceKind.BYLAW_VERSION to bylaw.id) +
                     (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
             values =
@@ -238,11 +253,17 @@ class SegregationSeeder(
                     ("member_row_version" to member.rowVersion.toString()) +
                     ("employer_row_version" to employer.rowVersion.toString()) +
                     ("employed_member_row_version" to employed.rowVersion.toString()) +
-                    ("template_event_code" to template.eventCode) +
-                    ("template_channel" to template.channel.name) +
-                    ("template_language" to template.language),
+                    ("entity_member_row_version" to group.rowVersion.toString()) +
+                    templateValues(template),
         )
     }
+
+    private fun templateValues(template: NotificationTemplate) =
+        mapOf(
+            "template_event_code" to template.eventCode,
+            "template_channel" to template.channel.name,
+            "template_language" to template.language,
+        )
 
     /**
      * An employer named by the marker. Its approval needs a second person the seeder does not
@@ -474,6 +495,45 @@ class SegregationSeeder(
                     ),
             ),
         )
+
+    /**
+     * A DRAFT group member signed for by [signatory]. Inserted through the store: a group is
+     * captured only under approved by-laws, and the seeded version is pending.
+     */
+    private fun seedGroup(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        signatory: UUID,
+        marker: String,
+    ): MemberRecord =
+        TenantDataScope.within(organisation) {
+            val group =
+                memberStore.insert(
+                    NewMember(
+                        organisationId = organisation,
+                        memberType = MemberType.GROUP,
+                        details =
+                            MemberDetails(
+                                homeBranchId = checkNotNull(seeded.ids[ResourceKind.BRANCH]),
+                                displayName = "$marker group",
+                                preferredLanguage = "en",
+                                person = null,
+                                addresses = emptyList(),
+                            ),
+                        createdBy = admin,
+                    ),
+                )
+            signatories.replace(
+                ReplaceMemberSignatoriesCommand(
+                    actor = MemberActor(admin, organisation),
+                    memberId = group.id,
+                    rowVersion = group.rowVersion,
+                    mandateRule = MandateRule.ANY_ONE,
+                    signatories = listOf(MemberSignatoryInput(signatory, "$marker chair")),
+                ),
+            )
+        }
 
     /**
      * A fresh active user, the tenant's first administrator, with no role of its own yet, and the

@@ -557,7 +557,8 @@ allow-list above; it never carries the amount or the limit.
 no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `status`,
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
 `identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
-`employmentCount`, `proposal` and `refusalCode` (ADR 0062 P11). Resource
+`employmentCount`, `proposal`, `signatoryCount`, `mandateRule` and `refusalCode` (ADR 0062 P11).
+Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
@@ -573,6 +574,9 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   the identifier's id and type.
 - `member.related_parties_replace` (#539), one row per accepted replacement, with
   `relatedPartyCount` and no name, contact or share. A second person's is a `DENIED` row.
+- `member.signatories_replace` (#541), one row per accepted replacement, with `signatoryCount` and
+  `mandateRule`, and no signatory or role. The change log records `member_signatory` rows (entity
+  `MEMBER_SIGNATORY`, the role masked) and a changed `member.mandate_rule`.
 - A second person's replacement is a `DENIED` `member.identifiers_replace` row; a second person's
   amendment is a `DENIED` `member.amend` row at severity `HIGH` with
   `refusalCode` `member.not_author`, written through `AuditService.recordIndependently`.

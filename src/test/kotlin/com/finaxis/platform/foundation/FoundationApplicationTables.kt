@@ -18,7 +18,8 @@ package com.finaxis.platform.foundation
  * versions and their parameters; `V78` the document store's metadata; `V80` the message templates
  * and their dispatches; `V81` the blind index keys and the member identifiers; `V82` the
  * identity verification evidence; `V83` the
- * members' related parties; `V84` the employer register and member employments.
+ * members' related parties; `V84` the employer register and member employments; `V85` the member
+ * signatories.
  * Starter-managed tables — `outbox_record`, `event_publication` and JobRunr's — are deliberately
  * absent: they live outside Flyway and carry no `guid`, so the conventions asserted against this
  * list do not apply to them.
@@ -79,6 +80,7 @@ val APPLICATION_TABLES =
         "member_identifier",
         "member_person",
         "member_related_party",
+        "member_signatory",
         "member_transition_log",
         "membership_permission",
         "notification_dispatch",

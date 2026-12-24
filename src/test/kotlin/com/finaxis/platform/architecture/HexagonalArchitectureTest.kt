@@ -1,6 +1,7 @@
 package com.finaxis.platform.architecture
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberType
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
@@ -114,6 +115,9 @@ class HexagonalArchitectureTest {
                     // And exactly one of member's: the kind of member a request and response carry,
                     // published for `SocietyPolicy` consumers (#534).
                     .or(JavaClass.Predicates.equivalentTo(MemberType::class.java))
+                    // And the signing rule a signatory request and response carry, published with
+                    // `MemberMandates` (#541).
+                    .or(JavaClass.Predicates.equivalentTo(MandateRule::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",

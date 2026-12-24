@@ -263,6 +263,26 @@ Guardian names are plaintext, as other related-party names are (P11).
    registration certificate; any other pair is refused (422 `member.document_not_matching`) before
    the number is compared, whatever the outcome, because a check cannot be corrected.
 
+### Joint, group and corporate members (#541, owner decisions of 2026-12-24)
+
+- A joint member is two or more admitted members as holders (its signatories) and a signed mandate,
+  with no registration or tax number. A group or company needs both numbers; an unregistered group
+  cannot join.
+- A signatory who leaves is a warning; the member is blocked only when too few remain for the
+  signing rule.
+- Defaults taken: signatories are individual members, every one `ACTIVE` at submission; at
+  admission only those who still sign are counted, and it is refused only when too few remain; the
+  fewest is `ANY_ONE` 1, `ANY_TWO` 2, `ALL` 1, and 2 for a joint member; `ACTIVE`
+  and `DORMANT` signatories count, `SUSPENDED`, `EXITING` and `EXITED` do not; company beneficial
+  owners are not recorded; the by-laws list the types admitted, and with none in force only an
+  individual is captured.
+- Accepted: the signatories of a member show each one's status to anyone who may view that member,
+  a signatory of a branch they cannot view included, so that the warning can be acted on. That
+  signatory's name and member number stay hidden.
+- A person's record also lists whom they sign for (`GET .../mandates`), so that staff see which
+  groups and companies a suspended or leaving person signs for. It names only members of branches
+  the reader may view.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).

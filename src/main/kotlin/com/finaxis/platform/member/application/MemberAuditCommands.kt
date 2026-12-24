@@ -59,6 +59,12 @@ object MemberAuditCommands {
     /** What waits for a second person on an employer (an enumeration name). */
     const val PROPOSAL = "proposal"
 
+    /** How many signatories the member now holds (a count). */
+    const val SIGNATORY_COUNT = "signatoryCount"
+
+    /** The mandate rule (an enumeration name). */
+    const val MANDATE_RULE = "mandateRule"
+
     /** A by-law version's number (a count). */
     const val VERSION_NUMBER = "versionNumber"
 
@@ -89,6 +95,8 @@ object MemberAuditCommands {
             RELATED_PARTY_COUNT,
             EMPLOYMENT_COUNT,
             PROPOSAL,
+            SIGNATORY_COUNT,
+            MANDATE_RULE,
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,
