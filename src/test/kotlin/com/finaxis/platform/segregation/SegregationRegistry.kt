@@ -25,6 +25,15 @@ enum class ResourceKind {
 
     /** The member's current email identifier, with one check of it (#538). */
     MEMBER_IDENTIFIER,
+
+    /**
+     * A second DRAFT member, holding the seeded employment (#540): no other route's own-id
+     * control changes it, so the employments control's `row_version` is still current.
+     */
+    EMPLOYED_MEMBER,
+
+    /** An ACTIVE employer the tenant's administrator registered (#540). */
+    EMPLOYER,
     GL_ACCOUNT,
 
     /**
@@ -138,6 +147,7 @@ object SegregationRegistry {
             "{membership_id}" to resource(ResourceKind.MEMBERSHIP),
             "{member_id}" to resource(ResourceKind.MEMBER),
             "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
+            "{employer_id}" to resource(ResourceKind.EMPLOYER),
             "{user_id}" to resource(ResourceKind.USER),
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
@@ -162,6 +172,10 @@ object SegregationRegistry {
      */
     val PATH_VARIABLE_KIND_OVERRIDES: Map<String, PathKind> =
         mapOf(
+            "PUT /api/{version}/members/{member_id}/employments|{member_id}" to
+                resource(ResourceKind.EMPLOYED_MEMBER),
+            "GET /api/{version}/members/{member_id}/employments|{member_id}" to
+                resource(ResourceKind.EMPLOYED_MEMBER),
             // A DRAFT account the administrator authored: only a draft reaches the parent check.
             "PATCH /api/{version}/accounting/gl-accounts/{id}|{id}" to
                 resource(ResourceKind.DRAFT_GL_ACCOUNT),
@@ -252,6 +266,10 @@ object SegregationRegistry {
             "ReplaceMemberIdentifiersRequest" to "member_row_version",
             "RecordIdentityVerificationRequest" to "member_row_version",
             "ReplaceMemberRelatedPartiesRequest" to "member_row_version",
+            "ReplaceMemberEmploymentsRequest" to "employed_member_row_version",
+            "ChangeEmployerRequest" to "employer_row_version",
+            "EmployerVersionRequest" to "employer_row_version",
+            "RejectEmployerRequest" to "employer_row_version",
             "AmendPostingRuleVersionRequest" to "posting_rule_version_row_version",
             "AmendAccountMappingSetRequest" to "account_mapping_set_row_version",
             "AmendOpeningBatchRequest" to "opening_batch_row_version",
@@ -310,6 +328,9 @@ object SegregationRegistry {
             // the caller's also gets, so the own-id control proves the lookup (#532).
             "POST /api/{version}/members" to setOf(ResourceKind.BRANCH),
             "PUT /api/{version}/members/{member_id}" to setOf(ResourceKind.BRANCH),
+            // An employer that is not the caller's is refused with the code an inactive employer
+            // of the caller's also gets, so the own-id control proves the lookup (#540).
+            "PUT /api/{version}/members/{member_id}/employments" to setOf(ResourceKind.EMPLOYER),
             // A branch-scoped assignment is refused with a generic conflict unless the user holds
             // an active assignment to the branch (`RoleManagementService.validateScope`).
             "POST /api/{version}/tenant/role-assignments" to setOf(ResourceKind.BRANCH),
@@ -434,6 +455,7 @@ object SegregationRegistry {
             "GET /api/{version}/accounting/posting-rules" to ResourceKind.POSTING_RULE,
             "GET /api/{version}/branches" to ResourceKind.BRANCH,
             "GET /api/{version}/members" to ResourceKind.MEMBER,
+            "GET /api/{version}/tenant/employers" to ResourceKind.EMPLOYER,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,
             // A check names its officer: the seeded one is B's administrator.

@@ -89,6 +89,24 @@ object MemberErrors {
     /** Nominees whose shares do not total 100.00, at submission. */
     const val ALLOCATION_INCOMPLETE = "member.allocation_incomplete"
 
+    /** A kind of member that has no employment. */
+    const val EMPLOYMENT_NOT_ALLOWED = "member.employment_not_allowed"
+
+    /** An employment ends before it starts, or a date is outside years 1 to 9999. */
+    const val EMPLOYMENT_PERIOD_INVALID = "member.employment_period_invalid"
+
+    /** Two periods of one employer overlap. */
+    const val EMPLOYMENT_PERIODS_OVERLAP = "member.employment_periods_overlap"
+
+    /** The employer is unknown, not yet approved or inactive. */
+    const val EMPLOYMENT_EMPLOYER_UNAVAILABLE = "member.employment_employer_unavailable"
+
+    /** A payroll number without the general shape of one. */
+    const val PAYROLL_NUMBER_INVALID = "member.payroll_number_invalid"
+
+    /** Another open employment of the employer holds the payroll number. */
+    const val PAYROLL_NUMBER_DUPLICATE = "member.payroll_number_duplicate"
+
     /** Another member holds the value live. */
     const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
 }

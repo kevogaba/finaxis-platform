@@ -224,8 +224,15 @@ the tables live in `member`, in their own package behind a named interface.
 
 - Amend and submit are **author-only**, so a third person cannot edit and then approve. A stranded
   draft is withdrawn and recaptured.
-- Employer changes hold `proposed_name` and `proposed_check_off_code` until approved. A payroll
-  number gets a blind index, unique per employer among open employments (#540 then waits on #537).
+- Employer changes hold `proposed_name` and `proposed_check_off_code` until approved. A
+  deactivation or reactivation also needs a second person and waits in `proposed_status` (#540).
+  The proposer alone may withdraw what waits (`employer.withdraw`, another person refused and
+  audited): the employer stays as it was, and a withdrawn registration is `WITHDRAWN`, which frees
+  its code.
+  A payroll
+  number gets a blind index; per employer no two employments that are not removed may hold it on
+  the same day, a future end date included, and it is reusable after they end (#540 then waits on
+  #537). An employer carries no branch, so `employer.view` at any branch reads the register.
 - `data_subject_request.view` is the data protection officer's permission; no new role.
 - Erasure (built in #542; each later table adds its own eraser): `member.erased_at`; `NOT NULL`
   names overwritten with a constant, optional columns nulled, free text blanked; `value_enc`

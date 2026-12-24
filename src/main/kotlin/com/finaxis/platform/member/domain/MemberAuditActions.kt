@@ -20,6 +20,30 @@ object MemberAuditActions {
     /** A draft member's related parties were replaced, or that was refused to another person. */
     const val RELATED_PARTIES_REPLACE = "member.related_parties_replace"
 
+    /** A draft member's employments were replaced, or that was refused. */
+    const val EMPLOYMENTS_REPLACE = "member.employments_replace"
+
+    /** An employer was registered, awaiting a second person. */
+    const val EMPLOYER_CREATE = "employer.create"
+
+    /** A change of an employer's name or check-off code was proposed. */
+    const val EMPLOYER_CHANGE = "employer.change"
+
+    /** An employer's deactivation was proposed. */
+    const val EMPLOYER_DEACTIVATE = "employer.deactivate"
+
+    /** An employer's reactivation was proposed. */
+    const val EMPLOYER_REACTIVATE = "employer.reactivate"
+
+    /** A proposal on an employer was withdrawn, or a withdrawal was refused. */
+    const val EMPLOYER_WITHDRAW = "employer.withdraw"
+
+    /** An employer or a change of one was approved, or an approval was refused. */
+    const val EMPLOYER_APPROVE = "employer.approve"
+
+    /** An employer or a change of one was rejected, or a rejection was refused. */
+    const val EMPLOYER_REJECT = "employer.reject"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

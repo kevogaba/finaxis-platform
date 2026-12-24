@@ -8,7 +8,8 @@ member number; #534 has built the by-law tables (`V77`) and `SocietyPolicy`; #53
 notification tables, templates (`V80`) and the send path; #537 has built the two identifier tables
 (`V81`), the blind index, the normalisation, the identifier routes and the member search; #538 has
 built the identity verification evidence table (`V82`) and the verification routes that write it;
-#539 has built the related parties (`V83`); the rest is not built.
+#539 has built the related parties (`V83`); #540 has built the employer register and employments
+(`V84`); the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -375,24 +376,31 @@ birth and shares are not masked.
 
 ### `employer`
 
-Owner `member`. #540. STD, TENANT. The approval columns other than `proposed_*` are new here.
+Owner `member`. #540. STD, TENANT. The approval columns are new here.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `code` | `TEXT` | no | 1-40, unique per tenant |
+| `code` | `TEXT` | no | 1-40 of `A-Z0-9/.-`, canonical; never changed |
 | `name` | `TEXT` | no | 1-200 |
-| `check_off_code` | `TEXT` | yes | 1-40 |
-| `status` | `TEXT` | no | `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `INACTIVE` |
+| `check_off_code` | `TEXT` | yes | As `code`; several employers may share one |
+| `status` | `TEXT` | no | `PENDING_APPROVAL`, `ACTIVE`, `REJECTED`, `INACTIVE`, `WITHDRAWN` |
 | `proposed_name` | `TEXT` | yes | Set while a change to an approved employer is pending (P15) |
 | `proposed_check_off_code` | `TEXT` | yes | The pending code; read only with `proposed_name` set (null = none) |
+| `proposed_status` | `TEXT` | yes | `INACTIVE` or `ACTIVE` while a deactivation or reactivation is pending |
 | `proposed_by` | `UUID` | no | Maker of the creation or of the latest change |
-| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Both or neither; null while the creation or a change is pending |
-| `decision_reason` | `TEXT` | yes | Required on `REJECTED` |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Both or neither; null while anything is pending |
+| `decision_reason` | `TEXT` | yes | 1-500; required on `REJECTED` |
+| `proposal_withdrawn` | `BOOLEAN` | no | The last proposal was ended by its proposer; default `FALSE` |
 
-`name` and `check_off_code` change only on approval, which clears the proposed pair; so does a
-rejected change.
-`uq_employer_code (organisation_id, code)`; `decided_by <> proposed_by`;
-`idx_employer_check_off (organisation_id, check_off_code)`. Privileges: `SELECT, INSERT, UPDATE`.
+One proposal waits at a time (`chk_employer_one_proposal`). `name`, `check_off_code` and `status`
+change only on approval, which clears the proposed columns; so does a rejected change.
+`uq_employer_code (organisation_id, code) WHERE status NOT IN ('REJECTED', 'WITHDRAWN')`, so a
+refused or withdrawn registration
+frees its code; `decided_by = proposed_by` exactly when `proposal_withdrawn`
+(`chk_employer_second_actor`, `chk_employer_withdrawn`);
+`idx_employer_check_off (organisation_id, check_off_code)`. Privileges: `SELECT, INSERT`, and
+`UPDATE` of the name, check-off code, status, `proposed_*`, decision, `proposal_withdrawn` and
+`updated_*` columns and `row_version` only.
 
 ### `member_employment`
 
@@ -402,16 +410,44 @@ Owner `member`. #540. STD, TENANT.
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
 | `employer_id` | `UUID` | no | FK(employer) |
-| `payroll_number_enc` | `TEXT` | yes | |
-| `payroll_blind_index` | `BYTEA` | yes | 32 bytes; set exactly when `payroll_number_enc` is, except after erasure |
+| `payroll_number_enc` | `TEXT` | yes | Envelope, context `member_employment.payroll_number_enc:<id>` |
+| `payroll_blind_index` | `BYTEA` | yes | 32 bytes; set exactly when `payroll_number_enc` is |
 | `from_date` | `DATE` | no | |
-| `to_date` | `DATE` | yes | `>= from_date` |
+| `to_date` | `DATE` | yes | `>= from_date`, inclusive |
+| `ended_at` | `TIMESTAMPTZ` | yes | Removed or replaced; the row is kept |
 
 `ex_member_employment_no_overlap`: GiST exclusion on `(organisation_id, member_id, employer_id,
-daterange(from_date, to_date, '[]'))`, `extensions.gist_uuid_ops` (`V6`).
-`uq_member_employment_payroll`: partial unique `(organisation_id, employer_id,
-payroll_blind_index)` where `to_date IS NULL` (P15), which is why #540 follows #537.
-Index `(organisation_id, employer_id)`. Privileges: `SELECT, INSERT, UPDATE`.
+daterange(from_date, to_date, '[]')) WHERE ended_at IS NULL`, `extensions.gist_uuid_ops` (`V6`).
+`ex_member_employment_payroll`: GiST exclusion on `(organisation_id, employer_id,
+payroll_blind_index, daterange(from_date, to_date, '[]')) WHERE ended_at IS NULL`
+(`extensions.gist_bytea_ops`; P15), so a number is one employment's on each day, a future end date
+included, and reusable after it.
+`idx_member_employment_employer (organisation_id, employer_id, member_id)` and
+`idx_member_employment_member (organisation_id, member_id)`.
+Privileges: `SELECT, INSERT`, and `UPDATE` of `payroll_number_enc` (re-key), `ended_at`,
+`updated_at`, `updated_by` and `row_version` only.
+
+### As built (#540)
+
+- Routes: `/api/v1/tenant/employers` (register, change, deactivate, reactivate, approve, reject,
+  withdraw, list with `status`, `pending` and `q`, read) and `PUT`/`GET
+  /api/v1/members/{member_id}/employments`.
+- A draft's employments are replaced as a whole set, by its author, under the member row lock
+  (at most 20). A row stated unchanged is kept; any other is ended and a new one added. An
+  employer that is not `ACTIVE` takes no new row; an existing one may be restated with the same
+  start and no later end. Employment of an admitted member is #545's.
+- A payroll number, employer code and check-off code are canonical: NFKC, upper case, no spaces,
+  `A-Z`, `0-9`, `/`, `.`, `-`, 1-40. A payroll number is indexed with the context
+  `member_employment.payroll`. Names and reasons refuse control, format and blank-only text.
+- `employer.view` at any one branch reads the whole register.
+- The proposer may withdraw what waits (`employer.manage`, `employer.withdraw`): a change leaves
+  the employer as it was, a registration becomes `WITHDRAWN`. `pending=true` is the rows with no
+  decision.
+- An employment read gives each employer's approved code and name, under `member.view` alone.
+- The check-off read port is `CheckOffMembers` (named interface `member::check-off`): admitted
+  members employed on a date, by employer or check-off code, as ids only.
+- A withdrawn or abandoned draft's open employments keep their payroll numbers held until the
+  application lifecycle (#543) ends them.
 
 ### `member_signatory`
 
@@ -760,7 +796,7 @@ owner decision O8.
 | Member number unique per tenant | `uq_member_number` |
 | Number exactly when admitted; rejected takes none | `chk_member_number_admitted` |
 | Identifier unique per type among live ones, email excepted | `uq_member_identifier_live` |
-| Payroll number unique per employer among open employments | `uq_member_employment_payroll` |
+| Payroll number one employment's per employer on each day | `ex_member_employment_payroll` |
 | One blind-index key per tenant | `tenant_blind_index_key` unique |
 | Current address per type | `uq_member_address_current` |
 | Employment periods do not overlap | `ex_member_employment_no_overlap` |
@@ -805,5 +841,5 @@ decided. The retention periods (O8) are still to be confirmed against law. Also 
 
 1. **Proposed columns.** `member_import_batch`, the code sets (consent purposes, KYC, request and
    exit statuses), `superseded_at`, `payment_reference`,
-   the `tenant_blind_index_key` name and the `employer` approval columns have no source; the
+   and the `tenant_blind_index_key` name have no source; the
    sub-issue that builds each confirms them.

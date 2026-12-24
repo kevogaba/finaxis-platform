@@ -1825,6 +1825,8 @@ withdrawal come later.
 | `GET /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `PUT /api/v1/members/{member_id}/related-parties` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/related-parties` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, related_parties}` |
+| `PUT /api/v1/members/{member_id}/employments` | `member.capture`; the author only | `200` `{id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/employments` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, employments}` |
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` and `addresses`.
 Only `INDIVIDUAL` is accepted until joint and entity members are built (#541). `person` holds
@@ -1900,6 +1902,27 @@ exists; with no binding or no such pack value, plain `MANUAL`. The `GET` returns
 `outcome`, `document_seen`, `external_reference`, `fallback_reason`, `verified_by` and
 `verified_at`, never an identifier value.
 
+**Employments** (#540). The `PUT` body is `row_version` and `employments`, the whole set of a
+`DRAFT` member (at most 20): `employer_id`, `payroll_number` (optional; upper-cased without spaces;
+`A-Z`, `0-9`, `/`, `.`, `-`; 1-40), `from_date` and `to_date` (`dd-MM-yyyy`, inclusive; no
+`to_date` means current). One left out is removed. Periods of one employer may not overlap. An
+employer that is not `ACTIVE` takes no new employment; an existing one may be kept or closed.
+Payroll numbers are encrypted, returned by this `GET` only, and masked for anyone but a draft's
+author. No two current employments of one employer may hold the same payroll number on the same
+day, a future end date included. The `GET` gives each employment its `employer_code` and
+`employer_name` as approved, so a holder of `member.view` needs no `employer.view` to read them.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `member.not_author` | Another person replaces them; audited `DENIED` |
+| `400` | `validation_failed` | A missing field, a null element or an over-long value |
+| `409` | `member.payroll_number_duplicate` | An employment holds it on those days; audited `DENIED` |
+| `422` | `member.employment_period_invalid` | An end before the start, or a year outside 1 to 9999 |
+| `422` | `member.employment_periods_overlap` | Two periods of one employer overlap |
+| `422` | `member.employment_employer_unavailable` | The employer is unknown or not `ACTIVE` |
+| `422` | `member.payroll_number_invalid` | Not the shape of a payroll number |
+| `422` | `member.employment_not_allowed` | The member is not an individual |
+
 **Personal data** (ADR 0062 P11). A mutation returns no personal data, since the idempotency store
 keeps responses. The date of birth is encrypted at rest under the tenant's data key and appears in
 the detail only. The list has no name filter, because access logs record query strings; search by
@@ -1945,6 +1968,51 @@ ones included) is a `403` too.
 | `422` | `member.guardian_incomplete` | A guardian's name or contact without the other |
 | `422` | `member.identification_incomplete` | An identification type or number without the other |
 | `422` | `member.identification_invalid` | A number without the shape of its document |
+
+### Employers (#540)
+
+**The tenant's employer register** (ADR 0062 P15). Base path: `/api/v1/tenant/employers`. Every
+registration, change, deactivation and reactivation is proposed by one person and approved or
+rejected by another, unless its proposer withdraws it first; one proposal waits at a time. `code`
+never changes; several employers may share a `check_off_code`. Codes are stored canonical (NFKC,
+upper case, no spaces; `A-Z`, `0-9`, `/`, `.`, `-`; 1-40). The view held at any one branch is enough
+to list and read.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET /api/v1/tenant/employers?status&pending&q&page&size` | `employer.view` | `200` page, by code |
+| `GET /api/v1/tenant/employers/{employer_id}` | `employer.view` | `200` the employer |
+| `POST /api/v1/tenant/employers` `{code, name, check_off_code}` | `employer.manage` | `201` `PENDING_APPROVAL` |
+| `PUT .../{employer_id}` `{row_version, name, check_off_code}` | `employer.manage` | `200` |
+| `POST .../{employer_id}/deactivate`, `/reactivate` `{row_version}` | `employer.manage` | `200` |
+| `POST .../{employer_id}/approve` `{row_version}` | `employer.approve`; not the proposer | `200` |
+| `POST .../{employer_id}/reject` `{row_version, reason}` | `employer.approve`; not the proposer | `200` |
+| `POST .../{employer_id}/withdraw` `{row_version}` | `employer.manage`; the proposer only | `200` |
+
+`pending=true` lists every employer with a registration, change, deactivation or reactivation
+waiting, whatever its status (`pending=false` the others). `q` matches part of the name or code in
+any case (at most 200 characters; blank means no filter); `%` and `_` are ordinary characters. All
+filters combine, and the order stays by code.
+
+A withdrawn change, deactivation or reactivation leaves the employer as it was. A withdrawn
+registration becomes `WITHDRAWN` and frees its code, as a `REJECTED` one does.
+`proposal_withdrawn` is `true` when the last proposal ended this way; `decided_by` is then the
+proposer.
+
+| Status | Code | When |
+| --- | --- | --- |
+| `403` | `member.employer_self_decision` | The proposer decides; audited `DENIED` |
+| `403` | `member.employer_not_proposer` | Another person withdraws; audited `DENIED` |
+| `404` | `resource_not_found` | No such employer in the tenant |
+| `409` | `member.employer_code_taken` | A live employer holds the code |
+| `409` | `member.employer_change_pending` | A proposal already waits |
+| `409` | `member.employer_not_changeable` | The status does not allow the proposal |
+| `409` | `member.employer_not_pending` | Nothing waits |
+| `409` | `member.employer_stale` | `row_version` is not the current one |
+| `422` | `member.employer_unchanged` | A change stating the approved values |
+| `400` | `validation_failed` | A missing, empty or over-long field |
+| `422` | `member.employer_value_invalid` | Characters not allowed, a value blank once trimmed, or a `q` over 200 |
+| `422` | `member.employer_reason_required`, `_too_long` | A missing, blank or over-long reason |
 
 ### By-laws (#534)
 

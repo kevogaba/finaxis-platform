@@ -148,3 +148,14 @@ class MemberIdentifiersTests {
         assertEquals("***@x.org", IdentifierType.EMAIL.mask("j@x.org"))
     }
 }
+
+class PayrollNumberTests {
+    @Test
+    fun `a payroll number loses its spaces, is upper-cased and keeps its separators`() {
+        assertEquals("PAY/00-1.2", IdentifierNormalisation.shortReference(" pay/00 -1.2 "))
+        assertEquals("7", IdentifierNormalisation.shortReference("7"))
+        listOf("", " ", "--", "A_1", "1".repeat(41)).forEach {
+            assertNull(IdentifierNormalisation.shortReference(it), it)
+        }
+    }
+}

@@ -22,6 +22,23 @@ internal object MemberBodySamples {
                 }
                 """.trimIndent(),
             "SearchMembersRequest" to """{"name": "{{B_MARKER}}"}""",
+            "RegisterEmployerRequest" to
+                """{"code": "PROBE-EMPLOYER", "name": "Probe", "check_off_code": "PROBE"}""",
+            "ChangeEmployerRequest" to """{"row_version": 0, "name": "Probe changed"}""",
+            "EmployerVersionRequest" to """{"row_version": 0}""",
+            "RejectEmployerRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
+            "ReplaceMemberEmploymentsRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "employments": [{
+                    "employer_id": "{{EMPLOYER}}",
+                    "payroll_number": "PROBE-1",
+                    "from_date": "01-01-2020"
+                  }]
+                }
+                """.trimIndent(),
             "ReplaceMemberIdentifiersRequest" to
                 """
                 {

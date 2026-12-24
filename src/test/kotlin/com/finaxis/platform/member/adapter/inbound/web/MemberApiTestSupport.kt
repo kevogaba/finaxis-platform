@@ -90,6 +90,7 @@ open class MemberApiTestSupport(
     protected fun token(
         organisation: UUID,
         user: UUID,
+        permissions: Set<String> = setOf(MemberPermissions.CAPTURE, MemberPermissions.VIEW),
     ) = AppPrincipalAuthenticationToken(
         AppPrincipal(
             userId = user,
@@ -98,7 +99,7 @@ open class MemberApiTestSupport(
             membershipId = uuidV7(),
             email = "$user@members.test",
             fullName = "Member test",
-            permissions = setOf(MemberPermissions.CAPTURE, MemberPermissions.VIEW),
+            permissions = permissions,
         ),
     )
 

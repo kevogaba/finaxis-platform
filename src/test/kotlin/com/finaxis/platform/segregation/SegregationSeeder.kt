@@ -17,6 +17,7 @@ import com.finaxis.platform.common.datakeys.TenantDataScope
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.iam.application.authority.AuthorityLimitService
+import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
@@ -34,21 +35,28 @@ import com.finaxis.platform.member.application.IdentityEvidence
 import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.MemberDraft
 import com.finaxis.platform.member.application.MemberDraftService
+import com.finaxis.platform.member.application.MemberEmploymentInput
+import com.finaxis.platform.member.application.MemberEmploymentService
 import com.finaxis.platform.member.application.MemberIdentifierInput
 import com.finaxis.platform.member.application.MemberIdentifierService
 import com.finaxis.platform.member.application.MemberPerson
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberRelatedPartyService
 import com.finaxis.platform.member.application.NewIdentityVerification
+import com.finaxis.platform.member.application.ReplaceMemberEmploymentsCommand
 import com.finaxis.platform.member.application.ReplaceMemberIdentifiersCommand
 import com.finaxis.platform.member.application.ReplaceRelatedPartiesCommand
 import com.finaxis.platform.member.application.bylaw.BylawParameterInput
 import com.finaxis.platform.member.application.bylaw.BylawPolicyService
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.bylaw.ProposeBylawCommand
+import com.finaxis.platform.member.application.employer.Employer
+import com.finaxis.platform.member.application.employer.EmployerService
+import com.finaxis.platform.member.application.employer.RegisterEmployerCommand
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.member.domain.AddressType
 import com.finaxis.platform.member.domain.DocumentSeen
+import com.finaxis.platform.member.domain.EmployerStatus
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelationKind
@@ -91,6 +99,8 @@ data class SeedingServices(
     val members: MemberDraftService,
     val identifiers: MemberIdentifierService,
     val relatedParties: MemberRelatedPartyService,
+    val employers: EmployerService,
+    val employments: MemberEmploymentService,
     val bylaws: BylawPolicyService,
     val businessDates: MemberBusinessDateLookup,
     val templates: NotificationTemplateService,
@@ -117,6 +127,8 @@ data class SeedingServices(
                 members = context.getBean(MemberDraftService::class.java),
                 identifiers = context.getBean(MemberIdentifierService::class.java),
                 relatedParties = context.getBean(MemberRelatedPartyService::class.java),
+                employers = context.getBean(EmployerService::class.java),
+                employments = context.getBean(MemberEmploymentService::class.java),
                 bylaws = context.getBean(BylawPolicyService::class.java),
                 businessDates = context.getBean(MemberBusinessDateLookup::class.java),
                 templates = context.getBean(NotificationTemplateService::class.java),
@@ -152,6 +164,8 @@ class SegregationSeeder(
     private val members = services.members
     private val identifiers = services.identifiers
     private val relatedParties = services.relatedParties
+    private val employers = services.employers
+    private val employments = services.employments
     private val bylaws = services.bylaws
     private val businessDates = services.businessDates
     private val templates = services.templates
@@ -196,6 +210,8 @@ class SegregationSeeder(
                 marker,
             )
         val member = seedMember(organisation, admin, seeded, marker)
+        val employer = seedEmployer(organisation, admin, marker)
+        val employed = seedEmployment(organisation, admin, seeded, marker, employer)
         val bylaw = seedBylaw(organisation, admin)
         val template = seedTemplate(organisation, admin, marker)
         return SegregationTenant(
@@ -209,18 +225,82 @@ class SegregationSeeder(
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     (ResourceKind.MEMBER to member.id) +
-                    (ResourceKind.MEMBER_IDENTIFIER to seedVerification(organisation, admin)) +
+                    (
+                        ResourceKind.MEMBER_IDENTIFIER to
+                            seedVerification(organisation, admin, member.id)
+                    ) +
+                    (ResourceKind.EMPLOYER to employer.id) +
+                    (ResourceKind.EMPLOYED_MEMBER to employed.id) +
                     (ResourceKind.BYLAW_VERSION to bylaw.id) +
                     (ResourceKind.NOTIFICATION_TEMPLATE to template.id),
             values =
                 seeded.values + planted.values +
                     ("member_row_version" to member.rowVersion.toString()) +
-                    mapOf(
-                        "template_event_code" to template.eventCode,
-                        "template_channel" to template.channel.name,
-                        "template_language" to template.language,
-                    ),
+                    ("employer_row_version" to employer.rowVersion.toString()) +
+                    ("employed_member_row_version" to employed.rowVersion.toString()) +
+                    ("template_event_code" to template.eventCode) +
+                    ("template_channel" to template.channel.name) +
+                    ("template_language" to template.language),
         )
+    }
+
+    /**
+     * An employer named by the marker. Its approval needs a second person the seeder does not
+     * have, so it is made `ACTIVE` directly.
+     */
+    private fun seedEmployer(
+        organisation: UUID,
+        admin: UUID,
+        marker: String,
+    ): Employer {
+        val registered =
+            withRequestContext {
+                employers.register(
+                    RegisterEmployerCommand(
+                        actor = MemberActor(admin, organisation),
+                        code = marker,
+                        name = marker,
+                        checkOffCode = marker,
+                    ),
+                )
+            }
+        dsl
+            .update(EMPLOYER)
+            .set(EMPLOYER.STATUS, EmployerStatus.ACTIVE.name)
+            .set(EMPLOYER.DECIDED_BY, uuidV7())
+            .set(EMPLOYER.DECIDED_AT, OffsetDateTime.now())
+            .where(EMPLOYER.ID.eq(registered.id))
+            .execute()
+        return registered
+    }
+
+    /** A second draft member with one employment, at its new version. */
+    private fun seedEmployment(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        marker: String,
+        employer: Employer,
+    ): MemberRecord {
+        val member = seedMember(organisation, admin, seeded, marker)
+        return TenantDataScope.within(organisation) {
+            employments.replace(
+                ReplaceMemberEmploymentsCommand(
+                    actor = MemberActor(admin, organisation),
+                    memberId = member.id,
+                    rowVersion = member.rowVersion,
+                    employments =
+                        listOf(
+                            MemberEmploymentInput(
+                                employerId = employer.id,
+                                payrollNumber = "SEG-1",
+                                fromDate = LocalDate.of(2020, 1, 1),
+                                toDate = null,
+                            ),
+                        ),
+                ),
+            )
+        }
     }
 
     /** The tenant's own text for one SMS, holding the marker. */
@@ -279,6 +359,7 @@ class SegregationSeeder(
     private fun seedVerification(
         organisation: UUID,
         admin: UUID,
+        memberId: UUID,
     ): UUID {
         val identifier =
             checkNotNull(
@@ -286,7 +367,8 @@ class SegregationSeeder(
                     DSL
                         .select(MEMBER_IDENTIFIER.ID)
                         .from(MEMBER_IDENTIFIER)
-                        .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisation)),
+                        .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisation))
+                        .and(MEMBER_IDENTIFIER.MEMBER_ID.eq(memberId)),
                 ),
             )
         JooqIdentityVerificationStore(dsl).append(

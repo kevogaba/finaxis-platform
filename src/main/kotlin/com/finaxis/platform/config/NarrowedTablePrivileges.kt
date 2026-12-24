@@ -415,6 +415,39 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V84 (#540): an employer's code and tenant are never rewritten, nor an employment's
+            // member, employer, period or index; neither is deleted.
+            "employer" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "name",
+                            "check_off_code",
+                            "status",
+                            "proposed_name",
+                            "proposed_check_off_code",
+                            "proposed_status",
+                            "proposed_by",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "proposal_withdrawn",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "member_employment" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "payroll_number_enc",
+                            "ended_at",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V82 (#538): identity verification evidence is never rewritten or removed.
             "identity_verification" to appendOnly,
             "gl_account" to Narrowed(setOf("SELECT", "INSERT", "UPDATE")),

@@ -4,6 +4,8 @@ import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
+import com.finaxis.platform.member.application.employer.Employer
+import com.finaxis.platform.member.domain.EmployerProposal
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberAuditActions
 import java.util.UUID
@@ -51,6 +53,12 @@ object MemberAuditCommands {
     /** How many related parties the member now has (a count). */
     const val RELATED_PARTY_COUNT = "relatedPartyCount"
 
+    /** How many employments the member now holds (a count). */
+    const val EMPLOYMENT_COUNT = "employmentCount"
+
+    /** What waits for a second person on an employer (an enumeration name). */
+    const val PROPOSAL = "proposal"
+
     /** A by-law version's number (a count). */
     const val VERSION_NUMBER = "versionNumber"
 
@@ -79,6 +87,8 @@ object MemberAuditCommands {
             VERIFICATION_OUTCOME,
             HIT_COUNT,
             RELATED_PARTY_COUNT,
+            EMPLOYMENT_COUNT,
+            PROPOSAL,
             VERSION_NUMBER,
             EFFECTIVE_FROM,
             EFFECTIVE_TO,
@@ -86,6 +96,7 @@ object MemberAuditCommands {
 
     private const val RESOURCE_TYPE = "MEMBER"
     private const val BYLAW_RESOURCE_TYPE = "BYLAW_POLICY_VERSION"
+    private const val EMPLOYER_RESOURCE_TYPE = "EMPLOYER"
     private const val ACTOR_TYPE_USER = "USER"
 
     /** A successful act on [member]. */
@@ -123,13 +134,6 @@ object MemberAuditCommands {
             member,
             AuditOutcome.DENIED,
             facts + mapOf(REFUSAL_CODE to refusalCode, STATUS to member.status.name),
-        )
-
-    /** Which identifier a check was of: its id and type, never its value. */
-    fun identifierFacts(identifier: StoredIdentifierIndex): Map<String, Any> =
-        mapOf(
-            IDENTIFIER_ID to identifier.id.toString(),
-            IDENTIFIER_TYPE to identifier.type.name,
         )
 
     /**
@@ -183,6 +187,40 @@ object MemberAuditCommands {
             AuditOutcome.DENIED,
             mapOf(REFUSAL_CODE to refusalCode),
         )
+
+    /**
+     * An act on an [employer], `DENIED` when [refusalCode] is set. Its name, codes and reason are
+     * never facts. A decision passes the [proposal] it ended, which [employer] no longer holds.
+     */
+    fun employer(
+        action: String,
+        actorId: UUID,
+        employer: Employer,
+        refusalCode: String? = null,
+        proposal: EmployerProposal? = employer.pending,
+    ): AuditCommand {
+        val facts =
+            buildMap<String, Any> {
+                put(STATUS, employer.status.name)
+                put(ROW_VERSION, employer.rowVersion)
+                proposal?.let { put(PROPOSAL, it.name) }
+                refusalCode?.let { put(REFUSAL_CODE, it) }
+            }
+        require(facts.keys.all(ALLOWED_FACT_KEYS::contains)) {
+            "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
+        }
+        return AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = employer.organisationId.toString(),
+            action = action,
+            resourceType = EMPLOYER_RESOURCE_TYPE,
+            resourceId = employer.id.toString(),
+            outcome = if (refusalCode == null) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+            severity = AuditSeverity.HIGH,
+            metadata = facts,
+        )
+    }
 
     private fun bylaw(
         action: String,
@@ -239,3 +277,10 @@ object MemberAuditCommands {
         )
     }
 }
+
+/** Which identifier a check was of: its id and type, never its value. */
+fun identifierAuditFacts(identifier: StoredIdentifierIndex): Map<String, Any> =
+    mapOf(
+        MemberAuditCommands.IDENTIFIER_ID to identifier.id.toString(),
+        MemberAuditCommands.IDENTIFIER_TYPE to identifier.type.name,
+    )

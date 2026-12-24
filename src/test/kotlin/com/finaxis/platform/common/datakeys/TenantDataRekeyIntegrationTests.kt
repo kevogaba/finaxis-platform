@@ -9,10 +9,13 @@ import com.finaxis.platform.common.datakeys.adapter.outbound.jobrunr.TenantDataR
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.jobs.deterministicJobId
 import com.finaxis.platform.common.persistence.SystemActor
+import com.finaxis.platform.jooq.tables.references.EMPLOYER
+import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_SETTING
 import com.finaxis.platform.lifecycle.application.OrganisationSettingsStore
 import com.finaxis.platform.member.MemberSchemaFixture
+import com.finaxis.platform.member.adapter.outbound.persistence.MemberEmploymentCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
 import com.finaxis.platform.member.application.MemberRelatedPartyStore
 import com.finaxis.platform.member.domain.IdentificationType
@@ -120,6 +123,7 @@ class TenantDataRekeyIntegrationTests(
                 "tenant_blind_index_key" to 0,
                 "member_identifier" to 0,
                 "member_related_party" to 0,
+                "member_employment" to 0,
             ),
             result.reencrypted,
         )
@@ -215,6 +219,72 @@ class TenantDataRekeyIntegrationTests(
     }
 
     @Test
+    fun `rekeying re-seals payroll numbers and leaves their blind index`() {
+        val org = tenantWithKey("rekey-payroll")
+        val members = MemberSchemaFixture(dsl)
+        val member = members.member(org, members.branch(org))
+        val employer = plantEmployer(org)
+        val id = uuidV7()
+        val context = MemberEmploymentCiphertextSource.payrollContext(id)
+        val before =
+            transaction.execute {
+                TenantDataScope.within(org) {
+                    val mac = index.mac(org, "member_employment.payroll", "PAY1")
+                    val now = OffsetDateTime.now()
+                    dsl
+                        .insertInto(MEMBER_EMPLOYMENT)
+                        .set(MEMBER_EMPLOYMENT.ID, id)
+                        .set(MEMBER_EMPLOYMENT.ORGANISATION_ID, org)
+                        .set(MEMBER_EMPLOYMENT.MEMBER_ID, member)
+                        .set(MEMBER_EMPLOYMENT.EMPLOYER_ID, employer)
+                        .set(
+                            MEMBER_EMPLOYMENT.PAYROLL_NUMBER_ENC,
+                            cipher.encryptText(org, context, "PAY1"),
+                        ).set(MEMBER_EMPLOYMENT.PAYROLL_BLIND_INDEX, mac)
+                        .set(MEMBER_EMPLOYMENT.FROM_DATE, LocalDate.of(2020, 1, 1))
+                        .set(MEMBER_EMPLOYMENT.CREATED_AT, now)
+                        .set(MEMBER_EMPLOYMENT.UPDATED_AT, now)
+                        .execute()
+                    mac
+                }
+            }
+        keys.rotate(org, person, "rotate")
+
+        val result = rekey.rekey(org)
+
+        assertEquals(1, result.reencrypted["member_employment"])
+        assertEquals(0L, result.remaining)
+        keys.destroy(org, 1, person, "re-keyed")
+        TenantDataScope.within(org) {
+            val row = dsl.fetchSingle(MEMBER_EMPLOYMENT, MEMBER_EMPLOYMENT.ID.eq(id))
+            assertContentEquals(before, row.payrollBlindIndex)
+            assertEquals(
+                "PAY1",
+                cipher.decryptText(org, context, requireNotNull(row.payrollNumberEnc)),
+            )
+        }
+    }
+
+    private fun plantEmployer(org: UUID): UUID {
+        val id = uuidV7()
+        val now = OffsetDateTime.now()
+        dsl
+            .insertInto(EMPLOYER)
+            .set(EMPLOYER.ID, id)
+            .set(EMPLOYER.ORGANISATION_ID, org)
+            .set(EMPLOYER.CODE, "E-1")
+            .set(EMPLOYER.NAME, "Mlima")
+            .set(EMPLOYER.STATUS, "ACTIVE")
+            .set(EMPLOYER.PROPOSED_BY, person)
+            .set(EMPLOYER.DECIDED_BY, uuidV7())
+            .set(EMPLOYER.DECIDED_AT, now)
+            .set(EMPLOYER.CREATED_AT, now)
+            .set(EMPLOYER.UPDATED_AT, now)
+            .execute()
+        return id
+    }
+
+    @Test
     fun `rekeying twice moves nothing the second time`() {
         val org = tenantWithKey("rekey-twice")
         write(org, "test_secret", "again")
@@ -231,6 +301,7 @@ class TenantDataRekeyIntegrationTests(
                 "tenant_blind_index_key" to 0,
                 "member_identifier" to 0,
                 "member_related_party" to 0,
+                "member_employment" to 0,
             ),
             second.reencrypted,
         )
