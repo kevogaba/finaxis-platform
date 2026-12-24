@@ -37,6 +37,9 @@ enum class ResourceKind {
 
     /** A DRAFT group member whose one signatory is [MEMBER] (#541). */
     ENTITY_MEMBER,
+
+    /** An access request of [MEMBER], with one consent of theirs (#542). */
+    DATA_SUBJECT_REQUEST,
     GL_ACCOUNT,
 
     /**
@@ -151,6 +154,7 @@ object SegregationRegistry {
             "{member_id}" to resource(ResourceKind.MEMBER),
             "{identifier_id}" to resource(ResourceKind.MEMBER_IDENTIFIER),
             "{employer_id}" to resource(ResourceKind.EMPLOYER),
+            "data-subject-requests/{request_id}" to resource(ResourceKind.DATA_SUBJECT_REQUEST),
             "{user_id}" to resource(ResourceKind.USER),
             "{role_id}" to resource(ResourceKind.ROLE),
             "{role_permission_id}" to resource(ResourceKind.ROLE_PERMISSION),
@@ -469,6 +473,7 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/employers" to ResourceKind.EMPLOYER,
             // B's member signs for B's group, which the answer names.
             "GET /api/{version}/members/{member_id}/mandates" to ResourceKind.ENTITY_MEMBER,
+            "GET /api/{version}/data-subject-requests" to ResourceKind.DATA_SUBJECT_REQUEST,
             // Its sample body names B's marker, so A's probes search for B's member by name.
             "POST /api/{version}/members/search" to ResourceKind.MEMBER,
             // A check names its officer: the seeded one is B's administrator.

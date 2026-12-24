@@ -1992,6 +1992,46 @@ ones included) is a `403` too.
 | `422` | `member.identification_incomplete` | An identification type or number without the other |
 | `422` | `member.identification_invalid` | A number without the shape of its document |
 
+**Consents and data-subject requests** (#542). All dates are `dd-MM-yyyy`.
+
+| Route | Permission | Answer |
+| --- | --- | --- |
+| `POST /api/v1/members/{member_id}/consents` | `member_consent.record`, home branch | `201` `{id}` |
+| `GET /api/v1/members/{member_id}/consents` | `member.view`, home branch | `200`, current and history |
+| `POST /api/v1/data-subject-requests` | `data_subject_request.manage` | `201` mutation answer |
+| `GET /api/v1/data-subject-requests` | `data_subject_request.view` | `200`, a page |
+| `GET /api/v1/data-subject-requests/{request_id}` | `data_subject_request.view` | `200` |
+| `GET /api/v1/data-subject-requests/expired-records` | `data_subject_request.view` | `200`, a page |
+| `GET /api/v1/data-subject-requests/{request_id}/export` | `data_subject_request.manage` | `200` |
+| `POST /api/v1/data-subject-requests/{request_id}/complete` | `data_subject_request.manage` | `200` |
+| `POST /api/v1/data-subject-requests/{request_id}/refuse` | `data_subject_request.manage` | `200` |
+| `POST .../{request_id}/approve-erasure` | `data_subject_request.approve` | `200` |
+
+A mutation answers `{id, status, row_version}`; the request permissions are tenant-wide. A consent
+body is `purpose`, optional `channel` (`MARKETING` only), `granted`, `method` and
+`wording_version`. A request body is `member_id`, `kind` (`ACCESS`, `RECTIFICATION`, `ERASURE`,
+`OBJECTION`), optional `received_on` (default the business date) and `due_on`, which is required
+when no pack states a response period and refused when it differs from the pack's. `complete`
+takes `outcome_code` and never completes an erasure; `refuse` takes `reason`, which is not kept
+for an erased member.
+
+`approve-erasure` takes `confirmation`: the member number, or the display name of an applicant
+without one, read from the `subject` (`member_number`, `display_name`, `status`) that `GET
+/{request_id}` shows for an erasure. A mismatch is `422` `member.erasure_confirmation_mismatch`.
+Approval also closes the member's other open requests.
+
+The export answers one **open** access request (else `409` `data_subject_request.not_open`) with
+everything held, ended and replaced records carrying `ended_at`. The member's identifiers are in
+full; related parties' contacts and identification numbers are masked. It is a JSON attachment
+(`data-export-<request_id>.json`), audited each time, and limited by `member-data-export` (5 a
+minute per user). Refusals of erasure are
+`409` `member.erasure_current_member`,
+`member.erasure_application_in_progress`, `member.erasure_retention_not_configured`,
+`member.erasure_retention_not_elapsed` and `member.erasure_already_erased`; the recorder approving
+is `403` `data_subject_request.approver_is_requester`. A change to an erased member is `409`
+`member.erased`.
+
+
 ### Employers (#540)
 
 **The tenant's employer register** (ADR 0062 P15). Base path: `/api/v1/tenant/employers`. Every
@@ -3638,6 +3678,8 @@ setting does. Every catalogue setting is now applied: the maker-checker switches
 `audit_retention_days` (#278, ADR 0042); the last two act only once the operator turns their job on.
 The member-number settings `member_number_prefix`, `member_number_padding` and
 `member_number_includes_branch_code` (#532, ADR 0062) are read when a member is admitted.
+`member_exited_retention_years` (#542, 7 to 100, no default) is how long a former member's records
+are kept before they may be erased.
 
 **Platform route (#273).** `/api/v1/platform/tenants/{tenant_id}/settings` (`GET /`, `GET /{key}`,
 `PUT /{key}`, `DELETE /{key}`) lets a platform administrator who is no member of the tenant read and

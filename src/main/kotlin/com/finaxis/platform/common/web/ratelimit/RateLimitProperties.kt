@@ -76,6 +76,12 @@ enum class RateLimitPolicyId(
     MEMBER_VERIFICATION("member-verification"),
 
     /**
+     * The export of a member's personal data (#542): every identifier in full, so a few a minute
+     * is all an officer answering an access request needs.
+     */
+    MEMBER_DATA_EXPORT("member-data-export"),
+
+    /**
      * Any request that matches no path rule (an unknown path, `HEAD`, `TRACE`): bounded by its own
      * bucket rather than refused, so routing answers 404 or 405 and security 401 as usual.
      */
@@ -94,5 +100,7 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.MEMBER_VERIFICATION to
             RateLimitPolicy(capacity = 30, refillTokens = 30),
+        RateLimitPolicyId.MEMBER_DATA_EXPORT to
+            RateLimitPolicy(capacity = 5, refillTokens = 5),
         RateLimitPolicyId.UNMATCHED to RateLimitPolicy(capacity = 60, refillTokens = 60),
     )

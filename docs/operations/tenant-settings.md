@@ -32,6 +32,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `member_number_prefix` | `STRING` | no | no | none |
 | `member_number_padding` | `INT` | no | no | `6` |
 | `member_number_includes_branch_code` | `BOOLEAN` | no | no | `false` |
+| `member_exited_retention_years` | `INT` | no | no | none |
 
 `require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation` are the
 tenant's **maker-checker switches** ([ADR 0032](../adr/0032-per-tenant-maker-checker-switches.md)).
@@ -93,12 +94,15 @@ zeros to `member_number_padding` digits (1 to 12). The prefix is 1 to 6 capital 
 and the whole text at most 40 characters. A change applies to later admissions only; existing
 numbers never change.
 
+`member_exited_retention_years` (#542, 7 to 100) is how long a former member's records are kept.
+Until it is stated, no former member is listed as expired or can be erased.
+
 Blank values are rejected before type validation. Currency values are stored uppercase.
 
 Two keys are internal and deliberately outside the catalogue. `settings.operational` is the marker
 the platform writes when a tenant is approved, and it is not a tenant setting: `ListTenantSettings`
 leaves it out, and `GetTenantSetting` refuses it as an unknown key, exactly as a `PUT` does. After
-approval a list therefore totals the catalogue's ten keys and no more.
+approval a list therefore totals the catalogue's eleven keys and no more.
 
 ## Platform route and retired rows
 

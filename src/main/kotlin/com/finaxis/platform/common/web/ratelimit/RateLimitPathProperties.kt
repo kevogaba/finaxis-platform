@@ -70,6 +70,11 @@ private fun defaultRateLimitPathRules(): List<RateLimitPathRule> =
             "/api/v1/accounting/journals",
             RateLimitPolicyId.ACCOUNTING_REPORT,
         ),
+        RateLimitPathRule(
+            "GET",
+            "/api/v1/data-subject-requests/*/export",
+            RateLimitPolicyId.MEMBER_DATA_EXPORT,
+        ),
         RateLimitPathRule("GET", "/api/v1/**", RateLimitPolicyId.TENANT_READ),
         // A read sent as a POST (`@BodyCarriedRead`), so it precedes the command catch-all.
         RateLimitPathRule("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),

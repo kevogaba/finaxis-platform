@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 140 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 144 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds 34 views, 3 context codes and 103 mutations`() {
+    fun `the catalogue holds 35 views, 3 context codes and 106 mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -73,7 +73,7 @@ class PermissionCatalogueMetadataTests(
     }
 
     @Test
-    fun `twenty five codes are platform scope and one hundred and fifteen are tenant scope`() {
+    fun `twenty five codes are platform scope and one hundred and nineteen are tenant scope`() {
         assertEquals(PLATFORM_CODES, codesOfScope("PLATFORM"))
         assertEquals(TENANT_SCOPE_COUNT, codesOfScope("TENANT").size)
         assertEquals(PLATFORM_SCOPE_COUNT, codesOfScope("PLATFORM").size)
@@ -284,12 +284,12 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 140
-        const val VIEW_COUNT = 34
+        const val CATALOGUE_SIZE = 144
+        const val VIEW_COUNT = 35
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 103
+        const val MUTATION_COUNT = 106
         const val PLATFORM_SCOPE_COUNT = 25
-        const val TENANT_SCOPE_COUNT = 115
+        const val TENANT_SCOPE_COUNT = 119
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
         val EXPECTED_REQUIREMENTS: Map<String, Set<String>> =
@@ -395,6 +395,9 @@ class PermissionCatalogueMetadataTests(
                 "member_identity.verify" to setOf("member.view"),
                 "employer.manage" to setOf("employer.view"),
                 "employer.approve" to setOf("employer.view"),
+                "member_consent.record" to setOf("member.view"),
+                "data_subject_request.manage" to setOf("data_subject_request.view"),
+                "data_subject_request.approve" to setOf("data_subject_request.view"),
                 "bylaw.propose" to setOf("bylaw.view"),
                 "bylaw.approve" to setOf("bylaw.view"),
                 "notification_template.manage" to setOf("notification_template.view"),

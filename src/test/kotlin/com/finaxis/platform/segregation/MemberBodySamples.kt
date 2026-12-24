@@ -29,6 +29,20 @@ internal object MemberBodySamples {
                   "signatories": [{"member_id": "{{MEMBER}}", "role": "Probe"}]
                 }
                 """.trimIndent(),
+            "RecordConsentRequest" to
+                """
+                {
+                  "purpose": "PROCESSING",
+                  "granted": true,
+                  "method": "IN_PERSON",
+                  "wording_version": "probe-1"
+                }
+                """.trimIndent(),
+            "OpenDataSubjectRequest" to
+                """{"member_id": "{{MEMBER}}", "kind": "ACCESS", "due_on": "31-12-2099"}""",
+            "CompleteDataSubjectRequest" to """{"outcome_code": "FULFILLED"}""",
+            "ApproveErasureRequest" to """{"confirmation": "Probe Probe"}""",
+            "RefuseDataSubjectRequest" to """{"reason": "Segregation probe reason."}""",
             "SearchMembersRequest" to """{"name": "{{B_MARKER}}"}""",
             "RegisterEmployerRequest" to
                 """{"code": "PROBE-EMPLOYER", "name": "Probe", "check_off_code": "PROBE"}""",

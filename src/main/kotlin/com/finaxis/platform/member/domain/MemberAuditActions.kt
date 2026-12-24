@@ -47,6 +47,24 @@ object MemberAuditActions {
     /** A draft member's signatories were replaced, or that was refused to another person. */
     const val SIGNATORIES_REPLACE = "member.signatories_replace"
 
+    /** A consent, a refusal or a withdrawal was recorded. */
+    const val CONSENT_RECORD = "member.consent_record"
+
+    /** A data-subject request was recorded. */
+    const val REQUEST_OPEN = "data_subject_request.open"
+
+    /** A data-subject request was answered. */
+    const val REQUEST_COMPLETE = "data_subject_request.complete"
+
+    /** A data-subject request was refused. */
+    const val REQUEST_REFUSE = "data_subject_request.refuse"
+
+    /** A member's personal data was erased, or the erasure was refused. */
+    const val ERASE = "member.erase"
+
+    /** A member's personal data was exported for an access request. */
+    const val DATA_EXPORT = "member.data_export"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

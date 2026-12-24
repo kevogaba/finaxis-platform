@@ -356,6 +356,12 @@ class DataKeySegregationTests(
                 // The ciphertext source of the key rotation for those envelopes.
                 "com.finaxis.platform.member.adapter.outbound.persistence" +
                     ".MemberRelatedPartyCiphertextSource",
+                // Erasure seals an empty value over an identifier, and the export opens a member's
+                // envelopes; the data-subject request routes are probed (#542).
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".JooqMemberRegisterEraser",
+                "com.finaxis.platform.member.adapter.outbound.persistence" +
+                    ".JooqMemberExportStore",
             )
     }
 }

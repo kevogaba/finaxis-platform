@@ -134,6 +134,45 @@ object MemberErrors {
     /** Another open employment of the employer holds the payroll number. */
     const val PAYROLL_NUMBER_DUPLICATE = "member.payroll_number_duplicate"
 
+    /** A consent channel on a purpose that has none. */
+    const val CONSENT_CHANNEL_NOT_ALLOWED = "member.consent_channel_not_allowed"
+
+    /** A consent wording version that is not a short code. */
+    const val CONSENT_WORDING_INVALID = "member.consent_wording_invalid"
+
+    /** The member's personal data has been erased. */
+    const val ERASED = "member.erased"
+
+    /** A receipt date after the business date. */
+    const val RECEIVED_ON_INVALID = "data_subject_request.received_on_invalid"
+
+    /** No pack states the response period, so the officer states the date. */
+    const val DUE_DATE_REQUIRED = "data_subject_request.due_date_required"
+
+    /** The pack states the response period; the date is not the client's. */
+    const val DUE_DATE_SET_BY_PACK = "data_subject_request.due_date_set_by_pack"
+
+    /** A due date before the receipt date. */
+    const val DUE_DATE_INVALID = "data_subject_request.due_date_invalid"
+
+    /** A kind the system opens itself. */
+    const val REQUEST_KIND_NOT_ALLOWED = "data_subject_request.kind_not_allowed"
+
+    /** The request is answered already. */
+    const val REQUEST_NOT_OPEN = "data_subject_request.not_open"
+
+    /** An erasure is answered by approval or refusal, and nothing else is approved. */
+    const val REQUEST_WRONG_KIND = "data_subject_request.wrong_kind"
+
+    /** The person who recorded an erasure request approves it. */
+    const val APPROVER_IS_REQUESTER = "data_subject_request.approver_is_requester"
+
+    /** The approver of an erasure retyped something else than the member's number or name. */
+    const val ERASURE_CONFIRMATION_MISMATCH = "member.erasure_confirmation_mismatch"
+
+    /** A refusal with no reason, or one too long. */
+    const val REFUSAL_REASON_INVALID = "data_subject_request.reason_invalid"
+
     /** Another member holds the value live. */
     const val IDENTIFIER_DUPLICATE = "member.identifier_duplicate"
 }

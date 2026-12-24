@@ -125,7 +125,7 @@ class JooqMemberRelatedPartyStore(
         return id
     }
 
-    private fun open(
+    internal fun open(
         organisationId: UUID,
         row: PartyRow,
     ): RelatedParty {

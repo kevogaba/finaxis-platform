@@ -9,8 +9,8 @@ notification tables, templates (`V80`) and the send path; #537 has built the two
 (`V81`), the blind index, the normalisation, the identifier routes and the member search; #538 has
 built the identity verification evidence table (`V82`) and the verification routes that write it;
 #539 has built the related parties (`V83`); #540 has built the employer register and employments
-(`V84`); #541 has built the signatories (`V85`) and the non-individual capture; the rest is not
-built.
+(`V84`); #541 has built the signatories (`V85`) and the non-individual capture; #542 has built the
+consent register and data-subject requests (`V86`) with erasure; the rest is not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -711,17 +711,19 @@ completed_on, outcome, submitted_by, decided_by, decided_at, updated_at, updated
 
 ### `member_consent`
 
-Owner `member`. #542. APP, TENANT.
+Owner `member`. #542. APP, TENANT. Append-only: no `created_*`, `updated_*` or `row_version`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
 | `purpose` | `TEXT` | no | `PROCESSING`, `MARKETING`, `CREDIT_BUREAU` |
-| `channel` | `TEXT` | yes | `SMS`, `EMAIL`; null = not channel-specific |
-| `granted` | `BOOLEAN` | no | A withdrawal is a new row with false |
-| `recorded_at` | `TIMESTAMPTZ` | no | The latest row per purpose and channel is in force |
+| `channel` | `TEXT` | yes | `SMS`, `EMAIL`, for `MARKETING` only; null = every channel |
+| `granted` | `BOOLEAN` | no | A refusal or withdrawal is a new row with false |
+| `method` | `TEXT` | no | `SIGNED_FORM`, `IN_PERSON`, `SMS` |
+| `wording_version` | `TEXT` | no | 1-40 of letters, digits, `.`, `_`, `-` |
+| `recorded_at`, `recorded_by` | `TIMESTAMPTZ`, `UUID` | no | The latest row is in force |
 
-Index `(organisation_id, member_id, purpose, channel, recorded_at DESC)`.
+Index `(organisation_id, member_id, purpose, recorded_at DESC, id DESC)`.
 Privileges: `SELECT, INSERT`.
 
 ### `data_subject_request`
@@ -731,16 +733,46 @@ Owner `member`. #542. STD, TENANT.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
-| `kind` | `TEXT` | no | `ACCESS`, `RECTIFICATION`, `ERASURE`, `OBJECTION` |
-| `received_on`, `due_on` | `DATE` | no | `due_on >= received_on` |
-| `status` | `TEXT` | no | `OPEN`, `IN_PROGRESS`, `COMPLETED`, `REFUSED` |
-| `outcome_code` | `TEXT` | yes | Closed set |
-| `refusal_reason` | `TEXT` | yes | Required on `REFUSED` |
+| `kind` | `TEXT` | no | `ACCESS`, `RECTIFICATION`, `ERASURE`, `OBJECTION`, `CONSENT_WITHDRAWAL` |
+| `received_on` | `DATE` | no | Not after the business date |
+| `due_on` | `DATE` | yes | `>= received_on`; null only for a `CONSENT_WITHDRAWAL` |
+| `status` | `TEXT` | no | `OPEN`, `COMPLETED`, `REFUSED` |
+| `outcome_code` | `TEXT` | yes | `FULFILLED`, `PARTLY_FULFILLED`, `NO_ACTION_NEEDED`, `ERASED` |
+| `refusal_reason` | `TEXT` | yes | Required on `REFUSED`, 1-500 |
 | `completed_by`, `completed_at` | `UUID`, `TIMESTAMPTZ` | yes | Set when completed or refused |
 
-Index `(organisation_id, due_on) WHERE status IN ('OPEN', 'IN_PROGRESS')`. An access export is
-streamed, not stored. Privileges: `SELECT, INSERT`, `UPDATE (status, due_on, outcome_code,
+Index `(organisation_id, due_on) WHERE status = 'OPEN'` and `(organisation_id, member_id)`. `CHECK`:
+an `ERASED` outcome is an `ERASURE` whose `completed_by` differs from `created_by`. An access export
+is served, not stored. Privileges: `SELECT, INSERT`, `UPDATE (status, outcome_code,
 refusal_reason, completed_by, completed_at, updated_at, updated_by, row_version)`.
+
+### As built (#542)
+
+- **Consent.** `POST` and `GET /api/v1/members/{member_id}/consents`. No row means no
+  (`MemberConsents.allows`, the latest entry for the channel or for every channel). Withdrawing a
+  consent in force opens a `CONSENT_WITHDRAWAL` case; membership is unaffected. No product message
+  is marketing yet, so nothing calls the port.
+- **Requests.** `/api/v1/data-subject-requests`. `due_on` is `received_on` plus the pack's
+  `data_subject_response_days`; no pack version holds it yet, so the officer states it. A
+  withdrawal's case then has none and is never overdue. `?overdue=true` and the daily
+  `data-subject-reminder` job (a `WARN` with counts only) show the late ones.
+- **Export.** `GET /{request_id}/export` for an open `ACCESS` request, a JSON attachment read from
+  one snapshot: the register entry, every identifier, verification, address, related party,
+  employment and signing relation (ended and replaced ones marked with `ended_at`), the status
+  history, consents and requests. The member's own sealed values are in full; a related party's
+  contacts and identification number are masked. The audit trail is not in it, and no documents
+  exist yet (#543 adds them). Its rate-limit policy is `member-data-export`, 5 a minute.
+- **Erasure.** `POST /{request_id}/approve-erasure` with the retyped `confirmation`, by someone
+  other than the recorder. Closes the member's other open requests and records one configuration
+  change per group or joint member the person signed for. Retained on an employment: `employer_id`,
+  `from_date`, `to_date` (accepted). Refused
+  for a current member, an application in progress (withdraw or reject it first) and a former
+  member within `member_exited_retention_years` (a tenant setting, 7-100, no default; unset
+  refuses). Drafts, rejected and withdrawn applications are erased at once. `GET
+  /expired-records` lists applications closed a year ago or more and former members past the
+  retention period; the system never erases by itself.
+- **`V86` also grants `UPDATE (payroll_blind_index)` on `member_employment`**, which erasure nulls
+  with the number.
 
 ### `member_exit`
 
@@ -812,11 +844,17 @@ Built in #542; each later table adds its own eraser (P15). `member.erased_at` ma
 | Optional personal columns | Nulled; free text (reasons, references) blanked, or a constant where a `CHECK` requires text |
 | `member_identifier.value_enc`, `blind_index` | A sealed empty string; random bytes |
 | `payroll_number_enc`, `payroll_blind_index`, other optional envelopes | Nulled |
+| `member_employment.employer_id`, `from_date`, `to_date` | Retained (accepted) |
+| `member_signatory.role` (the member's, and those naming them) | Overwritten; the row is ended |
+| `data_subject_request.refusal_reason` | Overwritten with a constant |
+| `member_address.country_code` | `ZZ` (no country) |
 | `member_revision.payload_enc` | A sealed empty string |
 | Documents | Key destroyed at once (`PURGING`), then deleted from the store (`PURGED`) |
 
-A never-admitted applicant has no ledger history, so no financial retention wait; the periods are
-owner decision O8.
+A never-admitted applicant has no ledger history, so no financial retention wait; a former member
+waits out `member_exited_retention_years` (O8). Rows are kept and ids stay, so financial records
+and history stay whole. `member_transition_log.metadata_jsonb` is append-only and is not erased, so
+nothing personal may be written to it.
 
 ## Constraints and uniqueness
 

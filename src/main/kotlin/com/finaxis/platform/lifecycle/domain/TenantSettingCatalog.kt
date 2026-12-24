@@ -86,7 +86,15 @@ object TenantSettingCatalog {
     /** Whether the member number carries the home branch's code; `false` unless stored `true`. */
     const val MEMBER_NUMBER_BRANCH_CODE_KEY = "member_number_includes_branch_code"
 
+    /**
+     * The years a former member's personal data is kept before it may be erased (#542); no
+     * default, so erasure of a former member is refused until a tenant states it.
+     */
+    const val MEMBER_RETENTION_YEARS_KEY = "member_exited_retention_years"
+
     private const val MEMBER_NUMBER_PADDING_MAXIMUM = 12
+    private const val MEMBER_RETENTION_MINIMUM_YEARS = 7
+    private const val MEMBER_RETENTION_MAXIMUM_YEARS = 100
 
     private const val GROUP_MEMBERS = "Members"
     private const val GROUP_GENERAL = "General"
@@ -249,6 +257,21 @@ object TenantSettingCatalog {
                     "When on, a new member number carries the code of the member's home branch " +
                         "and a hyphen before the digits.",
                 group = GROUP_MEMBERS,
+            ),
+            TenantSettingDefinition(
+                key = MEMBER_RETENTION_YEARS_KEY,
+                valueType = TenantSettingValueType.INT,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = null,
+                label = "Former member data retention (years)",
+                description =
+                    "How many years after a member leaves their personal data is kept before an " +
+                        "approved erasure may remove it, at least seven. Unset, a former " +
+                        "member cannot be erased.",
+                group = GROUP_MEMBERS,
+                minimum = MEMBER_RETENTION_MINIMUM_YEARS,
+                maximum = MEMBER_RETENTION_MAXIMUM_YEARS,
             ),
         )
 

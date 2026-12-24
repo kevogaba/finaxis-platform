@@ -1,6 +1,8 @@
 package com.finaxis.platform.member.domain
 
-/** The member module's permission codes (`V76`, `V77`, `V82` and `V84`, block `43000000-`). */
+/**
+ * The member module's permission codes (`V76`, `V77`, `V82`, `V84` and `V86`, block `43000000-`).
+ */
 object MemberPermissions {
     /** Reads members (`LOW`, `VIEW`). */
     const val VIEW = "member.view"
@@ -22,6 +24,18 @@ object MemberPermissions {
 
     /** Approves or rejects what another person proposed (`HIGH`, `MUTATION`). */
     const val EMPLOYER_APPROVE = "employer.approve"
+
+    /** Records a consent or its withdrawal (`MEDIUM`, `MUTATION`, `V86`). */
+    const val CONSENT_RECORD = "member_consent.record"
+
+    /** Reads data-subject requests; the data protection officer's permission (`LOW`, `VIEW`). */
+    const val REQUEST_VIEW = "data_subject_request.view"
+
+    /** Records, answers and exports data-subject requests (`HIGH`, `MUTATION`). */
+    const val REQUEST_MANAGE = "data_subject_request.manage"
+
+    /** Approves, as a second person, an erasure (`HIGH`, `MUTATION`). */
+    const val REQUEST_APPROVE = "data_subject_request.approve"
 
     /** Reads by-law versions (`LOW`, `VIEW`, `V77`). */
     const val BYLAW_VIEW = "bylaw.view"

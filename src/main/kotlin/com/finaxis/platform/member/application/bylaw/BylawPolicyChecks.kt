@@ -118,7 +118,7 @@ class BylawPolicyChecks(
         detail: String,
     ): Nothing {
         auditService.recordIndependently(
-            MemberAuditCommands.bylawDenied(action, actor.actorId, version, code),
+            MemberAuditCommands.bylaw(action, actor.actorId, version, code),
         )
         throw ForbiddenOperationException(code = code, safeDetail = detail)
     }

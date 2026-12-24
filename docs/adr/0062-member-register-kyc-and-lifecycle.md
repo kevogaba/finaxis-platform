@@ -283,6 +283,30 @@ Guardian names are plaintext, as other related-party names are (P11).
   groups and companies a suspended or leaving person signs for. It names only members of branches
   the reader may view.
 
+### As built (#542): consent and data-subject requests
+
+Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogue below.
+
+- A consent records who, when, how (`SIGNED_FORM`, `IN_PERSON`, `SMS`) and the wording's version;
+  no record means no. A withdrawal is recorded, stops optional uses at once and opens a
+  `CONSENT_WITHDRAWAL` case for the data protection officer; membership continues.
+- A request is `OPEN`, `COMPLETED` or `REFUSED`; there is no `IN_PROGRESS`. `due_on` comes from
+  `data_subject_response_days`, else the officer states it; a withdrawal's case may have none.
+- Erasure is a request and a second person's approval, under a fourth permission,
+  `data_subject_request.approve`, so the approval can be granted apart from the casework.
+- A draft, rejected or withdrawn applicant is erased at once on request; an application in progress
+  is withdrawn or rejected first; a former member waits `member_exited_retention_years` (7-100, no
+  default); a current member is refused. The system lists expired records and erases none itself.
+- The approver sees the member's name, number and status and retypes the number (the name for an
+  applicant without one); a mismatch is refused and audited without the value. Erasure closes the
+  member's other open requests.
+- Accepted: an erased person's employment rows keep `employer_id`, `from_date` and `to_date`; only
+  the payroll number and its index are nulled.
+- An access export holds everything still held, ended and replaced records marked, with other
+  people's contacts and identification numbers masked. One officer exports, only while the request
+  is open, under its own rate limit.
+- A request from someone who is not a member is handled outside the system for now.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).
@@ -392,7 +416,8 @@ rule); non-admin bundles are decided in the sub-issue that adds the code.
 | `notification_template.view`, `.manage` | view, mutation | the view | #536 |
 | `member_identity.verify` | mutation | `member.view` | #538 |
 | `employer.view`, `.manage`, `.approve` | view, mutation, mutation | `employer.view` | #540 |
-| `member_consent.record`, `data_subject_request.view`, `.manage` | mutation, view, mutation | the view | #542 |
+| `member_consent.record` | mutation | `member.view` | #542 |
+| `data_subject_request.view`, `.manage`, `.approve` | view, mutation, mutation | the view | #542 |
 | `member_change.approve` | mutation | `member.view` | #545 |
 | `member_status.change`, `member_exit.approve` | mutation | `member.view` | #547 |
 | `member.import`, `member.import_approve` | mutation, mutation | `member.view` | #549 |

@@ -58,7 +58,7 @@ class BylawPolicyService(
         )
         val version = insert(command, parameters)
         auditService.record(
-            MemberAuditCommands.bylawSuccess(
+            MemberAuditCommands.bylaw(
                 MemberAuditActions.BYLAW_PROPOSE,
                 actor.actorId,
                 version,
@@ -97,7 +97,7 @@ class BylawPolicyService(
         }
         val after = requireNotNull(store.find(actor.organisationId, pending.id))
         auditService.record(
-            MemberAuditCommands.bylawSuccess(
+            MemberAuditCommands.bylaw(
                 MemberAuditActions.BYLAW_WITHDRAW,
                 actor.actorId,
                 after,

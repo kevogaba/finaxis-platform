@@ -8,7 +8,9 @@ import com.finaxis.platform.common.documents.adapter.outbound.persistence.Stored
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.JooqOrganisationSettingsStore
 import com.finaxis.platform.lifecycle.adapter.outbound.persistence.OrganisationSettingCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberEmploymentStore
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberExportStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberIdentifierStore
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRegisterEraser
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRelatedPartyStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberEmploymentCiphertextSource
@@ -148,6 +150,9 @@ class TenantDataCipherCallerRuleTests {
                 DocumentStoreService::class.java.name,
                 DocumentPurge::class.java.name,
                 StoredObjectCiphertextSource::class.java.name,
+                // Erasure overwrites an identifier's envelope with a sealed empty value (#542).
+                JooqMemberExportStore::class.java.name,
+                JooqMemberRegisterEraser::class.java.name,
             )
     }
 }

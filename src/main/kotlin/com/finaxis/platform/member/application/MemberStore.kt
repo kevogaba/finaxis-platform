@@ -1,5 +1,6 @@
 package com.finaxis.platform.member.application
 
+import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.domain.AddressType
@@ -65,6 +66,8 @@ data class MemberRecord(
     val createdAt: Instant,
     val updatedAt: Instant,
     val rowVersion: Long,
+    /** When the personal data was pseudonymised. */
+    val erasedAt: Instant? = null,
 ) {
     override fun toString(): String = "MemberRecord(id=$id, status=$status)"
 }
@@ -187,4 +190,14 @@ interface MemberStore {
 
     /** A page of the members matching [search], by name then id. */
     fun search(search: MemberSearch): MemberPage
+}
+
+/** Refuses a change to, or an export of, a member whose personal data has been erased. */
+fun MemberRecord.requireNotErased() {
+    if (erasedAt != null) {
+        throw ConflictException(
+            code = MemberErrors.ERASED,
+            safeDetail = "The member's personal data has been erased.",
+        )
+    }
 }
