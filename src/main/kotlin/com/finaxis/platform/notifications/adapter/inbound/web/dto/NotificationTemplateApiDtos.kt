@@ -35,6 +35,24 @@ data class PutNotificationTemplateRequest(
     val rowVersion: Long? = null,
 )
 
+/** The new text of a platform default. */
+data class PutDefaultNotificationTemplateRequest(
+    @field:Size(max = 200)
+    @field:Schema(description = "Email only, and required there.")
+    val subject: String?,
+    @field:NotBlank
+    @field:Size(max = 4000)
+    @field:Schema(
+        description = "Text with {placeholder} names of the event; an SMS is at most 480.",
+        example = "{society_name}: Dear {member_name}, welcome.",
+    )
+    val body: String?,
+    @field:NotNull
+    @field:Min(0)
+    @field:Schema(description = "The row version the editor read.")
+    val rowVersion: Long?,
+)
+
 /** A template as the API shows it. */
 data class NotificationTemplateResponse(
     val id: UUID,

@@ -10,7 +10,6 @@ import com.finaxis.platform.notifications.NotificationPermissionGuard
 import com.finaxis.platform.notifications.domain.NotificationChannel
 import com.finaxis.platform.notifications.domain.NotificationEvent
 import com.finaxis.platform.notifications.domain.NotificationPermissions
-import com.finaxis.platform.notifications.domain.TemplateText
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -47,7 +46,7 @@ object NotificationTemplateErrors {
     /** A placeholder is unknown or malformed, or a required one is missing. */
     const val PLACEHOLDER_INVALID = "notification.template_placeholder_invalid"
 
-    /** The tenant's template changed since the caller read it. */
+    /** The template changed since the caller read it. */
     const val STALE = "notification.template_stale"
 
     /** The tenant has no business date to read its pack on. */
@@ -95,7 +94,7 @@ class NotificationTemplateService(
         if (command.content.active || store.lock(key) == null) {
             requireSupported(actor.organisationId, command.language)
         }
-        requireValid(event, channel, command.content)
+        TemplateRules.requireValid(event, channel, command.content)
         command.rowVersion?.let { requireCurrent(key, it) }
 
         val inserted = store.insertIfAbsent(key, command.content, actor.actorId)
@@ -146,69 +145,10 @@ class NotificationTemplateService(
             policy.boundSnapshot(organisationId, date)?.supportedLanguages()
                 ?: listOf(LAST_RESORT_LANGUAGE)
         if (language !in supported) {
-            refuse(
-                NotificationTemplateErrors.LANGUAGE_UNSUPPORTED,
-                "The language is not supported for this organisation.",
+            throw InvalidOperationException(
+                code = NotificationTemplateErrors.LANGUAGE_UNSUPPORTED,
+                safeDetail = "The language is not supported for this organisation.",
             )
         }
-    }
-
-    private fun requireValid(
-        event: NotificationEvent,
-        channel: NotificationChannel,
-        content: TemplateContent,
-    ) {
-        val subject = content.subject
-        val email = channel == NotificationChannel.EMAIL
-        val misplaced = email != (subject != null)
-        if (misplaced || (subject != null && !isLine(subject, SUBJECT_LIMIT))) {
-            refuse(
-                NotificationTemplateErrors.SUBJECT_INVALID,
-                "An email needs a subject of one line, at most $SUBJECT_LIMIT characters; " +
-                    "an SMS has none.",
-            )
-        }
-        val limit = if (email) EMAIL_LIMIT else SMS_LIMIT
-        if (!isText(content.body, limit)) {
-            refuse(
-                NotificationTemplateErrors.BODY_INVALID,
-                "The body must be 1 to $limit characters of text.",
-            )
-        }
-        val texts = listOfNotNull(subject, content.body)
-        if (!texts.all { TemplateText.usesOnly(it, event.placeholders) } ||
-            !event.required.all { TemplateText.holds(content.body, it) }
-        ) {
-            refuse(
-                NotificationTemplateErrors.PLACEHOLDER_INVALID,
-                "Use only the placeholders ${event.placeholders.sorted()}, and include " +
-                    "${event.required.sorted()}.",
-            )
-        }
-    }
-
-    private fun isText(
-        value: String,
-        limit: Int,
-    ): Boolean =
-        value.isNotBlank() &&
-            value.codePointCount(0, value.length) <= limit &&
-            value.none { it.isISOControl() && it != '\n' }
-
-    private fun isLine(
-        value: String,
-        limit: Int,
-    ): Boolean = isText(value, limit) && value.none { it in LINE_ENDS }
-
-    private fun refuse(
-        code: String,
-        detail: String,
-    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
-
-    private companion object {
-        const val SUBJECT_LIMIT = 200
-        const val LINE_ENDS = "\n\u2028\u2029"
-        const val SMS_LIMIT = 480
-        const val EMAIL_LIMIT = 4000
     }
 }

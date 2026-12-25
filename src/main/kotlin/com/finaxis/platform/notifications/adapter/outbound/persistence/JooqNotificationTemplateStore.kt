@@ -15,7 +15,7 @@ import org.jooq.impl.DSL
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/** `notification_template` (`V80`); every statement names the tenant. */
+/** `notification_template` (`V80`): a tenant's rows by tenant, the platform's apart. */
 @Component
 class JooqNotificationTemplateStore(
     private val dsl: DSLContext,
@@ -23,11 +23,41 @@ class JooqNotificationTemplateStore(
     override fun search(
         organisationId: UUID,
         filter: TemplateFilter,
+    ): TemplatePage = page(visibleTo(organisationId), filter)
+
+    override fun searchDefaults(filter: TemplateFilter): TemplatePage =
+        page(NOTIFICATION_TEMPLATE.ORGANISATION_ID.isNull, filter)
+
+    override fun lockDefault(
+        eventCode: String,
+        channel: NotificationChannel,
+        language: String,
+    ): NotificationTemplate? =
+        dsl
+            .selectFrom(NOTIFICATION_TEMPLATE)
+            .where(NOTIFICATION_TEMPLATE.ORGANISATION_ID.isNull)
+            .and(NOTIFICATION_TEMPLATE.EVENT_CODE.eq(eventCode))
+            .and(NOTIFICATION_TEMPLATE.CHANNEL.eq(channel.name))
+            .and(NOTIFICATION_TEMPLATE.LANGUAGE.eq(language))
+            .forUpdate()
+            .fetchOne()
+            ?.let(::toTemplate)
+
+    override fun updateDefault(
+        id: UUID,
+        content: TemplateContent,
+        actorId: UUID,
+    ): NotificationTemplate =
+        rewrite(NOTIFICATION_TEMPLATE.ORGANISATION_ID.isNull, id, content, actorId)
+
+    private fun page(
+        scope: Condition,
+        filter: TemplateFilter,
     ): TemplatePage {
         val condition =
             DSL.and(
                 listOfNotNull(
-                    visibleTo(organisationId),
+                    scope,
                     filter.eventCode?.let { NOTIFICATION_TEMPLATE.EVENT_CODE.eq(it) },
                     filter.channel?.let { NOTIFICATION_TEMPLATE.CHANNEL.eq(it.name) },
                     filter.language?.let { NOTIFICATION_TEMPLATE.LANGUAGE.eq(it) },
@@ -107,6 +137,14 @@ class JooqNotificationTemplateStore(
         content: TemplateContent,
         actorId: UUID,
     ): NotificationTemplate =
+        rewrite(NOTIFICATION_TEMPLATE.ORGANISATION_ID.eq(organisationId), id, content, actorId)
+
+    private fun rewrite(
+        scope: Condition,
+        id: UUID,
+        content: TemplateContent,
+        actorId: UUID,
+    ): NotificationTemplate =
         toTemplate(
             checkNotNull(
                 dsl
@@ -119,7 +157,7 @@ class JooqNotificationTemplateStore(
                     .set(
                         NOTIFICATION_TEMPLATE.ROW_VERSION,
                         NOTIFICATION_TEMPLATE.ROW_VERSION.plus(1),
-                    ).where(NOTIFICATION_TEMPLATE.ORGANISATION_ID.eq(organisationId))
+                    ).where(scope)
                     .and(NOTIFICATION_TEMPLATE.ID.eq(id))
                     .returning()
                     .fetchOne(),

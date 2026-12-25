@@ -654,7 +654,9 @@ default), so this table has no TENANT composite key.
 
 `UNIQUE (organisation_key, event_code, channel, language)`; `organisation_id` is never the
 all-zero UUID. Platform defaults (English and Kiswahili) are seeded by the migration. A tenant
-never writes a platform row (service rule). Resolution takes the recipient's language, then the
+never writes a platform row (service rule); a platform administrator may rewrite a default's
+subject and body under `notification_default_template.manage` (`V91`), never create or switch one
+off. Resolution takes the recipient's language, then the
 pack's default language (`en` for a tenant with no binding), then `en`; within a language the active tenant override wins over the
 platform row. Placeholders are a closed set per event, substituted once, never by a template
 engine.

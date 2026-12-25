@@ -79,6 +79,23 @@ class NotificationTemplatePermissionMigrationTests(
         assertEquals(first, snapshot())
     }
 
+    @Test
+    fun `the default template code goes to the platform super administrator alone`() {
+        val file =
+            ClassPathResource("db/migration/V91__default_template_permission.sql")
+                .inputStream
+                .use { it.readAllBytes().decodeToString() }
+
+        jdbcTemplate.execute(file)
+        val first = snapshot()
+        jdbcTemplate.execute(file)
+
+        assertEquals(first, snapshot())
+        val code = "notification_default_template.manage"
+        assertTrue(holds(PLATFORM_SUPER_ADMIN, code))
+        listOf(LOCAL_ADMIN_ROLE, PLATFORM_SUPPORT).forEach { assertFalse(holds(it, code)) }
+    }
+
     private fun snapshot(): List<Long> =
         listOf("permission", "permission_view_requirement", "role_permission").map {
             count("SELECT COUNT(*) FROM $it")

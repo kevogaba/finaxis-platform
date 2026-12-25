@@ -642,6 +642,10 @@ A message template change (#536) records `notification_template.manage` (resourc
 `active` and `rowVersion`, never the text. The text is in the configuration change log (module
 `notifications`, table `notification_template`).
 
+A change of a platform default template records `notification_default_template.manage` in the
+platform organisation (same resource, no text), with its changed columns in the change log under
+that organisation.
+
 ## Regulatory pack versions (#509)
 
 Every act of a regulatory pack version writes one `HIGH` row through the common audit service

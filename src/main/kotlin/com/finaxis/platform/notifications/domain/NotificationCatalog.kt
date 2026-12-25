@@ -16,6 +16,9 @@ object NotificationPermissions {
 
     /** Change the tenant's own templates. */
     const val TEMPLATE_MANAGE = "notification_template.manage"
+
+    /** Change the platform default templates, in the platform organisation (`V91`). */
+    const val DEFAULT_TEMPLATE_MANAGE = "notification_default_template.manage"
 }
 
 private const val MEMBER_NAME = "member_name"

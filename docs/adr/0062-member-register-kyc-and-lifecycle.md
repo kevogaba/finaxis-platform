@@ -584,7 +584,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 
 ## Permissions
 
-Block `43000000-`, module `member`, all `TENANT` scope. Administrators receive every code (V23's
+Block `43000000-`, module `member`, all `TENANT` scope unless marked. Administrators receive every code (V23's
 rule); non-admin bundles are decided in the sub-issue that adds the code.
 
 | Code | Kind | Requires | Added by |
@@ -592,6 +592,7 @@ rule); non-admin bundles are decided in the sub-issue that adds the code.
 | `member.view`, `member.capture`, `member.approve` | view, mutation, mutation | `member.view` | #532 |
 | `bylaw.view`, `bylaw.propose`, `bylaw.approve` | view, mutation, mutation | `bylaw.view` | #534 |
 | `notification_template.view`, `.manage` | view, mutation | the view | #536 |
+| `notification_default_template.manage` (`PLATFORM` scope, `V91`) | mutation | `notification_template.view` | owner decision |
 | `member_identity.verify` | mutation | `member.view` | #538 |
 | `member_document.view` | view | none | #543 |
 | `employer.view`, `.manage`, `.approve` | view, mutation, mutation | `employer.view` | #540 |

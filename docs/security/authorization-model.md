@@ -118,6 +118,13 @@ the same administrators only: `notification_template.view` (`…007`, `VIEW`, `L
 template; the change is audited and recorded in the configuration change log. The catalogue is now
 136 codes, 135 `ACTIVE`.
 
+`V91__default_template_permission.sql` adds `notification_default_template.manage` (`…019`,
+`MUTATION`, `HIGH`, `PLATFORM` scope, requiring `notification_template.view`), held by
+`PLATFORM_SUPER_ADMIN` only. It gates
+`PUT /api/v1/platform/notification-templates/{event_code}/{channel}/{language}`; the list beside it
+needs `notification_template.view` in the platform organisation. The catalogue is now 147
+codes, 146 `ACTIVE`.
+
 `V82__member_identity_verification.sql` (#538) adds `member_identity.verify` (`…009`, `MUTATION`,
 `TENANT`, `MEDIUM`, requiring `member.view`), held by the same administrators only. The verification
 `POST` checks it at the home branch and refuses the member's captor and submitters.
