@@ -185,8 +185,9 @@ The conditionals that matter here:
 
 - `management.opentelemetry.enabled` and its per-signal export flags are Spring Boot's own
   conditions, so the `FINAXIS_OTEL_*_ENABLED` value of the build decides which exporters exist.
-- No profile is active during `processAot`, so `@Profile("local")` beans such as
-  `LocalPlatformSmokeMembershipSeeder` are not in the image at all.
+- No profile is active during `processAot` unless the build sets `SPRING_PROFILES_ACTIVE`, so
+  `@Profile("local")` beans such as `LocalPlatformSmokeMembershipSeeder` are not in the image at
+  all.
 
 `processAot` inherits the Gradle process environment, so build the image with the feature
 set the deployment needs:
@@ -195,10 +196,10 @@ set the deployment needs:
 FINAXIS_OTEL_TRACES_ENABLED=false ./gradlew bootBuildImage
 ```
 
-Because of that, `processAot` declares a digest of every `FINAXIS_*` variable as an input
-(`build.gradle.kts`): changing one runs it again, where Gradle would otherwise reuse the output of
-the previous environment. The input is a SHA-256, never the values, because a developer's
-environment can hold secrets.
+Because of that, `processAot` declares a digest of every `FINAXIS_*`, `OTEL_*` and `SPRING_*`
+variable as an input (`build.gradle.kts`): changing one, `SPRING_PROFILES_ACTIVE` included, runs it
+again, where Gradle would otherwise reuse the output of the previous environment. The input is a
+SHA-256, never the values, because a developer's environment can hold secrets.
 
 Everything that is a plain property rather than a bean condition still resolves at runtime:
 `application.yaml`, `application-production.yaml`, the `FINAXIS_*` variables, and the

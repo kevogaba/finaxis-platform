@@ -67,15 +67,13 @@ class RedisSerializationHints : RuntimeHintsRegistrar {
         /**
          * The permission cache's own value, plus the marker Spring caches use for a null hit.
          *
-         * `EffectivePermissionResolver.resolve` ends in `allowed.minus(denied)`, and Kotlin's
-         * `Set.minus` short-circuits when nothing is denied: it returns `this.toSet()`, which is
-         * `emptySet()` for no permissions and `setOf(single)` for exactly one. Those are
-         * `kotlin.collections.EmptySet` and `java.util.Collections$SingletonSet`, **not** the
-         * `LinkedHashSet` the multi-permission path produces - so a membership with zero or one
-         * effective permission serializes a type the image was never told about, and only that
-         * user's first authorized request fails. The compact cases are the ones a tracing-agent run
-         * over a well-populated tenant is least likely to reach, which is exactly why they are
-         * listed rather than discovered.
+         * `EffectivePermissionResolver` caches a `LinkedHashSet` for an `ACTIVE` membership, which
+         * always holds at least the three `BuiltInPermissions.CODES`, and `emptySet()`
+         * (`kotlin.collections.EmptySet`) for any other membership. The empty set is the one a
+         * tracing-agent run over a well-populated tenant is least likely to reach, which is why it
+         * is listed rather than discovered. `java.util.Collections$SingletonSet`, what Kotlin's
+         * set functions return for a single element, is not produced today; it stays listed so that
+         * a change to the resolver cannot bring back a type the image was never told about.
          */
         private val CACHE_TYPES =
             listOf(

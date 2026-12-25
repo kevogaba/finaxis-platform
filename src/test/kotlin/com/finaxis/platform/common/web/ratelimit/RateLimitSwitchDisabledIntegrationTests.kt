@@ -14,6 +14,8 @@ import org.springframework.test.web.servlet.request
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIsNot
+import kotlin.test.assertTrue
 
 /**
  * `finaxis.rate-limit.enabled=false` starts the application without the limiter's Redis connection
@@ -32,6 +34,7 @@ import kotlin.test.assertFalse
 class RateLimitSwitchDisabledIntegrationTests(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val beanFactory: ConfigurableListableBeanFactory,
+    @Autowired private val rateLimiter: RateLimiterService,
 ) {
     @Test
     fun `no request is rate limited and the limiter opens no Redis connection`() {
@@ -47,6 +50,14 @@ class RateLimitSwitchDisabledIntegrationTests(
                 }
         }
         assertFalse(beanFactory.containsSingleton("rateLimitRedisBackend"))
+    }
+
+    @Test
+    fun `the limiter bean exists and admits a caller past the policy's capacity`() {
+        assertIsNot<Bucket4jRateLimiterService>(rateLimiter)
+        val policy = RateLimitPolicy(capacity = 1, refillTokens = 1)
+
+        repeat(3) { assertTrue(rateLimiter.tryConsume(SUBJECT, policy).allowed) }
     }
 
     /** One authenticated caller for the whole test, so its bucket is the one being counted. */
