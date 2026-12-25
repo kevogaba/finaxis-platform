@@ -135,8 +135,13 @@ business date from identifier and identity, registration and mandate document ex
 restriction codes and the mandate; `GET /api/v1/members/{member_id}/standing` (`member.view`,
 target-aware); and `MemberBoundaryRuleTests` (outside `member` only its base package, `policy` and
 `check-off`, and no member table's generated type). `kyc_due_on` is null until the review slice.
-A new member table is added to that rule's list. A new write of a member's status, identifiers,
-documents or signatories takes the member row lock.
+#545b built changes to admitted members (`V88`, `member_revision`; `MemberChangeService`,
+`MemberChangeDocumentService`, `MemberChangeQueryService`): propose, attach `PROPOSED` files, read
+with masked old and new values, withdraw and reject, one pending change per member; approval is
+#545c's. A proposal can confirm a guessed masked value, so it has its own rate limit
+(`member-change-proposal`), answers `member.change_empty` only after every section passed its rules
+and records it `DENIED`. A new member table is added to that rule's list. A new write of a member's status,
+identifiers, documents or signatories takes the member row lock.
 
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,
@@ -1536,6 +1541,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   (status, expiry date, reference, stamps), no `DELETE`. `member_document.view` (`VIEW`, `MEDIUM`,
   `43000000-…-017`), `TENANT` scope, held by the administrators only. The catalogue is now 145
   codes, 144 `ACTIVE`. `MemberDocumentPermissionMigrationTests` re-runs the permission section.
+- `V88__member_revision.sql` — **one table, one column, one permission, no trigger** (#545):
+  `member_revision` (a proposed change to an admitted member; one `PENDING` per member; the
+  decision, second-person and withdrawal rules are CHECKs), `member_document.member_revision_id`
+  with the `PROPOSED` status, and the `member.contact.changed` SMS templates. The application role
+  holds `SELECT, INSERT` and a column-level `UPDATE` (decision columns, `payload_enc`, stamps), no
+  `DELETE`. `member_change.approve` (`HIGH`, `43000000-…-018`, requires `member.view`), `TENANT`
+  scope, held by the administrators only. The catalogue is now 146 codes, 145 `ACTIVE`.
+  `MemberChangePermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1633,6 +1646,7 @@ on a line, two settlement flags).
 `V85` is the member signatories (one table, one column).
 `V86` is the consent register and data-subject requests (two tables, a column, four permissions).
 `V87` is the member documents (one table, one permission).
+`V88` is the changes to admitted members (one table, a column, one permission).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

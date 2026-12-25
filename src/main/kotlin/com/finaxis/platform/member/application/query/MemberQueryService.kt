@@ -20,6 +20,7 @@ import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.MemberSummary
+import com.finaxis.platform.member.application.change.MemberRevisionStore
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
 import org.springframework.stereotype.Component
@@ -33,6 +34,7 @@ import java.util.UUID
 class MemberEvidenceStores(
     val verifications: IdentityVerificationStore,
     val history: MemberHistoryStore,
+    val revisions: MemberRevisionStore,
 )
 
 /**
@@ -98,7 +100,10 @@ class MemberQueryService(
         val member =
             members.find(actor.organisationId, memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
-        return member.copy(decidedBy = evidence.history.decidedBy(actor.organisationId, member.id))
+        return member.copy(
+            decidedBy = evidence.history.decidedBy(actor.organisationId, member.id),
+            pendingChangeId = evidence.revisions.pendingId(actor.organisationId, member.id),
+        )
     }
 
     /**

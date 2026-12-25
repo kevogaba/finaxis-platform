@@ -139,8 +139,13 @@ The catalogue was then 144 codes, 143 `ACTIVE`.
 
 `V87__member_documents.sql` (#543) adds `member_document.view` (`…017`, `VIEW`, `TENANT`,
 `MEDIUM`, module `member`), held by the same administrators only. Opening a member's document other
-than the photo or signature needs it at the home branch, on top of `member.view`. The catalogue is
-now 145 codes, 144 `ACTIVE`.
+than the photo or signature needs it at the home branch, on top of `member.view`. The catalogue was
+then 145 codes, 144 `ACTIVE`.
+
+`V88__member_revision.sql` (#545) adds `member_change.approve` (`…018`, `MUTATION`, `TENANT`,
+`HIGH`, module `member`, requiring `member.view`), held by the same administrators only. It refuses
+a proposed change to an admitted member, at the home branch and, for a move, at the new one; its
+proposer never does (a `403` recorded `DENIED`). The catalogue is now 146 codes, 145 `ACTIVE`.
 
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in

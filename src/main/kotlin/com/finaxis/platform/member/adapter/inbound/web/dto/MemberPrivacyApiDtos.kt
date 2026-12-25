@@ -4,15 +4,17 @@ import com.fasterxml.jackson.annotation.JsonFormat
 import com.finaxis.platform.common.web.api.ApiPage
 import com.finaxis.platform.member.ConsentChannel
 import com.finaxis.platform.member.ConsentPurpose
-import com.finaxis.platform.member.application.MemberAddress
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.ExpiredRecord
 import com.finaxis.platform.member.application.privacy.HeldDocument
 import com.finaxis.platform.member.application.privacy.HeldRelatedParty
+import com.finaxis.platform.member.application.privacy.HeldSignatoryChange
 import com.finaxis.platform.member.application.privacy.HeldSigning
 import com.finaxis.platform.member.application.privacy.MemberConsent
 import com.finaxis.platform.member.application.query.DataSubjectRequestView
+import com.finaxis.platform.member.application.query.ExportedChange
 import com.finaxis.platform.member.application.query.MemberDataExport
+import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.ConsentMethod
 import com.finaxis.platform.member.domain.DataSubjectOutcome
 import com.finaxis.platform.member.domain.DataSubjectRequestKind
@@ -21,6 +23,7 @@ import com.finaxis.platform.member.domain.IdentificationType
 import com.finaxis.platform.member.domain.IdentifierType
 import com.finaxis.platform.member.domain.MemberDocumentStatus
 import com.finaxis.platform.member.domain.MemberDocumentType
+import com.finaxis.platform.member.domain.MemberRevisionStatus
 import com.finaxis.platform.member.domain.RelationKind
 import com.finaxis.platform.member.domain.VerificationStatus
 import jakarta.validation.constraints.NotBlank
@@ -266,12 +269,47 @@ data class ExportedSignatoryResponse(
     val endedAt: Instant?,
 )
 
+/**
+ * The member's role as a signatory in a change proposed for [memberId]; a side that does not name
+ * them has none.
+ */
+data class ExportedSignatoryChangeResponse(
+    val memberId: UUID,
+    val status: MemberRevisionStatus,
+    val proposedAt: Instant,
+    val decidedAt: Instant?,
+    val oldRole: String?,
+    val newRole: String?,
+) {
+    internal companion object {
+        fun of(held: HeldSignatoryChange) =
+            ExportedSignatoryChangeResponse(
+                held.memberId,
+                held.status,
+                held.proposedAt,
+                held.decidedAt,
+                held.oldRole,
+                held.newRole,
+            )
+    }
+}
+
 /** A change of the member's status. */
 data class ExportedStatusChangeResponse(
     val transition: String,
     val statusFrom: String,
     val statusTo: String,
     val changedAt: Instant,
+)
+
+/** A proposed change to the member, whatever became of it. */
+data class ExportedChangeResponse(
+    val sections: List<ChangeSection>,
+    val status: MemberRevisionStatus,
+    val proposedAt: Instant,
+    val decidedAt: Instant?,
+    val decisionReason: String?,
+    val values: MemberChangeSectionsResponse?,
 )
 
 /** Everything held of the member, answering one access request. */
@@ -288,6 +326,8 @@ data class MemberDataExportResponse(
     val statusHistory: List<ExportedStatusChangeResponse>,
     val consents: List<MemberConsentResponse>,
     val requests: List<DataSubjectRequestResponse>,
+    val changes: List<ExportedChangeResponse>,
+    val signatoryChanges: List<ExportedSignatoryChangeResponse>,
 )
 
 /** This entry as served. */
@@ -390,6 +430,8 @@ fun MemberDataExport.toResponse() =
             },
         consents = consents.map { it.toResponse() },
         requests = requests.map { it.toResponse() },
+        changes = changes.map { it.toResponse() },
+        signatoryChanges = held.signatoryChanges.map(ExportedSignatoryChangeResponse::of),
     )
 
 private fun MemberDataExport.exportedMember(): ExportedMemberResponse =
@@ -409,9 +451,6 @@ private fun MemberDataExport.exportedMember(): ExportedMemberResponse =
         person = member.toResponse().person,
     )
 
-private fun MemberAddress.toResponse() =
-    MemberAddressResponse(type, line1, line2, locality, region, postalCode, countryCode)
-
 private fun HeldRelatedParty.toResponse() =
     ExportedRelatedPartyResponse(
         party.kind,
@@ -430,3 +469,13 @@ private fun HeldRelatedParty.toResponse() =
 
 private fun HeldSigning.toResponse() =
     ExportedSignatoryResponse(memberId, role, recordedAt, endedAt)
+
+private fun ExportedChange.toResponse() =
+    ExportedChangeResponse(
+        held.sections,
+        held.status,
+        held.proposedAt,
+        held.decidedAt,
+        held.decisionReason,
+        values?.toResponse(),
+    )

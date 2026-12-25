@@ -91,5 +91,19 @@ internal object MemberBodySamples {
                   ]
                 }
                 """.trimIndent(),
+            "ProposeMemberChangeRequest" to
+                """
+                {
+                  "row_version": 0,
+                  "employments": [{
+                    "employer_id": "{{EMPLOYER}}",
+                    "payroll_number": "PROBE-2",
+                    "from_date": "01-01-2020"
+                  }]
+                }
+                """.trimIndent(),
+            "MemberChangeVersionRequest" to """{"row_version": 0}""",
+            "RejectMemberChangeRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
         )
 }

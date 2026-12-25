@@ -162,6 +162,7 @@ class ApplicationRolePrivilegesTests(
                 "member_employment",
                 "data_subject_request",
                 "member_document",
+                "member_revision",
             ),
             withColumnAcl,
         )

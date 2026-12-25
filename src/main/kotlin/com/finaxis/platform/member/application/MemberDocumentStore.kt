@@ -26,6 +26,7 @@ data class NewMemberDocument(
 )
 
 /** The persistence port of `member_document`. Every statement is restricted to one tenant. */
+@Suppress("TooManyFunctions") // One method per query of the port.
 interface MemberDocumentStore {
     /** The member's `CURRENT` documents, by type then age. */
     fun current(
@@ -43,6 +44,29 @@ interface MemberDocumentStore {
 
     /** Moves the `CURRENT` rows [ids] to [status]. */
     fun end(
+        organisationId: UUID,
+        ids: List<UUID>,
+        status: MemberDocumentStatus,
+        actorId: UUID,
+    )
+
+    /** The files proposed with the change [changeId], by type then age. */
+    fun proposed(
+        organisationId: UUID,
+        changeId: UUID,
+    ): List<MemberDocument>
+
+    /** Inserts [document] as `PROPOSED` with the change [changeId] and returns it. */
+    fun insertProposed(
+        organisationId: UUID,
+        memberId: UUID,
+        changeId: UUID,
+        document: NewMemberDocument,
+        actorId: UUID,
+    ): MemberDocument
+
+    /** Moves the `PROPOSED` rows [ids] to [status]. */
+    fun endProposed(
         organisationId: UUID,
         ids: List<UUID>,
         status: MemberDocumentStatus,

@@ -9,8 +9,12 @@ import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberStore
+import com.finaxis.platform.member.application.change.ChangeMask
+import com.finaxis.platform.member.application.change.MemberChangeDiff
+import com.finaxis.platform.member.application.change.diff
 import com.finaxis.platform.member.application.privacy.DataSubjectRequest
 import com.finaxis.platform.member.application.privacy.DataSubjectRequestStore
+import com.finaxis.platform.member.application.privacy.HeldChange
 import com.finaxis.platform.member.application.privacy.HeldRecords
 import com.finaxis.platform.member.application.privacy.MemberConsent
 import com.finaxis.platform.member.application.privacy.MemberConsentStore
@@ -33,9 +37,16 @@ data class MemberDataExport(
     val held: HeldRecords,
     val consents: List<MemberConsent>,
     val requests: List<DataSubjectRequestView>,
+    val changes: List<ExportedChange> = emptyList(),
 ) {
     override fun toString(): String = "MemberDataExport(member=${member.id})"
 }
+
+/** A held change with its values as the export shows them. */
+data class ExportedChange(
+    val held: HeldChange,
+    val values: MemberChangeDiff?,
+)
 
 /** A tenant's data-subject requests, each with whether it is late today. */
 @Component
@@ -74,6 +85,11 @@ class DataSubjectExportService(
     private val consents: MemberConsentStore,
     private val auditService: AuditService,
 ) {
+    private companion object {
+        /** The member's own values in full; other people's contacts and numbers masked. */
+        val RELATIVES_ONLY = ChangeMask(own = false, relatives = true)
+    }
+
     /**
      * The data of the member of the open access request [requestId], read from one snapshot. The
      * audit row has its own transaction, and no export leaves without it.
@@ -114,6 +130,10 @@ class DataSubjectExportService(
                     ),
                 consents = consents.all(actor.organisationId, member.id),
                 requests = requests.ofMember(actor.organisationId, member.id),
+                changes =
+                    held.changes.map {
+                        ExportedChange(it, it.values?.diff(RELATIVES_ONLY, RELATIVES_ONLY))
+                    },
             )
         auditService.recordIndependently(
             MemberAuditCommands.request(MemberAuditActions.DATA_EXPORT, actor.actorId, request),

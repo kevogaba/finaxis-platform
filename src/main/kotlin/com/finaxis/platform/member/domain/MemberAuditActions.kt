@@ -50,6 +50,21 @@ object MemberAuditActions {
     /** A draft member's document was removed, or that was refused to another person. */
     const val DOCUMENT_REMOVE = "member.document_remove"
 
+    /** A change to an admitted member was proposed, or a proposal was refused. */
+    const val CHANGE_PROPOSE = "member.change_propose"
+
+    /** A proposed change was withdrawn, or a withdrawal was refused. */
+    const val CHANGE_WITHDRAW = "member.change_withdraw"
+
+    /** A proposed change was rejected, or a rejection was refused. */
+    const val CHANGE_REJECT = "member.change_reject"
+
+    /** A file was attached to a proposed change, or that was refused. */
+    const val CHANGE_DOCUMENT_UPLOAD = "member.change_document_upload"
+
+    /** A file was taken off a proposed change, or that was refused. */
+    const val CHANGE_DOCUMENT_REMOVE = "member.change_document_remove"
+
     /** A document other than the photo or signature was opened; the other audited read. */
     const val DOCUMENT_VIEW = "member.document_view"
 

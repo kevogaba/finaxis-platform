@@ -172,6 +172,7 @@ class MemberBoundaryRuleTests {
                 "MemberDocument",
                 "MemberConsent",
                 "DataSubjectRequest",
+                "MemberRevision",
             )
     }
 }

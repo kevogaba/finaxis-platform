@@ -502,7 +502,7 @@ the registration certificate of a group or company. Products and `MemberStanding
 | `stored_object_id` | `UUID` | no | FK(`stored_object`), unique |
 | `payment_reference` | `VARCHAR(100)` | yes | a `PROOF_OF_PAYMENT` only |
 | `expires_on` | `DATE` | yes | |
-| `status` | `VARCHAR(20)` | no | `CURRENT`, `SUPERSEDED`, `REMOVED` |
+| `status` | `VARCHAR(20)` | no | `CURRENT`, `SUPERSEDED`, `REMOVED`, `PROPOSED` (#545, with `member_revision_id`) |
 
 Plus the conventional `id`, `guid`, `organisation_id`, `member_id` (the tenant's member) and audit
 columns with `row_version`. Index `(organisation_id, member_id, document_type)` over current rows.
@@ -690,7 +690,7 @@ Owner `member`. #545. STD, TENANT.
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
 | `member_id` | `UUID` | no | FK(member) |
-| `section` | `TEXT` | no | `IDENTITY`, `IDENTIFIERS`, `ADDRESSES`, `RELATED_PARTIES`, `EMPLOYMENT`, `SIGNATORIES`, `LANGUAGE`, `HOME_BRANCH` |
+| `sections` | `TEXT[]` | no | Any of `HOME_BRANCH`, `IDENTITY`, `ADDRESSES`, `LANGUAGE`, `IDENTIFIERS`, `RELATED_PARTIES`, `EMPLOYMENT`, `SIGNATORIES`, `DOCUMENTS` |
 | `payload_enc` | `TEXT` | no | Old and new values, one envelope (at most 64 KiB plaintext) |
 | `base_row_version` | `BIGINT` | no | Member version the proposal was made against |
 | `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN` |
@@ -703,6 +703,23 @@ masked. `uq_member_revision_pending`: one `PENDING` per `(organisation_id, membe
 or rejecter differs from `proposed_by`; a withdrawal is the proposer's.
 Privileges: `SELECT, INSERT`, `UPDATE (status, decided_by, decided_at, decision_reason,
 payload_enc, updated_at, updated_by, row_version)`; `payload_enc` for re-key and erasure.
+
+### As built (#545b)
+
+`V88__member_revision.sql` creates the table, adds `member_document.member_revision_id` and the
+`PROPOSED` document status (a proposed file is not the member's until approval), seeds
+`member_change.approve` and the `member.contact.changed` SMS template (`en`, `sw`; sending it is
+#545c's).
+
+- A change holds several sections, each a full replacement, and a section equal to what the member
+  holds is refused. `DOCUMENTS` is declared at proposal and is the only way files are attached.
+- The payload is versioned JSON of old and new values, sealed under the context
+  `member_revision.payload_enc:<id>`. The member's version does not move on a proposal.
+- The access export reads the subject's role from other members' changes with signatories, both
+  sides, by opening each (no plaintext index of who is named).
+- Approval is #545c's: it must refuse a change whose payload was erased, rerun the completeness
+  checks (removing every address, identifier or signatory is accepted at proposal) and write the
+  masked change-log rows.
 
 ### `kyc_review`
 
@@ -864,7 +881,8 @@ Built in #542; each later table adds its own eraser (P15). `member.erased_at` ma
 | `member_signatory.role` (the member's, and those naming them) | Overwritten; the row is ended |
 | `data_subject_request.refusal_reason` | Overwritten with a constant |
 | `member_address.country_code` | `ZZ` (no country) |
-| `member_revision.payload_enc` | A sealed empty string |
+| `member_revision.payload_enc`, `decision_reason` | A sealed empty string; `[erased]` where a reason was given, and for a rejection made afterwards |
+| The member's signatory role in other members' `member_revision.payload_enc` | Overwritten on both sides, whatever the change's status, and re-sealed |
 | Documents | Key destroyed at once (`PURGING`), then deleted from the store (`PURGED`) |
 
 A never-admitted applicant has no ledger history, so no financial retention wait; a former member

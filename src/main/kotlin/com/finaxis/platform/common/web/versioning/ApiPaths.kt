@@ -117,6 +117,7 @@ object ApiPaths {
 
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
+        const val MEMBER_CHANGES = "/member-changes"
 
         /** Data-subject requests of the people whose data is held (#542). */
         const val DATA_SUBJECT_REQUESTS = "/data-subject-requests"
@@ -298,6 +299,7 @@ object ApiPaths {
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"
+    const val MEMBER_CHANGES = "$API_V1${Routes.MEMBER_CHANGES}"
 
     /** Data-subject requests of the people whose data is held (#542). */
     const val DATA_SUBJECT_REQUESTS = "$API_V1${Routes.DATA_SUBJECT_REQUESTS}"

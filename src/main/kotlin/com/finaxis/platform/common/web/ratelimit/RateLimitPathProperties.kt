@@ -89,6 +89,11 @@ private fun tenantRules(): List<RateLimitPathRule> =
             "/api/v1/members/*/documents/*/content",
             RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT,
         ),
+        RateLimitPathRule(
+            "GET",
+            "/api/v1/members/*/changes/*/documents/*/content",
+            RateLimitPolicyId.MEMBER_DOCUMENT_CONTENT,
+        ),
         RateLimitPathRule("GET", "/api/v1/**", RateLimitPolicyId.TENANT_READ),
         // A read sent as a POST (`@BodyCarriedRead`), so it precedes the command catch-all.
         RateLimitPathRule("POST", "/api/v1/members/search", RateLimitPolicyId.MEMBER_SEARCH),
@@ -97,6 +102,12 @@ private fun tenantRules(): List<RateLimitPathRule> =
             "POST",
             "/api/v1/members/*/identifiers/*/verifications",
             RateLimitPolicyId.MEMBER_VERIFICATION,
+        ),
+        // A proposal answers whether it equals what is held, masked values included.
+        RateLimitPathRule(
+            "POST",
+            "/api/v1/members/*/changes",
+            RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL,
         ),
         RateLimitPathRule("POST", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PUT", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),

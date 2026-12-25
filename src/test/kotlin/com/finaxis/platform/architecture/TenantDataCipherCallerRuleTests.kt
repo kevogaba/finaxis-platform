@@ -12,11 +12,13 @@ import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberExport
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberIdentifierStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRegisterEraser
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRelatedPartyStore
+import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberRevisionStore
 import com.finaxis.platform.member.adapter.outbound.persistence.JooqMemberStore
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberEmploymentCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberPersonCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberRelatedPartyCiphertextSource
+import com.finaxis.platform.member.adapter.outbound.persistence.MemberRevisionCiphertextSource
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaAccess
 import com.tngtech.archunit.core.domain.JavaClass
@@ -143,6 +145,9 @@ class TenantDataCipherCallerRuleTests {
                 MemberIdentifierCiphertextSource::class.java.name,
                 JooqMemberRelatedPartyStore::class.java.name,
                 MemberRelatedPartyCiphertextSource::class.java.name,
+                // A member change's old and new values (#545).
+                JooqMemberRevisionStore::class.java.name,
+                MemberRevisionCiphertextSource::class.java.name,
                 JooqMemberEmploymentStore::class.java.name,
                 MemberEmploymentCiphertextSource::class.java.name,
                 // The document store seals and opens each object's key; the purge destroys one;

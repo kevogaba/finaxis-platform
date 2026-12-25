@@ -206,6 +206,33 @@ object MemberErrors {
     /** A payment reference on a document that is not a proof of payment. */
     const val PAYMENT_REFERENCE_NOT_ALLOWED = "member.payment_reference_not_allowed"
 
+    /** Only an active, dormant, suspended or exiting member is changed. */
+    const val CHANGE_NOT_ALLOWED = "member.change_not_allowed"
+
+    /** The member already has a pending change. */
+    const val CHANGE_PENDING = "member.change_pending"
+
+    /** A change that states nothing, or a section equal to what the member holds. */
+    const val CHANGE_EMPTY = "member.change_empty"
+
+    /** The old and new values of a change exceed what one record holds. */
+    const val CHANGE_TOO_LARGE = "member.change_too_large"
+
+    /** The change is decided or withdrawn already. */
+    const val CHANGE_NOT_PENDING = "member.change_not_pending"
+
+    /** The change was written since the caller read it. */
+    const val CHANGE_STALE = "member.change_stale"
+
+    /** Only the proposer attaches files to a change and withdraws it. */
+    const val CHANGE_NOT_PROPOSER = "member.change_not_proposer"
+
+    /** The proposer decides their own change. */
+    const val CHANGE_CHECKER_IS_PROPOSER = "member.change_checker_is_proposer"
+
+    /** A file for a change that did not declare documents. */
+    const val CHANGE_DOCUMENTS_NOT_DECLARED = "member.change_documents_not_declared"
+
     /** A payment reference that is blank, too long or holds a control character. */
     const val PAYMENT_REFERENCE_INVALID = "member.payment_reference_invalid"
 }

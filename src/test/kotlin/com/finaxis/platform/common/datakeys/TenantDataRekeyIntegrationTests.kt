@@ -18,7 +18,14 @@ import com.finaxis.platform.member.MemberSchemaFixture
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberEmploymentCiphertextSource
 import com.finaxis.platform.member.adapter.outbound.persistence.MemberIdentifierCiphertextSource
 import com.finaxis.platform.member.application.MemberRelatedPartyStore
+import com.finaxis.platform.member.application.change.MemberChangePayload
+import com.finaxis.platform.member.application.change.MemberRevisionDecision
+import com.finaxis.platform.member.application.change.MemberRevisionStore
+import com.finaxis.platform.member.application.change.NewMemberRevision
+import com.finaxis.platform.member.application.change.SectionChange
+import com.finaxis.platform.member.domain.ChangeSection
 import com.finaxis.platform.member.domain.IdentificationType
+import com.finaxis.platform.member.domain.MemberRevisionStatus
 import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelationKind
 import org.jobrunr.storage.JobNotFoundException
@@ -63,6 +70,7 @@ class TenantDataRekeyIntegrationTests(
     private val index: TenantBlindIndex,
     private val cipher: TenantDataCipher,
     private val relatedParties: MemberRelatedPartyStore,
+    private val revisions: MemberRevisionStore,
     transactionManager: PlatformTransactionManager,
 ) {
     private val fixture = JournalSchemaFixture(dsl)
@@ -124,6 +132,7 @@ class TenantDataRekeyIntegrationTests(
                 "member_identifier" to 0,
                 "member_related_party" to 0,
                 "member_employment" to 0,
+                "member_revision" to 0,
             ),
             result.reencrypted,
         )
@@ -265,6 +274,45 @@ class TenantDataRekeyIntegrationTests(
         }
     }
 
+    @Test
+    fun `rekeying re-seals the values of a member change, decided ones included`() {
+        val org = tenantWithKey("rekey-changes")
+        val members = MemberSchemaFixture(dsl)
+        val member = members.member(org, members.branch(org))
+        val id = uuidV7()
+        val payload = MemberChangePayload(language = SectionChange("en", "sw"))
+        transaction.executeWithoutResult {
+            TenantDataScope.within(org) {
+                val revision =
+                    revisions.insert(
+                        NewMemberRevision(
+                            id = id,
+                            organisationId = org,
+                            memberId = member,
+                            sections = listOf(ChangeSection.LANGUAGE),
+                            baseRowVersion = 0,
+                            proposedBy = person,
+                            payload = payload,
+                        ),
+                    )
+                revisions.decide(
+                    revision,
+                    MemberRevisionDecision(MemberRevisionStatus.WITHDRAWN, person),
+                )
+            }
+        }
+        keys.rotate(org, person, "rotate")
+
+        val result = rekey.rekey(org)
+
+        assertEquals(1, result.reencrypted["member_revision"])
+        assertEquals(0L, result.remaining)
+        keys.destroy(org, 1, person, "re-keyed")
+        TenantDataScope.within(org) {
+            assertEquals(payload, revisions.payload(org, id))
+        }
+    }
+
     private fun plantEmployer(org: UUID): UUID {
         val id = uuidV7()
         val now = OffsetDateTime.now()
@@ -302,6 +350,7 @@ class TenantDataRekeyIntegrationTests(
                 "member_identifier" to 0,
                 "member_related_party" to 0,
                 "member_employment" to 0,
+                "member_revision" to 0,
             ),
             second.reencrypted,
         )

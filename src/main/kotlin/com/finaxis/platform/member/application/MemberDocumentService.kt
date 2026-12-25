@@ -98,7 +98,7 @@ class MemberDocumentService(
                 "This kind of document is not added to an application.",
             )
         }
-        requireExpiry(command.expiresOn)
+        requireDocumentExpiry(command.expiresOn)
         requireRoom(command.type, held(actor, command.memberId, command.type))
         val storedObjectId =
             files.store(
@@ -168,7 +168,7 @@ class MemberDocumentService(
                 ),
             )
         val before = currentDocument(member, command.documentId)
-        requireExpiry(command.expiresOn)
+        requireDocumentExpiry(command.expiresOn)
         val after =
             before.copy(
                 expiresOn = command.expiresOn,
@@ -228,12 +228,6 @@ class MemberDocumentService(
             MemberPermissions.CAPTURE,
         )
 
-    private fun requireExpiry(expiresOn: LocalDate?) {
-        if (expiresOn != null && expiresOn !in EXPIRY_DATES) {
-            refuse(MemberErrors.DOCUMENT_EXPIRY_INVALID, "The expiry date is out of range.")
-        }
-    }
-
     private fun referenceFor(
         type: MemberDocumentType,
         stated: String?,
@@ -260,6 +254,17 @@ class MemberDocumentService(
 
     private companion object {
         const val MAXIMUM_REFERENCE_LENGTH = 100
-        val EXPIRY_DATES = LocalDate.of(1, 1, 1)..LocalDate.of(9999, 12, 31)
+    }
+}
+
+private val EXPIRY_DATES = LocalDate.of(1, 1, 1)..LocalDate.of(9999, 12, 31)
+
+/** Refuses a document's expiry date outside the years the column and the API hold. */
+internal fun requireDocumentExpiry(expiresOn: LocalDate?) {
+    if (expiresOn != null && expiresOn !in EXPIRY_DATES) {
+        throw InvalidOperationException(
+            code = MemberErrors.DOCUMENT_EXPIRY_INVALID,
+            safeDetail = "The expiry date is out of range.",
+        )
     }
 }

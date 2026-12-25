@@ -672,6 +672,11 @@ finaxis:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_CAPACITY:30}
         refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_TOKENS:30}
         refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_VERIFICATION_REFILL_PERIOD:1m}
+      # A proposed change to a member, which tells whether a masked value was guessed (#545).
+      member-change-proposal:
+        capacity: ${FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_CAPACITY:30}
+        refill-tokens: ${FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_REFILL_TOKENS:30}
+        refill-period: ${FINAXIS_RATE_LIMIT_MEMBER_CHANGE_PROPOSAL_REFILL_PERIOD:1m}
       # The export of one member's personal data (#542), identifiers in full.
       member-data-export:
         capacity: ${FINAXIS_RATE_LIMIT_MEMBER_DATA_EXPORT_CAPACITY:5}
@@ -757,6 +762,9 @@ finaxis:
           path: /api/v1/members/*/documents/*/content
           policy: member-document-content
         - method: GET
+          path: /api/v1/members/*/changes/*/documents/*/content
+          policy: member-document-content
+        - method: GET
           path: /api/v1/**
           policy: tenant-read
         # The member search is a read sent as a POST, so it precedes the command catch-all.
@@ -767,6 +775,10 @@ finaxis:
         - method: POST
           path: /api/v1/members/*/identifiers/*/verifications
           policy: member-verification
+        # A proposal answers whether it equals what is held, masked values included.
+        - method: POST
+          path: /api/v1/members/*/changes
+          policy: member-change-proposal
         - method: POST
           path: /api/v1/**
           policy: tenant-command

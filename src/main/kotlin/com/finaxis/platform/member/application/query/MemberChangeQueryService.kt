@@ -1,0 +1,183 @@
+package com.finaxis.platform.member.application.query
+
+import com.finaxis.platform.common.application.GatedRead
+import com.finaxis.platform.common.application.MissingPermissionException
+import com.finaxis.platform.common.application.ResourceNotFoundException
+import com.finaxis.platform.common.audit.AuditService
+import com.finaxis.platform.common.documents.DocumentStore
+import com.finaxis.platform.common.documents.StoredDocument
+import com.finaxis.platform.common.web.api.requireValidPage
+import com.finaxis.platform.member.MemberBranchVisibility
+import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.MemberAuditCommands
+import com.finaxis.platform.member.application.MemberDocument
+import com.finaxis.platform.member.application.MemberDocumentStore
+import com.finaxis.platform.member.application.MemberStore
+import com.finaxis.platform.member.application.change.ChangeMask
+import com.finaxis.platform.member.application.change.MemberChangeDiff
+import com.finaxis.platform.member.application.change.MemberRevision
+import com.finaxis.platform.member.application.change.MemberRevisionPage
+import com.finaxis.platform.member.application.change.MemberRevisionStore
+import com.finaxis.platform.member.application.change.QueuedRevisionPage
+import com.finaxis.platform.member.application.change.RevisionQueueSearch
+import com.finaxis.platform.member.application.change.changeAuditFacts
+import com.finaxis.platform.member.application.change.diff
+import com.finaxis.platform.member.application.documentAuditFacts
+import com.finaxis.platform.member.domain.MemberAuditActions
+import com.finaxis.platform.member.domain.MemberPermissions
+import com.finaxis.platform.member.domain.MemberRevisionStatus
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Isolation
+import org.springframework.transaction.annotation.Transactional
+import java.util.UUID
+
+/**
+ * One change in full: its row, the values (null once the member is erased) and the files still
+ * proposed with it.
+ */
+data class MemberChangeDetail(
+    val revision: MemberRevision,
+    val changes: MemberChangeDiff?,
+    val documents: List<MemberDocument>,
+)
+
+/**
+ * The gated reads of changes to admitted members: `member.view` tenant-wide or at the member's
+ * current home branch, as [MemberQueryService]. No list opens an envelope. In a detail,
+ * identifiers, related parties' contacts and numbers and payroll numbers are masked; the proposer
+ * alone sees the new values whole while the change waits, having stated them.
+ */
+@Service
+class MemberChangeQueryService(
+    private val guard: MemberPermissionGuard,
+    private val members: MemberStore,
+    private val revisions: MemberRevisionStore,
+    private val documents: MemberDocumentStore,
+    private val files: DocumentStore,
+    private val auditService: AuditService,
+) {
+    /** A page of the member's changes, newest first. */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun list(
+        actor: MemberActor,
+        memberId: UUID,
+        page: Int,
+        size: Int,
+    ): MemberRevisionPage {
+        val visibility = requireView(actor)
+        requireValidPage(page, size)
+        val member =
+            members.findSummary(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        return revisions.ofMember(actor.organisationId, member.id, page, size)
+    }
+
+    /** A page of the changes in [status] of the members the caller may see, oldest first. */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun queue(
+        actor: MemberActor,
+        status: MemberRevisionStatus,
+        page: Int,
+        size: Int,
+    ): QueuedRevisionPage {
+        val visibility = requireView(actor)
+        requireValidPage(page, size)
+        return revisions.queue(
+            RevisionQueueSearch(
+                actor.organisationId,
+                visibility.restriction,
+                status,
+                page,
+                size,
+            ),
+        )
+    }
+
+    /** One change with its values and proposed files, read from one snapshot. */
+    @GatedRead
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    fun detail(
+        actor: MemberActor,
+        memberId: UUID,
+        changeId: UUID,
+    ): MemberChangeDetail {
+        val visibility = requireView(actor)
+        val member =
+            members.findSummary(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        val revision =
+            revisions.find(actor.organisationId, member.id, changeId)
+                ?: throw ResourceNotFoundException()
+        val own =
+            revision.proposedBy == actor.actorId &&
+                revision.status == MemberRevisionStatus.PENDING
+        return MemberChangeDetail(
+            revision = revision,
+            changes =
+                revisions
+                    .payload(actor.organisationId, revision.id)
+                    ?.diff(ChangeMask.ALL, if (own) ChangeMask.NONE else ChangeMask.ALL),
+            documents = documents.proposed(actor.organisationId, revision.id),
+        )
+    }
+
+    /**
+     * The file of one proposed document, gated and audited as a member's document is. It takes no
+     * transaction around the store read.
+     */
+    @GatedRead
+    fun content(
+        actor: MemberActor,
+        memberId: UUID,
+        changeId: UUID,
+        documentId: UUID,
+    ): StoredDocument {
+        val visibility = requireView(actor)
+        val member =
+            members.find(actor.organisationId, memberId, visibility.restriction)
+                ?: throw unseenMember(visibility)
+        val revision =
+            revisions.find(actor.organisationId, member.id, changeId)
+                ?: throw ResourceNotFoundException()
+        val document = requireProposed(actor, revision, documentId)
+        if (!document.type.openToViewers) {
+            guard.requireBranchPermission(
+                actor.actorId,
+                actor.organisationId,
+                member.homeBranchId,
+                MemberPermissions.DOCUMENT_VIEW,
+            )
+        }
+        val file = files.read(actor.organisationId, document.storedObjectId)
+        if (!document.type.openToViewers) {
+            auditService.recordIndependently(
+                MemberAuditCommands.success(
+                    MemberAuditActions.DOCUMENT_VIEW,
+                    actor.actorId,
+                    member,
+                    changeAuditFacts(revision) + documentAuditFacts(document),
+                ),
+            )
+        }
+        return file
+    }
+
+    private fun requireProposed(
+        actor: MemberActor,
+        revision: MemberRevision,
+        documentId: UUID,
+    ): MemberDocument =
+        documents
+            .proposed(actor.organisationId, revision.id)
+            .firstOrNull { it.id == documentId }
+            ?: throw ResourceNotFoundException()
+
+    private fun requireView(actor: MemberActor): MemberBranchVisibility {
+        val visibility =
+            guard.branchVisibility(actor.actorId, actor.organisationId, MemberPermissions.VIEW)
+        if (visibility.isNone) throw MissingPermissionException(MemberPermissions.VIEW)
+        return visibility
+    }
+}

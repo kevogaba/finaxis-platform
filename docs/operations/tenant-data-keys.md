@@ -10,7 +10,9 @@ Every tenant has its own AES-256-GCM data key (DEK), one per version. A DEK is s
 by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is encrypted as
 `fdk1.<version>.<payload>`, with the tenant, the version and a context bound into the ciphertext.
 
-- Seven kinds of data are encrypted: **payroll numbers** (`member_employment.payroll_number_enc`,
+- Eight kinds of data are encrypted: **a member change's old and new values**
+  (`member_revision.payload_enc`, #545, ciphertext source `member_revision`; erasure replaces them
+  with a sealed empty string), **payroll numbers** (`member_employment.payroll_number_enc`,
   #540, ciphertext source `member_employment`, ended rows included), **related parties' contacts,
   dates of birth and identification numbers** (`member_related_party`, #539, ciphertext source
   `member_related_party`), **each tenant's blind index key**
@@ -27,7 +29,8 @@ by the deployment key-encryption key (KEK), in `tenant_data_key`. A value is enc
   (`JooqMemberStore`, `MemberPersonCiphertextSource`) and the document store (`DocumentStoreService`,
   `DocumentPurge`, `StoredObjectCiphertextSource`), `MemberIdentifierCiphertextSource`, the
   related-party stores (`JooqMemberRelatedPartyStore`, `MemberRelatedPartyCiphertextSource`),
-  `JooqMemberEmploymentStore` and `MemberEmploymentCiphertextSource` may use
+  `JooqMemberEmploymentStore` and `MemberEmploymentCiphertextSource`, `JooqMemberRevisionStore`
+  and `MemberRevisionCiphertextSource` may use
   the `TenantDataCipher` or its `encryptText`/`decryptText` extensions.
   `TenantDataCipherCallerRuleTests` enforces that list at build time; a new caller is added to it
   with its reason, never by widening the package.

@@ -111,6 +111,15 @@ object MemberAuditCommands {
     /** A by-law version's end (an ISO date). */
     const val EFFECTIVE_TO = "effectiveTo"
 
+    /** The change to an admitted member (a UUID). */
+    const val CHANGE_ID = "changeId"
+
+    /** The sections a change replaces (enumeration names, comma-separated). */
+    const val CHANGE_SECTIONS = "changeSections"
+
+    /** The change's state (an enumeration name). */
+    const val CHANGE_STATUS = "changeStatus"
+
     /** The stable error code of a refusal. */
     const val REFUSAL_CODE = "refusalCode"
 
@@ -131,6 +140,9 @@ object MemberAuditCommands {
             VERIFICATION_OUTCOME,
             DOCUMENT_ID,
             DOCUMENT_TYPE,
+            CHANGE_ID,
+            CHANGE_SECTIONS,
+            CHANGE_STATUS,
             HIT_COUNT,
             RELATED_PARTY_COUNT,
             EMPLOYMENT_COUNT,

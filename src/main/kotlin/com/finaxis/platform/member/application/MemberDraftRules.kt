@@ -54,11 +54,16 @@ class MemberDraftRules(
         }
     }
 
-    /** The values to write for [draft], refusing what the register does not accept. */
+    /**
+     * The values to write for [draft], refusing what the register does not accept.
+     * [heldLanguage] is the language an admitted member already holds: it is not checked again, so
+     * a change of something else is not refused because a later pack dropped it.
+     */
     fun detailsOf(
         organisationId: UUID,
         memberType: MemberType,
         draft: MemberDraft,
+        heldLanguage: String? = null,
     ): MemberDetails {
         if (draft.addresses
                 .map { it.type }
@@ -82,7 +87,11 @@ class MemberDraftRules(
             displayName = displayName,
             preferredLanguage =
                 draft.preferredLanguage
-                    ?.also { if (it != DEFAULT_LANGUAGE) requireSupported(organisationId, it) }
+                    ?.also {
+                        if (it != DEFAULT_LANGUAGE && it != heldLanguage) {
+                            requireSupported(organisationId, it)
+                        }
+                    }
                     ?: DEFAULT_LANGUAGE,
             person = draft.person,
             addresses = draft.addresses,

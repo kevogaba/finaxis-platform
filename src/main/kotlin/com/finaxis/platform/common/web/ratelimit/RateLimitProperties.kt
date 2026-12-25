@@ -76,6 +76,12 @@ enum class RateLimitPolicyId(
     MEMBER_VERIFICATION("member-verification"),
 
     /**
+     * A proposed change to an admitted member (#545): its answer tells whether a guessed value
+     * equals a masked stored one, so it is capped as the member search is, in a bucket of its own.
+     */
+    MEMBER_CHANGE_PROPOSAL("member-change-proposal"),
+
+    /**
      * The export of a member's personal data (#542): every identifier in full, so a few a minute
      * is all an officer answering an access request needs.
      */
@@ -105,6 +111,8 @@ private fun defaultPolicies(): Map<RateLimitPolicyId, RateLimitPolicy> =
         RateLimitPolicyId.ACCOUNTING_REPORT to RateLimitPolicy(capacity = 60, refillTokens = 60),
         RateLimitPolicyId.MEMBER_SEARCH to RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.MEMBER_VERIFICATION to
+            RateLimitPolicy(capacity = 30, refillTokens = 30),
+        RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL to
             RateLimitPolicy(capacity = 30, refillTokens = 30),
         RateLimitPolicyId.MEMBER_DATA_EXPORT to
             RateLimitPolicy(capacity = 5, refillTokens = 5),

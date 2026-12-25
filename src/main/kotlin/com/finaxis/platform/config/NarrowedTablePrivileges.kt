@@ -413,6 +413,22 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V88 (#545): who proposed a change, for whom and over which sections is never
+            // rewritten; the payload is only re-sealed or erased, and no row is deleted.
+            "member_revision" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "payload_enc",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V78 (#535): a document's sealed key and state only; what it is and where it lives is
             // never rewritten, and no row is deleted: a purged one is evidence.
             "stored_object" to

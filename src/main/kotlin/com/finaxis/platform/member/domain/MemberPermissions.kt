@@ -1,7 +1,7 @@
 package com.finaxis.platform.member.domain
 
 /**
- * The member module's permission codes (`V76`, `V77`, `V82`, `V84`, `V86` and `V87`, block
+ * The member module's permission codes (`V76`, `V77`, `V82`, `V84`, `V86`, `V87` and `V88`, block
  * `43000000-`).
  */
 object MemberPermissions {
@@ -13,6 +13,9 @@ object MemberPermissions {
 
     /** Approves, returns or rejects an application (`HIGH`, `MUTATION`); first caller #543. */
     const val APPROVE = "member.approve"
+
+    /** Approves or rejects a change to an admitted member (`HIGH`, `MUTATION`, `V88`). */
+    const val CHANGE_APPROVE = "member_change.approve"
 
     /** Records an identity check (`MEDIUM`, `MUTATION`, `V82`). */
     const val IDENTITY_VERIFY = "member_identity.verify"

@@ -42,8 +42,12 @@ val MemberDocumentType.evidencesIdentity: Boolean
             this == MemberDocumentType.REGISTRATION_CERTIFICATE ||
             this == MemberDocumentType.MANDATE
 
-/** Where a member document is (`chk_member_document_status`). Only a current one is read. */
+/**
+ * Where a member document is (`chk_member_document_status`). Only a current one is part of the
+ * member; a proposed one is attached to a pending change (#545).
+ */
 enum class MemberDocumentStatus {
+    PROPOSED,
     CURRENT,
     SUPERSEDED,
     REMOVED,

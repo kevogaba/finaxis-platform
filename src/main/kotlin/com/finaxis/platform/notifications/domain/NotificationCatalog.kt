@@ -67,6 +67,13 @@ enum class NotificationEvent(
     /** A member exited. */
     MEMBER_EXITED("member.exited", MEMBER),
 
+    /** An admitted member's contact details changed, told to the old number by SMS only. */
+    MEMBER_CONTACT_CHANGED(
+        "member.contact.changed",
+        MEMBER,
+        channels = setOf(NotificationChannel.SMS),
+    ),
+
     /** A confirmation code is sent, by SMS only. */
     ACKNOWLEDGEMENT_REQUESTED(
         "member.acknowledgement.requested",

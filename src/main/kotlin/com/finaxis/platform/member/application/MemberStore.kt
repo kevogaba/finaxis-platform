@@ -76,6 +76,8 @@ data class MemberRecord(
     val admittedOn: LocalDate? = null,
     /** Who took the latest decision since the latest submission; only a read fills it. */
     val decidedBy: UUID? = null,
+    /** The change waiting for a second person; only a read fills it. */
+    val pendingChangeId: UUID? = null,
 ) {
     override fun toString(): String = "MemberRecord(id=$id, status=$status)"
 }

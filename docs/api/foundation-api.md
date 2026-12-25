@@ -1842,6 +1842,15 @@ approve, return, reject, withdraw; #543); admission comes later.
 | `POST /api/v1/members/{member_id}/documents/{document_id}/remove` | `member.capture`; the author only | `200`, the same |
 | `GET /api/v1/members/{member_id}/documents` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, documents}` |
 | `GET /api/v1/members/{member_id}/documents/{document_id}/content` | `member.view`; also `member_document.view` unless photo or signature | `200`, the file |
+| `POST /api/v1/members/{member_id}/changes` | `member.capture` at the home branch, and the new one | `201` `{id, member_id, status, row_version}` |
+| `GET /api/v1/members/{member_id}/changes?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
+| `GET /api/v1/members/{member_id}/changes/{change_id}` | `member.view`, tenant-wide or at the home branch | `200`, old and new values |
+| `GET /api/v1/member-changes?status&page&size` | `member.view`, tenant-wide or at the home branch | `200` page, oldest first |
+| `POST .../changes/{change_id}/documents/{document_type}?row_version&expires_on` | `member.capture`; the proposer only | `201` `{…, document_id}` |
+| `POST .../changes/{change_id}/documents/{document_id}/remove` | `member.capture`; the proposer only | `200`, the same |
+| `GET .../changes/{change_id}/documents/{document_id}/content` | as a member's document | `200`, the file |
+| `POST .../changes/{change_id}/withdraw` | `member.capture`; the proposer only | `200` `{id, member_id, status, row_version}` |
+| `POST .../changes/{change_id}/reject` | `member_change.approve`; not the proposer | `200` the same |
 | `GET /api/v1/members/capture-options` | `member.capture`, tenant-wide or at a branch | `200` `{member_types, languages, default_language, blocked_by}` |
 | `GET /api/v1/members/{member_id}/readiness` | `member.capture`, tenant-wide or at the home branch | `200` `{member_id, row_version, requirements, warnings, blocked_by}` |
 | `GET /api/v1/members/{member_id}/transitions?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
@@ -1958,6 +1967,29 @@ Refusals: `413` `request_body_too_large`, `422` `document_store.type_not_allowed
 `member.payment_reference_not_allowed`, `member.payment_reference_invalid`,
 `member.document_expiry_invalid`; `409` `member.document_limit_reached`, `member.stale`,
 `member.not_draft`.
+
+**Changes to admitted members** (#545). The proposal takes `row_version` (the member's) and any of
+`home_branch_id`, `identity` (`person` or `name`), `addresses`, `preferred_language`,
+`identifiers`, `related_parties`, `employments`, `signatories` (`mandate_rule`, `signatories`) and
+`documents: true`. Each section stated replaces what the member holds; an omitted one is left
+alone. The member must be `ACTIVE`, `DORMANT`, `SUSPENDED` or `EXITING`, and nothing on them moves
+until a second person approves (#545c). Every later act takes the change's `row_version`. The detail
+holds `values` (per section `old`, `new`, `changed_fields`; null once the member is erased),
+`documents` and `decision_reason`. Identifier values, payroll numbers and related parties'
+contacts and identification numbers are masked, except that the proposer of a pending change sees
+`new` whole. `GET /api/v1/members/{member_id}` carries `pending_change_id`. Refusals: `409`
+`member.change_not_allowed`, `member.change_pending`, `member.change_not_pending`, `member.stale`,
+`member.change_documents_not_declared`, `member.document_limit_reached`; `403`
+`member.change_not_proposer`, `member.change_checker_is_proposer`; `422` `member.change_empty`,
+`member.change_too_large`, `member.document_type_not_allowed`, `member.reason_required`.
+
+A proposal has its own rate-limit policy, `member-change-proposal` (30 a minute per user), because
+its answer tells whether a stated value equals the one held: by `changed_fields` on the detail, or
+by `member.change_empty`. That slows, but does not stop, guessing a value the caller sees masked.
+`member.change_empty` is answered only after every stated section passed its rules and the whole
+change its size bound (`member.change_too_large`), and each one
+writes a `DENIED` `member.change_propose` audit row with the member and the section names, never a
+value.
 
 **Identifiers** (#537). The `PUT` body is `row_version` and `identifiers`, the whole set of a
 `DRAFT` member (at most six): `identifier_type` (`NATIONAL_ID`, `PASSPORT`, `TAX_ID`,
@@ -2120,7 +2152,10 @@ Approval also closes the member's other open requests.
 
 The export answers one **open** access request (else `409` `data_subject_request.not_open`) with
 everything held, ended and replaced records carrying `ended_at`; `documents` holds each file's
-metadata, not the file. The member's identifiers are in
+metadata, not the file. `signatory_changes` holds what changes proposed for other members say of
+this member as their signatory: `member_id` (the other member), `status`, `proposed_at`,
+`decided_at`, `old_role` and `new_role` (null on a side that does not name them), and nothing else
+of the change. The member's identifiers are in
 full; related parties' contacts and identification numbers are masked. It is a JSON attachment
 (`data-export-<request_id>.json`), audited each time, and limited by `member-data-export` (5 a
 minute per user). Refusals of erasure are
