@@ -1312,15 +1312,15 @@ gitProperties {
 }
 
 sentry {
+    // Source is bundled and uploaded only by a build that has a token to upload it with.
+    val canUploadSource = !System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank()
     org.set(System.getenv("SENTRY_ORG"))
     projectName.set(System.getenv("SENTRY_PROJECT"))
     authToken.set(System.getenv("SENTRY_AUTH_TOKEN"))
-    // Enables more detailed log output, e.g. for sentry-cli.
     debug.set(false)
-    // Generates a source bundle and uploads it to Sentry.
-    includeNativeSources.set(true)
-    includeSourceContext.set(true)
-    autoUploadNativeSymbols.set(true)
+    includeNativeSources.set(canUploadSource)
+    includeSourceContext.set(canUploadSource)
+    autoUploadNativeSymbols.set(canUploadSource)
     // Disables or enables dependencies metadata reporting for Sentry.
     includeDependenciesReport.set(true)
     // Enable or disable the tracing instrumentation. Does auto instrumentation for specified

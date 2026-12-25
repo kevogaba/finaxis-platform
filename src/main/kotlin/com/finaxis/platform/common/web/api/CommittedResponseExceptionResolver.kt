@@ -4,6 +4,7 @@ import com.finaxis.platform.common.audit.rootCauseClassNameOrUnavailable
 import jakarta.servlet.DispatcherType
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.apache.catalina.connector.ClientAbortException
 import org.slf4j.LoggerFactory
 import org.springframework.core.Ordered
 import org.springframework.stereotype.Component
@@ -21,10 +22,13 @@ import org.springframework.web.servlet.ModelAndView
  *   container abandons the transfer and the client sees an incomplete response. The rethrown
  *   exception carries no cause and no message of the original, so the container's own error log is
  *   message-free too;
- * - what the failure *is* only picks the log level: a genuine **client disconnect** (see
- *   [isClientAbort]) is logged at `DEBUG`, anything else at `WARN`. It never changes the outcome,
- *   so a mis-classified failure (a lost database connection looks a little like a client that left)
- *   costs a log level and can never end a partial export as a normal, complete-looking response;
+ * - what the failure *is* only picks how loudly it is reported: a genuine **client disconnect**
+ *   (see [isClientAbort]) is logged at `DEBUG` and rethrown as Tomcat's own [ClientAbortException],
+ *   which the container ends the same way without its `ERROR` line, so Sentry is not told that a
+ *   client left; anything else is logged at `WARN`, and the container logs its `ERROR`. It never
+ *   changes the outcome, so a mis-classified failure (a lost database connection looks a little
+ *   like a client that left) costs log lines and can never end a partial export as a normal,
+ *   complete-looking response;
  * - the one quiet exception is the container's own error-page dispatch (`ERROR`, `INCLUDE`,
  *   `FORWARD`: Spring Boot's `/error` is included after the first failure and finds the response
  *   committed). The first dispatch has already aborted the transfer, so this one is handled
@@ -61,7 +65,8 @@ class CommittedResponseExceptionResolver :
         val message =
             "Failure after the response started, aborting the transfer for {} ({}): " +
                 "exceptionClass={} rootCauseClass={}"
-        val event = if (ex.isClientAbort()) logger.atDebug() else logger.atWarn()
+        val clientAbort = ex.isClientAbort()
+        val event = if (clientAbort) logger.atDebug() else logger.atWarn()
         event
             .setMessage(message)
             .addArgument(request.requestURI)
@@ -69,12 +74,17 @@ class CommittedResponseExceptionResolver :
             .addArgument(ex.javaClass.name)
             .addArgument(ex.rootCauseClassNameOrUnavailable())
             .log()
-        throw ResponseAbortedException(ex.javaClass.name)
+        // Neither carries the original as its cause: the container logs what it is given.
+        throw if (clientAbort) {
+            ClientAbortException("The client disconnected: ${ex.javaClass.name}.")
+        } else {
+            ResponseAbortedException(ex.javaClass.name)
+        }
     }
 
     /**
-     * True for the exceptions a disconnected client causes, by class name so no servlet-container
-     * class is needed at compile time, as Spring's `DisconnectedClientHelper` does: a container
+     * True for the exceptions a disconnected client causes, by class name, as Spring's
+     * `DisconnectedClientHelper` does: a container
      * or Spring async class (`ClientAbortException`, `EofException`,
      * `AsyncRequestNotUsableException`), or an `IOException` (a bare `EOFException` included)
      * whose message says broken pipe or connection reset. The walk follows the causes only
@@ -114,7 +124,7 @@ class CommittedResponseExceptionResolver :
 
 /**
  * Thrown for a failure after the response started, in place of the original exception, so the
- * container aborts the transfer. It names the original exception's class only.
+ * container aborts the transfer and logs an error. It names the original exception's class only.
  */
 class ResponseAbortedException(
     failureClass: String,
