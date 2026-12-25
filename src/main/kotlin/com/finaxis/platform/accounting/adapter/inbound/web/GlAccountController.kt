@@ -15,10 +15,12 @@ import com.finaxis.platform.accounting.application.CreateGlAccountCommand
 import com.finaxis.platform.accounting.application.GlAccountLifecycleService
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
 import com.finaxis.platform.accounting.application.ListGlAccountsCommand
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.domain.AccountCode
 import com.finaxis.platform.accounting.domain.AccountingContext
+import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.web.api.ApiKeysetPage
 import com.finaxis.platform.common.web.api.ApiProblem
@@ -70,6 +72,7 @@ class GlAccountController(
     private val contexts: AccountingContextLookup,
     private val chart: ChartOfAccountsService,
     private val lifecycle: GlAccountLifecycleService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Lists the tenant's chart in code order, one keyset page at a time. */
     @GetMapping
@@ -114,7 +117,7 @@ class GlAccountController(
                 ),
             )
         return ApiKeysetPage(
-            items = page.accounts.map { it.toResponse() },
+            items = page.accounts.withActors(context),
             nextCursor = page.nextCursor?.value,
             pageSize = page.pageSize,
         )
@@ -139,7 +142,7 @@ class GlAccountController(
         @PathVariable id: UUID,
     ): GlAccountResponse {
         val context = contexts.requireTenantContext()
-        return chart.get(context.organisationId, id, context.actorId).toResponse()
+        return read(context, id)
     }
 
     /** Reads the ancestors of one account, root first. */
@@ -167,7 +170,7 @@ class GlAccountController(
     ): GlAccountAncestryResponse {
         val context = contexts.requireTenantContext()
         return GlAccountAncestryResponse(
-            chart.ancestry(context.organisationId, id, context.actorId).map { it.toResponse() },
+            chart.ancestry(context.organisationId, id, context.actorId).withActors(context),
         )
     }
 
@@ -233,7 +236,7 @@ class GlAccountController(
                 )
             }
         val created = chart.create(command)
-        val body = chart.get(context.organisationId, created.id, context.actorId).toResponse()
+        val body = read(context, created.id)
         return ResponseEntity
             .created(URI.create("${ApiPaths.ACCOUNTING_GL_ACCOUNTS}/${created.id}"))
             .body(body)
@@ -290,7 +293,7 @@ class GlAccountController(
         }
         val command = updateCommand(context, id, request)
         chart.update(command)
-        return chart.get(context.organisationId, id, context.actorId).toResponse()
+        return read(context, id)
     }
 
     /** Submits a draft account for approval. */
@@ -500,6 +503,19 @@ class GlAccountController(
         @RequestBody(required = false) @Valid request: GlAccountTransitionRequest?,
     ): GlAccountResponse = transition(id, request) { lifecycle.cancelStranded(it) }
 
+    private fun read(
+        context: AccountingContext,
+        id: UUID,
+    ): GlAccountResponse =
+        listOf(chart.get(context.organisationId, id, context.actorId))
+            .withActors(context)
+            .single()
+
+    private fun List<GlAccount>.withActors(context: AccountingContext): List<GlAccountResponse> {
+        val people = actors.ofGlAccounts(context.organisationId, context.actorId, map { it.id })
+        return map { it.toResponse(people[it.id]) }
+    }
+
     private fun transition(
         id: UUID,
         request: GlAccountTransitionRequest?,
@@ -514,7 +530,7 @@ class GlAccountController(
                 reason = request?.reason,
             ),
         )
-        return chart.get(context.organisationId, id, context.actorId).toResponse()
+        return read(context, id)
     }
 
     private fun updateCommand(

@@ -11,6 +11,7 @@ import com.finaxis.platform.accounting.adapter.inbound.web.dto.toLines
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toPatch
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toSummaryResponse
+import com.finaxis.platform.accounting.application.RecordActorQueryService
 import com.finaxis.platform.accounting.application.manual.AmendManualJournalCommand
 import com.finaxis.platform.accounting.application.manual.CreateManualJournalCommand
 import com.finaxis.platform.accounting.application.manual.ListManualJournalRevisionsQuery
@@ -79,6 +80,7 @@ class ManualJournalController(
     private val journals: ManualJournalService,
     private val drafts: ManualJournalDraftPatchService,
     private val queries: ManualJournalQueryService,
+    private val actors: RecordActorQueryService,
 ) {
     /** Lists the tenant's manual journals. */
     @GetMapping
@@ -142,8 +144,14 @@ class ManualJournalController(
                     toDate = to?.let { parseQueryDate(it, "to") },
                 ),
             )
+        val people =
+            actors.ofManualJournals(
+                context.organisationId,
+                context.actorId,
+                result.items.map { it.id },
+            )
         return ApiKeysetPage(
-            items = result.items.map { it.toSummaryResponse() },
+            items = result.items.map { it.toSummaryResponse(people[it.id]) },
             nextCursor = result.nextId?.toString(),
             pageSize = result.pageSize,
         )
@@ -600,7 +608,10 @@ class ManualJournalController(
         organisationId: UUID,
         id: UUID,
         actorId: UUID,
-    ): ManualJournalResponse = journals.get(organisationId, id, actorId).toResponse()
+    ): ManualJournalResponse {
+        val journal = journals.get(organisationId, id, actorId)
+        return journal.toResponse(actors.ofManualJournals(organisationId, actorId, listOf(id))[id])
+    }
 
     private fun transition(
         id: UUID,

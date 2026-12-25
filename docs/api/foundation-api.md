@@ -195,6 +195,8 @@ no maker to show.
 | membership, tenant user | `created_by` | who invited the member |
 | branch | `created_by`, `submitted_by` | its creator; the actor of its latest `SUBMIT` |
 | tenant | `requested_by`, `submitted_by` | the draft's requester; the submitter of the current submission |
+| GL account, manual journal | `created_by`, `submitted_by`, `approved_by` | its creator; the actors of its latest `SUBMIT` and `APPROVE` |
+| posted journal | `posted_by`, `prepared_by`, `submitted_by` | who posted it; the creator and latest submitter of the manual journal it came from |
 
 A maker is `null` when the **system** made the record (the bootstrap head office, a system-run
 invitation: it has no account), when the record was **never submitted**, or when the caller may
@@ -3902,7 +3904,8 @@ every page.
 **Account.** snake_case: `id`, `code`, `name`, `account_class`, `usage`, `status`,
 `normal_balance`, `parent_account_id`, `description`, `is_contra_account`,
 `manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code`,
-`designation` (`null` when none), `status_reason`, `row_version`. A create takes `code` (letters,
+`designation` (`null` when none), `status_reason`, `row_version` and `created_by`, `submitted_by`
+and `approved_by` (see [Makers](#makers)). A create takes `code` (letters,
 digits, `.`, `-`, `_`, at most 32), `name` (at most 200), `account_class`, `usage` and optionally
 `parent_account_id`, `description` (at most 1000, a blank one is none), `is_contra_account`,
 `manual_posting_allowed`, `is_control_account`, `control_subledger_kind`, `currency_code` (three
@@ -4236,7 +4239,8 @@ Create takes `title` (at most 200 characters), `narrative` (at most 500), option
 `narrative`, numbered by position; a `null` element of `lines` is `400 invalid_json`. Amounts are
 returned as stored, to six decimals (`"100.000000"`), never rescaled. A returned line, a replaced
 revision's included, also carries its account's `account_code` and present `account_name`, which
-need no `gl_account.view`.
+need no `gl_account.view`. A journal, listed or read, carries `created_by`, `submitted_by` and
+`approved_by` (see [Makers](#makers)); after a rejection the submitter stays the latest one.
 
 A line also takes an optional conversion (ADR 0050 decision 8), the **pair**
 `functional_per_unit_rate` (functional units per one unit of the line's currency, so `1 USD = 129.5
@@ -4311,6 +4315,10 @@ fingerprint or facts.
 | GET | `/by-number/{entry_number}` | The same, by the gapless number | `journal.view` |
 | GET | `/{id}/lineage` | The journal, its posting request, the journal it reverses or was reversed by | `journal.view` |
 | POST | `/{id}/reversal` | Reverse a journal (201 and `Location`; 200 when the engine replays) | `journal.reverse` |
+
+A journal, listed or read, carries `posted_by`, `prepared_by` and `submitted_by` (see
+[Makers](#makers)). The last two are of the manual journal it was posted from, and `null` for any
+other journal, a reversal of a manual one included.
 
 **Search.** `from` and `to` are required, strict `dd-MM-yyyy` (`31-02-2026` and ISO dates are 400
 `invalid_parameter`, a missing one 400 `missing_parameter`), both included, at most 366 days

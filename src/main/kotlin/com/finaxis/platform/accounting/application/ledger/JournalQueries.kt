@@ -5,6 +5,8 @@ import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.GlAccountNameLookup
+import com.finaxis.platform.accounting.application.JournalActors
+import com.finaxis.platform.accounting.application.RecordActorLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.ReportWindowPolicy
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -89,24 +91,26 @@ data class JournalSearchQuery(
     val pageSize: Int? = null,
 )
 
-/** One page of journal headers; [next] is null on the last page. */
+/** One page of journal headers and who is behind each; [next] is null on the last page. */
 data class JournalSearchPage(
     val items: List<JournalEntryView>,
     val next: JournalSearchCursor?,
     val pageSize: Int,
+    val actors: Map<UUID, JournalActors> = emptyMap(),
 )
 
 /**
  * A posted journal as the REST surface reads it: the header, its lines in line order and the
  * reversal that cancelled it, when there is one, with the code and present name of every account
- * its lines are on. Carries no posting-request fingerprint and no
- * facts: those stay in the ledger.
+ * its lines are on and the people behind it. Carries no posting-request fingerprint and no facts:
+ * those stay in the ledger.
  */
 data class PostedJournal(
     val header: JournalEntryView,
     val lines: List<JournalLineView>,
     val reversedByJournalEntryId: UUID?,
     val accountNames: Map<UUID, GlAccountName>,
+    val actors: JournalActors?,
 )
 
 /**
@@ -188,15 +192,22 @@ class JournalAccess(
 }
 
 /**
- * Completes a journal the caller may already see: its lines, what reversed it and what its accounts
- * are called. It checks no permission, so only a service that found the header through
- * [JournalAccess] may call it.
+ * Completes a journal the caller may already see: its lines, what reversed it, what its accounts
+ * are called and who is behind it. It checks no permission, so only a service that found the
+ * header through [JournalAccess] may call it.
  */
 @Component
 class PostedJournalAssembler(
     private val journals: JournalReadStore,
     private val accountNames: GlAccountNameLookup,
+    private val actors: RecordActorLookup,
 ) {
+    /** Who is behind each of [headers], all of one tenant, in one read. */
+    fun actorsOf(headers: List<JournalEntryView>): Map<UUID, JournalActors> {
+        val organisationId = headers.firstOrNull()?.organisationId ?: return emptyMap()
+        return actors.ofJournals(organisationId, headers.map { it.id })
+    }
+
     /** The whole journal of [header]. */
     fun of(header: JournalEntryView): PostedJournal {
         val lines = journals.findJournalLines(header.organisationId, header.id)
@@ -206,6 +217,7 @@ class PostedJournalAssembler(
             reversedByJournalEntryId =
                 journals.findReversalIds(header.organisationId, listOf(header.id))[header.id],
             accountNames = accountNames.find(header.organisationId, lines.map { it.accountId }),
+            actors = actorsOf(listOf(header))[header.id],
         )
     }
 }
@@ -267,6 +279,7 @@ class JournalQueryService(
             items = items,
             next = items.lastOrNull()?.takeIf { rows.size > size }?.toCursor(),
             pageSize = size,
+            actors = posted.actorsOf(items),
         )
     }
 

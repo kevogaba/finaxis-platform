@@ -71,6 +71,9 @@ class GlAccountApiIntegrationTests(
         act(tenant, tenant.checker, id, "approve").andExpect {
             status { isOk() }
             jsonPath("$.status") { value("ACTIVE") }
+            jsonPath("$.created_by.id") { value(tenant.maker.toString()) }
+            jsonPath("$.submitted_by.id") { value(tenant.maker.toString()) }
+            jsonPath("$.approved_by.id") { value(tenant.checker.toString()) }
         }
 
         assertEquals(

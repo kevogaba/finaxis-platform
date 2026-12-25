@@ -139,12 +139,27 @@ class ManualJournalApiIntegrationTests(
 
         val entry = approved.text("journal_entry_id")
         assertPostedOnce(tenant, id, approved)
+        val maker = tenant.maker.toString()
+        val checker = tenant.checker.toString()
+        assertEquals(listOf(maker, null, null), people(created.root))
+        assertEquals(listOf(maker, maker, checker), people(approved.node("manual_journal")))
 
         get(tenant, "${ApiPaths.ACCOUNTING_MANUAL_JOURNALS}/$id").also {
+            assertEquals(listOf(maker, maker, checker), people(it.root))
             assertEquals("POSTED", it.text("status"))
             assertEquals(entry, it.text("journal_entry_id"))
         }
     }
+
+    /** The ids of who created, last submitted and approved a journal. */
+    private fun people(journal: JsonNode): List<String?> =
+        listOf("created_by", "submitted_by", "approved_by").map { field ->
+            journal
+                .get(field)
+                .takeUnless { it.isNull }
+                ?.get("id")
+                ?.asString()
+        }
 
     @Test
     fun `a maker approving their own submission is a named 403, DENIED, and posts nothing`() {

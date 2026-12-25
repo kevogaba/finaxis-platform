@@ -3,6 +3,8 @@ package com.finaxis.platform.accounting.application.ledger
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.GlAccountNameLookup
+import com.finaxis.platform.accounting.application.JournalActors
+import com.finaxis.platform.accounting.application.RecordActorLookup
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -25,8 +27,9 @@ import java.util.UUID
  * unique index on its backward column, so a lineage is complete in both directions without a
  * scan. [PostingRequestView.correctsPostingRequestId] remains the backward pointer.
  *
- * [accountNames] holds the code and present name of every account [lines] are on. Only
- * [PostingLineageService.findByJournal], the read people see, fills it.
+ * [accountNames] holds the code and present name of every account [lines] are on, and [actors] the
+ * people behind the journal. Only [PostingLineageService.findByJournal], the read people see, fills
+ * them.
  */
 data class PostingLineage(
     val request: PostingRequestView,
@@ -35,6 +38,7 @@ data class PostingLineage(
     val reversedByJournalEntryId: UUID? = null,
     val correctedByPostingRequestId: UUID? = null,
     val accountNames: Map<UUID, GlAccountName> = emptyMap(),
+    val actors: JournalActors? = null,
 )
 
 /** One bounded page of lineages for a business entity, newest request first. */
@@ -64,6 +68,7 @@ class PostingLineageService(
     private val pagination: PaginationProperties,
     private val access: JournalAccess,
     private val accountNames: GlAccountNameLookup,
+    private val actors: RecordActorLookup,
 ) {
     /** The lineage recorded for a source module's durable reference, or null. */
     @Transactional(readOnly = true)
@@ -107,6 +112,8 @@ class PostingLineageService(
                 lines = lines,
                 accountNames =
                     accountNames.find(query.organisationId, lines.map { it.accountId }),
+                actors =
+                    actors.ofJournals(query.organisationId, listOf(journal.id))[journal.id],
             ),
         )
     }

@@ -7,6 +7,8 @@ import com.finaxis.platform.accounting.application.GlAccountPage
 import com.finaxis.platform.accounting.application.GlAccountTransitionCommand
 import com.finaxis.platform.accounting.application.ListGlAccountsCommand
 import com.finaxis.platform.accounting.application.Patch
+import com.finaxis.platform.accounting.application.RecordActorQueryService
+import com.finaxis.platform.accounting.application.RecordActors
 import com.finaxis.platform.accounting.application.UpdateGlAccountCommand
 import com.finaxis.platform.accounting.application.port.outbound.AccountingContextLookup
 import com.finaxis.platform.accounting.domain.AccountClass
@@ -16,6 +18,7 @@ import com.finaxis.platform.accounting.domain.AccountingContext
 import com.finaxis.platform.accounting.domain.GlAccount
 import com.finaxis.platform.accounting.domain.GlAccountDesignation
 import com.finaxis.platform.accounting.domain.GlAccountStatus
+import com.finaxis.platform.common.application.ActorRef
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.MissingPermissionException
 import com.finaxis.platform.common.context.PlatformOrganisation
@@ -112,6 +115,9 @@ class GlAccountControllerTests
         @MockitoBean
         private lateinit var lifecycle: GlAccountLifecycleService
 
+        @MockitoBean
+        private lateinit var actors: RecordActorQueryService
+
         private val organisationId = uuidV7()
         private val actorId = uuidV7()
 
@@ -127,6 +133,10 @@ class GlAccountControllerTests
             doReturn(GlAccountPage(listOf(first, second), AccountCode("1020"), 2))
                 .whenever(chart)
                 .list(any())
+            val maker = ActorRef(uuidV7(), "Maker", member = true)
+            doReturn(mapOf(first.id to RecordActors(maker, maker, null)))
+                .whenever(actors)
+                .ofGlAccounts(organisationId, actorId, listOf(first.id, second.id))
 
             mockMvc
                 .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
@@ -147,6 +157,10 @@ class GlAccountControllerTests
                     jsonPath("$.items[0].is_control_account") { value(false) }
                     jsonPath("$.items[0].row_version") { value(3) }
                     jsonPath("$.items[0].parent_account_id") { value(null) }
+                    jsonPath("$.items[0].created_by.id") { value(maker.id.toString()) }
+                    jsonPath("$.items[0].submitted_by.display_name") { value("Maker") }
+                    jsonPath("$.items[0].approved_by") { value(null) }
+                    jsonPath("$.items[1].created_by") { value(null) }
                     jsonPath("$.items[1].description") { value("Operating account") }
                     jsonPath("$.next_cursor") { value("1020") }
                     jsonPath("$.page_size") { value(2) }

@@ -6,6 +6,7 @@ import com.finaxis.platform.accounting.domain.PostingRequestStatus
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.FakeAccountingPermissionGuard
 import com.finaxis.platform.accounting.support.FakeJournalReadStore
+import com.finaxis.platform.accounting.support.NoRecordActors
 import com.finaxis.platform.accounting.support.PermissionCheck
 import com.finaxis.platform.accounting.support.PermissionCheckKind
 import com.finaxis.platform.accounting.support.RecordingAccountNames
@@ -44,7 +45,14 @@ class PostingLineageServiceTests {
     private val lookups = RecordingJournalLookup(journals.store)
     private val access = JournalAccess(permissions, lookups)
     private val service =
-        PostingLineageService(journals, permissions, BOUNDS, access, RecordingAccountNames())
+        PostingLineageService(
+            journals,
+            permissions,
+            BOUNDS,
+            access,
+            RecordingAccountNames(),
+            NoRecordActors,
+        )
 
     /** The same service under the platform's own bounds, for pages [BOUNDS] is too small for. */
     private val platform =
@@ -54,6 +62,7 @@ class PostingLineageServiceTests {
             PaginationProperties(),
             access,
             RecordingAccountNames(),
+            NoRecordActors,
         )
 
     @Test
