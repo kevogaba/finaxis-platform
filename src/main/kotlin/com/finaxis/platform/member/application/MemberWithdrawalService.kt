@@ -64,7 +64,8 @@ class MemberWithdrawalService(
                         } else {
                             MemberTransition.WITHDRAW_APPROVED
                         },
-                    desired = member.copy(statusReason = command.reason),
+                    desired = member,
+                    reason = command.reason,
                 ),
             )
         auditService.record(

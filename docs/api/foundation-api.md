@@ -1988,9 +1988,9 @@ shows at admission. `warnings` holds `PAYMENT_REFERENCE_ALREADY_USED` when
 `other_members_with_reference` other members' proofs of payment hold the same reference; neither
 the reference nor the members are named.
 
-`transitions` shows a reason for **the latest returned, rejected or withdrawn act only**. A reason
-lives on the member row, which a later one overwrites and erasure can clear; the transition log is
-append-only and holds no free text, so every earlier entry has no reason.
+`transitions` shows the reason of **every** return, rejection and withdrawal, each entry its own.
+The transition log holds no free text: a reason is kept beside it, and erasure clears it, after
+which the entry has none. An act from before `V90` has a reason only if it was the latest one.
 
 `readiness` answers every unmet requirement of a `DRAFT` (else `409` `member.not_draft`) as
 `{code, section, item}`, `item` naming a document or identifier type, never a value; `warnings` are
@@ -1998,8 +1998,8 @@ append-only and holds no free text, so every earlier entry has no reason.
 an empty list with any of them does not mean ready. A duplicate identity number is found only by
 `submit`. `capture-options` answers the member types the by-laws admit (an individual only when none
 is in force), `en` and the pack's languages, and the default language. `transitions` answers
-`{id, transition, from_status, to_status, occurred_at, actor_id, reason}`, with `reason` on the
-latest return, rejection or withdrawal only, because only the latest is kept.
+`{id, transition, from_status, to_status, occurred_at, actor_id, reason}`, with `reason` on each
+return, rejection and withdrawal and `null` on every other act.
 
 A member's read adds `created_by`, `submitted_by`, `submitted_at`, `decided_by` (who last
 returned, rejected or approved it since submission), `status_reason` (of a returned draft, a

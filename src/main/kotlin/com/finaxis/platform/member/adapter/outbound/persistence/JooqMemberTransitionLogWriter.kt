@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.finaxis.platform.common.transitions.TransitionLog
 import com.finaxis.platform.common.transitions.TransitionLogWriter
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_LOG
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.domain.MemberAggregate
 import org.jooq.DSLContext
 import org.jooq.JSONB
@@ -21,8 +22,8 @@ import java.util.UUID
  * posted, its journal (`journalEntryId`, `journalReference`) and the mapping set it named, if any
  * (`mappingSetId`). Only those keys are accepted: any
  * other is refused, so no free text or personal data reaches the append-only log. The table has no
- * reason column and the transition's `reason` is dropped here without error: a reason lives on
- * `member.status_reason` only and is never copied into the log.
+ * reason column: the transition's `reason` goes to `member_transition_reason`, beside the row it
+ * explains and in the same transaction, where erasure can null it.
  *
  * The application role holds `SELECT, INSERT`, so a row is append-only. An actor that is not a
  * UUID is refused: a null actor would disable a later different-actor check.
@@ -54,23 +55,47 @@ class JooqMemberTransitionLogWriter(
             runCatching { UUID.fromString(log.actorId) }.getOrElse {
                 error("A member transition needs a UUID actor id.")
             }
+        val logId =
+            dsl
+                .insertInto(MEMBER_TRANSITION_LOG)
+                .set(MEMBER_TRANSITION_LOG.ORGANISATION_ID, organisationId)
+                .set(
+                    MEMBER_TRANSITION_LOG.BRANCH_ID,
+                    (log.metadata[BRANCH_ID] as String?)?.let(UUID::fromString),
+                ).set(MEMBER_TRANSITION_LOG.ENTITY_ID, UUID.fromString(log.aggregateId))
+                .set(MEMBER_TRANSITION_LOG.TRANSITION_NAME, log.transition)
+                .set(MEMBER_TRANSITION_LOG.STATUS_FROM, log.fromState)
+                .set(MEMBER_TRANSITION_LOG.STATUS_TO, log.toState)
+                .set(
+                    MEMBER_TRANSITION_LOG.METADATA_JSONB,
+                    JSONB.jsonb(objectMapper.writeValueAsString(log.metadata)),
+                ).set(MEMBER_TRANSITION_LOG.CREATED_AT, log.createdAt.atOffset(ZoneOffset.UTC))
+                .set(MEMBER_TRANSITION_LOG.CREATED_BY, actorId)
+                .set(MEMBER_TRANSITION_LOG.UPDATED_AT, OffsetDateTime.now(clock))
+                .set(MEMBER_TRANSITION_LOG.UPDATED_BY, actorId)
+                .returningResult(MEMBER_TRANSITION_LOG.ID)
+                .fetchSingle()
+                .value1()
+        log.reason?.let { saveReason(organisationId, checkNotNull(logId), log, actorId, it) }
+    }
+
+    private fun saveReason(
+        organisationId: UUID,
+        logId: UUID,
+        log: TransitionLog,
+        actorId: UUID,
+        reason: String,
+    ) {
         dsl
-            .insertInto(MEMBER_TRANSITION_LOG)
-            .set(MEMBER_TRANSITION_LOG.ORGANISATION_ID, organisationId)
-            .set(
-                MEMBER_TRANSITION_LOG.BRANCH_ID,
-                (log.metadata[BRANCH_ID] as String?)?.let(UUID::fromString),
-            ).set(MEMBER_TRANSITION_LOG.ENTITY_ID, UUID.fromString(log.aggregateId))
-            .set(MEMBER_TRANSITION_LOG.TRANSITION_NAME, log.transition)
-            .set(MEMBER_TRANSITION_LOG.STATUS_FROM, log.fromState)
-            .set(MEMBER_TRANSITION_LOG.STATUS_TO, log.toState)
-            .set(
-                MEMBER_TRANSITION_LOG.METADATA_JSONB,
-                JSONB.jsonb(objectMapper.writeValueAsString(log.metadata)),
-            ).set(MEMBER_TRANSITION_LOG.CREATED_AT, log.createdAt.atOffset(ZoneOffset.UTC))
-            .set(MEMBER_TRANSITION_LOG.CREATED_BY, actorId)
-            .set(MEMBER_TRANSITION_LOG.UPDATED_AT, OffsetDateTime.now(clock))
-            .set(MEMBER_TRANSITION_LOG.UPDATED_BY, actorId)
+            .insertInto(MEMBER_TRANSITION_REASON)
+            .set(MEMBER_TRANSITION_REASON.ORGANISATION_ID, organisationId)
+            .set(MEMBER_TRANSITION_REASON.MEMBER_ID, UUID.fromString(log.aggregateId))
+            .set(MEMBER_TRANSITION_REASON.MEMBER_TRANSITION_LOG_ID, logId)
+            .set(MEMBER_TRANSITION_REASON.REASON, reason)
+            .set(MEMBER_TRANSITION_REASON.CREATED_AT, log.createdAt.atOffset(ZoneOffset.UTC))
+            .set(MEMBER_TRANSITION_REASON.CREATED_BY, actorId)
+            .set(MEMBER_TRANSITION_REASON.UPDATED_AT, OffsetDateTime.now(clock))
+            .set(MEMBER_TRANSITION_REASON.UPDATED_BY, actorId)
             .execute()
     }
 

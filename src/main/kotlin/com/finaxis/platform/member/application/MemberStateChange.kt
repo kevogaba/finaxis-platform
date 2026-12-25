@@ -15,19 +15,23 @@ import java.util.UUID
 
 /**
  * One transition of a locked member. [desired] carries the status columns to write (the status
- * itself comes from the graph); [event] names the message to send, when there is one.
+ * itself comes from the graph); [event] names the message to send, when there is one. [reason]
+ * is why, for an act that states one: it becomes `status_reason` and the history entry's reason.
  */
 data class MemberMove(
     val transition: MemberTransition,
     val desired: MemberRecord,
     val event: String? = null,
     val metadata: Map<String, String> = emptyMap(),
-)
+    val reason: String? = null,
+) {
+    override fun toString(): String = "MemberMove(transition=$transition)"
+}
 
 /**
  * Drives one edge of the member state machine: the status write, the transition-log row, the
  * change-log row and the message, in the caller's transaction and under its member row lock. The
- * caller writes the audit row. No reason is passed to the log (ADR 0062 P11).
+ * caller writes the audit row. A reason is never put in the log row itself (ADR 0062 P11).
  */
 @Component
 class MemberStateChange(
@@ -50,6 +54,7 @@ class MemberStateChange(
                 graph = MemberLifecycle.GRAPH,
                 command =
                     TransitionCommand(
+                        reason = move.reason,
                         metadata =
                             mapOf(
                                 "organisationId" to before.organisationId.toString(),
@@ -61,7 +66,10 @@ class MemberStateChange(
                     saved =
                         members.changeStatus(
                             before,
-                            move.desired.copy(status = aggregate.state),
+                            move.desired.copy(
+                                status = aggregate.state,
+                                statusReason = move.reason ?: move.desired.statusReason,
+                            ),
                             actorId,
                         )
                     aggregate

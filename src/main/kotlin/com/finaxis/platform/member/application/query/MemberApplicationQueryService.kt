@@ -235,13 +235,7 @@ class MemberApplicationQueryService(
         requireValidPage(page, size)
         members.findSummary(actor.organisationId, memberId, visibility.restriction)
             ?: throw unseenMember(visibility)
-        val result = history.page(actor.organisationId, memberId, page, size)
-        val reasoned = history.latestReasonedId(actor.organisationId, memberId)
-        if (result.items.none { it.id == reasoned }) return result
-        val reason = members.find(actor.organisationId, memberId, null)?.statusReason
-        return result.copy(
-            items = result.items.map { if (it.id == reasoned) it.copy(reason = reason) else it },
-        )
+        return history.page(actor.organisationId, memberId, page, size)
     }
 
     private fun requireCapture(actor: MemberActor): MemberBranchVisibility {

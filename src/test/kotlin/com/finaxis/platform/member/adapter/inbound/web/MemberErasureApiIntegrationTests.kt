@@ -19,6 +19,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
 import com.finaxis.platform.member.ConsentPurpose
@@ -192,6 +193,7 @@ class MemberErasureApiIntegrationTests
                     "member_revision",
                     "data_subject_request",
                     "kyc_review",
+                    "member_transition_reason",
                 )
             val nothingPersonal = setOf("member_consent", "member_transition_log")
 
@@ -208,7 +210,7 @@ class MemberErasureApiIntegrationTests
             val today = today(tenant.id)
             admitted(active, "1", "ACTIVE", null)
             admitted(former, "2", "EXITED", today.minusYears(8))
-            reject(tenant, rejected, today.minusYears(2))
+            reject(tenant.id, rejected, today.minusYears(2))
             val officer = officer(tenant.id)
             val approver = officer(tenant.id)
 
@@ -237,6 +239,14 @@ class MemberErasureApiIntegrationTests
             assertEquals(setOf("$rejected", "$former"), expired())
             approve(approver, pending, "2").expect(200)
             approve(approver, erasure(rejected)).expect(200)
+            // The history keeps its entries and loses their words.
+            assertEquals(
+                listOf<String?>(null),
+                dsl
+                    .selectFrom(MEMBER_TRANSITION_REASON)
+                    .where(MEMBER_TRANSITION_REASON.MEMBER_ID.eq(rejected))
+                    .fetch { it.reason },
+            )
             assertEquals(emptySet(), expired())
             assertNull(member(active).erasedAt)
         }

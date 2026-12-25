@@ -82,7 +82,8 @@ class MemberReviewService(
                         } else {
                             MemberTransition.RETURN
                         },
-                    desired = member.copy(statusReason = command.reason),
+                    desired = member,
+                    reason = command.reason,
                     event = MemberEvents.APPLICATION_RETURNED,
                 ),
             )
@@ -101,7 +102,8 @@ class MemberReviewService(
                 member,
                 MemberMove(
                     transition = MemberTransition.REJECT,
-                    desired = member.copy(statusReason = command.reason),
+                    desired = member,
+                    reason = command.reason,
                     event = MemberEvents.APPLICATION_REJECTED,
                 ),
             )

@@ -283,7 +283,7 @@ class MemberDocumentApiIntegrationTests
             added(upload(draft, "PHOTO", 2, File(JPEG, "image/jpeg")))
             added(upload(draft, "PHOTO", 3, File(JPEG, "image/jpeg")))
             val today = today(draft.tenant.id)
-            reject(draft.tenant, draft.member, today)
+            reject(draft.tenant.id, draft.member, today)
             val officer = officer(draft.tenant.id)
 
             fun request(kind: String) =

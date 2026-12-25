@@ -352,8 +352,20 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   by-law version.
 - Expired means the date is before the business date; any expired identifier or current document
   refuses, required or not. A person born on 29 February is an adult on 28 February of a common year.
-- A reason is kept on `member.status_reason` only, so the history shows the latest one; it stays on
-  the row after resubmission and is shown only for a draft, rejected or withdrawn member.
+- The latest reason is kept on `member.status_reason`; it stays on the row after resubmission and
+  is shown only for a draft, rejected or withdrawn member. Each history entry keeps its own reason
+  in `member_transition_reason` (`V90`, owner decision, superseding "latest only"): beside the
+  append-only log and never in it or in `audit_event`, exported, and nulled by erasure.
+  **Deploy note:** during the rolling deploy of `V90` approve no erasure until every instance of
+  the previous release is gone (such an instance clears `member.status_reason` but not this
+  table). Afterwards this must return no row:
+
+  ```sql
+  SELECT r.organisation_id, r.member_id, r.id
+  FROM public.member_transition_reason r
+  JOIN public.member m ON m.organisation_id = r.organisation_id AND m.id = r.member_id
+  WHERE r.reason IS NOT NULL AND m.erased_at IS NOT NULL;
+  ```
 - `decided_by` is who last returned, rejected or approved since the latest submission. A queue of
   submitted, reviewed or approved applications is listed oldest submission first.
 

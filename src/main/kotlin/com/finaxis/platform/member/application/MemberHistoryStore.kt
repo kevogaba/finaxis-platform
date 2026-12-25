@@ -4,7 +4,8 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * One transition of a member; [reason] is filled for the latest return, rejection or withdrawal.
+ * One transition of a member; [reason] is what a return, rejection or withdrawal stated, null for
+ * every other act and once the member is erased.
  */
 data class MemberTransitionEntry(
     val id: UUID,
@@ -52,12 +53,6 @@ interface MemberHistoryStore {
         organisationId: UUID,
         memberId: UUID,
     ): MemberAdmissionRecord?
-
-    /** The newest return, rejection or withdrawal, which `member.status_reason` explains. */
-    fun latestReasonedId(
-        organisationId: UUID,
-        memberId: UUID,
-    ): UUID?
 
     /** A page of the member's transitions, newest first. */
     fun page(

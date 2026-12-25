@@ -11,6 +11,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_PERSON
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
+import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
 import com.finaxis.platform.member.application.privacy.MemberDataEraser
 import com.finaxis.platform.member.domain.ERASED_TEXT
 import org.jooq.DSLContext
@@ -49,6 +50,7 @@ class JooqMemberRegisterEraser(
         signatories(write)
         requestReasons(write)
         reviewReasons(write)
+        historyReasons(write)
     }
 
     private data class Write(
@@ -67,6 +69,18 @@ class JooqMemberRegisterEraser(
             .where(KYC_REVIEW.ORGANISATION_ID.eq(write.organisationId))
             .and(KYC_REVIEW.MEMBER_ID.eq(write.memberId))
             .and(KYC_REVIEW.RETURN_REASON.isNotNull)
+            .execute()
+    }
+
+    private fun historyReasons(write: Write) {
+        dsl
+            .update(MEMBER_TRANSITION_REASON)
+            .setNull(MEMBER_TRANSITION_REASON.REASON)
+            .set(MEMBER_TRANSITION_REASON.UPDATED_AT, write.now)
+            .set(MEMBER_TRANSITION_REASON.UPDATED_BY, write.actorId)
+            .where(MEMBER_TRANSITION_REASON.ORGANISATION_ID.eq(write.organisationId))
+            .and(MEMBER_TRANSITION_REASON.MEMBER_ID.eq(write.memberId))
+            .and(MEMBER_TRANSITION_REASON.REASON.isNotNull)
             .execute()
     }
 

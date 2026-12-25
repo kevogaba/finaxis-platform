@@ -34,16 +34,18 @@ class MemberSignatoryApplier(
 ) {
     /**
      * Checks [inputs] and compares them with what [member] holds. The signatories' member rows are
-     * locked. It writes no member row.
+     * locked. It writes no member row. A refused entry is named `[path][i]`, where [path] is
+     * the list's place in the caller's request.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun plan(
         member: MemberRecord,
         inputs: List<MemberSignatoryInput>,
+        path: String = "signatories",
     ): SignatoryPlan {
         // Trimmed before the rows are compared, so a re-stated role keeps its row.
         val stated = inputs.map { it.copy(role = FreeText.trim(it.role)) }
-        requireAcceptable(member, stated)
+        requireAcceptable(member, stated) { "$path[$it]" }
         val current = signatories.current(member.organisationId, member.id)
         val kept =
             current.filter { row ->
@@ -77,6 +79,7 @@ class MemberSignatoryApplier(
     private fun requireAcceptable(
         member: MemberRecord,
         stated: List<MemberSignatoryInput>,
+        entry: (Int) -> String,
     ) {
         if (member.memberType == MemberType.INDIVIDUAL) {
             refuse(MemberErrors.SIGNATORIES_NOT_ALLOWED, "An individual has no signatories.")
@@ -112,6 +115,4 @@ class MemberSignatoryApplier(
         detail: String,
         field: String? = null,
     ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail, field = field)
-
-    private fun entry(position: Int) = "signatories[$position]"
 }
