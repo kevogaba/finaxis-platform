@@ -14,6 +14,9 @@ object BylawErrors {
     /** A value its key's type does not admit (422). */
     const val VALUE_INVALID = "member.bylaw_value_invalid"
 
+    /** A value looser than the law of the version's start date allows (422). */
+    const val BEYOND_LEGAL_LIMIT = "member.bylaw_beyond_legal_limit"
+
     /** A money value in a currency other than the tenant's (422). */
     const val CURRENCY_NOT_FUNCTIONAL = "member.bylaw_currency_not_functional"
 

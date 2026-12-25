@@ -22,6 +22,7 @@ class BylawPolicyChecks(
     private val currencies: MemberFunctionalCurrencyLookup,
     private val businessDates: MemberBusinessDateLookup,
     private val auditService: AuditService,
+    private val limits: BylawLegalLimits,
 ) {
     /** The tenant's functional currency, the only one a money value takes. */
     fun functionalCurrency(organisationId: UUID): String =
@@ -90,6 +91,56 @@ class BylawPolicyChecks(
         }
     }
 
+    /**
+     * Refuses the first value of [parameters] that is looser than the law on [from], the day the
+     * by-laws would start. [inputs] is the request's own list, so the refusal can name the entry.
+     */
+    fun requireWithinLaw(
+        organisationId: UUID,
+        from: LocalDate,
+        parameters: Map<BylawParameterKey, Any>,
+        inputs: List<BylawParameterInput> = emptyList(),
+    ) {
+        val limit =
+            limits
+                .on(organisationId, from)
+                .breachedBy(parameters)
+                .firstOrNull()
+                ?.limit
+                ?: return
+        val bound =
+            when (limit.kind) {
+                BylawLimitKind.MAXIMUM -> "more"
+                BylawLimitKind.MINIMUM -> "less"
+            }
+        throw InvalidOperationException(
+            code = BylawErrors.BEYOND_LEGAL_LIMIT,
+            safeDetail = "${limit.key.key} may not be $bound than ${limit.value}, the legal limit.",
+            field =
+                inputs
+                    .indexOfFirst { it.key == limit.key.key }
+                    .takeIf { it >= 0 }
+                    ?.let { "parameters[$it]" },
+        )
+    }
+
+    /**
+     * [version] with the values a law now overrides: judged on the business date, or on its start
+     * when that is later. A version that no longer applies, or never will, is not judged.
+     */
+    fun flagged(version: BylawPolicyVersion): FlaggedBylawVersion {
+        val today = businessDates.currentBusinessDate(version.organisationId)
+        val on = maxOf(version.effectiveFrom, today ?: version.effectiveFrom)
+        val ended = version.effectiveTo?.isBefore(on) ?: false
+        val breaches =
+            if (version.status in JUDGED && !ended) {
+                limits.on(version.organisationId, on).breachedBy(version.parameters)
+            } else {
+                emptyList()
+            }
+        return FlaggedBylawVersion(version, breaches)
+    }
+
     /** Locks the version `FOR UPDATE` (404 when not this tenant's) and requires it PENDING. */
     fun lockPending(
         organisationId: UUID,
@@ -125,5 +176,8 @@ class BylawPolicyChecks(
 
     private companion object {
         const val MAX_YEAR = 9999
+
+        /** A superseded version still applies until its last day. */
+        val JUDGED = setOf(BylawStatus.PENDING, BylawStatus.APPROVED, BylawStatus.SUPERSEDED)
     }
 }

@@ -44,6 +44,9 @@ class PolicySnapshot internal constructor(
     /** The member identity and KYC keys. */
     val identity: IdentityPolicy = IdentityPolicy(this.values)
 
+    /** The legal limits on a society's by-laws. */
+    val bylaws: BylawLimitsPolicy = BylawLimitsPolicy(this.values)
+
     /** The languages a tenant may present its documents in (ISO 639-1). */
     fun supportedLanguages(): List<String> =
         values.required(RegulatoryParameterCatalog.SUPPORTED_LANGUAGES)
@@ -151,6 +154,17 @@ class IdentityPolicy internal constructor(
     /** The days to answer a data-subject request; the officer sets the date when absent. */
     fun dataSubjectResponseDays(): Long =
         values.required(RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS)
+}
+
+/** How far the law lets a society's own by-laws go, as a [PolicySnapshot] states it (ADR 0062). */
+class BylawLimitsPolicy internal constructor(
+    private val values: Map<String, Any>,
+) {
+    /** The most days a voluntary exit may wait; a by-law may state fewer. */
+    fun maxExitNoticeDays(): Long = values.required(RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS)
+
+    /** The fewest months without activity before dormancy; a by-law may state more. */
+    fun minDormancyMonths(): Long = values.required(RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS)
 }
 
 /**

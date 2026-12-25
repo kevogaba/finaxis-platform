@@ -123,7 +123,12 @@ holding a member's personal data adds a `MemberDataEraser` and joins the export
 the versioned
 by-laws (`V77`; `/api/v1/tenant/bylaws`, `BylawPolicyService`,
 a proposer and a second approver) and the `SocietyPolicy` read port (`member::policy`), which a
-consumer module depends on; the pack-bound check on values is deferred. #540 built the employer
+consumer module depends on. A by-law may be stricter than the pack's `max_exit_notice_days` and
+`min_dormancy_months`, never looser (`BylawLegalLimits`; no pack value, no limit): a looser one is
+refused at proposal and approval, and one the law overtakes later is flagged on the reads
+(`legal_limit_breaches`) while `SocietyPolicy.forTenant` answers the legal limit. No pack version
+publishes either key yet (`docs/operations/publish-bylaw-limits.md`). **A new by-law the law bounds
+is one more entry in that list, never a check of its own.** #540 built the employer
 register (`V84`; `/api/v1/tenant/employers`, `EmployerService`: every registration, change,
 deactivation and reactivation is approved by a second person, unless its proposer withdraws it;
 the list takes `pending` and a name-or-code `q`), a draft's employments (`PUT` and
@@ -257,7 +262,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 26 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 28 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and

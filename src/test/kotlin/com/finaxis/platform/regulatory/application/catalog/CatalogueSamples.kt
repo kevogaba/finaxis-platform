@@ -214,6 +214,18 @@ object CatalogueSamples {
                 accepted = listOf("30", "1", "3650"),
                 refused = listOf("0", "3651", "\"30\"", "1.5"),
             ),
+            KeySample(
+                RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS,
+                "LN 82 of 2020, reg 23(6)",
+                accepted = listOf("60", "1", "365"),
+                refused = listOf("0", "366", "\"60\"", "1.5"),
+            ),
+            KeySample(
+                RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS,
+                "LN 82 of 2020, reg 27(1)",
+                accepted = listOf("12", "1", "120"),
+                refused = listOf("0", "121", "\"12\"", "1.5"),
+            ),
         )
 
     /**

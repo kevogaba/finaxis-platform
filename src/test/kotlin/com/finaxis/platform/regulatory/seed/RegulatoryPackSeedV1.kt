@@ -297,6 +297,16 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "No value is sourced",
             ),
+            OmittedKey(
+                key = "max_exit_notice_days",
+                erdStatus = ErdStatus.GAP,
+                reason = "No pack version publishes it yet",
+            ),
+            OmittedKey(
+                key = "min_dormancy_months",
+                erdStatus = ErdStatus.GAP,
+                reason = "No pack version publishes it yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

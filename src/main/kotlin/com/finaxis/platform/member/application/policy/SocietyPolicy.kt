@@ -12,7 +12,8 @@ import java.util.UUID
  */
 interface SocietyPolicy {
     /**
-     * The by-law version of [organisationId] whose window holds [date].
+     * The by-law version of [organisationId] whose window holds [date]. Where a value is looser
+     * than the legal limit on [date], the limit is returned in its place (ADR 0062 P13).
      *
      * @throws ConflictException `member.bylaw_version_missing` when none does
      */
@@ -23,7 +24,9 @@ interface SocietyPolicy {
 
     /**
      * The by-law version [policyVersionId] of [organisationId], in force or since superseded: what
-     * a record that stored the id was decided under.
+     * a record that stored the id was decided under. The values are the ones the society adopted,
+     * with no legal limit applied, since a version alone names no date: an act reads the notice or
+     * dormancy it applies from [forTenant].
      *
      * @throws ConflictException `member.bylaw_version_missing` when the tenant has no such version
      */

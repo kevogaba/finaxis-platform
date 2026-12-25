@@ -54,8 +54,8 @@ class RegulatoryParameterCatalogConsistencyTests {
         Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
 
     @Test
-    fun `the catalogue has the twenty-six keys of the ERD's table`() {
-        assertEquals(26, erdRows().size)
+    fun `the catalogue has the twenty-eight keys of the ERD's table`() {
+        assertEquals(28, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -103,8 +103,14 @@ class RegulatoryParameterCatalogConsistencyTests {
     }
 
     @Test
-    fun `a fixed date, currency or zone key accepts instrument citations only`() {
-        listOf(FINANCIAL_YEAR_START, MARKET_CURRENCY, MARKET_TIMEZONE).forEach {
+    fun `a fixed date, currency, zone or by-law limit accepts instrument citations only`() {
+        listOf(
+            FINANCIAL_YEAR_START,
+            MARKET_CURRENCY,
+            MARKET_TIMEZONE,
+            RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS,
+            RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS,
+        ).forEach {
             assertEquals(setOf(CitationForm.INSTRUMENT), definition(it).citationForms, it)
         }
     }
@@ -146,6 +152,8 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to "E2",
                 RegulatoryParameterCatalog.KYC_REFRESH_MONTHS to "E2",
                 RegulatoryParameterCatalog.DATA_SUBJECT_RESPONSE_DAYS to "E2",
+                RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS to "E2",
+                RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS to "E2",
             ),
             later,
         )

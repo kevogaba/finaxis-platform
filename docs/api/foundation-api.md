@@ -2442,6 +2442,14 @@ zero allowed, in the functional currency), `exit_notice_days` (0 to 365), `dorma
 `PENDING`. A proposal whose start has passed can no longer be approved: withdraw it and propose
 again. The values are checked again at approval.
 
+A value may be stricter than the tenant's market allows, never looser: `exit_notice_days` may not
+pass the pack's `max_exit_notice_days`, nor `dormancy_months` fall below its `min_dormancy_months`,
+on the version's start date. The reads list each value the law has since overtaken in
+`legal_limit_breaches` (`[{parameter, stated, legal_limit, limit_kind}]`, `limit_kind` being
+`MAXIMUM` or `MINIMUM`). `parameters` keeps what the society adopted, and the platform applies the
+legal limit until it is amended. The list is empty in a mutation's answer and for a version that
+no longer applies.
+
 | Status | Code | When |
 | --- | --- | --- |
 | `403` | `forbidden` | The permission is missing (named) |
@@ -2454,6 +2462,7 @@ again. The values are checked again at approval.
 | `409` | `member.business_date_missing` | The tenant has no business date |
 | `422` | `member.bylaw_parameter_unknown`, `_duplicate`, `_required` | The set of keys is wrong |
 | `422` | `member.bylaw_value_invalid` | A value its key does not admit |
+| `422` | `member.bylaw_beyond_legal_limit` | A value looser than the law; the detail states the limit |
 | `422` | `member.bylaw_currency_not_functional` | A fee in another currency |
 | `422` | `member.bylaw_date_invalid` | A year outside 1 to 9999 |
 | `422` | `member.bylaw_effective_from_past` | A start before the business date |
@@ -2463,7 +2472,7 @@ again. The values are checked again at approval.
 
 A module reads the by-laws through `SocietyPolicy` (`member::policy`) by date: the version whose
 window holds the date, or `409 member.bylaw_version_missing` (`member.bylaw_parameter_missing` for
-a value it does not state).
+a value it does not state). A value looser than the law is answered as the legal limit on that date.
 
 ### Notification Templates (#536)
 

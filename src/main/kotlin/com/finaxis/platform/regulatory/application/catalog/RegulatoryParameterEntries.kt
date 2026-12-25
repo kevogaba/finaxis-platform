@@ -14,7 +14,7 @@ import java.math.BigDecimal
 import java.time.DayOfWeek
 
 /**
- * The twenty-six definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
+ * The twenty-eight definitions of the v1 catalogue (#506, `docs/database/regulatory-erd.md`, "The
  * keys"). A key's required licence classes follow #506 decision F: only where a primary text
  * states the value (`VERIFIED`) or the owner signed it off; the identity currency and time zone
  * are required everywhere. A `GAP` key is defined but required nowhere.
@@ -31,6 +31,10 @@ internal object RegulatoryParameterEntries {
     // Sanity bounds that keep date arithmetic sane, not regulatory figures.
     private val MAXIMUM_REFRESH_MONTHS = BigDecimal("1200")
     private val MAXIMUM_RESPONSE_DAYS = BigDecimal("3650")
+
+    /** The widest values a by-law itself may state. */
+    private val MAXIMUM_NOTICE_DAYS = BigDecimal("365")
+    private val MAXIMUM_DORMANCY_MONTHS = BigDecimal("120")
 
     private val supportedLanguages =
         RegulatoryParameterDefinition(
@@ -294,6 +298,24 @@ internal object RegulatoryParameterEntries {
             maximum = MAXIMUM_RESPONSE_DAYS,
         )
 
+    private val maxExitNoticeDays =
+        period(
+            key = RegulatoryParameterCatalog.MAX_EXIT_NOTICE_DAYS,
+            unit = "days",
+            description = "The most days a by-law may make a voluntary exit wait.",
+            maximum = MAXIMUM_NOTICE_DAYS,
+            citationForms = setOf(INSTRUMENT),
+        )
+
+    private val minDormancyMonths =
+        period(
+            key = RegulatoryParameterCatalog.MIN_DORMANCY_MONTHS,
+            unit = "months",
+            description = "The fewest months without activity a by-law may set before dormancy.",
+            maximum = MAXIMUM_DORMANCY_MONTHS,
+            citationForms = setOf(INSTRUMENT),
+        )
+
     /** Every v1 definition, in the ERD's order. Last, so the definitions above are set first. */
     val all: List<RegulatoryParameterDefinition> =
         listOf(
@@ -323,6 +345,8 @@ internal object RegulatoryParameterEntries {
             entityRequiredIdentifiers,
             kycRefreshMonths,
             dataSubjectResponseDays,
+            maxExitNoticeDays,
+            minDormancyMonths,
         )
 
     /** A non-empty set of members that E2 asks of a member's application. */
@@ -348,13 +372,14 @@ internal object RegulatoryParameterEntries {
         unit: String,
         description: String,
         maximum: BigDecimal,
+        citationForms: Set<CitationForm> = setOf(INSTRUMENT, DECISION),
     ) = RegulatoryParameterDefinition(
         key = key,
         valueType = RegulatoryParameterValueType.INTEGER,
         unit = unit,
         owningEpic = "E2",
         description = description,
-        citationForms = setOf(INSTRUMENT, DECISION),
+        citationForms = citationForms,
         minimum = BigDecimal.ONE,
         maximum = maximum,
     )
