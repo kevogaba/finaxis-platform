@@ -290,7 +290,8 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 | Sentry | **Yes** | `FINAXIS_SENTRY_ENABLED` (default `true`), `FINAXIS_SENTRY_DSN`, `FINAXIS_DEPLOYMENT_ENVIRONMENT`; also `FINAXIS_SENTRY_ENABLE_CACHE_TRACING`, `FINAXIS_SENTRY_DATA_COLLECTION_USER_INFO` (sends the principal and client IP, see production-hardening.md), `FINAXIS_SENTRY_USE_GIT_COMMIT_ID_AS_RELEASE` (all default `true`) |
 | OTel endpoints/sampling/resource attributes | **Yes** | `OTEL_EXPORTER_OTLP_*_ENDPOINT`, `FINAXIS_TRACING_SAMPLING_PROBABILITY` [^otel-endpoints] |
 | OTel master on/off + per-signal export | **No** — CI build-time only [^otel] | not a Coolify variable |
-| Keycloak admin (user provisioning into Keycloak) | **No** — CI build-time only [^keycloak-admin] | not a Coolify variable |
+| Keycloak admin (user provisioning into Keycloak) | **Yes** | `FINAXIS_KEYCLOAK_ADMIN_ENABLED` (default `false`) [^keycloak-admin] |
+| Rate limiting | **Yes** | `FINAXIS_RATE_LIMIT_ENABLED` (default `true`); see `docs/architecture/rate-limiting.md` |
 
 [^email]: Once enabled, also needs `FINAXIS_SMTP_HOST`/`_PORT`/`_USERNAME`/`_PASSWORD`,
   `FINAXIS_EMAIL_FROM_ADDRESS`, `FINAXIS_EMAIL_APP_BASE_URL`.
@@ -312,12 +313,11 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
 [^keycloak-admin]: `finaxis.keycloak.admin.enabled` gates `KeycloakAdminGateway`, the client used
   to provision an approved user into Keycloak; its disabled fallback throws
   `IdentityProvisioningException` on every call, so the step fails instead of silently no-opping.
-  Frozen the same way as the OTel switches, via the `FINAXIS_KEYCLOAK_ADMIN_ENABLED` repo variable
-  (default `'false'`, unchanged from this property's own default). **Deliberately not
-  turned on by default here** — enabling it is a decision for whoever owns the Coolify inventory,
-  because it also needs real credentials supplied at runtime: `FINAXIS_KEYCLOAK_ADMIN_SERVER_URL`,
-  `FINAXIS_KEYCLOAK_ADMIN_REALM`, `FINAXIS_KEYCLOAK_ADMIN_CLIENT_ID`,
-  `FINAXIS_KEYCLOAK_ADMIN_CLIENT_SECRET`.
+  Takes effect at the next container start. Turning it on also needs
+  `FINAXIS_KEYCLOAK_ADMIN_SERVER_URL`, `FINAXIS_KEYCLOAK_ADMIN_REALM`,
+  `FINAXIS_KEYCLOAK_ADMIN_CLIENT_ID` and `FINAXIS_KEYCLOAK_ADMIN_CLIENT_SECRET`: **with it on and
+  the secret missing or blank, the application refuses to start**. Set it on the production
+  application only, so that a preview deployment never writes users into the production realm.
 
 ## Repository setup (once, in GitHub)
 
@@ -325,9 +325,10 @@ readiness-coolify-deployment-design.md` has the full empirical verification).
   `COOLIFY_TOKEN` (a Coolify API token).
 - **Variables** (optional; each already defaults to its current behaviour in the workflow):
   `FINAXIS_OTEL_ENABLED`, `FINAXIS_OTEL_TRACES_ENABLED`, `FINAXIS_OTEL_METRICS_ENABLED`,
-  `FINAXIS_OTEL_LOGS_ENABLED` (all default `'true'`), `FINAXIS_KEYCLOAK_ADMIN_ENABLED` (default
-  `'false'`). Set one and re-run the workflow to flip a build-time switch without an image
-  rebuild's worth of code changes — just a workflow re-run.
+  `FINAXIS_OTEL_LOGS_ENABLED` (all default `'true'`). Set one and re-run the workflow to flip a
+  build-time switch without an image rebuild's worth of code changes — just a workflow re-run.
+  `FINAXIS_KEYCLOAK_ADMIN_ENABLED` is no longer one of them: it is a Coolify variable, and a
+  repository variable of that name has no effect.
 
 ## Deployment flow
 

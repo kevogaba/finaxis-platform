@@ -2,6 +2,7 @@ package com.finaxis.platform.iam.adapter.inbound.startup
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.iam.adapter.outbound.cache.EffectivePermissionCacheNamespaceSweeper
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
 import com.finaxis.platform.iam.application.authorization.PermissionCacheInvalidator
 import com.finaxis.platform.iam.application.port.outbound.PermissionEffectAssignment
@@ -43,16 +44,17 @@ class EffectivePermissionCacheStartupClearerTests {
         val cacheManager = ConcurrentMapCacheManager(EffectivePermissionResolver.CACHE_NAME)
         val resolver = EffectivePermissionResolver(queries, cacheManager)
         queries.codes = setOf("branch.approve")
-        assertEquals(setOf("branch.approve"), resolver.effectivePermissions(membershipId))
+        val beforeClear = BuiltInPermissions.CODES + "branch.approve"
+        assertEquals(beforeClear, resolver.effectivePermissions(membershipId))
         queries.codes = emptySet()
-        assertEquals(setOf("branch.approve"), resolver.effectivePermissions(membershipId))
+        assertEquals(beforeClear, resolver.effectivePermissions(membershipId))
 
         EffectivePermissionCacheStartupClearer(
             PermissionCacheInvalidator(cacheManager),
             mock(),
         ).afterSingletonsInstantiated()
 
-        assertEquals(emptySet(), resolver.effectivePermissions(membershipId))
+        assertEquals(BuiltInPermissions.CODES, resolver.effectivePermissions(membershipId))
     }
 
     @Test

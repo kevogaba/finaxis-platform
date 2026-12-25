@@ -16,8 +16,8 @@ Authorization: Bearer <keycloak-jwt>
 ```
 
 The response is paginated and contains only active organisations where the user has an active
-membership and `auth.select_organisation` permission. Clients pass the selected
-`organisation_id` to the selection call.
+membership. Every active member holds `auth.select_organisation`, whatever their roles are (see
+[Authorization](#authorization)). Clients pass the selected `organisation_id` to the selection call.
 
 Browser clients call:
 
@@ -212,6 +212,11 @@ After context resolution, the application builds `AppPrincipal` with:
 - `email`
 - `fullName`
 - effective permission codes
+
+Every active membership holds `auth.select_organisation`, `auth.select_branch` and
+`iam.profile.read` without a role, so every active member can choose their organisation and branch
+and read their profile ([ADR 0065](../adr/0065-built-in-sign-in-permissions.md)). No role and no
+direct `DENY` takes them away: suspend or revoke the membership to keep a person out.
 
 Spring Security exposes permission codes as authorities. Controllers should use:
 

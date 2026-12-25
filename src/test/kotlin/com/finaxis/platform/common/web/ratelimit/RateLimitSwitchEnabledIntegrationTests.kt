@@ -3,9 +3,9 @@ package com.finaxis.platform.common.web.ratelimit
 import com.finaxis.platform.PostgresTestConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
-import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpMethod
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt
@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
 
 /**
  * The enabled counterpart of [RateLimitSwitchDisabledIntegrationTests] with the same properties:
- * the filter is a bean and in the chain, and the authenticated caller's bucket refuses the third
+ * the limiter holds its Redis connection, and the authenticated caller's bucket refuses the third
  * request.
  */
 @Import(PostgresTestConfiguration::class)
@@ -31,11 +31,11 @@ import kotlin.test.assertTrue
 @AutoConfigureMockMvc
 class RateLimitSwitchEnabledIntegrationTests(
     @Autowired private val mockMvc: MockMvc,
-    @Autowired private val context: ApplicationContext,
+    @Autowired private val beanFactory: ConfigurableListableBeanFactory,
 ) {
     @Test
     fun `the enabled limiter answers the third authenticated request with 429`() {
-        assertTrue(context.getBeansOfType(RateLimitFilter::class.java).isNotEmpty())
+        assertTrue(beanFactory.containsSingleton("rateLimitRedisBackend"))
         val responses =
             (1..3).map {
                 mockMvc

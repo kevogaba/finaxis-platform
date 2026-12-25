@@ -1644,6 +1644,10 @@ Do not invent accounting tables or columns outside those documents.
   The effective-permission cache is namespaced by schema version and cleared at start, so a
   permission migration needs no operator step; a manual SQL grant outside Flyway needs a flush —
   see `docs/security/authorization-model.md` ("Caching and invalidation").
+- **Every `ACTIVE` membership holds `auth.select_organisation`, `auth.select_branch` and
+  `iam.profile.read`** (`BuiltInPermissions.CODES`, ADR 0065), without a role; a direct `DENY` of
+  them has no effect. Keep a person out by suspending or revoking the membership. Any new place that
+  computes a member's effective access adds them.
 - A migration that adds a permission code must also insert its `kind`, its `grant_scope` and, for
   a `MUTATION`, the `permission_view_requirement` rows naming the view(s) it implies (ADR 0030;
   `V22` made the columns `NOT NULL`). `PermissionCatalogueMetadataTests` fails otherwise.

@@ -268,7 +268,7 @@ class AuthController(
         description =
             "Lists ACTIVE branches assigned to the authenticated user's active organisation " +
                 "membership, each listed once. This endpoint requires the active organisation " +
-                "context and auth.select_branch permission.",
+                "context and auth.select_branch permission, which every active member holds.",
         security = [SecurityRequirement(name = "bearer-key")],
     )
     @ApiResponses(
@@ -316,8 +316,7 @@ class AuthController(
         summary = "List available organisations",
         description =
             "Lists active organisations where the authenticated user has an active membership " +
-                "and the auth.select_organisation permission. This endpoint does not require " +
-                "an active organisation context.",
+                "of them. This endpoint does not require an active organisation context.",
         security = [SecurityRequirement(name = "bearer-key")],
     )
     @ApiResponses(

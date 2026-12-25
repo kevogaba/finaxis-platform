@@ -60,13 +60,16 @@ The switches and every policy's `capacity`, `refill-tokens` and `refill-period` 
 `FINAXIS_RATE_LIMIT_*` environment variables; `paths.excluded` and `paths.rules` have none and
 change through configuration properties. Keep limits out of business logic.
 
-**The `enabled` switch and the AOT image.** `RateLimitConfiguration` is `@ConditionalOnProperty`,
-and that condition is fixed at Spring AOT image build, not at start. In a shipped image built with
-the default `true`, `FINAXIS_RATE_LIMIT_ENABLED=false` still turns limiting off per request:
-`RateLimitFilter`'s first check is `!properties.enabled`, so every request passes through. The
-rate-limit beans and the Redis connection they open at start still exist, though. The
-`DeniedAccessAuditor` keeps its denial-row limiting, because it consults the bucket bean that is
-present, and it does not log its startup `WARN` (that `WARN` is for an image without the bean).
+**The `enabled` switch.** It is read when the application starts, so
+`FINAXIS_RATE_LIMIT_ENABLED=false` and a restart turn limiting off in any image, however it was
+built. The rate-limit beans are always registered (Spring AOT would fix a `@ConditionalOnProperty`
+at image build). With the switch off:
+
+- `RateLimitFilter`'s first check is `!properties.enabled`, so every request passes through and no
+  `RateLimit-*` header is sent;
+- the limiter's Redis connection is never opened (its bean is `@Lazy` and nothing asks for it);
+- the `DeniedAccessAuditor` has no bucket, so it writes a row for every denial and says so in a
+  startup `WARN`.
 
 ## Keys
 

@@ -16,14 +16,9 @@ import org.springframework.aot.hint.RuntimeHintsRegistrar
  * Both users on the classpath are registered: Hibernate Validator's pair, and the RESTEasy set that
  * arrives with `keycloak-admin-client`.
  *
- * An earlier revision registered only Hibernate Validator, on the reasoning that RESTEasy's gateway
- * is conditioned out of the image so forcing its classes in "would only add weight" - and left a
- * note that `FINAXIS_KEYCLOAK_ADMIN_ENABLED=true` "needs them listed here too". That reasoning does
- * not hold, and the note describes a supported build that does not work. `@ConditionalOnProperty`
- * conditions out the **bean**, not the dependency: the RESTEasy jars are on the image classpath
- * either way. So the weight was being paid already, while the one build variant that needs the
- * hints was the variant that failed - on its first admin call, with an implementation-not-found
- * error, after building cleanly.
+ * The RESTEasy set is needed by every image: `FINAXIS_KEYCLOAK_ADMIN_ENABLED` is read when the
+ * container starts, so any image can be asked to call Keycloak. Without these hints it would build
+ * cleanly and fail on its first admin call, with an implementation-not-found error.
  *
  * The names are the generated implementations JBoss Logging resolves by `Class.forName`, read out
  * of the jars rather than guessed. `registerTypeIfPresent` keeps each one a no-op if a future
@@ -63,7 +58,7 @@ class JBossLoggingHints : RuntimeHintsRegistrar {
             )
 
         /**
-         * RESTEasy's set, needed by an image built with `FINAXIS_KEYCLOAK_ADMIN_ENABLED=true`.
+         * RESTEasy's set, needed by an image started with `FINAXIS_KEYCLOAK_ADMIN_ENABLED=true`.
          *
          * One per RESTEasy module the Keycloak admin client pulls in: the JAX-RS core, the client,
          * and the Jackson, JAXB and multipart providers it registers. Each module generates its own

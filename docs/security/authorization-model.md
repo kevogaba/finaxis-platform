@@ -644,6 +644,12 @@ Effective permissions are resolved for one active membership and optional select
 3. Active branch-scoped role grants apply only when that exact branch is selected.
 4. Direct membership permission effects are applied.
 5. Direct `DENY` effects remove codes from the final allowed set.
+6. The built-in codes `auth.select_organisation`, `auth.select_branch` and `iam.profile.read` are
+   added, whatever the roles and overrides say, so every active member can sign in.
+
+A direct `DENY` of a built-in code therefore has no effect, and neither has taking one out of a
+role. **To keep a person out of an organisation, suspend or revoke their membership**
+([ADR 0065](../adr/0065-built-in-sign-in-permissions.md)). The codes are `BuiltInPermissions.CODES`.
 
 The schema supports direct membership overrides in `membership_permission` with `ALLOW` and
 `DENY`. The resolver returns permission codes only.
@@ -660,6 +666,8 @@ from it which branch a branch-scope grant belongs to. `GET /api/v1/auth/me` ther
   joins as `branchIdsGranting`). A code held both ways is reported once, as `TENANT`.
 - A direct `ALLOW` is tenant-wide and reports `TENANT`; a direct `DENY` removes the code from the
   list, as it does from the resolved set. A membership that is not `ACTIVE` reports none.
+- The three built-in codes always report `TENANT` for an `ACTIVE` membership, and a `DENY` does not
+  remove them.
 - It spans every `ACTIVE` branch rather than only the selected one, so it is **read fresh** and
   never stored under the resolver's `(membershipId, branchId)` cache key: a revocation or a
   branch suspension shows on the next request, with no eviction.

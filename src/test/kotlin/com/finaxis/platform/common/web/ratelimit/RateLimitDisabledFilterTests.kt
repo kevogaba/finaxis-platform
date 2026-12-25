@@ -17,9 +17,8 @@ import kotlin.test.assertNotNull
  * With `finaxis.rate-limit.enabled=false` the filter passes every request through and never asks
  * the limiter, so a limiter that would refuse everything cannot affect a request.
  *
- * This is the AOT path: in an image built with the default `true` the filter bean exists, and
- * `enabled=false` at runtime must still pass every request through. The integration counterpart
- * is `RateLimitSwitchDisabledIntegrationTests`.
+ * The filter is always registered and in the chain. The integration counterpart is
+ * `RateLimitSwitchDisabledIntegrationTests`.
  */
 class RateLimitDisabledFilterTests {
     @Test

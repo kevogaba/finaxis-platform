@@ -103,11 +103,6 @@ jobs:
           FINAXIS_OTEL_TRACES_ENABLED: ${{ vars.FINAXIS_OTEL_TRACES_ENABLED || 'true' }}
           FINAXIS_OTEL_METRICS_ENABLED: ${{ vars.FINAXIS_OTEL_METRICS_ENABLED || 'true' }}
           FINAXIS_OTEL_LOGS_ENABLED: ${{ vars.FINAXIS_OTEL_LOGS_ENABLED || 'true' }}
-          # Off by default, matching this property's own default - see
-          # docs/operations/native-image-deployment.md. Enabling it needs real Keycloak admin
-          # client credentials supplied to the deployment too, so this is a decision for whoever
-          # owns that Coolify inventory, not something this workflow assumes.
-          FINAXIS_KEYCLOAK_ADMIN_ENABLED: ${{ vars.FINAXIS_KEYCLOAK_ADMIN_ENABLED || 'false' }}
         run: ./gradlew --no-daemon bootBuildImage
 
       - name: Log in to GHCR

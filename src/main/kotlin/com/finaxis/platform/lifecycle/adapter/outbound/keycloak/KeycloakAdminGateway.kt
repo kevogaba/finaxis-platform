@@ -12,17 +12,13 @@ import org.keycloak.admin.client.CreatedResponseUtil
 import org.keycloak.admin.client.Keycloak
 import org.keycloak.admin.client.resource.UsersResource
 import org.keycloak.representations.idm.UserRepresentation
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory
-import org.springframework.stereotype.Component
 
 /**
  * Keycloak Admin REST implementation of identity provisioning. Every call goes through one
  * [ExternalIntegration], makes one attempt, and fails as an [IdentityProvisioningException] whose
  * kind comes from [KeycloakFailures].
  */
-@Component
-@ConditionalOnProperty("finaxis.keycloak.admin.enabled", havingValue = "true")
 class KeycloakAdminGateway(
     private val keycloak: Keycloak,
     private val properties: KeycloakAdminProperties,

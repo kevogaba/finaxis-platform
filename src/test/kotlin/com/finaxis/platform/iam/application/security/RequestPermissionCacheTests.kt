@@ -2,6 +2,7 @@ package com.finaxis.platform.iam.application.security
 
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.iam.FixedViewRequirements
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
 import com.finaxis.platform.iam.application.port.outbound.PermissionEffectAssignment
 import com.finaxis.platform.iam.application.port.outbound.PermissionResolutionQueries
@@ -23,8 +24,8 @@ class RequestPermissionCacheTests {
             )
         val cache = requestCache(queries)
 
-        assertEquals(setOf("branch.create"), cache.effectivePermissions(membershipId, null))
-        assertEquals(setOf("branch.create"), cache.effectivePermissions(membershipId, null))
+        assertEquals(withBuiltIn("branch.create"), cache.effectivePermissions(membershipId, null))
+        assertEquals(withBuiltIn("branch.create"), cache.effectivePermissions(membershipId, null))
 
         assertEquals(1, queries.resolveCount(PermissionKey(membershipId, null)))
     }
@@ -42,13 +43,24 @@ class RequestPermissionCacheTests {
             )
         val cache = requestCache(queries)
 
-        assertEquals(setOf("organisation.read"), cache.effectivePermissions(membershipId, null))
-        assertEquals(setOf("branch.create"), cache.effectivePermissions(membershipId, branchId))
-        assertEquals(setOf("branch.create"), cache.effectivePermissions(membershipId, branchId))
+        assertEquals(
+            withBuiltIn("organisation.read"),
+            cache.effectivePermissions(membershipId, null),
+        )
+        assertEquals(
+            withBuiltIn("branch.create"),
+            cache.effectivePermissions(membershipId, branchId),
+        )
+        assertEquals(
+            withBuiltIn("branch.create"),
+            cache.effectivePermissions(membershipId, branchId),
+        )
 
         assertEquals(1, queries.resolveCount(PermissionKey(membershipId, null)))
         assertEquals(1, queries.resolveCount(PermissionKey(membershipId, branchId)))
     }
+
+    private fun withBuiltIn(code: String): Set<String> = BuiltInPermissions.CODES + code
 
     private fun requestCache(queries: CountingPermissionQueries): RequestPermissionCache =
         RequestPermissionCache(

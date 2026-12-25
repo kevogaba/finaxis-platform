@@ -15,9 +15,11 @@ import com.finaxis.platform.common.context.TenantContext
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.ratelimit.RateLimitDecision
 import com.finaxis.platform.common.web.ratelimit.RateLimitPolicy
+import com.finaxis.platform.common.web.ratelimit.RateLimitProperties
 import com.finaxis.platform.common.web.ratelimit.RateLimiterService
 import org.junit.jupiter.api.Test
 import org.mockito.kotlin.mock
+import org.mockito.kotlin.verifyNoInteractions
 import org.mockito.kotlin.whenever
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.mock.web.MockHttpServletRequest
@@ -47,18 +49,21 @@ class DeniedAccessAuditorTests {
             addHeader("Authorization", "Bearer secret-token")
         }
 
-    private fun auditor(properties: DeniedAccessAuditProperties = DeniedAccessAuditProperties()) =
-        DeniedAccessAuditor(
-            AuditService(
-                AuditEventRepository {
-                    if (failWrites) error("database down")
-                    audits += it
-                },
-                Clock.systemUTC(),
-            ),
-            provider,
-            properties,
-        )
+    private fun auditor(
+        properties: DeniedAccessAuditProperties = DeniedAccessAuditProperties(),
+        rateLimits: RateLimitProperties = RateLimitProperties(),
+    ) = DeniedAccessAuditor(
+        AuditService(
+            AuditEventRepository {
+                if (failWrites) error("database down")
+                audits += it
+            },
+            Clock.systemUTC(),
+        ),
+        provider,
+        rateLimits,
+        properties,
+    )
 
     private fun asCaller(
         tenantId: java.util.UUID? = tenant,
@@ -97,6 +102,20 @@ class DeniedAccessAuditorTests {
         asCaller { repeat(50) { auditor.securityDenial(request, "forbidden") } }
 
         assertEquals(3, audits.size)
+    }
+
+    @Test
+    fun `with rate limiting off every denial is written and the limiter is not asked`() {
+        val auditor =
+            auditor(
+                DeniedAccessAuditProperties(capacity = 3),
+                RateLimitProperties(enabled = false),
+            )
+
+        asCaller { repeat(5) { auditor.securityDenial(request, "forbidden") } }
+
+        assertEquals(5, audits.size)
+        verifyNoInteractions(provider)
     }
 
     @Test

@@ -43,7 +43,7 @@ class AuthSelectionClearBranchTests {
     }
 
     @Test
-    fun `select branch without a branch id still requires the branch selection permission`() {
+    fun `select branch without a branch id is refused once the membership is suspended`() {
         val userId = uuidV7()
         val organisationId = uuidV7()
         val membershipId = uuidV7()
@@ -59,7 +59,7 @@ class AuthSelectionClearBranchTests {
                             MembershipStatus.ACTIVE,
                         ),
                 ),
-                grantedPermissions = setOf("auth.select_organisation"),
+                resolvedStatus = MembershipStatus.SUSPENDED,
             )
 
         assertThrows<OrganisationSelectionDeniedException> {

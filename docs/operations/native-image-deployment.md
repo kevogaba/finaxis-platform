@@ -183,8 +183,8 @@ contains for good. Setting the property at runtime does not bring a bean back.
 
 The conditionals that matter here:
 
-- `finaxis.keycloak.admin.enabled` defaults to `false`, so the Keycloak admin gateway is
-  absent and the no-op `IdentityProvisioningGateway` is baked in.
+- `management.opentelemetry.enabled` and its per-signal export flags are Spring Boot's own
+  conditions, so the `FINAXIS_OTEL_*_ENABLED` value of the build decides which exporters exist.
 - No profile is active during `processAot`, so `@Profile("local")` beans such as
   `LocalPlatformSmokeMembershipSeeder` are not in the image at all.
 
@@ -192,8 +192,13 @@ The conditionals that matter here:
 set the deployment needs:
 
 ```bash
-FINAXIS_KEYCLOAK_ADMIN_ENABLED=true ./gradlew bootBuildImage
+FINAXIS_OTEL_TRACES_ENABLED=false ./gradlew bootBuildImage
 ```
+
+Because of that, `processAot` declares a digest of every `FINAXIS_*` variable as an input
+(`build.gradle.kts`): changing one runs it again, where Gradle would otherwise reuse the output of
+the previous environment. The input is a SHA-256, never the values, because a developer's
+environment can hold secrets.
 
 Everything that is a plain property rather than a bean condition still resolves at runtime:
 `application.yaml`, `application-production.yaml`, the `FINAXIS_*` variables, and the
@@ -202,8 +207,9 @@ includes `finaxis.email.enabled` as of `docs/architecture/email-delivery.md`'s c
 description: `EmailConfiguration` registers a single unconditional bean that branches on the
 property inside its method body rather than gating which bean gets registered, specifically so
 `FINAXIS_EMAIL_ENABLED` can be flipped by restarting a deployed container - JVM or native -
-without a rebuild. `finaxis.keycloak.admin.enabled` above has no equivalent treatment yet, so it
-remains frozen at build time like any other `@ConditionalOnProperty` bean condition.
+without a rebuild. `finaxis.keycloak.admin.enabled` (`KeycloakAdminConfiguration`) and
+`finaxis.rate-limit.enabled` (`RateLimitConfiguration`) work the same way: the beans are always
+registered, and the client each one needs is lazy and created only while its switch is on.
 
 `developmentOnly` dependencies - DevTools and `spring-boot-docker-compose` - are excluded
 from the native classpath by the Spring Boot Gradle plugin, so the compose-derived
@@ -302,10 +308,8 @@ Caused by: java.lang.IllegalArgumentException: Invalid logger interface
 ```
 
 That takes Hibernate Validator down, and with it every `@ConfigurationProperties` binding.
-Only Hibernate Validator's pair is registered; the other JBoss Logging users on the classpath
-arrive through RESTEasy under `keycloak-admin-client`, whose gateway is conditioned out of the
-image, so forcing them in would only add weight. An image built with
-`FINAXIS_KEYCLOAK_ADMIN_ENABLED=true` needs those listed in the registrar too.
+Hibernate Validator's pair is registered, and so is the RESTEasy set that arrives under
+`keycloak-admin-client`: any image can be started with `FINAXIS_KEYCLOAK_ADMIN_ENABLED=true`.
 
 ### CGLIB proxies AOT cannot see
 

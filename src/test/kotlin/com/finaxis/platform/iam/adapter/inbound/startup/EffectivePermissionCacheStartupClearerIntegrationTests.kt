@@ -4,6 +4,7 @@ import com.finaxis.platform.PostgresTestConfiguration
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.TestMemberNumbers
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.iam.application.authorization.BuiltInPermissions
 import com.finaxis.platform.iam.application.authorization.EffectivePermissionResolver
 import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.Test
@@ -68,7 +69,8 @@ class EffectivePermissionCacheStartupClearerIntegrationTests(
             try {
                 val membershipId = membershipWithDirectBranchCreate()
 
-                assertEquals(setOf("branch.create"), resolver.effectivePermissions(membershipId))
+                val beforeMigration = BuiltInPermissions.CODES + "branch.create"
+                assertEquals(beforeMigration, resolver.effectivePermissions(membershipId))
                 // The Redis cache writes asynchronously: wait for the entry to be readable so
                 // neither the stale read nor the clear below races the write.
                 val cache = cacheManager.getCache(EffectivePermissionResolver.CACHE_NAME)!!
@@ -86,7 +88,7 @@ class EffectivePermissionCacheStartupClearerIntegrationTests(
                 )
 
                 assertEquals(
-                    setOf("branch.create"),
+                    beforeMigration,
                     resolver.effectivePermissions(membershipId),
                     "without the clear the cache still serves the pre-migration answer",
                 )

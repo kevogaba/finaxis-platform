@@ -18,6 +18,8 @@ import org.springframework.boot.gradle.tasks.bundling.BootBuildImage
 import org.springframework.boot.gradle.tasks.bundling.BootJar
 import java.lang.management.ManagementFactory
 import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.HexFormat
 
 // Versions pinned here only for jOOQ codegen bootstrapping; keep aligned with the versions
 // resolved for the application's own Flyway/PostgreSQL dependencies below.
@@ -1177,8 +1179,22 @@ tasks.matching { it.name == "processTestAot" }.configureEach {
     enabled = false
 }
 
+// `processAot` starts the application context, so the `FINAXIS_*` environment of the build is part
+// of its output. Only a digest is declared: an input value can be shown by `--info` and in a build
+// scan, and these variables can hold secrets. Sentry's bundle id, new on every build, happens to
+// keep the task from being reused at all; this must not be the only thing that does.
+val finaxisEnvironmentDigest =
+    providers.environmentVariablesPrefixedBy("FINAXIS_").map { variables ->
+        val digest = MessageDigest.getInstance("SHA-256")
+        variables.toSortedMap().forEach { (name, value) ->
+            digest.update("$name=$value\u0000".toByteArray())
+        }
+        HexFormat.of().formatHex(digest.digest())
+    }
+
 tasks.matching { it.name == "processAot" }.configureEach {
     enabled = aotEnabled
+    inputs.property("finaxisEnvironment", finaxisEnvironmentDigest)
 }
 
 // `processAot` writes the `aot` sources but `compileAotJava` compiles whatever is in that source

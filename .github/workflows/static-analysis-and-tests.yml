@@ -111,7 +111,6 @@ jobs:
           FINAXIS_OTEL_TRACES_ENABLED: ${{ vars.FINAXIS_OTEL_TRACES_ENABLED || 'true' }}
           FINAXIS_OTEL_METRICS_ENABLED: ${{ vars.FINAXIS_OTEL_METRICS_ENABLED || 'true' }}
           FINAXIS_OTEL_LOGS_ENABLED: ${{ vars.FINAXIS_OTEL_LOGS_ENABLED || 'true' }}
-          FINAXIS_KEYCLOAK_ADMIN_ENABLED: ${{ vars.FINAXIS_KEYCLOAK_ADMIN_ENABLED || 'false' }}
         run: ./gradlew --no-daemon -PenableAot=true compileAotJava
 
       - name: Upload reports on failure
