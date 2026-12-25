@@ -3,6 +3,7 @@ package com.finaxis.platform.accounting.adapter.inbound.web
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.ManualJournalLineRequest
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toLines
 import com.finaxis.platform.accounting.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.domain.ManualJournalLine
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.id.uuidV7
@@ -32,7 +33,7 @@ class ManualJournalRequestMappingTests {
     fun `an amount prints as the plain decimal, never in exponent form or rounded`() {
         fun printed(amount: String) =
             ManualJournalLine(1, uuidV7(), PostingSide.DEBIT, BigDecimal(amount), "KES", null)
-                .toResponse()
+                .shown()
                 .amount
 
         assertEquals("1000", printed("1E+3"))
@@ -66,10 +67,10 @@ class ManualJournalRequestMappingTests {
                 .copy(
                     functionalPerUnitRate = BigDecimal("1.295E+2"),
                     functionalAmount = BigDecimal("1.295E+4"),
-                ).toResponse()
+                ).shown()
         assertEquals("129.5", response.functionalPerUnitRate)
         assertEquals("12950", response.functionalAmount)
-        assertEquals(null, lines[1].toResponse().functionalPerUnitRate)
+        assertEquals(null, lines[1].shown().functionalPerUnitRate)
     }
 
     @Test
@@ -95,4 +96,8 @@ class ManualJournalRequestMappingTests {
             assertEquals(1, violations(it), "$it is refused")
         }
     }
+
+    /** The line as the API shows it, with a name for its account. */
+    private fun ManualJournalLine.shown() =
+        toResponse(mapOf(accountId to GlAccountName("1000", "Cash")))
 }

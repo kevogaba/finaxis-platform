@@ -20,6 +20,7 @@ import com.finaxis.platform.accounting.support.ManualJournalAccessKind
 import com.finaxis.platform.accounting.support.MutableContextLookup
 import com.finaxis.platform.accounting.support.NoTransitionEvents
 import com.finaxis.platform.accounting.support.PostingEngineHarness
+import com.finaxis.platform.accounting.support.RecordingAccountNames
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -769,6 +770,7 @@ open class ManualJournalServiceTestFixture {
             journals = store,
             revisionStore = journals,
             accounts = accounts,
+            accountNames = RecordingAccountNames(),
             tenants = harness.tenants,
             makers = makers,
             engine = harness.engine,

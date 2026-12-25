@@ -203,6 +203,23 @@ class GlAccountControllerTests
         }
 
         @Test
+        fun `the search text reaches the service with the other filters`() {
+            doReturn(GlAccountPage(emptyList(), null, 25)).whenever(chart).list(any())
+
+            mockMvc
+                .get(ApiPaths.ACCOUNTING_GL_ACCOUNTS) {
+                    param("q", "cash")
+                    param("control", "true")
+                    with(authentication(token("gl_account.view")))
+                }.andExpect { status { isOk() } }
+
+            val command = argumentCaptor<ListGlAccountsCommand>()
+            verify(chart).list(command.capture())
+            assertEquals("cash", command.firstValue.search)
+            assertEquals(true, command.firstValue.isControlAccount)
+        }
+
+        @Test
         fun `an unparseable cursor is a 400 invalid_parameter, never a 500`() {
             listOf("not a code", "a".repeat(AccountCode.MAX_LENGTH + 1), " ").forEach { cursor ->
                 mockMvc

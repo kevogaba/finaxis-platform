@@ -284,6 +284,7 @@ internal class FakeGlAccountStore(
         afterCode: AccountCode?,
         pageSize: Int,
         isControlAccount: Boolean?,
+        search: String?,
     ) = GlAccountPage(accounts.values.toList(), null)
 }
 

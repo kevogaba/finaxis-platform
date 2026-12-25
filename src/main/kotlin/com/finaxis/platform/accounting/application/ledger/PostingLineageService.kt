@@ -1,6 +1,8 @@
 package com.finaxis.platform.accounting.application.ledger
 
 import com.finaxis.platform.accounting.AccountingPermissionGuard
+import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.GlAccountNameLookup
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.common.application.GatedRead
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -22,6 +24,9 @@ import java.util.UUID
  * `corrects_posting_request_id`). Each is null until it happens, and each is read through the
  * unique index on its backward column, so a lineage is complete in both directions without a
  * scan. [PostingRequestView.correctsPostingRequestId] remains the backward pointer.
+ *
+ * [accountNames] holds the code and present name of every account [lines] are on. Only
+ * [PostingLineageService.findByJournal], the read people see, fills it.
  */
 data class PostingLineage(
     val request: PostingRequestView,
@@ -29,6 +34,7 @@ data class PostingLineage(
     val lines: List<JournalLineView>,
     val reversedByJournalEntryId: UUID? = null,
     val correctedByPostingRequestId: UUID? = null,
+    val accountNames: Map<UUID, GlAccountName> = emptyMap(),
 )
 
 /** One bounded page of lineages for a business entity, newest request first. */
@@ -57,6 +63,7 @@ class PostingLineageService(
     private val permissions: AccountingPermissionGuard,
     private val pagination: PaginationProperties,
     private val access: JournalAccess,
+    private val accountNames: GlAccountNameLookup,
 ) {
     /** The lineage recorded for a source module's durable reference, or null. */
     @Transactional(readOnly = true)
@@ -91,12 +98,15 @@ class PostingLineageService(
                 "journal_entry ${journal.id} references posting_request " +
                     "${journal.postingRequestId}, which does not exist; the foreign key forbids this"
             }
+        val lines = journals.findJournalLines(query.organisationId, journal.id)
         return forward(
             query.organisationId,
             PostingLineage(
                 request = request,
                 journal = journal,
-                lines = journals.findJournalLines(query.organisationId, journal.id),
+                lines = lines,
+                accountNames =
+                    accountNames.find(query.organisationId, lines.map { it.accountId }),
             ),
         )
     }

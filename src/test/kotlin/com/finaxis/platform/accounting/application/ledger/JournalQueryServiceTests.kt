@@ -6,7 +6,9 @@ import com.finaxis.platform.accounting.AccountingTenantLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.AccountingPermissions
 import com.finaxis.platform.accounting.domain.JournalEntryType
+import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.support.FakeJournalReadStore
+import com.finaxis.platform.accounting.support.RecordingAccountNames
 import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.InvalidRequestException
 import com.finaxis.platform.common.application.MissingPermissionException
@@ -84,7 +86,9 @@ class JournalQueryServiceTests {
     private val tenants: AccountingTenantLookup = mock()
     private val bounds = PaginationProperties(defaultPageSize = 2, maxPageSize = 3)
     private val access = JournalAccess(guard, search)
-    private val service = JournalQueryService(access, reads, search, guard, tenants, bounds)
+    private val names = RecordingAccountNames()
+    private val posted = PostedJournalAssembler(reads, names)
+    private val service = JournalQueryService(access, posted, search, guard, tenants, bounds)
 
     private val organisation = uuidV7()
     private val actor = uuidV7()
@@ -108,6 +112,19 @@ class JournalQueryServiceTests {
         assertEquals(PostingErrorCodes.JOURNAL_NOT_FOUND, missing.code)
         assertTrue(branchChecks.isEmpty(), "a tenant-wide grant never asks about a branch")
         assertEquals(listOf<Set<UUID>?>(null, null), search.visibleAsked)
+    }
+
+    @Test
+    fun `the accounts of a journal are named in one read, whatever its line count`() {
+        tenantWide += AccountingPermissions.JOURNAL_VIEW
+        val journal = seed(branch = ownBranch)
+        val accounts = List(3) { uuidV7() }
+        reads.putLines(journal.id, accounts.mapIndexed { index, id -> line(index + 1, id) })
+
+        val read = service.get(organisation, journal.id, actor)
+
+        assertEquals(accounts.toSet(), read.accountNames.keys)
+        assertEquals(listOf(organisation to accounts.toSet()), names.asked)
     }
 
     @Test
@@ -303,6 +320,22 @@ class JournalQueryServiceTests {
         search.known += journal
         return journal
     }
+
+    private fun line(
+        number: Int,
+        accountId: UUID,
+    ) = JournalLineView(
+        lineNumber = number,
+        accountId = accountId,
+        side = PostingSide.DEBIT,
+        amount = BigDecimal.ONE,
+        currencyCode = "KES",
+        functionalAmount = BigDecimal.ONE,
+        exchangeRate = BigDecimal.ONE,
+        narrative = null,
+        subledgerReference = null,
+        sourceModule = "accounting",
+    )
 
     /** One search as the store was asked for it. */
     private data class SearchCall(

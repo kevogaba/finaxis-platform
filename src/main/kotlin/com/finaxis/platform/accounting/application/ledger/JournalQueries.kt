@@ -3,6 +3,8 @@ package com.finaxis.platform.accounting.application.ledger
 import com.finaxis.platform.accounting.AccountingBranchVisibility
 import com.finaxis.platform.accounting.AccountingPermissionGuard
 import com.finaxis.platform.accounting.AccountingTenantLookup
+import com.finaxis.platform.accounting.application.GlAccountName
+import com.finaxis.platform.accounting.application.GlAccountNameLookup
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.application.reporting.ReportWindowPolicy
 import com.finaxis.platform.accounting.domain.AccountingPermissions
@@ -96,13 +98,15 @@ data class JournalSearchPage(
 
 /**
  * A posted journal as the REST surface reads it: the header, its lines in line order and the
- * reversal that cancelled it, when there is one. Carries no posting-request fingerprint and no
+ * reversal that cancelled it, when there is one, with the code and present name of every account
+ * its lines are on. Carries no posting-request fingerprint and no
  * facts: those stay in the ledger.
  */
 data class PostedJournal(
     val header: JournalEntryView,
     val lines: List<JournalLineView>,
     val reversedByJournalEntryId: UUID?,
+    val accountNames: Map<UUID, GlAccountName>,
 )
 
 /**
@@ -184,6 +188,29 @@ class JournalAccess(
 }
 
 /**
+ * Completes a journal the caller may already see: its lines, what reversed it and what its accounts
+ * are called. It checks no permission, so only a service that found the header through
+ * [JournalAccess] may call it.
+ */
+@Component
+class PostedJournalAssembler(
+    private val journals: JournalReadStore,
+    private val accountNames: GlAccountNameLookup,
+) {
+    /** The whole journal of [header]. */
+    fun of(header: JournalEntryView): PostedJournal {
+        val lines = journals.findJournalLines(header.organisationId, header.id)
+        return PostedJournal(
+            header = header,
+            lines = lines,
+            reversedByJournalEntryId =
+                journals.findReversalIds(header.organisationId, listOf(header.id))[header.id],
+            accountNames = accountNames.find(header.organisationId, lines.map { it.accountId }),
+        )
+    }
+}
+
+/**
  * The posted-journal reads of the REST surface (#52): a search over a bounded window, and one
  * journal by id or by its gapless entry number.
  *
@@ -197,7 +224,7 @@ class JournalAccess(
 @Service
 class JournalQueryService(
     private val access: JournalAccess,
-    private val journals: JournalReadStore,
+    private val posted: PostedJournalAssembler,
     private val search: JournalSearchStore,
     private val permissions: AccountingPermissionGuard,
     private val tenants: AccountingTenantLookup,
@@ -254,7 +281,7 @@ class JournalQueryService(
         val header =
             access.visibleById(organisationId, actorId, journalEntryId)
                 ?: throw notFound("No such journal exists for this organisation.")
-        return posted(header)
+        return posted.of(header)
     }
 
     /** One journal with its lines, by the gapless entry number an accountant quotes. */
@@ -268,7 +295,7 @@ class JournalQueryService(
         val header =
             access.visibleByNumber(organisationId, actorId, entryNumber)
                 ?: throw notFound("No journal with that entry number exists for this organisation.")
-        return posted(header)
+        return posted.of(header)
     }
 
     private fun authorise(query: JournalSearchQuery) {
@@ -298,14 +325,6 @@ class JournalQueryService(
             )
         }
     }
-
-    private fun posted(header: JournalEntryView) =
-        PostedJournal(
-            header = header,
-            lines = journals.findJournalLines(header.organisationId, header.id),
-            reversedByJournalEntryId =
-                journals.findReversalIds(header.organisationId, listOf(header.id))[header.id],
-        )
 
     private fun notFound(detail: String) =
         ResourceNotFoundException(code = PostingErrorCodes.JOURNAL_NOT_FOUND, safeDetail = detail)

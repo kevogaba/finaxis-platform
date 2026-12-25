@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting.adapter.inbound.web
 
+import com.finaxis.platform.accounting.application.GlAccountName
 import com.finaxis.platform.accounting.application.HistoryPage
 import com.finaxis.platform.accounting.application.Patch
 import com.finaxis.platform.accounting.application.manual.CreateManualJournalCommand
@@ -186,6 +187,8 @@ class ManualJournalControllerTests
                     jsonPath("$.lines[0].line_number") { value(1) }
                     jsonPath("$.lines[0].side") { value("DEBIT") }
                     jsonPath("$.lines[0].amount") { value("1000.10") }
+                    jsonPath("$.lines[0].account_code") { value("1000") }
+                    jsonPath("$.lines[0].account_name") { value("Cash") }
                     jsonPath("$.lines[1].amount") { value("1000") }
                     jsonPath("$.lines[1].currency_code") { value("KES") }
                 }
@@ -194,6 +197,7 @@ class ManualJournalControllerTests
         @Test
         fun `revisions are an offset page of replaced versions in snake case`() {
             val id = uuidV7()
+            val lines = lines()
             val revision =
                 ManualJournalRevision(
                     organisationId,
@@ -207,9 +211,10 @@ class ManualJournalControllerTests
                     null,
                     null,
                     LocalDate.of(2027, 1, 15),
-                    lines(),
+                    lines,
                     actorId,
                     Instant.parse("2027-01-15T10:00:00Z"),
+                    names(lines),
                 )
             doReturn(HistoryPage(listOf(revision), 1, 10, 11L))
                 .whenever(journals)
@@ -227,6 +232,7 @@ class ManualJournalControllerTests
                     jsonPath("$.items[0].title") { value("Old") }
                     jsonPath("$.items[0].posting_date") { value("15-01-2027") }
                     jsonPath("$.items[0].lines[0].amount") { value("1000.10") }
+                    jsonPath("$.items[0].lines[0].account_code") { value("1000") }
                     jsonPath("$.items[0].amended_by") { value(actorId.toString()) }
                     jsonPath("$.page.total_items") { value(11) }
                 }
@@ -729,5 +735,9 @@ class ManualJournalControllerTests
             narrative: String?,
         ) = ManualJournalLine(number, uuidV7(), side, BigDecimal(amount), "KES", narrative)
 
-        private fun detail(journal: ManualJournal) = ManualJournalDetail(journal, lines())
+        private fun detail(journal: ManualJournal) =
+            lines().let { ManualJournalDetail(journal, it, names(it)) }
+
+        private fun names(lines: List<ManualJournalLine>) =
+            lines.associate { it.accountId to GlAccountName("1000", "Cash") }
     }
