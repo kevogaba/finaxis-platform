@@ -1,6 +1,7 @@
 package com.finaxis.platform.regulatory.application.policy
 
 import com.finaxis.platform.regulatory.application.catalog.RegulatoryParameterCatalog
+import java.math.BigDecimal
 
 /**
  * What a pack version says about member shares (#553, ADR 0064 S3): a grouped view of
@@ -21,4 +22,8 @@ class ShareTermsPolicy internal constructor(
     /** Whether raising the par value or the minimum needs the regulator's approval. */
     fun shareTermsIncreaseRequiresApproval(): Boolean =
         values.required(RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL)
+
+    /** The most of the share capital one member may hold, a percentage from 0 to 100. */
+    fun maxShareOwnershipPercent(): BigDecimal =
+        values.required(RegulatoryParameterCatalog.MAX_SHARE_OWNERSHIP_PERCENT)
 }

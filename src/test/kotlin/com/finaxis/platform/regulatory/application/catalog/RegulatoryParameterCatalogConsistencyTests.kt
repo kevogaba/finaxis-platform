@@ -54,8 +54,8 @@ class RegulatoryParameterCatalogConsistencyTests {
         Regex("(?<!UN)VERIFIED").containsMatchIn(cell) || cell.contains("(owner, W7)")
 
     @Test
-    fun `the catalogue has the thirty-one keys of the ERD's table`() {
-        assertEquals(31, erdRows().size)
+    fun `the catalogue has the thirty-two keys of the ERD's table`() {
+        assertEquals(32, erdRows().size)
         assertEquals(erdRows().map { it.key }.toSet(), RegulatoryParameterCatalog.keys())
     }
 
@@ -163,6 +163,7 @@ class RegulatoryParameterCatalogConsistencyTests {
                 RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED to "E3",
                 RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE to "E3",
                 RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL to "E3",
+                RegulatoryParameterCatalog.MAX_SHARE_OWNERSHIP_PERCENT to "E3",
             ),
             later,
         )

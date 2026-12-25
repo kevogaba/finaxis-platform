@@ -169,6 +169,12 @@ object PostingErrorCodes {
     const val OPENING_JOURNAL_NOT_REVERSIBLE = "accounting.opening_journal_not_reversible"
 
     /**
+     * The journal belongs to a product module that reverses its own (#554): reversing the journal
+     * alone would leave the module's balances as they were.
+     */
+    const val MODULE_JOURNAL_NOT_REVERSIBLE = "accounting.module_journal_not_reversible"
+
+    /**
      * An opening batch has a control-account line and no product module answers for that control
      * class yet (`V71`, #520, ADR 0061 B5). The refusal names no account.
      */

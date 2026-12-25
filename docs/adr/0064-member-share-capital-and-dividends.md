@@ -375,6 +375,11 @@ way the person who posted the movement never reverses it: accounting refuses tha
 (`JournalReversalService`), and this epic does not change it. Accounting also asks the reverser for
 `journal.reverse`, for their amount limit, and to work in the account's branch.
 
+A share journal is reversed only through `shares`: the module declares itself a
+`JournalReversalOwner`, so the accountant's own route refuses it
+(`accounting.module_journal_not_reversible`). Reversed in accounting alone, the journal would leave
+the member's balance and the tenant's switch behind.
+
 A contribution needs no checker: one person posts it. An opening batch keeps accounting's own second
 person.
 

@@ -10,6 +10,8 @@ import com.finaxis.platform.member.GuarantorEligibilityResult
 import com.finaxis.platform.member.MandateRule
 import com.finaxis.platform.member.MemberAcknowledgement
 import com.finaxis.platform.member.MemberExitKind
+import com.finaxis.platform.member.MemberHolding
+import com.finaxis.platform.member.MemberHoldingEntry
 import com.finaxis.platform.member.MemberMandate
 import com.finaxis.platform.member.MemberStanding
 import com.finaxis.platform.member.MemberStandingStatus
@@ -149,6 +151,10 @@ class HexagonalArchitectureTest {
                             GuarantorEligibilityResult::class.java,
                         ),
                     ).or(JavaClass.Predicates.equivalentTo(MemberAcknowledgement::class.java))
+                    // And what other modules hold of a member, published with `MemberHoldings` and
+                    // answered by the access export (#554).
+                    .or(JavaClass.Predicates.equivalentTo(MemberHolding::class.java))
+                    .or(JavaClass.Predicates.equivalentTo(MemberHoldingEntry::class.java))
                     .or(
                         JavaClass.Predicates.resideInAnyPackage(
                             "..adapter.inbound.web..",

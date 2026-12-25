@@ -2,9 +2,10 @@
  * Member share capital (epic #551, ADR 0064): share products, accounts, movements, offsets and
  * dividends.
  *
- * <p>#553 holds the share products and their versioned terms. The base package is what other
- * modules may use: {@code iam} implements {@code SharePermissionGuard} and {@code lifecycle}
- * implements {@code ShareTenantLookup} there, and this module depends on neither.
+ * <p>#553 holds the share products and their versioned terms, #554 the accounts, their movements
+ * and reversals ({@code ShareMovementService} is the one writer of a balance). The base package is
+ * what other modules may use: {@code iam} implements {@code SharePermissionGuard} and {@code
+ * lifecycle} implements {@code ShareTenantLookup} there, and this module depends on neither.
  *
  * <p>BIAN: Position Keeping (adapted), Corporate Action (adapted) — no BIAN domain covers a
  * member's equity in the society (FX-DEV-006). See docs/architecture/bian-service-landscape.md.
@@ -12,6 +13,7 @@
 @org.springframework.modulith.ApplicationModule(
     displayName = "Shares",
     allowedDependencies = {
+      "accounting",
       "accounting::domain",
       "accounting::posting",
       "common::application",
@@ -21,6 +23,7 @@
       "common::web-api",
       "common::web-idempotency",
       "common::web-versioning",
+      "member",
       "member::policy",
       "regulatory::policy",
       "jooq"

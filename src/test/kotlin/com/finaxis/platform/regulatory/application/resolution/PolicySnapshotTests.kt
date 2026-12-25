@@ -126,6 +126,16 @@ class PolicySnapshotTests {
     }
 
     @Test
+    fun `the share ownership cap is the percentage the version holds`() {
+        val key = RegulatoryParameterCatalog.MAX_SHARE_OWNERSHIP_PERCENT
+
+        assertEquals(
+            BigDecimal("12.5"),
+            snapshot(withValue(key, "\"12.5\"")).shares.maxShareOwnershipPercent(),
+        )
+    }
+
+    @Test
     fun `the share view returns what the version holds, each from its own key`() {
         val keys =
             listOf(

@@ -305,14 +305,14 @@ number, identifiers and statuses, and serves other modules through ports.
 ### shares
 
 Declared by #553 (epic #551, [ADR 0064](../adr/0064-member-share-capital-and-dividends.md)): the
-module descriptor and the share products with their versioned terms (`V80`). Accounts, movements,
-offsets and dividends follow in #554-#565.
+module descriptor and the share products with their versioned terms (`V101`). #554 adds the share
+accounts, movements and reversals (`V102`). Transfers, offsets and dividends follow in #555-#565.
 
 | Field | Value |
 | --- | --- |
 | BIAN Service Domain(s) | Position Keeping; Corporate Action |
 | Qualifier | **adapted** |
-| Accounting relationship | A product names an approved account mapping set (`accounting::posting`); nothing posts yet |
+| Accounting relationship | A product names an approved account mapping set, and every share movement is a journal posted through `accounting::posting` |
 | Tenant scoping | Every row is tenant-scoped |
 | `package-info.java` BIAN line | `BIAN: Position Keeping (adapted), Corporate Action (adapted)` |
 

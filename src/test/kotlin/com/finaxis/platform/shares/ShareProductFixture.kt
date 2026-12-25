@@ -3,10 +3,12 @@ package com.finaxis.platform.shares
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
 import com.finaxis.platform.accounting.PostingRuleFixture
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
+import com.finaxis.platform.accounting.application.posting.FinancialFact
 import com.finaxis.platform.accounting.application.rules.CreatePostingRuleCommand
 import com.finaxis.platform.accounting.application.rules.PostingRuleService
 import com.finaxis.platform.accounting.approvedMappingSet
 import com.finaxis.platform.accounting.domain.AccountRole
+import com.finaxis.platform.accounting.domain.MonetaryAmount
 import com.finaxis.platform.accounting.domain.PostingRuleSelector
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.accounting.roleLeg
@@ -31,6 +33,7 @@ import com.finaxis.platform.shares.domain.SharePermissions
 import com.finaxis.platform.shares.domain.SharePostingEvent
 import org.jooq.DSLContext
 import org.springframework.context.ApplicationContext
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.util.UUID
 
@@ -76,6 +79,8 @@ internal class ShareProductFixture(
         val refundAllowed: Boolean? = true,
         val seizable: Boolean? = true,
         val increaseNeedsApproval: Boolean? = false,
+        /** The ownership cap (#554), a decimal string. */
+        val maxOwnership: String? = null,
     )
 
     /** A tenant with the by-law [minimum] (null: not stated), bound to a pack of [flags]. */
@@ -125,7 +130,7 @@ internal class ShareProductFixture(
             tenant.accounts - without,
         ).id
 
-    /** Stores [tenant]'s switch for the second person on a product's terms (ADR 0064 S19). */
+    /** Stores [tenant]'s switch [key] for the second person (ADR 0064 S19). */
     fun switchSecondPerson(
         tenant: Tenant,
         on: Boolean,
@@ -174,10 +179,18 @@ internal class ShareProductFixture(
             tenants.createPlatformOperator("share-pack-checker"),
             pack,
             from,
-            packs.parametersOf(pack).filterNot { it.parameterKey in values } +
+            packs.parametersOf(pack).filterNot {
+                it.parameterKey in values ||
+                    it.parameterKey == MAX_OWNERSHIP
+            } +
                 values.mapNotNull { (key, value) ->
                     value?.let { ProposedParameter(key, null, it.toString(), CITATION) }
-                },
+                } +
+                listOfNotNull(
+                    flags.maxOwnership?.let {
+                        ProposedParameter(MAX_OWNERSHIP, null, "\"$it\"", INSTRUMENT)
+                    },
+                ),
         )
     }
 
@@ -257,11 +270,13 @@ internal class ShareProductFixture(
                 roleLeg(1, PostingSide.DEBIT, event.debits.single()),
                 // One credit is enough here: an offset's rule may also split interest and fees.
                 roleLeg(2, PostingSide.CREDIT, event.credits.first()),
-            )
-        rules.activate(
-            tenant,
-            rules.draftVersion(tenant, BUSINESS_DATE, rule = rule.id, versionLegs = legs),
-        )
+            ).map { it.copy(amountSource = SHARES_FACT) }
+        val version = rules.draftVersion(tenant, BUSINESS_DATE, rule = rule.id, versionLegs = legs)
+        val sample = FinancialFact(SHARES_FACT, MonetaryAmount(BigDecimal("100"), "KES"))
+        rules.submit(tenant, version, listOf(sample))
+        withRequestContext {
+            ruleService.approve(rules.transition(tenant, version.id, tenant.checker))
+        }
     }
 
     private inline fun <reified T : Any> bean(): T = context.getBean(T::class.java)
@@ -277,6 +292,11 @@ internal class ShareProductFixture(
         val BUSINESS_DATE: LocalDate = LocalDate.of(2093, 6, 1)
 
         private const val CITATION = "owner decision 23-12-2026"
+        private const val INSTRUMENT = "LN 82 of 2020, reg 14(3)"
+        private const val MAX_OWNERSHIP = "max_share_ownership_percent"
+
+        /** The fact a share event states, as `ShareLedgerPosting` names it. */
+        private const val SHARES_FACT = "SHARE_CAPITAL"
         private val NIL = UUID(0, 0)
         private val SETUP_PERMISSIONS =
             arrayOf(

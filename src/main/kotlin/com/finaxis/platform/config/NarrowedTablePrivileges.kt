@@ -10,6 +10,7 @@ package com.finaxis.platform.config
  * A migration that narrows another table adds it here in the same change; the privileges test
  * fails until the database and this map agree.
  */
+@Suppress("LargeClass") // One flat list with an entry for each narrowed table.
 object NarrowedTablePrivileges {
     /** What the application role keeps on one narrowed table. */
     data class Narrowed(
@@ -324,6 +325,58 @@ object NarrowedTablePrivileges {
                         setOf(
                             "status",
                             "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            // V102 (#554): a movement is never rewritten, but erasure overwrites its typed reason.
+            "share_movement" to appendOnly.copy(updatableColumns = setOf("reason")),
+            "share_account" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "buildup_starts_on",
+                            "closed_on",
+                            "dividend_payout_route",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "share_balance" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "paid_amount",
+                            "last_movement_on",
+                            "last_movement_id",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "share_capital_total" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "paid_amount",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
+            "share_reversal" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "request_reason",
                             "decided_by",
                             "decided_at",
                             "decision_reason",

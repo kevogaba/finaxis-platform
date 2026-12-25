@@ -674,6 +674,20 @@ The terms go to the change log (module `shares`, the same two entity types): one
 then `MODIFY` rows for each decision, with `approved_by` on an approval and its supersession. A
 rejection's reason stays on the version.
 
+## Share movements (#554)
+
+Every row is `HIGH`, names the account's branch and holds identifiers, dates and enumerations only:
+never an amount, a source reference or a reason.
+
+- `share_movement.contribute` and `share_movement.reverse`, resource type `SHARE_MOVEMENT`, with
+  `shareAccountId`, `memberId`, `movementType`, `valueDate` and `journalEntryId`. The journal has
+  its own accounting rows.
+- `share_reversal.request`, `share_reversal.approve`, `share_reversal.reject` and
+  `share_reversal.withdraw`, resource type `SHARE_REVERSAL`, with `shareMovementId`,
+  `shareAccountId` and `status`. An approval by the person who asked carries `selfApproved` (ADR
+  0064 S19). A refused self-decision, or a withdrawal by another person, is one `DENIED` row with
+  `refusalCode`, written independently.
+
 ## Regulatory pack versions (#509)
 
 Every act of a regulatory pack version writes one `HIGH` row through the common audit service

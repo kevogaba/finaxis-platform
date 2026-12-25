@@ -322,6 +322,11 @@ internal object RegulatoryPackSeedV1 {
                 erdStatus = ErdStatus.GAP,
                 reason = "Not published yet",
             ),
+            OmittedKey(
+                key = "max_share_ownership_percent",
+                erdStatus = ErdStatus.GAP,
+                reason = "Not published yet",
+            ),
         )
 
     private val tanzaniaOmitted: List<OmittedKey> =

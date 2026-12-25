@@ -204,8 +204,8 @@ average. Privileges: `SELECT, INSERT`, `UPDATE (reason)`, for erasure alone (S18
 ### `share_reversal`
 
 STD, TENANT, DECISION. `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`. A request to reverse a
-movement, used only while the tenant has switched the second person on (S19); otherwise the reversal
-is one step and has no row here.
+movement. While the tenant has the second person off (S19) the request and its approval are one step,
+and the row is stored `APPROVED` with `self_approved`.
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
@@ -214,6 +214,32 @@ is one step and has no row here.
 
 Privileges: `SELECT, INSERT`, `UPDATE` on `status`, the decision columns, `request_reason` (erasure
 alone, S18), `updated_at`, `updated_by` and `row_version`.
+
+### As built (#554)
+
+`V102__share_accounts.sql` transcribes the five tables, with `share_account.view` (`VIEW`, `LOW`,
+`44000000-…-004`), `share_movement.post` and `share_movement.reverse` (`MUTATION`, `HIGH`, `…005` and
+`…006`), held by the administrators only (`V23`'s rule). It narrows two grants further than the
+tables above say: `share_balance` takes `UPDATE (paid_amount, last_movement_on, last_movement_id,
+updated_at, updated_by, row_version)` and `share_capital_total` takes `UPDATE (paid_amount,
+updated_at, updated_by, row_version)`, so neither changes whose it is.
+
+- `ShareMovementService` is the only writer of a balance (`ShareLedgerRuleTests`). A movement, its
+  journal, the balance, the total and the audit row commit together. The locks are the member, the
+  tenant's total, then the account.
+- A contribution posts the event `SHARE_CONTRIBUTION` with one fact, `SHARE_CAPITAL`, through the
+  mapping set of the terms in force on its date. The tenant's posting rule names the accounts.
+- `source_reference` is 1 to 150 characters for a contribution: the ledger's own key also holds the
+  account's id in its 200. The same reference and amount replay; another amount is refused
+  `accounting.posting_request_conflict`.
+- The ownership cap (`max_share_ownership_percent`) counts every product of the currency. The by-law
+  minimum is always allowed. A pack that states no cap refuses more than the minimum
+  `regulatory.parameter_missing`, so a payment is never let through for want of a value.
+- Only a `CONTRIBUTION` is reversible here, once, while the account still holds that much. #556 to
+  #562 bring their own reversals.
+- An account's `CLOSED` status has no act yet; #561 closes one at exit.
+- Erasure replaces the typed reasons with a fixed text and keeps the figures (S18); the access export
+  lists the accounts and movements (`JooqSharePersonalData`).
 
 ## Transfers (#556)
 

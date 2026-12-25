@@ -127,6 +127,13 @@ object ApiPaths {
         /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
         const val SHARE_PRODUCT_VERSIONS = "$TENANT/share-product-versions"
 
+        /** Members' share accounts and their movements (#554, ADR 0064). */
+        const val SHARE_ACCOUNTS = "/share-accounts"
+        const val SHARE_MOVEMENTS = "/share-movements"
+
+        /** Requests to reverse a share movement (#554, ADR 0064 S19). */
+        const val SHARE_REVERSALS = "/share-reversals"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
@@ -328,6 +335,13 @@ object ApiPaths {
 
     /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
     const val SHARE_PRODUCT_VERSIONS = "$API_V1${Routes.SHARE_PRODUCT_VERSIONS}"
+
+    /** Members' share accounts and their movements (#554, ADR 0064). */
+    const val SHARE_ACCOUNTS = "$API_V1${Routes.SHARE_ACCOUNTS}"
+    const val SHARE_MOVEMENTS = "$API_V1${Routes.SHARE_MOVEMENTS}"
+
+    /** Requests to reverse a share movement (#554, ADR 0064 S19). */
+    const val SHARE_REVERSALS = "$API_V1${Routes.SHARE_REVERSALS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

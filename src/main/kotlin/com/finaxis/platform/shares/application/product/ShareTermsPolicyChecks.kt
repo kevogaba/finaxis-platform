@@ -7,13 +7,12 @@ import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.regulatory.application.policy.RegulatoryPolicy
 import com.finaxis.platform.regulatory.application.policy.ShareTermsPolicy
 import com.finaxis.platform.shares.ShareTenantLookup
+import com.finaxis.platform.shares.domain.ShareAmounts
 import com.finaxis.platform.shares.domain.ShareClass
 import com.finaxis.platform.shares.domain.SharePostingEvent
 import com.finaxis.platform.shares.domain.ShareRefundRule
 import org.springframework.stereotype.Component
-import java.math.BigDecimal
 import java.time.LocalDate
-import java.util.Currency
 import java.util.UUID
 
 /**
@@ -152,8 +151,8 @@ class ShareTermsPolicyChecks(
         terms: ShareTerms,
         currencyCode: String,
     ) {
-        val scale = Currency.getInstance(currencyCode).defaultFractionDigits
-        val amountsFit = listOf(terms.parValue, terms.minimumPaid).all { fits(it, scale) }
+        val amountsFit =
+            listOf(terms.parValue, terms.minimumPaid).all { ShareAmounts.fits(it, currencyCode) }
         val reference = terms.regulatorApprovalReference
         val referenceFits =
             reference == null ||
@@ -170,23 +169,12 @@ class ShareTermsPolicyChecks(
         }
     }
 
-    private fun fits(
-        amount: BigDecimal,
-        scale: Int,
-    ): Boolean {
-        val plain = amount.stripTrailingZeros()
-        return plain.signum() >= 0 &&
-            plain.scale() <= scale &&
-            plain.precision() - plain.scale() <= MAX_INTEGER_DIGITS
-    }
-
     private fun refuse(
         code: String,
         detail: String,
     ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
 
     private companion object {
-        const val MAX_INTEGER_DIGITS = 17
         const val MAX_REFERENCE_LENGTH = 200
     }
 }

@@ -440,6 +440,8 @@ class HighRiskOperationAuditCoverageTests(
                     "notification_default_template.manage",
                 "bylaw.propose" to "bylaw.propose",
                 "share_product.approve" to "share_product.approve",
+                "share_movement.post" to "share_movement.contribute",
+                "share_movement.reverse" to "share_movement.reverse",
                 "audit.export" to "audit.export",
                 "authority_limit.approve" to "authority_limit.approve",
                 "authority_limit.propose" to "authority_limit.propose",

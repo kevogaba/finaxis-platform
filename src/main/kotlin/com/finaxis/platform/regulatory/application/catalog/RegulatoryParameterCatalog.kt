@@ -151,6 +151,9 @@ object RegulatoryParameterCatalog {
     /** Whether raising a share's par value or minimum needs the regulator (ADR 0064 S3). */
     const val SHARE_TERMS_INCREASE_REQUIRES_APPROVAL = "share_terms_increase_requires_approval"
 
+    /** The most of a society's share capital one member may hold (ADR 0064 S2). */
+    const val MAX_SHARE_OWNERSHIP_PERCENT = "max_share_ownership_percent"
+
     /** The definitions of the v1 catalogue, in the order of the ERD's table. */
     val definitions: List<RegulatoryParameterDefinition> = RegulatoryParameterEntries.all
 

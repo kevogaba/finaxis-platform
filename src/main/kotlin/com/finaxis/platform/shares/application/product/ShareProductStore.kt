@@ -115,6 +115,26 @@ interface ShareProductVersionStore {
         forUpdate: Boolean,
     ): ShareProductVersion?
 
+    /**
+     * The version of each of [productIds] whose window holds [date], by product; a product with
+     * none is absent. A superseded version still governs its own window.
+     */
+    fun inForce(
+        organisationId: UUID,
+        productIds: Set<UUID>,
+        date: LocalDate,
+    ): Map<UUID, ShareProductVersion>
+
+    /**
+     * The version that governed [date] as it stood at [moment], so without any approved later;
+     * null when none did.
+     */
+    fun inForceWhen(
+        product: ShareProduct,
+        date: LocalDate,
+        moment: Instant,
+    ): ShareProductVersion?
+
     /** Moves a PENDING version to [to], recording [actorId] and [reason]. */
     fun decide(
         organisationId: UUID,

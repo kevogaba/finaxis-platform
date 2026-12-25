@@ -174,6 +174,15 @@ approves their own only where the tenant switched `require_maker_checker_for_sha
 and that is audited `HIGH` as a self-approval (ADR 0064 S19). The catalogue is now 156 codes, 155
 `ACTIVE`.
 
+`V102__share_accounts.sql` (#554) adds `share_account.view` (`…004`, `VIEW`, `LOW`),
+`share_movement.post` (`…005`) and `share_movement.reverse` (`…006`), both `MUTATION`, `HIGH` and
+requiring the view, held by the same administrators only. All three are target-aware: a holder at a
+branch sees and acts on that branch's accounts alone, and an account another branch holds is one
+unnamed `403`, as an unknown id is (`404` only for a tenant-wide holder). Taking a payment and
+reversing one also post, so the actor's session is on the account's branch, and a reversal needs
+`journal.reverse` too. Whoever posted a payment never reverses it (`accounting.journal_self_reversal`),
+whatever the tenant's switch says. The catalogue is now 159 codes, 158 `ACTIVE`.
+
 The accounting codes, why they are grouped the way they are, and what the two accounting role
 bundles guarantee are documented separately in
 [accounting authorization](accounting-authorization.md).

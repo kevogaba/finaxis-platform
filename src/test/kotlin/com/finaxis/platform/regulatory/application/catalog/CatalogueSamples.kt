@@ -247,6 +247,11 @@ object CatalogueSamples {
                 RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL,
                 OWNER_DECISION,
             ),
+            percent(
+                RegulatoryParameterCatalog.MAX_SHARE_OWNERSHIP_PERCENT,
+                citation = INSTRUMENT_NWDT,
+                sample = "20",
+            ),
         )
 
     /**

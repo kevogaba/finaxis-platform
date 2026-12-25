@@ -249,16 +249,3 @@ interface MemberErasureStore {
     /** A page of the members whose records are past their period. */
     fun expired(search: ExpiredRecordSearch): ExpiredRecordPage
 }
-
-/**
- * Removes the personal data one store holds of a member (ADR 0062 P15). Each table that holds any
- * implements it, or its rows outlive an erasure. It joins the caller's transaction.
- */
-fun interface MemberDataEraser {
-    /** Pseudonymises the member's rows. */
-    fun erase(
-        organisationId: UUID,
-        memberId: UUID,
-        actorId: UUID,
-    )
-}

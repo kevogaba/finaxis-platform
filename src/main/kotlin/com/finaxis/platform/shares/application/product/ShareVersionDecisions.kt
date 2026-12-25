@@ -2,13 +2,13 @@ package com.finaxis.platform.shares.application.product
 
 import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.application.ForbiddenOperationException
-import com.finaxis.platform.common.application.InvalidOperationException
 import com.finaxis.platform.common.application.ResourceNotFoundException
 import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.shares.application.ShareApprovalAct
 import com.finaxis.platform.shares.application.ShareApprovalControls
 import com.finaxis.platform.shares.application.ShareAuditCommands
 import com.finaxis.platform.shares.application.query.ShareActor
+import com.finaxis.platform.shares.application.requireShareReason
 import com.finaxis.platform.shares.domain.ShareAuditActions
 import com.finaxis.platform.shares.domain.ShareVersionStatus
 import org.springframework.stereotype.Component
@@ -70,7 +70,7 @@ class ShareVersionDecisions(
         versionId: UUID,
         reason: String?,
     ): ShareProductVersion {
-        requireReason(reason)
+        requireShareReason(reason)
         val pending = lockPending(actor, versionId)
         if (pending.proposedBy == actor.actorId) {
             denySelfDecision(ShareAuditActions.PRODUCT_REJECT, actor, pending)
@@ -144,21 +144,6 @@ class ShareVersionDecisions(
         throw ForbiddenOperationException(code = code, safeDetail = detail)
     }
 
-    private fun requireReason(reason: String?) {
-        if (reason.isNullOrBlank()) {
-            throw InvalidOperationException(
-                code = ShareProductErrors.REASON_REQUIRED,
-                safeDetail = "A reason is required.",
-            )
-        }
-        if (reason.codePointCount(0, reason.length) > MAX_REASON_LENGTH) {
-            throw InvalidOperationException(
-                code = ShareProductErrors.REASON_TOO_LONG,
-                safeDetail = "The reason is longer than 500 characters.",
-            )
-        }
-    }
-
     /** Closes [predecessor] the day before [successor] starts; the row is already locked. */
     private fun supersede(
         actor: ShareActor,
@@ -184,9 +169,5 @@ class ShareVersionDecisions(
             "The locked pending version was not decided."
         }
         return checkNotNull(versions.find(actor.organisationId, version.id))
-    }
-
-    private companion object {
-        const val MAX_REASON_LENGTH = 500
     }
 }

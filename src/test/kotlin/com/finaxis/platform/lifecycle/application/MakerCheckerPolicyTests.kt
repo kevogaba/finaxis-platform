@@ -77,6 +77,21 @@ class MakerCheckerPolicyTests {
     }
 
     @Test
+    fun `a share reversal takes a second person only for a stored true`() {
+        // ADR 0064 S19, the owner's decision: a reversal is one step until the tenant says not.
+        val key = TenantSettingCatalog.MAKER_CHECKER_SHARE_REVERSALS_KEY
+        assertEquals("false", TenantSettingCatalog.require(key).defaultValue)
+        assertEquals(false, policy.requiredForShareReversals(organisationId))
+        listOf("false", "no", "TRUE ").forEach { value ->
+            store(organisationId, key, value)
+            assertEquals(false, policy.requiredForShareReversals(organisationId), value)
+        }
+        store(organisationId, key, "true")
+        assertEquals(true, policy.requiredForShareReversals(organisationId))
+        assertEquals(true, key in TenantSettingCatalog.makerCheckerKeys, "audited HIGH, locked")
+    }
+
+    @Test
     fun `a tenant switching a control off leaves another tenant's control on`() {
         val other = uuidV7()
         store(organisationId, TenantSettingCatalog.MAKER_CHECKER_BRANCH_CREATION_KEY, "false")

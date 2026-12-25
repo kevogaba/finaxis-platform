@@ -258,10 +258,24 @@ against the pack (`PolicySnapshot.shares`), the by-law `minimum_share_capital` a
 (`lifecycle`) are in its base package; a `ShareActor` is built by `ShareCaller` only, and an audit
 row by `ShareAuditCommands` only. The pack keys `share_refund_allowed`,
 `compulsory_shares_seizable` and `share_terms_increase_requires_approval` are in no pack version
-yet, so a term that needs one is refused `regulatory.parameter_missing`. No accounts, movements,
-offsets or dividends yet: nothing posts. An act reads its switch
+yet, so a term that needs one is refused `regulatory.parameter_missing`. An act reads its switch
 through `ShareApprovalControls`; the declared switches (ADR 0065) are in `shares.application`, never
-the base package, where Modulith proxies a bean and its key reads null.
+the base package, where Modulith proxies a bean and its key reads null. The reversal's, off
+by default, is an ordinary setting read through the port `ShareReversalControls` (`lifecycle`).
+#554 built the share accounts, movements and reversals (`V102`): `ShareMovementService` is the one
+writer of `share_movement`, `share_balance` and `share_capital_total` (`ShareLedgerRuleTests`;
+`MANDATORY`, inside `PostingTransactions`; locks: the member, the tenant's total, the account), and
+every movement is a posted journal in the account's own branch, which never changes. `contribute`
+has **no route yet** (#555); a repeat of its source reference replays. A member may hold at most the
+pack's `max_share_ownership_percent` of the capital (in no pack version yet), except that the by-law
+minimum is always allowed. Reads are target-aware (`GET /api/v1/share-accounts`, `/{id}`,
+`/{id}/movements`, `share_account.view`); `POST /api/v1/share-movements/{id}/reversals` asks for a
+reversal and `/api/v1/share-reversals/{id}/{approve,reject,withdraw}` decides it
+(`ShareReversalService`): one step unless the tenant stores `true` for
+`require_maker_checker_for_share_reversals`, and never by the person who posted the payment, whose
+reversal accounting refuses. No typed text reaches the ledger or an audit row. `member`'s base
+package offers `MemberDataEraser`, `MemberHoldings` (the access export) and `MemberRegisterLookup`
+to a module that keeps accounts for members. No transfers, offsets or dividends yet.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
@@ -283,7 +297,7 @@ version, wrapped by the deployment key-encryption key behind a port and configur
 Sensitive tenant settings are its first adopter, dormant until a sensitive key exists; see
 `docs/operations/tenant-data-keys.md`. #506 built the parameter catalogue in code only (no
 migration; the next free migration was then `V62`): `RegulatoryParameterCatalog` in
-`regulatory.application.catalog` holds the 31 v1 keys, their typed value rules, the citation forms
+`regulatory.application.catalog` holds the 32 v1 keys, their typed value rules, the citation forms
 of ADR 0060 Q3, the required keys per licence class, `checkVersion` and the key-by-key
 `RegulatoryParameterDiff`, called by the pack-version services (#509). The eighteenth key,
 `required_classification_schemes` (#521), is in no pack version; `V75` seeds the lines (#525), and
@@ -1746,6 +1760,16 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `share_product.approve` (`HIGH`, `…003`), `TENANT` scope, held by the administrators only. The
   catalogue is now 156 codes, 155 `ACTIVE`. `ShareProductPermissionMigrationTests` re-runs the
   permission section.
+- `V102__share_accounts.sql` — **five tables, three permissions, no trigger** (#554, ADR 0064 D1, S2,
+  S12, S17, S19): `share_account` (one per member and product, in the branch it opened in),
+  `share_movement` (append-only, one per posting and account), `share_balance`,
+  `share_capital_total` (one row per tenant and currency, locked by every movement) and
+  `share_reversal` (one `PENDING` per movement; the decision rules are CHECKs). The application
+  role holds `SELECT, INSERT` and a column-level `UPDATE` on all five: on a movement only its
+  `reason`, which erasure overwrites. `share_account.view` (`LOW`, `44000000-…-004`),
+  `share_movement.post` and `share_movement.reverse` (`HIGH`, `…005`, `…006`, requiring the view),
+  `TENANT` scope, held by the administrators only. The catalogue is now 159 codes, 158 `ACTIVE`.
+  `ShareAccountPermissionMigrationTests` re-runs the permission section.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1857,6 +1881,7 @@ on a line, two settlement flags).
 `V99` is the admission permission document type (one CHECK).
 `V100` is the Kenyan packs' member values (data only).
 `V101` is the share products and their versioned terms (two tables, three permissions).
+`V102` is the share accounts, movements and reversals (five tables, three permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
@@ -2266,6 +2291,8 @@ read it before adding or changing a test.**
   proves `assertDuplicateAppliesOnce` there (#357): a client retry replays the journal, so the
   product's own mutation must be conditional on its durable source reference or on
   `PostingReceipt.replayed`, and a product reversal uses `PostingService.reverseInTransaction`.
+  It names its `sourceModule`; a module whose balances move with its journals declares
+  `JournalReversalOwner`, so no accountant reverses one alone (#554).
 - Integration tests share one PostgreSQL and Grafana LGTM server per test JVM
   (`SharedTestContainers`); each Spring context still gets an empty database of its own. Each context's Flyway migrates as the server's superuser (the owner)
   and **the application under test connects as the non-owner `finaxis_app_login`** (`V42`), so the

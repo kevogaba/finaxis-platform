@@ -150,6 +150,12 @@ object TenantSettingCatalog {
      */
     const val MAKER_CHECKER_PERIOD_CLOSE_KEY = "require_maker_checker_for_period_close"
 
+    /**
+     * Whether the reversal of a share movement is a request that a second person approves
+     * (ADR 0064 S19). Off unless a tenant stores `true`.
+     */
+    const val MAKER_CHECKER_SHARE_REVERSALS_KEY = "require_maker_checker_for_share_reversals"
+
     private val definitions0 =
         listOf(
             TenantSettingDefinition(
@@ -214,6 +220,19 @@ object TenantSettingCatalog {
                     "When on, a fiscal period is closed only by approving a close request, and " +
                         "the person who asked cannot approve it. Off, a period may still be " +
                         "closed directly, unless a close request for it is waiting.",
+                group = GROUP_APPROVALS,
+            ),
+            TenantSettingDefinition(
+                key = MAKER_CHECKER_SHARE_REVERSALS_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "false",
+                label = "Require a second person to reverse a share movement",
+                description =
+                    "When on, a reversal is a request that a second person approves. Off, one " +
+                        "person reverses at once, audited as high severity. Either way the " +
+                        "person who posted the movement cannot reverse it.",
                 group = GROUP_APPROVALS,
             ),
             TenantSettingDefinition(
@@ -346,6 +365,7 @@ object TenantSettingCatalog {
             MAKER_CHECKER_USER_INVITES_KEY,
             MAKER_CHECKER_BRANCH_CREATION_KEY,
             MAKER_CHECKER_PERIOD_CLOSE_KEY,
+            MAKER_CHECKER_SHARE_REVERSALS_KEY,
         )
 
     /** All setting definitions in declaration order. */

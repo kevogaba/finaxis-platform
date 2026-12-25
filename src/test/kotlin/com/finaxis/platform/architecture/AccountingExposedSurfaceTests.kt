@@ -66,6 +66,7 @@ class AccountingExposedSurfaceTests {
                 "AccountingTenantLookup",
                 "CloseReadinessSnapshot",
                 "ControlSubledgerKind",
+                "JournalReversalOwner",
                 "OpeningDetailTotal",
                 "OpeningSubledgerDetail",
                 "PeriodCloseReadinessSnapshot",

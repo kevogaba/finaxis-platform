@@ -15,7 +15,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_SIGNATORY
 import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
 import com.finaxis.platform.jooq.tables.references.MEMBER_TRANSITION_REASON
-import com.finaxis.platform.member.application.privacy.MemberDataEraser
+import com.finaxis.platform.member.MemberDataEraser
 import com.finaxis.platform.member.domain.ERASED_TEXT
 import org.jooq.DSLContext
 import org.jooq.impl.DSL

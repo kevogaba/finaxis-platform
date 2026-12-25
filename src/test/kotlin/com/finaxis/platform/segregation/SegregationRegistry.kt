@@ -33,6 +33,15 @@ enum class ResourceKind {
     /** The PENDING version of that product (#553). */
     SHARE_PRODUCT_VERSION,
 
+    /** The share account of [CHANGED_MEMBER] in that product (#554). */
+    SHARE_ACCOUNT,
+
+    /** The contribution that opened that account (#554). */
+    SHARE_MOVEMENT,
+
+    /** The PENDING request to reverse that contribution (#554). */
+    SHARE_REVERSAL,
+
     /** A DRAFT member the tenant's administrator captured (#532). */
     MEMBER,
 
@@ -231,6 +240,9 @@ object SegregationRegistry {
             "{language}" to notAnId(TEMPLATE_REASON, "template_language"),
             "{share_product_id}" to resource(ResourceKind.SHARE_PRODUCT),
             "{share_product_version_id}" to resource(ResourceKind.SHARE_PRODUCT_VERSION),
+            "{share_account_id}" to resource(ResourceKind.SHARE_ACCOUNT),
+            "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
+            "{share_reversal_id}" to resource(ResourceKind.SHARE_REVERSAL),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
             "{switch_request_id}" to resource(ResourceKind.SWITCH_REQUEST),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
@@ -394,6 +406,7 @@ object SegregationRegistry {
             "subject_user_id" to ResourceKind.USER,
             "actor_id" to ResourceKind.USER,
             "entity_id" to ResourceKind.GL_ACCOUNT,
+            "share_product_id" to ResourceKind.SHARE_PRODUCT,
         )
 
     /**
@@ -411,6 +424,8 @@ object SegregationRegistry {
             // What a proposed file replaces is a document of the same member (#545).
             "POST /api/{version}/members/{member_id}/changes/{change_id}" +
                 "/documents/{document_type}|replaces" to ResourceKind.MEMBER_DOCUMENT,
+            // The seeded share account is the admitted member's (#554).
+            "GET /api/{version}/share-accounts|member_id" to ResourceKind.CHANGED_MEMBER,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
         )
 
@@ -744,6 +759,10 @@ object SegregationRegistry {
             "GET /api/{version}/tenant/share-products" to ResourceKind.SHARE_PRODUCT,
             "GET /api/{version}/tenant/share-products/{share_product_id}/versions" to
                 ResourceKind.SHARE_PRODUCT_VERSION,
+            "GET /api/{version}/share-accounts" to ResourceKind.SHARE_ACCOUNT,
+            "GET /api/{version}/share-accounts/{share_account_id}/movements" to
+                ResourceKind.SHARE_MOVEMENT,
+            "GET /api/{version}/share-reversals" to ResourceKind.SHARE_REVERSAL,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,

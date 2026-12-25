@@ -118,20 +118,6 @@ class ApplicationRolePrivilegesTests(
 
     @Test
     fun `column-level update grants exist on the tables that need them and nowhere else`() {
-        // has_column_privilege also answers true for a table-level UPDATE, so the catalogue's own
-        // column ACLs are read directly: any other table with one is a grant the table map above
-        // cannot see, gl_account's included, whose table-level UPDATE hides a column grant.
-        val withColumnAcl =
-            dsl
-                .fetch(
-                    "SELECT DISTINCT c.relname FROM pg_attribute a " +
-                        "JOIN pg_class c ON c.oid = a.attrelid " +
-                        "JOIN pg_namespace n ON n.oid = c.relnamespace " +
-                        "WHERE n.nspname = 'public' AND a.attnum > 0 AND NOT a.attisdropped " +
-                        "AND a.attacl IS NOT NULL ORDER BY 1",
-                ).map { it.get(0, String::class.java) }
-                .toSet()
-
         assertEquals(
             setOf(
                 "posting_request",
@@ -171,11 +157,31 @@ class ApplicationRolePrivilegesTests(
                 "member_exit_dropped_cancellation",
                 "member_acknowledgement",
                 "member_import_batch",
+                "share_account",
+                "share_balance",
+                "share_capital_total",
+                "share_movement",
                 "share_product",
                 "share_product_version",
+                "share_reversal",
             ),
-            withColumnAcl,
+            tablesWithColumnAcl(),
         )
+    }
+
+    private fun tablesWithColumnAcl(): Set<String?> {
+        // has_column_privilege also answers true for a table-level UPDATE, so the catalogue's own
+        // column ACLs are read directly: any other table with one is a grant the table map above
+        // cannot see, gl_account's included, whose table-level UPDATE hides a column grant.
+        return dsl
+            .fetch(
+                "SELECT DISTINCT c.relname FROM pg_attribute a " +
+                    "JOIN pg_class c ON c.oid = a.attrelid " +
+                    "JOIN pg_namespace n ON n.oid = c.relnamespace " +
+                    "WHERE n.nspname = 'public' AND a.attnum > 0 AND NOT a.attisdropped " +
+                    "AND a.attacl IS NOT NULL ORDER BY 1",
+            ).map { it.get(0, String::class.java) }
+            .toSet()
     }
 
     @Test
