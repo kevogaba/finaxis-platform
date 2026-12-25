@@ -211,6 +211,7 @@ class MemberBoundaryRuleTests {
                 "MemberExit",
                 "MemberExitDroppedCancellation",
                 "MemberAcknowledgement",
+                "MemberImportBatch",
             )
     }
 }

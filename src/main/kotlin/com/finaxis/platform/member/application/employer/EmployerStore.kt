@@ -89,6 +89,12 @@ interface EmployerStore {
         ids: Collection<UUID>,
     ): Map<UUID, Employer>
 
+    /** The employers among [codes] by code, a rejected or withdrawn one not included. */
+    fun byCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): List<Employer>
+
     /** The employers among [ids] by id, for display; nothing is locked. */
     fun describe(
         organisationId: UUID,

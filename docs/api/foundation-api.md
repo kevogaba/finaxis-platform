@@ -1896,6 +1896,11 @@ approve, return, reject, withdraw, admit; #543).
 | `POST .../acknowledgements/{acknowledgement_id}/decline`, `/cancel` | `member.capture` at the home branch | `200`, the same |
 | `POST .../acknowledgements/{acknowledgement_id}/resend` | `member.capture` at the home branch | `200`, the same; a new code is texted |
 | `POST .../acknowledgements/{acknowledgement_id}/confirm` | `member.capture` at the home branch | `200`, the same |
+| `POST /api/v1/member-imports` | `member.import`, tenant-wide; the body is the CSV | `201` `{id, status, row_version}` |
+| `GET /api/v1/member-imports?status&page&size`, `/template` | `member.import` or `member.import_approve`, tenant-wide | `200` page, newest first; the layout |
+| `GET /api/v1/member-imports/{import_id}`, `/report` | the same | `200` counts; the findings as CSV |
+| `POST /api/v1/member-imports/{import_id}/withdraw` | `member.import`; the uploader only | `200` `{id, status, row_version}` |
+| `POST /api/v1/member-imports/{import_id}/reject` | `member.import_approve`; not the uploader | `200`, the same |
 | `POST /api/v1/members/{member_id}/changes` | `member.capture` at the home branch, and the new one | `201` `{id, member_id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/changes?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
 | `GET /api/v1/members/{member_id}/changes/{change_id}` | `member.view`, tenant-wide or at the home branch | `200`, old and new values |
@@ -2104,6 +2109,14 @@ switch `require_maker_checker_for_member_status` off); an act on a request sends
 `member.status_request_not_pending`, `member.status_request_stale` (409),
 `member.status_checker_is_requester`, `member.status_request_not_requester` (403),
 `member.reason_required` (422).
+
+**Legacy import** (#549). Upload a UTF-8 CSV of at most 5 MiB and 2,000 members, then read the
+import until it leaves `VALIDATING`: `PENDING` waits for a decision, `INVALID` has errors and its
+file is destroyed. The report names lines, columns and codes only. `/reject` takes a `reason`
+(1-500); with the tenant's switch `require_maker_checker_for_member_import` off the uploader may
+reject their own. Refusals: `member.import_already_open`, `member.import_not_open`,
+`member.import_stale`, `member.import_not_validated` (409), `member.import_not_author`,
+`member.import_checker_is_author` (403).
 
 **KYC reviews** (#546). The pack's `kyc_refresh_months` sets the dates; with none there is no
 review. `row_version` in a review act is the review's; `/return` also takes a `reason` (1-500).

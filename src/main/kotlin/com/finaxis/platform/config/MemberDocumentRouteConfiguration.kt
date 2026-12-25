@@ -54,4 +54,13 @@ class MemberDocumentRouteConfiguration {
                     "/{acknowledgement_id}/signed-form",
             maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
         )
+
+    /** The legacy member file is its request's body (#549). */
+    @Bean
+    fun memberImportUploadRoute(): RawBodyRoute =
+        RawBodyRoute(
+            method = "POST",
+            pathPattern = "/api/{version}${ApiPaths.Routes.MEMBER_IMPORTS}",
+            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+        )
 }

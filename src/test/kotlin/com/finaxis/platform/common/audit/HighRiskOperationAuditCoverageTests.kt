@@ -428,6 +428,8 @@ class HighRiskOperationAuditCoverageTests(
                 "member.approve" to "member.approve",
                 "member_change.approve" to "member.change_reject",
                 "member_status.approve" to "member.status_approve",
+                "member.import" to "member.import_upload",
+                "member.import_approve" to "member.import_reject",
                 "bylaw.approve" to "bylaw.approve",
                 "employer.approve" to "employer.approve",
                 "data_subject_request.manage" to "data_subject_request.open",

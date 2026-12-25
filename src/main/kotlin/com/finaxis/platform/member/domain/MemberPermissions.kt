@@ -26,6 +26,12 @@ object MemberPermissions {
      */
     const val STATUS_APPROVE = "member_status.approve"
 
+    /** Uploads a legacy member file and withdraws it (`HIGH`, `MUTATION`, `V96`). */
+    const val IMPORT = "member.import"
+
+    /** Decides on an import another person uploaded (`HIGH`, `MUTATION`, `V96`). */
+    const val IMPORT_APPROVE = "member.import_approve"
+
     /** Approves or rejects a change to an admitted member (`HIGH`, `MUTATION`, `V88`). */
     const val CHANGE_APPROVE = "member_change.approve"
 

@@ -1020,19 +1020,30 @@ As built (#548a):
 
 ### `member_import_batch`
 
-Owner `member`. #549. STD, TENANT. Its columns are proposals.
+Owner `member`. #549. STD, TENANT. As built in #549a (`V96`).
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `stored_object_id` | `UUID` | no | FK(stored_object); the uploaded file |
-| `status` | `TEXT` | no | `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `APPLIED`, `FAILED` |
-| `row_count`, `error_count` | `INTEGER` | no | `>= 0`, from the dry run |
-| `report` | `JSONB` | no | Row numbers and closed error codes only, no values |
+| `stored_object_id` | `UUID` | no | FK(stored_object); the uploaded file, AES-256-GCM |
+| `status` | `TEXT` | no | `VALIDATING`, `INVALID`, `PENDING`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `APPLIED`, `FAILED` |
+| `row_count`, `member_count`, `error_count`, `warning_count`, `flagged_count` | `INTEGER` | no | `>= 0`, from the dry run |
+| `highest_legacy_number` | `BIGINT` | yes | Highest counter value the file's member numbers stand for |
+| `report` | `JSONB` | no | Line numbers, column names and closed codes only, no values; at most 5,000 |
 | `proposed_by` | `UUID` | no | |
-| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Null while `PENDING`; approver differs from proposer |
+| `decided_by`, `decided_at` | `UUID`, `TIMESTAMPTZ` | yes | Set for a decision or withdrawal |
+| `decision_reason` | `TEXT` | yes | Why it was rejected; staff text |
+| `applied_at`, `failure_code` | `TIMESTAMPTZ`, `TEXT` | yes | Written by #549b |
 
-Privileges: `SELECT, INSERT`, `UPDATE (status, decided_by, decided_at, updated_at, updated_by,
-row_version)`.
+One open batch (`VALIDATING`, `PENDING`, `APPROVED`) per tenant, by a partial unique index.
+`member.import_batch_id` names the batch that brought a member in (#549b writes it). Who decides is
+the service's rule under the tenant switch, not a `CHECK` (ADR 0065).
+
+Privileges: `SELECT, INSERT`, `UPDATE` of the status, count, report, decision, outcome and stamp
+columns; no `DELETE`.
+
+**Retention.** The row holds no member data, so it has no eraser and no export entry and is kept as
+the record of the import. The file holds member data and is destroyed (key first, P2) when the
+batch turns `INVALID`, `REJECTED` or `WITHDRAWN`, and by #549b when it is applied or fails.
 
 ## Erasure
 
@@ -1071,7 +1082,7 @@ nothing personal may be written to it.
 | Approved by-law versions do not overlap; one pending | Exclusion and partial unique index |
 | One pending revision, open KYC review, requested exit, pending acknowledgement | Partial unique indexes |
 | Signatory pair once while current; never itself | Partial unique and `CHECK` |
-| Checker is not maker | `CHECK` on by-laws, employer, revision, KYC review, exit, import batch; service for `member` |
+| Checker is not maker | `CHECK` on by-laws, employer, revision, KYC review, exit; service for `member` and import batch |
 | Nominees total 100% | Service, under the member lock (spans rows) |
 | Enough signatories for the mandate | Service |
 

@@ -15,6 +15,8 @@ class MemberNumberAllocatorTests {
     ) : MemberNumberStore {
         var taken = 0L
 
+        override fun peekNext(organisationId: UUID): Long = taken + 1
+
         override fun takeNext(organisationId: UUID): Long = ++taken
 
         override fun advanceTo(

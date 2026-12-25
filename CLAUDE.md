@@ -197,6 +197,10 @@ nothing moves until approval; a suspension sends `member.suspended`.
 request, and a cancellation on or after the effective date takes a second person
 (`member_status.approve`, switch `require_maker_checker_for_member_exit_cancellation`). Completion
 is #547c's, which also seeds `member_exit.approve` with its audit call site.
+#549a built the legacy import up to its decision (`V96`, `member_import_batch`;
+`/api/v1/member-imports`; `MemberImportService`, `MemberImportDryRun`, `MemberImportValidation`,
+which #549b runs again when it applies): the CSV is stored encrypted and destroyed once the batch
+is `INVALID`, `REJECTED` or `WITHDRAWN`, and a report holds lines, columns and codes only.
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
@@ -1654,6 +1658,14 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   overwritten by erasure. The application role holds `SELECT, INSERT` and a column-level `UPDATE`
   (the reasons, stamps), no `DELETE`.
 
+- `V96__member_import_batch.sql` — **one table, one column, two permissions, no trigger** (#549):
+  `member_import_batch` (one open batch per tenant; no member data, only counts and findings) and
+  `member.import_batch_id`. The application role holds `SELECT, INSERT` and a column-level
+  `UPDATE` of the outcome and decision columns. `member.import` and `member.import_approve`
+  (`HIGH`, `43000000-…-023`, `…024`, requiring `member.view`), `TENANT` scope, administrators only.
+  The catalogue is now 152 codes, 151 `ACTIVE`. `MemberImportPermissionMigrationTests` re-runs the
+  permission section.
+
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
 DELETE`; narrow it in the same migration if it must be (an append-only log, an immutable record),
@@ -1756,8 +1768,9 @@ on a line, two settlement flags).
 `V89` is the KYC reviews (one table).
 `V90` is the reason of each member history entry (one table).
 `V91` is the default message template permission (reference data).
-`V95` is the dropped cancellations of an exit (one table).
 `V94` is the member acknowledgements (one table).
+`V95` is the dropped cancellations of an exit (one table).
+`V96` is the legacy member import batch (one table, one column, two permissions).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

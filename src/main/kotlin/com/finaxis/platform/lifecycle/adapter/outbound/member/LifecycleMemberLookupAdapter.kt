@@ -51,6 +51,18 @@ class LifecycleMemberLookupAdapter(
                     MemberBranch(checkNotNull(it.value2()), checkNotNull(it.value3()))
             }
 
+    override fun byCode(
+        organisationId: UUID,
+        codes: Set<String>,
+    ): Map<String, UUID> =
+        dsl
+            .select(BRANCH.BRANCH_CODE, BRANCH.ID)
+            .from(BRANCH)
+            .where(BRANCH.ORGANISATION_ID.eq(organisationId))
+            .and(BRANCH.BRANCH_CODE.`in`(codes))
+            .fetch()
+            .associate { checkNotNull(it.value1()) to checkNotNull(it.value2()) }
+
     override fun lockIsActive(
         organisationId: UUID,
         branchId: UUID,

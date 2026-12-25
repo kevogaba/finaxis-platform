@@ -5,6 +5,15 @@ object MemberAuditActions {
     /** A draft member was captured. */
     const val CAPTURE = "member.capture"
 
+    /** A legacy member file was uploaded. */
+    const val IMPORT_UPLOAD = "member.import_upload"
+
+    /** An import was taken back by its author. */
+    const val IMPORT_WITHDRAW = "member.import_withdraw"
+
+    /** An import was refused by a checker. */
+    const val IMPORT_REJECT = "member.import_reject"
+
     /** A draft member was amended, or an amendment by another person was refused. */
     const val AMEND = "member.amend"
 
