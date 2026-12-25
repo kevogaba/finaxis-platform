@@ -172,6 +172,41 @@ class NotificationTemplateApiIntegrationTests
         }
 
         @Test
+        fun `a listed template names its event's placeholders`() {
+            val row =
+                list(tenant().editor, "?event_code=member.acknowledgement.requested&language=en")
+                    .expect(200)
+                    .required("items")
+                    .get(0)
+
+            fun names(field: String) =
+                row.required(field).let { names ->
+                    (0 until names.size()).map { names.get(it).asString() }
+                }
+
+            assertEquals(listOf("code", "member_name", "society_name"), names("placeholders"))
+            assertEquals(listOf("code"), names("required_placeholders"))
+        }
+
+        @Test
+        fun `a save naming an old row_version is refused`() {
+            val tenant = tenant()
+            val path = path("member.admitted", "SMS", "en")
+
+            fun save(
+                body: String,
+                rowVersion: Long,
+            ) = set(tenant, path, body, rowVersion = rowVersion)
+
+            // Nothing of the tenant's to have read yet.
+            save("One", 0).expect(409)
+            set(tenant, path, "One").expect(200)
+            assertEquals("1", save("Two", 0).expect(200).text("row_version"))
+            assertEquals("notification.template_stale", save("Three", 0).expect(409).text("code"))
+            assertEquals("Two", resolved(tenant))
+        }
+
+        @Test
         fun `inadmissible templates are refused`() {
             val tenant = tenant()
             val sms = path("member.admitted", "SMS", "en")
@@ -288,12 +323,14 @@ class NotificationTemplateApiIntegrationTests
             language: String,
         ) = "${ApiPaths.NOTIFICATION_TEMPLATES}/$event/$channel/$language"
 
+        @Suppress("LongParameterList") // A test request, one field each.
         private fun set(
             tenant: Tenant,
             path: String,
             body: String,
             subject: String? = null,
             active: Boolean = true,
+            rowVersion: Long? = null,
         ): ResultActionsDsl =
             mockMvc.put(path) {
                 with(authentication(tenant.editor))
@@ -301,7 +338,12 @@ class NotificationTemplateApiIntegrationTests
                 contentType = MediaType.APPLICATION_JSON
                 content =
                     apiJsonCodec.mapper.writeValueAsString(
-                        mapOf("subject" to subject, "body" to body, "active" to active),
+                        mapOf(
+                            "subject" to subject,
+                            "body" to body,
+                            "active" to active,
+                            "row_version" to rowVersion,
+                        ),
                     )
             }
 

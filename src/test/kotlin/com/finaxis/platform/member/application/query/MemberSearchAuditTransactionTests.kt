@@ -83,7 +83,7 @@ class MemberSearchAuditTransactionTests {
                     guard,
                     members,
                     mock<MemberIdentifierStore>(),
-                    transactional(MemberSearchReader(members, rules)),
+                    transactional(MemberSearchReader(members, rules, mock())),
                     mock<MemberEvidenceStores>(),
                     audit,
                 ),

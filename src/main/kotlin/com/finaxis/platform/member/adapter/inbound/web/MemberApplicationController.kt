@@ -151,11 +151,14 @@ class MemberApplicationController(
             description =
                 "Not a draft, `row_version` stale, no business date, regulatory binding, pack " +
                     "value or by-laws (`regulatory.*`, `member.bylaw_*`), or another member " +
-                    "holds an identity number (`member.identifier_duplicate`)",
+                    "holds an identity number (`member.identifier_duplicate`, whose violation " +
+                    "`field` is the identifier type)",
         ),
         ApiResponse(
             responseCode = "422",
-            description = "A requirement is not met; the code names it",
+            description =
+                "A requirement is not met; the code names it, and the violation `field` the " +
+                    "document or identifier type where it is about one",
         ),
     )
     fun submit(

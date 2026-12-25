@@ -283,6 +283,46 @@ class MemberApiIntegrationTests
         }
 
         @Test
+        fun `the list keeps one member type or the caller's own captures`() {
+            val tenant = tenant()
+            val branch = branch(tenant.id)
+            val other = seedUser("member-other-maker")
+            fixture.grantTenantPermissionsWithViews(tenant.id, other, MemberPermissions.CAPTURE)
+            val otherToken = token(tenant.id, other)
+            val mine = captureId(tenant.maker, Form(branch).capture())
+            val theirs = captureId(otherToken, Form(branch, lastName = "Zuberi").capture())
+
+            fun ids(
+                who: AppPrincipalAuthenticationToken,
+                query: String,
+            ) = list(who, query).expect(200).required("items").let { items ->
+                (0 until items.size()).map { UUID.fromString(items.get(it).text("id")) }
+            }
+
+            assertEquals(listOf(mine), ids(tenant.maker, "?captured_by_me=true&status=DRAFT"))
+            assertEquals(listOf(theirs), ids(otherToken, "?captured_by_me=true"))
+            assertEquals(listOf(mine, theirs), ids(tenant.maker, "?captured_by_me=false"))
+            assertEquals(listOf(mine, theirs), ids(tenant.maker, "?member_type=INDIVIDUAL"))
+            assertEquals(emptyList(), ids(tenant.maker, "?member_type=GROUP"))
+            list(tenant.maker, "?member_type=NOPE").expect(400)
+        }
+
+        @Test
+        fun `a reader without branch view is told the home branch's code and name`() {
+            val tenant = tenant()
+            val branch = branch(tenant.id)
+            val id = captureId(tenant.maker, Form(branch).capture())
+
+            val row = list(tenant.maker).expect(200).required("items").get(0)
+            val record = read(tenant.maker, id).expect(200)
+            listOf(row, record).forEach {
+                assertEquals("B-$branch", it.text("home_branch_code"))
+                assertEquals("Member branch", it.text("home_branch_name"))
+                assertNotNull(OffsetDateTime.parse(it.text("created_at")))
+            }
+        }
+
+        @Test
         fun `personal data stays out of the idempotency store, the audit log and the change log`() {
             val tenant = tenant()
             val branch = branch(tenant.id)

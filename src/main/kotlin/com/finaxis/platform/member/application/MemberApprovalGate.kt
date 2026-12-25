@@ -31,6 +31,7 @@ class MemberApprovalGate(
         throw InvalidOperationException(
             code = MemberErrors.IDENTIFIER_NOT_VERIFIED,
             safeDetail = "Each identity number is verified first: ${unverified.type.name} is not.",
+            field = unverified.type.name,
         )
     }
 

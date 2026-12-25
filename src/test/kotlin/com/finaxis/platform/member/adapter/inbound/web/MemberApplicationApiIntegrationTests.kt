@@ -23,6 +23,7 @@ import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.patch
+import tools.jackson.databind.JsonNode
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
@@ -93,6 +94,11 @@ class MemberApplicationApiIntegrationTests
             assertEquals(
                 society.maker.principal.userId
                     .toString(),
+                read.text("created_by"),
+            )
+            assertEquals(
+                society.maker.principal.userId
+                    .toString(),
                 read.text("submitted_by"),
             )
             assertEquals(grant.toString(), read.text("decided_by"))
@@ -138,6 +144,7 @@ class MemberApplicationApiIntegrationTests
             identifiers(society, member, "NATIONAL_ID" to "19900131AB")
             assertEquals(listOf("NO_PHONE"), warnings(society, member))
             assertRefused(society, member, "member.document_required")
+            assertEquals("ID_SCAN", violatedField(submit(society, member).expect(422)))
             document(society, member, "ID_SCAN")
             assertRefused(society, member, "member.payment_proof_required")
             val proof = document(society, member, "PROOF_OF_PAYMENT")
@@ -182,6 +189,9 @@ class MemberApplicationApiIntegrationTests
             val holder = listOf(first, second)[1 - lost]
             val refused = results[lost].second
             assertTrue("member.identifier_duplicate" in refused, refused)
+            val named = violatedField(apiJsonCodec.mapper.readTree(refused))
+            assertTrue(named in setOf("NATIONAL_ID", "PHONE"), refused)
+            assertFalse("712000111" in refused)
             assertFalse(holder.toString() in refused, "the holder of the number is not named")
             assertFalse("19900131" in refused)
             assertEquals(1, denials(society, "member.submit"))
@@ -226,17 +236,24 @@ class MemberApplicationApiIntegrationTests
             act(society.approver, rejected, "reject", "Not eligible").expect(200)
             assertEquals("REJECTED", status(rejected))
             assertEquals(0, liveIdentifiers(rejected))
+            assertNull(member(rejected).memberNumber)
+            assertTrue(queued("member.application.rejected", rejected))
 
             val withdrawn = underReview(society, "19900131AB")
             act(society.approver, withdrawn, "approve").expect(200)
             act(society.approver, withdrawn, "withdraw", "Applicant left").expect(200)
             assertEquals("WITHDRAWN", status(withdrawn))
             assertEquals(0, liveIdentifiers(withdrawn))
+            assertEquals(1, audits(society.tenant.id, "member.withdraw"))
 
             // The number is free again, and the author gives up a draft of their own.
             val third = complete(society, "19900131AB")
             submit(society, third).expect(200)
-            act(society.maker, draft(society), "withdraw", "Duplicate").expect(200)
+            val given = draft(society)
+            act(society.maker, given, "withdraw", "Duplicate").expect(200)
+            assertEquals(2, audits(society.tenant.id, "member.withdraw"))
+            val history = read(society.officer, "$given/transitions").required("items").toList()
+            assertEquals("WITHDRAW", history.first().text("transition"))
         }
 
         @Test
@@ -409,6 +426,9 @@ class MemberApplicationApiIntegrationTests
             assertEquals(code, submit(society, member).expect(422).text("code"))
             assertEquals(code, readiness(society, member).first())
         }
+
+        private fun violatedField(problem: JsonNode): String =
+            problem.required("violations").get(0).text("field")
 
         private fun warnings(
             society: Society,

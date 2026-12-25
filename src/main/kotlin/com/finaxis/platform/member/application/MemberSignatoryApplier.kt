@@ -82,17 +82,27 @@ class MemberSignatoryApplier(
             refuse(MemberErrors.SIGNATORIES_NOT_ALLOWED, "An individual has no signatories.")
         }
         val ids = stated.map { it.signatoryMemberId }.toSet()
-        if (stated.any { it.role.isEmpty() }) {
-            refuse(MemberErrors.TEXT_BLANK, "A signatory's role is blank.")
+        val blank = stated.indexOfFirst { it.role.isEmpty() }
+        if (blank >= 0) {
+            refuse(MemberErrors.TEXT_BLANK, "A signatory's role is blank.", entry(blank))
         }
         if (ids.size != stated.size) {
-            refuse(MemberErrors.SIGNATORY_REPEATED, "A signatory is stated once.")
+            val seen = mutableSetOf<UUID>()
+            val repeated = stated.indexOfFirst { !seen.add(it.signatoryMemberId) }
+            refuse(
+                MemberErrors.SIGNATORY_REPEATED,
+                "A signatory is stated once.",
+                entry(repeated),
+            )
         }
         // One refusal for an unknown id, another tenant's and a member who is not a person.
-        if (!signatories.lockEligible(member.organisationId, ids).containsAll(ids)) {
+        val eligible = signatories.lockEligible(member.organisationId, ids)
+        val ineligible = stated.indexOfFirst { it.signatoryMemberId !in eligible }
+        if (ineligible >= 0) {
             refuse(
                 MemberErrors.SIGNATORY_NOT_ELIGIBLE,
                 "Each signatory must be an individual member of the organisation.",
+                entry(ineligible),
             )
         }
     }
@@ -100,5 +110,8 @@ class MemberSignatoryApplier(
     private fun refuse(
         code: String,
         detail: String,
-    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
+        field: String? = null,
+    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail, field = field)
+
+    private fun entry(position: Int) = "signatories[$position]"
 }

@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.application
 
 import com.finaxis.platform.common.application.ConflictException
+import com.finaxis.platform.member.domain.IdentifierType
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
@@ -31,11 +32,17 @@ class MemberIdentifierLiveness(
         try {
             identifiers.setLive(organisationId, memberId, true, actorId)
         } catch (ex: DuplicateKeyException) {
-            if (LIVE_INDEX !in ex.mostSpecificCause.message.orEmpty()) throw ex
+            val message = ex.mostSpecificCause.message.orEmpty()
+            if (LIVE_INDEX !in message) throw ex
+            // PostgreSQL names the taken key, its type among it; only the type leaves here.
+            val type = IdentifierType.entries.firstOrNull { ", ${it.name}, " in message }
             throw ConflictException(
                 code = MemberErrors.IDENTIFIER_DUPLICATE,
-                safeDetail = "Another member already holds one of these identifiers.",
+                safeDetail =
+                    type?.let { "Another member already holds this identifier: ${it.name}." }
+                        ?: "Another member already holds one of these identifiers.",
                 cause = ex,
+                field = type?.name,
             )
         }
     }

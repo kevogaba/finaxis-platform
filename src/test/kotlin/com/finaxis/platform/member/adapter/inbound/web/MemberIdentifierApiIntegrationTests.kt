@@ -178,6 +178,14 @@ class MemberIdentifierApiIntegrationTests
                         "value":"12AB34","expires_on":"01-01-2030"}]}""",
                 ),
             )
+            listOf(
+                identifiers(0, "TAX_ID" to "12AB34", "PHONE" to "12AB34"),
+                identifiers(0, "TAX_ID" to "12AB34", "REGISTRATION_NUMBER" to "12AB34"),
+                identifiers(0, "TAX_ID" to "12AB34", "TAX_ID" to "12AB35"),
+            ).forEach { body ->
+                val violation = replace(tenant.maker, id, body).expect(422).required("violations")
+                assertEquals("identifiers[1]", violation.get(0).text("field"))
+            }
             assertEquals(
                 "member.stale",
                 replace(tenant.maker, id, identifiers(5)).expect(409).text("code"),

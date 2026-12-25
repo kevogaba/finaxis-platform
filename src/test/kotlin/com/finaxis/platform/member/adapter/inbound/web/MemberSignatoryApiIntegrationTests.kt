@@ -140,6 +140,14 @@ class MemberSignatoryApiIntegrationTests
                 content: String,
                 status: Int = 422,
             ) = replace(tenant.maker, member, content).expect(status).text("code")
+
+            fun entry(content: String) =
+                replace(tenant.maker, group, content)
+                    .expect(422)
+                    .required("violations")
+                    .get(0)
+                    .text("field")
+            assertEquals("signatories[1]", entry(body(2, first to "a", first to "b")))
             assertEquals("member.signatories_not_allowed", code(first, body(0, second to "x")))
             assertEquals(
                 "member.signatory_repeated",

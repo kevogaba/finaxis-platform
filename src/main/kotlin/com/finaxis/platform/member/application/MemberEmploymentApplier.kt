@@ -39,7 +39,7 @@ class MemberEmploymentApplier(
         val current = employments.currentIndexes(member.organisationId, member.id)
         val ended = current.filter { row -> wanted.none(row::states) }
         val added = wanted.filter { employment -> current.none { it.states(employment) } }
-        rules.requireEmployersTakeThem(member.organisationId, added, ended)
+        rules.requireEmployersTakeThem(member.organisationId, wanted, added, ended)
         return EmploymentPlan(wanted, ended, added)
     }
 
@@ -56,7 +56,10 @@ class MemberEmploymentApplier(
     ): List<Pair<UUID, NewMemberEmployment>> {
         // Ended first: an amended period must not overlap the row it replaces.
         employments.end(member.organisationId, plan.ended.map { it.id }, actorId)
-        return plan.added.map { insert(member, it, actorId, refusalAction) to it }
+        return plan.added.map { new ->
+            val field = rules.entry(plan.wanted.indexOfFirst { it === new })
+            insert(member, new, actorId, refusalAction, field) to new
+        }
     }
 
     private fun insert(
@@ -64,6 +67,7 @@ class MemberEmploymentApplier(
         employment: NewMemberEmployment,
         actorId: UUID,
         refusalAction: String,
+        field: String,
     ): UUID =
         try {
             employments.insert(member.organisationId, member.id, employment, actorId)
@@ -81,6 +85,7 @@ class MemberEmploymentApplier(
                 code = MemberErrors.PAYROLL_NUMBER_DUPLICATE,
                 safeDetail = "A payroll number is already registered for that employer.",
                 cause = ex,
+                field = field,
             )
         }
 

@@ -1920,6 +1920,8 @@ Do not invent accounting tables or columns outside those documents.
   adds (as it does the `500`, and `413`/`415` for a body), and `ApiExceptionHandler` is the only
   `@RestControllerAdvice`. `ControllerErrorResponseRuleTests` enforces it. A `304`/`412`/`428` is
   published only for a route marked `@ConditionalGet`/`@ConditionalWrite`; nothing is marked yet.
+- A refusal about one entry of a set a request states names it: pass the exception a `field`
+  such as `related_parties[1]` (zero-based, never a value), published as one violation.
 - All listing APIs must paginate; never return unbounded collections.
 - Use DTOs at API boundaries unless explicitly documented otherwise. Use Bean Validation for
   request DTOs and typed configuration properties. Every `@RequestBody` DTO carrying

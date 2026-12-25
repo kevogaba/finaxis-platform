@@ -21,6 +21,16 @@ object FreeText {
     /** [raw] without its leading and trailing blanks. */
     fun trim(raw: String): String = raw.trim(::isBlank)
 
+    /**
+     * Whether [text] shows something: a character that is neither blank nor forbidden. Judged by
+     * code point, as a surrogate half on its own would read as not clean.
+     */
+    fun shows(text: String): Boolean =
+        text.codePoints().anyMatch {
+            val character = String(Character.toChars(it))
+            isClean(character) && trim(character).isNotEmpty()
+        }
+
     /** Whether [text] holds only characters that may be shown: no control or format one. */
     fun isClean(text: String): Boolean =
         text.codePoints().noneMatch { Character.getType(it) in FORBIDDEN_TYPES }

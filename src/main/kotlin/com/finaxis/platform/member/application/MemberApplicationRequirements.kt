@@ -206,10 +206,14 @@ class MemberApplicationRequirements(
         }
 }
 
-/** The refusal submission answers an unmet requirement with; it names no value. */
+/**
+ * The refusal submission answers an unmet requirement with; it names the type the requirement is
+ * about, as the violation's field, and no value.
+ */
 fun ApplicationProblem.refusal(): InvalidOperationException =
     InvalidOperationException(
         code = requirement.code,
         safeDetail =
             item?.let { "${requirement.detail} Missing or expired: $it." } ?: requirement.detail,
+        field = item,
     )

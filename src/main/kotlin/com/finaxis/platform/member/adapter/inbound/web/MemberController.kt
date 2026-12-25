@@ -7,6 +7,7 @@ import com.finaxis.platform.common.web.idempotency.BodyCarriedRead
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.adapter.inbound.web.dto.AmendMemberRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.CaptureMemberRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberMutationResponse
@@ -181,10 +182,11 @@ class MemberController(
     @Operation(
         summary = "List members",
         description =
-            "Lists members by name then id, filtered by home branch and status. There is no name " +
-                "filter; see `POST /members/search`. A branch-scoped holder sees its branches' " +
-                "members. Requires " +
-                "`member.view`, target-aware.",
+            "Lists members by name then id, filtered by home branch, status and member type; " +
+                "`captured_by_me=true` keeps the members the caller captured. A queue of " +
+                "submitted, reviewed or approved applications is oldest submission first. There " +
+                "is no name filter; see `POST /members/search`. A branch-scoped holder sees its " +
+                "branches' members. Requires `member.view`, target-aware.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Member page"),
@@ -194,19 +196,30 @@ class MemberController(
         ),
         ApiResponse(
             responseCode = "400",
-            description = "The branch id is not a UUID, or the status is unknown",
+            description =
+                "The branch id is not a UUID, or the status or member type is unknown",
         ),
     )
+    @Suppress("LongParameterList") // One query parameter each.
     fun list(
         @RequestParam(required = false, name = "branch_id") branchId: UUID?,
         @RequestParam(required = false) status: String?,
+        @RequestParam(required = false, name = "member_type") memberType: MemberType?,
+        @RequestParam(defaultValue = "false", name = "captured_by_me") capturedByMe: Boolean,
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "25") size: Int,
     ): ApiPage<MemberSummaryResponse> {
         val result =
             members.list(
                 MemberCaller.tenant(),
-                MemberListFilter(branchId, parseStatus(status), page, size),
+                MemberListFilter(
+                    branchId,
+                    parseStatus(status),
+                    page,
+                    size,
+                    memberType,
+                    capturedByMe,
+                ),
             )
         return apiPageOf(
             items = result.items.map { it.toResponse() },

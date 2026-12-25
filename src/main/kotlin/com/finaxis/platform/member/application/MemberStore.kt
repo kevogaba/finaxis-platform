@@ -78,6 +78,10 @@ data class MemberRecord(
     val decidedBy: UUID? = null,
     /** The change waiting for a second person; only a read fills it. */
     val pendingChangeId: UUID? = null,
+    /** The code of the home branch; only a read fills it. */
+    val homeBranchCode: String? = null,
+    /** The name of the home branch; only a read fills it. */
+    val homeBranchName: String? = null,
 ) {
     override fun toString(): String = "MemberRecord(id=$id, status=$status)"
 }
@@ -92,8 +96,13 @@ data class MemberSummary(
     val displayName: String,
     val rowVersion: Long,
     val createdBy: UUID?,
+    val createdAt: Instant,
     val mandateRule: MandateRule? = null,
     val submittedAt: Instant? = null,
+    /** The code of the home branch; only a list or search fills it. */
+    val homeBranchCode: String? = null,
+    /** The name of the home branch; only a list or search fills it. */
+    val homeBranchName: String? = null,
 )
 
 /** What capture and amend both write. */
@@ -142,6 +151,8 @@ data class MemberSearch(
     val page: Int,
     val size: Int,
     val match: MemberMatch? = null,
+    val memberType: MemberType? = null,
+    val createdBy: UUID? = null,
 )
 
 /** One page of members and the total of all matches. */

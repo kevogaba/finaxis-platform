@@ -20,7 +20,7 @@ data class MemberReasonCommand(
     val reason: String,
 ) {
     init {
-        if (FreeText.trim(reason).isEmpty() || '\u0000' in reason) {
+        if (!FreeText.shows(reason) || '\u0000' in reason) {
             throw InvalidOperationException(
                 code = MemberErrors.REASON_REQUIRED,
                 safeDetail = "State a reason.",

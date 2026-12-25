@@ -198,9 +198,12 @@ data class MemberSummaryResponse(
     val memberType: MemberType,
     val status: MemberStatus,
     val homeBranchId: UUID,
+    val homeBranchCode: String,
+    val homeBranchName: String,
     val displayName: String,
     val rowVersion: Long,
     val submittedAt: OffsetDateTime?,
+    val createdAt: OffsetDateTime,
 )
 
 /** A whole identifier to search for. Personal data; the string form is redacted. */
@@ -230,6 +233,8 @@ data class SearchMembersRequest(
     val page: Int?,
     @field:Schema(description = "25 when omitted, at most 100.", defaultValue = "25")
     val size: Int?,
+    @field:Schema(description = "Narrows the matches; not a criterion of its own.")
+    val memberType: MemberType? = null,
 ) {
     /** The query form; validation has run. */
     fun toCriteria() =
@@ -244,6 +249,7 @@ data class SearchMembersRequest(
                         expiresOn = null,
                     )
                 },
+            memberType = memberType,
         )
 
     override fun toString(): String = "SearchMembersRequest([redacted])"
@@ -282,6 +288,8 @@ data class MemberResponse(
     val memberType: MemberType,
     val status: MemberStatus,
     val homeBranchId: UUID,
+    val homeBranchCode: String,
+    val homeBranchName: String,
     val displayName: String,
     val preferredLanguage: String,
     val person: MemberPersonResponse?,
@@ -303,7 +311,7 @@ data class MemberResponse(
 /** The mutation answer of this member. */
 fun MemberRecord.toMutationResponse() = MemberMutationResponse(id, status, rowVersion)
 
-/** The list row of this member. */
+/** The list row of this member, as a list or search read it. */
 fun MemberSummary.toResponse() =
     MemberSummaryResponse(
         id,
@@ -311,9 +319,12 @@ fun MemberSummary.toResponse() =
         memberType,
         status,
         homeBranchId,
+        checkNotNull(homeBranchCode),
+        checkNotNull(homeBranchName),
         displayName,
         rowVersion,
         submittedAt?.let { OffsetDateTime.ofInstant(it, ZoneOffset.UTC) },
+        OffsetDateTime.ofInstant(createdAt, ZoneOffset.UTC),
     )
 
 /** The detail of this member. */
@@ -324,6 +335,8 @@ fun MemberRecord.toResponse() =
         memberType = memberType,
         status = status,
         homeBranchId = homeBranchId,
+        homeBranchCode = checkNotNull(homeBranchCode),
+        homeBranchName = checkNotNull(homeBranchName),
         displayName = displayName,
         preferredLanguage = preferredLanguage,
         person = person?.toResponse(),

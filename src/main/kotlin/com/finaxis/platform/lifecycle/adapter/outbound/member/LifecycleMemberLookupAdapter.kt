@@ -1,14 +1,17 @@
 package com.finaxis.platform.lifecycle.adapter.outbound.member
 
+import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.lifecycle.application.BranchLifecycleStore
 import com.finaxis.platform.lifecycle.application.BusinessDateStore
 import com.finaxis.platform.lifecycle.application.OrganisationAccessStore
 import com.finaxis.platform.lifecycle.application.OrganisationBootstrapStore
 import com.finaxis.platform.lifecycle.domain.BranchLifecycleState
+import com.finaxis.platform.member.MemberBranch
 import com.finaxis.platform.member.MemberBranchLookup
 import com.finaxis.platform.member.MemberBusinessDateLookup
 import com.finaxis.platform.member.MemberCountryLookup
 import com.finaxis.platform.member.MemberFunctionalCurrencyLookup
+import org.jooq.DSLContext
 import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.util.UUID
@@ -20,6 +23,7 @@ class LifecycleMemberLookupAdapter(
     private val businessDates: BusinessDateStore,
     private val organisations: OrganisationBootstrapStore,
     private val access: OrganisationAccessStore,
+    private val dsl: DSLContext,
 ) : MemberBranchLookup,
     MemberBusinessDateLookup,
     MemberFunctionalCurrencyLookup,
@@ -29,6 +33,21 @@ class LifecycleMemberLookupAdapter(
         branchId: UUID,
     ): Boolean? =
         branches.branchState(organisationId, branchId)?.let { it == BranchLifecycleState.ACTIVE }
+
+    override fun describe(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ): Map<UUID, MemberBranch> =
+        dsl
+            .select(BRANCH.ID, BRANCH.BRANCH_CODE, BRANCH.BRANCH_NAME)
+            .from(BRANCH)
+            .where(BRANCH.ORGANISATION_ID.eq(organisationId))
+            .and(BRANCH.ID.`in`(branchIds))
+            .fetch()
+            .associate {
+                checkNotNull(it.value1()) to
+                    MemberBranch(checkNotNull(it.value2()), checkNotNull(it.value3()))
+            }
 
     override fun currentBusinessDate(organisationId: UUID): LocalDate? =
         businessDates.current(organisationId)?.currentBusinessDate
