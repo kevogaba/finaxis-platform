@@ -11,14 +11,12 @@ import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberAuditCommands
 import com.finaxis.platform.member.application.MemberDocument
-import com.finaxis.platform.member.application.MemberDocumentStore
 import com.finaxis.platform.member.application.MemberStore
 import com.finaxis.platform.member.application.change.ChangeMask
 import com.finaxis.platform.member.application.change.MemberChangeDiff
 import com.finaxis.platform.member.application.change.MemberChangePayload
 import com.finaxis.platform.member.application.change.MemberRevision
 import com.finaxis.platform.member.application.change.MemberRevisionPage
-import com.finaxis.platform.member.application.change.MemberRevisionStore
 import com.finaxis.platform.member.application.change.QueuedRevisionPage
 import com.finaxis.platform.member.application.change.RevisionQueueSearch
 import com.finaxis.platform.member.application.change.changeAuditFacts
@@ -39,13 +37,14 @@ data class ProposedDocument(
 )
 
 /**
- * One change in full: its row, the values (null once the member is erased) and the files still
- * proposed with it.
+ * One change in full: its row, the values (null once the member is erased), the files still
+ * proposed with it and the names behind the ids in the values.
  */
 data class MemberChangeDetail(
     val revision: MemberRevision,
     val changes: MemberChangeDiff?,
     val documents: List<ProposedDocument>,
+    val names: MemberChangeNames = MemberChangeNames(),
 )
 
 /**
@@ -58,11 +57,13 @@ data class MemberChangeDetail(
 class MemberChangeQueryService(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
-    private val revisions: MemberRevisionStore,
-    private val documents: MemberDocumentStore,
+    private val reads: MemberChangeReads,
     private val files: DocumentStore,
     private val auditService: AuditService,
 ) {
+    private val revisions = reads.revisions
+    private val documents = reads.documents
+
     /** A page of the member's changes, newest first. */
     @GatedRead
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -121,11 +122,16 @@ class MemberChangeQueryService(
             revision.proposedBy == actor.actorId &&
                 revision.status == MemberRevisionStatus.PENDING
         val payload = revisions.payload(actor.organisationId, revision.id)
+        val changes = payload?.diff(ChangeMask.ALL, if (own) ChangeMask.NONE else ChangeMask.ALL)
         return MemberChangeDetail(
             revision = revision,
-            changes =
-                payload?.diff(ChangeMask.ALL, if (own) ChangeMask.NONE else ChangeMask.ALL),
+            changes = changes,
             documents = proposedDocuments(actor, revision, payload),
+            names =
+                changes?.let {
+                    reads.names.namesOf(actor.organisationId, it, visibility.restriction)
+                }
+                    ?: MemberChangeNames(),
         )
     }
 

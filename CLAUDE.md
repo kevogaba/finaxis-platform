@@ -1513,7 +1513,7 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   133 `ACTIVE`.
 - `V80__notification_templates.sql` — **two tables, seed templates, two permissions, no trigger**
   (#536, ADR 0062): `notification_template` (platform rows with a NULL tenant, seeded in `en` and
-  `sw`, and tenant overrides) and `notification_dispatch` (unused until the send path). The
+  `sw`, and tenant overrides) and `notification_dispatch` (written by the send path). The
   application role holds `SELECT, INSERT` and a column-level `UPDATE` of a template's `subject`,
   `body`, `active` and stamps and of a dispatch's outcome columns. `notification_template.view`
   (`LOW`, `43000000-…-007`) and `.manage` (`HIGH`, `…008`) are `TENANT` scope, administrators only.

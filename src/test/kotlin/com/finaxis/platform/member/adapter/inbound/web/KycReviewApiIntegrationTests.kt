@@ -213,7 +213,6 @@ class KycReviewApiIntegrationTests
         fun `an expired photo or receipt does not stop a review`() {
             val society = society(refreshMonths = 12)
             val member = complete(society)
-            listOf("PHOTO", "PROOF_OF_PAYMENT").forEach { document(society, member, it) }
             submit(society, member).expect(200)
             verifyAll(society, member)
             act(society.verifier, member, "complete-verification").expect(200)

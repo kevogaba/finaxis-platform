@@ -1897,6 +1897,13 @@ old values, or a named document is no longer current: withdraw it and propose ag
 `member-verification` rate limit. When the phone number is replaced or removed, the old number is
 sent an SMS unless the tenant stores `member_contact_change_notice_enabled` as `false`.
 
+**Reading a change** names the ids in `values` beside them. `home_branch` carries
+`old_branch_code`, `old_branch_name`, `new_branch_code` and `new_branch_name`; each employment
+carries `employer_code` and `employer_name`; each signatory in `signatories.old.signatories` and
+`.new.signatories` carries `member_number` and `display_name`. As in the signatories read, a
+signatory, or a branch, outside the branches the caller may view has `null` code and name (the id
+is still given). These fields are `null` in the data-subject export.
+
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` or `name`, and
 `addresses`. The by-laws in force must list the type (`422` `member.member_type_not_allowed`); with
 none in force only an `INDIVIDUAL` is captured (`409` `member.bylaw_version_missing` for the rest).

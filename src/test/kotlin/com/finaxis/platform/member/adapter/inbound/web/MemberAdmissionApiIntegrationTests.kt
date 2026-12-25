@@ -366,7 +366,12 @@ class MemberAdmissionApiIntegrationTests
                         """{"row_version":0,"mandate_rule":"ANY_TWO","signatories":[$stated]}"""
                     with(authentication(society.maker))
                 }.expect(200)
-            identifiers(society, member, "REGISTRATION_NUMBER" to REGISTRATION)
+            identifiers(
+                society,
+                member,
+                "REGISTRATION_NUMBER" to REGISTRATION,
+                "TAX_ID" to ENTITY_TAX_ID,
+            )
             document(society, member, "MANDATE")
             document(society, member, "REGISTRATION_CERTIFICATE")
             consentToProcessing(society, member)

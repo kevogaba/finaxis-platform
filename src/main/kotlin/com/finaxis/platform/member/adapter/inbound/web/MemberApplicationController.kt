@@ -103,9 +103,9 @@ class MemberApplicationController(
     @Operation(
         summary = "Read a member's history",
         description =
-            "Transitions newest first: from and to status, time and actor. The reason is given " +
-                "on the latest return, rejection or withdrawal only, which is the one kept. " +
-                "Requires `member.view`, target-aware.",
+            "Transitions newest first: from and to status, time and actor. Each return, " +
+                "rejection and withdrawal carries its own reason; for acts recorded before " +
+                "`V90` only the latest one survived. Requires `member.view`, target-aware.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Transition page"),

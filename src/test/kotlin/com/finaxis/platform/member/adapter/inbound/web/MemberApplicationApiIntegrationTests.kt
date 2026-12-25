@@ -129,6 +129,8 @@ class MemberApplicationApiIntegrationTests
                     "member.marital_status_required",
                     "member.occupation_required",
                     "member.identity_identifier_required",
+                    "member.tax_identifier_required",
+                    "member.document_required",
                     "member.document_required",
                     "member.payment_proof_required",
                     "member.next_of_kin_required",
@@ -142,10 +144,20 @@ class MemberApplicationApiIntegrationTests
             details(society, member)
             assertRefused(society, member, "member.identity_identifier_required")
             identifiers(society, member, "NATIONAL_ID" to "19900131AB")
+            assertRefused(society, member, "member.tax_identifier_required")
+            identifiers(
+                society,
+                member,
+                "NATIONAL_ID" to "19900131AB",
+                "TAX_ID" to "A19900131AB",
+            )
             assertEquals(listOf("NO_PHONE"), warnings(society, member))
-            assertRefused(society, member, "member.document_required")
-            assertEquals("ID_SCAN", violatedField(submit(society, member).expect(422)))
-            document(society, member, "ID_SCAN")
+            listOf("PHOTO", "ID_SCAN").forEach {
+                assertRefused(society, member, "member.document_required")
+                assertEquals(it, violatedField(submit(society, member).expect(422)))
+                document(society, member, it)
+            }
+            // The pack lists the proof of payment too; it is asked for by the fee, not the pack.
             assertRefused(society, member, "member.payment_proof_required")
             val proof = document(society, member, "PROOF_OF_PAYMENT")
             assertRefused(society, member, "member.payment_reference_required")
@@ -163,6 +175,57 @@ class MemberApplicationApiIntegrationTests
             submit(society, member).expect(200)
             assertEquals("SUBMITTED", status(member))
         }
+
+        @Test
+        fun `a Tanzanian application is refused without a tax number`() {
+            val society = society(tanzania)
+            val member = complete(society)
+            identifiers(society, member, "NATIONAL_ID" to "19900131AB", "PHONE" to tanzania.phone)
+
+            assertRefused(society, member, "member.tax_identifier_required")
+            assertEquals("DRAFT", status(member))
+        }
+
+        @Test
+        fun `a Tanzanian application is refused when a passport is its only identity`() {
+            val society = society(tanzania)
+            val member = complete(society)
+            identifiers(
+                society,
+                member,
+                "PASSPORT" to "AB123456",
+                "TAX_ID" to "A19900131AB",
+                "PHONE" to tanzania.phone,
+            )
+
+            assertRefused(society, member, "member.identity_identifier_required")
+            assertEquals("NATIONAL_ID", violatedField(submit(society, member).expect(422)))
+            assertEquals("DRAFT", status(member))
+        }
+
+        @Test
+        fun `nominee shares that total 99_99 are refused at submission`() {
+            val society = society()
+            val member = complete(society)
+            amend(
+                society.maker,
+                "$member/related-parties",
+                """{"row_version":${version(member)},"related_parties":[
+                    {"relation_kind":"NEXT_OF_KIN","full_name":"Neema Kin",
+                    "relationship":"Sister"},${nominee("Amani", "50.00")},
+                    ${nominee("Baraka", "49.99")}]}""",
+            ).expect(200)
+
+            assertRefused(society, member, "member.allocation_incomplete")
+            assertEquals("DRAFT", status(member))
+        }
+
+        private fun nominee(
+            name: String,
+            percent: String,
+        ) = """{"relation_kind":"NOMINEE","full_name":"$name Nominee","relationship":"Child",
+            "contact":"0712000111","allocation_percent":"$percent","date_of_birth":"31-01-1990",
+            "identification_type":"NATIONAL_ID","identification_number":"1990-0131 $name"}"""
 
         @Test
         fun `without the pack's KYC keys nothing is submitted`() {

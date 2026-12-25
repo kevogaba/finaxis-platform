@@ -11,6 +11,7 @@ import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
 import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_REVISION
@@ -104,6 +105,115 @@ class MemberChangeApiIntegrationTests
             assertEquals("1", queued.required("page").text("total_items"))
             assertEquals(1, audits(admitted.tenant.id, "member.change_propose"))
         }
+
+        @Test
+        fun `a change names its branches and employers beside their ids`() {
+            val admitted = admittedMember()
+            val other = branch(admitted.tenant.id)
+            val registry =
+                Registry(
+                    admitted.tenant.id,
+                    admitted.holder(MemberPermissions.EMPLOYER_MANAGE),
+                    admitted.holder(MemberPermissions.EMPLOYER_APPROVE),
+                )
+            val employer = approved(registry, "E-1", "Mlima", "CO-1")
+
+            val change =
+                propose(
+                    admitted,
+                    "home_branch_id" to other,
+                    "employments" to
+                        listOf(
+                            mapOf(
+                                "employer_id" to employer,
+                                "payroll_number" to "PAY0001",
+                                "from_date" to "01-01-2020",
+                            ),
+                        ),
+                ).expect(201).text("id")
+
+            val values = detail(admitted, change).expect(200).required("values")
+            val home = values.required("home_branch")
+            assertEquals(branchCode(admitted.branch), home.text("old_branch_code"))
+            assertEquals(branchName(admitted.branch), home.text("old_branch_name"))
+            assertEquals(branchCode(other), home.text("new_branch_code"))
+            assertEquals(branchName(other), home.text("new_branch_name"))
+            val entry = values.required("employments").required("new").get(0)
+            assertEquals("E-1", entry.text("employer_code"))
+            assertEquals("Mlima", entry.text("employer_name"))
+
+            // A holder of the old branch alone is not told what the new one is called.
+            val scoped = seedUser("change-old-branch")
+            fixture.grantBranchPermissionsWithViews(
+                admitted.tenant.id,
+                admitted.branch,
+                scoped,
+                MemberPermissions.VIEW,
+            )
+            val narrow =
+                detail(
+                    admitted,
+                    change,
+                    token(admitted.tenant.id, scoped, setOf(MemberPermissions.VIEW)),
+                ).expect(200).required("values").required("home_branch")
+            assertEquals(other.toString(), narrow.text("new"))
+            assertTrue(narrow.required("new_branch_code").isNull)
+            assertTrue(narrow.required("new_branch_name").isNull)
+            assertEquals(branchName(admitted.branch), narrow.text("old_branch_name"))
+        }
+
+        @Test
+        fun `a change names a signatory only to a reader of that signatory's branch`() {
+            val admitted = admittedMember()
+            val away = branch(admitted.tenant.id)
+            val outsider = captureId(admitted.maker, Form(away).capture())
+            admitted(outsider, "M-AWAY-1", "ACTIVE", null)
+            val group = group(admitted)
+
+            val change =
+                propose(
+                    admitted,
+                    "signatories" to
+                        signatories(admitted.member to "Chair", outsider to "Treasurer"),
+                    member = group,
+                    rowVersion = member(group).rowVersion!!,
+                ).expect(201).text("id")
+
+            fun signing(reader: AppPrincipalAuthenticationToken) =
+                get(reader, "${ApiPaths.MEMBERS}/$group/changes/$change")
+                    .expect(200)
+                    .required("values")
+                    .required("signatories")
+                    .required("new")
+                    .required("signatories")
+                    .toList()
+                    .associateBy { it.text("member_id") }
+
+            val whole = signing(admitted.maker).getValue(outsider.toString())
+            assertEquals("M-AWAY-1", whole.text("member_number"))
+            assertEquals(member(outsider).displayName, whole.text("display_name"))
+
+            val scoped = seedUser("change-signatory")
+            fixture.grantBranchPermissionsWithViews(
+                admitted.tenant.id,
+                admitted.branch,
+                scoped,
+                MemberPermissions.VIEW,
+            )
+            val seen =
+                signing(token(admitted.tenant.id, scoped, setOf(MemberPermissions.VIEW)))
+            val hidden = seen.getValue(outsider.toString())
+            assertTrue(hidden.required("member_number").isNull)
+            assertTrue(hidden.required("display_name").isNull)
+            assertEquals(
+                member(admitted.member).displayName,
+                seen.getValue(admitted.member.toString()).text("display_name"),
+            )
+        }
+
+        private fun branchCode(id: UUID) = dsl.fetchValue(BRANCH.BRANCH_CODE, BRANCH.ID.eq(id))
+
+        private fun branchName(id: UUID) = dsl.fetchValue(BRANCH.BRANCH_NAME, BRANCH.ID.eq(id))
 
         @Test
         fun `what cannot be proposed is refused`() {

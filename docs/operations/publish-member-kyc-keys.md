@@ -20,6 +20,9 @@ holds them**, so until a version that does is published, `submit` answers
    | `entity_required_identifiers` | `["REGISTRATION_NUMBER","TAX_ID"]` | same |
 
    **None of these values is verified against a legal text** (ADR 0062 O1).
+
+   `PROOF_OF_PAYMENT` in the list does not itself require anything: a proof of payment is asked for
+   only when the by-law entrance fee is above zero.
 2. **Choose the effective date.** It must be after the start of the latest version (version 2
    starts on 2027-01-01) and after the business date of every tenant bound to the pack, so
    2027-01-02 at the earliest. If `V66` skipped, seed the weekend first

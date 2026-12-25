@@ -199,6 +199,20 @@ data class ChangeSectionResponse<T>(
     val changedFields: List<String>,
 )
 
+/**
+ * The home branch before and after. A code and name are null for a branch the reader may not
+ * view, and in the data-subject export.
+ */
+data class ChangeHomeBranchResponse(
+    val old: UUID,
+    val new: UUID,
+    val changedFields: List<String>,
+    val oldBranchCode: String?,
+    val oldBranchName: String?,
+    val newBranchCode: String?,
+    val newBranchName: String?,
+)
+
 /** An individual's personal details, or an entity's name. */
 data class ChangeIdentityResponse(
     val name: String?,
@@ -245,6 +259,8 @@ data class ChangeRelatedPartyResponse(
 /** An employment of one side; the payroll number may be masked. */
 data class ChangeEmploymentResponse(
     val employerId: UUID,
+    val employerCode: String?,
+    val employerName: String?,
     val payrollNumber: String?,
     @field:JsonFormat(pattern = "dd-MM-yyyy")
     @field:Schema(example = "01-01-2020", type = "string")
@@ -262,7 +278,14 @@ data class ChangeSignatoryResponse(
     val memberId: UUID,
     val role: String,
     val changed: Boolean,
-)
+    @field:Schema(
+        description = "Null when the signatory's home branch is not one the reader may view.",
+    )
+    val memberNumber: String?,
+    val displayName: String?,
+) {
+    override fun toString(): String = "ChangeSignatoryResponse(memberId=$memberId, [redacted])"
+}
 
 /** A mandate of one side. */
 data class ChangeMandateResponse(
@@ -272,7 +295,7 @@ data class ChangeMandateResponse(
 
 /** The sections of a change; a section not proposed is null, and documents are listed apart. */
 data class MemberChangeSectionsResponse(
-    val homeBranch: ChangeSectionResponse<UUID>?,
+    val homeBranch: ChangeHomeBranchResponse?,
     val identity: ChangeSectionResponse<ChangeIdentityResponse>?,
     val addresses: ChangeSectionResponse<List<ChangeAddressResponse>>?,
     val language: ChangeSectionResponse<String>?,
@@ -382,7 +405,7 @@ fun MemberChangeDetail.toResponse() =
         decidedAt = revision.decidedAt?.utc(),
         rowVersion = revision.rowVersion,
         decisionReason = revision.decisionReason,
-        values = changes?.toResponse(),
+        values = changes?.toResponse(names),
         documents = documents.map { it.toChangeResponse() },
     )
 

@@ -1,6 +1,6 @@
 package com.finaxis.platform.member
 
-/** The kinds of member (ADR 0062 "Catalogue"). Only [INDIVIDUAL] is captured until #541. */
+/** The kinds of member (ADR 0062 "Catalogue"). The by-laws decide which are captured. */
 enum class MemberType {
     /** One person. */
     INDIVIDUAL,

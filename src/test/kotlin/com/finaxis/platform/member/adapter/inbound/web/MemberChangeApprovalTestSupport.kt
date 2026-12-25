@@ -71,13 +71,20 @@ open class MemberChangeApprovalTestSupport(
         society: Society = society(),
         nationalId: String = OLD_ID,
         phone: String = OLD_PHONE,
+        taxId: String = "A$nationalId",
         beforeSubmission: (UUID) -> Unit = {},
     ): Case {
         val member = draft(society)
         details(society, member)
-        identifiers(society, member, "NATIONAL_ID" to nationalId, "PHONE" to phone)
+        identifiers(
+            society,
+            member,
+            "NATIONAL_ID" to nationalId,
+            "PHONE" to phone,
+            "TAX_ID" to taxId,
+        )
         nextOfKin(society, member)
-        document(society, member, "ID_SCAN")
+        society.rules.documents.forEach { document(society, member, it) }
         consentToProcessing(society, member)
         beforeSubmission(member)
         submit(society, member).expect(200)
@@ -92,7 +99,7 @@ open class MemberChangeApprovalTestSupport(
                 .where(MEMBER_IDENTIFIER.MEMBER_ID.eq(case.member))
                 .fetch()
         val current = held.filter { it.supersededAt == null }
-        assertEquals(2, current.size)
+        assertEquals(3, current.size)
         assertTrue(current.all { it.isLive == true })
         assertTrue(held.filter { it.supersededAt != null }.none { it.isLive == true })
         val number = current.single { it.identifierType == "NATIONAL_ID" }
@@ -287,6 +294,8 @@ open class MemberChangeApprovalTestSupport(
     ) = listOf(
         mapOf("identifier_type" to "NATIONAL_ID", "value" to nationalId),
         mapOf("identifier_type" to "PHONE", "value" to phone),
+        // Kept as admitted, so it is not typed again.
+        mapOf("identifier_type" to "TAX_ID", "value" to "A$OLD_ID"),
     )
 
     protected fun identifierId(

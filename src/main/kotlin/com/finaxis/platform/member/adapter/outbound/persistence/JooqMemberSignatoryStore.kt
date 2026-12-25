@@ -7,6 +7,7 @@ import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.MemberSignatory
 import com.finaxis.platform.member.application.MemberSignatoryInput
 import com.finaxis.platform.member.application.MemberSignatoryStore
+import com.finaxis.platform.member.application.SignatoryName
 import com.finaxis.platform.member.application.SignedForMember
 import com.finaxis.platform.member.application.SignedForPage
 import com.finaxis.platform.member.application.SignedForSearch
@@ -27,6 +28,26 @@ class JooqMemberSignatoryStore(
         organisationId: UUID,
         memberId: UUID,
     ): List<MemberSignatory> = read(organisationId, memberId)
+
+    override fun names(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+        visibleBranchIds: Set<UUID>?,
+    ): Map<UUID, SignatoryName> {
+        if (memberIds.isEmpty()) return emptyMap()
+        var condition: Condition =
+            MEMBER.ORGANISATION_ID.eq(organisationId).and(MEMBER.ID.`in`(memberIds))
+        visibleBranchIds?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.`in`(it)) }
+        return dsl
+            .select(MEMBER.ID, MEMBER.MEMBER_NUMBER, MEMBER.DISPLAY_NAME)
+            .from(MEMBER)
+            .where(condition)
+            .fetch()
+            .associate {
+                checkNotNull(it[MEMBER.ID]) to
+                    SignatoryName(it[MEMBER.MEMBER_NUMBER], checkNotNull(it[MEMBER.DISPLAY_NAME]))
+            }
+    }
 
     override fun signedFor(search: SignedForSearch): SignedForPage {
         var condition: Condition =
