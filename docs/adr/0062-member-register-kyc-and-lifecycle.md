@@ -120,6 +120,11 @@ its signatories do. Relatives' numbers sit in `contact_enc`.
 by-law entrance fee on the admission business date is above zero, **and when no by-law version is
 in force**; it proceeds when the fee is zero.
 
+**Amended (owner decision 33).** The fee is not the one in force on the admission business date but
+that of the by-law version the application was last submitted under, which the `SUBMIT` log row
+records: what submission asked proof of is what is charged. By-laws must still be in force on the
+admission date, and still admit the member type.
+
 ### P6. Notifications
 
 `common` declares `MemberMessaging` (send by event code and recipient) and `RecipientDirectory`
@@ -351,6 +356,18 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   the row after resubmission and is shown only for a draft, rejected or withdrawn member.
 - `decided_by` is who last returned, rejected or approved since the latest submission. A queue of
   submitted, reviewed or approved applications is listed oldest submission first.
+
+### As built (#543c): admission
+
+- `admit` is one transaction that a caller may own (#544 posts the fee in it). Locks, in order: the
+  member row, the business date, the signatories' member rows (shared), the `SACCO_MEMBER` counter.
+- It checks the second person, the state, the branch, consent, the by-laws and the signatories
+  again. It does **not** check identity verification or the expiry of numbers and documents again:
+  approval did, and an expiry after it shows in the member's standing as `KYC_EXPIRED`.
+- The `ADMIT` log row records the by-law version and, once a fee is posted, its journal.
+- A fee above zero with no provider refuses before a number is taken.
+- Requiring the admitting officer to work in the member's branch when a fee is charged
+  (decision 38) is #544's, with the fee.
 
 ### As built (#545b): proposing a change to an admitted member
 

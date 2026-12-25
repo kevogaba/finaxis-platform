@@ -110,7 +110,7 @@ open class MemberApplicationApiTestSupport(
         fixture.grantTenantPermissionsWithViews(organisation, user, MemberPermissions.CAPTURE)
         val tenant = Tenant(organisation, token(organisation, user))
         if (kycKeys) bind(organisation, rules) else dateOnly(organisation)
-        inForce(organisation, rules.currency, fee, types)
+        inForce(organisation, rules.currency, fee, types, TODAY)
         return Society(tenant, rules, branch(organisation))
     }
 
@@ -157,11 +157,14 @@ open class MemberApplicationApiTestSupport(
         dateOnly(organisation)
     }
 
-    /** Moves the tenant to [TODAY], leaving it on the seeded pack, which has no KYC key. */
-    private fun dateOnly(organisation: UUID) {
+    /** Moves the tenant to [date], leaving it on whatever pack it is bound to. */
+    protected fun dateOnly(
+        organisation: UUID,
+        date: LocalDate = TODAY,
+    ) {
         database.ownerDsl
             .update(BUSINESS_DATE)
-            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, TODAY)
+            .set(BUSINESS_DATE.CURRENT_BUSINESS_DATE, date)
             .where(BUSINESS_DATE.ORGANISATION_ID.eq(organisation))
             .execute()
     }
@@ -180,11 +183,13 @@ open class MemberApplicationApiTestSupport(
 
     private fun json(names: List<String>): String = names.joinToString(",", "[", "]") { "\"$it\"" }
 
-    private fun inForce(
+    /** Approves by-laws of [organisation] that start on [from]. */
+    protected fun inForce(
         organisation: UUID,
         currency: String,
         fee: String,
         types: List<String>,
+        from: LocalDate,
     ) {
         val proposer = seedUser("bylaw-proposer")
         val checker = seedUser("bylaw-checker")
@@ -204,7 +209,7 @@ open class MemberApplicationApiTestSupport(
                     bylawService.propose(
                         ProposeBylawCommand(
                             actor = MemberActor(proposer, organisation),
-                            effectiveFrom = TODAY,
+                            effectiveFrom = from,
                             parameters =
                                 listOf(
                                     BylawParameterInput(
@@ -398,11 +403,23 @@ open class MemberApplicationApiTestSupport(
     protected fun underReview(
         society: Society,
         nationalId: String = "19900131AB",
+        phone: String = society.rules.phone,
     ): UUID {
-        val member = complete(society, nationalId)
+        val member = complete(society, nationalId, phone)
         submit(society, member).expect(200)
         verifyAll(society, member, nationalId = nationalId)
         act(society.verifier, member, "complete-verification").expect(200)
+        return member
+    }
+
+    /** Submitted, verified, reviewed and approved. */
+    protected fun approved(
+        society: Society,
+        nationalId: String = "19900131AB",
+        phone: String = society.rules.phone,
+    ): UUID {
+        val member = underReview(society, nationalId, phone)
+        act(society.approver, member, "approve").expect(200)
         return member
     }
 

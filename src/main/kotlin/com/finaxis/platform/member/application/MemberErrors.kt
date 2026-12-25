@@ -188,6 +188,12 @@ object MemberErrors {
     /** Only a submitted or reviewed application is returned. */
     const val NOT_RETURNABLE = "member.not_returnable"
 
+    /** Only an approved application is admitted. */
+    const val NOT_APPROVED = "member.not_approved"
+
+    /** The by-laws charge an entrance fee, and no fee can be posted yet (ADR 0062 P5). */
+    const val ADMISSION_FEE_NOT_SUPPORTED = "member.admission_fee_not_supported"
+
     /** Only a draft or approved application is withdrawn. */
     const val NOT_WITHDRAWABLE = "member.not_withdrawable"
 

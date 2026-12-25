@@ -566,6 +566,9 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   withdraw add `reasonLength`, never the reason. A duplicate identity number at submission and a
   second-person act by the captor or a submitter are `DENIED` rows with the refusal code. The
   change log records `member.status`; the transition log records the by-law version at submission.
+- `member.admit` (#543), one row per accepted admission, without the member number; the captor's
+  or a submitter's is a `DENIED` row. The change log records `member.status`, `member.admitted_on`
+  and `member.member_number` (masked); the transition log records the by-law version.
 - `member.capture` and `member.amend`, one row per successful act; `previousHomeBranchId` only when
   the home branch moved.
 - `member.identifiers_replace` (#537), one row per accepted replacement, with `identifierCount`

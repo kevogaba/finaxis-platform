@@ -201,6 +201,7 @@ class JooqMemberStore(
                     MEMBER.SUBMITTED_AT,
                     after.submittedAt?.atOffset(ZoneOffset.UTC),
                 ).set(MEMBER.STATUS_REASON, after.statusReason)
+                .set(MEMBER.MEMBER_NUMBER, after.memberNumber)
                 .set(MEMBER.ADMITTED_ON, after.admittedOn)
                 .set(MEMBER.UPDATED_AT, OffsetDateTime.now())
                 .set(MEMBER.UPDATED_BY, actorId)

@@ -165,7 +165,7 @@ data class MemberPage(
 interface MemberStatusStore {
     /**
      * Writes the status columns of the locked [before] from [after] (status, submitter, reason,
-     * admission date) and bumps the `row_version`.
+     * member number, admission date) and bumps the `row_version`.
      */
     fun changeStatus(
         before: MemberRecord,

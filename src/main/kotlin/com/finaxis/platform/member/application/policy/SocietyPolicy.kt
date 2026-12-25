@@ -10,7 +10,7 @@ import java.util.UUID
  * A tenant's by-laws as they stood on a date (ADR 0062 D6). It asks no permission: it is for a
  * module's own rules, and a route that shows by-laws uses the gated reads instead.
  */
-fun interface SocietyPolicy {
+interface SocietyPolicy {
     /**
      * The by-law version of [organisationId] whose window holds [date].
      *
@@ -19,6 +19,17 @@ fun interface SocietyPolicy {
     fun forTenant(
         organisationId: UUID,
         date: LocalDate,
+    ): SocietyPolicySnapshot
+
+    /**
+     * The by-law version [policyVersionId] of [organisationId], in force or since superseded: what
+     * a record that stored the id was decided under.
+     *
+     * @throws ConflictException `member.bylaw_version_missing` when the tenant has no such version
+     */
+    fun version(
+        organisationId: UUID,
+        policyVersionId: UUID,
     ): SocietyPolicySnapshot
 }
 

@@ -13,6 +13,7 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.MemberReasonRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberTransitionResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
+import com.finaxis.platform.member.application.MemberAdmissionService
 import com.finaxis.platform.member.application.MemberReviewService
 import com.finaxis.platform.member.application.MemberSubmissionService
 import com.finaxis.platform.member.application.MemberWithdrawalService
@@ -40,13 +41,13 @@ import java.util.UUID
 
 /**
  * The application of a member (ADR 0062 W2): what it needs, its submission, the second person's
- * acts and its withdrawal. The reads carry no `@PreAuthorize`: the target-aware
+ * acts, its admission and its withdrawal. The reads carry no `@PreAuthorize`: the target-aware
  * [MemberApplicationQueryService] is their only gate. A mutation answers with id, status and
  * `row_version` only (ADR 0062 P11).
  */
 @RestController
 @RequestMapping(ApiPaths.Routes.MEMBERS, version = ApiPaths.VERSION)
-@Tag(name = "Member applications", description = "Submit, review and withdraw (#543)")
+@Tag(name = "Member applications", description = "Submit, review, admit and withdraw (#543)")
 @SecurityRequirement(name = "bearer-key")
 @Validated
 class MemberApplicationController(
@@ -54,6 +55,7 @@ class MemberApplicationController(
     private val reviews: MemberReviewService,
     private val withdrawals: MemberWithdrawalService,
     private val applications: MemberApplicationQueryService,
+    private val admissions: MemberAdmissionService,
 ) {
     /** What may be captured now. */
     @GetMapping("/capture-options")
@@ -285,6 +287,60 @@ class MemberApplicationController(
         @RequestBody @Valid request: MemberActRequest,
     ): MemberMutationResponse =
         reviews.approve(request.toCommand(MemberCaller.tenant(), memberId)).toMutationResponse()
+
+    /** Admits an approved applicant. */
+    @PostMapping("/{member_id}/admit")
+    @PreAuthorize("hasAuthority('${MemberPermissions.APPROVE}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Admit an approved applicant",
+        description =
+            "Moves APPROVED to ACTIVE, gives the member their number and sets `admitted_on` to " +
+                "the business date; read the member for both. Neither the captor nor a " +
+                "submitter may; whoever approved may. Consent, the home branch, the by-laws and " +
+                "the signatories are checked again. The entrance fee is the one of the by-laws " +
+                "the application was submitted under, and while no fee can be posted only a fee " +
+                "of zero is admitted. Requires `member.approve` at the home branch.",
+        parameters = [
+            Parameter(
+                name = "Idempotency-Key",
+                description = "Optional UUID; the server generates one when omitted.",
+                `in` = ParameterIn.HEADER,
+                schema = Schema(type = "string", format = "uuid"),
+            ),
+        ],
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Admitted"),
+        ApiResponse(
+            responseCode = "403",
+            description = "The caller captured or submitted it (`member.checker_is_maker`)",
+        ),
+        ApiResponse(
+            responseCode = "404",
+            description = "No member has this id; answered only to a tenant-wide holder",
+        ),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "Not approved (`member.not_approved`), `row_version` stale, no business date or " +
+                    "by-laws (`member.bylaw_*`), or an entrance fee is due " +
+                    "(`member.admission_fee_not_supported`)",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description =
+                "The home branch is not active, consent was withdrawn, the by-laws no longer " +
+                    "admit the member type or too few signatories can still sign",
+        ),
+    )
+    fun admit(
+        @PathVariable("member_id") memberId: UUID,
+        @RequestBody @Valid request: MemberActRequest,
+    ): MemberMutationResponse =
+        admissions
+            .admit(request.toCommand(MemberCaller.tenant(), memberId))
+            .toMutationResponse()
 
     /** Gives up a draft or approved application. */
     @PostMapping("/{member_id}/withdraw")
