@@ -528,7 +528,7 @@ the registration certificate of a group or company. Products and `MemberStanding
 
 | Column | Type | Null | Notes |
 | --- | --- | --- | --- |
-| `document_type` | `VARCHAR(30)` | no | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM` |
+| `document_type` | `VARCHAR(30)` | no | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `ADMISSION_PERMISSION` (`V99`), `DEATH_RECORD`, `SIGNED_FORM`, `GUARANTOR_FORM` (`V94`) |
 | `stored_object_id` | `UUID` | no | FK(`stored_object`), unique |
 | `payment_reference` | `VARCHAR(100)` | yes | a `PROOF_OF_PAYMENT` only |
 | `expires_on` | `DATE` | yes | |

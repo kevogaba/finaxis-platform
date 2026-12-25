@@ -16,10 +16,16 @@ holds them**, so until a version that does is published, `submit` answers
    | `member_identity_document` | `["NATIONAL_ID"]` | `["NATIONAL_ID","PASSPORT"]` |
    | `member_tax_identifier_required` | `true` | `true` |
    | `individual_required_documents` | `["PHOTO","ID_SCAN","PROOF_OF_PAYMENT"]` | `["PHOTO","SIGNATURE","ID_SCAN"]` |
-   | `entity_required_documents` | `["REGISTRATION_CERTIFICATE","MANDATE"]` | same |
+   | `entity_required_documents` | `["REGISTRATION_CERTIFICATE","MANDATE","ADMISSION_PERMISSION"]` | same |
    | `entity_required_identifiers` | `["REGISTRATION_NUMBER","TAX_ID"]` | same |
 
    **None of these values is verified against a legal text** (ADR 0062 O1).
+
+   `ADMISSION_PERMISSION` is the permission that lets a group or company join: in Tanzania the
+   Registrar's written permission (Cooperative Societies Act 2013, s.49(1)), in Kenya the
+   resolution of the general meeting (Co-operative Societies Act, Cap. 490, s.16). Both were read
+   on public copies: confirm them against the current text. Leave it out where the law asks for no
+   permission, and then the platform does not ask for one.
 
    `PROOF_OF_PAYMENT` in the list does not itself require anything: a proof of payment is asked for
    only when the by-law entrance fee is above zero.

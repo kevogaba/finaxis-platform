@@ -79,6 +79,59 @@ class MemberApplicationEdgeApiIntegrationTests
         }
 
         @Test
+        fun `a group needs the permission to join only where its market asks for one`() {
+            val asked = listOf("REGISTRATION_CERTIFICATE", "MANDATE", "ADMISSION_PERMISSION")
+            listOf(kenya, tanzania).forEach { rules ->
+                val society = society(rules.copy(entityDocuments = asked))
+                val group = entity(society, "GROUP", holders(society), "ANY_TWO")
+                identifiers(
+                    society,
+                    group,
+                    "REGISTRATION_NUMBER" to REGISTRATION,
+                    "TAX_ID" to ENTITY_TAX_ID,
+                )
+                document(society, group, "MANDATE")
+                document(society, group, "REGISTRATION_CERTIFICATE")
+                consentToProcessing(society, group)
+
+                val refused = submit(society, group).expect(422)
+                assertEquals("member.document_required", refused.text("code"))
+                assertTrue(refused.text("detail").contains("ADMISSION_PERMISSION"))
+
+                document(society, group, "ADMISSION_PERMISSION")
+                submit(society, group).expect(200)
+            }
+        }
+
+        @Test
+        fun `a KYC review does not ask an admitted group for the permission to join`() {
+            val society = society(refreshMonths = 12)
+            val group = entity(society, "GROUP", holders(society), "ANY_TWO")
+            identifiers(
+                society,
+                group,
+                "REGISTRATION_NUMBER" to REGISTRATION,
+                "TAX_ID" to ENTITY_TAX_ID,
+            )
+            document(society, group, "MANDATE")
+            document(society, group, "REGISTRATION_CERTIFICATE")
+            consentToProcessing(society, group)
+            submit(society, group).expect(200)
+            verifyAll(society, group)
+            act(society.verifier, group, "complete-verification").expect(200)
+            act(society.approver, group, "approve").expect(200)
+            act(society.approver, group, "admit").expect(200)
+
+            val asked = listOf("REGISTRATION_CERTIFICATE", "MANDATE", "ADMISSION_PERMISSION")
+            bind(society.tenant.id, society.rules.copy(entityDocuments = asked), refreshMonths = 12)
+
+            val review =
+                read(society.officer, "$group/kyc-reviews").required("items").single().id()
+            act(society.maker, group, "kyc-reviews/$review/submit", attempt = Attempt(0))
+                .expect(200)
+        }
+
+        @Test
         fun `a joint member's checks are completed with no number of its own`() {
             val society = society()
             val joint = entity(society, "JOINT", holders(society), "ALL")

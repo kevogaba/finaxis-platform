@@ -92,7 +92,7 @@ existing value types:
 | `member_tax_identifier_required` | `BOOLEAN` | `true` | `true` | Submission refused |
 | `identity_verification_source` | `ENUM` | `NIDA` | `IPRS` | `MANUAL` |
 | `individual_required_documents` | `ENUM` list | `PHOTO`, `ID_SCAN`, `PROOF_OF_PAYMENT` | `PHOTO`, `SIGNATURE`, `ID_SCAN` | Submission refused |
-| `entity_required_documents` | `ENUM` list | `REGISTRATION_CERTIFICATE`, `MANDATE` | same | Submission refused |
+| `entity_required_documents` | `ENUM` list | `REGISTRATION_CERTIFICATE`, `MANDATE`, `ADMISSION_PERMISSION` | same | Submission refused |
 | `entity_required_identifiers` | `ENUM` list | `REGISTRATION_NUMBER`, `TAX_ID` | same | Submission refused |
 | `kyc_refresh_months` | `INTEGER` | none proposed | none proposed | No due dates |
 | `data_subject_response_days` | `INTEGER` | none proposed | none proposed | Officer sets the date |
@@ -103,6 +103,14 @@ cited as `owner decision dd-MM-yyyy` for the identity and document keys, which a
 list of identity parameters. Version 2 starts 2027-01-01, so the KYC version takes effect on
 **2027-01-02 at the earliest**, and after every bound tenant's business date. Not taken: seeding by
 migration as `V66` did (bypasses the second person); by-laws (breaks D5).
+
+`ADMISSION_PERMISSION` (added 25-12-2026, owner decision, `V99`) is the permission that lets a group
+or company join: the Registrar's in Tanzania (Act s.49(1)), the general meeting's in Kenya
+(Cap. 490 s.16). It is one document type with one meaning, and the pack says whether a market asks
+for it, so no code names a country. Submission refuses a group or company without it
+(`member.document_required`). It is a condition of joining only: a member admitted before the pack
+asked for it is not asked at a KYC review, and its expiry does not end KYC currency. A joint member
+is not a body of persons in this sense and is not asked.
 
 `PROOF_OF_PAYMENT` in `individual_required_documents` does not itself require anything: in either
 market a proof of payment is asked for only when the by-law entrance fee is above zero
@@ -237,8 +245,8 @@ no limit.
 - `SocietyPolicy.version` returns the values as adopted: a version alone names no date.
 - The entrance fee and the member types have no limit key. No text read caps the fee. Both markets
   let a company or a group join only with a permission (Tanzania's Registrar, Act s.49(1); a general
-  meeting in Kenya, Cap. 490 s.16), which belongs to one applicant and is not a by-law value; the
-  platform does not record it.
+  meeting in Kenya, Cap. 490 s.16), which belongs to one applicant and is not a by-law value: it is
+  the document `ADMISSION_PERMISSION` (P3).
 - `share_buildup_months` joins the list with epic #551.
 
 ### P14. Module boundaries
@@ -764,7 +772,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
 | Member type | `INDIVIDUAL`, `JOINT`, `GROUP`, `CORPORATE` |
 | Status | `DRAFT`, `SUBMITTED`, `UNDER_REVIEW`, `APPROVED`, `ACTIVE`, `DORMANT`, `SUSPENDED`, `EXITING`, `EXITED`, `REJECTED`, `WITHDRAWN` |
 | Identifier type | `NATIONAL_ID`, `PASSPORT`, `TAX_ID`, `REGISTRATION_NUMBER`, `PHONE`, `EMAIL` |
-| Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `DEATH_RECORD`, `SIGNED_FORM`, `GUARANTOR_FORM` |
+| Document type | `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`, `REGISTRATION_CERTIFICATE`, `MANDATE`, `ADMISSION_PERMISSION`, `DEATH_RECORD`, `SIGNED_FORM`, `GUARANTOR_FORM` |
 | Relation kind | `NEXT_OF_KIN`, `NOMINEE`, `BENEFICIARY` |
 | Mandate rule | `ANY_ONE`, `ANY_TWO`, `ALL` |
 | Standing reason | `NOT_ACTIVE`, `SUSPENDED`, `DORMANT`, `EXITING`, `KYC_EXPIRED`, `SIGNATORIES_INSUFFICIENT` |

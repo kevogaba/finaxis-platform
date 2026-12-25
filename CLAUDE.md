@@ -1655,7 +1655,6 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   default message templates. No grant change: the application role already writes a template's text
   (`V80`). The catalogue is now 147 codes, 146 `ACTIVE`.
   `NotificationTemplatePermissionMigrationTests` re-runs it.
-
 - `V92__maker_checker_switch_requests.sql` — **one table, one permission, no trigger** (#550,
   ADR 0065): `maker_checker_switch_request`, a request to turn a switch off, decided by a second
   person or withdrawn by its requester; one `PENDING` per switch. The application role holds
@@ -1700,6 +1699,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   permission section.
 - `V98__member_consent_given_on.sql` — **one column, no grant, no trigger** (#549): the date a
   legacy import states for a consent.
+- `V99__member_admission_permission_document.sql` — **one widened CHECK, no table, no grant, no
+  permission, no trigger** (owner decision): `chk_member_document_type` admits
+  `ADMISSION_PERMISSION`, the permission that lets a group or company join (the Registrar's or the
+  general meeting's). The pack's `entity_required_documents` says whether a market asks for it, at
+  submission only: a KYC review does not. No pack version publishes it yet.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1808,6 +1812,7 @@ on a line, two settlement flags).
 `V96` is the legacy member import batch (one table, one column, two permissions).
 `V97` is the exit completion (a column, one permission).
 `V98` is a legacy consent's stated date (one column).
+`V99` is the admission permission document type (one CHECK).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

@@ -193,7 +193,11 @@ object CatalogueSamples {
             KeySample(
                 RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS,
                 OWNER_DECISION,
-                accepted = listOf("""["REGISTRATION_CERTIFICATE","MANDATE"]"""),
+                accepted =
+                    listOf(
+                        """["REGISTRATION_CERTIFICATE","MANDATE"]""",
+                        """["MANDATE","ADMISSION_PERMISSION"]""",
+                    ),
                 refused = listOf("""["PHOTO"]""", "\"MANDATE\"", "[]"),
             ),
             KeySample(

@@ -2136,8 +2136,9 @@ in is approved only once each current identity number a document proves is verif
 
 **Documents** (#543). The upload's body is the file itself, a JPEG, PNG or PDF of at most 5 MiB
 named by `Content-Type`; `document_type` is `PHOTO`, `SIGNATURE`, `ID_SCAN`, `PROOF_OF_PAYMENT`,
-`REGISTRATION_CERTIFICATE` or `MANDATE`. A new photo or signature replaces the current one; the
-others hold up to five. A file replaced or removed in a draft is destroyed. `row_version` is the
+`REGISTRATION_CERTIFICATE`, `MANDATE` or `ADMISSION_PERMISSION` (the permission that lets a group or
+company join, required where the pack's `entity_required_documents` names it). A new photo or
+signature replaces the current one; the others hold up to five. A file replaced or removed in a draft is destroyed. `row_version` is the
 member's and moves with every change. `PATCH` takes `row_version`, `expires_on` (`dd-MM-yyyy`) and
 `payment_reference` (a proof of payment only, at most 100 characters); an omitted value is cleared.
 Remove takes `row_version`. The list holds `id`, `document_type`, `payment_reference`, `expires_on`
