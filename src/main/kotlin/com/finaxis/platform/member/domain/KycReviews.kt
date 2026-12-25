@@ -42,6 +42,63 @@ val REVIEWABLE_STATUSES: Set<MemberStatus> =
 private const val GRACE_DAYS = 90L
 private const val SPREAD_MONTHS = 12L
 
+private const val FIRST_NOTICE_DAYS = 30L
+private const val SECOND_NOTICE_DAYS = 7L
+
+/**
+ * The reminders a member is sent about one date, in the order they fall due: 30 and 7 days before
+ * it, and once it has passed (the day after, when KYC stops being current). Each covers a span of
+ * days, so a day the job did not run is caught up, and only the latest stage reached is sent.
+ */
+enum class KycReminderStage {
+    /** From 30 to 8 days before. */
+    DUE_30,
+
+    /** From 7 days before up to the date itself. */
+    DUE_7,
+
+    /** After the date. */
+    EXPIRED,
+
+    ;
+
+    /** The earliest date this stage is for on [today]; null has no bound. */
+    fun earliestDate(today: LocalDate): LocalDate? =
+        when (this) {
+            DUE_30 -> today.plusDays(SECOND_NOTICE_DAYS + 1)
+            DUE_7 -> today
+            EXPIRED -> null
+        }
+
+    /** The latest date this stage is for on [today]. */
+    fun latestDate(today: LocalDate): LocalDate =
+        when (this) {
+            DUE_30 -> today.plusDays(FIRST_NOTICE_DAYS)
+            DUE_7 -> today.plusDays(SECOND_NOTICE_DAYS)
+            EXPIRED -> today.minusDays(1)
+        }
+
+    /** The message this stage sends. */
+    val eventCode: String
+        get() = if (this == EXPIRED) MemberEvents.KYC_EXPIRED else MemberEvents.KYC_DUE
+
+    /** The dedupe key of this stage for the record [subjectId] that holds the date. */
+    fun dedupeKey(subjectId: UUID): String = "kyc:$subjectId:$name"
+
+    /** Finds the stage of a date. */
+    companion object {
+        /** The stage of [date] on [today], or null while it is more than 30 days away. */
+        fun of(
+            date: LocalDate,
+            today: LocalDate,
+        ): KycReminderStage? =
+            entries.lastOrNull {
+                !date.isAfter(it.latestDate(today)) &&
+                    it.earliestDate(today)?.isAfter(date) != true
+            }
+    }
+}
+
 /** When a KYC review falls due, for an interval of some months. */
 object KycDueDates {
     /** The next date after an admission or a completed review on [from]. */

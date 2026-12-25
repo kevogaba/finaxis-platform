@@ -27,6 +27,14 @@ holds them**, so until a version that does is published, `submit` answers
 3. **Submit** it (the maker), then **approve** it as a second platform person
    (`.../versions/{version_id}/submit` and `.../approve`).
 
+## Once a review interval is published
+
+With `kyc_refresh_months` in force, the daily `kyc-review-daily` job
+(`finaxis.member.kyc-review.schedule`) opens a review for each member admitted before it: none due
+within 90 days, those spread over up to twelve months. Members are reminded by SMS and email 30
+and 7 days before a date and once it has passed. It does the same for an expiring identity number
+or document, which needs no interval.
+
 ## A development tenant
 
 `scripts/local-member-kyc.sh` does the above for `KE-SASRA-NWDT` on a local environment, then

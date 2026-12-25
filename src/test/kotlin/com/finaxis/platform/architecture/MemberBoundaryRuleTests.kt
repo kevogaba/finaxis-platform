@@ -5,6 +5,7 @@ import com.finaxis.platform.architecture.fixtures.memberboundary.MemberPortConsu
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberRecordWriter
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberStoreConsumer
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberTableReader
+import com.finaxis.platform.member.application.kyc.KycReviewSchedule
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaMethodCall
@@ -44,6 +45,16 @@ class MemberBoundaryRuleTests {
             .should()
             .dependOnClassesThat()
             .resideInAPackage("com.finaxis.platform.accounting..")
+            .check(ProductionClasses.all)
+    }
+
+    @Test
+    fun `only the daily job opens missing reviews`() {
+        noClasses()
+            .that()
+            .haveNameNotMatching(".*\\.KycReviewDaily(\\$.*)?")
+            .should()
+            .callMethodWhere(opensMissingReviews)
             .check(ProductionClasses.all)
     }
 
@@ -122,6 +133,14 @@ class MemberBoundaryRuleTests {
                         input.packageName.startsWith("$MEMBER_PACKAGE.") &&
                             input.packageName !in NAMED_INTERFACES
                     )
+        }
+
+    /** It asks no permission: its authority is that it is the scheduled work. */
+    private val opensMissingReviews =
+        object : DescribedPredicate<JavaMethodCall>("a call of openMissing") {
+            override fun test(input: JavaMethodCall) =
+                input.target.name == "openMissing" &&
+                    input.target.owner.name == KycReviewSchedule::class.java.name
         }
 
     private val returnsAMemberTable =

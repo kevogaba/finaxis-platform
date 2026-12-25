@@ -679,9 +679,10 @@ language are written just before it, so a retry that sends nothing keeps them. A
 `SKIPPED` row is never written again. A failure is retried by the ADR 0063 policy (about three days),
 `PENDING` with the failure kind in `failure_code` until retries end, then `FAILED`; the first and
 final failure are audited. SMS leaves by `finaxis.sms.provider` (`LOG`, refused in production, or
-`NONE`); no provider adapter exists yet. `member.kyc.due` and
-`member.acknowledgement.requested` need parameters (`due_date`, `code`) that their producers must
-add to `RecipientDirectory`; until then such a message ends `FAILED`.
+`NONE`); no provider adapter exists yet. `RecipientDirectory` is given the message's subject id:
+`member` fills `due_date` (`dd-MM-yyyy`) from the KYC review, identifier or document it names
+(#546c). `member.acknowledgement.requested` needs `code`, which its producer must add; until then
+such a message ends `FAILED`.
 
 Privileges: `SELECT, INSERT`, `UPDATE (template_id, language, status, attempts,
 provider_reference, failure_code, updated_at, updated_by, row_version)`.
@@ -762,8 +763,8 @@ last_reminder, updated_at, updated_by, row_version`.
   from `completed_on`. A pack without the key, or a tenant with no pack, opens none; an open review
   stays when the key goes. A changed interval applies from the next review.
 - A member with no open review when the key appears is opened by
-  `KycReviewSchedule.openMissing` (500 a call; #546c's daily job is its caller, and until then
-  nothing calls it): the later of the last completion or admission plus the interval and today plus
+  `KycReviewSchedule.openMissing` (500 a call; the daily job of #546c is its one caller): the
+  later of the last completion or admission plus the interval and today plus
   90 days; a date moved to the 90th day is then spread over up to 12 months (never more than the
   interval) by a fixed offset of the member.
 - Routes: `GET /members/{member_id}/kyc-reviews`, `GET /kyc-reviews` (open ones) and
@@ -777,6 +778,30 @@ last_reminder, updated_at, updated_by, row_version`.
 - Standing: `kyc_due_on` is the open review's date and `KYC_EXPIRED` applies from the day after it.
 - `return_reason` is in the access export and nulled by erasure.
 - `CANCELLED` is written by no code yet: the exit (#547) cancels an open review.
+
+### As built (#546c): the daily job and reminders
+
+`KycReviewDailyJob` (`kyc-review-daily`, `finaxis.member.kyc-review.schedule`, default 04:10) runs
+`KycReviewDaily` for every `ACTIVE` tenant that has a business date
+(`MemberTenantDirectory`, implemented by `lifecycle`). No table, column or permission is added.
+
+- It opens missing reviews (`openMissing`, until a batch is not full), then asks for reminders.
+  Either part failing for a tenant is logged by class name and leaves the other part and the other
+  tenants. Meters `finaxis.member.kyc_review.opened`, `.reminders` and `.failed_tenants`, and one
+  log line: counts only.
+- Stages: `DUE_30` (30 to 8 days before), `DUE_7` (7 days before up to the date) and `EXPIRED`
+  (after it). Only the stage a date is in is sent, so a skipped day is caught up and nobody gets
+  two stages at once. `DUE_30` and `DUE_7` send `member.kyc.due`, `EXPIRED`
+  `member.kyc.expired`. The dedupe key is `kyc:<record id>:<stage>`.
+- **Reviews:** `DUE` ones only; a submitted review waits for staff, not for the member.
+  `last_reminder` and the message commit together, 500 to a transaction, the review rows locked
+  and a locked one left for the next run. The review's `row_version` does not move.
+- **Identity numbers and documents:** what standing reads as expiry (current identifiers; current
+  `ID_SCAN`, `REGISTRATION_CERTIFICATE` and `MANDATE` documents), with or without a review
+  interval. A number and a document of one member expiring on one day are one message. The dedupe
+  key alone stops a repeat; a date more than 30 days past is no longer reminded.
+- Members active, dormant or suspended and not erased are reminded; a tenant that is not
+  `ACTIVE` sends nothing and opens nothing.
 
 `MemberStandings` (#546a) needs no table: it reads the member's status, signatories and the
 `expires_on` of current identifiers and documents (ADR 0062, "Member standing").

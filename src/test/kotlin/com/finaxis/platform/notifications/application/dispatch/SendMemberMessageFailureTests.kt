@@ -52,6 +52,7 @@ class SendMemberMessageFailureTests {
     private val completedSteps = mutableSetOf<String>()
     private var attempt = JobAttempt(number = 1, last = false)
     private var recordedTemplate: java.util.UUID? = null
+    private val subject = uuidV7()
 
     private val store =
         object : NotificationDispatchStore {
@@ -66,6 +67,7 @@ class SendMemberMessageFailureTests {
                 RecipientKind.MEMBER,
                 uuidV7(),
                 status,
+                subject,
             )
 
             override fun sending(
@@ -110,7 +112,8 @@ class SendMemberMessageFailureTests {
             on { resolve(any(), any(), any(), anyOrNull()) } doReturn template
         }
     private val directory =
-        RecipientDirectory {
+        RecipientDirectory { query ->
+            assertEquals(subject, query.subjectId)
             Recipient("en", mapOf("member_name" to "Asha"), PHONE, null)
         }
     private val sms = mock<SmsGateway>()

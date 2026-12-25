@@ -13,7 +13,8 @@ enum class RecipientKind {
 
 /**
  * One message to ask for. [dedupeKey] holds codes and ids only, at most 190 characters.
- * [subjectId] names what the message is about, where the event needs it.
+ * [subjectId] names what the message is about, where the event needs it; [RecipientDirectory] is
+ * given it at send time.
  */
 data class MemberMessage(
     val organisationId: UUID,
@@ -29,9 +30,9 @@ fun interface MemberMessaging {
     /**
      * Asks for [message] on every channel its event uses. It requires the caller's transaction,
      * so a rolled-back change sends nothing. A repeat with the same dedupe key asks for nothing
-     * new.
+     * new; false says this was such a repeat.
      */
-    fun request(message: MemberMessage)
+    fun request(message: MemberMessage): Boolean
 }
 
 /**
