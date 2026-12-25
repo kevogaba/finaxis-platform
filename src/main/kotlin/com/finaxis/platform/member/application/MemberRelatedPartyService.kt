@@ -30,8 +30,7 @@ data class ReplaceRelatedPartiesCommand(
 class MemberRelatedPartyService(
     private val guard: MemberPermissionGuard,
     private val drafts: MemberDraftLock,
-    private val parties: MemberRelatedPartyStore,
-    private val rules: MemberRelatedPartyRules,
+    private val applier: MemberRelatedPartyApplier,
     private val auditService: AuditService,
     private val changes: MemberChangeRecorder,
 ) {
@@ -55,34 +54,18 @@ class MemberRelatedPartyService(
                     MemberAuditActions.RELATED_PARTIES_REPLACE,
                 ),
             )
-        val wanted = rules.prepare(actor.organisationId, command.parties)
-        val ended = parties.current(actor.organisationId, member.id).toMutableList()
-        // Matched one for one, so two identical entries are two rows.
-        val added = wanted.filterNot { party -> ended.removeOneStating(party) }
-        parties.end(actor.organisationId, ended.map { it.id }, actor.actorId)
-        val addedRows =
-            added.map {
-                StoredRelatedParty(
-                    parties.insert(actor.organisationId, member.id, it, actor.actorId),
-                    it,
-                )
-            }
+        val plan = applier.plan(member, command.parties)
+        val added = applier.apply(member, plan, actor.actorId)
         val after = drafts.touch(member, actor.actorId)
         auditService.record(
             MemberAuditCommands.success(
                 MemberAuditActions.RELATED_PARTIES_REPLACE,
                 actor.actorId,
                 after,
-                mapOf(MemberAuditCommands.RELATED_PARTY_COUNT to wanted.size),
+                mapOf(MemberAuditCommands.RELATED_PARTY_COUNT to plan.wanted.size),
             ),
         )
-        changes.relatedPartiesReplaced(actor.actorId, after, ended, addedRows)
+        changes.relatedPartiesReplaced(actor.actorId, after, plan.ended, added)
         return after
-    }
-
-    private fun MutableList<StoredRelatedParty>.removeOneStating(party: RelatedParty): Boolean {
-        val index = indexOfFirst { it.party == party }
-        if (index >= 0) removeAt(index)
-        return index >= 0
     }
 }
