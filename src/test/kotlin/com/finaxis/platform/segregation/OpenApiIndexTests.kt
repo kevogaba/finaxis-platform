@@ -66,6 +66,23 @@ class OpenApiIndexTests {
     }
 
     @Test
+    fun `a list of uuids in the query is probed as a uuid, any other list is structured`() {
+        val json =
+            """
+            { "paths": { "/api/v1/tenant/things": { "post": { "parameters": [
+              { "name": "ids", "in": "query", "schema":
+                  { "type": "array", "items": { "type": "string", "format": "uuid" } } },
+              { "name": "names", "in": "query", "schema":
+                  { "type": "array", "items": { "type": "string" } } } ] } } } }
+            """.trimIndent()
+
+        val (ids, names) = OpenApiIndex(mapper.readTree(json)).operation(post).queryParameters
+
+        assertThat(ids.uuid to ids.structured).isEqualTo(true to false)
+        assertThat(names.uuid to names.structured).isEqualTo(false to true)
+    }
+
+    @Test
     fun `a map of plain scalars is read as holding no identifier`() {
         val schema =
             """{ "type": "object", "properties": { "address": { "type": "object",

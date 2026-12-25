@@ -249,6 +249,17 @@ class JooqMemberRevisionStore(
                 .fetchOne(),
         ).toRevision()
 
+    override fun amend(
+        revision: MemberRevision,
+        payload: MemberChangePayload,
+        actorId: UUID,
+    ): MemberRevision {
+        rewrite(revision.organisationId, revision.id, actorId, encodedWithinBound(payload))
+        return checkNotNull(
+            find(revision.organisationId, revision.memberId, revision.id),
+        )
+    }
+
     /** One lock over everything it writes, in id order as a re-key locks, so none deadlock. */
     override fun erase(
         organisationId: UUID,

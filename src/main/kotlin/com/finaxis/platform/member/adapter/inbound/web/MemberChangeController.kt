@@ -5,6 +5,7 @@ import com.finaxis.platform.common.web.api.apiPageOf
 import com.finaxis.platform.common.web.idempotency.IdempotencyScopeKind
 import com.finaxis.platform.common.web.idempotency.IdempotentMutation
 import com.finaxis.platform.common.web.versioning.ApiPaths
+import com.finaxis.platform.member.adapter.inbound.web.dto.ApproveMemberChangeRequest
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberChangeDetailResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberChangeMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.MemberChangeSummaryResponse
@@ -14,7 +15,9 @@ import com.finaxis.platform.member.adapter.inbound.web.dto.RejectMemberChangeReq
 import com.finaxis.platform.member.adapter.inbound.web.dto.toMutationResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toResponse
 import com.finaxis.platform.member.adapter.inbound.web.dto.toSummaryResponse
+import com.finaxis.platform.member.application.change.ApproveMemberChangeCommand
 import com.finaxis.platform.member.application.change.MemberChangeActCommand
+import com.finaxis.platform.member.application.change.MemberChangeApprovalService
 import com.finaxis.platform.member.application.change.MemberChangeService
 import com.finaxis.platform.member.application.change.ProposeMemberChangeCommand
 import com.finaxis.platform.member.application.change.RejectMemberChangeCommand
@@ -46,7 +49,8 @@ private const val IDEMPOTENCY_DESCRIPTION =
     "Optional UUID; the server generates one when omitted."
 
 /**
- * Changes to admitted members (ADR 0062 P12): propose, read, withdraw and reject. The reads carry
+ * Changes to admitted members (ADR 0062 P12): propose, read, withdraw, approve and
+ * reject. The reads carry
  * no `@PreAuthorize`: the target-aware [MemberChangeQueryService] is their only gate.
  */
 @RestController
@@ -57,6 +61,7 @@ private const val IDEMPOTENCY_DESCRIPTION =
 class MemberChangeController(
     private val changes: MemberChangeService,
     private val reads: MemberChangeQueryService,
+    private val approvals: MemberChangeApprovalService,
 ) {
     /** Proposes a change to an admitted member. */
     @PostMapping("/{member_id}/changes")
@@ -198,6 +203,52 @@ class MemberChangeController(
         changes
             .withdraw(act(memberId, changeId, checkNotNull(request.rowVersion)))
             .toMutationResponse()
+
+    /** Approves and applies a pending change. */
+    @PostMapping("/{member_id}/changes/{change_id}/approve")
+    @PreAuthorize("hasAuthority('${MemberPermissions.CHANGE_APPROVE}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Approve a change",
+        description =
+            "A second person. Applies the change to the member in one step, or nothing. The " +
+                "approver types again every national ID, passport, tax number, registration " +
+                "number and phone the change writes; a typed official number records a manual " +
+                "verification. A new identity number needs an ID scan, a new registration " +
+                "number its certificate, new signatories the signed mandate, and a change of " +
+                "nominee, beneficiary or phone the member's signed request. `row_version` is " +
+                "the change's. Requires `member_change.approve` at the home branch, and at the " +
+                "new one for a move.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Change applied"),
+        ApiResponse(responseCode = "404", description = "The member has no change of this id"),
+        ApiResponse(
+            responseCode = "409",
+            description =
+                "The change is not pending, `row_version` is stale, the member no longer holds " +
+                    "the old values, cannot be changed in its state or was erased, or another " +
+                    "member holds a new number",
+        ),
+        ApiResponse(
+            responseCode = "422",
+            description =
+                "A typed value missing, not expected or different, a missing or expired " +
+                    "document, or a member that would be incomplete",
+        ),
+    )
+    fun approve(
+        @PathVariable("member_id") memberId: UUID,
+        @PathVariable("change_id") changeId: UUID,
+        @RequestBody @Valid request: ApproveMemberChangeRequest,
+    ): MemberChangeMutationResponse =
+        approvals
+            .approve(
+                ApproveMemberChangeCommand(
+                    act(memberId, changeId, checkNotNull(request.rowVersion)),
+                    request.toConfirmations(),
+                ),
+            ).toMutationResponse()
 
     /** Refuses a pending change. */
     @PostMapping("/{member_id}/changes/{change_id}/reject")

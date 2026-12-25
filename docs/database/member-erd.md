@@ -717,9 +717,15 @@ payload_enc, updated_at, updated_by, row_version)`; `payload_enc` for re-key and
   `member_revision.payload_enc:<id>`. The member's version does not move on a proposal.
 - The access export reads the subject's role from other members' changes with signatories, both
   sides, by opening each (no plaintext index of who is named).
-- Approval is #545c's: it must refuse a change whose payload was erased, rerun the completeness
-  checks (removing every address, identifier or signatory is accepted at proposal) and write the
-  masked change-log rows.
+
+### As built (#545c)
+
+No migration. Approval refuses an erased payload and old values the member no longer holds, applies
+the sections through the draft's appliers, promotes `PROPOSED` documents to `CURRENT` (superseding
+only the ones the proposer named for them, held as `documentReplacements` in the sealed payload, and
+the current photo or signature; their files are kept), records `identity_verification` rows for the
+typed official numbers, marks the new identifiers live last, reruns the completeness checks and
+writes masked `configuration_change` rows that name the approver.
 
 ### `kyc_review`
 

@@ -7,6 +7,7 @@ import com.finaxis.platform.common.messaging.MemberMessaging
 import com.finaxis.platform.common.messaging.Recipient
 import com.finaxis.platform.common.messaging.RecipientDirectory
 import com.finaxis.platform.common.messaging.RecipientKind
+import com.finaxis.platform.common.messaging.RecipientQuery
 import com.finaxis.platform.jooq.tables.references.NOTIFICATION_DISPATCH
 import com.finaxis.platform.jooq.tables.references.NOTIFICATION_TEMPLATE
 import com.finaxis.platform.lifecycle.TenantAdminOrganisationFixture
@@ -97,7 +98,9 @@ class MemberMessagingIntegrationTests(
             uuidV7(),
         )
         val member = uuidV7()
-        whenever(directory.resolve(tenant, RecipientKind.MEMBER, member)) doReturn
+        whenever(
+            directory.resolve(RecipientQuery(tenant, RecipientKind.MEMBER, member, EVENT.code)),
+        ) doReturn
             Recipient(
                 "sw",
                 mapOf("member_name" to "Asha", "member_number" to "M-1"),

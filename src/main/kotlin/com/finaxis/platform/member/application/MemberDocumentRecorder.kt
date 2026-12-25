@@ -36,6 +36,48 @@ class MemberDocumentRecorder(
         change(actorId, member, added.id, columns)
     }
 
+    /**
+     * The files a member change [applied] and those they replaced, in the change log under
+     * [approverId]. The approval's own audit row covers them.
+     */
+    fun applied(
+        approverId: UUID,
+        member: MemberRecord,
+        applied: List<MemberDocument>,
+        replaced: List<MemberDocument>,
+    ) {
+        replaced.forEach {
+            change(
+                approverId,
+                member,
+                it.id,
+                listOfNotNull(
+                    ColumnChange.diff(
+                        "status",
+                        MemberDocumentStatus.CURRENT,
+                        MemberDocumentStatus.SUPERSEDED,
+                    ),
+                ),
+                approverId,
+            )
+        }
+        applied.forEach {
+            change(
+                approverId,
+                member,
+                it.id,
+                listOfNotNull(
+                    ColumnChange.diff(
+                        "status",
+                        MemberDocumentStatus.PROPOSED,
+                        MemberDocumentStatus.CURRENT,
+                    ),
+                ),
+                approverId,
+            )
+        }
+    }
+
     /** A changed expiry date or payment reference. */
     fun updated(
         actorId: UUID,
@@ -94,6 +136,7 @@ class MemberDocumentRecorder(
         member: MemberRecord,
         documentId: UUID,
         columns: List<ColumnChange>,
+        approvedBy: UUID? = null,
     ) {
         changes.record(
             ConfigurationChange(
@@ -105,6 +148,7 @@ class MemberDocumentRecorder(
                 tableAffected = "member_document",
                 columns = columns,
                 branchId = member.homeBranchId,
+                approvedBy = approvedBy,
             ),
         )
     }

@@ -557,7 +557,7 @@ no `reason`, `before` or `after`, and metadata keys limited to `memberType`, `st
 `homeBranchId`, `previousHomeBranchId`, `rowVersion`, `identifierCount`, `identifierId`,
 `identifierType`, `verificationSource`, `verificationOutcome`, `hitCount`, `relatedPartyCount`,
 `employmentCount`, `proposal`, `signatoryCount`, `mandateRule`, `changeId`, `changeSections`,
-`changeStatus` and `refusalCode` (ADR 0062 P11).
+`changeStatus`, `documentCount` and `refusalCode` (ADR 0062 P11).
 Resource
 type `MEMBER`, resource id the member, `branch_id` the home branch.
 
@@ -586,6 +586,11 @@ type `MEMBER`, resource id the member, `branch_id` the home branch.
   per accepted act with `documentId` and `documentType`, never a file, reference or date. A second
   person's is a `DENIED` row. The change log records `member_document` rows (entity
   `MEMBER_DOCUMENT`) with the expiry date and payment reference masked.
+- `member.change_approve` (#545), one row per approval with the change facts and the counts of what
+  was written (`identifierCount`, `relatedPartyCount`, `employmentCount`, `signatoryCount`,
+  `documentCount`). A refused second person, a mistyped number (with `identifierType`), a number
+  another member holds and a payroll number already registered are `DENIED` rows. A verification
+  the approval records also writes its `member.identifier_verify` row.
 - `member.change_propose`, `member.change_withdraw` and `member.change_reject` (#545), one row per
   accepted act with `changeId`, `changeSections` and `changeStatus`, never a value or reason;
   `member.change_document_upload` and `member.change_document_remove` add `documentId` and

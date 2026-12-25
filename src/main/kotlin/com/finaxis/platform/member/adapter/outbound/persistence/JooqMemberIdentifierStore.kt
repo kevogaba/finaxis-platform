@@ -4,6 +4,7 @@ import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.datakeys.decryptText
 import com.finaxis.platform.common.datakeys.encryptText
 import com.finaxis.platform.common.id.uuidV7
+import com.finaxis.platform.jooq.tables.records.MemberIdentifierRecord
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.member.application.MemberIdentifier
 import com.finaxis.platform.member.application.MemberIdentifierStore
@@ -34,22 +35,38 @@ class JooqMemberIdentifierStore(
             .selectFrom(MEMBER_IDENTIFIER)
             .where(currentOf(organisationId, memberId))
             .orderBy(MEMBER_IDENTIFIER.IDENTIFIER_TYPE)
-            .fetch { row ->
-                val id = checkNotNull(row.id)
-                MemberIdentifier(
-                    id = id,
-                    type = IdentifierType.valueOf(checkNotNull(row.identifierType)),
-                    value =
-                        cipher.decryptText(
-                            organisationId,
-                            MemberIdentifierCiphertextSource.valueContext(id),
-                            checkNotNull(row.valueEnc),
-                        ),
-                    verificationStatus =
-                        VerificationStatus.valueOf(checkNotNull(row.verificationStatus)),
-                    expiresOn = row.expiresOn,
-                )
-            }
+            .fetch { opened(organisationId, it) }
+
+    override fun find(
+        organisationId: UUID,
+        memberId: UUID,
+        identifierId: UUID,
+    ): MemberIdentifier? =
+        dsl
+            .selectFrom(MEMBER_IDENTIFIER)
+            .where(MEMBER_IDENTIFIER.ORGANISATION_ID.eq(organisationId))
+            .and(MEMBER_IDENTIFIER.MEMBER_ID.eq(memberId))
+            .and(MEMBER_IDENTIFIER.ID.eq(identifierId))
+            .fetchOne { opened(organisationId, it) }
+
+    private fun opened(
+        organisationId: UUID,
+        row: MemberIdentifierRecord,
+    ): MemberIdentifier {
+        val id = checkNotNull(row.id)
+        return MemberIdentifier(
+            id = id,
+            type = IdentifierType.valueOf(checkNotNull(row.identifierType)),
+            value =
+                cipher.decryptText(
+                    organisationId,
+                    MemberIdentifierCiphertextSource.valueContext(id),
+                    checkNotNull(row.valueEnc),
+                ),
+            verificationStatus = VerificationStatus.valueOf(checkNotNull(row.verificationStatus)),
+            expiresOn = row.expiresOn,
+        )
+    }
 
     override fun currentIndexes(
         organisationId: UUID,

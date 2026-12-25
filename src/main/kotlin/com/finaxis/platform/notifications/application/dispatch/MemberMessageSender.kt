@@ -5,6 +5,7 @@ import com.finaxis.platform.common.integration.IntegrationFailureKind
 import com.finaxis.platform.common.jobs.JobStepGuard
 import com.finaxis.platform.common.messaging.Recipient
 import com.finaxis.platform.common.messaging.RecipientDirectory
+import com.finaxis.platform.common.messaging.RecipientQuery
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailCategory
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailContent
 import com.finaxis.platform.notifications.application.port.outbound.email.EmailGateway
@@ -62,7 +63,15 @@ class MemberMessageSender(
         val on = channels.isOn(dispatch.channel)
         val recipient =
             if (on) {
-                recipients.resolve(organisationId, dispatch.recipientKind, dispatch.recipientId)
+                recipients.resolve(
+                    RecipientQuery(
+                        organisationId,
+                        dispatch.recipientKind,
+                        dispatch.recipientId,
+                        dispatch.eventCode,
+                        dispatch.subjectId,
+                    ),
+                )
             } else {
                 null
             }

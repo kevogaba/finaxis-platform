@@ -1851,6 +1851,7 @@ approve, return, reject, withdraw; #543); admission comes later.
 | `GET .../changes/{change_id}/documents/{document_id}/content` | as a member's document | `200`, the file |
 | `POST .../changes/{change_id}/withdraw` | `member.capture`; the proposer only | `200` `{id, member_id, status, row_version}` |
 | `POST .../changes/{change_id}/reject` | `member_change.approve`; not the proposer | `200` the same |
+| `POST .../changes/{change_id}/approve` | `member_change.approve`; not the proposer | `200` the same |
 | `GET /api/v1/members/capture-options` | `member.capture`, tenant-wide or at a branch | `200` `{member_types, languages, default_language, blocked_by}` |
 | `GET /api/v1/members/{member_id}/readiness` | `member.capture`, tenant-wide or at the home branch | `200` `{member_id, row_version, requirements, warnings, blocked_by}` |
 | `GET /api/v1/members/{member_id}/transitions?page&size` | `member.view`, tenant-wide or at the home branch | `200` page, newest first |
@@ -1860,6 +1861,30 @@ approve, return, reject, withdraw; #543); admission comes later.
 | `POST /api/v1/members/{member_id}/reject` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/approve` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
+
+**Approving a change** (#545) takes `{"row_version", "confirmations"}`; `row_version` is the
+change's, and each confirmation is `{"identifier_type", "value"}`. It applies the whole change in one
+transaction or nothing. The approver types again, once each, every `NATIONAL_ID`, `PASSPORT`,
+`TAX_ID`, `REGISTRATION_NUMBER` and `PHONE` the change writes, read from the document or the new
+phone (`422` `member.confirmation_required`, `member.confirmation_not_expected`,
+`member.confirmation_mismatch`; a mismatch is audited with the type only). A typed official number
+is recorded as a `MANUAL` verification by the approver. The files of the change must be in date and
+include: an `ID_SCAN` for a new national ID or passport, a `REGISTRATION_CERTIFICATE` for a new
+registration number, a `MANDATE` for new signatories or a new rule, and a `SIGNED_FORM` for a change
+of nominee, beneficiary or phone (`422` `member.document_required`, `member.document_expired`). The
+member that results must meet the submission rules of the sections changed (age, address, identity
+and tax numbers, next of kin, nominees 100.00, signatories). Proposed files become current. Only
+the documents the proposer named with `replaces` are superseded (and kept), plus the current photo
+or signature when a new one is attached; every other current file stays, so an expired scan nobody
+named still ends KYC currency. Refusals: `409`
+`member.change_stale` (the change was written since it was read, the member no longer holds its
+old values, or a named document is no longer current: withdraw it and propose again),
+`member.document_limit_reached` (the member would hold more than five current files of a type),
+`member.change_not_pending`,
+`member.change_not_allowed`, `member.erased`, `member.identifier_duplicate` (naming nobody) and
+`member.payroll_number_duplicate`; `403` `member.change_checker_is_proposer`. It shares the
+`member-verification` rate limit. When the phone number is replaced or removed, the old number is
+sent an SMS unless the tenant stores `member_contact_change_notice_enabled` as `false`.
 
 **Capture** takes `member_type`, `home_branch_id`, `preferred_language`, `person` or `name`, and
 `addresses`. The by-laws in force must list the type (`422` `member.member_type_not_allowed`); with
@@ -1981,7 +2006,20 @@ contacts and identification numbers are masked, except that the proposer of a pe
 `member.change_not_allowed`, `member.change_pending`, `member.change_not_pending`, `member.stale`,
 `member.change_documents_not_declared`, `member.document_limit_reached`; `403`
 `member.change_not_proposer`, `member.change_checker_is_proposer`; `422` `member.change_empty`,
-`member.change_too_large`, `member.document_type_not_allowed`, `member.reason_required`.
+`member.change_too_large`, `member.document_type_not_allowed`, `member.reason_required`,
+`member.document_replacement_invalid`.
+
+**Replacing a document.** `POST .../changes/{change_id}/documents/{document_type}` takes an
+optional, repeatable query parameter `replaces` (at most five ids,
+`?row_version=0&replaces=<id>&replaces=<id>`): the member's current documents of the same type,
+read from `GET /api/v1/members/{member_id}/documents`, that the file supersedes when the change is
+approved. A current document nobody names stays current, except a photo or signature. An id that is
+not a current document of this member and type is `422` `member.document_replacement_invalid`; an
+upload after which approval would leave more than five current files of the type is `409`
+`member.document_limit_reached`, so a member already at five names one. Removing the proposed file
+forgets what it named. In the change detail, each entry of `documents` has `replaces`: `id`,
+`document_type`, `expires_on` and `uploaded_at` of each named document that is still current, and
+for a photo or signature the current one it will supersede.
 
 A proposal has its own rate-limit policy, `member-change-proposal` (30 a minute per user), because
 its answer tells whether a stated value equals the one held: by `changed_fields` on the detail, or

@@ -138,6 +138,13 @@ interface MemberRevisionStore {
         actorId: UUID,
     ): MemberRevision
 
+    /** Seals [payload] in place of the locked [revision]'s and bumps its `row_version`. */
+    fun amend(
+        revision: MemberRevision,
+        payload: MemberChangePayload,
+        actorId: UUID,
+    ): MemberRevision
+
     /**
      * Empties the payload and any reason of every change of the member, and blanks their role in
      * every other change of the tenant that names them as a signatory, whatever its status. Every

@@ -366,8 +366,7 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   replaces the proposed one.
 - A route the plan did not list reads a proposed file, gated, rate-limited and audited as a
   member's document is.
-- Approving and applying a change, the retyped values (decisions 14, 34), the signed request
-  (decision 37) and the message to the old phone (decision 40) are #545c's.
+- Approving and applying a change is #545c's, below.
 - **Accepted residual risk.** A `member.capture` holder can propose a guessed value and learn
   whether it equals a masked one: by `changed_fields` on their own pending change, or by
   `member.change_empty`. The proposal's `member-change-proposal` rate limit (30 a minute per user)
@@ -383,6 +382,39 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   them as a signatory, whatever became of the change (`signatory_changes`); the rest of the change,
   its reason included, is the other member's. The values are sealed, so the export opens every
   change with signatories in the tenant, as an erasure does.
+
+### As built (#545c): approving a change
+
+- `POST .../changes/{change_id}/approve` is one transaction at the default isolation. Lock order:
+  the member, the member rows of its current and proposed signatories (`FOR SHARE`, id order), the
+  change, then the business date, employers and identifiers. Erasing a signatory locks their row
+  before the changes that name them. It refuses when the
+  member no longer holds the change's **old values** (per section; the member's version is not
+  compared), then applies through the appliers a draft uses, and runs the submission rules on the
+  result for the sections touched only. Any refusal writes nothing.
+- The approver types again every national ID, passport, tax number, registration number and phone
+  the change writes, including one whose expiry date alone changed (its row is new). A typed
+  official number is a `MANUAL` verification by the approver.
+- Files required in the same change: ID scan, registration certificate, mandate, and the member's
+  signed form for a nominee, beneficiary or phone change. Nothing is purged on approval.
+- **The proposer names what each file replaces** (owner decision), with `replaces` on the upload:
+  current documents of the same member and type. Approval supersedes those, and the current photo
+  or signature when a new one is attached, and **nothing else**; a superseded file is kept. So a
+  new passport scan leaves national ID scans current, and an **expired scan left unnamed stays
+  current and KYC stays expired**. The same holds for a mandate, certificate or signed form: they
+  accumulate until named. The names are kept in the change's sealed payload (no migration), and the
+  change detail shows the approver each file's named documents that are still current, and the
+  current photo or signature a new one will supersede.
+- An unknown id, another member's, another type's or one no longer current is refused at upload
+  (`member.document_replacement_invalid`, which does not say which); one no longer current at
+  approval refuses it as `member.change_stale`. A member holds at most five current files of a
+  type: an upload that would pass that after approval is refused (`member.document_limit_reached`),
+  and approval checks it again, because removing a proposed file also removes what it named.
+- An expiry date is judged only on the numbers the change writes, so an already expired one does not
+  block an unrelated change. The pack is read only for identifier changes; by-laws are not read.
+- The old phone number is told (`member.contact.changed`, SMS) unless the tenant turns
+  `member_contact_change_notice_enabled` off; the recipient directory reads the superseded row by
+  the dispatch's subject and never the new number.
 
 ### Changes to the issues
 

@@ -72,6 +72,9 @@ object MemberAuditCommands {
     /** How many signatories the member now holds (a count). */
     const val SIGNATORY_COUNT = "signatoryCount"
 
+    /** How many files a change applied. */
+    const val DOCUMENT_COUNT = "documentCount"
+
     /** The mandate rule (an enumeration name). */
     const val MANDATE_RULE = "mandateRule"
 
@@ -148,6 +151,7 @@ object MemberAuditCommands {
             EMPLOYMENT_COUNT,
             PROPOSAL,
             SIGNATORY_COUNT,
+            DOCUMENT_COUNT,
             MANDATE_RULE,
             PURPOSE,
             CHANNEL,

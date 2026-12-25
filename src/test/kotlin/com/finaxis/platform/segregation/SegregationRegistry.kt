@@ -220,6 +220,8 @@ object SegregationRegistry {
                 resource(ResourceKind.CHANGED_MEMBER),
             "POST /api/{version}/members/{member_id}/changes/{change_id}/reject|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
+            "POST /api/{version}/members/{member_id}/changes/{change_id}/approve|{member_id}" to
+                resource(ResourceKind.CHANGED_MEMBER),
             "POST /api/{version}/members/{member_id}" +
                 "/changes/{change_id}/documents/{document_type}|{member_id}" to
                 resource(ResourceKind.CHANGED_MEMBER),
@@ -285,6 +287,9 @@ object SegregationRegistry {
      */
     val QUERY_PARAMETER_KIND_OVERRIDES: Map<String, ResourceKind> =
         mapOf(
+            // What a proposed file replaces is a document of the same member (#545).
+            "POST /api/{version}/members/{member_id}/changes/{change_id}" +
+                "/documents/{document_type}|replaces" to ResourceKind.MEMBER_DOCUMENT,
             "GET $CONFIGURATION_CHANGES_PATH|entity_id" to ResourceKind.AUTHORITY_LIMIT,
         )
 
@@ -340,6 +345,7 @@ object SegregationRegistry {
             "ProposeMemberChangeRequest" to "admitted_member_row_version",
             "MemberChangeVersionRequest" to "member_change_row_version",
             "RejectMemberChangeRequest" to "member_change_row_version",
+            "ApproveMemberChangeRequest" to "member_change_row_version",
             "UpdateMemberDocumentRequest" to "member_row_version",
             "RemoveMemberDocumentRequest" to "member_row_version",
             "ChangeEmployerRequest" to "employer_row_version",
@@ -409,7 +415,13 @@ object SegregationRegistry {
      * stays, with its stale check (`ProbeEngine`), so a route that a later change leaves
      * unexercisable is listed with its reason and not silently passed.
      */
-    val NOT_EXERCISED: Map<String, String> = emptyMap()
+    val NOT_EXERCISED: Map<String, String> =
+        mapOf(
+            "POST /api/{version}/members/{member_id}/changes/{change_id}" +
+                "/documents/{document_type}" to
+                "`replaces` is read after the change's row_version, which a probe cannot state; " +
+                "MemberChangeReplacementApiIntegrationTests refuses another tenant's document",
+        )
 
     /**
      * The routes whose branch or account refusal is a reference lookup only once an own-id control

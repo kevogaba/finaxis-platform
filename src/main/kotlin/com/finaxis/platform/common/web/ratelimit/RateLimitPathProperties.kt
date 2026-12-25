@@ -109,6 +109,11 @@ private fun tenantRules(): List<RateLimitPathRule> =
             "/api/v1/members/*/changes",
             RateLimitPolicyId.MEMBER_CHANGE_PROPOSAL,
         ),
+        RateLimitPathRule(
+            "POST",
+            "/api/v1/members/*/changes/*/approve",
+            RateLimitPolicyId.MEMBER_VERIFICATION,
+        ),
         RateLimitPathRule("POST", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PUT", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),
         RateLimitPathRule("PATCH", "/api/v1/**", RateLimitPolicyId.TENANT_COMMAND),

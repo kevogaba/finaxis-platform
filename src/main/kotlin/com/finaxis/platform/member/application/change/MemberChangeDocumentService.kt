@@ -38,12 +38,14 @@ data class MemberChangeDocumentResult(
  * files its maker saw.
  */
 @Service
+@Suppress("LongParameterList") // The collaborators of two acts; each is used directly.
 class MemberChangeDocumentService(
     private val guard: MemberPermissionGuard,
     private val locks: MemberChangeLock,
     private val revisions: MemberRevisionStore,
     private val documents: MemberDocumentStore,
     private val files: DocumentStore,
+    private val replacements: MemberChangeReplacements,
     private val auditService: AuditService,
 ) {
     /**
@@ -64,7 +66,7 @@ class MemberChangeDocumentService(
             )
         }
         requireDocumentExpiry(command.expiresOn)
-        requireRoom(command.type, held(seen, command.type))
+        requireRoom(seen, command, held(seen, command.type))
         val storedObjectId =
             files.store(
                 actor.organisationId,
@@ -74,11 +76,10 @@ class MemberChangeDocumentService(
             )
         val hand = locks.lock(act, MemberPermissions.CAPTURE)
         requireAttachable(act, hand)
-        val replaced = held(hand, command.type)
-        requireRoom(command.type, replaced)
-        if (command.type.singleCurrent) {
-            destroy(actor.organisationId, replaced, MemberDocumentStatus.SUPERSEDED, actor.actorId)
-        }
+        val proposed = held(hand, command.type)
+        requireRoom(hand, command, proposed)
+        val dropped = if (command.type.singleCurrent) proposed else emptyList()
+        destroy(actor.organisationId, dropped, MemberDocumentStatus.SUPERSEDED, actor.actorId)
         val added =
             documents.insertProposed(
                 actor.organisationId,
@@ -87,7 +88,19 @@ class MemberChangeDocumentService(
                 NewMemberDocument(command.type, storedObjectId, command.expiresOn),
                 actor.actorId,
             )
-        return finish(MemberAuditActions.CHANGE_DOCUMENT_UPLOAD, actor.actorId, hand, added)
+        val touched =
+            write(
+                hand,
+                dropped,
+                DocumentReplacement(added.id, command.replaces.sorted()),
+                actor.actorId,
+            )
+        return finish(
+            MemberAuditActions.CHANGE_DOCUMENT_UPLOAD,
+            actor.actorId,
+            ChangeInHand(hand.member, touched),
+            added,
+        )
     }
 
     /** Takes a file off a pending change and destroys it. */
@@ -111,7 +124,32 @@ class MemberChangeDocumentService(
             MemberDocumentStatus.REMOVED,
             actorId,
         )
-        return finish(MemberAuditActions.CHANGE_DOCUMENT_REMOVE, actorId, hand, document)
+        val touched = write(hand, listOf(document), null, actorId)
+        return finish(
+            MemberAuditActions.CHANGE_DOCUMENT_REMOVE,
+            actorId,
+            ChangeInHand(hand.member, touched),
+            document,
+        )
+    }
+
+    /**
+     * The change at its next version: its payload re-sealed when the files it names as replaced
+     * differ, and only touched otherwise.
+     */
+    private fun write(
+        hand: ChangeInHand,
+        removed: List<MemberDocument>,
+        added: DocumentReplacement?,
+        actorId: UUID,
+    ): MemberRevision {
+        val held = revisions.payload(hand.member.organisationId, hand.revision.id)
+        val written = held?.withReplacements(removed.map { it.id }, added)
+        return if (written == null || written == held) {
+            revisions.touch(hand.revision, actorId)
+        } else {
+            revisions.amend(hand.revision, written, actorId)
+        }
     }
 
     private fun finish(
@@ -120,16 +158,15 @@ class MemberChangeDocumentService(
         hand: ChangeInHand,
         document: MemberDocument,
     ): MemberChangeDocumentResult {
-        val touched = revisions.touch(hand.revision, actorId)
         auditService.record(
             MemberAuditCommands.success(
                 action,
                 actorId,
                 hand.member,
-                changeAuditFacts(touched) + documentAuditFacts(document),
+                changeAuditFacts(hand.revision) + documentAuditFacts(document),
             ),
         )
-        return MemberChangeDocumentResult(touched, document.id)
+        return MemberChangeDocumentResult(hand.revision, document.id)
     }
 
     /**
@@ -177,15 +214,18 @@ class MemberChangeDocumentService(
             .proposed(hand.member.organisationId, hand.revision.id)
             .filter { it.type == type }
 
-    /** A single-file type always has room: the new file replaces the proposed one. */
+    /** What the file names as replaced is current, and the member has room for the file. */
     private fun requireRoom(
-        type: MemberDocumentType,
-        held: List<MemberDocument>,
+        hand: ChangeInHand,
+        command: UploadChangeDocumentCommand,
+        proposed: List<MemberDocument>,
     ) {
-        if (type.singleCurrent || held.size < type.maximumCurrent) return
-        throw ConflictException(
-            code = MemberErrors.DOCUMENT_LIMIT_REACHED,
-            safeDetail = "The change holds as many documents of this type as it may.",
+        replacements.requireAttachable(
+            hand.member,
+            command.type,
+            command.replaces,
+            proposed,
+            checkNotNull(revisions.payload(hand.member.organisationId, hand.revision.id)),
         )
     }
 
