@@ -98,9 +98,10 @@ class MemberMessagingIntegrationTests(
             uuidV7(),
         )
         val member = uuidV7()
-        whenever(
-            directory.resolve(RecipientQuery(tenant, RecipientKind.MEMBER, member, EVENT.code)),
-        ) doReturn
+        val subject = uuidV7()
+        // Matches only when the send hands the directory the request's subject.
+        val query = RecipientQuery(tenant, RecipientKind.MEMBER, member, EVENT.code, subject)
+        whenever(directory.resolve(query)) doReturn
             Recipient(
                 "sw",
                 mapOf("member_name" to "Asha", "member_number" to "M-1"),
@@ -110,7 +111,7 @@ class MemberMessagingIntegrationTests(
         whenever(sms.send(any())) doReturn SmsReceipt("ref-1")
         whenever(email.send(any())) doReturn EmailDeliveryReceipt("mail-1")
 
-        repeat(2) { request(tenant, member, "admitted:$member") }
+        repeat(2) { request(tenant, member, "admitted:$member", subject) }
 
         awaitStatuses(tenant, "SENT", "SENT")
         val text = argumentCaptor<SmsMessage>()
@@ -184,9 +185,11 @@ class MemberMessagingIntegrationTests(
         organisationId: UUID,
         member: UUID,
         dedupeKey: String,
+        subject: UUID? = null,
     ) = transactions.executeWithoutResult {
+        val kind = RecipientKind.MEMBER
         messaging.request(
-            MemberMessage(organisationId, EVENT.code, RecipientKind.MEMBER, member, dedupeKey),
+            MemberMessage(organisationId, EVENT.code, kind, member, dedupeKey, subject),
         )
     }
 
