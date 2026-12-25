@@ -182,8 +182,9 @@ Owner `member`. #532. The shape of the repository's other transition logs (STD, 
 | `metadata_jsonb` | `JSONB` | no | Default `{}`; ids and codes only, no reason text |
 
 A `SUBMIT` row records `bylawVersionId`; an `ADMIT` row records it too (the version whose fee was
-charged) and, once a fee is posted (#544), `journalEntryId` and `journalReference`. The writer
-refuses any other key. The member number is allocated by `ADMIT` alone.
+charged) and, when a fee was posted (#544), `journalEntryId`, `journalReference` and, if the tenant
+chose one, `mappingSetId`. The writer refuses any other key. The journal is found the other way by
+`posting_request` (`source_module` `member`, `source_entity_id` the member). The member number is allocated by `ADMIT` alone.
 
 There is no reason column: a reason is on `member.status_reason` only. Index
 `(organisation_id, entity_id, created_at DESC)`. Privileges: `SELECT, INSERT`.

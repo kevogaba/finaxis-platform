@@ -1867,6 +1867,7 @@ approve, return, reject, withdraw, admit; #543).
 | `POST /api/v1/members/{member_id}/approve` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/admit` | `member.approve`; not the captor or a submitter | `200` the same |
 | `POST /api/v1/members/{member_id}/withdraw` | the author with `member.capture`, anyone else with `member.approve` | `200` the same |
+| `GET /api/v1/members/{member_id}/admission-fee` | `member.view`, tenant-wide or at the home branch | `200`, the entrance fee |
 
 **Approving a change** (#545) takes `{"row_version", "confirmations"}`; `row_version` is the
 change's, and each confirmation is `{"identifier_type", "value"}`. It applies the whole change in one
@@ -1960,9 +1961,28 @@ group or company member that enough signatories can still sign
 (`422 member.signatories_insufficient`). It does not check identity numbers or documents again.
 
 The entrance fee is the one of the by-laws the application was **last submitted** under, not of the
-day of admission. No fee can be posted yet, so a fee above zero refuses with
-`409 member.admission_fee_not_supported` (#544). A refused or rolled back admission takes no
-number. `409` also answers `member.not_approved` and `member.stale`.
+day of admission. A fee above zero is posted with the admission, in one transaction, by the
+tenant's `MEMBER_ENTRANCE_FEE` posting rule
+([runbook](../operations/entrance-fee-posting.md)). Then the caller must be working in the member's
+home branch (`409 member.admission_branch_not_selected`), the current proof of payment must have a
+payment reference (`409 member.payment_reference_missing`) and the fee must be in the functional
+currency (`409 member.admission_fee_currency`). A missing rule, role, account or open period answers
+accounting's own `accounting.*` code, and `409 accounting.posting_retries_exhausted` means try
+again. A refused or rolled back admission takes no number. A repeat by the same approver from the
+same `row_version` answers as the first did and posts nothing. `409` also answers
+`member.not_approved` and `member.stale`.
+
+**Entrance fee.** `admission-fee` answers
+`{state, amount, currency_code, bylaw_version_number, payment_reference_recorded, problems,
+warnings, other_members_with_reference, journal}`. `state` is `NONE`, `DUE`, `POSTED` (with
+`journal` `{id, reference}`; opening it needs `journal.view`) or `UNKNOWN` (no by-laws or business
+date to read it from; `problems` says which). `amount` is a decimal string. It is that of the
+by-laws the application was submitted under, or of those in force while it is a draft. `problems`
+holds only what the member register can see (`member.admission_fee_currency`,
+`member.payment_reference_missing`, `member.admission_branch_not_selected`); a missing posting rule
+shows at admission. `warnings` holds `PAYMENT_REFERENCE_ALREADY_USED` when
+`other_members_with_reference` other members' proofs of payment hold the same reference; neither
+the reference nor the members are named.
 
 `transitions` shows a reason for **the latest returned, rejected or withdrawn act only**. A reason
 lives on the member row, which a later one overwrites and erasure can clear; the transition log is
@@ -2190,6 +2210,9 @@ ones included) is a `403` too.
 | `422` | `member.guardian_incomplete` | A guardian's name or contact without the other |
 | `422` | `member.identification_incomplete` | An identification type or number without the other |
 | `422` | `member.identification_invalid` | A number without the shape of its document |
+| `409` | `member.admission_branch_not_selected` | A fee is due and the caller is not working in the home branch |
+| `409` | `member.admission_fee_currency` | The entrance fee is not in the functional currency |
+| `409` | `member.payment_reference_missing` | A fee is due and the proof of payment has no reference |
 
 **Consents and data-subject requests** (#542). All dates are `dd-MM-yyyy`.
 

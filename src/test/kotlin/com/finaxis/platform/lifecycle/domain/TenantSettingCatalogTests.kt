@@ -25,9 +25,22 @@ class TenantSettingCatalogTests {
                 "member_number_includes_branch_code",
                 "member_exited_retention_years",
                 "member_contact_change_notice_enabled",
+                "member_fee_mapping_set_id",
             ),
             TenantSettingCatalog.keys(),
         )
+    }
+
+    @Test
+    fun `the entrance fee mapping set is a uuid`() {
+        val key = "member_fee_mapping_set_id"
+        val id = "01935b4e-9c1a-7c3e-8f00-0123456789ab"
+        assertEquals(id, TenantSettingCatalog.canonicalize(key, " $id "))
+        listOf("MAIN", "01935b4e", "$id,$id").forEach {
+            assertFailsWith<InvalidOperationException>(it) {
+                TenantSettingCatalog.canonicalize(key, it)
+            }
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.finaxis.platform.member.ConsentPurpose
 import com.finaxis.platform.member.MemberConsents
 import com.finaxis.platform.member.MemberPermissionGuard
 import com.finaxis.platform.member.application.MemberAuditCommands
+import com.finaxis.platform.member.application.MemberChangeMarker
 import com.finaxis.platform.member.application.MemberErrors
 import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberStore
@@ -45,6 +46,7 @@ class MemberConsentService(
     private val guard: MemberPermissionGuard,
     private val members: MemberStore,
     private val consents: MemberConsentStore,
+    private val changes: MemberChangeMarker,
     private val cases: DataSubjectRequestRecorder,
     private val auditService: AuditService,
 ) : MemberConsents {
@@ -54,6 +56,9 @@ class MemberConsentService(
         val member = locked(command.actor, command.memberId)
         requireRecordable(member, command)
         val withdrawn = !command.granted && anyInForce(member, command)
+        // A refusal changes what `allows` answers, but no member column: without this an admission
+        // that waited for the lock would decide on the consent it saw before (#544).
+        if (!command.granted) changes.markChanged(member, command.actor.actorId)
         val id =
             consents.insert(
                 NewMemberConsent(

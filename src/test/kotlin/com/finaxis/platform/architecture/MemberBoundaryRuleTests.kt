@@ -35,6 +35,19 @@ class MemberBoundaryRuleTests {
     }
 
     @Test
+    fun `only the entrance fee adapter reaches accounting`() {
+        noClasses()
+            .that()
+            .resideInAPackage("com.finaxis.platform.member..")
+            .and()
+            .haveNameNotMatching(".*\\.LedgerMemberAdmissionFee(\\$.*)?")
+            .should()
+            .dependOnClassesThat()
+            .resideInAPackage("com.finaxis.platform.accounting..")
+            .check(ProductionClasses.all)
+    }
+
+    @Test
     fun `the rules refuse each way in and leave a port consumer alone`() {
         val refused =
             rules()

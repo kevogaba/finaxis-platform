@@ -12,6 +12,9 @@
  * MemberBusinessDateLookup} and {@code MemberCountryLookup} there, and this module depends on
  * neither {@code iam} nor {@code lifecycle}.
  *
+ * <p>#544 posts the entrance fee at admission: one adapter, {@code LedgerMemberAdmissionFee}, calls
+ * accounting's posting contract.
+ *
  * <p>A product learns what a member may do only through {@code MemberStandings} (#546); no class
  * outside this module reads its tables.
  *
@@ -22,6 +25,8 @@
 @org.springframework.modulith.ApplicationModule(
     displayName = "Member",
     allowedDependencies = {
+      "accounting::domain",
+      "accounting::posting",
       "common::application",
       "common::audit",
       "common::context",

@@ -24,4 +24,13 @@ interface MemberBranchLookup {
         organisationId: UUID,
         branchIds: Set<UUID>,
     ): Map<UUID, MemberBranch>
+
+    /**
+     * [isActive] with the branch row held `FOR SHARE` to the end of the transaction, so that a
+     * suspension committing meanwhile waits, or aborts a `SERIALIZABLE` caller that is to retry.
+     */
+    fun lockIsActive(
+        organisationId: UUID,
+        branchId: UUID,
+    ): Boolean?
 }

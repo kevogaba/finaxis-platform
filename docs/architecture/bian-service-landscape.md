@@ -294,7 +294,7 @@ the application workflow and the rest of the lifecycle follow in #533-#550.
 | --- | --- |
 | BIAN Service Domain(s) | Party Reference Data Directory; Party Lifecycle Management |
 | Qualifier | **adapted** |
-| Accounting relationship | none yet: admission will post the entrance fee (#544) through `accounting::posting` |
+| Accounting relationship | admission posts the entrance fee (#544) through `accounting::posting` |
 | Tenant scoping | Every row is tenant-scoped |
 | `package-info.java` BIAN line | `BIAN: Party Reference Data Directory (adapted), Party Lifecycle Management (adapted)` |
 

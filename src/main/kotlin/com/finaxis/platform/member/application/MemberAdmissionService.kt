@@ -1,26 +1,30 @@
 package com.finaxis.platform.member.application
 
-import com.finaxis.platform.common.application.ConflictException
 import com.finaxis.platform.common.audit.AuditService
-import com.finaxis.platform.member.AdmissionFeeDue
-import com.finaxis.platform.member.MemberAdmissionFee
+import com.finaxis.platform.member.AdmissionFeeReceipt
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.application.policy.SocietyPolicy
 import com.finaxis.platform.member.domain.MemberAuditActions
 import com.finaxis.platform.member.domain.MemberEvents
 import com.finaxis.platform.member.domain.MemberPermissions
 import com.finaxis.platform.member.domain.MemberStatus
 import com.finaxis.platform.member.domain.MemberTransition
-import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
+/** An admitted member, and the fee's receipt when one was posted. */
+data class AdmissionResult(
+    val member: MemberRecord,
+    val receipt: AdmissionFeeReceipt?,
+)
+
 /**
  * Admits an `APPROVED` applicant (ADR 0062 W2): a second person's act under `member.approve` at
  * the home branch, which neither the captor nor a submitter may do. It gives the member their
- * number, which starts the membership.
+ * number, which starts the membership, and posts the entrance fee when one is due (#544).
  */
 @Service
 class MemberAdmissionService(
@@ -33,11 +37,15 @@ class MemberAdmissionService(
 ) {
     /**
      * The admitted member. One transaction, which the caller may own: a rollback hands the number
-     * back, so numbers stay gapless. Locks are taken in the order member row, business date,
-     * signatories, the `SACCO_MEMBER` counter, then whatever the fee posts under.
+     * back, so numbers stay gapless. With a fee to post the transaction must be `SERIALIZABLE`.
+     * Locks are taken in the order member row, business date, home branch, signatories, the
+     * `SACCO_MEMBER` counter, then whatever the fee posts under.
+     *
+     * A repeat by the same approver, naming the version they admitted from, writes nothing and
+     * answers as the first did.
      */
     @Transactional
-    fun admit(command: MemberActCommand): MemberRecord {
+    fun admit(command: MemberActCommand): AdmissionResult {
         val actor = command.actor
         val visibility =
             guard.mutationBranchVisibility(
@@ -52,6 +60,7 @@ class MemberAdmissionService(
             MemberAuditActions.ADMIT,
             MemberErrors.CHECKER_IS_MAKER,
         )
+        numbering.replay(command, member)?.let { return it }
         applications.requireState(
             member,
             ExpectedState(
@@ -81,27 +90,39 @@ class MemberAdmissionService(
                 ),
             )
         auditService.record(
-            MemberAuditCommands.success(MemberAuditActions.ADMIT, actor.actorId, admitted),
+            MemberAuditCommands.success(
+                MemberAuditActions.ADMIT,
+                actor.actorId,
+                admitted,
+                number.auditFacts,
+            ),
         )
-        return admitted
+        return AdmissionResult(admitted, number.receipt)
     }
 }
 
-/** The number of an admission and what the `ADMIT` log row says of its fee. */
+/** The number of an admission, its fee's receipt and what the log and the audit row say of it. */
 data class AdmissionNumber(
     val memberNumber: String,
-    val feeMetadata: Map<String, String>,
+    val receipt: AdmissionFeeReceipt? = null,
+    val feeMetadata: Map<String, String> = emptyMap(),
+    val auditFacts: Map<String, Any> = emptyMap(),
 )
 
-/** Takes an admission's member number and then posts its fee, when one is due. */
+/**
+ * The number and the fee of an admission: taken and posted the first time, and answered again from
+ * what was logged when the admission is repeated.
+ */
 @Component
 class MemberAdmissionNumbering(
     private val numbers: MemberNumberAllocator,
-    private val fees: ObjectProvider<MemberAdmissionFee>,
+    private val fees: MemberEntranceFee,
+    private val history: MemberHistoryStore,
+    private val bylaws: SocietyPolicy,
 ) {
     /**
-     * A fee above zero with no [MemberAdmissionFee] refuses before a number is taken (ADR 0062
-     * P5). A fee of zero posts nothing.
+     * A fee above zero that the member module can see is not payable refuses before a number is
+     * taken (ADR 0062 P5). A fee of zero posts nothing.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     fun take(
@@ -109,39 +130,81 @@ class MemberAdmissionNumbering(
         basis: AdmissionBasis,
         actorId: UUID,
     ): AdmissionNumber {
-        val provider =
-            if (basis.fee.amount.signum() > 0) {
-                fees.getIfAvailable()
-                    ?: throw ConflictException(
-                        code = MemberErrors.ADMISSION_FEE_NOT_SUPPORTED,
-                        safeDetail =
-                            "The by-laws charge an entrance fee, which cannot be posted yet.",
-                    )
-            } else {
-                null
-            }
-        val number = numbers.allocate(member.organisationId, member.homeBranchId)
+        if (basis.fee.amount.signum() <= 0) {
+            return AdmissionNumber(allocate(member))
+        }
+        fees.requirePayable(member.asFeePayer(), basis.fee)
+        val reused = fees.reusedReferenceCount(member.asFeePayer())
+        val mappingSetId = fees.mappingSetId(member.organisationId)
+        val number = allocate(member)
         val receipt =
-            provider?.post(
-                AdmissionFeeDue(
-                    organisationId = member.organisationId,
-                    memberId = member.id,
-                    homeBranchId = member.homeBranchId,
-                    actorId = actorId,
-                    amount = basis.fee.amount,
-                    currencyCode = basis.fee.currencyCode,
-                    admittedOn = basis.admittedOn,
-                ),
+            fees.post(
+                EntranceFeeCharge(member, number, basis.fee, basis.admittedOn, mappingSetId),
+                actorId,
             )
         return AdmissionNumber(
-            number,
-            receipt
-                ?.let {
-                    mapOf(
-                        "journalEntryId" to it.journalEntryId.toString(),
-                        "journalReference" to it.journalReference,
-                    )
-                }.orEmpty(),
+            memberNumber = number,
+            receipt = receipt,
+            feeMetadata =
+                buildMap {
+                    mappingSetId?.let { put("mappingSetId", it.toString()) }
+                    put("journalEntryId", receipt.journalEntryId.toString())
+                    put("journalReference", receipt.journalReference)
+                },
+            auditFacts =
+                if (reused > 0) {
+                    mapOf(MemberAuditCommands.REUSED_PAYMENT_REFERENCE_COUNT to reused)
+                } else {
+                    emptyMap()
+                },
         )
+    }
+
+    private fun allocate(member: MemberRecord): String =
+        numbers.allocate(member.organisationId, member.homeBranchId)
+
+    /**
+     * The first answer, when [member] is the `ACTIVE` member [command]'s actor admitted from the
+     * version it names, else null; nothing is written. A posted fee is asked for again under the
+     * same source key, so accounting replays the journal; a repeat that would post rolls back.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun replay(
+        command: MemberActCommand,
+        member: MemberRecord,
+    ): AdmissionResult? {
+        val admitted =
+            member.status == MemberStatus.ACTIVE && member.rowVersion == command.rowVersion + 1
+        return history
+            .takeIf { admitted }
+            ?.admission(member.organisationId, member.id)
+            ?.takeIf { it.actorId == command.actor.actorId }
+            ?.let { AdmissionResult(member, replayedFee(command.actor.actorId, member, it)) }
+    }
+
+    private fun replayedFee(
+        actorId: UUID,
+        member: MemberRecord,
+        admission: MemberAdmissionRecord,
+    ): AdmissionFeeReceipt? {
+        if (admission.journalEntryId == null) return null
+        fees.requireSessionBranch(member.asFeePayer())
+        val version =
+            bylaws.version(member.organisationId, checkNotNull(admission.bylawVersionId))
+        val receipt =
+            fees.post(
+                EntranceFeeCharge(
+                    member,
+                    checkNotNull(member.memberNumber),
+                    version.entranceFee,
+                    checkNotNull(member.admittedOn),
+                    admission.mappingSetId,
+                ),
+                actorId,
+            )
+        check(receipt.replayed && receipt.journalEntryId == admission.journalEntryId) {
+            "A repeated admission of ${member.id} did not replay its journal."
+        }
+        return receipt
     }
 }

@@ -191,8 +191,17 @@ object MemberErrors {
     /** Only an approved application is admitted. */
     const val NOT_APPROVED = "member.not_approved"
 
-    /** The by-laws charge an entrance fee, and no fee can be posted yet (ADR 0062 P5). */
-    const val ADMISSION_FEE_NOT_SUPPORTED = "member.admission_fee_not_supported"
+    /**
+     * The officer admitting a member who pays a fee is not working in the member's home branch,
+     * which the journal is posted to (#544).
+     */
+    const val ADMISSION_BRANCH_NOT_SELECTED = "member.admission_branch_not_selected"
+
+    /** The entrance fee is not in the organisation's functional currency. */
+    const val ADMISSION_FEE_CURRENCY = "member.admission_fee_currency"
+
+    /** A fee is due and the current proof of payment has no payment reference. */
+    const val PAYMENT_REFERENCE_MISSING = "member.payment_reference_missing"
 
     /** Only a draft or approved application is withdrawn. */
     const val NOT_WITHDRAWABLE = "member.not_withdrawable"

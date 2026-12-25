@@ -88,7 +88,7 @@ checker of a decision is never the captor or a submitter. Submission rules are f
 member data (`domain/ApplicationRequirements.kt`, `MemberApplicationRequirements`). Admission
 (`member.approve`, never the captor or a submitter) checks branch, consent, by-laws and signatories
 again, takes the number last (gapless) and charges the fee of the by-law version the application was
-submitted under; with no `MemberAdmissionFee` bean (#544 adds it) a fee above zero is refused
+submitted under, posted through `MemberAdmissionFee` (#544)
 (`scripts/local-member-kyc.sh` prepares a development tenant,
 `docs/operations/publish-member-kyc-keys.md`). #537 built a draft's identifiers (`PUT` and `GET
 /api/v1/members/{member_id}/identifiers`; `MemberIdentifierService`, the draft's author under the
@@ -154,8 +154,16 @@ target-aware); and `MemberBoundaryRuleTests` (outside `member` only its base pac
 with masked old and new values, withdraw and reject, one pending change per member; approval is
 #545c's. A proposal can confirm a guessed masked value, so it has its own rate limit
 (`member-change-proposal`), answers `member.change_empty` only after every section passed its rules
-and records it `DENIED`. A new member table is added to that rule's list. A new write of a member's status,
-identifiers, documents or signatories takes the member row lock.
+and records it `DENIED`.
+#544 posts the entrance fee at admission:
+`member` depends on `accounting::posting` and `accounting::domain`, and only
+`LedgerMemberAdmissionFee` calls them (event `MEMBER_ENTRANCE_FEE`, the tenant's own rule and the
+setting `member_fee_mapping_set_id`; `docs/operations/entrance-fee-posting.md`). The admit route is
+`SERIALIZABLE`; with a fee the officer works in the home branch; `GET
+/api/v1/members/{member_id}/admission-fee` reads the fee. **A write that changes what an admission
+decides on but not the member row calls `MemberChangeMarker.markChanged` under the row lock.**
+A new member table is added to that rule's list. A new write of a member's status, identifiers,
+documents or signatories takes the member row lock.
 
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,

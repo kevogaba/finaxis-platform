@@ -24,6 +24,15 @@ data class MemberTransitionPage(
     val totalItems: Long,
 )
 
+/** What the `ADMIT` row recorded; the fee fields are null for an admission that posted none. */
+data class MemberAdmissionRecord(
+    val actorId: UUID?,
+    val bylawVersionId: UUID?,
+    val mappingSetId: UUID?,
+    val journalEntryId: UUID?,
+    val journalReference: String?,
+)
+
 /** Reads of `member_transition_log`. Every statement is restricted to one tenant. */
 interface MemberHistoryStore {
     /** Who last approved, rejected or returned the application since it was last submitted. */
@@ -37,6 +46,12 @@ interface MemberHistoryStore {
         organisationId: UUID,
         memberId: UUID,
     ): UUID?
+
+    /** The member's admission, null when the log holds none. */
+    fun admission(
+        organisationId: UUID,
+        memberId: UUID,
+    ): MemberAdmissionRecord?
 
     /** The newest return, rejection or withdrawal, which `member.status_reason` explains. */
     fun latestReasonedId(

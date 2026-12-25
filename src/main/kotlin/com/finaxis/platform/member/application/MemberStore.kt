@@ -174,6 +174,18 @@ interface MemberStatusStore {
     ): MemberRecord
 }
 
+/**
+ * Records that something kept beside a locked member changed, without spending a `row_version`:
+ * a `SERIALIZABLE` act waiting for the row's lock then fails and reads afresh (#544).
+ */
+fun interface MemberChangeMarker {
+    /** Stamps the locked [member] as changed by [actorId]. */
+    fun markChanged(
+        member: MemberRecord,
+        actorId: UUID,
+    )
+}
+
 /** The persistence port of the member register. Every read is restricted to one tenant. */
 interface MemberStore {
     /** Inserts a `DRAFT` member with their person and addresses. */

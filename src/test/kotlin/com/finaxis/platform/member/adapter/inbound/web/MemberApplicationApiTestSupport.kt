@@ -14,6 +14,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.ORGANISATION
 import com.finaxis.platform.jooq.tables.references.ORGANISATION_REGULATORY_BINDING
+import com.finaxis.platform.jooq.tables.references.REFERENCE_SEQUENCE
 import com.finaxis.platform.lifecycle.TenantMarket
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.lifecycle.withRequestContext
@@ -38,6 +39,7 @@ import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import tools.jackson.databind.JsonNode
 import java.time.LocalDate
@@ -331,6 +333,42 @@ open class MemberApplicationApiTestSupport(
         nextOfKin(society, member)
         society.rules.documents.forEach { document(society, member, it) }
         consentToProcessing(society, member)
+        return member
+    }
+
+    /** The `SACCO_MEMBER` counter: the number the next admission takes. */
+    protected fun nextNumber(society: Society): Long =
+        checkNotNull(
+            dsl
+                .select(REFERENCE_SEQUENCE.NEXT_VALUE)
+                .from(REFERENCE_SEQUENCE)
+                .where(REFERENCE_SEQUENCE.ORGANISATION_ID.eq(society.tenant.id))
+                .and(REFERENCE_SEQUENCE.SEQUENCE_CODE.eq("SACCO_MEMBER"))
+                .fetchSingle()
+                .value1(),
+        )
+
+    /** Approved under by-laws that charge a fee, so with a referenced proof of payment. */
+    protected fun approvedWithProof(
+        society: Society,
+        nationalId: String = "19900131AB",
+        phone: String = society.rules.phone,
+        reference: String = "MPESA-1",
+    ): UUID {
+        val member = complete(society, nationalId, phone)
+        val proof = document(society, member, "PROOF_OF_PAYMENT")
+        mockMvc
+            .patch("${ApiPaths.MEMBERS}/$member/documents/$proof") {
+                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    """{"row_version":${version(member)},"payment_reference":"$reference"}"""
+                with(authentication(society.maker))
+            }.expect(200)
+        submit(society, member).expect(200)
+        verifyAll(society, member, nationalId = nationalId)
+        act(society.verifier, member, "complete-verification").expect(200)
+        act(society.approver, member, "approve").expect(200)
         return member
     }
 

@@ -118,7 +118,7 @@ its signatories do. Relatives' numbers sit in `contact_enc`.
 
 `member` declares a `MemberAdmissionFee` port. With no provider, admission is refused when the
 by-law entrance fee on the admission business date is above zero, **and when no by-law version is
-in force**; it proceeds when the fee is zero.
+in force**; it proceeds when the fee is zero. #544 is the provider: see "As built (#544)".
 
 **Amended (owner decision 33).** The fee is not the one in force on the admission business date but
 that of the by-law version the application was last submitted under, which the `SUBMIT` log row
@@ -365,7 +365,7 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   again. It does **not** check identity verification or the expiry of numbers and documents again:
   approval did, and an expiry after it shows in the member's standing as `KYC_EXPIRED`.
 - The `ADMIT` log row records the by-law version and, once a fee is posted, its journal.
-- A fee above zero with no provider refuses before a number is taken.
+- A fee above zero with no provider refused before a number was taken, until #544 added one.
 - Requiring the admitting officer to work in the member's branch when a fee is charged
   (decision 38) is #544's, with the fee.
 
@@ -432,6 +432,27 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
 - The old phone number is told (`member.contact.changed`, SMS) unless the tenant turns
   `member_contact_change_notice_enabled` off; the recipient directory reads the superseded row by
   the dispatch's subject and never the new number.
+
+### As built (#544): the entrance fee
+
+- `LedgerMemberAdmissionFee` is the only member class that reaches accounting. It posts event
+  `MEMBER_ENTRANCE_FEE`, fact `ENTRANCE_FEE`, dated `admitted_on`, to the home branch, under the
+  tenant's own posting rule. The narrative is "Entrance fee" and the member number.
+- The source key is `entrance-fee:<member id>`: accounting allows one posting per source module
+  and key, so a bare `entrance-fee` would have admitted one fee-paying member per tenant.
+- Accounting has no default mapping set, so the tenant setting `member_fee_mapping_set_id` names
+  the one a rule with account roles resolves with.
+- The admit route is `SERIALIZABLE`. A consent refusal or withdrawal also updates
+  `member.updated_at` (not `row_version`), and admission holds the home branch `FOR SHARE`: without
+  these an admission that waited for a lock would decide on what it read before waiting.
+- With a fee, before a number is taken: the fee is in the functional currency
+  (`member.admission_fee_currency`), the current proof of payment has a reference
+  (`member.payment_reference_missing`) and the officer works in the home branch
+  (`member.admission_branch_not_selected`, decision 38). A reference another member's proof holds
+  is warned about and counted in the audit row, not refused (decision 39).
+- A repeat by the same approver from the same `row_version` writes nothing and answers as before.
+- A mistaken admission's journal is reversed by an accountant (`journal.reverse`); the member
+  module never reverses or refunds.
 
 ### Changes to the issues
 

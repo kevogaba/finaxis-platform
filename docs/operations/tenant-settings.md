@@ -34,6 +34,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `member_number_includes_branch_code` | `BOOLEAN` | no | no | `false` |
 | `member_exited_retention_years` | `INT` | no | no | none |
 | `member_contact_change_notice_enabled` | `BOOLEAN` | no | no | `true` |
+| `member_fee_mapping_set_id` | `STRING` | no | no | none |
 
 `require_maker_checker_for_user_invites` and `require_maker_checker_for_branch_creation` are the
 tenant's **maker-checker switches** ([ADR 0032](../adr/0032-per-tenant-maker-checker-switches.md)).
@@ -101,6 +102,11 @@ Until it is stated, no former member is listed as expired or can be erased.
 `member_contact_change_notice_enabled` (#545) sends an SMS to the number a member held before when
 an approved change replaces or removes their phone number. It is on unless stored `false`, and is
 read when the change is approved.
+
+`member_fee_mapping_set_id` (#544) is the id of the approved account mapping set the
+`MEMBER_ENTRANCE_FEE` posting rule resolves its roles with
+([entrance fee posting](entrance-fee-posting.md)). Unset, only a rule with fixed accounts posts.
+The rule and the set are maker-checker; choosing the set is not.
 
 Blank values are rejected before type validation. Currency values are stored uppercase.
 
