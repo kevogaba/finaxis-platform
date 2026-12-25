@@ -6,6 +6,9 @@ Accepted, **implemented** in the release containing this change (issues #168 and
 
 Date: 2026-10-25
 
+Amended 2026-12-24: accounting has a list of its pending approvals; see "Amendment: accounting
+approvals".
+
 Builds on [ADR 0028](0028-platform-checker-for-first-tenant-approvals.md) (who may approve what,
 and never the maker), [ADR 0029](0029-approval-model-per-resource-extensions.md) (per-resource
 approval, no inbox), [ADR 0030](0030-mutation-permission-implies-view-permission.md) (a mutation
@@ -162,6 +165,25 @@ resource list counts the caller's own submissions), and the platform tenant coun
 small reads over existing columns, not a new table or a new aggregate, and they add no notion of an
 approval item that something else would then have to keep in step with each resource's status.
 
+#### Amendment: accounting approvals
+
+"No inbox" rested on each resource listing its own pending rows, with few resources to visit. In
+accounting that stopped being true: eleven kinds of record now need a second person, several of
+their lists have no pending filter, and a badge over them would take eleven calls. So accounting
+alone has one:
+
+- **`GET /api/v1/accounting/approvals`** is an offset page, oldest submission first, optionally of
+  one `type`, and **`GET /api/v1/accounting/approvals/pending-count`** its size, in all and by type.
+- It is a **read over the existing tables** (one bounded, tenant-filtered `UNION ALL`), not a table
+  of approval items: nothing has to be kept in step, which is what the paragraph above guards
+  against. Both routes read the same union, so the list and the counts cannot disagree.
+- **Existing codes only.** Each type is shown to a holder of its own approve code; the rest is
+  points 7 and 9 above: a type not held is omitted, a caller who holds none is refused by name, the
+  caller's own records are left out, and the number is an upper bound.
+- An item names what waits, who submitted it and when. It is never built from an amount, and the decision
+  stays on the record's own route.
+- The tenant and platform counts are unchanged and still count no accounting approval.
+
 ## Consequences
 
 - An operator can see what is open before closing, and the answer is honest about being a snapshot.
@@ -178,6 +200,5 @@ approval item that something else would then have to keep in step with each reso
 ## Not covered
 
 - Enforcing readiness in `cob/start` or `cob/complete`; see "Later: enforcement".
-- A cross-resource inbox, or counts for accounting approvals (manual journals, posting rules, fiscal
-  period reopen): readiness already reports pending manual journals for the one flow that cares.
+- A cross-resource inbox outside accounting (for accounting, see the amendment).
 - Counts for resources that need no approval, such as assignments (ADR 0029, point 2).

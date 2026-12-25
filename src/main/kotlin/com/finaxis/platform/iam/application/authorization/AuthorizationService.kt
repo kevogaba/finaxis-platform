@@ -366,6 +366,25 @@ class AuthorizationService(
     }
 
     /**
+     * Those of [permissionCodes] that [requirePermissionWithViews] would let [userId] use in the
+     * tenant scope of [organisationId], answered from **one** read of the caller's permissions
+     * however many codes are asked about.
+     */
+    fun heldPermissionsWithViews(
+        userId: UUID,
+        organisationId: UUID,
+        permissionCodes: Set<String>,
+    ): Set<String> {
+        if (SystemActor.isSystemActor(userId)) {
+            return permissionCodes
+        }
+        val held = listEffectivePermissions(userId, organisationId)
+        return permissionCodes
+            .filter { it in held && held.containsAll(requestPermissionCache.requiredViewCodes(it)) }
+            .toSet()
+    }
+
+    /**
      * As [requirePermissionWithViews], at the target [branchId]: the mutation code and each view
      * are asked of the branch visibility (a tenant-wide grant or a grant on that branch while it
      * is ACTIVE), the very answer, through the same per-request memo, that the gated branch

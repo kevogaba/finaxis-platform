@@ -873,6 +873,7 @@ is the named 403.
 | --- | --- | --- | --- | --- |
 | `GET /tenant/approvals/pending-count`, `memberships` | `user.approve` | `membership.view` | tenant | key omitted |
 | `GET /tenant/approvals/pending-count`, `branches` | `branch.approve` | `branch.view` | tenant-wide only | key omitted |
+| `GET /accounting/approvals` and its `/pending-count`, each type | the type's approve code | its views | tenant | type omitted |
 | `GET /platform/approvals/pending-count`, `tenants` | `tenant.approve` | `tenant.view` | platform organisation | named 403 |
 | `GET /tenant/business-date/cob/readiness` | `cob.start` | `business_date.view` | tenant | named 403 |
 

@@ -25,6 +25,13 @@ class AccountingPermissionGuardAdapter(
         authorizationService.requirePermissionWithViews(actorId, organisationId, permissionCode)
     }
 
+    override fun heldTenantPermissions(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCodes: Set<String>,
+    ): Set<String> =
+        authorizationService.heldPermissionsWithViews(actorId, organisationId, permissionCodes)
+
     override fun requireBreakGlassPermission(
         actorId: UUID,
         organisationId: UUID,

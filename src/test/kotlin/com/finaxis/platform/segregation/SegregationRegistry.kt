@@ -489,6 +489,8 @@ object SegregationRegistry {
                 ResourceKind.CHART_TEMPLATE_ADOPTION,
             // A batch's lines name the accounts they post to: the seeded line is on B's cash.
             "GET /api/{version}/accounting/opening-balances/{id}/lines" to ResourceKind.GL_ACCOUNT,
+            // The one pending record B's administrator, who makes the call, did not propose.
+            "GET /api/{version}/accounting/approvals" to ResourceKind.BALANCE_WATCH_THRESHOLD,
             "GET /api/{version}/accounting/account-mapping-sets" to
                 ResourceKind.ACCOUNT_MAPPING_SET,
             "GET /api/{version}/accounting/exchange-rate-tolerances" to

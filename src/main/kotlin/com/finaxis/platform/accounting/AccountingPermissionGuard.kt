@@ -1,5 +1,6 @@
 package com.finaxis.platform.accounting
 
+import com.finaxis.platform.common.application.MissingPermissionException
 import java.util.UUID
 
 /**
@@ -13,7 +14,7 @@ import java.util.UUID
  *
  * As on the lifecycle port, every check also requires the view permissions the catalogue pairs
  * with a mutation code, at the same scope (ADR 0030 decision 4), and a refusal is a
- * [com.finaxis.platform.common.application.MissingPermissionException] naming the first missing
+ * [MissingPermissionException] naming the first missing
  * code. A caller names only the mutation code.
  */
 interface AccountingPermissionGuard {
@@ -26,6 +27,25 @@ interface AccountingPermissionGuard {
         organisationId: UUID,
         permissionCode: String,
     )
+
+    /**
+     * Those of [permissionCodes] for which [requireTenantPermission] would pass, for a read that
+     * spans several kinds of record. The identity module answers it from one read.
+     */
+    fun heldTenantPermissions(
+        actorId: UUID,
+        organisationId: UUID,
+        permissionCodes: Set<String>,
+    ): Set<String> =
+        permissionCodes
+            .filter { code ->
+                try {
+                    requireTenantPermission(actorId, organisationId, code)
+                    true
+                } catch (_: MissingPermissionException) {
+                    false
+                }
+            }.toSet()
 
     /**
      * Requires [actorId] to hold a **break-glass** [permissionCode] in the tenant scope of

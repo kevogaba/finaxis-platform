@@ -3667,12 +3667,63 @@ Advance request and response:
 }
 ```
 
+### Accounting Approvals
+
+Everything accounting asks a second person to approve, in one list (ADR 0038, amended). A decision
+is still taken on the record's own route.
+
+| Method | Path | Summary | Permission | Shape |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/accounting/approvals` | What awaits the caller's approval, oldest submission first (`type`, `page`, `size`) | any approve code below | offset page |
+| GET | `/api/v1/accounting/approvals/pending-count` | How many, in all and by type | any approve code below | item |
+
+```json
+{
+  "type": "MANUAL_JOURNAL",
+  "record_id": "019a0000-0000-7000-8000-000000000001",
+  "label": "Rent accrual December",
+  "submitted_by": { "id": "019a0000-0000-7000-8000-000000000002", "display_name": "Asha M." },
+  "submitted_at": "2026-12-22T09:14:03Z",
+  "branch_id": null
+}
+```
+
+```json
+{ "total": 7, "by_type": { "MANUAL_JOURNAL": 5, "EXCHANGE_RATE": 2, "GL_ACCOUNT": 0 } }
+```
+
+| `type` | Permission | `label` |
+| --- | --- | --- |
+| `GL_ACCOUNT` | `gl_account.approve` | code and name |
+| `MANUAL_JOURNAL` | `journal.approve` | title |
+| `FISCAL_PERIOD_CLOSE` | `fiscal_period.close` | year code and period name |
+| `POSTING_RULE_VERSION` | `posting_rule.approve` | rule code and version |
+| `EXCHANGE_RATE` | `exchange_rate.approve` | currency, rate type and date |
+| `EXCHANGE_RATE_TOLERANCE` | `exchange_rate_tolerance.approve` | currency, or `Default` |
+| `ACCOUNT_MAPPING_SET` | `account_mapping.approve` | code and name |
+| `OPENING_BALANCE` | `opening_balance.approve` | opening date |
+| `CHART_TEMPLATE_ADOPTION` | `chart_template.approve` | template code and version |
+| `SURPLUS_APPROPRIATION` | `appropriation.approve` | year end |
+| `BALANCE_WATCH_THRESHOLD` | `balance_watch_threshold.approve` | `Suspense` or `Clearing` |
+
+- A type the caller may not approve (tenant-wide, with the views its code implies) is absent from
+  the list and from `by_type`; one the caller may approve with nothing waiting is `0`. Holding none
+  of them, or asking for a `type` one may not approve, is the named `403`.
+- **The caller's own work is left out**: what they made or last submitted.
+- A `label` is never built from an amount, and a date in one is `dd-MM-yyyy`. `submitted_by` is `null` for
+  someone outside the tenant. `branch_id` is a manual journal's branch, and `null` otherwise.
+- The count is the list's total, and an **upper bound**: an authority limit, a journal of another
+  branch, or having approved the exchange-rate tolerance being replaced can still refuse the approval
+  itself.
+- An unknown `type`, a negative `page` or a `size` outside `1..100` is `400`.
+
 ### Approval Counts
 
 Two small reads for an approvals badge (#169, [ADR 0038](../adr/0038-cob-readiness-and-approval-counts.md)).
 They are **not an inbox**: one bounded count per resource, no list, no item ids, and no new
-permission code. Each is one object, so neither is paginated; list the resource itself (for
-example `GET /api/v1/branches?status=PENDING_APPROVAL`) for the items.
+permission code. Accounting has [its own list and counts](#accounting-approvals). Each is one object,
+so neither is paginated; list the resource itself (for example
+`GET /api/v1/branches?status=PENDING_APPROVAL`) for the items.
 
 | Method | Path                                    | Summary                          | Permission                  | Shape |
 |--------|-----------------------------------------|----------------------------------|-----------------------------|-------|
