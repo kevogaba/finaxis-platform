@@ -140,6 +140,24 @@ object MemberAuditActions {
     /** A status change was approved and applied, or an approval was refused. */
     const val STATUS_APPROVE = "member.status_approve"
 
+    /** An exit was requested. */
+    const val EXIT_REQUEST = "member.exit_request"
+
+    /** The resolution reference of an expulsion was stated. */
+    const val EXIT_RESOLUTION = "member.exit_resolution"
+
+    /** An exit was cancelled, or that was refused. */
+    const val EXIT_WITHDRAW = "member.exit_withdraw"
+
+    /** The cancellation of an exit that had taken effect was asked for. */
+    const val EXIT_WITHDRAW_REQUEST = "member.exit_withdraw_request"
+
+    /** A waiting cancellation of an exit was refused, or a refusal of it was refused. */
+    const val EXIT_WITHDRAW_REJECT = "member.exit_withdraw_reject"
+
+    /** A waiting cancellation of an exit was taken back, or that was refused. */
+    const val EXIT_WITHDRAW_CANCEL = "member.exit_withdraw_cancel"
+
     /** A by-law version was proposed. */
     const val BYLAW_PROPOSE = "bylaw.propose"
 

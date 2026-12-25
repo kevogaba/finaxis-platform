@@ -84,6 +84,7 @@ val APPLICATION_TABLES =
         "member_document",
         "member_employment",
         "member_exit",
+        "member_exit_dropped_cancellation",
         "member_identifier",
         "member_person",
         "member_related_party",

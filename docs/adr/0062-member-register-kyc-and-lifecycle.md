@@ -497,7 +497,8 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   decides, both at the home branch. The second person is the tenant's switch
   `require_maker_checker_for_member_status` (ADR 0065, on by default): off, the requester may
   decide their own request if they also hold `member_status.approve`, audited `HIGH` with
-  `selfApproved`. #547b and #547c give exit completion and late cancellation a switch each.
+  `selfApproved`. Late cancellation of an exit has its own switch (#547b); #547c gives completion
+  one.
 - Each starts from one state: `SUSPEND` from `ACTIVE`, `LIFT` from `SUSPENDED`, `REACTIVATE` from
   `DORMANT` (a dormant member is not suspended). Approval re-checks it. The reason becomes the
   member's status reason and history reason; erasure and the access export cover it.
@@ -506,9 +507,32 @@ Owner decisions of 2026-12-24, amending D14, P15, the code sets and the catalogu
   is not seeded by `V93`: #547c seeds it in its own migration, with its audit call site.
   `member_exit` also carries the signed request and a
   two-person withdrawal (decisions 45 and 46), and `member_exit_signed_request_required` is a
-  tenant setting with no reader until #547c.
+  tenant setting an exit read reports against (#547b) and completion enforces (#547c).
 - `member.deceased.nominee` has templates in `en` and `sw`; #547c sends it. Its `member_name` is
   the member who died, not the recipient.
+
+### As built (#547b): exit request, evidence and cancellation
+
+Details in the [member ERD](../database/member-erd.md), "`member_exit`". `V95` adds
+`member_exit_dropped_cancellation`.
+
+- `member_status.change` requests an exit at the home branch, from `ACTIVE`, `DORMANT` or
+  `SUSPENDED`; the member is `EXITING` at once. No clearance is asked at the request.
+- A pending status change **refuses** the request (`member.status_request_pending`). It is not
+  withdrawn for the caller: a withdrawal is its requester's alone (`V93`).
+- A voluntary exit takes effect `exit_notice_days` after notice, under the by-law in force when it
+  is recorded (kept on the history row). A death or an expulsion takes effect that day.
+- Cancellation (decision 46): before the effective date one holder of `member_status.change`, not
+  only the one who recorded it; **on or after** it, `member_status.approve` decides, a second
+  person under `require_maker_checker_for_member_exit_cancellation` (on by default). A death or
+  expulsion is therefore always a late cancellation. #547c may move the approval to
+  `member_exit.approve`.
+- Every reason is kept (owner decision): a rejection needs one, and a rejected or taken-back
+  cancellation is kept with what was asked, exported, and overwritten by erasure. Audit rows hold
+  no text.
+- Evidence is a death record or a signed request, attached to the exit. A change to the member
+  neither counts nor replaces these files. A withdrawn exit's files are kept, superseded.
+- `member.exit.requested` is sent for a voluntary exit and an expulsion, never for a death.
 
 ### As built (#548a): acknowledgements and signed forms
 

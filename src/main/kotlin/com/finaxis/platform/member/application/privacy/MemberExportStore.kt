@@ -124,8 +124,20 @@ data class HeldExit(
     val withdrawalReason: String?,
     val requestedAt: Instant,
     val decidedAt: Instant?,
+    val droppedCancellations: List<HeldDroppedCancellation> = emptyList(),
 ) {
     override fun toString(): String = "HeldExit(kind=$kind, status=$status)"
+}
+
+/** A cancellation of an exit that was rejected or taken back. */
+data class HeldDroppedCancellation(
+    val outcome: String,
+    val reason: String?,
+    val requestedAt: Instant,
+    val rejectionReason: String?,
+    val decidedAt: Instant,
+) {
+    override fun toString(): String = "HeldDroppedCancellation(outcome=$outcome)"
 }
 
 /** A request to agree to something, whatever became of it. */

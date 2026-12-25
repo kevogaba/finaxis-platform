@@ -11,6 +11,7 @@ import com.finaxis.platform.jooq.tables.references.MEMBER_ADDRESS
 import com.finaxis.platform.jooq.tables.references.MEMBER_DOCUMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EMPLOYMENT
 import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
+import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT_DROPPED_CANCELLATION
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_RELATED_PARTY
 import com.finaxis.platform.jooq.tables.references.MEMBER_REVISION
@@ -28,6 +29,7 @@ import com.finaxis.platform.member.application.privacy.HeldAcknowledgement
 import com.finaxis.platform.member.application.privacy.HeldAddress
 import com.finaxis.platform.member.application.privacy.HeldChange
 import com.finaxis.platform.member.application.privacy.HeldDocument
+import com.finaxis.platform.member.application.privacy.HeldDroppedCancellation
 import com.finaxis.platform.member.application.privacy.HeldEmployment
 import com.finaxis.platform.member.application.privacy.HeldExit
 import com.finaxis.platform.member.application.privacy.HeldIdentifier
@@ -365,8 +367,9 @@ class JooqMemberExportStore(
                 )
             }
 
-    private fun exits(own: Subject): List<HeldExit> =
-        dsl
+    private fun exits(own: Subject): List<HeldExit> {
+        val dropped = droppedCancellations(own)
+        return dsl
             .selectFrom(MEMBER_EXIT)
             .where(MEMBER_EXIT.ORGANISATION_ID.eq(own.organisationId))
             .and(MEMBER_EXIT.MEMBER_ID.eq(own.memberId))
@@ -382,8 +385,29 @@ class JooqMemberExportStore(
                     row.withdrawalReason,
                     checkNotNull(row.createdAt).toInstant(),
                     row.decidedAt?.toInstant(),
+                    dropped[row.id].orEmpty(),
                 )
             }
+    }
+
+    private fun droppedCancellations(own: Subject): Map<UUID?, List<HeldDroppedCancellation>> {
+        val table = MEMBER_EXIT_DROPPED_CANCELLATION
+        return dsl
+            .selectFrom(table)
+            .where(table.ORGANISATION_ID.eq(own.organisationId))
+            .and(table.MEMBER_ID.eq(own.memberId))
+            .orderBy(table.ID)
+            .fetch()
+            .groupBy({ it.memberExitId }) { row ->
+                HeldDroppedCancellation(
+                    checkNotNull(row.outcome),
+                    row.requestReason,
+                    checkNotNull(row.requestedAt).toInstant(),
+                    row.rejectionReason,
+                    checkNotNull(row.decidedAt).toInstant(),
+                )
+            }
+    }
 
     /** The rows whose [of] is the subject; the other column is the other side. */
     private fun signings(

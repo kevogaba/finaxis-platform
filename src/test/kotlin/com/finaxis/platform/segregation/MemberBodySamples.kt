@@ -108,6 +108,15 @@ internal object MemberBodySamples {
             "MemberStatusVersionRequest" to """{"row_version": 0}""",
             "RejectMemberStatusRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",
+            "RequestMemberExitRequest" to
+                """{"row_version": 0, "kind": "VOLUNTARY"}""",
+            "MemberExitResolutionRequest" to
+                """{"row_version": 0, "resolution_reference": "Segregation probe"}""",
+            "WithdrawMemberExitRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
+            "MemberExitVersionRequest" to """{"row_version": 0}""",
+            "RejectMemberExitCancellationRequest" to
+                """{"row_version": 0, "reason": "Segregation probe reason."}""",
             "AcknowledgementVersionRequest" to """{"row_version": 0}""",
             "ReturnKycReviewRequest" to
                 """{"row_version": 0, "reason": "Segregation probe reason."}""",

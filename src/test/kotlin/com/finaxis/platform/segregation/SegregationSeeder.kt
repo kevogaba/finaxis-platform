@@ -21,7 +21,6 @@ import com.finaxis.platform.jooq.tables.references.EMPLOYER
 import com.finaxis.platform.jooq.tables.references.KEYCLOAK_IDENTITY_LINK
 import com.finaxis.platform.jooq.tables.references.KYC_REVIEW
 import com.finaxis.platform.jooq.tables.references.MEMBER
-import com.finaxis.platform.jooq.tables.references.MEMBER_EXIT
 import com.finaxis.platform.jooq.tables.references.MEMBER_IDENTIFIER
 import com.finaxis.platform.jooq.tables.references.MEMBER_STATUS_REQUEST
 import com.finaxis.platform.jooq.tables.references.USER_ACCOUNT
@@ -377,16 +376,29 @@ class SegregationSeeder(
                 ResourceKind.ADMITTED_MEMBER to admitted.id,
                 ResourceKind.MEMBER_CHANGE to attached.revision.id,
                 ResourceKind.MEMBER_CHANGE_DOCUMENT to attached.documentId,
-            ) + seedKycReview(organisation, admin, seeded, marker) +
-                seedStatusRequest(organisation, admin, seeded, marker) +
+            ) + seedLaterStates(organisation, admin, seeded, marker) +
                 signed.first,
             mapOf(
                 "admitted_member_row_version" to admitted.rowVersion.toString(),
                 "member_change_row_version" to attached.revision.rowVersion.toString(),
                 "kyc_review_row_version" to "0",
                 "status_request_row_version" to "0",
+                "exit_row_version" to "0",
             ) + signed.second,
         )
+    }
+
+    /** Admitted members with a due review, a pending suspension and an open exit. */
+    private fun seedLaterStates(
+        organisation: UUID,
+        admin: UUID,
+        seeded: LifecycleResourceSeeder.Seeded,
+        marker: String,
+    ): Map<ResourceKind, UUID> {
+        val leaver = admit(seedMember(organisation, admin, seeded, marker), "$marker-X")
+        return seedKycReview(organisation, admin, seeded, marker) +
+            seedStatusRequest(organisation, admin, seeded, marker) +
+            dsl.seedExit(organisation, admin, leaver, marker)
     }
 
     /** An admitted member with one due review; no pack of the seeder states an interval. */
@@ -441,20 +453,6 @@ class SegregationSeeder(
                     .fetchOne()
                     ?.id,
             )
-        // No route reads an exit yet (#547b); the row covers the table's segregation.
-        dsl
-            .insertInto(MEMBER_EXIT)
-            .set(MEMBER_EXIT.ORGANISATION_ID, organisation)
-            .set(MEMBER_EXIT.MEMBER_ID, member.id)
-            .set(MEMBER_EXIT.EXIT_KIND, "VOLUNTARY")
-            .set(MEMBER_EXIT.NOTICE_GIVEN_ON, LocalDate.of(2026, 1, 2))
-            .set(MEMBER_EXIT.EFFECTIVE_ON, LocalDate.of(2026, 3, 2))
-            .set(MEMBER_EXIT.PREVIOUS_STATUS, "ACTIVE")
-            .set(MEMBER_EXIT.STATUS, "REQUESTED")
-            .set(MEMBER_EXIT.REQUESTED_BY, admin)
-            .set(MEMBER_EXIT.CREATED_AT, OffsetDateTime.now())
-            .set(MEMBER_EXIT.UPDATED_AT, OffsetDateTime.now())
-            .execute()
         return mapOf(
             ResourceKind.SUSPENDING_MEMBER to member.id,
             ResourceKind.MEMBER_STATUS_REQUEST to requestId,

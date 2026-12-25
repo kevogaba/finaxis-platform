@@ -231,6 +231,8 @@ class SegregationSeederIntegrationTests(
                 ResourceKind.MEMBER_KYC_REVIEW to
                     Locator("kyc_review", "id", "organisation_id"),
                 ResourceKind.SUSPENDING_MEMBER to Locator("member", "id", "organisation_id"),
+                ResourceKind.EXITING_MEMBER to Locator("member", "id", "organisation_id"),
+                ResourceKind.MEMBER_EXIT to Locator("member_exit", "id", "organisation_id"),
                 ResourceKind.MEMBER_STATUS_REQUEST to
                     Locator("member_status_request", "id", "organisation_id"),
                 ResourceKind.ACKNOWLEDGED_MEMBER to

@@ -424,6 +424,7 @@ data class ExportedExitResponse(
     val withdrawalReason: String?,
     val requestedAt: Instant,
     val decidedAt: Instant?,
+    val droppedCancellations: List<ExportedDroppedCancellationResponse>,
 ) {
     /** Builds the entry. */
     companion object {
@@ -439,9 +440,27 @@ data class ExportedExitResponse(
                 held.withdrawalReason,
                 held.requestedAt,
                 held.decidedAt,
+                held.droppedCancellations.map {
+                    ExportedDroppedCancellationResponse(
+                        it.outcome,
+                        it.reason,
+                        it.requestedAt,
+                        it.rejectionReason,
+                        it.decidedAt,
+                    )
+                },
             )
     }
 }
+
+/** A cancellation of an exit that did not go ahead. */
+data class ExportedDroppedCancellationResponse(
+    val outcome: String,
+    val reason: String?,
+    val requestedAt: Instant,
+    val rejectionReason: String?,
+    val decidedAt: Instant,
+)
 
 /** Everything held of the member, answering one access request. */
 data class MemberDataExportResponse(

@@ -46,6 +46,16 @@ class JooqMemberStatusRequestStore(
             ?.toRequest()
     }
 
+    override fun hasPending(
+        organisationId: UUID,
+        memberId: UUID,
+    ): Boolean =
+        dsl.fetchExists(
+            MEMBER_STATUS_REQUEST,
+            ofMemberCondition(organisationId, memberId)
+                .and(MEMBER_STATUS_REQUEST.STATUS.eq(MemberStatusRequestStatus.PENDING.name)),
+        )
+
     override fun lock(
         organisationId: UUID,
         memberId: UUID,

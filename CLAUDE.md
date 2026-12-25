@@ -182,10 +182,15 @@ decides on but not the member row calls `MemberChangeMarker.markChanged` under t
 `/api/v1/members/{member_id}/status-requests` and the queue `/api/v1/member-status-requests`):
 `member_status.change` asks and withdraws (the requester only), `member_status.approve` decides,
 the requester only with the switch `require_maker_checker_for_member_status` off (ADR 0065);
-nothing moves until approval; a suspension sends `member.suspended`. `V93` also creates
-`member_exit`, which no code writes yet (#547b); the setting `member_exit_signed_request_required`
-(default off) has no reader until #547c, which also seeds `member_exit.approve` with its audit
-call site.
+nothing moves until approval; a suspension sends `member.suspended`.
+#547b built the exit request, its evidence and cancellation (`member_exit`; `V95`,
+`member_exit_dropped_cancellation` keeps both reasons of a rejected or taken-back cancellation;
+`MemberExitService`, `MemberExitDocumentService`, `MemberExitWithdrawalService`,
+`MemberExitQueryService`; `/api/v1/members/{member_id}/exits` and the queue
+`/api/v1/member-exits`): the member is `EXITING` at once, a pending status change refuses the
+request, and a cancellation on or after the effective date takes a second person
+(`member_status.approve`, switch `require_maker_checker_for_member_exit_cancellation`). Completion
+is #547c's, which also seeds `member_exit.approve` with its audit call site.
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
@@ -1637,6 +1642,11 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `DECLINED`, `EXPIRED`, `CANCELLED`; one `PENDING` per member, purpose and subject; the `code_*`
   columns are #548b's). `member_document` admits `GUARANTOR_FORM`. The application role holds
   `SELECT, INSERT` and a column-level `UPDATE` of the progress columns, no `DELETE`.
+- `V95__member_exit_dropped_cancellation.sql` — **one table, no permission, no trigger** (#547,
+  owner decision): `member_exit_dropped_cancellation`, a late cancellation of an exit that was
+  rejected or taken back, with both reasons (a rejection needs one). Personal data: exported, and
+  overwritten by erasure. The application role holds `SELECT, INSERT` and a column-level `UPDATE`
+  (the reasons, stamps), no `DELETE`.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1740,6 +1750,7 @@ on a line, two settlement flags).
 `V89` is the KYC reviews (one table).
 `V90` is the reason of each member history entry (one table).
 `V91` is the default message template permission (reference data).
+`V95` is the dropped cancellations of an exit (one table).
 `V94` is the member acknowledgements (one table).
 Do not invent accounting tables or columns outside those documents.
 

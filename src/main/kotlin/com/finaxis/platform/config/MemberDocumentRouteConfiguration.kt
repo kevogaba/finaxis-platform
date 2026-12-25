@@ -33,6 +33,17 @@ class MemberDocumentRouteConfiguration {
             maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
         )
 
+    /** The same for the evidence of a member's exit (#547). */
+    @Bean
+    fun memberExitDocumentUploadRoute(): RawBodyRoute =
+        RawBodyRoute(
+            method = "POST",
+            pathPattern =
+                "/api/{version}${ApiPaths.Routes.MEMBERS}/{member_id}/exits/{exit_id}" +
+                    "/documents/{document_type}",
+            maxBytes = DocumentContentType.MAXIMUM_SIZE_BYTES,
+        )
+
     /** The same for the signed form of a member's acknowledgement (#548). */
     @Bean
     fun memberSignedFormUploadRoute(): RawBodyRoute =

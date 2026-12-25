@@ -512,6 +512,12 @@ object NarrowedTablePrivileges {
             // V90: a history reason is written once; erasure nulls it, and no row is deleted.
             "member_transition_reason" to
                 appendOnly.copy(updatableColumns = setOf("reason", "updated_at", "updated_by")),
+            // V95: what was asked and why it was refused; erasure overwrites the two reasons.
+            "member_exit_dropped_cancellation" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf("request_reason", "rejection_reason", "updated_at", "updated_by"),
+                ),
             // V78 (#535): a document's sealed key and state only; what it is and where it lives is
             // never rewritten, and no row is deleted: a purged one is evidence.
             "stored_object" to
