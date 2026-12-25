@@ -27,6 +27,7 @@ unknown keys instead of accepting arbitrary key/value pairs.
 | `require_maker_checker_for_user_invites` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_branch_creation` | `BOOLEAN` | no | no | `true` |
 | `require_maker_checker_for_period_close` | `BOOLEAN` | no | no | `false` |
+| `require_maker_checker_for_share_products` | `BOOLEAN` | no | no | `true` |
 | `business_date_auto_advance_enabled` | `BOOLEAN` | no | no | `false` |
 | `audit_retention_days` | `INT` | no | yes | none |
 | `member_number_prefix` | `STRING` | no | no | none |
@@ -70,6 +71,14 @@ value leave it off.
   `settings.update` row, as for the other two.
 - A tenant with one administrator that switches it on cannot close a month alone until it is
   switched off again.
+
+`require_maker_checker_for_share_products` is the first of the shares switches
+([ADR 0064](../adr/0064-member-share-capital-and-dividends.md) S19). It works as the first two do:
+on unless the tenant stores the literal `false`. Off, the person who proposed a product's terms may
+approve them if they hold `share_product.approve`; the `share_product.approve` row (`HIGH`) then
+carries `selfApproved = true` and the version is stored as self-approved. A proposer never rejects
+their own terms, whatever the switch says: they withdraw them. The approval reads the switch under
+the organisation row's shared lock, as a period close does.
 
 Validation and canonicalization are catalog-owned:
 
@@ -281,6 +290,7 @@ is not writable through them (see above):
 - `require_maker_checker_for_user_invites`
 - `require_maker_checker_for_branch_creation`
 - `require_maker_checker_for_period_close`
+- `require_maker_checker_for_share_products`
 - `business_date_auto_advance_enabled`: storing `true` also needs `business_date.advance` (#277),
   since it hands that act to the platform; `false` and `DELETE` need only `settings.update`. The
   scheduled advance it switches on is described in

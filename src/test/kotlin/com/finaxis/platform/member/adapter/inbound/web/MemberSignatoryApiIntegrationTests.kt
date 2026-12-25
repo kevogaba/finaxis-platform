@@ -617,6 +617,10 @@ class MemberSignatoryApiIntegrationTests
                                             "allowed_member_types",
                                             types.toList(),
                                         ),
+                                        BylawParameterInput(
+                                            "minimum_share_capital",
+                                            mapOf("amount" to "0", "currency" to "TZS"),
+                                        ),
                                     ),
                             ),
                         )

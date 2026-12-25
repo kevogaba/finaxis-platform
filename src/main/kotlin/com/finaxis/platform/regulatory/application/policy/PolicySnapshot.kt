@@ -22,8 +22,8 @@ import java.util.UUID
  * parameters. Every field is final and every collection is unmodifiable; there is no `copy`.
  *
  * Accessors are functions, not properties, because they throw. They are grouped to stay within
- * detekt's `allowedFunctionsPerClass`: the member identity and KYC keys are on [identity], and a
- * further group gets a view of its own.
+ * detekt's `allowedFunctionsPerClass`: the member identity and KYC keys are on [identity],
+ * the share rules on [shares], and a further group gets a view of its own.
  */
 class PolicySnapshot internal constructor(
     /** The approved version the values were read from (ADR 0060 D4). */
@@ -43,6 +43,9 @@ class PolicySnapshot internal constructor(
 
     /** The member identity and KYC keys. */
     val identity: IdentityPolicy = IdentityPolicy(this.values)
+
+    /** The rules on member shares (ADR 0064 S3). */
+    val shares: ShareTermsPolicy = ShareTermsPolicy(this.values)
 
     /** The languages a tenant may present its documents in (ISO 639-1). */
     fun supportedLanguages(): List<String> =
@@ -157,7 +160,7 @@ class IdentityPolicy internal constructor(
  * The decoded value of [key]. An absent key is the client's refusal (Q15); a present value of the
  * wrong type is a decoder fault, an internal error that names the key alone (decision I).
  */
-private inline fun <reified T : Any> Map<String, Any>.required(key: String): T {
+internal inline fun <reified T : Any> Map<String, Any>.required(key: String): T {
     val value = this[key] ?: throw RegulatoryPolicyErrors.parameterMissing(key)
     return value as? T ?: throw RegulatoryPolicyErrors.parameterUndecodable(key)
 }

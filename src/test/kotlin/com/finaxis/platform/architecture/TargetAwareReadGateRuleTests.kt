@@ -11,6 +11,8 @@ import com.finaxis.platform.member.adapter.inbound.web.MemberRelatedPartyControl
 import com.finaxis.platform.member.adapter.inbound.web.MemberSignatoryController
 import com.finaxis.platform.member.adapter.inbound.web.MemberStandingController
 import com.finaxis.platform.notifications.adapter.inbound.web.NotificationTemplateController
+import com.finaxis.platform.shares.adapter.inbound.web.ShareProductController
+import com.finaxis.platform.shares.adapter.inbound.web.ShareProductVersionController
 import org.junit.jupiter.api.Test
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
@@ -44,6 +46,8 @@ class TargetAwareReadGateRuleTests {
                 MemberStandingController::class.java to listOf("standing"),
                 BylawPolicyController::class.java to listOf("list", "get"),
                 NotificationTemplateController::class.java to listOf("list"),
+                ShareProductController::class.java to listOf("list", "get", "listVersions"),
+                ShareProductVersionController::class.java to listOf("get"),
             )
 
         routes.forEach { (controller, names) ->

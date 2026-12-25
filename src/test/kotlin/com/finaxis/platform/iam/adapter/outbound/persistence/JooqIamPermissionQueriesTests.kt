@@ -51,9 +51,9 @@ class JooqIamPermissionQueriesTests(
                 PermissionFilter(page = 4, size = 30, sortBy = "permissionCode", sortDir = "ASC"),
             )
 
-        assertEquals(147, first.page.totalItems)
+        assertEquals(150, first.page.totalItems)
         assertEquals(30, first.items.size)
-        assertEquals(27, last.items.size)
+        assertEquals(30, last.items.size)
         assertEquals("accounting_draft.cancel", first.items.first().permissionCode)
         assertEquals(
             0,
@@ -71,12 +71,12 @@ class JooqIamPermissionQueriesTests(
         assertTrue(high.items.isNotEmpty())
         assertTrue(high.items.all { it.riskLevel == "HIGH" })
         assertTrue(high.items.any { it.permissionCode == "user.invite" })
-        assertTrue(high.page.totalItems < 147)
+        assertTrue(high.page.totalItems < 150)
     }
 
     @Test
     fun `searchPermissions sorts by every supported field in both directions`() {
-        // The page size is capped at 100 and the catalogue holds 147 codes: read two pages.
+        // The page size is capped at 100 and the catalogue holds 150 codes: read two pages.
         fun codes(
             sortBy: String,
             sortDir: String,

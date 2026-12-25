@@ -30,6 +30,7 @@ class MakerCheckerPolicyTests {
     fun `an unset setting means maker-checker is required`() {
         assertEquals(true, policy.requiredForUserInvites(organisationId))
         assertEquals(true, policy.requiredForBranchCreation(organisationId))
+        assertEquals(true, policy.requiredForShareProducts(organisationId))
     }
 
     @Test
@@ -37,6 +38,7 @@ class MakerCheckerPolicyTests {
         listOf(
             TenantSettingCatalog.MAKER_CHECKER_USER_INVITES_KEY,
             TenantSettingCatalog.MAKER_CHECKER_BRANCH_CREATION_KEY,
+            TenantSettingCatalog.MAKER_CHECKER_SHARE_PRODUCTS_KEY,
         ).forEach { assertEquals("true", TenantSettingCatalog.require(it).defaultValue, it) }
     }
 

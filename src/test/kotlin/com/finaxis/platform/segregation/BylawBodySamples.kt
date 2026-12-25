@@ -16,7 +16,11 @@ object BylawBodySamples {
                     },
                     {"parameter_key": "exit_notice_days", "value": 60},
                     {"parameter_key": "dormancy_months", "value": 12},
-                    {"parameter_key": "allowed_member_types", "value": ["INDIVIDUAL"]}
+                    {"parameter_key": "allowed_member_types", "value": ["INDIVIDUAL"]},
+                    {
+                      "parameter_key": "minimum_share_capital",
+                      "value": {"amount": "1000", "currency": "KES"}
+                    }
                   ]
                 }
                 """.trimIndent(),

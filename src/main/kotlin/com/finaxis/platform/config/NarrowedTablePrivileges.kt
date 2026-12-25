@@ -312,6 +312,27 @@ object NarrowedTablePrivileges {
                             "row_version",
                         ),
                 ),
+            // V92 (#553): a share product never changes (its row lock needs the bookkeeping
+            // columns), and of a version only the decision and the supersession do.
+            "share_product" to
+                appendOnly.copy(
+                    updatableColumns = setOf("updated_at", "updated_by", "row_version"),
+                ),
+            "share_product_version" to
+                appendOnly.copy(
+                    updatableColumns =
+                        setOf(
+                            "status",
+                            "effective_to",
+                            "decided_by",
+                            "decided_at",
+                            "decision_reason",
+                            "self_approved",
+                            "updated_at",
+                            "updated_by",
+                            "row_version",
+                        ),
+                ),
             // V63 (#508): a limit's subject, class, currency, amount and start are never rewritten;
             // a change is a successor. Its decision, its supersession and its window's end are the
             // only columns the application role moves.

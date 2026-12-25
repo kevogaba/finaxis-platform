@@ -22,6 +22,8 @@ import com.finaxis.platform.member.adapter.inbound.web.MemberCaller
 import com.finaxis.platform.member.application.query.MemberActor
 import com.finaxis.platform.regulatory.adapter.inbound.web.RegulatoryCaller
 import com.finaxis.platform.regulatory.application.query.RegulatoryActor
+import com.finaxis.platform.shares.adapter.inbound.web.ShareCaller
+import com.finaxis.platform.shares.application.query.ShareActor
 import com.tngtech.archunit.base.DescribedPredicate
 import com.tngtech.archunit.core.domain.AccessTarget
 import com.tngtech.archunit.core.domain.JavaAccess
@@ -117,6 +119,7 @@ internal object ReadGateRules {
     private const val ROOT_PACKAGE = "com.finaxis.platform"
     private const val REGULATORY_QUERY_PACKAGE = "com.finaxis.platform.regulatory.application.query"
     private const val MEMBER_QUERY_PACKAGE = "com.finaxis.platform.member.application.query"
+    private const val SHARES_QUERY_PACKAGE = "com.finaxis.platform.shares.application.query"
     private val BOOTSTRAP_SERVICE: String = InitialAdministratorBootstrapService::class.java.name
     private val SYSTEM_RUN_ENTRY_POINTS = setOf("inviteAsSystem", "approveAsSystem")
     private val COMMON_PACKAGES =
@@ -197,8 +200,9 @@ internal object ReadGateRules {
      * parameter, not that the guard is called with it: the guard call's position is proved only by
      * [gatedMethodsAuthoriseBeforeReading], which proves that a guard call comes first. A member
      * query (#532) likewise takes a [MemberActor] first, built by `MemberCaller` only
-     * ([memberActorsAreBuiltOnlyByTheCaller]). Every other `..application.query..` service takes a
-     * `FoundationCaller`.
+     * ([memberActorsAreBuiltOnlyByTheCaller]), and a share query (#553) a [ShareActor], built by
+     * `ShareCaller` only ([shareActorsAreBuiltOnlyByTheCaller]). Every other
+     * `..application.query..` service takes a `FoundationCaller`.
      * [gatedMethodsAuthoriseBeforeReading] still applies to both.
      */
     fun gatedQueryMethodsTakeTheCaller(): ArchRule =
@@ -221,6 +225,10 @@ internal object ReadGateRules {
 
                             isQueryOf(method, MEMBER_QUERY_PACKAGE) -> {
                                 takesFirst(method, MemberActor::class.java)
+                            }
+
+                            isQueryOf(method, SHARES_QUERY_PACKAGE) -> {
+                                takesFirst(method, ShareActor::class.java)
                             }
 
                             else -> {
@@ -384,6 +392,25 @@ internal object ReadGateRules {
                         it.targetOwner.isEquivalentTo(MemberActor::class.java)
                 },
             ).because("a member operation's actor must come from the authenticated request only")
+
+    /** A [ShareActor] is built from the authenticated request by `ShareCaller` only (#553). */
+    fun shareActorsAreBuiltOnlyByTheCaller(): ArchRule =
+        noClasses()
+            .that()
+            .resideInAPackage("$ROOT_PACKAGE..")
+            .and(
+                object : DescribedPredicate<JavaClass>("are not the caller or the actor") {
+                    override fun test(input: JavaClass): Boolean =
+                        !isOrNestedIn(input, ShareCaller::class.java.name) &&
+                            !isOrNestedIn(input, ShareActor::class.java.name)
+                },
+            ).should()
+            .accessTargetWhere(
+                access("a ShareActor constructor or copy") {
+                    (it.target.name == "<init>" || it.target.name.startsWith("copy")) &&
+                        it.targetOwner.isEquivalentTo(ShareActor::class.java)
+                },
+            ).because("a share operation's actor must come from the authenticated request only")
 
     /** A caller is built from the authenticated request by `CallerContextResolver` only. */
     fun callersAreBuiltOnlyByTheResolver(): ArchRule =

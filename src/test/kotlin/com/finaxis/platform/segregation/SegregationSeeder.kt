@@ -241,17 +241,7 @@ class SegregationSeeder(
                 fixture.createActiveOrganisation(marker, admin, TenantMarket.KENYA)
             }
         val seeded = lifecycle.seed(organisation, admin, marker)
-        // A second person to approve what the administrator proposes (ADR 0061 D2, maker-checker).
-        // Only the two approval codes: the checker cannot do anything else the administrator can.
-        val checker = insertAdministrator("$marker-checker")
-        withRequestContext {
-            fixture.grantTenantPermissionsWithViews(
-                organisation,
-                checker,
-                AccountingPermissions.ACCOUNT_MAPPING_APPROVE,
-                AccountingPermissions.POSTING_RULE_APPROVE,
-            )
-        }
+        val checker = seedChecker(organisation, marker)
         val planted =
             accounting.seed(
                 organisation,
@@ -270,6 +260,14 @@ class SegregationSeeder(
         val template = seedTemplate(organisation, admin, marker)
         val dataRequest = seedPrivacy(organisation, admin, member.id)
         val changes = seedChanges(organisation, admin, seeded, marker)
+        val shares =
+            ShareResourceSeeder(dsl).seed(
+                organisation,
+                admin,
+                marker,
+                planted.ids.getValue(ResourceKind.APPROVED_ACCOUNT_MAPPING_SET),
+                requireNotNull(businessDates.currentBusinessDate(organisation)).plusMonths(1),
+            )
         return SegregationTenant(
             organisationId = organisation,
             adminUserId = admin,
@@ -277,7 +275,7 @@ class SegregationSeeder(
             adminSubject = adminSubjectOf(admin),
             marker = marker,
             ids =
-                seeded.ids + planted.ids +
+                seeded.ids + planted.ids + shares +
                     // Read again: the rows seeded since would push the older one off the page.
                     (ResourceKind.AUDIT_EVENT to lifecycle.auditEventOf(organisation)) +
                     memberIds +
@@ -295,6 +293,26 @@ class SegregationSeeder(
                     ("document_type" to MemberDocumentType.ID_SCAN.name) +
                     templateValues(template),
         )
+    }
+
+    /**
+     * A second person to approve what the administrator proposes (ADR 0061 D2, maker-checker). Only
+     * the two approval codes: the checker cannot do anything else the administrator can.
+     */
+    private fun seedChecker(
+        organisation: UUID,
+        marker: String,
+    ): UUID {
+        val checker = insertAdministrator("$marker-checker")
+        withRequestContext {
+            fixture.grantTenantPermissionsWithViews(
+                organisation,
+                checker,
+                AccountingPermissions.ACCOUNT_MAPPING_APPROVE,
+                AccountingPermissions.POSTING_RULE_APPROVE,
+            )
+        }
+        return checker
     }
 
     private data class SeededChanges(
@@ -591,6 +609,10 @@ class SegregationSeeder(
                                 BylawParameterInput(
                                     "allowed_member_types",
                                     listOf("INDIVIDUAL"),
+                                ),
+                                BylawParameterInput(
+                                    "minimum_share_capital",
+                                    mapOf("amount" to "1000", "currency" to "KES"),
                                 ),
                             ),
                     ),

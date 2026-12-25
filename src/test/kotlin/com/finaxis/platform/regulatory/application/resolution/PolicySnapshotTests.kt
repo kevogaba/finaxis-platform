@@ -11,6 +11,7 @@ import com.finaxis.platform.regulatory.application.policy.IdentityVerificationSo
 import com.finaxis.platform.regulatory.application.policy.MemberIdentityDocument
 import com.finaxis.platform.regulatory.application.policy.PolicySnapshot
 import com.finaxis.platform.regulatory.application.policy.RegulatoryMoney
+import com.finaxis.platform.regulatory.application.policy.ShareTermsPolicy
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersion
 import com.finaxis.platform.regulatory.domain.RegulatoryPackVersionStatus
 import com.finaxis.platform.regulatory.domain.RegulatoryParameterValueType
@@ -124,6 +125,30 @@ class PolicySnapshotTests {
     }
 
     @Test
+    fun `the share view returns what the version holds, each from its own key`() {
+        val keys =
+            listOf(
+                RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED,
+                RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE,
+                RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL,
+            )
+
+        keys.forEach { falseKey ->
+            val shares = snapshot(withValue(falseKey, "false")).shares
+
+            assertEquals(
+                keys.map { it != falseKey },
+                listOf(
+                    shares.shareRefundAllowed(),
+                    shares.compulsorySharesSeizable(),
+                    shares.shareTermsIncreaseRequiresApproval(),
+                ),
+                falseKey,
+            )
+        }
+    }
+
+    @Test
     fun `every accessor returns the typed value of a TIER3A version`() {
         val snapshot = tanzanian()
 
@@ -232,20 +257,12 @@ class PolicySnapshotTests {
         assertTrue(RegulatoryParameterCatalog.keys().isNotEmpty())
 
         RegulatoryParameterCatalog.keys().forEach { key ->
-            val accessor =
-                views
-                    .flatMap { it.methods.toList() }
-                    .single { it.name == camel(key) && it.parameterCount == 0 }
             val withoutKey = snapshot(full.filter { it.parameterKey != key })
+            val view = viewHolding(withoutKey, camel(key))
+            val accessor = view.javaClass.getMethod(camel(key))
 
-            val target: Any =
-                if (accessor.declaringClass == IdentityPolicy::class.java) {
-                    withoutKey.identity
-                } else {
-                    withoutKey
-                }
             val invocation =
-                assertFailsWith<InvocationTargetException> { accessor.invoke(target) }
+                assertFailsWith<InvocationTargetException> { accessor.invoke(view) }
             val refusal = assertIs<ConflictException>(invocation.cause, key)
 
             assertEquals("regulatory.parameter_missing", refusal.code, key)
@@ -365,7 +382,21 @@ class PolicySnapshotTests {
     }
 
     /** The snapshot and its grouped views, which hold the accessors. */
-    private val views = listOf(PolicySnapshot::class.java, IdentityPolicy::class.java)
+    private val views =
+        listOf(
+            PolicySnapshot::class.java,
+            IdentityPolicy::class.java,
+            ShareTermsPolicy::class.java,
+        )
+
+    /** The snapshot itself, or the grouped view of it that declares [accessor]. */
+    private fun viewHolding(
+        snapshot: PolicySnapshot,
+        accessor: String,
+    ): Any =
+        listOf(snapshot, snapshot.identity, snapshot.shares).first { view ->
+            view.javaClass.methods.any { it.name == accessor }
+        }
 
     private fun camel(key: String): String =
         key

@@ -52,7 +52,7 @@ import kotlin.test.assertTrue
  * the application role inside a transaction that is rolled back, so no seeded row is committed to.
  *
  * Proven here: `forPack` resolves each pack on its effective date and today and refuses the day
- * before with `regulatory.pack_version_missing`; each of the 19 accessors of each snapshot returns
+ * before with `regulatory.pack_version_missing`; each of the 22 accessors of each snapshot returns
  * the seeded value or refuses `regulatory.parameter_missing` for a key the version omits; the
  * content check verifies each seeded version to exactly the definition's parameters; the daily
  * sweep does not report any of the four seeded version ids; and tampering with a seeded version
@@ -498,6 +498,12 @@ class RegulatoryPackSeedPolicyIntegrationTests(
                     { s: PolicySnapshot -> s.requiredClassificationSchemes() },
                 RegulatoryParameterCatalog.RESERVE_TRANSFER_MIN_OF_SURPLUS to
                     { s: PolicySnapshot -> s.reserveTransferMinOfSurplus() },
+                RegulatoryParameterCatalog.SHARE_REFUND_ALLOWED to
+                    { s: PolicySnapshot -> s.shares.shareRefundAllowed() },
+                RegulatoryParameterCatalog.COMPULSORY_SHARES_SEIZABLE to
+                    { s: PolicySnapshot -> s.shares.compulsorySharesSeizable() },
+                RegulatoryParameterCatalog.SHARE_TERMS_INCREASE_REQUIRES_APPROVAL to
+                    { s: PolicySnapshot -> s.shares.shareTermsIncreaseRequiresApproval() },
             )
     }
 }

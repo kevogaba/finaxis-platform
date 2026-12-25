@@ -3,7 +3,8 @@
 This document is the database-design authority for epic #551 (E3 Shares and shareholding).
 [ADR 0064](../adr/0064-member-share-capital-and-dividends.md) records the decisions (D1-D13),
 workflows (W1-W6) and design points (S1-S22) it implements. ADR 0064 is **Accepted**, with its
-refresh of 2026-12-25 proposed, except what the owner decided that day. Nothing here is built.
+refresh of 2026-12-25 proposed, except what the owner decided that day. Only "Products (#553)" is
+built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0064 where a decision moves) first, then write the forward-only migration.
@@ -106,6 +107,30 @@ STD, TENANT, DECISION. Proposed whole and never edited (S11).
 Privileges: `SELECT, INSERT`, `UPDATE (status, effective_to, decided_by, decided_at,
 decision_reason, self_approved, updated_at, updated_by, row_version)`. The terms cannot be
 rewritten.
+
+### As built (#553)
+
+`V92__share_products.sql` transcribes both tables, with `share_product.view` (`VIEW`, `LOW`,
+`44000000-…-001`), `share_product.propose` (`MUTATION`, `MEDIUM`, `…002`) and `share_product.approve`
+(`MUTATION`, `HIGH`, `…003`), held by the administrators only (`V23`'s rule).
+
+The service adds what no `CHECK` can state, at proposal and again at approval
+(`ShareTermsPolicyChecks`):
+
+- The start is from the business date to one year after it, and after the approved version's.
+- The amounts fit the currency's minor unit.
+- The pack's three share keys bound the terms on the start date (S3). A key is read only when a term
+  needs it.
+- A compulsory product's `minimum_paid` is not below the by-law `minimum_share_capital` (S4).
+- The mapping set is `APPROVED` and holds every role of the events the terms allow (S10).
+
+The tenant setting `require_maker_checker_for_share_products` (on unless stored `false`, read under
+the organisation row `FOR SHARE`) decides whether the proposer may approve. Off, a proposer who holds
+`share_product.approve` may; the row records `self_approved` and the audit row is `HIGH` with
+`selfApproved` (S19). A proposer never rejects their own version: they withdraw it.
+
+The product's `FOR UPDATE` lock serialises proposals. An approval locks the pending version, the
+approved one, then the business date.
 
 ## Accounts and movements (#554)
 

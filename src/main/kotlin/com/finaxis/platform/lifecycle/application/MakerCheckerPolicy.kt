@@ -25,6 +25,10 @@ class MakerCheckerPolicy(
     fun requiredForBranchCreation(organisationId: UUID): Boolean =
         required(organisationId, TenantSettingCatalog.MAKER_CHECKER_BRANCH_CREATION_KEY)
 
+    /** Whether the approval of a share product's terms refuses their proposer (ADR 0064 S19). */
+    fun requiredForShareProducts(organisationId: UUID): Boolean =
+        required(organisationId, TenantSettingCatalog.MAKER_CHECKER_SHARE_PRODUCTS_KEY)
+
     /**
      * Whether a fiscal-period close needs a second person (#379, ADR 0048): **on only while the
      * tenant stores the literal `true`**, the opposite of the two segregation switches above,

@@ -22,13 +22,15 @@ data class BylawParameterRequest(
     @field:NotNull
     @field:Schema(
         description =
-            "entrance_fee: {\"amount\": \"500\", \"currency\": \"KES\"}; exit_notice_days and " +
-                "dormancy_months: a whole number; allowed_member_types: a list of member types.",
+            "entrance_fee and minimum_share_capital: {\"amount\": \"500\", \"currency\": " +
+                "\"KES\"}; exit_notice_days and " +
+                "dormancy_months: a whole number; allowed_member_types: a list of member types. " +
+                "minimum_share_capital may be left out until the society has compulsory shares.",
     )
     val value: Any?,
 )
 
-/** A whole by-law version to propose; every key is required. */
+/** A whole by-law version to propose; every key but `minimum_share_capital` is required. */
 data class ProposeBylawRequest(
     @field:NotNull
     @field:JsonFormat(pattern = "dd-MM-yyyy")

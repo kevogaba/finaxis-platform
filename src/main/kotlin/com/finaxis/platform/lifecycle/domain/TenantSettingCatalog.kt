@@ -138,6 +138,12 @@ object TenantSettingCatalog {
      */
     const val MAKER_CHECKER_PERIOD_CLOSE_KEY = "require_maker_checker_for_period_close"
 
+    /**
+     * Whether the approval of a share product's terms keeps its maker-checker segregation (their
+     * proposer may not approve them; ADR 0064 S19). `true` unless a tenant sets it to `false`.
+     */
+    const val MAKER_CHECKER_SHARE_PRODUCTS_KEY = "require_maker_checker_for_share_products"
+
     private val definitions0 =
         listOf(
             TenantSettingDefinition(
@@ -202,6 +208,19 @@ object TenantSettingCatalog {
                     "When on, a fiscal period is closed only by approving a close request, and " +
                         "the person who asked cannot approve it. Off, a period may still be " +
                         "closed directly, unless a close request for it is waiting.",
+                group = GROUP_APPROVALS,
+            ),
+            TenantSettingDefinition(
+                key = MAKER_CHECKER_SHARE_PRODUCTS_KEY,
+                valueType = TenantSettingValueType.BOOLEAN,
+                sensitive = false,
+                platformAdminOnly = false,
+                defaultValue = "true",
+                label = "Require maker-checker for share products",
+                description =
+                    "When on, the person who proposed a share product's terms cannot approve " +
+                        "them. Turning it off lets them, if they may approve; each such approval " +
+                        "is audited as high severity.",
                 group = GROUP_APPROVALS,
             ),
             TenantSettingDefinition(
@@ -322,6 +341,7 @@ object TenantSettingCatalog {
             MAKER_CHECKER_USER_INVITES_KEY,
             MAKER_CHECKER_BRANCH_CREATION_KEY,
             MAKER_CHECKER_PERIOD_CLOSE_KEY,
+            MAKER_CHECKER_SHARE_PRODUCTS_KEY,
         )
 
     /** All setting definitions in declaration order. */

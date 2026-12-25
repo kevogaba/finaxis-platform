@@ -165,6 +165,8 @@ class ApplicationRolePrivilegesTests(
                 "member_revision",
                 "kyc_review",
                 "member_transition_reason",
+                "share_product",
+                "share_product_version",
             ),
             withColumnAcl,
         )

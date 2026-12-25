@@ -118,6 +118,12 @@ object ApiPaths {
         /** Member message templates (#536). */
         const val NOTIFICATION_TEMPLATES = "$TENANT/notification-templates"
 
+        /** The tenant's share products (#553, ADR 0064). */
+        const val SHARE_PRODUCTS = "$TENANT/share-products"
+
+        /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
+        const val SHARE_PRODUCT_VERSIONS = "$TENANT/share-product-versions"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
@@ -304,6 +310,12 @@ object ApiPaths {
 
     /** Member message templates (#536). */
     const val NOTIFICATION_TEMPLATES = "$API_V1${Routes.NOTIFICATION_TEMPLATES}"
+
+    /** The tenant's share products (#553, ADR 0064). */
+    const val SHARE_PRODUCTS = "$API_V1${Routes.SHARE_PRODUCTS}"
+
+    /** The versioned terms of the tenant's share products (#553, ADR 0064 S11). */
+    const val SHARE_PRODUCT_VERSIONS = "$API_V1${Routes.SHARE_PRODUCT_VERSIONS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

@@ -646,6 +646,21 @@ A change of a platform default template records `notification_default_template.m
 platform organisation (same resource, no text), with its changed columns in the change log under
 that organisation.
 
+## Share products (#553)
+
+`ShareAuditCommands` is the only builder of a shares audit row (`ShareAuditFreeTextRuleTests`): no
+amount, no reason and no typed text.
+
+- `share_product.create`, resource type `SHARE_PRODUCT`, with the fact `shareClass`.
+- `share_product.propose`, `share_product.approve`, `share_product.reject` and
+  `share_product.withdraw`, resource type `SHARE_PRODUCT_VERSION`, severity `HIGH`, with
+  `shareProductId`, `versionNumber`, `status`, `effectiveFrom` and `effectiveTo`. A self-decision or
+  a withdrawal by another person is one `DENIED` row with `refusalCode`, written independently.
+
+The terms go to the change log (module `shares`, the same two entity types): one `ADD` per column,
+then `MODIFY` rows for each decision, with `approved_by` on an approval and its supersession. A
+rejection's reason stays on the version.
+
 ## Regulatory pack versions (#509)
 
 Every act of a regulatory pack version writes one `HIGH` row through the common audit service
