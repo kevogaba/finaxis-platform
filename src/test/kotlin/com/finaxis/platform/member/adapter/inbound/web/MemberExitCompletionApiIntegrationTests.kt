@@ -451,6 +451,10 @@ class MemberExitCompletionApiIntegrationTests
 
             @Bean
             fun sharesClearance() = FakeProduct("shares")
+
+            /** For [MemberDormancyIntegrationTests], which shares this context. */
+            @Bean
+            fun activity() = FakeMemberActivity()
         }
 
         private companion object {

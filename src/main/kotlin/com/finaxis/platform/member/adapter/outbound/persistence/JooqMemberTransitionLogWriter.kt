@@ -20,7 +20,8 @@ import java.util.UUID
  * transition's metadata; a `SUBMIT` also records the by-law version it was submitted under
  * (`bylawVersionId`, whose fee admission charges), and an `ADMIT` that version and, when a fee was
  * posted, its journal (`journalEntryId`, `journalReference`) and the mapping set it named, if any
- * (`mappingSetId`). Only those keys are accepted: any
+ * (`mappingSetId`). A move into `ACTIVE` records its business date (`businessDate`), for
+ * dormancy. Only those keys are accepted: any
  * other is refused, so no free text or personal data reaches the append-only log. The table has no
  * reason column: the transition's `reason` goes to `member_transition_reason`, beside the row it
  * explains and in the same transaction, where erasure can null it.
@@ -106,6 +107,7 @@ class JooqMemberTransitionLogWriter(
         const val JOURNAL_ENTRY_ID = "journalEntryId"
         const val JOURNAL_REFERENCE = "journalReference"
         const val MAPPING_SET_ID = "mappingSetId"
+        const val BUSINESS_DATE = "businessDate"
         val ALLOWED_METADATA =
             setOf(
                 ORGANISATION_ID,
@@ -114,6 +116,7 @@ class JooqMemberTransitionLogWriter(
                 JOURNAL_ENTRY_ID,
                 JOURNAL_REFERENCE,
                 MAPPING_SET_ID,
+                BUSINESS_DATE,
             )
     }
 }

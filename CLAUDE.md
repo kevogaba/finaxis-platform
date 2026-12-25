@@ -211,6 +211,13 @@ the whole file, rechecked first; the `IMPORT_*` transitions are that writer's al
 A new member table is added to that rule's list. A new write of a member's status, identifiers,
 documents or signatories takes the member row lock.
 
+#547's dormancy (no migration; `docs/operations/member-dormancy.md`): the daily
+`member-dormancy-daily` job (`MemberDormancyDaily`, `ACTIVE` tenants) is the only thing that makes a
+member `DORMANT`, as the system actor. A product reports its members' own activity through
+`MemberActivity` (base package), with `coversFrom`, the day its history starts; with no provider
+running for the tenant, or no `dormancy_months` in the by-laws, nothing happens. **A new move into
+`ACTIVE` joins `MemberStateChange.ENTERS_ACTIVE`, so the dormancy clock restarts from it.**
+
 A submitted member's identifiers are verified by `POST` and listed by `GET
 /api/v1/members/{member_id}/identifiers/{identifier_id}/verifications` (#538,
 `IdentityVerificationService`): the officer types the number from the document and it is compared by

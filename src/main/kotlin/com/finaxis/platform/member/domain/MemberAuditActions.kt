@@ -155,6 +155,9 @@ object MemberAuditActions {
     /** A status change was approved and applied, or an approval was refused. */
     const val STATUS_APPROVE = "member.status_approve"
 
+    /** The dormancy job made a member dormant. */
+    const val DORMANCY_MARK = "member.dormancy_mark"
+
     /** An exit was requested. */
     const val EXIT_REQUEST = "member.exit_request"
 

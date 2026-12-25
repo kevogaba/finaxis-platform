@@ -3,6 +3,7 @@ package com.finaxis.platform.member.application
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
+import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.member.application.bylaw.BylawPolicyVersion
 import com.finaxis.platform.member.application.employer.Employer
 import com.finaxis.platform.member.application.imports.MemberImportBatch
@@ -209,6 +210,7 @@ object MemberAuditCommands {
     private const val BYLAW_RESOURCE_TYPE = "BYLAW_POLICY_VERSION"
     private const val EMPLOYER_RESOURCE_TYPE = "EMPLOYER"
     private const val ACTOR_TYPE_USER = "USER"
+    private const val ACTOR_TYPE_SYSTEM = "SYSTEM"
 
     /** A successful act on [member]. */
     fun success(
@@ -426,7 +428,8 @@ object MemberAuditCommands {
             "A member audit row may carry only the keys $ALLOWED_FACT_KEYS."
         }
         return AuditCommand(
-            actorType = ACTOR_TYPE_USER,
+            actorType =
+                if (SystemActor.isSystemActor(actorId)) ACTOR_TYPE_SYSTEM else ACTOR_TYPE_USER,
             actorId = actorId.toString(),
             tenantId = member.organisationId.toString(),
             action = action,

@@ -5,6 +5,7 @@ import com.finaxis.platform.architecture.fixtures.memberboundary.MemberPortConsu
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberRecordWriter
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberStoreConsumer
 import com.finaxis.platform.architecture.fixtures.memberboundary.MemberTableReader
+import com.finaxis.platform.member.application.dormancy.MemberDormancyMarker
 import com.finaxis.platform.member.application.imports.MemberImportApply
 import com.finaxis.platform.member.application.kyc.KycReviewSchedule
 import com.finaxis.platform.member.domain.MemberTransition
@@ -61,7 +62,10 @@ class MemberBoundaryRuleTests {
             .check(ProductionClasses.all)
     }
 
-    /** Neither checks a permission: the job's authority is the approval it applies. */
+    /**
+     * Neither checks a permission: the job's authority is the approval it applies.
+     * `MemberStateChange` names `IMPORT_ACTIVE` as a move into `ACTIVE` and takes none.
+     */
     @Test
     fun `only the apply job applies an import, and only the import takes its transitions`() {
         noClasses()
@@ -74,9 +78,21 @@ class MemberBoundaryRuleTests {
         noClasses()
             .that()
             .haveNameNotMatching(
-                ".*\\.(MemberImportWriter|MemberLifecycle|MemberTransition)(\\$.*)?",
+                ".*\\.(MemberImportWriter|MemberLifecycle|MemberTransition|MemberStateChange)" +
+                    "(\\$.*)?",
             ).should()
             .accessFieldWhere(anImportTransition)
+            .check(ProductionClasses.all)
+    }
+
+    @Test
+    fun `only the dormancy job makes a member dormant`() {
+        noClasses()
+            .that()
+            .haveNameNotMatching(".*\\.MemberDormancy(Daily|Marker)(\\$.*)?")
+            .should()
+            .dependOnClassesThat()
+            .areAssignableTo(MemberDormancyMarker::class.java)
             .check(ProductionClasses.all)
     }
 
