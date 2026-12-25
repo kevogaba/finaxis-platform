@@ -49,8 +49,8 @@ data class TemplatePage(
 )
 
 /**
- * `notification_template`. Every statement names the tenant; a platform row is read with it and
- * never written.
+ * `notification_template`. A tenant statement names the tenant and reads a platform row with it
+ * without writing it; a `...Default` statement touches platform rows only.
  */
 interface NotificationTemplateStore {
     /** The tenant's own templates first, then the platform's, each by event, channel, language. */
@@ -58,6 +58,23 @@ interface NotificationTemplateStore {
         organisationId: UUID,
         filter: TemplateFilter,
     ): TemplatePage
+
+    /** The platform's templates alone, by event, channel, language. */
+    fun searchDefaults(filter: TemplateFilter): TemplatePage
+
+    /** The platform default of the key, locked `FOR UPDATE`, or null. */
+    fun lockDefault(
+        eventCode: String,
+        channel: NotificationChannel,
+        language: String,
+    ): NotificationTemplate?
+
+    /** Rewrites the platform default [id]. */
+    fun updateDefault(
+        id: UUID,
+        content: TemplateContent,
+        actorId: UUID,
+    ): NotificationTemplate
 
     /** The active templates of one event and channel: the tenant's and the platform's. */
     fun active(

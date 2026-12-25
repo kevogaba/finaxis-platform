@@ -1,6 +1,7 @@
 package com.finaxis.platform.notifications.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.persistence.SystemActor
 import com.finaxis.platform.common.web.api.ApiJsonCodec
@@ -278,6 +279,100 @@ class NotificationTemplateApiIntegrationTests
         }
 
         @Test
+        fun `a platform administrator rewrites a default, checked and recorded without text`() {
+            val admin = fixture.createPlatformOperator("default-template-admin")
+            val platform = token(PlatformOrganisation.ID, admin)
+            val tenant = tenant()
+            val before =
+                mockMvc
+                    .get(
+                        "${ApiPaths.PLATFORM_NOTIFICATION_TEMPLATES}" +
+                            "?event_code=member.admitted&channel=SMS&language=en",
+                    ) { with(authentication(platform)) }
+                    .expect(200)
+                    .required("items")
+            assertEquals(1, before.size())
+            val original = before.get(0).text("body")
+            val version = before.get(0).required("row_version").asLong()
+
+            try {
+                assertEquals(
+                    "notification.template_placeholder_invalid",
+                    rewrite(platform, "{code}", version).expect(422).text("code"),
+                )
+                assertEquals(
+                    "notification.template_stale",
+                    rewrite(platform, "Karibu", version + 1).expect(409).text("code"),
+                )
+                rewrite(platform, "Karibu", 0, language = "fr").expect(404)
+                // A tenant's editor has no way in.
+                rewrite(tenant.editor, "Karibu", version).expect(403)
+
+                val changed = rewrite(platform, "Karibu {member_name}", version).expect(200)
+                assertEquals("PLATFORM", changed.text("scope"))
+                assertEquals("${version + 1}", changed.text("row_version"))
+                assertEquals("Karibu {member_name}", resolved(tenant))
+
+                assertRecordedForThePlatform(admin)
+            } finally {
+                restoreDefault(original, version)
+            }
+        }
+
+        private fun rewrite(
+            principal: AppPrincipalAuthenticationToken,
+            body: String,
+            rowVersion: Long,
+            language: String = "en",
+        ): ResultActionsDsl =
+            mockMvc.put(
+                "${ApiPaths.PLATFORM_NOTIFICATION_TEMPLATES}/member.admitted/SMS/$language",
+            ) {
+                with(authentication(principal))
+                header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
+                contentType = MediaType.APPLICATION_JSON
+                content =
+                    apiJsonCodec.mapper.writeValueAsString(
+                        mapOf("body" to body, "row_version" to rowVersion),
+                    )
+            }
+
+        private fun assertRecordedForThePlatform(admin: UUID) {
+            val audit =
+                dsl
+                    .selectFrom(AUDIT_EVENT)
+                    .where(AUDIT_EVENT.ACTOR_USER_ID.eq(admin))
+                    .and(
+                        AUDIT_EVENT.ACTION.eq(NotificationPermissions.DEFAULT_TEMPLATE_MANAGE),
+                    ).fetch()
+            assertEquals(PlatformOrganisation.ID, audit.single().organisationId)
+            assertTrue("Karibu" !in audit.formatJSON())
+            val logged =
+                dsl
+                    .selectFrom(CONFIGURATION_CHANGE)
+                    .where(CONFIGURATION_CHANGE.ACTOR_USER_ID.eq(admin))
+                    .fetch()
+            assertEquals(listOf("body"), logged.map { it.columnAffected })
+            assertEquals(PlatformOrganisation.ID, logged.single().organisationId)
+        }
+
+        /** The default is shared seed data. */
+        private fun restoreDefault(
+            body: String,
+            rowVersion: Long,
+        ) {
+            dsl
+                .update(NOTIFICATION_TEMPLATE)
+                .set(NOTIFICATION_TEMPLATE.BODY, body)
+                .set(NOTIFICATION_TEMPLATE.ROW_VERSION, rowVersion)
+                .where(NOTIFICATION_TEMPLATE.ORGANISATION_ID.isNull)
+                .and(NOTIFICATION_TEMPLATE.EVENT_CODE.eq("member.admitted"))
+                .and(NOTIFICATION_TEMPLATE.CHANNEL.eq("SMS"))
+                .and(NOTIFICATION_TEMPLATE.LANGUAGE.eq("en"))
+                .execute()
+        }
+
+        @Test
         fun `the permissions gate the routes`() {
             val tenant = tenant()
             val outsider = token(tenant.id, seedUser())
@@ -378,6 +473,7 @@ class NotificationTemplateApiIntegrationTests
                     setOf(
                         NotificationPermissions.TEMPLATE_VIEW,
                         NotificationPermissions.TEMPLATE_MANAGE,
+                        NotificationPermissions.DEFAULT_TEMPLATE_MANAGE,
                     ),
             ),
         )

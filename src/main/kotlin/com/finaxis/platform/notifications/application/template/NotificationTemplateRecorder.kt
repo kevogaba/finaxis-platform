@@ -7,13 +7,15 @@ import com.finaxis.platform.common.audit.AuditSeverity
 import com.finaxis.platform.common.audit.ColumnChange
 import com.finaxis.platform.common.audit.ConfigurationChange
 import com.finaxis.platform.common.audit.ConfigurationChangeRecorder
+import com.finaxis.platform.common.context.PlatformOrganisation
 import com.finaxis.platform.notifications.domain.NotificationAuditActions
 import org.springframework.stereotype.Component
 import java.util.UUID
 
 /**
  * Records a template change in the transaction of the write: one audit row of codes and counts,
- * never text, and the changed columns with their old and new values in the change log.
+ * never text, and the changed columns with their old and new values in the change log. A platform
+ * default is recorded under the platform organisation, with its own audit action.
  */
 @Component
 class NotificationTemplateRecorder(
@@ -63,8 +65,13 @@ class NotificationTemplateRecorder(
             AuditCommand(
                 actorType = "USER",
                 actorId = actorId.toString(),
-                tenantId = template.organisationId.toString(),
-                action = NotificationAuditActions.TEMPLATE_MANAGE,
+                tenantId = owner(template).toString(),
+                action =
+                    if (template.organisationId == null) {
+                        NotificationAuditActions.DEFAULT_TEMPLATE_MANAGE
+                    } else {
+                        NotificationAuditActions.TEMPLATE_MANAGE
+                    },
                 resourceType = "NOTIFICATION_TEMPLATE",
                 resourceId = template.id.toString(),
                 outcome = AuditOutcome.SUCCESS,
@@ -81,6 +88,9 @@ class NotificationTemplateRecorder(
         )
     }
 
+    private fun owner(template: NotificationTemplate): UUID =
+        template.organisationId ?: PlatformOrganisation.ID
+
     private fun change(
         actorId: UUID,
         template: NotificationTemplate,
@@ -88,7 +98,7 @@ class NotificationTemplateRecorder(
     ) {
         changes.record(
             ConfigurationChange(
-                organisationId = checkNotNull(template.organisationId),
+                organisationId = owner(template),
                 actorId = actorId,
                 module = "notifications",
                 entityType = "NOTIFICATION_TEMPLATE",

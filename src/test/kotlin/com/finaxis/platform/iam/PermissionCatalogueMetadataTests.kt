@@ -39,12 +39,12 @@ class PermissionCatalogueMetadataTests(
                 Long::class.java,
             ),
         )
-        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 146 codes")
+        assertEquals(CATALOGUE_SIZE, catalogue.size, "the live catalogue is 147 codes")
         assertTrue(catalogue.values.all { it.kind in KINDS && it.grantScope in SCOPES })
     }
 
     @Test
-    fun `the catalogue holds 36 views, 3 context codes and 107 mutations`() {
+    fun `the catalogue holds 36 views, 3 context codes and 108 mutations`() {
         val byKind = catalogue.values.groupingBy { it.kind }.eachCount()
 
         assertEquals(VIEW_COUNT, byKind["VIEW"])
@@ -284,11 +284,11 @@ class PermissionCatalogueMetadataTests(
     )
 
     private companion object {
-        const val CATALOGUE_SIZE = 146
+        const val CATALOGUE_SIZE = 147
         const val VIEW_COUNT = 36
         const val CONTEXT_COUNT = 3
-        const val MUTATION_COUNT = 107
-        const val PLATFORM_SCOPE_COUNT = 25
+        const val MUTATION_COUNT = 108
+        const val PLATFORM_SCOPE_COUNT = 26
         const val TENANT_SCOPE_COUNT = 121
 
         /** The complete pairing table of `V22`: mutation code to the views it requires. */
@@ -377,6 +377,7 @@ class PermissionCatalogueMetadataTests(
                 "tenant_data_key.rotate" to setOf("tenant_data_key.view"),
                 "background_job.rerun" to setOf("background_job.view"),
                 "market_holiday.manage" to setOf("business_calendar.view"),
+                "notification_default_template.manage" to setOf("notification_template.view"),
                 "business_calendar.propose" to setOf("business_calendar.view"),
                 "business_calendar.approve" to setOf("business_calendar.view"),
                 "authority_limit.propose" to setOf("authority_limit.view"),
@@ -445,6 +446,7 @@ class PermissionCatalogueMetadataTests(
                 "background_job.view",
                 "background_job.rerun",
                 "market_holiday.manage",
+                "notification_default_template.manage",
                 "regulatory_binding.request",
                 "regulatory_binding.approve",
             )

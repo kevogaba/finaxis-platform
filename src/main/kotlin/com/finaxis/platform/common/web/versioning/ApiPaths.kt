@@ -44,6 +44,9 @@ object ApiPaths {
         /** Platform pending-approval count endpoint namespace (read-only badge counts). */
         const val PLATFORM_APPROVALS = "$PLATFORM/approvals"
 
+        /** The default member message templates, the platform's to edit (ADR 0062). */
+        const val PLATFORM_NOTIFICATION_TEMPLATES = "$PLATFORM/notification-templates"
+
         /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
         const val PLATFORM_MARKET_HOLIDAYS = "$PLATFORM/market-holidays"
 
@@ -226,6 +229,10 @@ object ApiPaths {
 
     /** Platform market public holidays, single-step and global (#507, ADR 0060 Q7). */
     const val PLATFORM_MARKET_HOLIDAYS = "$API_V1${Routes.PLATFORM_MARKET_HOLIDAYS}"
+
+    /** The default member message templates (ADR 0062). */
+    const val PLATFORM_NOTIFICATION_TEMPLATES =
+        "$API_V1${Routes.PLATFORM_NOTIFICATION_TEMPLATES}"
 
     /** Platform regulatory packs and their versions (#513). */
     const val PLATFORM_REGULATORY_PACKS = "$API_V1${Routes.PLATFORM_REGULATORY_PACKS}"

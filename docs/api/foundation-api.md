@@ -2399,6 +2399,20 @@ Repeating the current content changes and records nothing.
 | `422` | `notification.template_subject_invalid`, `_body_invalid` | A missing or bad text |
 | `422` | `notification.template_placeholder_invalid` | An unknown or missing placeholder |
 
+**Platform defaults.** A platform administrator, in the platform organisation, reads and rewrites
+the defaults themselves at `/api/v1/platform/notification-templates`.
+
+| Method and path | Permission | Answer |
+| --- | --- | --- |
+| `GET ...?event_code&channel&language&page&size` | `notification_template.view` | `200` page |
+| `PUT .../{event_code}/{channel}/{language}` | `notification_default_template.manage` | `200` |
+
+A `PUT` body is `{subject, body, row_version}`, with the tenant route's text rules. A default is
+neither created nor switched off. `404` `resource_not_found` when no default has that key, `409`
+`notification.template_stale` when `row_version` is not current, and `422` for the text as above.
+The change applies to every tenant without its own template for that key; it is recorded in the
+platform organisation's audit log (no text) and change log.
+
 ### Regulatory Packs (Platform, #513)
 
 **Regulatory packs and their versions.** Base path: `/api/v1/platform/regulatory-packs`. A pack is

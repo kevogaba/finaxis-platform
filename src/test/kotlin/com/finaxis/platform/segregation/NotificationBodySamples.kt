@@ -12,5 +12,12 @@ object NotificationBodySamples {
                   "active": true
                 }
                 """.trimIndent(),
+            "PutDefaultNotificationTemplateRequest" to
+                """
+                {
+                  "body": "{society_name}: Dear {member_name}, welcome. Segregation probe.",
+                  "row_version": 0
+                }
+                """.trimIndent(),
         )
 }

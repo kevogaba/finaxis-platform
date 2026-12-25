@@ -187,7 +187,10 @@ being the one adapter.
 
 **Partly built:** member messaging in `notifications` (#536): templates, their resolution
 (`NotificationTemplateResolver`, language then pack default then `en`) and
-`/api/v1/tenant/notification-templates`; the send path and `notification_dispatch` are not yet used.
+`/api/v1/tenant/notification-templates`, and the platform defaults are listed and rewritten at
+`/api/v1/platform/notification-templates` (`DefaultNotificationTemplateService`; never created or
+switched off there; `row_version` required); the send path (`MemberMessaging`,
+`notification_dispatch`, one job per message, `MemberMessageSender`) is built.
 
 **Partly built:** the `regulatory` module (epic #501, E0). #503 built its module descriptor, the
 pack schema (`V59`: `regulatory_pack`, `regulatory_pack_version`, `regulatory_parameter` and the
@@ -1592,6 +1595,12 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   data: exported, and nulled by erasure. The application role holds `SELECT, INSERT` and a
   column-level `UPDATE` (`reason`, stamps), no `DELETE`. Backfills only the latest reason, where
   one log row can take it.
+- `V91__default_template_permission.sql` — **reference data only, no schema, no trigger** (owner
+  decision): `notification_default_template.manage` (`MUTATION`, `PLATFORM`, `HIGH`, requires
+  `notification_template.view`, `43000000-…-019`), `PLATFORM_SUPER_ADMIN` only, for the platform
+  default message templates. No grant change: the application role already writes a template's text
+  (`V80`). The catalogue is now 147 codes, 146 `ACTIVE`.
+  `NotificationTemplatePermissionMigrationTests` re-runs it.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1692,6 +1701,7 @@ on a line, two settlement flags).
 `V88` is the changes to admitted members (one table, a column, one permission).
 `V89` is the KYC reviews (one table).
 `V90` is the reason of each member history entry (one table).
+`V91` is the default message template permission (reference data).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization
