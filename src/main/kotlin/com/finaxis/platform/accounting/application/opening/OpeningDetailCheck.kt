@@ -1,8 +1,10 @@
 package com.finaxis.platform.accounting.application.opening
 
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.OpeningDetailTotal
 import com.finaxis.platform.accounting.application.posting.PostingErrorCodes
 import com.finaxis.platform.accounting.domain.GlAccount
+import com.finaxis.platform.accounting.domain.OpeningBatch
 import com.finaxis.platform.accounting.domain.OpeningLine
 import com.finaxis.platform.accounting.domain.PostingSide
 import com.finaxis.platform.common.application.InvalidOperationException
@@ -20,8 +22,9 @@ import java.util.UUID
  * 1. A control-account line whose class no provider answers for is
  *    [PostingErrorCodes.OPENING_SUBLEDGER_DETAIL_UNAVAILABLE]: the batch cannot open that class
  *    until its product exists.
- * 2. Every provider's totals are indexed by account, branch (null is head office) and currency. A
- *    key that repeats is a mismatch.
+ * 2. Every provider's totals are indexed by its class, branch (null is head office) and currency,
+ *    which name one control account (`uq_gl_account_control_kind`). A key that repeats is a
+ *    mismatch.
  * 3. Each control line equals its total on the signed account-currency amount and the signed
  *    functional amount, and on the item count when the line states one. A missing total counts as
  *    zero, so a line of a non-zero amount with no total is a mismatch.
@@ -34,6 +37,12 @@ import java.util.UUID
 class OpeningDetailCheck(
     private val registry: OpeningDetailRegistry,
 ) {
+    /** Every owner's detail still fits the date [batch] opens on. */
+    fun requireDated(batch: OpeningBatch) =
+        registry.providers.forEach {
+            it.requireDatedBy(batch.organisationId, batch.id, batch.openingDate)
+        }
+
     /**
      * Refuses the first disagreement, or passes. [accountsById] holds the account of every line,
      * so a refusal names its code.
@@ -61,10 +70,14 @@ class OpeningDetailCheck(
                     )
                 }
             }
-        val totals = indexTotals(organisationId, batchId, accountsById)
+        val totals = indexTotals(organisationId, batchId)
         val matched = HashSet<TotalKey>()
         controlLines.forEach { line ->
-            val key = TotalKey(line.accountId, line.branchId, line.currencyCode)
+            val kind =
+                checkNotNull(accountsById.getValue(line.accountId).controlSubledgerKind) {
+                    "a control line has its class"
+                }
+            val key = TotalKey(kind, line.branchId, line.currencyCode)
             val total = totals[key]
             val code = codeOf(accountsById, line.accountId)
             if (total == null) {
@@ -82,23 +95,22 @@ class OpeningDetailCheck(
                 if (total.signedAmount.signum() != 0 ||
                     total.signedFunctionalAmount.signum() != 0
                 ) {
-                    mismatch(codeOf(accountsById, key.accountId))
+                    mismatch(key.kind.name)
                 }
             }
     }
 
-    /** The owners' totals keyed by account, branch and currency, each provider of any kind. */
+    /** The owners' totals keyed by class, branch and currency, each provider of any kind. */
     private fun indexTotals(
         organisationId: UUID,
         batchId: UUID,
-        accountsById: Map<UUID, GlAccount>,
     ): Map<TotalKey, OpeningDetailTotal> {
         val indexed = HashMap<TotalKey, OpeningDetailTotal>()
         registry.providers.forEach { provider ->
             provider.totals(organisationId, batchId).forEach { total ->
-                val key = TotalKey(total.glAccountId, total.branchId, total.currencyCode)
+                val key = TotalKey(provider.kind, total.branchId, total.currencyCode)
                 if (indexed.put(key, total) != null) {
-                    mismatch(codeOf(accountsById, total.glAccountId))
+                    mismatch(provider.kind.name)
                 }
             }
         }
@@ -133,17 +145,17 @@ class OpeningDetailCheck(
         accountId: UUID,
     ): String = accountsById[accountId]?.code?.value ?: "an account the batch does not hold"
 
-    private fun mismatch(accountCode: String): Nothing =
+    private fun mismatch(control: String): Nothing =
         throw InvalidOperationException(
             code = PostingErrorCodes.OPENING_SUBLEDGER_DETAIL_MISMATCH,
             safeDetail =
-                "The $accountCode control account does not agree with its subsidiary ledger " +
+                "The $control control account does not agree with its subsidiary ledger " +
                     "detail for this opening batch.",
         )
 
-    /** The key a total and a line agree on: account, branch (null is head office) and currency. */
+    /** The key a total and a line agree on: class, branch (null is head office) and currency. */
     private data class TotalKey(
-        val accountId: UUID,
+        val kind: ControlSubledgerKind,
         val branchId: UUID?,
         val currencyCode: String,
     )

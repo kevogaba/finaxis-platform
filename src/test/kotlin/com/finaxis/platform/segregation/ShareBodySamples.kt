@@ -1,6 +1,6 @@
 package com.finaxis.platform.segregation
 
-/** The share request bodies of the segregation suite (#553 to #556), added to the main map. */
+/** The share request bodies of the segregation suite (#553 to #557), added to the main map. */
 object ShareBodySamples {
     /** Request schema name to its JSON sample. */
     val SAMPLES: Map<String, String> =
@@ -42,6 +42,18 @@ object ShareBodySamples {
             "ApproveShareTransferRequest" to
                 """
                 {"committee_minute_reference": "SEG-1", "committee_met_on": "{{TODAY}}"}
+                """.trimIndent(),
+            "StateShareOpeningLinesRequest" to
+                """
+                {
+                  "lines": [
+                    {
+                      "member_id": "{{CHANGED_MEMBER}}",
+                      "share_product_id": "{{SHARE_PRODUCT}}",
+                      "amount": "100.00"
+                    }
+                  ]
+                }
                 """.trimIndent(),
             "RejectShareTransferRequest" to """{"reason": "Segregation"}""",
             "ShareReversalReasonRequest" to """{"reason": "Segregation"}""",

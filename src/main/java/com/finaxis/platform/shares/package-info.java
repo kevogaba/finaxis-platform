@@ -7,7 +7,8 @@
  * what other modules may use: {@code iam} implements {@code SharePermissionGuard} and {@code
  * lifecycle} implements {@code ShareTenantLookup} there, and this module depends on neither. A
  * module that receives money pays into an account through {@code ShareContributions} (#555), and
- * one that lends says who owes through {@code MemberIndebtedness} (#556).
+ * one that lends says who owes through {@code MemberIndebtedness} (#556). #557 answers accounting
+ * for the share capital: the proof of its control account and the detail of an opening batch.
  *
  * <p>BIAN: Position Keeping (adapted), Corporate Action (adapted) — no BIAN domain covers a
  * member's equity in the society (FX-DEV-006). See docs/architecture/bian-service-landscape.md.

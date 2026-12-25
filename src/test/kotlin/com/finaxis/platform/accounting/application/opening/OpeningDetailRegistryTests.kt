@@ -1,6 +1,7 @@
 package com.finaxis.platform.accounting.application.opening
 
 import com.finaxis.platform.accounting.ControlSubledgerKind
+import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.accounting.OpeningDetailTotal
 import com.finaxis.platform.accounting.OpeningSubledgerDetail
 import org.junit.jupiter.api.Test
@@ -60,5 +61,9 @@ class OpeningDetailRegistryTests {
                 organisationId: UUID,
                 batchId: UUID,
             ): List<OpeningDetailTotal> = emptyList()
+
+            override fun posted(posting: OpeningDetailPosting) = Unit
+
+            override fun reversed(posting: OpeningDetailPosting) = Unit
         }
 }

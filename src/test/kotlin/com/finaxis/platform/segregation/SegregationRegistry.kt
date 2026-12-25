@@ -247,6 +247,7 @@ object SegregationRegistry {
             "{share_movement_id}" to resource(ResourceKind.SHARE_MOVEMENT),
             "{share_reversal_id}" to resource(ResourceKind.SHARE_REVERSAL),
             "{share_transfer_id}" to resource(ResourceKind.SHARE_TRANSFER),
+            "{opening_balance_batch_id}" to resource(ResourceKind.OPENING_BATCH),
             "{closure_id}" to resource(ResourceKind.CLOSURE),
             "{switch_request_id}" to resource(ResourceKind.SWITCH_REQUEST),
             "{limit_id}" to resource(ResourceKind.AUTHORITY_LIMIT),
@@ -617,6 +618,9 @@ object SegregationRegistry {
             // lookups: its whole body is A's own (#520).
             "PUT /api/{version}/accounting/opening-balances/{id}/lines" to
                 setOf(ResourceKind.GL_ACCOUNT, ResourceKind.BRANCH),
+            // A member who is not the caller's is refused as one who is leaving is (#557).
+            "PUT /api/{version}/share-openings/{opening_balance_batch_id}/lines" to
+                setOf(ResourceKind.CHANGED_MEMBER),
         )
 
     /**
@@ -768,6 +772,8 @@ object SegregationRegistry {
                 ResourceKind.SHARE_MOVEMENT,
             "GET /api/{version}/share-reversals" to ResourceKind.SHARE_REVERSAL,
             "GET /api/{version}/share-transfers" to ResourceKind.SHARE_TRANSFER,
+            "GET /api/{version}/share-openings/{opening_balance_batch_id}/lines" to
+                ResourceKind.SHARE_ACCOUNT,
             "GET /api/{version}/tenant/memberships" to ResourceKind.MEMBERSHIP,
             "GET /api/{version}/tenant/roles" to ResourceKind.ROLE,
             "GET /api/{version}/tenant/users" to ResourceKind.USER,

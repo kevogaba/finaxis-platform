@@ -692,6 +692,10 @@ another module took it (#555).
 - `share_transfer.request`, `share_transfer.approve`, `share_transfer.reject` and
   `share_transfer.withdraw`, resource type `SHARE_TRANSFER`, in the shape of the reversal's rows.
   The committee's minute is on the transfer, never in an audit row.
+- `share_opening.state`, `share_opening.post` and `share_opening.reverse` (#557), resource type
+  `OPENING_BALANCE_BATCH` and no branch: what members had paid was stated for a draft batch, with
+  `lineCount`; its approval opened the shares, or its reversal took them back, with `accounts` and
+  `valueDate`.
 
 ## Regulatory pack versions (#509)
 

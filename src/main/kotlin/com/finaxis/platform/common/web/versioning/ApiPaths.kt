@@ -140,6 +140,9 @@ object ApiPaths {
         /** Transfers of shares between members (#556, ADR 0064 S20). */
         const val SHARE_TRANSFERS = "/share-transfers"
 
+        /** What members' shares were when the society moved to Finaxis (#557, ADR 0064 S7). */
+        const val SHARE_OPENINGS = "/share-openings"
+
         /** SACCO member register endpoint namespace (ADR 0062). */
         const val MEMBERS = "/members"
         const val MEMBER_CHANGES = "/member-changes"
@@ -354,6 +357,9 @@ object ApiPaths {
 
     /** Transfers of shares between members (#556, ADR 0064 S20). */
     const val SHARE_TRANSFERS = "$API_V1${Routes.SHARE_TRANSFERS}"
+
+    /** What members' shares were when the society moved to Finaxis (#557, ADR 0064 S7). */
+    const val SHARE_OPENINGS = "$API_V1${Routes.SHARE_OPENINGS}"
 
     /** SACCO member register endpoint namespace (ADR 0062). */
     const val MEMBERS = "$API_V1${Routes.MEMBERS}"

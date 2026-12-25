@@ -126,6 +126,7 @@ val APPLICATION_TABLES =
         "share_balance",
         "share_capital_total",
         "share_movement",
+        "share_opening_line",
         "share_product",
         "share_product_version",
         "share_reversal",

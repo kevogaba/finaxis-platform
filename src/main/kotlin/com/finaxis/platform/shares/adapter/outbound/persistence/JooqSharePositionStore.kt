@@ -12,7 +12,6 @@ import com.finaxis.platform.shares.application.account.ShareMovement
 import com.finaxis.platform.shares.application.account.SharePositionStore
 import com.finaxis.platform.shares.domain.ShareAccountStatus
 import com.finaxis.platform.shares.domain.ShareClass
-import com.finaxis.platform.shares.domain.ShareMovementType
 import org.jooq.Condition
 import org.jooq.DSLContext
 import org.jooq.impl.DSL
@@ -140,13 +139,14 @@ class JooqSharePositionStore(
             SHARE_MOVEMENT.ORGANISATION_ID
                 .eq(account.organisationId)
                 .and(SHARE_MOVEMENT.SHARE_ACCOUNT_ID.eq(account.id))
+        val countsFrom = dsl.countsFrom()
         val atStart =
             checkNotNull(
                 dsl
                     .select(DSL.coalesce(DSL.sum(SHARE_MOVEMENT.AMOUNT), BigDecimal.ZERO))
                     .from(SHARE_MOVEMENT)
                     .where(ofAccount)
-                    .and(SHARE_MOVEMENT.VALUE_DATE.le(since))
+                    .and(countsFrom.le(since))
                     .fetchSingle()
                     .value1(),
             )
@@ -154,14 +154,14 @@ class JooqSharePositionStore(
             DSL
                 .sum(SHARE_MOVEMENT.AMOUNT)
                 .over()
-                .orderBy(SHARE_MOVEMENT.VALUE_DATE, SHARE_MOVEMENT.ID)
+                .orderBy(countsFrom, SHARE_MOVEMENT.ID)
                 .`as`("change")
         val later =
             dsl
                 .select(change)
                 .from(SHARE_MOVEMENT)
                 .where(ofAccount)
-                .and(SHARE_MOVEMENT.VALUE_DATE.gt(since))
+                .and(countsFrom.gt(since))
                 .asTable("later")
         val lowestChange =
             dsl
@@ -207,7 +207,13 @@ class JooqSharePositionStore(
         val applied = toShareMovement(row, reversedBy = null)
         moveBalance(account, applied, movement.actorId)
         moveTotal(account, applied, movement.actorId)
-        if (account.shareClass == ShareClass.COMPULSORY) startBuildup(account, movement.actorId)
+        if (account.shareClass == ShareClass.COMPULSORY) {
+            dsl.startBuildup(
+                account.organisationId,
+                SHARE_ACCOUNT.ID.eq(account.id),
+                movement.actorId,
+            )
+        }
         return applied
     }
 
@@ -250,45 +256,6 @@ class JooqSharePositionStore(
         check(updated == 1) { "The share total was not locked before the movement." }
     }
 
-    /**
-     * The build-up of a compulsory account counts from its first payment that still stands
-     * (ADR 0064 S15), so reversing that payment moves the start on.
-     */
-    private fun startBuildup(
-        account: ShareAccount,
-        actorId: UUID,
-    ) {
-        val first = firstStandingInflow(account)
-        dsl
-            .update(SHARE_ACCOUNT)
-            .set(SHARE_ACCOUNT.BUILDUP_STARTS_ON, first)
-            .set(SHARE_ACCOUNT.UPDATED_AT, DSL.currentOffsetDateTime())
-            .set(SHARE_ACCOUNT.UPDATED_BY, actorId)
-            .set(SHARE_ACCOUNT.ROW_VERSION, SHARE_ACCOUNT.ROW_VERSION.plus(1))
-            .where(SHARE_ACCOUNT.ORGANISATION_ID.eq(account.organisationId))
-            .and(SHARE_ACCOUNT.ID.eq(account.id))
-            .and(SHARE_ACCOUNT.BUILDUP_STARTS_ON.isDistinctFrom(first))
-            .execute()
-    }
-
-    private fun firstStandingInflow(account: ShareAccount): LocalDate? {
-        val reversal = SHARE_MOVEMENT.`as`("reversal")
-        return dsl
-            .select(DSL.min(SHARE_MOVEMENT.VALUE_DATE))
-            .from(SHARE_MOVEMENT)
-            .where(SHARE_MOVEMENT.ORGANISATION_ID.eq(account.organisationId))
-            .and(SHARE_MOVEMENT.SHARE_ACCOUNT_ID.eq(account.id))
-            .and(SHARE_MOVEMENT.MOVEMENT_TYPE.`in`(INFLOWS))
-            .andNotExists(
-                dsl
-                    .selectOne()
-                    .from(reversal)
-                    .where(reversal.ORGANISATION_ID.eq(SHARE_MOVEMENT.ORGANISATION_ID))
-                    .and(reversal.REVERSES_MOVEMENT_ID.eq(SHARE_MOVEMENT.ID)),
-            ).fetchSingle()
-            .value1()
-    }
-
     private fun lock(
         organisationId: UUID,
         condition: Condition,
@@ -298,8 +265,4 @@ class JooqSharePositionStore(
             .forUpdate()
             .of(SHARE_ACCOUNT, SHARE_BALANCE)
             .fetchOne { it.toShareAccount() }
-
-    private companion object {
-        val INFLOWS = ShareMovementType.entries.filter { it.inflow }.map { it.name }
-    }
 }

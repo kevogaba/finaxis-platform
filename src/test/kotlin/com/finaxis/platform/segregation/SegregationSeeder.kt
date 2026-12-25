@@ -337,6 +337,7 @@ class SegregationSeeder(
                 receiver = seeded.getValue(ResourceKind.MEMBER),
                 branch = seeded.getValue(ResourceKind.BRANCH),
                 journal = seeded.getValue(ResourceKind.JOURNAL),
+                openingBatch = seeded.getValue(ResourceKind.OPENING_BATCH),
             )
         val product = products.getValue(ResourceKind.SHARE_PRODUCT)
         return products + ShareAccountSeeder(dsl).seed(holder, product)

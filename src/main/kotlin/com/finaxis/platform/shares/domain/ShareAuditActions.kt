@@ -49,4 +49,13 @@ object ShareAuditActions {
 
     /** A transfer request was withdrawn, or a withdrawal was refused. */
     const val TRANSFER_WITHDRAW = "share_transfer.withdraw"
+
+    /** What members had paid was stated for a draft opening batch; one row for each call. */
+    const val OPENING_STATE = "share_opening.state"
+
+    /** An approved opening batch opened the members' shares; one row for all of them. */
+    const val OPENING_POST = "share_opening.post"
+
+    /** A reversed opening batch took them back; one row for all of them. */
+    const val OPENING_REVERSE = "share_opening.reverse"
 }

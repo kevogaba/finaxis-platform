@@ -1,5 +1,6 @@
 package com.finaxis.platform.shares.application
 
+import com.finaxis.platform.accounting.OpeningDetailPosting
 import com.finaxis.platform.common.audit.AuditCommand
 import com.finaxis.platform.common.audit.AuditOutcome
 import com.finaxis.platform.common.audit.AuditSeverity
@@ -17,6 +18,7 @@ import java.util.UUID
  * (ADR 0007): there is no `reason`, `before` or `after`, and the facts are ids, enumeration names,
  * dates and counts. `ShareAuditFreeTextRuleTests` makes this the only way in.
  */
+@Suppress("TooManyFunctions") // One function per audited act.
 object ShareAuditCommands {
     /** The creation of [product]. */
     fun productCreated(
@@ -153,6 +155,44 @@ object ShareAuditCommands {
                     if (transfer.selfApproved) put("selfApproved", true)
                     refusalCode?.let { put("refusalCode", it) }
                 },
+        )
+
+    /** An opening batch that gave [accounts] accounts their shares, or took them back. */
+    fun opening(
+        action: String,
+        posting: OpeningDetailPosting,
+        accounts: Int,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = posting.actorId.toString(),
+            tenantId = posting.organisationId.toString(),
+            action = action,
+            resourceType = "OPENING_BALANCE_BATCH",
+            resourceId = posting.batchId.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            metadata =
+                mapOf("accounts" to accounts, "valueDate" to posting.openingDate.toString()),
+        )
+
+    /** What [lines] members had paid was stated for the draft [batchId]. */
+    fun openingStated(
+        actorId: UUID,
+        organisationId: UUID,
+        batchId: UUID,
+        lines: Int,
+    ): AuditCommand =
+        AuditCommand(
+            actorType = ACTOR_TYPE_USER,
+            actorId = actorId.toString(),
+            tenantId = organisationId.toString(),
+            action = ShareAuditActions.OPENING_STATE,
+            resourceType = "OPENING_BALANCE_BATCH",
+            resourceId = batchId.toString(),
+            outcome = AuditOutcome.SUCCESS,
+            severity = AuditSeverity.HIGH,
+            metadata = mapOf("lineCount" to lines),
         )
 
     private fun version(

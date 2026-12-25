@@ -213,7 +213,9 @@ exception message.
   `inter_branch_organisations`, `inter_branch_violations` (#519: the request proof of
   `sql/inter-branch-net-zero.sql`, by tenant and count, never a tenant label),
   `projection_organisations`, `projection_lagging_organisations`, `projection_max_lag_days`,
-  `projection_freshness_failed` (the daily-balance projection's freshness, #451).
+  `projection_freshness_failed` (the daily-balance projection's freshness, #451),
+  `subledger_positions_unsound`, `subledger_position_violations` (control accounts whose
+  sub-ledger's stored positions disagree with its movements, and those positions, #557).
   `projection_max_lag_days` is a number of days, not a count of findings, and the one kind that is.
 - Meaning: the count of that kind in the latest sweep this replica ran. It is a gauge, not a
   counter, so the value is the count itself. A rotation window publishes only that window's counts.

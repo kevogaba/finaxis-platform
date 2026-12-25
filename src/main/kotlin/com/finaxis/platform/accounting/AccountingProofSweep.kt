@@ -99,6 +99,9 @@ fun interface AccountingProofSweep {
  * @property projectionMaxLagDays the largest lag in days over every measured tenant, `0` when no
  * tenant is behind. The one kind that is a number of days, not a count of findings.
  * @property projectionFreshnessFailed `1` when the freshness read threw, else `0`.
+ * @property subledgerPositionsUnsound control accounts whose owner stores positions that disagree
+ * with its own movements (#557); cuts across the seven outcomes.
+ * @property subledgerPositionViolations the positions behind [subledgerPositionsUnsound].
  */
 data class ProofSweepRun(
     val controlAccounts: Int,
@@ -146,13 +149,16 @@ data class ProofSweepRun(
     val suspenseOverThreshold: Int = 0,
     val clearingOverThreshold: Int = 0,
     val balanceWatchFailed: Int = 0,
+    val subledgerPositionsUnsound: Int = 0,
+    val subledgerPositionViolations: Int = 0,
 ) {
     /**
      * Whether anything needs a person: a break, an unsound projection (a control account's or a
      * foreign-currency account's), a journal that disagrees with its lines, a numbering counter or
      * gap, a posting outside its rule version's window, a realised-FX line that disagrees with its
      * journal, a closed year that still holds a profit-and-loss balance, a tenant whose projection
-     * is behind, a posting across branches that does not net to zero, or a failed proof.
+     * is behind, a posting across branches that does not net to zero, a sub-ledger whose stored
+     * positions disagree with its movements, or a failed proof.
      */
     val needsAttention: Boolean
         get() =
@@ -162,7 +168,7 @@ data class ProofSweepRun(
                 postingRuleWindowOrganisations + realisedFxOrganisations +
                 yearCloseOrganisations + interBranchOrganisations + projectionLaggingOrganisations +
                 projectionFreshnessFailed + suspenseOverThreshold + clearingOverThreshold +
-                balanceWatchFailed > 0
+                balanceWatchFailed + subledgerPositionsUnsound > 0
 
     /** Constants. */
     companion object {

@@ -52,7 +52,7 @@ class OpeningBalanceControlSubledgerIntegrationTests(
         val control = control(tenant)
         val batchId =
             submittedControlBatch(tenant, control) { id ->
-                detail.totalsByBatch[id] = listOf(total(control, signed = "-75.00", itemCount = 1))
+                detail.totalsByBatch[id] = listOf(total(signed = "-75.00", itemCount = 1))
             }
 
         val posted = approve(tenant, batchId)
@@ -65,6 +65,31 @@ class OpeningBalanceControlSubledgerIntegrationTests(
                 .where(JOURNAL_LINE.GL_ACCOUNT_ID.eq(control))
                 .fetch(JOURNAL_LINE.SUBLEDGER_REFERENCE)
         assertEquals(listOf(batchId.toString()), references)
+        // The owner is told once, with the journal its own positions are opened under.
+        val told = detail.postings.single { it.batchId == batchId }
+        assertEquals(tenant.organisationId, told.organisationId)
+        assertEquals(tenant.checker, told.actorId)
+        assertEquals(
+            posted.receipt.journals.associate { it.branchId to it.journalEntryId },
+            told.journalByBranch,
+        )
+        assertEquals(emptyList(), detail.reversals.filter { it.batchId == batchId })
+    }
+
+    @Test
+    fun `an owner that cannot open its positions refuses the approval whole`() {
+        val tenant = provision("ctl-owner-refuses")
+        val control = control(tenant)
+        val batchId =
+            submittedControlBatch(tenant, control) { id ->
+                detail.totalsByBatch[id] = listOf(total(signed = "-75.00", itemCount = 1))
+                detail.refusedBatches += id
+            }
+
+        assertFailsWith<IllegalStateException> { approve(tenant, batchId) }
+
+        assertEquals(OpeningBatchStatus.PENDING_APPROVAL, status(batchId))
+        assertEquals(0, journalCount(tenant))
     }
 
     @Test
@@ -73,10 +98,10 @@ class OpeningBalanceControlSubledgerIntegrationTests(
         val control = control(tenant)
         val batchId =
             submittedControlBatch(tenant, control) { id ->
-                detail.totalsByBatch[id] = listOf(total(control, signed = "-75.00", itemCount = 1))
+                detail.totalsByBatch[id] = listOf(total(signed = "-75.00", itemCount = 1))
             }
         // The position moved after submission: the approval judges the detail as it now stands.
-        detail.totalsByBatch[batchId] = listOf(total(control, signed = "-70.00", itemCount = 1))
+        detail.totalsByBatch[batchId] = listOf(total(signed = "-70.00", itemCount = 1))
 
         val refusal = assertFailsWith<ApplicationException> { approve(tenant, batchId) }
 
@@ -164,11 +189,9 @@ class OpeningBalanceControlSubledgerIntegrationTests(
     private fun journalCount(tenant: ManualJournalFixture.Tenant): Int = fx.journalCount(tenant)
 
     private fun total(
-        account: UUID,
         signed: String,
         itemCount: Long,
     ) = OpeningDetailTotal(
-        glAccountId = account,
         branchId = null,
         currencyCode = "KES",
         signedAmount = BigDecimal(signed),

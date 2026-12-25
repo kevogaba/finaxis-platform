@@ -286,7 +286,16 @@ one posting (facts `SHARE_CAPITAL_OUT` and `SHARE_CAPITAL_IN`, each in its accou
 rules (`ShareTransferRules`: the pack's `share_transfer_allowed` and
 `share_transfer_min_holding_months`, in no pack version yet, the terms, the minimum kept, the cap)
 are judged when asked and again when approved; an applicant may be named and is admitted first. A
-module that lends implements `MemberIndebtedness`. No offsets or dividends yet.
+module that lends implements `MemberIndebtedness`.
+#557 made shares answer accounting (`V104`): `JooqShareCapitalProof` proves the `SHARE_CAPITAL`
+control account, and the sweep counts stored positions an owner's own movements contradict
+(`SubledgerProofProvider.positionViolations`; `docs/operations/sql/share-capital-positions.sql`).
+`ShareOpeningDetail` answers an opening batch's `SHARE_CAPITAL` line and, in the batch's own
+transaction, makes or reverses the `OPENING` movements (`OpeningSubledgerDetail.posted`,
+`.reversed`); `PUT` and `GET /api/v1/share-openings/{opening_balance_batch_id}/lines`
+(`ShareOpeningService`, the batch's maker, `opening_balance.prepare` and `.view`) state a draft's
+member lines, 500 at a time, each member replaced on their own
+(`docs/operations/opening-member-shares.md`, the go-live order; `publish-share-keys.md`). No offsets or dividends yet.
 **Every shares act that needs a second person sits behind a tenant switch** (its S19, the owner's
 rule, ADR 0065's shape): off, the asker may approve if they hold the approval permission, and the
 audit row is `HIGH` with `selfApproved`. It is meant for the whole platform later; do not apply it
@@ -1789,6 +1798,9 @@ forward-only `V4+` migration. Never edit `V1`–`V3`.
   `44000000-…-007`) and `share_transfer.approve` (`HIGH`, `…008`), requiring `share_account.view`,
   `TENANT` scope, held by the administrators only. The catalogue is now 161 codes, 160 `ACTIVE`.
   `ShareTransferPermissionMigrationTests` re-runs the permission section.
+- `V104__share_opening_lines.sql` — **one table, no permission, no trigger** (#557, ADR 0064 S7):
+  `share_opening_line`, what each member had paid for shares as one opening batch states it. The
+  application role holds `SELECT, INSERT, DELETE` and a column-level `UPDATE` of the stamps.
 
 **A migration that adds a table decides what the application role may do to it.**
 `ALTER DEFAULT PRIVILEGES` (`V42`) gives a new owner-created table `SELECT, INSERT, UPDATE,
@@ -1902,6 +1914,7 @@ on a line, two settlement flags).
 `V101` is the share products and their versioned terms (two tables, three permissions).
 `V102` is the share accounts, movements and reversals (five tables, three permissions).
 `V103` is the share transfers (one table, two permissions).
+`V104` is the opening detail of the members' shares (one table).
 Do not invent accounting tables or columns outside those documents.
 
 ## Authorization

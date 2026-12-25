@@ -206,6 +206,23 @@ class ControlAccountProofSweepTests {
     }
 
     @Test
+    fun `positions an owner's own movements contradict need attention though the ledger agrees`() {
+        store.accounts = candidates(3)
+        whenever(proof.prove(store.accounts[0]))
+            .thenReturn(ScheduledProof(ScheduledProofOutcome.MATCHED, positionViolations = 4))
+        whenever(proof.prove(store.accounts[1]))
+            .thenReturn(ScheduledProof(ScheduledProofOutcome.BREAK, positionViolations = 1))
+        whenever(proof.prove(store.accounts[2]))
+            .thenReturn(ScheduledProof(ScheduledProofOutcome.MATCHED))
+
+        val run = sweepWith().run()
+
+        assertEquals(2, run.subledgerPositionsUnsound)
+        assertEquals(5, run.subledgerPositionViolations)
+        assertTrue(run.copy(breaks = 0).needsAttention, "a wrong position is a finding alone")
+    }
+
+    @Test
     fun `projections never built are counted across outcomes and alone need no attention`() {
         store.accounts = candidates(3)
         whenever(proof.prove(store.accounts[0])).thenReturn(

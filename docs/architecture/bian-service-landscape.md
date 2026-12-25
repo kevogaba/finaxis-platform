@@ -307,7 +307,8 @@ number, identifiers and statuses, and serves other modules through ports.
 Declared by #553 (epic #551, [ADR 0064](../adr/0064-member-share-capital-and-dividends.md)): the
 module descriptor and the share products with their versioned terms (`V101`). #554 adds the share
 accounts, movements and reversals (`V102`), and #555 the payment route and the port
-`ShareContributions`. #556 adds transfers between members (`V103`). Offsets and dividends follow in
+`ShareContributions`. #556 adds transfers between members (`V103`) and #557 the proof of the share
+capital and its opening balances (`V104`). Offsets and dividends follow in
 #557-#565.
 
 | Field | Value |

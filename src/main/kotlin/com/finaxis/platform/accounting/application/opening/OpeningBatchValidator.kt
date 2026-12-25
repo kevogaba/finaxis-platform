@@ -64,6 +64,7 @@ class OpeningBatchValidator(
         val netByBranch = requireBalanced(lines)
         requireInterBranchAccount(organisationId, netByBranch)
         detail.require(organisationId, batch.id, lines, accountsById)
+        detail.requireDated(batch)
     }
 
     private fun requireSameFunctionalCurrency(batch: OpeningBatch) {

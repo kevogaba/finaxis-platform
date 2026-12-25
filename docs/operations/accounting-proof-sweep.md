@@ -117,6 +117,12 @@ Then, once per run and across every tenant rather than per tenant (#451):
     is counted. An account whose tenant has no approved threshold for its kind is not counted. One
     account's failed read is counted in `balanceWatchFailed` and does not stop the rest.
 
+12. **Sub-ledger positions** (#557). For each control account whose owner answers, the owner's
+    `positionViolations`: how many balances it stores that its own movements contradict. The
+    reconciliation reads the movements, so it cannot see one. Shares is the first owner: an
+    account's balance against its movements, and a currency's total, which the ownership cap is
+    judged on, against the balances.
+
 Each `WARN` names the tenant and entry numbers, never an amount (the year-close `WARN` names the
 year, never an account balance). These five are reported beside the header proof, not as part of
 its outcome: a tenant whose numbering is broken but whose journals balance is counted
@@ -156,6 +162,7 @@ rules and runbooks are in [accounting-observability.md](accounting-observability
 | `balanceWatchAccounts` | the run read none while tagged accounts with an approved threshold exist (the step is not running) |
 | `suspenseOverThreshold`, `clearingOverThreshold` | > 0 for two sweeps (alert W13): a tagged account's balance is above its approved threshold; an account count, no tenant or amount |
 | `balanceWatchFailed` | > 0: a watched account's balance read threw; nothing was measured for it |
+| `subledgerPositionsUnsound`, `subledgerPositionViolations` | > 0 (#557): a sub-ledger stores a balance its own movements contradict; for shares, [`sql/share-capital-positions.sql`](sql/share-capital-positions.sql) names the rows. Correct the balance from the movements, never the movements |
 | `postingRuleWindowOrganisations`, `postingRuleWindowViolations` | > 0: warning (alert W11). A rule version's window moved under a posting already made |
 | `journalProofsFailed` | > 0: a tenant's journal proof threw |
 | `foreignAccounts` | the run considered none while foreign-currency accounts exist (the foreign step is not running) |
@@ -236,8 +243,8 @@ control accounts: one `REPEATABLE READ` transaction per account; the drift proof
 JOIN` of that account's `gl_account_daily_balance` rows against its `journal_line` aggregate over
 `window-days` (31 by default); the opening-chain proof over the same rows; and, where a sub-ledger
 provider exists, one reconciliation (a projection checkpoint plus a bounded journal delta, the
-provider's own aggregate, one evidence row). Where no product module provides a sub-ledger yet
-(today, every class), each account costs the two proofs and nothing else, and is counted
+provider's own aggregate, its position check (#557), one evidence row). Where no product module
+provides a sub-ledger yet (every class but `SHARE_CAPITAL`), each account costs the two proofs and nothing else, and is counted
 `noProvider`: no evidence row is written and nothing is audited. The proofs still pay for
 themselves there, since they are what finds a drifting projection. It is left on: it takes no
 lock, so a posting never waits for it, and turning it off when no providers exist would also stop

@@ -2,7 +2,6 @@ package com.finaxis.platform.shares.application.account
 
 import com.finaxis.platform.accounting.application.posting.PostingReceipt
 import com.finaxis.platform.common.audit.AuditService
-import com.finaxis.platform.member.MemberStandingStatus
 import com.finaxis.platform.shares.SharePermissionGuard
 import com.finaxis.platform.shares.application.ShareAuditCommands
 import com.finaxis.platform.shares.application.conflict
@@ -412,7 +411,7 @@ class ShareMovementService(
         member: LockedMember,
         account: ShareAccount?,
     ) {
-        if (member.status !in MAY_HOLD_MORE) {
+        if (!member.mayHoldMore) {
             conflict(
                 ShareAccountErrors.MEMBER_NOT_ELIGIBLE,
                 "Only an admitted member who is not leaving may add shares.",
@@ -429,7 +428,7 @@ class ShareMovementService(
 
     private fun reversalReference(movement: ShareMovement) = "$REVERSAL_REFERENCE${movement.id}"
 
-    /** What names an officer's payment, and the limits of a payment. */
+    /** What names an officer's payment, and the limit of a reference. */
     companion object {
         /** The source prefix of an officer's payment. */
         const val OFFICER_SOURCE = "officer"
@@ -437,17 +436,13 @@ class ShareMovementService(
         private const val REVERSAL_REFERENCE = "reversal:"
         private const val TRANSFER_REFERENCE = "transfer:"
 
+        /** What names the movement of an opening batch. */
+        const val OPENING_REFERENCE = "opening:"
+
         /** The references of the module's own movements, which no payment may take. */
-        val RESERVED_REFERENCES = setOf(REVERSAL_REFERENCE, TRANSFER_REFERENCE)
+        val RESERVED_REFERENCES = setOf(REVERSAL_REFERENCE, TRANSFER_REFERENCE, OPENING_REFERENCE)
 
         /** Leaves room for the account id in the ledger's own 200-character key. */
         private const val MAX_SOURCE_REFERENCE = 150
-
-        private val MAY_HOLD_MORE =
-            setOf(
-                MemberStandingStatus.ACTIVE,
-                MemberStandingStatus.DORMANT,
-                MemberStandingStatus.SUSPENDED,
-            )
     }
 }

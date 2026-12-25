@@ -108,11 +108,10 @@ data class SubledgerAggregate(
  *
  * The contract is deliberately narrow and read-only. Accounting asks *"what did your ledger total,
  * in this scope, as of this date"*, receives one aggregate, and never reaches into the module's
- * persistence. The module never reaches into accounting's. No product module exists yet, so no
- * production implementation does either;
- * [com.finaxis.platform.accounting.application.reconciliation.SubledgerProofProviderRegistry]
- * resolves providers by [supports] and validates every registration once at startup, and a control
- * class with no provider is reported per run rather than silently matched.
+ * persistence. The module never reaches into accounting's. `shares` implements it for
+ * `SHARE_CAPITAL` (#557). `SubledgerProofProviderRegistry` resolves providers by [supports] and
+ * validates every registration once at startup, and a control class with no provider is reported
+ * per run rather than silently matched.
  */
 interface SubledgerProofProvider {
     /**
@@ -159,6 +158,14 @@ interface SubledgerProofProvider {
      * was exported must not be in the answer.
      */
     fun aggregate(query: SubledgerProofQuery): SubledgerAggregate?
+
+    /**
+     * How many of the tenant's stored positions disagree with the movements behind them, for a
+     * module that stores positions as well as movements (#557). [aggregate] sums movements, so a
+     * stored balance that drifted from them would match the general ledger and still be wrong. The
+     * scheduled sweep asks; a module that derives its positions keeps the default, none.
+     */
+    fun positionViolations(organisationId: UUID): Int = 0
 
     /** The format `provider` is stored in, and the startup check the registry applies. */
     companion object {

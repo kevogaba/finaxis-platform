@@ -1,6 +1,7 @@
 package com.finaxis.platform.shares
 
 import com.finaxis.platform.SharedTestContainers.IsolatedPostgresDatabase
+import com.finaxis.platform.accounting.ControlSubledgerKind
 import com.finaxis.platform.accounting.PostingRuleFixture
 import com.finaxis.platform.accounting.application.mapping.AccountMappingSetService
 import com.finaxis.platform.accounting.application.posting.FinancialFact
@@ -233,7 +234,13 @@ internal class ShareProductFixture(
             AccountRole.CLEARING to schema.insertAccount(organisation, "1010", "ASSET"),
             AccountRole.PRINCIPAL to schema.insertAccount(organisation, "1020", "ASSET"),
             AccountRole.MEMBER_PAYABLE to schema.insertAccount(organisation, "2010", "LIABILITY"),
-            AccountRole.SHARE_CAPITAL to schema.insertAccount(organisation, "3010", "EQUITY"),
+            AccountRole.SHARE_CAPITAL to
+                schema.insertControlAccount(
+                    organisation,
+                    "3010",
+                    "EQUITY",
+                    ControlSubledgerKind.SHARE_CAPITAL,
+                ),
         )
 
     /** The accounting fixtures' view of the tenant; the ids it does not use are nil. */
