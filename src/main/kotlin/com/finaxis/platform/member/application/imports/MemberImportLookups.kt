@@ -10,6 +10,9 @@ import java.util.UUID
 data class RegisteredMember(
     val memberType: MemberType,
     val status: MemberStatus,
+    /** An erased member signs for nobody. */
+    val erased: Boolean,
+    val id: UUID,
 )
 
 /** The days one payroll number is held with one employer, by its blind index. */

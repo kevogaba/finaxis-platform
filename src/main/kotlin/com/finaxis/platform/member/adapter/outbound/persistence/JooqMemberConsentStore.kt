@@ -33,6 +33,7 @@ class JooqMemberConsentStore(
                 .set(MEMBER_CONSENT.WORDING_VERSION, consent.wordingVersion)
                 // recorded_at is the database clock's (the column default).
                 .set(MEMBER_CONSENT.RECORDED_BY, consent.recordedBy)
+                .set(MEMBER_CONSENT.GIVEN_ON, consent.givenOn)
                 .returning(MEMBER_CONSENT.ID)
                 .fetchOne()
                 ?.id,
@@ -112,5 +113,6 @@ class JooqMemberConsentStore(
             wordingVersion = checkNotNull(row.wordingVersion),
             recordedAt = checkNotNull(row.recordedAt).toInstant(),
             recordedBy = checkNotNull(row.recordedBy),
+            givenOn = row.givenOn,
         )
 }

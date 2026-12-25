@@ -46,15 +46,7 @@ class MemberImportDryRun(
         batches.update(
             batch.copy(
                 status = if (passed) ImportBatchStatus.PENDING else ImportBatchStatus.INVALID,
-                outcome =
-                    ImportOutcome(
-                        rowCount = result.rowCount,
-                        memberCount = result.memberCount,
-                        errorCount = issues.errorCount,
-                        warningCount = issues.warningCount,
-                        flaggedCount = issues.flaggedCount,
-                        highestLegacyNumber = result.highestLegacyNumber,
-                    ),
+                outcome = result.outcome(),
                 report = issues.report(MAX_REPORTED_ISSUES),
             ),
             batch.proposedBy,

@@ -112,6 +112,21 @@ class MemberLifecycleTests {
                 MemberStatus.EXITING,
                 MemberStatus.EXITED,
             ),
+            Triple(
+                MemberTransition.IMPORT_ACTIVE,
+                MemberStatus.DRAFT,
+                MemberStatus.ACTIVE,
+            ),
+            Triple(
+                MemberTransition.IMPORT_DORMANT,
+                MemberStatus.DRAFT,
+                MemberStatus.DORMANT,
+            ),
+            Triple(
+                MemberTransition.IMPORT_EXITED,
+                MemberStatus.DRAFT,
+                MemberStatus.EXITED,
+            ),
         )
 
     @Test

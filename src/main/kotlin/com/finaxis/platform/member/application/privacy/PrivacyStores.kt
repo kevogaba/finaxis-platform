@@ -21,6 +21,8 @@ data class MemberConsent(
     val wordingVersion: String,
     val recordedAt: Instant,
     val recordedBy: UUID,
+    /** When the member gave it, where a legacy import states that; else null. */
+    val givenOn: LocalDate? = null,
 )
 
 /** An entry to append. */
@@ -33,6 +35,7 @@ data class NewMemberConsent(
     val method: ConsentMethod,
     val wordingVersion: String,
     val recordedBy: UUID,
+    val givenOn: LocalDate? = null,
 )
 
 /** One page of the consent history, newest first. */

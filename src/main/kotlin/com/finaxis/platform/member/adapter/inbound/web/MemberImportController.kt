@@ -197,15 +197,16 @@ class MemberImportController(
     @Operation(
         summary = "Withdraw a member import",
         description =
-            "Only by whoever uploaded the file, while it is VALIDATING or PENDING. The file is " +
-                "destroyed. Requires `member.import` tenant-wide.",
+            "Only by whoever uploaded the file, while it is VALIDATING, PENDING or APPROVED " +
+                "and not yet applied. The file is destroyed. Requires `member.import` " +
+                "tenant-wide.",
     )
     @ApiResponses(
         ApiResponse(responseCode = "200", description = "Withdrawn"),
         ApiResponse(responseCode = "404", description = NOT_FOUND),
         ApiResponse(
             responseCode = "409",
-            description = "Not VALIDATING or PENDING, or `row_version` is stale",
+            description = "Not VALIDATING, PENDING or APPROVED, or `row_version` is stale",
         ),
     )
     fun withdraw(
@@ -213,6 +214,29 @@ class MemberImportController(
         @RequestBody @Valid request: MemberImportVersionRequest,
     ): MemberImportMutationResponse =
         imports.withdraw(act(importId, checkNotNull(request.rowVersion))).toMutationResponse()
+
+    /** Approves a file that passed its dry run; it is applied after the answer. */
+    @PostMapping("/{import_id}/approve")
+    @PreAuthorize("hasAuthority('${MemberPermissions.IMPORT_APPROVE}')")
+    @IdempotentMutation(scope = IdempotencyScopeKind.TENANT)
+    @Operation(
+        summary = "Approve a member import",
+        description =
+            "A second person unless the tenant's switch is off, while it is PENDING. The " +
+                "file is applied after the answer, all of it or nothing: read the import until " +
+                "it is APPLIED or FAILED. The file is checked again first, and an error " +
+                "fails the batch. Requires `member.import_approve` tenant-wide.",
+    )
+    @ApiResponses(
+        ApiResponse(responseCode = "200", description = "Approved; the apply is queued"),
+        ApiResponse(responseCode = "404", description = NOT_FOUND),
+        ApiResponse(responseCode = "409", description = "Not PENDING, or `row_version` is stale"),
+    )
+    fun approve(
+        @PathVariable("import_id") importId: UUID,
+        @RequestBody @Valid request: MemberImportVersionRequest,
+    ): MemberImportMutationResponse =
+        imports.approve(act(importId, checkNotNull(request.rowVersion))).toMutationResponse()
 
     /** Refuses a file that passed its dry run. */
     @PostMapping("/{import_id}/reject")

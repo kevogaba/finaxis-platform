@@ -11,6 +11,9 @@ import org.springframework.stereotype.Component
 import java.time.LocalDate
 import java.util.UUID
 
+private const val MEMBER_TABLE = "member"
+private const val MEMBER_TYPE_COLUMN = "member_type"
+
 /**
  * Records a member's changes in the change log (ADR 0062 P11, D9), in the transaction of the write.
  * The log is append-only and read under `config_change.view`, so every personal column is recorded
@@ -398,7 +401,7 @@ class MemberChangeRecorder(
         value: Any?,
     ) = Column(name, value, sensitive = true)
 
-    private fun record(
+    internal fun record(
         actorId: UUID,
         member: MemberRecord,
         table: String,
@@ -439,13 +442,30 @@ class MemberChangeRecorder(
         const val EMPLOYMENT_TABLE = "member_employment"
         const val SIGNATORY_ENTITY = "MEMBER_SIGNATORY"
         const val SIGNATORY_TABLE = "member_signatory"
-        const val MEMBER_TABLE = "member"
         const val PERSON_TABLE = "member_person"
         const val ADDRESS_TABLE = "member_address"
-        const val MEMBER_TYPE_COLUMN = "member_type"
         const val STATUS_COLUMN = "status"
     }
 }
+
+/**
+ * Records that a legacy import brought [member] in: the type and the batch. The status, number and
+ * dates are `statusChanged`'s; no other column is copied, because a mask per column of every
+ * imported member says nothing.
+ */
+fun MemberChangeRecorder.imported(
+    actorId: UUID,
+    member: MemberRecord,
+    batchId: UUID,
+) = record(
+    actorId,
+    member,
+    MEMBER_TABLE,
+    listOf(
+        ColumnChange.added(MEMBER_TYPE_COLUMN, member.memberType),
+        ColumnChange.added("import_batch_id", batchId),
+    ),
+)
 
 /** The change log of an approval: each row it writes names the approver (ADR 0062 P12). */
 @Component

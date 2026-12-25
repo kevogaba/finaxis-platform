@@ -123,6 +123,8 @@ data class NewMember(
     val memberType: MemberType,
     val details: MemberDetails,
     val createdBy: UUID,
+    /** The legacy import that brings the member in; null for one who applies. */
+    val importBatchId: UUID? = null,
 )
 
 /** What a register search matches on. The string forms hold no criterion (ADR 0062 P11). */

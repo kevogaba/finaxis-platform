@@ -28,8 +28,13 @@ class JooqMemberImportLookups(
         numbers.chunked(CHUNK).fold(emptyMap()) { found, chunk ->
             found +
                 dsl
-                    .select(MEMBER.MEMBER_NUMBER, MEMBER.MEMBER_TYPE, MEMBER.STATUS)
-                    .from(MEMBER)
+                    .select(
+                        MEMBER.MEMBER_NUMBER,
+                        MEMBER.MEMBER_TYPE,
+                        MEMBER.STATUS,
+                        MEMBER.ERASED_AT,
+                        MEMBER.ID,
+                    ).from(MEMBER)
                     .where(MEMBER.ORGANISATION_ID.eq(organisationId))
                     .and(MEMBER.MEMBER_NUMBER.`in`(chunk))
                     .fetch()
@@ -38,6 +43,8 @@ class JooqMemberImportLookups(
                             RegisteredMember(
                                 MemberType.valueOf(checkNotNull(it.value2())),
                                 MemberStatus.valueOf(checkNotNull(it.value3())),
+                                it.value4() != null,
+                                checkNotNull(it.value5()),
                             )
                     }
         }

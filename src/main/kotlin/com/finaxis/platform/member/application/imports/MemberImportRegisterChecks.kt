@@ -100,13 +100,20 @@ class MemberImportRegisterChecks(
         }
     }
 
-    /** Refuses a payroll number two employments would hold with one employer on one day. */
+    /**
+     * Refuses a payroll number two employments would hold with one employer on one day. A member
+     * who has left holds none: their employments are imported ended.
+     */
     fun payrollNumbers(
         organisationId: UUID,
         members: List<ImportedMember>,
         issues: ImportIssues,
     ) {
-        val stated = members.flatMap { it.employments }.filter { it.payrollNumber != null }
+        val stated =
+            members
+                .filterNot { it.exited }
+                .flatMap { it.employments }
+                .filter { it.payrollNumber != null }
         stated
             .groupBy { it.employerId to it.payrollNumber }
             .values
@@ -154,8 +161,9 @@ class MemberImportRegisterChecks(
         issues: ImportIssues,
     ): Boolean {
         val own = inFile[signatory.memberNumber]
-        val type = own?.memberType ?: registered[signatory.memberNumber]?.memberType
-        if (type != MemberType.INDIVIDUAL) {
+        val held = registered[signatory.memberNumber]
+        val type = own?.memberType ?: held?.memberType
+        if (type != MemberType.INDIVIDUAL || (own == null && held?.erased == true)) {
             issues.add(
                 signatory.line,
                 ImportCode.SIGNATORY_NOT_ELIGIBLE,
@@ -163,8 +171,9 @@ class MemberImportRegisterChecks(
             )
             return false
         }
-        val status = own?.status ?: registered[signatory.memberNumber]?.status
-        if (status != MemberStatus.ACTIVE) {
+        val status = own?.status ?: held?.status
+        // An exited member is not flagged for review.
+        if (!member.exited && status != MemberStatus.ACTIVE) {
             issues.add(
                 signatory.line,
                 ImportCode.SIGNATORY_NOT_ACTIVE,

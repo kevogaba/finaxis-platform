@@ -59,6 +59,7 @@ class JooqMemberStore(
                     .set(MEMBER.HOME_BRANCH_ID, details.homeBranchId)
                     .set(MEMBER.DISPLAY_NAME, details.displayName)
                     .set(MEMBER.PREFERRED_LANGUAGE, details.preferredLanguage)
+                    .set(MEMBER.IMPORT_BATCH_ID, member.importBatchId)
                     .set(MEMBER.CREATED_AT, now)
                     .set(MEMBER.CREATED_BY, member.createdBy)
                     .set(MEMBER.UPDATED_AT, now)

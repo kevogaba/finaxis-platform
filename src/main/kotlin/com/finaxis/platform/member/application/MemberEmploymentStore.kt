@@ -91,11 +91,15 @@ interface MemberEmploymentStore {
         actorId: UUID,
     )
 
-    /** Inserts a current employment and returns its row id. */
+    /**
+     * Inserts an employment and returns its row id. One that is already [ended], as a member who
+     * had left when imported has, holds no period and no payroll number against others.
+     */
     fun insert(
         organisationId: UUID,
         memberId: UUID,
         employment: NewMemberEmployment,
         actorId: UUID,
+        ended: Boolean = false,
     ): UUID
 }

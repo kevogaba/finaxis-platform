@@ -121,8 +121,24 @@ object KycDueDates {
         today: LocalDate,
     ): LocalDate {
         val natural = next(since, months)
+        return if (natural.isBefore(today.plusDays(GRACE_DAYS))) {
+            spread(memberId, months, today)
+        } else {
+            natural
+        }
+    }
+
+    /**
+     * The date of a member whose evidence is missing, as after a legacy import (decision 50): at
+     * least 90 days after [today], then spread over up to twelve months (never more than
+     * [months]) by a fixed offset for the member.
+     */
+    fun spread(
+        memberId: UUID,
+        months: Long,
+        today: LocalDate,
+    ): LocalDate {
         val floor = today.plusDays(GRACE_DAYS)
-        if (!natural.isBefore(floor)) return natural
         val days = ChronoUnit.DAYS.between(floor, floor.plusMonths(minOf(months, SPREAD_MONTHS)))
         return floor.plusDays(Math.floorMod(stableHash(memberId), days))
     }

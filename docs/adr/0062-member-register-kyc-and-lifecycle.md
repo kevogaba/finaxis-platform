@@ -605,6 +605,29 @@ Columns in the [member ERD](../database/member-erd.md), "`member_import_batch`".
   rejection is already a checker's act; #549b uses it for approval.
 - Approval and applying are #549b.
 
+### As built (#549b): approving and applying an import
+
+- `POST /api/v1/member-imports/{import_id}/approve` (`member.import_approve`, a second person
+  unless the switch is off, a self-approval recorded as such) marks the batch `APPROVED` and asks
+  for it to be applied through the outbox. The author may still withdraw an `APPROVED` batch, so
+  one whose apply keeps failing does not hold the one open slot; while it is being applied the
+  withdrawal waits and is then refused.
+- The apply job writes **the whole file in one transaction**, under the batch row lock. It checks
+  the file again first; any error fails the batch (`FAILED`, `validation_failed`, a new report)
+  and writes no member. A repeated job finds the batch closed and does nothing. A clash that
+  appears during the write rolls all of it back and the job's retry then fails the batch.
+- Members are stored as drafts with their parts, then numbered and moved by `IMPORT_ACTIVE`,
+  `IMPORT_DORMANT` or `IMPORT_EXITED`, which only `MemberImportWriter` takes. The member number
+  counter, which admissions queue on, is held for that last part only.
+- No submission, admission fee or message. The uploader is each member's captor and the approver
+  makes the writes, so neither may verify an imported member's identifiers.
+- An exited member's identifiers are not live, their employments are ended and no review opens.
+  Every other imported member gets a `DUE` KYC review, at least 90 days out and spread over up to
+  12 months, or the pack's interval if shorter (owner decision 50). Nothing imported was verified.
+- A `PROCESSING` consent is recorded only where the file states its date and method (decision 51),
+  with wording version `legacy-import`; the stated date is `member_consent.given_on` (`V98`).
+- Related parties are written as stated, without the capture rules: a nominee's gaps are warnings.
+
 ### Changes to the issues
 
 An import batch is approved under `member.import_approve` by someone other than its maker (D9).
