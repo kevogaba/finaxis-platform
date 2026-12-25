@@ -316,11 +316,11 @@ open class MemberApplicationApiTestSupport(
     protected fun complete(
         society: Society,
         nationalId: String = "19900131AB",
+        phone: String = society.rules.phone,
     ): UUID {
         val member = draft(society)
         details(society, member)
-        val values =
-            mutableListOf("NATIONAL_ID" to nationalId, "PHONE" to society.rules.phone)
+        val values = mutableListOf("NATIONAL_ID" to nationalId, "PHONE" to phone)
         if (society.rules.taxRequired) values += "TAX_ID" to "A$nationalId"
         identifiers(society, member, *values.toTypedArray())
         nextOfKin(society, member)

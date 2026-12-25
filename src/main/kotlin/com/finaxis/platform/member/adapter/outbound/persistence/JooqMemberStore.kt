@@ -255,6 +255,8 @@ class JooqMemberStore(
         search.visibleBranchIds?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.`in`(it)) }
         search.branchId?.let { condition = condition.and(MEMBER.HOME_BRANCH_ID.eq(it)) }
         search.status?.let { condition = condition.and(MEMBER.STATUS.eq(it.name)) }
+        search.memberType?.let { condition = condition.and(MEMBER.MEMBER_TYPE.eq(it.name)) }
+        search.createdBy?.let { condition = condition.and(MEMBER.CREATED_BY.eq(it)) }
         search.match?.let { condition = condition.and(matching(search.organisationId, it)) }
         val items =
             dsl
@@ -305,6 +307,7 @@ class JooqMemberStore(
             displayName = checkNotNull(row.displayName),
             rowVersion = checkNotNull(row.rowVersion),
             createdBy = row.createdBy,
+            createdAt = checkNotNull(row.createdAt).toInstant(),
             mandateRule = row.mandateRule?.let(MandateRule::valueOf),
             submittedAt = row.submittedAt?.toInstant(),
         )
@@ -332,7 +335,7 @@ class JooqMemberStore(
             addresses = addressesOf(organisationId, memberId),
             mandateRule = summary.mandateRule,
             createdBy = row.createdBy,
-            createdAt = checkNotNull(row.createdAt).toInstant(),
+            createdAt = summary.createdAt,
             updatedAt = checkNotNull(row.updatedAt).toInstant(),
             rowVersion = summary.rowVersion,
             erasedAt = row.erasedAt?.toInstant(),

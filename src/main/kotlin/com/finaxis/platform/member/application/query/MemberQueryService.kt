@@ -8,6 +8,7 @@ import com.finaxis.platform.common.audit.AuditService
 import com.finaxis.platform.common.web.api.requireValidPage
 import com.finaxis.platform.member.MemberBranchVisibility
 import com.finaxis.platform.member.MemberPermissionGuard
+import com.finaxis.platform.member.MemberType
 import com.finaxis.platform.member.application.IdentityVerificationPage
 import com.finaxis.platform.member.application.IdentityVerificationStore
 import com.finaxis.platform.member.application.MemberAuditCommands
@@ -48,6 +49,8 @@ data class MemberSearchCriteria(
     val name: String?,
     /** A whole identifier, normalised as a stored one is; it has no expiry date. */
     val identifier: MemberIdentifierInput?,
+    /** Narrows the matches to one kind of member; not a criterion of its own. */
+    val memberType: MemberType? = null,
 ) {
     override fun toString(): String = "MemberSearchCriteria([redacted])"
 }
@@ -58,6 +61,9 @@ data class MemberListFilter(
     val status: MemberStatus?,
     val page: Int,
     val size: Int,
+    val memberType: MemberType? = null,
+    /** Only the members the caller captured. */
+    val capturedByMe: Boolean = false,
 )
 
 /**
@@ -100,10 +106,12 @@ class MemberQueryService(
         val member =
             members.find(actor.organisationId, memberId, visibility.restriction)
                 ?: throw unseenMember(visibility)
-        return member.copy(
-            decidedBy = evidence.history.decidedBy(actor.organisationId, member.id),
-            pendingChangeId = evidence.revisions.pendingId(actor.organisationId, member.id),
-        )
+        val named =
+            member.copy(
+                decidedBy = evidence.history.decidedBy(actor.organisationId, member.id),
+                pendingChangeId = evidence.revisions.pendingId(actor.organisationId, member.id),
+            )
+        return searchReader.named(named)
     }
 
     /**
@@ -181,16 +189,20 @@ class MemberQueryService(
         if (restriction != null && filter.branchId != null && filter.branchId !in restriction) {
             throw ForbiddenOperationException()
         }
-        return members.search(
-            MemberSearch(
-                organisationId = actor.organisationId,
-                visibleBranchIds = restriction,
-                branchId = filter.branchId,
-                status = filter.status,
-                page = filter.page,
-                size = filter.size,
-            ),
-        )
+        val found =
+            members.search(
+                MemberSearch(
+                    organisationId = actor.organisationId,
+                    visibleBranchIds = restriction,
+                    branchId = filter.branchId,
+                    status = filter.status,
+                    page = filter.page,
+                    size = filter.size,
+                    memberType = filter.memberType,
+                    createdBy = actor.actorId.takeIf { filter.capturedByMe },
+                ),
+            )
+        return searchReader.named(actor.organisationId, found)
     }
 
     /**

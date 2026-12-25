@@ -94,18 +94,15 @@ class MemberEmploymentApiIntegrationTests
             val second = approved(tenant, "E-2", "Pwani", "CO-1")
             val id = captureId(tenant.maker, Form(branch(tenant.id)).capture())
 
-            assertEquals(
-                "member.employment_periods_overlap",
-                replace(
-                    tenant.maker,
-                    id,
-                    employments(
-                        0,
-                        employment(first, null, "01-01-2020", "31-12-2021"),
-                        employment(first, null, "31-12-2021"),
-                    ),
-                ).expect(422).text("code"),
-            )
+            val overlapping =
+                employments(
+                    0,
+                    employment(first, null, "31-12-2021"),
+                    employment(first, null, "01-01-2020", "31-12-2021"),
+                )
+            val refused = replace(tenant.maker, id, overlapping).expect(422)
+            assertEquals("member.employment_periods_overlap", refused.text("code"))
+            assertEquals("employments[0]", refused.required("violations").get(0).text("field"))
             assertEquals(
                 "member.employment_period_invalid",
                 replace(
@@ -160,6 +157,17 @@ class MemberEmploymentApiIntegrationTests
                         .text("code"),
                 )
             }
+            assertEquals(
+                "employments[1]",
+                replace(
+                    tenant.maker,
+                    id,
+                    employments(1, old, employment(pending, null, "01-01-2023")),
+                ).expect(422)
+                    .required("violations")
+                    .get(0)
+                    .text("field"),
+            )
             val other = captureId(tenant.maker, Form(branch(tenant.id)).capture())
             assertEquals(
                 "member.employment_employer_unavailable",
@@ -194,6 +202,10 @@ class MemberEmploymentApiIntegrationTests
                     employments(0, employment(employer, "a 1", "01-01-2021")),
                 ).expect(409)
             assertEquals("member.payroll_number_duplicate", refused.text("code"))
+            assertEquals(
+                "employments[0]",
+                refused.required("violations").get(0).text("field"),
+            )
             assertFalse(refused.toString().contains(first.toString()))
             assertTrue(
                 audits(tenant.id).any {

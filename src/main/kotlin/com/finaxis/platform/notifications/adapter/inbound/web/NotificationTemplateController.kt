@@ -51,6 +51,7 @@ class NotificationTemplateController(
         summary = "List message templates",
         description =
             "Lists the organisation's own templates first, then the platform defaults. " +
+                "Each names its event's `placeholders` and `required_placeholders`. " +
                 "Requires `notification_template.view`.",
     )
     @ApiResponses(
@@ -104,7 +105,10 @@ class NotificationTemplateController(
             responseCode = "404",
             description = "No message is sent for this event on this channel",
         ),
-        ApiResponse(responseCode = "409", description = "The organisation has no business date"),
+        ApiResponse(
+            responseCode = "409",
+            description = "The organisation has no business date, or `row_version` is stale",
+        ),
         ApiResponse(
             responseCode = "422",
             description =
@@ -131,6 +135,7 @@ class NotificationTemplateController(
                             body = checkNotNull(request.body),
                             active = checkNotNull(request.active),
                         ),
+                    rowVersion = request.rowVersion,
                 ),
             ).toResponse()
 }

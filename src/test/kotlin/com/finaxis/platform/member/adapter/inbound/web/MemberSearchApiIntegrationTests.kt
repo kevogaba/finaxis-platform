@@ -1,6 +1,7 @@
 package com.finaxis.platform.member.adapter.inbound.web
 
 import com.finaxis.platform.PostgresTestConfiguration
+import com.finaxis.platform.common.datakeys.TenantDataCipher
 import com.finaxis.platform.common.id.uuidV7
 import com.finaxis.platform.common.web.api.ApiJsonCodec
 import com.finaxis.platform.common.web.idempotency.IdempotencyKeyFilter
@@ -8,19 +9,28 @@ import com.finaxis.platform.common.web.versioning.ApiPaths
 import com.finaxis.platform.iam.application.context.AppPrincipalAuthenticationToken
 import com.finaxis.platform.jooq.tables.references.API_IDEMPOTENCY_RECORD
 import com.finaxis.platform.jooq.tables.references.AUDIT_EVENT
+import com.finaxis.platform.jooq.tables.references.BRANCH
 import com.finaxis.platform.jooq.tables.references.MEMBER
 import com.finaxis.platform.lifecycle.application.OrganisationProvisioningService
 import com.finaxis.platform.member.domain.MemberPermissions
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
+import org.mockito.kotlin.atLeastOnce
+import org.mockito.kotlin.clearInvocations
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import tools.jackson.databind.JsonNode
@@ -39,6 +49,8 @@ class MemberSearchApiIntegrationTests
         apiJsonCodec: ApiJsonCodec,
         organisationProvisioningService: OrganisationProvisioningService,
     ) : MemberApiTestSupport(mockMvc, dsl, apiJsonCodec, organisationProvisioningService) {
+        @MockitoSpyBean private lateinit var cipher: TenantDataCipher
+
         @Test
         fun `each criterion finds the member and answers summaries only`() {
             val tenant = tenant()
@@ -57,15 +69,23 @@ class MemberSearchApiIntegrationTests
 
             val byName = search(tenant.maker, """{"name":"  MOLLEL "}""").expect(200)
             assertEquals(listOf(baraka, zawadi), ids(byName))
+            val named = dsl.selectFrom(BRANCH).where(BRANCH.ID.eq(branch)).fetchSingle()
+            byName.required("items").values().forEach {
+                assertEquals(named.branchCode, it.text("home_branch_code"))
+                assertEquals(named.branchName, it.text("home_branch_name"))
+            }
             assertEquals(
                 setOf(
                     "id",
                     "member_type",
                     "status",
                     "home_branch_id",
+                    "home_branch_code",
+                    "home_branch_name",
                     "display_name",
                     "row_version",
                     "submitted_at",
+                    "created_at",
                 ),
                 byName
                     .required("items")
@@ -88,6 +108,41 @@ class MemberSearchApiIntegrationTests
                 emptyList(),
                 ids(search(tenant.maker, identifier("NATIONAL_ID", "0712345678")).expect(200)),
             )
+        }
+
+        @Test
+        fun `a search decrypts no member value, whatever it looks for`() {
+            val tenant = tenant()
+            val id = captureId(tenant.maker, Form(branch(tenant.id)).capture())
+            identify(tenant.maker, id, "PASSPORT", "AB123456")
+            // The record's read opens the date of birth, so the spy does see a decryption.
+            mockMvc
+                .get("${ApiPaths.MEMBERS}/$id") { with(authentication(tenant.maker)) }
+                .expect(200)
+            verify(cipher, atLeastOnce()).decrypt(any(), any(), any())
+            clearInvocations(cipher)
+
+            search(tenant.maker, """{"name":"Mollel"}""").expect(200)
+            search(tenant.maker, """{"member_number":"M-1"}""").expect(200)
+            verify(cipher, never()).decrypt(any(), any(), any())
+
+            // A search by identifier opens the tenant's blind index key, and no member's value.
+            search(tenant.maker, identifier("PASSPORT", "AB123456")).expect(200)
+            verify(cipher, never())
+                .decrypt(any(), argThat { !startsWith("tenant_blind_index_key.") }, any())
+        }
+
+        @Test
+        fun `a search is narrowed by member type`() {
+            val tenant = tenant()
+            val id = captureId(tenant.maker, Form(branch(tenant.id)).capture())
+
+            fun found(type: String) =
+                ids(search(tenant.maker, """{"name":"mollel","member_type":"$type"}""").expect(200))
+
+            assertEquals(listOf(id), found("INDIVIDUAL"))
+            assertEquals(emptyList(), found("GROUP"))
+            search(tenant.maker, """{"member_type":"INDIVIDUAL"}""").expect(400)
         }
 
         @Test

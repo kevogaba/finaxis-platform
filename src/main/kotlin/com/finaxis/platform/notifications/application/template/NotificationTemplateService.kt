@@ -29,6 +29,8 @@ data class PutTemplateCommand(
     val channel: String,
     val language: String,
     val content: TemplateContent,
+    /** The version of the tenant's own template the caller read; null overwrites any. */
+    val rowVersion: Long? = null,
 )
 
 /** The stable codes of the template refusals. */
@@ -44,6 +46,9 @@ object NotificationTemplateErrors {
 
     /** A placeholder is unknown or malformed, or a required one is missing. */
     const val PLACEHOLDER_INVALID = "notification.template_placeholder_invalid"
+
+    /** The tenant's template changed since the caller read it. */
+    const val STALE = "notification.template_stale"
 
     /** The tenant has no business date to read its pack on. */
     const val BUSINESS_DATE_MISSING = "notification.business_date_missing"
@@ -91,6 +96,7 @@ class NotificationTemplateService(
             requireSupported(actor.organisationId, command.language)
         }
         requireValid(event, channel, command.content)
+        command.rowVersion?.let { requireCurrent(key, it) }
 
         val inserted = store.insertIfAbsent(key, command.content, actor.actorId)
         if (inserted != null) {
@@ -104,6 +110,19 @@ class NotificationTemplateService(
         val after = store.update(actor.organisationId, before.id, command.content, actor.actorId)
         recorder.changed(actor.actorId, before, after)
         return after
+    }
+
+    /** Locks the override, so that it cannot change before this write commits. */
+    private fun requireCurrent(
+        key: TemplateKey,
+        rowVersion: Long,
+    ) {
+        if (store.lock(key)?.rowVersion != rowVersion) {
+            throw ConflictException(
+                code = NotificationTemplateErrors.STALE,
+                safeDetail = "The template changed since it was read.",
+            )
+        }
     }
 
     private fun require(

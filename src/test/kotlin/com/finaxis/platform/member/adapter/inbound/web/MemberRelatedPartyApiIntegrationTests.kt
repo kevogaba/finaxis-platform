@@ -155,6 +155,17 @@ class MemberRelatedPartyApiIntegrationTests
                     it.text("code")
                 }
 
+            fun entryOf(vararg items: String) =
+                replace(tenant.maker, id, parties(0, *items))
+                    .expect(422)
+                    .get("violations")
+                    ?.get(0)
+                    ?.text("field")
+
+            assertEquals("related_parties[1]", entryOf(nominee("50"), nominee("0")))
+            assertEquals("related_parties[1]", entryOf(nominee("50"), minor("10", guardian = "")))
+            // The total is about the set, not one entry.
+            assertNull(entryOf(nominee("50"), nominee("50.01")))
             assertEquals("member.allocation_exceeded", refused(nominee("50"), nominee("50.01")))
             assertEquals("member.allocation_exceeded", refused(nominee("100.00"), minor("0.01")))
             assertEquals("member.allocation_invalid", refused(nominee("100.01")))

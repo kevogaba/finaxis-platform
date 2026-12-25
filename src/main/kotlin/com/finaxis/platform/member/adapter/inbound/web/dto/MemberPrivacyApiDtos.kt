@@ -448,7 +448,7 @@ private fun MemberDataExport.exportedMember(): ExportedMemberResponse =
         admittedOn = held.facts.admittedOn,
         exitedOn = held.facts.exitedOn,
         createdAt = member.createdAt,
-        person = member.toResponse().person,
+        person = member.person?.toResponse(),
     )
 
 private fun HeldRelatedParty.toResponse() =

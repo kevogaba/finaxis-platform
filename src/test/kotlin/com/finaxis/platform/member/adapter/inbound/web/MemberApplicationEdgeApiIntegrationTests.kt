@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.put
 import java.time.LocalDate
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * The corners of the member application (#543): groups and joint members, what closing one gives
@@ -125,6 +126,54 @@ class MemberApplicationEdgeApiIntegrationTests
         }
 
         @Test
+        fun `an approver who did not capture a draft withdraws it`() {
+            val society = society()
+            val member = draft(society)
+
+            act(society.approver, member, "withdraw", "Abandoned").expect(200)
+
+            assertEquals("WITHDRAWN", status(member))
+        }
+
+        @Test
+        fun `a branch's capture holder reads its applications and their readiness`() {
+            val society = society()
+            val member = draft(society)
+            val user = seedUser("member-branch-capture")
+            fixture.grantBranchPermissionsWithViews(
+                society.tenant.id,
+                society.branch,
+                user,
+                MemberPermissions.CAPTURE,
+            )
+            val scoped =
+                token(
+                    society.tenant.id,
+                    user,
+                    setOf(MemberPermissions.CAPTURE, MemberPermissions.VIEW),
+                )
+
+            assertEquals("DRAFT", read(scoped, "$member").text("status"))
+            assertTrue(!read(scoped, "$member/readiness").required("requirements").isEmpty)
+        }
+
+        @Test
+        fun `submitted applications are listed longest wait first`() {
+            val society = society()
+            val first = complete(society, "19900131AB")
+            val second = complete(society, "19900232CD", phone = "+255712000222")
+            submit(society, second).expect(200)
+            submit(society, first).expect(200)
+
+            val page = get(society.maker, "${ApiPaths.MEMBERS}?status=SUBMITTED").expect(200)
+
+            assertEquals(
+                listOf(second, first).map(UUID::toString),
+                page.required("items").values().map { it.text("id") },
+            )
+        }
+
+        @Test
         fun `an author who may only approve still withdraws their draft`() {
             val society = society()
             val member = draft(society)
@@ -145,20 +194,23 @@ class MemberApplicationEdgeApiIntegrationTests
             val society = society()
             val member = complete(society)
             submit(society, member).expect(200)
-            val blank = "\u00a0\u00a0"
+            // No-break spaces, then zero-width characters only.
+            val blanks = listOf("\u00a0\u00a0", "\u200b\u200d\ufeff")
+            val other = draft(society)
 
-            listOf("return", "reject").forEach {
+            blanks.forEach { blank ->
+                listOf("return", "reject").forEach {
+                    assertEquals(
+                        "member.reason_required",
+                        act(society.approver, member, it, blank).code(422),
+                        it,
+                    )
+                }
                 assertEquals(
                     "member.reason_required",
-                    act(society.approver, member, it, blank).code(422),
-                    it,
+                    act(society.maker, other, "withdraw", blank).code(422),
                 )
             }
-            val other = draft(society)
-            assertEquals(
-                "member.reason_required",
-                act(society.maker, other, "withdraw", blank).code(422),
-            )
             assertEquals("SUBMITTED", status(member))
         }
 

@@ -68,8 +68,7 @@ data class RejectMemberChangeCommand(
     val reason: String,
 ) {
     init {
-        val shown = reason.any { !FreeText.isBlank(it) && FreeText.isClean(it.toString()) }
-        if (!shown || '\u0000' in reason) {
+        if (!FreeText.shows(reason) || '\u0000' in reason) {
             throw InvalidOperationException(
                 code = MemberErrors.REASON_REQUIRED,
                 safeDetail = "State a reason.",

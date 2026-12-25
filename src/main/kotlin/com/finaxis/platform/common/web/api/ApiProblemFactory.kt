@@ -26,6 +26,10 @@ class ApiProblemFactory {
             code = exception.code,
             detail = exception.safeDetail,
             request = request,
+            violations =
+                exception.field?.let {
+                    listOf(ApiViolation(it, exception.code, exception.safeDetail))
+                },
         )
 
     // Public API called with named arguments by filters and tests; kept as is.

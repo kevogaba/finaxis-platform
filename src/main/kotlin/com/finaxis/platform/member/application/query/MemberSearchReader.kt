@@ -1,9 +1,11 @@
 package com.finaxis.platform.member.application.query
 
 import com.finaxis.platform.common.application.InvalidRequestException
+import com.finaxis.platform.member.MemberBranchLookup
 import com.finaxis.platform.member.application.MemberIdentifierRules
 import com.finaxis.platform.member.application.MemberMatch
 import com.finaxis.platform.member.application.MemberPage
+import com.finaxis.platform.member.application.MemberRecord
 import com.finaxis.platform.member.application.MemberSearch
 import com.finaxis.platform.member.application.MemberStore
 import org.springframework.stereotype.Component
@@ -19,7 +21,39 @@ import java.util.UUID
 class MemberSearchReader(
     private val members: MemberStore,
     private val identifierRules: MemberIdentifierRules,
+    private val branches: MemberBranchLookup,
 ) {
+    /** [member] with the code and name of its home branch; it authorises nothing. */
+    fun named(member: MemberRecord): MemberRecord {
+        val branch = describe(member.organisationId, setOf(member.homeBranchId))
+        return member.copy(
+            homeBranchCode = branch[member.homeBranchId]?.code,
+            homeBranchName = branch[member.homeBranchId]?.name,
+        )
+    }
+
+    /** [page] with the code and name of its members' home branches. */
+    fun named(
+        organisationId: UUID,
+        page: MemberPage,
+    ): MemberPage {
+        val found = describe(organisationId, page.items.mapTo(mutableSetOf()) { it.homeBranchId })
+        return page.copy(
+            items =
+                page.items.map {
+                    it.copy(
+                        homeBranchCode = found[it.homeBranchId]?.code,
+                        homeBranchName = found[it.homeBranchId]?.name,
+                    )
+                },
+        )
+    }
+
+    private fun describe(
+        organisationId: UUID,
+        branchIds: Set<UUID>,
+    ) = branches.describe(organisationId, branchIds)
+
     /** A page of the members of [organisationId] matching [criteria] in [visibleBranchIds]. */
     @Transactional(readOnly = true)
     fun read(
@@ -30,17 +64,20 @@ class MemberSearchReader(
         size: Int,
     ): MemberPage {
         val match = matchOf(organisationId, criteria) ?: return MemberPage(emptyList(), 0)
-        return members.search(
-            MemberSearch(
-                organisationId = organisationId,
-                visibleBranchIds = visibleBranchIds,
-                branchId = null,
-                status = null,
-                page = page,
-                size = size,
-                match = match,
-            ),
-        )
+        val found =
+            members.search(
+                MemberSearch(
+                    organisationId = organisationId,
+                    visibleBranchIds = visibleBranchIds,
+                    branchId = null,
+                    status = null,
+                    page = page,
+                    size = size,
+                    match = match,
+                    memberType = criteria.memberType,
+                ),
+            )
+        return named(organisationId, found)
     }
 
     /** Null when nothing can match: the tenant has indexed no identifier yet. */

@@ -17,7 +17,8 @@ class MemberEmploymentRules(
     private val employers: EmployerStore,
 ) {
     /**
-     * The normalised and indexed form of [inputs] for [member]. A refusal names no payroll number.
+     * The normalised and indexed form of [inputs] for [member]. A refusal about one entry names
+     * its position and no payroll number.
      * Periods of one employer may not overlap, an end included.
      */
     fun prepare(
@@ -27,10 +28,10 @@ class MemberEmploymentRules(
         if (member.memberType != MemberType.INDIVIDUAL && inputs.isNotEmpty()) {
             refuse(MemberErrors.EMPLOYMENT_NOT_ALLOWED, "Only an individual has employments.")
         }
-        inputs.forEach(::requirePeriod)
+        inputs.forEachIndexed { position, input -> requirePeriod(input, entry(position)) }
         requireNoOverlap(inputs)
-        return inputs.map { input ->
-            val payroll = input.payrollNumber?.let { payrollNumber(it) }
+        return inputs.mapIndexed { position, input ->
+            val payroll = input.payrollNumber?.let { payrollNumber(it, entry(position)) }
             NewMemberEmployment(
                 employerId = input.employerId,
                 payrollNumber = payroll,
@@ -51,6 +52,7 @@ class MemberEmploymentRules(
      */
     fun requireEmployersTakeThem(
         organisationId: UUID,
+        wanted: List<NewMemberEmployment>,
         added: List<NewMemberEmployment>,
         ending: List<StoredEmployment>,
     ) {
@@ -64,43 +66,61 @@ class MemberEmploymentRules(
                 refuse(
                     MemberErrors.EMPLOYMENT_EMPLOYER_UNAVAILABLE,
                     "An employer does not take new employments.",
+                    entry(wanted.indexOfFirst { it === new }),
                 )
             }
         }
     }
 
-    private fun requirePeriod(input: MemberEmploymentInput) {
+    /** The request entry at [position], as a refusal names it. */
+    fun entry(position: Int): String = "employments[$position]"
+
+    private fun requirePeriod(
+        input: MemberEmploymentInput,
+        field: String,
+    ) {
         val to = input.toDate
         val endsValidly = to == null || (to in DATES && to >= input.fromDate)
         if (input.fromDate !in DATES || !endsValidly) {
-            refuse(MemberErrors.EMPLOYMENT_PERIOD_INVALID, "An employment period is not valid.")
+            refuse(
+                MemberErrors.EMPLOYMENT_PERIOD_INVALID,
+                "An employment period is not valid.",
+                field,
+            )
         }
     }
 
     private fun requireNoOverlap(inputs: List<MemberEmploymentInput>) {
-        inputs.groupBy { it.employerId }.values.forEach { periods ->
-            periods.sortedBy { it.fromDate }.zipWithNext().forEach { (earlier, later) ->
-                if (earlier.toDate == null || later.fromDate <= earlier.toDate) {
+        inputs.withIndex().groupBy { it.value.employerId }.values.forEach { periods ->
+            periods.sortedBy { it.value.fromDate }.zipWithNext().forEach { (earlier, later) ->
+                val end = earlier.value.toDate
+                if (end == null || later.value.fromDate <= end) {
                     refuse(
                         MemberErrors.EMPLOYMENT_PERIODS_OVERLAP,
                         "Periods of one employer overlap.",
+                        entry(later.index),
                     )
                 }
             }
         }
     }
 
-    private fun payrollNumber(raw: String): String =
+    private fun payrollNumber(
+        raw: String,
+        field: String,
+    ): String =
         IdentifierNormalisation.shortReference(raw)
             ?: refuse(
                 MemberErrors.PAYROLL_NUMBER_INVALID,
                 "A payroll number is not valid.",
+                field,
             )
 
     private fun refuse(
         code: String,
         detail: String,
-    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail)
+        field: String? = null,
+    ): Nothing = throw InvalidOperationException(code = code, safeDetail = detail, field = field)
 
     private companion object {
         const val PAYROLL_INDEX_CONTEXT = "member_employment.payroll"

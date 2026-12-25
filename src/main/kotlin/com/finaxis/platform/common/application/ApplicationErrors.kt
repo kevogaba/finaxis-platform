@@ -8,6 +8,8 @@ sealed class ApplicationException(
     val code: String,
     val safeDetail: String,
     cause: Throwable? = null,
+    /** The request entry the refusal is about, such as `identifiers[1]`; never a value. */
+    val field: String? = null,
 ) : RuntimeException(safeDetail, cause)
 
 /** Raised when a requested resource is unknown or deliberately hidden. */
@@ -21,7 +23,8 @@ class ConflictException(
     code: String = "conflict",
     safeDetail: String = "The request conflicts with the current resource state.",
     cause: Throwable? = null,
-) : ApplicationException(code, safeDetail, cause)
+    field: String? = null,
+) : ApplicationException(code, safeDetail, cause, field)
 
 /** Raised when an authenticated caller cannot perform an operation. */
 open class ForbiddenOperationException(
@@ -84,7 +87,8 @@ object WrongContext {
 class InvalidOperationException(
     code: String = "invalid_operation",
     safeDetail: String = "The request cannot be processed in its current state.",
-) : ApplicationException(code, safeDetail)
+    field: String? = null,
+) : ApplicationException(code, safeDetail, field = field)
 
 /** Raised when a bounded request payload exceeds the configured public limit. */
 class RequestTooLargeException(
@@ -111,4 +115,5 @@ class ServiceUnavailableException(
 class InvalidRequestException(
     code: String = "invalid_request",
     safeDetail: String = "The request is malformed.",
-) : ApplicationException(code, safeDetail)
+    field: String? = null,
+) : ApplicationException(code, safeDetail, field = field)

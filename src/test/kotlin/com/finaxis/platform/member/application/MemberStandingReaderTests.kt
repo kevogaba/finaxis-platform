@@ -43,6 +43,7 @@ class MemberStandingReaderTests {
         displayName = "Test",
         rowVersion = 0,
         createdBy = null,
+        createdAt = Instant.EPOCH,
         mandateRule = rule,
     )
 

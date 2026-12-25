@@ -1,7 +1,9 @@
 package com.finaxis.platform.notifications.adapter.inbound.web.dto
 
 import com.finaxis.platform.notifications.application.template.NotificationTemplate
+import com.finaxis.platform.notifications.domain.NotificationEvent
 import io.swagger.v3.oas.annotations.media.Schema
+import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
@@ -24,6 +26,13 @@ data class PutNotificationTemplateRequest(
     @field:NotNull
     @field:Schema(description = "An inactive template is ignored: the platform default is sent.")
     val active: Boolean?,
+    @field:Min(0)
+    @field:Schema(
+        description =
+            "The `row_version` of the organisation's own template as read; a newer one is a " +
+                "409. Omit to overwrite, or to create.",
+    )
+    val rowVersion: Long? = null,
 )
 
 /** A template as the API shows it. */
@@ -39,11 +48,16 @@ data class NotificationTemplateResponse(
     val scope: String,
     val updatedAt: OffsetDateTime,
     val rowVersion: Long,
+    @field:Schema(description = "The {placeholder} names the event's templates may hold.")
+    val placeholders: List<String>,
+    @field:Schema(description = "Those a body cannot leave out.")
+    val requiredPlaceholders: List<String>,
 )
 
 /** The response of one template. */
-internal fun NotificationTemplate.toResponse() =
-    NotificationTemplateResponse(
+internal fun NotificationTemplate.toResponse(): NotificationTemplateResponse {
+    val event = NotificationEvent.of(eventCode)
+    return NotificationTemplateResponse(
         id = id,
         eventCode = eventCode,
         channel = channel.name,
@@ -54,4 +68,7 @@ internal fun NotificationTemplate.toResponse() =
         scope = if (organisationId == null) "PLATFORM" else "TENANT",
         updatedAt = OffsetDateTime.ofInstant(updatedAt, ZoneOffset.UTC),
         rowVersion = rowVersion,
+        placeholders = event?.placeholders.orEmpty().sorted(),
+        requiredPlaceholders = event?.required.orEmpty().sorted(),
     )
+}

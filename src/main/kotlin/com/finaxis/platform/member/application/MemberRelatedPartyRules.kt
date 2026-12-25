@@ -10,6 +10,7 @@ import com.finaxis.platform.member.domain.RelatedParty
 import com.finaxis.platform.member.domain.RelatedPartyViolation
 import com.finaxis.platform.member.domain.relatedPartyViolation
 import org.springframework.stereotype.Component
+import java.time.LocalDate
 import java.util.UUID
 
 /** What the register accepts of a draft's related parties, and the form it keeps them in. */
@@ -17,30 +18,52 @@ import java.util.UUID
 class MemberRelatedPartyRules(
     private val businessDates: MemberBusinessDateLookup,
 ) {
-    /** The values to write for [parties]. A refusal never names a person or a value. */
+    /**
+     * The values to write for [parties]. A refusal about one entry names its position, never a
+     * person or a value.
+     */
     fun prepare(
         organisationId: UUID,
         parties: List<RelatedParty>,
     ): List<RelatedParty> {
-        val normalised = parties.map(::normalised)
-        relatedPartyViolation(normalised) {
-            businessDates.currentBusinessDate(organisationId)
-                ?: throw ConflictException(
-                    code = MemberErrors.BUSINESS_DATE_MISSING,
-                    safeDetail = "The organisation has no business date.",
-                )
-        }?.let { throw refusalOf(it) }
+        val normalised = parties.mapIndexed { index, party -> normalised(party, entry(index)) }
+        val businessDate by lazy { businessDate(organisationId) }
+        requireRules(normalised) { businessDate }
         return normalised
     }
+
+    private fun businessDate(organisationId: UUID): LocalDate =
+        businessDates.currentBusinessDate(organisationId)
+            ?: throw ConflictException(
+                code = MemberErrors.BUSINESS_DATE_MISSING,
+                safeDetail = "The organisation has no business date.",
+            )
+
+    private fun requireRules(
+        parties: List<RelatedParty>,
+        businessDate: () -> LocalDate,
+    ) {
+        parties.forEachIndexed { index, party ->
+            relatedPartyViolation(listOf(party), businessDate)
+                ?.let { throw refusalOf(it, entry(index)) }
+        }
+        // What is left is a rule of the set, about no one entry.
+        relatedPartyViolation(parties, businessDate)?.let { throw refusalOf(it) }
+    }
+
+    private fun entry(position: Int) = "related_parties[$position]"
 
     /**
      * Trimmed text, two decimals on a share and a canonical identification number. An optional
      * text that trims to nothing (Unicode spaces pass `@NotBlank`) is absent.
      */
-    private fun normalised(party: RelatedParty): RelatedParty =
+    private fun normalised(
+        party: RelatedParty,
+        field: String,
+    ): RelatedParty =
         party.copy(
-            fullName = required(party.fullName),
-            relationship = required(party.relationship),
+            fullName = required(party.fullName, field),
+            relationship = required(party.relationship, field),
             contact = optional(party.contact),
             allocationPercent =
                 party.allocationPercent?.let {
@@ -50,21 +73,26 @@ class MemberRelatedPartyRules(
             guardianContact = optional(party.guardianContact),
             identificationNumber =
                 optional(party.identificationNumber)
-                    ?.let { number(party.identificationType, it) },
+                    ?.let { number(party.identificationType, it, field) },
         )
 
     private fun optional(text: String?): String? = text?.trim()?.ifEmpty { null }
 
-    private fun required(text: String): String =
+    private fun required(
+        text: String,
+        field: String,
+    ): String =
         optional(text)
             ?: throw InvalidRequestException(
                 code = "validation_failed",
                 safeDetail = "A related party's name and relationship must not be blank.",
+                field = field,
             )
 
     private fun number(
         type: IdentificationType?,
         raw: String,
+        field: String,
     ): String =
         when (type) {
             // Without a type the pair rule refuses it; the value is kept as stated until then.
@@ -76,6 +104,7 @@ class MemberRelatedPartyRules(
         } ?: throw InvalidOperationException(
             code = MemberErrors.IDENTIFICATION_INVALID,
             safeDetail = "The identification number is not valid.",
+            field = field,
         )
 
     private companion object {
@@ -84,7 +113,10 @@ class MemberRelatedPartyRules(
 }
 
 /** The refusal of [violation]: a fixed sentence, naming no person and no value. */
-internal fun refusalOf(violation: RelatedPartyViolation): InvalidOperationException {
+internal fun refusalOf(
+    violation: RelatedPartyViolation,
+    field: String? = null,
+): InvalidOperationException {
     val (code, detail) =
         when (violation) {
             RelatedPartyViolation.NOMINEE_INCOMPLETE -> {
@@ -130,5 +162,5 @@ internal fun refusalOf(violation: RelatedPartyViolation): InvalidOperationExcept
                     "The nominees' shares must total 100.00."
             }
         }
-    return InvalidOperationException(code = code, safeDetail = detail)
+    return InvalidOperationException(code = code, safeDetail = detail, field = field)
 }

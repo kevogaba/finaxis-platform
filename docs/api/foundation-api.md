@@ -331,6 +331,11 @@ written, with a message-free `WARN` naming the request id in place of the access
 uncommitted one has its body discarded before the problem is written. Bean Validation failures
 return 400 with up to 100 violations.
 
+A refusal of one entry of a member's `identifiers`, `related_parties`, `employments` or
+`signatories` set also carries one violation naming its zero-based position in the request, such as
+`{"field": "related_parties[1]", "code": "member.guardian_required", ...}`. It holds no name or
+value. A rule of a whole set, such as the nominees' total, carries none.
+
 `code` is always a stable machine value and never a sentence; the human text is in `detail`.
 Two `403` codes name a route that was called from the wrong organisation context:
 
@@ -1822,7 +1827,7 @@ approve, return, reject, withdraw; #543); admission comes later.
 | --- | --- | --- |
 | `POST /api/v1/members` | `member.capture` at the home branch | `201` `{id, status, row_version}` |
 | `PUT /api/v1/members/{member_id}` | `member.capture`; the author only | `200` `{id, status, row_version}` |
-| `GET /api/v1/members?branch_id&status&page&size` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
+| `GET /api/v1/members?branch_id&status&member_type&captured_by_me&page&size` | `member.view`, tenant-wide or per branch | `200` page, by name then id |
 | `GET /api/v1/members/{member_id}` | `member.view`, tenant-wide or at the home branch | `200`, with `person` and `addresses` |
 | `PUT /api/v1/members/{member_id}/identifiers` | `member.capture`; the author only | `200` `{id, status, row_version}` |
 | `GET /api/v1/members/{member_id}/identifiers` | `member.view`, tenant-wide or at the home branch | `200` `{member_id, row_version, masked, identifiers}` |
@@ -1928,7 +1933,11 @@ accepted identity number and, where the pack requires, a tax number
 nominees totalling 100.00 (`member.next_of_kin_required`, `member.allocation_incomplete`); and
 `PROCESSING` consent (`member.consent_required`). `409`: `member.stale`, `member.not_draft`,
 `member.business_date_missing`, `regulatory.*` (no binding, or the pack states no value), a by-law
-refusal, and `member.identifier_duplicate`, which names no other member and no value and is audited.
+refusal, and `member.identifier_duplicate`, which names the identifier type, no other member and no
+value, and is audited.
+
+A refusal about one document or identifier type carries it as the `field` of the problem's one
+violation (`member.identifier_duplicate` included).
 
 `approve` re-checks only that the identity numbers are verified, nothing has expired and the home
 branch is active (`member.identifier_not_verified`, the two expiry codes). Other refusals:
@@ -1956,6 +1965,12 @@ A member's read adds `created_by`, `submitted_by`, `submitted_at`, `decided_by` 
 returned, rejected or approved it since submission) and `status_reason` (of a returned draft, a
 rejected or withdrawn application); the list rows add `submitted_at`, and a list filtered to
 `SUBMITTED`, `UNDER_REVIEW` or `APPROVED` is ordered oldest submission first.
+
+**List filters and the home branch.** `member_type` keeps one kind of member, and
+`captured_by_me=true` only the members the caller captured (`false`, the default, filters nothing).
+`POST /members/search` takes the same `member_type` beside its one criterion. Every row has
+`created_at`, and the rows and the record have `home_branch_code` and `home_branch_name`, which
+need no `branch.view`.
 
 **Signatories** (#541). The `PUT` body is `row_version`, `mandate_rule` (`ANY_ONE`, `ANY_TWO`,
 `ALL`) and `signatories`, the whole set of a `DRAFT` joint, group or company member (at most 50),
@@ -2309,8 +2324,11 @@ tenant sets its own text for an event, channel and language.
 | `PUT .../{event_code}/{channel}/{language}` | `notification_template.manage` | `200` |
 
 The list holds the tenant's own templates first, then the platform defaults (`scope` is `TENANT`
-or `PLATFORM`). A `PUT` body is `{subject, body, active}`: `subject` is one line of at most 200
-characters, for `EMAIL` only; `body` is at most 480 characters for `SMS` and 4000 for `EMAIL`.
+or `PLATFORM`), and each names its event's `placeholders` and `required_placeholders`. A `PUT` body
+is `{subject, body, active}` and an optional `row_version`, that of the tenant's own template as
+read: `409` `notification.template_stale` when it has moved or the tenant has none. `subject` is one
+line of at most 200 characters, for `EMAIL` only; `body` is at most 480 characters for `SMS` and
+4000 for `EMAIL`.
 Text holds only the event's `{placeholder}` names: `member_name` and `society_name` for every
 event; `member_number` from admission on; `due_date` for `member.kyc.due`; `code` for
 `member.acknowledgement.requested`, which requires it and is SMS only. An inactive template is
@@ -2324,6 +2342,7 @@ Repeating the current content changes and records nothing.
 | `403` | `forbidden` | The permission is missing (named) |
 | `404` | `resource_not_found` | No message is sent for this event on this channel |
 | `409` | `notification.business_date_missing` | The tenant has no business date |
+| `409` | `notification.template_stale` | `row_version` is not the tenant template's |
 | `422` | `notification.template_language_unsupported` | The pack does not support the language |
 | `422` | `notification.template_subject_invalid`, `_body_invalid` | A missing or bad text |
 | `422` | `notification.template_placeholder_invalid` | An unknown or missing placeholder |
