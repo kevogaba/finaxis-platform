@@ -89,6 +89,12 @@ interface EmployerStore {
         ids: Collection<UUID>,
     ): Map<UUID, Employer>
 
+    /** The employers among [ids] by id, for display; nothing is locked. */
+    fun describe(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, Employer>
+
     /** Writes the state of the locked [after] and bumps its version; returns it as stored. */
     fun update(
         after: Employer,

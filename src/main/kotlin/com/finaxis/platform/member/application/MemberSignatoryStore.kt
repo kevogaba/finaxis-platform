@@ -26,6 +26,14 @@ data class MemberSignatory(
     override fun toString(): String = "MemberSignatory(id=$id, status=$status)"
 }
 
+/** The number and name of a member named as a signatory. The string form holds neither. */
+data class SignatoryName(
+    val memberNumber: String?,
+    val displayName: String,
+) {
+    override fun toString(): String = "SignatoryName([redacted])"
+}
+
 /** A member someone signs for, with the role they hold. The string form holds no name or role. */
 data class SignedForMember(
     val memberId: UUID,
@@ -56,6 +64,16 @@ data class SignedForSearch(
 
 /** The persistence port of member signatories. Every read is restricted to one tenant. */
 interface MemberSignatoryStore {
+    /**
+     * The number and name of those of [memberIds] whose home branch is in [visibleBranchIds]
+     * (null means every branch), by id, read in one query.
+     */
+    fun names(
+        organisationId: UUID,
+        memberIds: Set<UUID>,
+        visibleBranchIds: Set<UUID>?,
+    ): Map<UUID, SignatoryName>
+
     /** The current signatories of [memberId], by signatory id. */
     fun current(
         organisationId: UUID,

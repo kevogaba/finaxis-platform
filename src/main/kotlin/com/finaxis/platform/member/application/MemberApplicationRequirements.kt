@@ -86,8 +86,8 @@ class MemberApplicationRequirements(
     ): List<ApplicationCheck> {
         val context =
             ApplicationContext(member, businessDate, pack, bylaws = null, lockSignatories = false)
-        // Only an expired identity document stops a review, as in standing: a receipt or photo has
-        // no route to be replaced after admission.
+        // Only an expired identity document stops a review, as in standing: a receipt, photo or
+        // signature proves nothing about who the member is.
         return entityChecks(context) + identifierChecks(context) +
             documentChecks(context) { it.evidencesIdentity }
     }

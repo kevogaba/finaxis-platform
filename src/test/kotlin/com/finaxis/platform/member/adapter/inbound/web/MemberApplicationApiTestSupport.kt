@@ -67,17 +67,32 @@ open class MemberApplicationApiTestSupport(
     protected data class Rules(
         val market: String,
         val country: TenantMarket,
+        val identityDocuments: List<String>,
         val documents: List<String>,
-        val taxRequired: Boolean,
         val phone: String,
         val currency: String,
     )
 
+    /** The approved values of ADR 0062 P3, as `publish-member-kyc-keys.md` states them. */
     protected val tanzania =
-        Rules("TZ", TenantMarket.TANZANIA, listOf("ID_SCAN"), false, "+255712000111", "TZS")
+        Rules(
+            market = "TZ",
+            country = TenantMarket.TANZANIA,
+            identityDocuments = listOf("NATIONAL_ID"),
+            documents = listOf("PHOTO", "ID_SCAN", "PROOF_OF_PAYMENT"),
+            phone = "+255712000111",
+            currency = "TZS",
+        )
 
     protected val kenya =
-        Rules("KE", TenantMarket.KENYA, listOf("PHOTO", "SIGNATURE"), true, "+254712000111", "KES")
+        Rules(
+            market = "KE",
+            country = TenantMarket.KENYA,
+            identityDocuments = listOf("NATIONAL_ID", "PASSPORT"),
+            documents = listOf("PHOTO", "SIGNATURE", "ID_SCAN"),
+            phone = "+254712000111",
+            currency = "KES",
+        )
 
     /** A tenant ready to take applications, with the people who act on them. */
     protected inner class Society(
@@ -180,13 +195,13 @@ open class MemberApplicationApiTestSupport(
     ): List<ProposedParameter> =
         listOfNotNull(
             RegulatoryParameterCatalog.MEMBER_IDENTITY_DOCUMENT to
-                """["NATIONAL_ID","PASSPORT"]""",
-            RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED to
-                rules.taxRequired.toString(),
+                json(rules.identityDocuments),
+            RegulatoryParameterCatalog.MEMBER_TAX_IDENTIFIER_REQUIRED to "true",
             RegulatoryParameterCatalog.INDIVIDUAL_REQUIRED_DOCUMENTS to json(rules.documents),
-            RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to """["MANDATE"]""",
+            RegulatoryParameterCatalog.ENTITY_REQUIRED_DOCUMENTS to
+                """["REGISTRATION_CERTIFICATE","MANDATE"]""",
             RegulatoryParameterCatalog.ENTITY_REQUIRED_IDENTIFIERS to
-                """["REGISTRATION_NUMBER"]""",
+                """["REGISTRATION_NUMBER","TAX_ID"]""",
             refreshMonths?.let {
                 RegulatoryParameterCatalog.KYC_REFRESH_MONTHS to it.toString()
             },
@@ -311,15 +326,23 @@ open class MemberApplicationApiTestSupport(
                 with(authentication(society.maker))
             }.expect(201)
         // A mutation answers the member; the document is read back.
-        return checkNotNull(
-            dsl
-                .select(MEMBER_DOCUMENT.ID)
-                .from(MEMBER_DOCUMENT)
-                .where(MEMBER_DOCUMENT.MEMBER_ID.eq(member))
-                .and(MEMBER_DOCUMENT.DOCUMENT_TYPE.eq(type))
-                .fetchOne(MEMBER_DOCUMENT.ID),
-        )
+        return checkNotNull(currentDocumentId(member, type))
     }
+
+    /** The newest current document of [type] that [member] holds. */
+    private fun currentDocumentId(
+        member: UUID,
+        type: String,
+    ): UUID? =
+        dsl
+            .select(MEMBER_DOCUMENT.ID)
+            .from(MEMBER_DOCUMENT)
+            .where(MEMBER_DOCUMENT.MEMBER_ID.eq(member))
+            .and(MEMBER_DOCUMENT.DOCUMENT_TYPE.eq(type))
+            .and(MEMBER_DOCUMENT.STATUS.eq("CURRENT"))
+            .orderBy(MEMBER_DOCUMENT.ID.desc())
+            .limit(1)
+            .fetchOne(MEMBER_DOCUMENT.ID)
 
     protected fun consentToProcessing(
         society: Society,
@@ -337,7 +360,7 @@ open class MemberApplicationApiTestSupport(
         val member = draft(society)
         details(society, member)
         val values = mutableListOf("NATIONAL_ID" to nationalId, "PHONE" to phone)
-        if (society.rules.taxRequired) values += "TAX_ID" to "A$nationalId"
+        values += "TAX_ID" to "A$nationalId"
         identifiers(society, member, *values.toTypedArray())
         nextOfKin(society, member)
         society.rules.documents.forEach { document(society, member, it) }
@@ -365,7 +388,9 @@ open class MemberApplicationApiTestSupport(
         reference: String = "MPESA-1",
     ): UUID {
         val member = complete(society, nationalId, phone)
-        val proof = document(society, member, "PROOF_OF_PAYMENT")
+        val proof =
+            currentDocumentId(member, "PROOF_OF_PAYMENT")
+                ?: document(society, member, "PROOF_OF_PAYMENT")
         mockMvc
             .patch("${ApiPaths.MEMBERS}/$member/documents/$proof") {
                 header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
@@ -418,9 +443,13 @@ open class MemberApplicationApiTestSupport(
         val proving =
             mapOf(
                 "NATIONAL_ID" to (nationalId to "NATIONAL_ID_CARD"),
-                "TAX_ID" to ("A$nationalId" to "TAX_CERTIFICATE"),
+                "TAX_ID" to ("A$nationalId" to TAX_SEEN),
                 "REGISTRATION_NUMBER" to (REGISTRATION to "REGISTRATION_CERTIFICATE"),
             )
+        val individual =
+            dsl.fetchValue(MEMBER.MEMBER_TYPE, MEMBER.ID.eq(member)) == "INDIVIDUAL"
+        val numbers =
+            if (individual) proving else proving + ("TAX_ID" to (ENTITY_TAX_ID to TAX_SEEN))
         dsl
             .select(MEMBER_IDENTIFIER.ID, MEMBER_IDENTIFIER.IDENTIFIER_TYPE)
             .from(MEMBER_IDENTIFIER)
@@ -428,7 +457,7 @@ open class MemberApplicationApiTestSupport(
             .and(MEMBER_IDENTIFIER.SUPERSEDED_AT.isNull)
             .fetch()
             .forEach { row ->
-                val (number, seen) = proving[row.value2()] ?: return@forEach
+                val (number, seen) = numbers[row.value2()] ?: return@forEach
                 mockMvc
                     .post(verifications(member, checkNotNull(row.value1()))) {
                         header(IdempotencyKeyFilter.IDEMPOTENCY_KEY_HEADER, uuidV7().toString())
@@ -504,6 +533,8 @@ open class MemberApplicationApiTestSupport(
 
     protected companion object {
         const val REGISTRATION = "BRN001234"
+        const val ENTITY_TAX_ID = "P051234567Z"
+        const val TAX_SEEN = "TAX_CERTIFICATE"
         val EFFECTIVE: LocalDate = LocalDate.of(2045, 1, 1)
         val TODAY: LocalDate = LocalDate.of(2045, 1, 16)
     }

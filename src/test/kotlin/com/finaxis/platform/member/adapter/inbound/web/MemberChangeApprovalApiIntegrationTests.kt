@@ -150,8 +150,8 @@ class MemberChangeApprovalApiIntegrationTests
             assertNoTypedValueWritten(case)
             assertIdentifierValueMasked(case)
 
-            // The old number is free for another member.
-            admittedMember(case.society, OLD_ID, "+255712000333")
+            // The old number is free for another member; the first keeps its tax number.
+            admittedMember(case.society, OLD_ID, "+255712000333", taxId = "A$NEW_ID")
         }
 
         @Test

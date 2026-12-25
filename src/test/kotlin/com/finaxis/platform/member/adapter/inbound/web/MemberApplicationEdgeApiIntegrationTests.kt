@@ -55,7 +55,12 @@ class MemberApplicationEdgeApiIntegrationTests
             val society = society()
             val holders = holders(society)
             val group = entity(society, "GROUP", holders, "ANY_TWO")
-            identifiers(society, group, "REGISTRATION_NUMBER" to REGISTRATION)
+            identifiers(
+                society,
+                group,
+                "REGISTRATION_NUMBER" to REGISTRATION,
+                "TAX_ID" to ENTITY_TAX_ID,
+            )
             assertEquals("member.document_required", submit(society, group).code(422))
             document(society, group, "MANDATE")
             document(society, group, "REGISTRATION_CERTIFICATE")

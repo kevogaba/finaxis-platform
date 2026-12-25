@@ -11,7 +11,10 @@ built the identity verification evidence table (`V82`) and the verification rout
 #539 has built the related parties (`V83`); #540 has built the employer register and employments
 (`V84`); #541 has built the signatories (`V85`) and the non-individual capture; #542 has built the
 consent register and data-subject requests (`V86`) with erasure; #543a the member documents
-(`V87`); #546a the standing port and read (no table); the rest is not built.
+(`V87`); #543 has built the application and admission; #544 the entrance fee at admission; #545
+changes to an admitted member (`V88`); #546a the standing port and read (no table), #546b the KYC
+reviews (`V89`) and #546c their daily job and reminders; `V90` added each transition's reason. Exit
+(#547), acknowledgements (#548) and import (#549) are not built.
 
 Each sub-issue transcribes its tables. If implementation proves a change is required, change this
 document (and ADR 0062 where a decision moves) first, then write the forward-only migration.
@@ -692,8 +695,7 @@ channel is part of `dedupe_key`, so one event's SMS and email are two rows.
 channel of the event in the caller's transaction and publishes `MemberMessageRequested` (tenant and
 dispatch ids) to the outbox. The outbox handler queues one JobRunr job with a deterministic id. The
 job resolves the recipient and the template and sends; it holds no text. A recipient with no
-address for the channel ends `SKIPPED` (`failure_code` `NO_ADDRESS`): the register holds no phone
-number or email until #537. A channel that is switched off (`finaxis.sms.provider=NONE`, or email
+address for the channel ends `SKIPPED` (`failure_code` `NO_ADDRESS`). A channel that is switched off (`finaxis.sms.provider=NONE`, or email
 disabled) ends `SKIPPED` (`CHANNEL_OFF`). Only the gateway call is a job step; the template and
 language are written just before it, so a retry that sends nothing keeps them. A `SENT` or
 `SKIPPED` row is never written again. A failure is retried by the ADR 0063 policy (about three days),

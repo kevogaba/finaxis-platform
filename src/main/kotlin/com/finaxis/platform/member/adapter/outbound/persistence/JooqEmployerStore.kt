@@ -68,6 +68,22 @@ class JooqEmployerStore(
             .map(::toEmployer)
             .associateBy { it.id }
 
+    override fun describe(
+        organisationId: UUID,
+        ids: Collection<UUID>,
+    ): Map<UUID, Employer> =
+        if (ids.isEmpty()) {
+            emptyMap()
+        } else {
+            dsl
+                .selectFrom(EMPLOYER)
+                .where(EMPLOYER.ORGANISATION_ID.eq(organisationId))
+                .and(EMPLOYER.ID.`in`(ids))
+                .fetch()
+                .map(::toEmployer)
+                .associateBy { it.id }
+        }
+
     override fun update(
         after: Employer,
         actorId: UUID,

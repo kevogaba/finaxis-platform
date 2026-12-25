@@ -221,7 +221,7 @@ Neither covers SaaS tenant lifecycle, so this module is explicitly **not** a Ser
 
 BIAN models multi-channel customer contact. Finaxis implements outbound transactional messages
 only: email driven by the outbox and JobRunr, and the member message templates (SMS and email,
-#536) whose send path is not built yet.
+#536), sent through `MemberMessaging`.
 
 ### common
 

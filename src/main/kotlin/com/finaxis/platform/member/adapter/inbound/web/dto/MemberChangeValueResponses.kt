@@ -5,14 +5,16 @@ import com.finaxis.platform.member.application.change.IdentifierValues
 import com.finaxis.platform.member.application.change.MemberChangeDiff
 import com.finaxis.platform.member.application.change.SectionDiff
 import com.finaxis.platform.member.application.change.SignatoryDiff
+import com.finaxis.platform.member.application.query.MemberChangeNames
+import java.util.UUID
 
 private fun <T, R> SectionDiff<T>.toResponse(side: (T) -> R) =
     ChangeSectionResponse(side(before), side(after), changedFields)
 
 /** The values of a change as served. */
-internal fun MemberChangeDiff.toResponse() =
+internal fun MemberChangeDiff.toResponse(names: MemberChangeNames = MemberChangeNames()) =
     MemberChangeSectionsResponse(
-        homeBranch = homeBranch?.toResponse { it },
+        homeBranch = homeBranch?.let { homeBranchOf(it, names) },
         identity =
             identity?.toResponse { ChangeIdentityResponse(it.name, it.person?.toResponse()) },
         addresses =
@@ -44,8 +46,11 @@ internal fun MemberChangeDiff.toResponse() =
             employments?.toResponse { side ->
                 side.map { entry ->
                     val employment = entry.values
+                    val employer = names.employers[employment.employerId]
                     ChangeEmploymentResponse(
                         employment.employerId,
+                        employer?.code,
+                        employer?.name,
                         employment.payrollNumber,
                         employment.fromDate,
                         employment.toDate,
@@ -53,8 +58,25 @@ internal fun MemberChangeDiff.toResponse() =
                     )
                 }
             },
-        signatories = signatories?.toResponse(::mandateOf),
+        signatories = signatories?.toResponse { mandateOf(it, names) },
     )
+
+private fun homeBranchOf(
+    section: SectionDiff<UUID>,
+    names: MemberChangeNames,
+): ChangeHomeBranchResponse {
+    val before = names.branches[section.before]
+    val after = names.branches[section.after]
+    return ChangeHomeBranchResponse(
+        section.before,
+        section.after,
+        section.changedFields,
+        before?.code,
+        before?.name,
+        after?.code,
+        after?.name,
+    )
+}
 
 private fun identifierOf(entry: DiffEntry<IdentifierValues>) =
     ChangeIdentifierResponse(
@@ -64,10 +86,19 @@ private fun identifierOf(entry: DiffEntry<IdentifierValues>) =
         entry.changed,
     )
 
-private fun mandateOf(side: SignatoryDiff) =
-    ChangeMandateResponse(
-        side.mandateRule,
-        side.signatories.map {
-            ChangeSignatoryResponse(it.values.memberId, it.values.role, it.changed)
-        },
-    )
+private fun mandateOf(
+    side: SignatoryDiff,
+    names: MemberChangeNames,
+) = ChangeMandateResponse(
+    side.mandateRule,
+    side.signatories.map {
+        val signatory = names.signatories[it.values.memberId]
+        ChangeSignatoryResponse(
+            it.values.memberId,
+            it.values.role,
+            it.changed,
+            signatory?.memberNumber,
+            signatory?.displayName,
+        )
+    },
+)

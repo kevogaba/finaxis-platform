@@ -98,11 +98,15 @@ existing value types:
 | `data_subject_response_days` | `INTEGER` | none proposed | none proposed | Officer sets the date |
 
 No key is "required" by the catalogue for a licence class; submission fails closed instead. Values
-are published as a new pack version through the platform lifecycle (ADR 0060: two platform
-people), cited as `owner decision dd-MM-yyyy` for the identity and document keys, which amends
-ADR 0060 Q3's list of identity parameters. Version 2 starts 2027-01-01, so the KYC version takes
-effect on **2027-01-02 at the earliest**, and after every bound tenant's business date. Not taken:
-seeding by migration as `V66` did (bypasses the second person); by-laws (breaks D5).
+are published as a new pack version through the platform lifecycle (ADR 0060: two platform people),
+cited as `owner decision dd-MM-yyyy` for the identity and document keys, which amends ADR 0060 Q3's
+list of identity parameters. Version 2 starts 2027-01-01, so the KYC version takes effect on
+**2027-01-02 at the earliest**, and after every bound tenant's business date. Not taken: seeding by
+migration as `V66` did (bypasses the second person); by-laws (breaks D5).
+
+`PROOF_OF_PAYMENT` in `individual_required_documents` does not itself require anything: in either
+market a proof of payment is asked for only when the by-law entrance fee is above zero
+(`member.payment_proof_required`).
 
 **The owner confirmed these values (O1). They come from the epic's market table, and none is
 verified against a legal text.**
@@ -565,6 +569,7 @@ Lock order: the member row, the `SACCO_MEMBER` counter, then the `JOURNAL` count
   by SMS code or a staff-recorded signed form, never inferred.
 - **W7, notifications.** Template by event, channel and language, then the tenant default, then
   English; sent as a JobRunr job; the dispatch row holds status and provider reference, never text.
+  Completing verification and withdrawing an application send no message (accepted by the owner).
 
 ## Catalogue
 
